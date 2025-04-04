@@ -1,5 +1,4 @@
 import { useGameContext } from "../context/GameContext";
-import { calculateDistance } from "../utils/gameUtils";
 import "../styles/MapCell.css";
 
 interface MapCellProps {
@@ -8,7 +7,15 @@ interface MapCellProps {
 }
 
 const MapCell: React.FC<MapCellProps> = ({ x, y }) => {
-	const { mapCells, playerPosition, movePlayer, isDragging, isShipMoving, ports } = useGameContext();
+	const { 
+		mapCells, 
+		playerPosition, 
+		movePlayer, 
+		isDragging, 
+		isShipMoving, 
+		ports,
+		gameState
+	} = useGameContext();
 
 	// Find the current cell data
 	const cellData = mapCells.find((cell) => cell.x === x && cell.y === y);
@@ -36,14 +43,35 @@ const MapCell: React.FC<MapCellProps> = ({ x, y }) => {
 		// Aggiungi classi per la cella corrente del giocatore e le celle raggiungibili
 		if (playerPosition.x === x && playerPosition.y === y) {
 			classes.push("current");
-		} else if (isMovementPossible()) {
+		} else if (cellData?.isReachable) {
 			classes.push("reachable");
+		}
+		
+		// Aggiungi classe per celle attaccabili
+		if (cellData?.isAttackable) {
+			classes.push("attackable");
+		}
+		
+		// Check if this cell is in a port being conquered
+		if (cellData?.isNemico && cellData.isMolo) {
+			const port = ports.find(p => 
+				p.owner === 'bot' && 
+				p.interactionCells.some(ic => ic.x === x && ic.y === y)
+			);
+			
+			if (port && gameState.portsBeingConquered[port.id]) {
+				classes.push("conquering");
+				classes.push(`conquest-${gameState.portsBeingConquered[port.id]}`);
+			}
 		}
 
 		// Aggiungi classe se la nave è in movimento
 		if (isShipMoving) {
 			classes.push("disabled");
 		}
+		
+		// Aggiungi classe per indicare la fase del giorno
+		classes.push(gameState.dayTime);
 
 		return classes.join(" ");
 	};
@@ -98,26 +126,15 @@ const MapCell: React.FC<MapCellProps> = ({ x, y }) => {
 		return false;
 	};
 
-	const distance = calculateDistance(
-		{ x: playerPosition.x, y: playerPosition.y },
-		{ x, y },
-	);
-
 	const isMovementPossible = () => {
-		// Non consentire il movimento nelle celle deadzone
-		if (cellData?.isDeadZone) {
-			return false;
-		}
-		
-		// In a real implementation, check motionRange from player level
-		// For now, use a simple distance check (assuming motion range of 3)
-		return distance <= 3;
+		return cellData?.isReachable ?? false;
 	};
 
 	const handleCellClick = () => {
 		// Se la mappa è in fase di trascinamento attivo o la nave è in movimento, non fare nulla
 		if (isDragging || isShipMoving) return;
 		
+		// Solo le celle raggiungibili possono essere cliccate per movimento
 		if (isMovementPossible()) {
 			movePlayer(x, y);
 		}
@@ -129,6 +146,9 @@ const MapCell: React.FC<MapCellProps> = ({ x, y }) => {
 			handleCellClick();
 		}
 	};
+
+	// Verifica se questa cella contiene un barile
+	const hasBarrel = cellData?.hasBarrel;
 
 	return (
 		<div
@@ -142,17 +162,36 @@ const MapCell: React.FC<MapCellProps> = ({ x, y }) => {
 			aria-label={`Cell at position ${x},${y}`}
 			aria-disabled={isShipMoving}
 		>
-			{/* Se questa è la cella principale, mostra l'immagine espansa */}
+			{/* Mostra l'immagine del porto SOLO nelle celle principali (deadzone) */}
 			{isPrimaryDeadZoneCell() && cellData?.direction && (
 				<div className={`Porto espanso ${cellData.direction}`}>
 					<img src="/sprites/shore.png" alt="shore" />
 				</div>
 			)}
 			
-			{/* Mostra le immagini normali solo per celle che NON sono deadzone */}
-			{cellData?.type === "Porto" && cellData.direction && !cellData.isDeadZone && (
-				<div className={`Porto ${cellData.direction}`}>
-					<img src="/sprites/shore.png" alt="shore" />
+			{/* Visualizza i barili con le risorse */}
+			{hasBarrel && (
+				<div className="barrel">
+					<img src="/icons/barrel.svg" alt="Barrel with resources" />
+				</div>
+			)}
+			
+			{/* Visualizza l'indicatore di progressione della conquista */}
+			{cellData?.isMolo && cellData?.isNemico && (
+				<div className="conquest-progress">
+					<div className="conquest-value">
+						{(() => {
+							const port = ports.find(p => 
+								p.owner === 'bot' && 
+								p.interactionCells.some(ic => ic.x === x && ic.y === y)
+							);
+							
+							if (port && gameState.portsBeingConquered[port.id]) {
+								return `${gameState.portsBeingConquered[port.id]}/5`;
+							}
+							return '';
+						})()}
+					</div>
 				</div>
 			)}
 		</div>

@@ -248,6 +248,7 @@ const GameMap = () => {
 						level={ship.level}
 						hp={ship.hp}
 						maxHp={ship.maxHp}
+						id={ship.id}
 					/>
 				))}
 			</div>
