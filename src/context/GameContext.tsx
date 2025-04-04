@@ -114,9 +114,8 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 
 	// Funzione per generare una posizione casuale valida (non in deadzone o occupata)
 	const generateRandomPosition = (existingPositions: Position[] = []): Position => {
-		// Massimi tentativi per evitare loop infiniti
-		const maxAttempts = 300; // Aumentato ulteriormente per dare più possibilità
-		let attempts = 0;
+		// Crea un array di tutte le posizioni disponibili
+		const availablePositions: Position[] = [];
 		
 		// Crea un set per tutte le posizioni occupate
 		const occupiedPositionsSet = new Set<string>();
@@ -141,153 +140,46 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 			}
 		});
 		
-		// Prima strategia: tenta posizioni completamente casuali
-		while (attempts < maxAttempts) {
-			const x = randomInt(COL_COUNT);
-			const y = randomInt(ROW_COUNT);
-			const posKey = `${x},${y}`;
-			
-			if (!occupiedPositionsSet.has(posKey)) {
-				// Controlla una volta di più che la cella non sia una deadzone
-				const cell = mapCells.find(cell => cell.x === x && cell.y === y);
-				if (cell && !cell.isDeadZone) {
-					return { x, y };
-				}
-			}
-			
-			attempts++;
-		}
-		
-		// Seconda strategia: cerca sistematicamente in tutta la mappa
+		// Popola l'array di posizioni disponibili
 		for (let y = 0; y < ROW_COUNT; y++) {
 			for (let x = 0; x < COL_COUNT; x++) {
 				const posKey = `${x},${y}`;
-				
 				if (!occupiedPositionsSet.has(posKey)) {
-					// Controlla una volta di più che la cella non sia una deadzone
+					// Controlla che la cella non sia una deadzone (doppio controllo)
 					const cell = mapCells.find(cell => cell.x === x && cell.y === y);
 					if (cell && !cell.isDeadZone) {
-						return { x, y };
+						availablePositions.push({ x, y });
 					}
 				}
 			}
 		}
 		
-		// Terza strategia: trova un punto molto distante dalle altre navi
-		// Inizializza con la prima cella libera trovata
-		let bestPosition: Position | null = null;
-		let maxMinDistance = -1;
-		
-		for (let y = 0; y < ROW_COUNT; y += 2) { // Salta alcune celle per velocizzare
-			for (let x = 0; x < COL_COUNT; x += 2) { // Salta alcune celle per velocizzare
-				const posKey = `${x},${y}`;
-				
+		// Se non ci sono posizioni disponibili, usa una posizione di emergenza
+		if (availablePositions.length === 0) {
+			// Posizioni di emergenza (bordi della mappa)
+			const emergencyPositions = [
+				{ x: 5, y: 5 },
+				{ x: COL_COUNT - 5, y: 5 },
+				{ x: 5, y: ROW_COUNT - 5 },
+				{ x: COL_COUNT - 5, y: ROW_COUNT - 5 },
+				{ x: Math.floor(COL_COUNT / 2), y: Math.floor(ROW_COUNT / 2) }
+			];
+			
+			// Troviamo la prima posizione di emergenza non occupata
+			for (const pos of emergencyPositions) {
+				const posKey = `${pos.x},${pos.y}`;
 				if (!occupiedPositionsSet.has(posKey)) {
-					// Calcola la distanza minima da tutte le altre entità
-					let minDistance = Infinity;
-					
-					// Distanza dal giocatore
-					const distToPlayer = calculateDistance(x, y, playerPosition.x, playerPosition.y);
-					minDistance = Math.min(minDistance, distToPlayer);
-					
-					// Distanza dalle navi nemiche
-					enemyShips.forEach(ship => {
-						const dist = calculateDistance(x, y, ship.position.x, ship.position.y);
-						minDistance = Math.min(minDistance, dist);
-					});
-					
-					// Distanza dalle posizioni già generate
-					existingPositions.forEach(pos => {
-						const dist = calculateDistance(x, y, pos.x, pos.y);
-						minDistance = Math.min(minDistance, dist);
-					});
-					
-					// Se questa posizione ha una distanza minima maggiore della migliore trovata finora
-					if (minDistance > maxMinDistance) {
-						const cell = mapCells.find(cell => cell.x === x && cell.y === y);
-						if (cell && !cell.isDeadZone) {
-							maxMinDistance = minDistance;
-							bestPosition = { x, y };
-						}
-					}
+					return pos;
 				}
 			}
+			
+			// Se anche questo fallisce, genera una posizione completamente casuale
+			return { x: randomInt(COL_COUNT - 10) + 5, y: randomInt(ROW_COUNT - 10) + 5 };
 		}
 		
-		// Se abbiamo trovato una posizione valida, usala
-		if (bestPosition) {
-			return bestPosition;
-		}
-		
-		// Quarta strategia: posizioni ai bordi della mappa, lontane dagli angoli
-		const borderPositions: Position[] = [];
-		
-		// Bordo superiore
-		for (let x = 5; x < COL_COUNT - 5; x++) {
-			const posKey = `${x},5`;
-			if (!occupiedPositionsSet.has(posKey)) {
-				borderPositions.push({ x, y: 5 });
-			}
-		}
-		
-		// Bordo inferiore
-		for (let x = 5; x < COL_COUNT - 5; x++) {
-			const posKey = `${x},${ROW_COUNT - 5}`;
-			if (!occupiedPositionsSet.has(posKey)) {
-				borderPositions.push({ x, y: ROW_COUNT - 5 });
-			}
-		}
-		
-		// Bordo sinistro
-		for (let y = 5; y < ROW_COUNT - 5; y++) {
-			const posKey = `5,${y}`;
-			if (!occupiedPositionsSet.has(posKey)) {
-				borderPositions.push({ x: 5, y });
-			}
-		}
-		
-		// Bordo destro
-		for (let y = 5; y < ROW_COUNT - 5; y++) {
-			const posKey = `${COL_COUNT - 5},${y}`;
-			if (!occupiedPositionsSet.has(posKey)) {
-				borderPositions.push({ x: COL_COUNT - 5, y });
-			}
-		}
-		
-		// Se abbiamo trovato posizioni ai bordi, ne scegliamo una casualmente
-		if (borderPositions.length > 0) {
-			const randomIndex = Math.floor(Math.random() * borderPositions.length);
-			return borderPositions[randomIndex];
-		}
-		
-		// Quinta strategia (emergenza): posizioni hardcoded, molto disperse
-		const emergencyPositions = [
-			{ x: 10, y: 10 },
-			{ x: COL_COUNT - 10, y: 10 },
-			{ x: 10, y: ROW_COUNT - 10 },
-			{ x: COL_COUNT - 10, y: ROW_COUNT - 10 },
-			{ x: Math.floor(COL_COUNT / 2), y: Math.floor(ROW_COUNT / 2) },
-			{ x: Math.floor(COL_COUNT / 3), y: Math.floor(ROW_COUNT / 3) },
-			{ x: Math.floor(COL_COUNT * 2/3), y: Math.floor(ROW_COUNT * 2/3) },
-			{ x: Math.floor(COL_COUNT / 4), y: Math.floor(ROW_COUNT * 3/4) },
-			{ x: Math.floor(COL_COUNT * 3/4), y: Math.floor(ROW_COUNT / 4) }
-		];
-		
-		// Troviamo la prima posizione di emergenza non occupata
-		for (const pos of emergencyPositions) {
-			const posKey = `${pos.x},${pos.y}`;
-			if (!occupiedPositionsSet.has(posKey)) {
-				console.warn("Using emergency position for ship placement:", pos);
-				return pos;
-			}
-		}
-		
-		// Se anche questo fallisce, genera una posizione completamente casuale, ignorando le occupazioni
-		// (ultima risorsa)
-		const randomX = randomInt(COL_COUNT - 10) + 5; // Almeno 5 celle dal bordo
-		const randomY = randomInt(ROW_COUNT - 10) + 5; // Almeno 5 celle dal bordo
-		console.error("Utilizzata posizione di fallback ESTREMO dopo tutti i tentativi");
-		return { x: randomX, y: randomY };
+		// Seleziona una posizione casuale dall'array di posizioni disponibili
+		const randomIndex = randomInt(availablePositions.length);
+		return availablePositions[randomIndex];
 	};
 
 	// Funzione per generare risorse casuali per le navi nemiche
@@ -312,13 +204,11 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 			const position = generateRandomPosition(generatedPositions);
 			
 			// Verifica finale che la posizione non sia già occupata
-			const posKey = `${position.x},${position.y}`;
 			const isDuplicate = generatedPositions.some(
 				pos => pos.x === position.x && pos.y === position.y
 			);
 			
 			if (isDuplicate) {
-				console.error(`Posizione duplicata rilevata: ${posKey}`);
 				// Tenta un'ultima volta con una posizione forzata (diversa da tutte le altre)
 				let found = false;
 				for (let offsetX = 0; offsetX < COL_COUNT && !found; offsetX++) {
@@ -374,20 +264,17 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 			const posKey = `${ship.position.x},${ship.position.y}`;
 			if (positionMap.has(posKey)) {
 				hasDuplicates = true;
-				console.error(`Duplicato rilevato dopo la generazione: Nave ${index} e Nave ${positionMap.get(posKey)} in posizione ${posKey}`);
 			} else {
 				positionMap.set(posKey, index);
 			}
 		});
 		
 		if (hasDuplicates) {
-			console.warn("Rilevate posizioni duplicate, ricalcolo le posizioni...");
 			// Se ci sono ancora duplicati, riprova completamente
 			spawnEnemyShips(count);
 			return;
 		}
 		
-		console.log(`Generate ${newEnemyShips.length} navi nemiche senza sovrapposizioni`);
 		setEnemyShips(newEnemyShips);
 	};
 
@@ -399,22 +286,17 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 			const cellIndex = Math.floor(friendlyPort.interactionCells.length / 2);
 			const initialCell = friendlyPort.interactionCells[cellIndex];
 			setPlayerPosition({ x: initialCell.x, y: initialCell.y });
-			console.log("Nave spawnata nel porto amico alle coordinate:", initialCell);
-		} else {
-			console.warn("Nessun porto amico trovato per lo spawn della nave");
 		}
 	};
 
 	// Funzione per calcolare le celle raggiungibili dal giocatore
 	const calculateReachableCells = () => {
-		console.log("Calculating reachable cells from position:", playerPosition);
 		const shipTemplate = getPlayerShipTemplate();
 		const range = shipTemplate.motionRange;
 		const newReachableCells: Position[] = [];
 
 		// Aggiunta di controlli di sicurezza
 		if (isBotTurn || isAnimatingEnemyShips) {
-			console.warn("Skipping reachable cells calculation during bot turn or animation");
 			return;
 		}
 
@@ -439,8 +321,6 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 				}
 			}
 		}
-
-		console.log(`Found ${newReachableCells.length} reachable cells`);
 
 		// Prima aggiorniamo le celle raggiungibili nello stato
 		setReachableCells(newReachableCells);
@@ -506,7 +386,6 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 		);
 		
 		if (distance > playerAttackRange) {
-			console.warn("Enemy ship is out of attack range");
 			return;
 		}
 		
@@ -556,9 +435,6 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 				...prev,
 				xp: prev.xp + xpGained
 			}));
-			
-			// Show XP gain notification (optional)
-			console.log(`Gained ${xpGained} XP from destroying an enemy ship!`);
 		} else {
 			// Enemy ship counterattacks if not destroyed
 			const enemyDamage = updatedEnemyShip?.cannonPower || 0;
@@ -602,6 +478,15 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 
 	// Funzione per terminare il turno
 	const endTurn = () => {
+		// Rimuovi immediatamente le celle raggiungibili prima che inizi il turno dei bot
+		setReachableCells([]);
+		
+		// Rimuovi anche il flag isReachable dalle celle della mappa
+		setMapCells(prev => prev.map(cell => ({
+			...cell,
+			isReachable: false
+		})));
+		
 		// Imposta il flag del turno dei bot
 		setIsBotTurn(true);
 		
@@ -738,10 +623,54 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 		const animateNextShip = (index: number) => {
 			if (index >= moves.length) {
 				// Tutte le animazioni sono completate
-				setIsAnimatingEnemyShips(false);
-				setCurrentAnimatingShipIndex(-1);
 				
-				finishEnemyTurn();
+				// Verifica finale di tutte le posizioni delle navi
+				setTimeout(() => {
+					// Verifica che tutte le navi abbiano le posizioni corrette
+					const finalVerification = [...enemyShips];
+					
+					// Controlla ogni nave contro le posizioni che avrebbero dovuto avere
+					moves.forEach(move => {
+						const shipIndex = finalVerification.findIndex(ship => ship.id === move.shipId);
+						if (shipIndex !== -1) {
+							const ship = finalVerification[shipIndex];
+							
+							// Se la posizione non corrisponde ancora, la forziamo una volta di più
+							if (ship.position.x !== move.newPosition.x || ship.position.y !== move.newPosition.y) {
+								finalVerification[shipIndex] = {
+									...finalVerification[shipIndex],
+									position: move.newPosition
+								};
+							}
+						}
+					});
+					
+					// Applica eventuali correzioni
+					let positionsFixed = false;
+					finalVerification.forEach((ship, index) => {
+						const originalShip = enemyShips[index];
+						if (originalShip && (originalShip.position.x !== ship.position.x || originalShip.position.y !== ship.position.y)) {
+							positionsFixed = true;
+						}
+					});
+					
+					if (positionsFixed) {
+						setEnemyShips(finalVerification);
+						
+						// Diamo un po' di tempo per applicare le correzioni prima di finire il turno
+						setTimeout(() => {
+							setIsAnimatingEnemyShips(false);
+							setCurrentAnimatingShipIndex(-1);
+							finishEnemyTurn();
+						}, 100);
+					} else {
+						// Se non ci sono correzioni da apportare, procediamo normalmente
+						setIsAnimatingEnemyShips(false);
+						setCurrentAnimatingShipIndex(-1);
+						finishEnemyTurn();
+					}
+				}, 200); // Aspetta un po' per assicurarsi che tutte le animazioni siano complete
+				
 				return;
 			}
 			
@@ -760,8 +689,14 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 				}
 			});
 			
-			if (realTimeOccupiedPositions.has(positionKey)) {
-				console.warn(`Position ${positionKey} is now occupied, skipping move for ship ${move.shipId}`);
+			// Verifica anche che la posizione non sia una deadzone
+			const isDeadZone = mapCells.some(cell => 
+				cell.x === move.newPosition.x && 
+				cell.y === move.newPosition.y && 
+				cell.isDeadZone
+			);
+			
+			if (realTimeOccupiedPositions.has(positionKey) || isDeadZone) {
 				// Salta questa mossa e passa alla prossima
 				animateNextShip(index + 1);
 				return;
@@ -773,17 +708,45 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 			const newShips = [...enemyShips];
 			const shipToMoveIndex = newShips.findIndex(ship => ship.id === move.shipId);
 			if (shipToMoveIndex !== -1) {
+				// Imposta la nuova posizione
 				newShips[shipToMoveIndex] = {
 					...newShips[shipToMoveIndex],
 					position: move.newPosition
 				};
 				
+				// Aggiorna lo stato delle navi nemiche
 				setEnemyShips(newShips);
 				
 				// Attendi che l'animazione sia completata (stessa durata dell'animazione della nave del giocatore)
 				setTimeout(() => {
+					// Verifica finale che la nave abbia effettivamente raggiunto la destinazione
+					const currentShips = [...enemyShips];
+					const updatedShipIndex = currentShips.findIndex(ship => ship.id === move.shipId);
+					
+					if (updatedShipIndex !== -1) {
+						const currentPosition = currentShips[updatedShipIndex].position;
+						
+						// Se la posizione non è quella attesa, forza l'aggiornamento
+						if (currentPosition.x !== move.newPosition.x || currentPosition.y !== move.newPosition.y) {
+							currentShips[updatedShipIndex] = {
+								...currentShips[updatedShipIndex],
+								position: move.newPosition
+							};
+							
+							setEnemyShips(currentShips);
+							
+							// Aggiungi un breve ritardo per assicurarti che l'aggiornamento sia applicato
+							setTimeout(() => {
+								// Procedi con la nave successiva
+								animateNextShip(index + 1);
+							}, 100);
+							return;
+						}
+					}
+					
+					// Procedi con la nave successiva
 					animateNextShip(index + 1);
-				}, 500); // 500ms per garantire che l'animazione sia completa
+				}, 650); // Aumentato per assicurarsi che l'animazione e le correzioni siano completate
 			} else {
 				// La nave non esiste più (potrebbe essere stata distrutta), passa alla prossima
 				animateNextShip(index + 1);
@@ -796,8 +759,6 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 	
 	// Funzione per completare il turno dei nemici
 	const finishEnemyTurn = () => {
-		console.log("Completing enemy turn, updating game state...");
-		
 		// Update game state for next turn
 		setGameState(prev => {
 			let newTurnInDay = prev.turnInDay + 1;
@@ -841,9 +802,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 		
 		// Utilizziamo un timeout per assicurarci che lo stato sia aggiornato
 		// prima di calcolare le celle raggiungibili
-		console.log("Will calculate reachable cells after enemy turn...");
 		setTimeout(() => {
-			console.log("Now calculating reachable cells after timeout...");
 			// Aggiorna lo stato del Bot Turn prima di calcolare le celle
 			setIsBotTurn(false);
 			
@@ -1035,7 +994,6 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 		
 		if (remainingEnemyPorts === 0) {
 			// Player has won!
-			console.log("Congratulations! You have conquered all enemy ports!");
 			setIsVictory(true);
 			setIsGameOver(true);
 		}
@@ -1247,14 +1205,12 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 	const movePlayer = (x: number, y: number) => {
 		// Non permettere il movimento durante il turno dei bot
 		if (isBotTurn) {
-			console.warn("Cannot move during bot turn");
 			return;
 		}
 		
 		// Check if the cell is reachable
 		const isReachable = reachableCells.some(cell => cell.x === x && cell.y === y);
 		if (!isReachable) {
-			console.warn("Cell is not reachable");
 			return;
 		}
 		
@@ -1262,17 +1218,11 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 		// (doppio controllo di sicurezza)
 		const isOccupiedByEnemy = enemyShips.some(ship => ship.position.x === x && ship.position.y === y);
 		if (isOccupiedByEnemy) {
-			console.warn("Cell is occupied by an enemy ship");
 			return;
 		}
 		
-		// Salva la vecchia posizione per il log
-		const oldPosition = { ...playerPosition };
-		
 		// Aggiorna la posizione del giocatore
 		setPlayerPosition({ x, y });
-		
-		console.log(`Player moved from (${oldPosition.x},${oldPosition.y}) to (${x},${y})`);
 		
 		// Check if there's a barrel at this position
 		const barrel = barrels.find(b => b.position.x === x && b.position.y === y);
@@ -1345,7 +1295,6 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 	// Effect to check for game over condition (player HP <= 0)
 	useEffect(() => {
 		if (playerHp <= 0 && !isGameOver) {
-			console.log("Game Over! Your ship has been destroyed!");
 			setIsGameOver(true);
 			setIsVictory(false);
 		}
@@ -1355,26 +1304,10 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
 	useEffect(() => {
 		// Ripristiniamo questa logica ma assicuriamoci che non si attivi durante l'animazione
 		if ((playerPosition.x !== 0 || playerPosition.y !== 0) && !isAnimatingEnemyShips && !isBotTurn) {
-			console.log("Recalculating reachable cells due to player position change", 
-				{ 
-					position: playerPosition, 
-					isAnimating: isAnimatingEnemyShips, 
-					isBotTurn: isBotTurn 
-				}
-			);
 			calculateReachableCells();
 			calculateAttackableCells();
 		}
 	}, [playerPosition, playerLevel, isAnimatingEnemyShips, isBotTurn]);
-
-	// Aggiungiamo un effetto per tracciare quando isBotTurn e isAnimatingEnemyShips cambiano
-	useEffect(() => {
-		console.log("Game state flags changed:", { 
-			isBotTurn, 
-			isAnimatingEnemyShips,
-			currentAnimatingShipIndex
-		});
-	}, [isBotTurn, isAnimatingEnemyShips, currentAnimatingShipIndex]);
 
 	return (
 		<GameContext.Provider

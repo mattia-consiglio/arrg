@@ -201,55 +201,73 @@ const Ship: React.FC<ShipProps> = ({ type, x, y, level = 1, hp, maxHp, id }) => 
 				if (type === "bot" && id !== undefined && 
 					isAnimatingEnemyShips && currentAnimatingShipIndex === id) {
 					
-					// Verifica che la destinazione non sia già occupata da un'altra nave
-					// (controllo di sicurezza aggiuntivo)
-					const otherEnemyOnDestination = false; // Questo è solo per chiarezza, il controllo avviene già nel GameContext
+					setAnimating(true);
+					setInMotion(true);
 					
-					if (!otherEnemyOnDestination) {
-						setAnimating(true);
-						setInMotion(true);
+					// Durata dell'animazione uguale a quella del giocatore
+					const animationDuration = 400;
+					const steps = 15;
+					const interval = animationDuration / steps;
+					
+					// Avvio dell'animazione con primo frame
+					setDisplayPosition({
+						x: prevPosition.x + (x - prevPosition.x) * 0.1,
+						y: prevPosition.y + (y - prevPosition.y) * 0.1
+					});
+					
+					let step = 1;
+					const animate = setInterval(() => {
+						// Verifico se l'animazione dovrebbe continuare
+						if (!animating || !isAnimatingEnemyShips || currentAnimatingShipIndex !== id) {
+							clearInterval(animate);
+							setDisplayPosition({ x, y });
+							return;
+						}
 						
-						// Durata dell'animazione uguale a quella del giocatore
-						const animationDuration = 400;
-						const steps = 15;
-						const interval = animationDuration / steps;
+						step++;
+						const progress = step / steps;
 						
-						// Avvio dell'animazione con primo frame
+						// Animazione con effetto ease-out
+						const easeOutProgress = 1 - Math.pow(1 - progress, 2);
+						
+						// Calcolo la nuova posizione intermedia
+						const newX = prevPosition.x + (x - prevPosition.x) * easeOutProgress;
+						const newY = prevPosition.y + (y - prevPosition.y) * easeOutProgress;
+						
 						setDisplayPosition({
-							x: prevPosition.x + (x - prevPosition.x) * 0.1,
-							y: prevPosition.y + (y - prevPosition.y) * 0.1
+							x: newX,
+							y: newY
 						});
 						
-						let step = 1;
-						const animate = setInterval(() => {
-							step++;
-							const progress = step / steps;
-							
-							// Animazione con effetto ease-out
-							const easeOutProgress = 1 - Math.pow(1 - progress, 2);
-							
-							setDisplayPosition({
-								x: prevPosition.x + (x - prevPosition.x) * easeOutProgress,
-								y: prevPosition.y + (y - prevPosition.y) * easeOutProgress
-							});
-							
-							if (step >= steps) {
-								clearInterval(animate);
-								setDisplayPosition({ x, y });
-								setAnimating(false);
-								setPrevPosition({ x, y });
-							}
-						}, interval);
-						
-						const timer = setTimeout(() => {
-							setInMotion(false);
-						}, animationDuration + 100);
-						
-						return () => {
+						// Controllo se è l'ultimo step dell'animazione
+						if (step >= steps) {
 							clearInterval(animate);
-							clearTimeout(timer);
-						};
-					}
+							// Assicuriamo che la posizione finale sia esattamente quella richiesta
+							setDisplayPosition({ x, y });
+							setAnimating(false);
+							setPrevPosition({ x, y });
+						}
+					}, interval);
+					
+					const timer = setTimeout(() => {
+						setInMotion(false);
+						// Verifica finale dopo che l'animazione è completata
+						if (displayPosition.x !== x || displayPosition.y !== y) {
+							setDisplayPosition({ x, y });
+						}
+						
+						// Verifica aggiuntiva con ulteriore timeout
+						setTimeout(() => {
+							if (displayPosition.x !== x || displayPosition.y !== y) {
+								setDisplayPosition({ x, y });
+							}
+						}, 100);
+					}, animationDuration + 100);
+					
+					return () => {
+						clearInterval(animate);
+						clearTimeout(timer);
+					};
 				} else {
 					// Per le altre navi nemiche, aggiorna la posizione senza animazione
 					setDisplayPosition({ x, y });
@@ -258,6 +276,30 @@ const Ship: React.FC<ShipProps> = ({ type, x, y, level = 1, hp, maxHp, id }) => 
 			}
 		}
 	}, [x, y, prevPosition, setIsShipMoving, type, id, isAnimatingEnemyShips, currentAnimatingShipIndex]);
+
+	// Hook per garantire che l'animazione sia completata
+	useEffect(() => {
+		// Non fare nulla se non è una nave nemica o se non è in fase di animazione
+		if (type !== "bot" || id === undefined || !isAnimatingEnemyShips || currentAnimatingShipIndex !== id) {
+			return;
+		}
+		
+		// Set up a safety mechanism to ensure animation completes
+		const safetyTimer = setTimeout(() => {
+			// Se dopo 800ms (più dell'animazione normale) la nave è ancora animating, forza la posizione finale
+			if (animating) {
+				setAnimating(false);
+				setInMotion(false);
+				setDisplayPosition({ x, y });
+				setPrevPosition({ x, y });
+			}
+		}, 800);
+		
+		// Cleanup function
+		return () => {
+			clearTimeout(safetyTimer);
+		};
+	}, [type, id, isAnimatingEnemyShips, currentAnimatingShipIndex, animating, x, y]);
 
 	// Al primo render, inizializza la posizione precedente
 	useEffect(() => {

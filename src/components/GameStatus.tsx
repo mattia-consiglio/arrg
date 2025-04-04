@@ -4,7 +4,18 @@ import ShopButton from './ShopButton';
 import '../styles/GameStatus.css';
 
 const GameStatus: React.FC = () => {
-  const { gameState, playerResources, enemyShips, ports, playerHp, playerMaxHp, endTurn } = useGameContext();
+  const { 
+    gameState, 
+    playerResources, 
+    enemyShips, 
+    ports, 
+    playerHp, 
+    playerMaxHp, 
+    endTurn,
+    isBotTurn,
+    isAnimatingEnemyShips,
+    currentAnimatingShipIndex
+  } = useGameContext();
   
   // Calcolo delle risorse
   const { gold, water, food, rhum, xp } = playerResources;
@@ -39,20 +50,59 @@ const GameStatus: React.FC = () => {
     endTurn();
   };
 
+  // Funzione per ottenere lo stato dettagliato del turno
+  const getTurnStatusMessage = () => {
+    if (isAnimatingEnemyShips) {
+      if (currentAnimatingShipIndex !== -1) {
+        return `Animazione nave nemica #${currentAnimatingShipIndex}`;
+      }
+      return "Animazione navi nemiche in corso...";
+    }
+    
+    if (isBotTurn) {
+      return "Turno del nemico in corso...";
+    }
+    
+    if (isPlayerTurn) {
+      return "È il tuo turno";
+    }
+    
+    return "Cambio turno...";
+  };
+
+  // Determina il colore dello stato del turno
+  const getTurnStatusColor = () => {
+    if (isAnimatingEnemyShips) return "#e74c3c"; // rosso per animazioni
+    if (isBotTurn) return "#e67e22";            // arancione per turno del bot
+    if (isPlayerTurn) return "#2ecc71";          // verde per turno del giocatore
+    return "#95a5a6";                           // grigio per stati indeterminati
+  };
+
   return (
     <div className="game-status">
       <div className="status-container">
         <div className="time-info">
           <div className="day-display">
-            {getTimeOfDayIcon()} Day {dayCount} - Turn {turnInDay}/10
+            {getTimeOfDayIcon()} Giorno {dayCount} - Turno {turnInDay}/5
           </div>
           <div className="turn-display">
-            Turn #{currentTurn} - {isPlayerTurn ? "Your Turn" : "Enemy Turn"}
+            Turno #{currentTurn}
           </div>
         </div>
         
+        <div className="turn-status" style={{ backgroundColor: getTurnStatusColor() }}>
+          <div className="turn-status-message">
+            {getTurnStatusMessage()}
+          </div>
+          {isAnimatingEnemyShips && currentAnimatingShipIndex !== -1 && (
+            <div className="animation-progress">
+              Nave {currentAnimatingShipIndex} in movimento...
+            </div>
+          )}
+        </div>
+        
         <div className="health-display">
-          <div className="health-label">Ship Health</div>
+          <div className="health-label">Salute Nave</div>
           <div className="health-bar-container">
             <div 
               className="health-bar" 
@@ -91,16 +141,16 @@ const GameStatus: React.FC = () => {
         
         <div className="game-progress">
           <div className="progress-item">
-            <span className="progress-label">Enemy Ships:</span>
+            <span className="progress-label">Navi Nemiche:</span>
             <span className="progress-value">{gameProgress.enemyShips}</span>
           </div>
           <div className="progress-item">
-            <span className="progress-label">Ports:</span>
+            <span className="progress-label">Porti:</span>
             <span className="progress-value">{gameProgress.playerPorts} / {gameProgress.playerPorts + gameProgress.enemyPorts}</span>
           </div>
           {gameProgress.portsBeingConquered > 0 && (
             <div className="progress-item conquering">
-              <span className="progress-label">Conquering:</span>
+              <span className="progress-label">Conquista:</span>
               <span className="progress-value">{gameProgress.portsBeingConquered}</span>
             </div>
           )}
@@ -109,13 +159,12 @@ const GameStatus: React.FC = () => {
         <button 
           className="end-turn-button" 
           onClick={handleEndTurn}
-          disabled={!isPlayerTurn}
+          disabled={!isPlayerTurn || isBotTurn || isAnimatingEnemyShips}
         >
-          End Turn
+          Termina Turno
         </button>
-      <ShopButton />
+        <ShopButton />
       </div>
-      
     </div>
   );
 };
