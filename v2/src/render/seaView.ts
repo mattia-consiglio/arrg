@@ -71,7 +71,7 @@ export class SeaView {
 		let built = 0
 		const at = new THREE.Vector3(focus.x, 0, focus.z)
 		for (const island of this.islands) built += island.update(frustum, at, detailed, budget - built, knows)
-		this.life?.update(time, dt, focus, lively, dark, { hour: dayTime(clock).hour, rest: this.shore.sea.rule !== 'night' && isNight(clock) }, knows)
+		this.life?.update(time, dt, focus, lively, dark, { hour: dayTime(clock).hour, rest: this.shore.sea.rule !== 'night' && isNight(clock) }, lively ? ships : [], knows)
 		const ports = new Set(this.shore.ports.map(p => p.id))
 		this.surf?.update(time, focus, lively, lively ? ships.filter(s => s.guards !== null && s.category === 'tower' && ports.has(s.guards)) : [], knows)
 		this.buoys?.update(time, lively)

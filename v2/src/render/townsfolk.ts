@@ -1,0 +1,537 @@
+import * as THREE from 'three'
+import type { GoodId, Point } from '../sim/types'
+import { doorstep } from './buildings'
+import { Crop } from './crops'
+import { drawPerson, loadOf, lookOf, PACE, type Cast, type Gesture, type Load, type Look, type Pose } from './figures'
+import type { IslandMaterials } from './islandSkin'
+import type { Particles } from './particles'
+import { DECK, facing, SLIP_SIDE, type Quarter, type Terrain } from './terrain'
+import { Course } from './trails'
+import { hash } from './voxel'
+
+/** Unità al secondo: a mani vuote, carichi, falciando e correndo. */
+const PACES = { walk: 2.3, laden: 1.8, reap: 0.62, run: 4 }
+/** Quanto la falce arriva davanti ai piedi. */
+const BLADE = 1.35
+/** Quanto si tiene la destra sui sentieri, per non venirsi addosso. */
+const RIGHT = 0.5
+/** Covoni a terra al massimo: oltre, chi falcia si ferma a portarli via. */
+const PILE = 9
+/** Dopo un'assenza si rifanno in fretta gli ultimi secondi, così nessuno compare dal nulla. */
+const CATCH_UP = 75
+const CATCH_STEP = 0.25
+/** Millisecondi per fotogramma da dedicare a recuperare. */
+const CATCH_BUDGET = 3
+/** Altezza del terreno da cui in su si cammina all'asciutto. */
+const DRY = 0.6
+
+/** Ciò che si può fare, un gesto dopo l'altro. */
+type Act =
+	/** Camminare fino a un punto girando attorno agli ostacoli, o lungo una linea precisa. */
+	| { to: Point; pace?: number }
+	| { along: Point[]; pace?: number; gesture?: Gesture; each?: (done: number) => void }
+	/** Un gesto sul posto, guardando un punto. */
+	| { do: Gesture; secs: number; face?: Point; chips?: number }
+	/** Stare al chiuso, finché `until` non dice di uscire. */
+	| { inside: number; until?: () => boolean }
+type Routine = Generator<Act, void>
+
+/** Un fascio appena falciato, che aspetta chi lo porti via. */
+interface Sheaf extends Point {
+	yaw: number
+	taken: boolean
+}
+
+export interface Hour {
+	rest: boolean
+	working: { work: boolean; step: boolean }
+	/** C'è una nave al molo. */
+	ship: boolean
+}
+
+class Person implements Pose {
+	x = 0
+	y = 0
+	z = 0
+	heading = 0
+	walked = 0
+	gait = 0
+	gesture: Gesture | null = null
+	beat: number
+	load: Load | null = null
+	hidden = true
+	/** Dove sarebbe senza farsi da parte, e quanto si è scostato: lo scarto cambia sempre piano, anche nelle curve strette. */
+	private readonly line: Point = { x: 0, z: 0 }
+	private readonly aside: Point = { x: 0, z: 0 }
+	private act: Act | null = null
+	private course: Course | null = null
+	private gone = 0
+	private left = 0
+	routine!: Routine
+
+	constructor(readonly look: Look, readonly luck: number) {
+		this.beat = luck * 7
+	}
+
+	/** `reach` trova la strada, `floor` dice dove poggiano i piedi. */
+	update(dt: number, reach: (a: Point, b: Point) => Point[], floor: (p: Point) => number, chip: ((p: Pose, color: number) => void) | null) {
+		if (!this.act) this.begin(reach)
+		const act = this.act!
+		let aim = this.heading
+		let moving = 0
+		let [ax, az] = [0, 0]
+		const before = this.beat
+		if ('inside' in act) {
+			this.left -= dt
+			if (this.left <= 0 && (act.until?.() ?? true)) this.act = null
+			return
+		}
+		if (this.gesture) this.beat += dt * PACE[this.gesture]
+		if ('do' in act) {
+			if (act.face) aim = Math.atan2(act.face.x - this.x, act.face.z - this.z)
+			// Le schegge saltano quando l'attrezzo arriva giù.
+			if (chip && act.chips !== undefined && Math.floor(before) !== Math.floor(this.beat)) chip(this, act.chips)
+			if ((this.left -= dt) <= 0) this.act = null
+		} else {
+			const course = this.course!
+			const pace = act.pace ?? (this.load ? PACES.laden : PACES.walk) * (0.92 + this.luck * 0.16)
+			const step = Math.min(course.long - this.gone, dt * pace)
+			this.gone += step
+			this.walked += step
+			moving = Math.min(1, pace / PACES.laden)
+			const at = course.at(this.gone)
+			// Sui sentieri ognuno tiene la sua destra; ai capi si arriva giusti.
+			if ('to' in act) {
+				const wide = Math.min(1, this.gone / 2, (course.long - this.gone) / 2) * (RIGHT + (this.luck - 0.5) * 0.5)
+				;[ax, az] = [-Math.cos(at.heading) * wide, Math.sin(at.heading) * wide]
+			}
+			this.line.x = at.x
+			this.line.z = at.z
+			if (course.long > 0.05) aim = at.heading
+			if ('each' in act) act.each?.(this.gone)
+			if (this.gone >= course.long - 1e-4) this.act = null
+		}
+		const ease = Math.min(1, dt * 2.5)
+		this.aside.x += (ax - this.aside.x) * ease
+		this.aside.z += (az - this.aside.z) * ease
+		this.x = this.line.x + this.aside.x
+		this.z = this.line.z + this.aside.z
+		this.heading += Math.atan2(Math.sin(aim - this.heading), Math.cos(aim - this.heading)) * Math.min(1, dt * 7)
+		this.gait += (moving - this.gait) * Math.min(1, dt * 8)
+		const y = floor(this)
+		this.y += (y - this.y) * Math.min(1, dt * 9)
+	}
+
+	/** Messo in un punto da zero, senza strascichi. */
+	place({ x, z }: Point, y: number) {
+		const p = { x, z }
+		Object.assign(this, p, { y })
+		Object.assign(this.line, p)
+	}
+
+	private begin(reach: (a: Point, b: Point) => Point[]) {
+		const act = (this.act = this.routine.next().value as Act)
+		this.hidden = 'inside' in act
+		this.gone = 0
+		this.gesture = 'do' in act ? act.do : 'along' in act ? (act.gesture ?? null) : null
+		if ('inside' in act) this.left = act.inside
+		else if ('do' in act) this.left = act.secs
+		else this.course = new Course('to' in act ? reach({ ...this.line }, act.to) : act.along)
+	}
+}
+
+/** Chi abita un porto: ognuno ha un mestiere, una casa e una giornata. */
+export class Townsfolk {
+	readonly group = new THREE.Group()
+	readonly people: Person[] = []
+	private readonly crops: Crop[] = []
+	private readonly sheaves: Sheaf[] = []
+	private readonly homes: { door: Point; inner: Point; yaw: number; y: number }[]
+	/** Quante persone stanno passando da ogni porta. */
+	private readonly doors: number[]
+	/** I ceppi su cui battono gli artigiani. */
+	private readonly blocks: THREE.Matrix4[] = []
+	private readonly good: GoodId | null
+	private hour: Hour = { rest: false, working: { work: true, step: true }, ship: false }
+	private clock = 0
+	/** Secondi ancora da recuperare, e quando si è visto il porto l'ultima volta. */
+	private behind = CATCH_UP
+	private seen: number | null = null
+	private readonly matrix = new THREE.Matrix4()
+	private readonly flat = new THREE.Matrix4().makeRotationX(Math.PI / 2)
+
+	constructor(private readonly quarter: Quarter, private readonly terrain: Terrain, materials: IslandMaterials, private readonly particles: Particles) {
+		const { port, work, site, yaw, annex } = quarter
+		this.homes = terrain.homes(quarter).filter(home => terrain.ground(home) >= 0.35).map(home => {
+			const [side, ahead] = doorstep(home.seed)
+			return { door: facing(home, home.yaw, side, ahead + 1.3), inner: facing(home, home.yaw, side, ahead - 0.15), yaw: home.yaw, y: terrain.ground(home) }
+		})
+		// Senza case all'asciutto si dorme in magazzino.
+		if (!this.homes.length) this.homes.push({ door: this.yard(), inner: this.yard(), yaw, y: terrain.ground(this.yard()) })
+		this.doors = this.homes.map(() => 0)
+		this.good = port.makes?.good ?? port.turns?.to ?? null
+
+		for (const { kind, middle, base, yaw, seed, lift } of terrain.plots(quarter)) {
+			const crop = new Crop(kind, middle, yaw, seed, base, lift, materials)
+			this.crops.push(crop)
+			this.group.add(crop.group)
+			// Le file sono a punti diversi: qualcuna è appena falciata, qualcuna ricresce.
+			crop.rows.forEach((_, row) => row < 6 && crop.started(row, 0, (3 - Math.floor(row / 2)) * 50))
+		}
+		const front = (side: number, ahead: number) => facing(site, yaw, side, ahead)
+		if (this.crops.length) {
+			for (let i = 0; i < 2; i++) this.hire(me => this.reap(me, i))
+			for (let i = 0; i < 3; i++) this.hire(me => this.gather(me, i))
+		} else if (work === 'lumber') {
+			for (const i of [0, 3, 6]) this.hire(me => this.chop(me, i))
+		} else if (work === 'spring') {
+			for (let i = 0; i < 4; i++) this.hire(me => this.fetch(me, i % 2 ? front(4.4, 4.6) : front(-1.5 - i, 5.4), i % 2 ? front(6, 2.6) : front(-1, 0), i))
+		} else if (work === 'mine') {
+			for (const side of [-1, 1]) this.hire(me => this.dig(me, side))
+			for (const side of [-1, 1]) this.hire(me => this.fetch(me, front(side * 2.3, 8.6), front(side * 0.6, 7.6), side + 1))
+			this.hire(me => this.stand(me, 'pick', front(5.2, 5.4), front(6.6, 3.6), 'work', 0xb9c6cf))
+		} else if (work === 'craft') {
+			const smelting = port.turns?.to === 'ingot'
+			if (smelting) this.hire(me => this.stand(me, 'ladle', front(-2.4, 7.6), front(-2, 5.4), 'work'), true)
+			this.bench(front(3.4, 6), yaw, 'work')
+			this.bench(front(-5, 6.4), yaw, 'work')
+			for (let i = 0; i < 3; i++) this.hire(me => this.supply(me, front(0.6 + i * 0.7, 6.4), front(0.6, 0), Object.keys(port.turns?.from ?? {}) as GoodId[], this.good, 'work'))
+		} else if (work === 'lighthouse') {
+			this.hire(me => this.stand(me, 'broom', facing(site, port.dockHeading, 2, 4), site, null))
+			const mill = quarter.at(20, -11)
+			if (this.good) for (let i = 0; i < 3; i++) this.hire(me => this.supply(me, facing(mill, yaw, i - 1, 4.4), mill, Object.keys(port.turns?.from ?? {}) as GoodId[], this.good, 'work'))
+		}
+		if (annex && port.step) {
+			const { step } = port
+			const by = (side: number, ahead: number) => facing(annex.spot, yaw, side, ahead)
+			for (let i = 0; i < 2; i++) this.hire(me => this.supply(me, by(0.6 + i * 0.8, 6), annex.spot, Object.keys(step.from) as GoodId[], step.to, 'step'))
+			if (step.to === 'ingot') this.hire(me => this.stand(me, 'ladle', by(-2.4, 7.6), by(-2, 5.4), 'step'), true)
+			else if (port.levels.step) this.bench(by(-2.8, 6), yaw, 'step')
+		}
+		if (port.shipyard)
+			for (const [ahead, side] of [[-1, 3.8], [2, -3.8]]) this.hire(me => this.stand(me, 'hammer', this.dry(quarter.slip + ahead, SLIP_SIDE + side), quarter.at(quarter.slip + ahead, SLIP_SIDE), null))
+		for (let i = 0; i < 2; i++) this.hire(me => this.load(me, i))
+		this.hire(me => this.fish(me))
+		this.hire(() => this.sweep())
+		for (let i = 0; i < 2; i++) this.hire(me => this.stroll(me))
+		for (let i = 0; i < 2; i++) this.hire(() => this.play(), false, true)
+	}
+
+	/** Si chiama solo per i porti vicini a chi guarda: negli altri non si muove nessuno. */
+	update(time: number, dt: number, hour: Hour, cast: Cast) {
+		this.hour = hour
+		if (this.seen !== null && time - this.seen > 3) this.behind = Math.min(CATCH_UP, time - this.seen)
+		this.seen = time
+		if (this.behind > 0) {
+			const start = performance.now()
+			while (this.behind > 0 && performance.now() - start < CATCH_BUDGET) {
+				this.tick(CATCH_STEP, false)
+				this.behind -= CATCH_STEP
+			}
+			if (this.behind > 0) return
+		}
+		this.tick(dt, true)
+		this.draw(cast)
+	}
+
+	private tick(dt: number, live: boolean) {
+		this.clock += dt
+		for (const crop of this.crops) crop.update(this.clock, dt)
+		for (const person of this.people) person.update(dt, this.reach, this.floor, live ? this.chip : null)
+	}
+
+	private draw(cast: Cast) {
+		const { matrix } = this
+		for (const person of this.people) if (!person.hidden) drawPerson(cast, person.look, person)
+		this.doors.forEach((busy, i) => {
+			const { inner, yaw, y } = this.homes[i]
+			if (busy) cast.put('doorway', matrix.makeRotationY(yaw).setPosition(inner.x + Math.sin(yaw) * 0.15, y + 0.38, inner.z + Math.cos(yaw) * 0.15))
+		})
+		for (const block of this.blocks) cast.put('block', block)
+		if (!this.crops.length) return
+		const { part, color } = loadOf(this.crops[0].kind)
+		for (const { x, z, yaw } of this.sheaves) {
+			matrix.makeRotationY(yaw).setPosition(x, this.terrain.ground({ x, z }) + 0.36, z)
+			if (part === 'heap') {
+				cast.put('basket', matrix)
+				cast.put('heap', matrix, color)
+			} else cast.put(part, matrix.multiply(this.flat), color)
+		}
+	}
+
+	private readonly reach = (a: Point, b: Point) => this.terrain.trails.path(a, b)
+
+	/** Dove si poggiano i piedi: il ponte del molo, il pavimento del magazzino oppure il terreno. */
+	private readonly floor = (p: Point) => {
+		const { port, depot } = this.quarter
+		const { dock, dockHeading } = port
+		const [sin, cos] = [Math.sin(dockHeading), Math.cos(dockHeading)]
+		const [dx, dz] = [p.x - dock.x, p.z - dock.z]
+		const ground = this.terrain.ground(p)
+		if (-(dx * sin + dz * cos) - 9 < 5.2 && Math.abs(dx * cos - dz * sin) < 1.8) return Math.max(ground, DECK)
+		return depot && Math.hypot(p.x - depot.spot.x, p.z - depot.spot.z) < 2.4 ? ground + 0.22 : ground
+	}
+
+	private readonly chip = ({ x, y, z, heading }: Pose, color: number) => {
+		for (let i = 0; i < 3; i++)
+			this.particles.add({
+				x: x + Math.sin(heading) * 1.2, y: y + 0.4, z: z + Math.cos(heading) * 1.2,
+				vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 1.5, vz: (Math.random() - 0.5) * 3,
+				gravity: 12, size: 0.1, life: 0.45, color,
+			})
+	}
+
+	private hire(day: (me: Person) => Routine, apron = false, child = false) {
+		const id = this.people.length
+		const seed = this.quarter.port.id * 31 + id
+		const me = new Person(lookOf(seed, { apron, child }), hash(seed, 5))
+		const home = id % this.homes.length
+		me.place(this.homes[home].inner, this.homes[home].y)
+		me.routine = this.live(me, home, day)
+		this.people.push(me)
+	}
+
+	/** Un artigiano al suo ceppo, di fianco alla bottega. */
+	private bench(spot: Point, yaw: number, job: 'work' | 'step') {
+		this.blocks.push(new THREE.Matrix4().makeRotationY(yaw).setPosition(spot.x, this.terrain.ground(spot), spot.z))
+		this.hire(me => this.stand(me, 'hammer', facing(spot, yaw, 0, 1.05), spot, job), true)
+	}
+
+	/** La vita di una persona: di giorno il suo mestiere, di notte a casa. */
+	private *live(me: Person, home: number, day: (me: Person) => Routine): Routine {
+		const { door, inner } = this.homes[home]
+		for (;;) {
+			// Ognuno si sveglia con i suoi tempi.
+			yield { inside: 1 + me.luck * 14, until: () => !this.hour.rest }
+			yield* this.cross(home, [inner, door])
+			while (!this.hour.rest) yield* day(me)
+			yield { do: 'wait', secs: me.luck * 6 }
+			yield { to: door }
+			me.load = null
+			yield* this.cross(home, [door, inner])
+		}
+	}
+
+	/** Passa dalla porta di casa, che resta aperta finché serve. */
+	private *cross(home: number, along: Point[]): Routine {
+		this.doors[home]++
+		yield { along, pace: 1.3 }
+		this.doors[home]--
+	}
+
+	/** Un punto del paese all'asciutto: dove la costa rientra si va verso l'interno. */
+	private dry(inland: number, side: number) {
+		let spot = this.quarter.at(inland, side)
+		for (let more = 1; more < 24 && this.terrain.ground(spot) < DRY; more++) spot = this.quarter.at(inland + more, side)
+		return spot
+	}
+
+	private yard() {
+		return this.quarter.depot?.yard ?? this.dry(18, 3)
+	}
+
+	/** Entra in magazzino, posa ciò che ha in mano e prende `take`. */
+	private *store(me: Person, take: Load | null): Routine {
+		const { depot } = this.quarter
+		const side = (me.luck - 0.5) * 1.6
+		if (!depot) {
+			yield { to: this.yard() }
+			yield { do: 'lift', secs: 1.6 }
+			me.load = take
+			return
+		}
+		const gate = facing(depot.spot, depot.yaw, side, 4.4)
+		const deep = facing(depot.spot, depot.yaw, side, 0.2)
+		yield { to: gate }
+		yield { along: [gate, deep], pace: 1.7 }
+		if (me.load) {
+			me.load = null
+			yield { do: 'lift', secs: 1.8, face: facing(depot.spot, depot.yaw, side, -3) }
+		}
+		if (take) {
+			yield { do: 'lift', secs: 1.6, face: facing(depot.spot, depot.yaw, side, -3) }
+			me.load = take
+		}
+		yield { along: [deep, gate], pace: 1.7 }
+	}
+
+	/** Quando il magazzino è pieno la terra va curata lo stesso: resta al lavoro solo il primo della squadra. */
+	private busy(turn: number) {
+		return this.hour.working.work || turn === 0
+	}
+
+	/** Senza lavoro si va in paese a fare due chiacchiere, sempre a coppie una di fronte all'altra. */
+	private *idle(me: Person): Routine {
+		const i = this.people.indexOf(me)
+		const pair = Math.floor(i / 2)
+		const middle = this.dry(12 + (pair % 4) * 3.4, pair % 2 ? 4.2 : -3.4)
+		const [side, across] = i % 2 ? [0.6, -0.6] : [-0.6, 0.6]
+		const spot = { x: middle.x + side, z: middle.z + side * 0.4 }
+		if (Math.hypot(me.x - spot.x, me.z - spot.z) > 0.6) yield { to: spot }
+		yield { do: i % 2 ? 'talk' : 'wait', secs: 6 + me.luck * 5, face: { x: middle.x + across, z: middle.z + across * 0.4 } }
+	}
+
+	/** Falcia due file per volta camminandoci in mezzo, e lascia i covoni dietro di sé. */
+	private *reap(me: Person, turn: number): Routine {
+		if (!this.busy(turn)) return yield* this.idle(me)
+		const waiting = this.sheaves.filter(s => !s.taken).length
+		if (waiting >= PILE) return yield* this.gather(me, turn)
+		// Prima il campo suo, poi quelli degli altri.
+		for (let k = 0; k < this.crops.length; k++) {
+			const crop = this.crops[(turn + k) % this.crops.length]
+			const row = crop.rows.findIndex((_, row) => row % 2 === 0 && crop.ripe(row) && crop.ripe(row + 1) && !this.claimed.has(`${this.crops.indexOf(crop)},${row}`))
+			if (row < 0) continue
+			const claim = `${this.crops.indexOf(crop)},${row}`
+			this.claimed.add(claim)
+			const reach = [row, row + 1].flatMap(r => (crop.rows[r] ?? []).map(plant => plant.x))
+			const z = crop.rowAt(row + 0.5)
+			const [low, high] = [Math.min(...reach), Math.max(...reach)]
+			const ends = [low - 1.7, high + 1.7].map(x => crop.world(x, z))
+			const near = (p: Point) => Math.hypot(p.x - me.x, p.z - me.z)
+			const back = near(ends[1]) < near(ends[0])
+			const [from, to] = back ? [ends[1], ends[0]] : ends
+			const way = back ? -1 : 1
+			const start = back ? high + 1.7 : low - 1.7
+			yield { to: from }
+			let cut = start
+			const long = high - low
+			let dropped = 0
+			const cotton = crop.kind === 'cotton'
+			yield {
+				along: [from, to], pace: PACES.reap * (cotton ? 0.8 : 1), gesture: cotton ? 'gather' : 'scythe',
+				each: gone => {
+					const edge = start + way * (gone + (cotton ? 0.5 : BLADE))
+					if (Math.abs(edge - cut) > 0.12) {
+						for (const r of [row, row + 1]) crop.reap(r, cut, edge, this.clock)
+						cut = edge
+					}
+					// Due covoni per fila, di lato a dove è già passato.
+					if (dropped < 2 && gone > 1.7 + long * (dropped ? 0.85 : 0.4)) {
+						dropped++
+						this.sheaves.push({ ...crop.world(start + way * (gone - 1), z - 0.5), yaw: hash(gone, row) * 6, taken: false })
+					}
+				},
+			}
+			this.claimed.delete(claim)
+			return yield { do: 'wait', secs: 3 + me.luck * 3 }
+		}
+		yield* this.idle(me)
+	}
+	private readonly claimed = new Set<string>()
+
+	/** Raccoglie il covone più vicino e lo porta in magazzino. */
+	private *gather(me: Person, turn: number): Routine {
+		if (!this.busy(turn)) return yield* this.idle(me)
+		const free = this.sheaves.filter(s => !s.taken)
+		if (!free.length) return yield { do: 'wait', secs: 3 }
+		const sheaf = free.reduce((a, b) => (Math.hypot(a.x - me.x, a.z - me.z) < Math.hypot(b.x - me.x, b.z - me.z) ? a : b))
+		sheaf.taken = true
+		yield { to: { x: sheaf.x + 0.5, z: sheaf.z + 0.4 } }
+		yield { do: 'lift', secs: 1.4, face: sheaf }
+		this.sheaves.splice(this.sheaves.indexOf(sheaf), 1)
+		me.load = loadOf(this.good ?? 'grain')
+		yield* this.store(me, null)
+	}
+
+	/** Spacca un tronco, poi se lo porta via in spalla. */
+	private *chop(me: Person, stump: number): Routine {
+		if (!this.busy(stump)) return yield* this.idle(me)
+		const { site } = this.quarter
+		const [angle, r] = [stump * 2.4, 9 + hash(stump, 3) * 6]
+		const at = { x: site.x + Math.sin(angle) * r, z: site.z + Math.cos(angle) * r }
+		yield { to: { x: at.x + 1.1, z: at.z + 0.7 } }
+		yield { do: 'axe', secs: 16 + me.luck * 8, face: at, chips: 0xe3bd82 }
+		yield { do: 'lift', secs: 1.5, face: at }
+		me.load = loadOf(this.good ?? 'wood')
+		yield* this.store(me, null)
+	}
+
+	/** Riempie un secchio o una cesta in un punto, e porta tutto in magazzino. */
+	private *fetch(me: Person, spot: Point, face: Point, turn: number): Routine {
+		if (!this.busy(turn)) return yield* this.idle(me)
+		yield { to: spot }
+		yield { do: 'gather', secs: 5 + me.luck * 3, face }
+		me.load = loadOf(this.good ?? 'water')
+		yield* this.store(me, null)
+	}
+
+	/** Entra nella galleria, scava al buio e torna a respirare. */
+	private *dig(me: Person, side: number): Routine {
+		if (!this.busy(side + 1)) return yield* this.idle(me)
+		const { site, yaw } = this.quarter
+		const at = (ahead: number) => facing(site, yaw, side * 1.12, ahead)
+		yield { to: at(5) }
+		yield { along: [at(5), at(-3.6)], pace: 1.6 }
+		yield { inside: 14 + me.luck * 12 }
+		yield { along: [at(-3.6), at(5)], pace: 1.6 }
+		const heap = facing(site, yaw, side * 5.4, 5)
+		yield { to: heap }
+		yield { do: 'pick', secs: 9 + me.luck * 6, face: facing(site, yaw, side * 7, 3.4), chips: 0xb9c6cf }
+	}
+
+	/** Lavora fermo al suo posto, e ogni tanto tira il fiato. */
+	private *stand(me: Person, gesture: Gesture, spot: Point, face: Point, job: 'work' | 'step' | null, chips?: number): Routine {
+		if (job && !this.hour.working[job]) return yield* this.idle(me)
+		if (Math.hypot(me.x - spot.x, me.z - spot.z) > 0.5) yield { to: spot }
+		yield { do: gesture, secs: 8 + me.luck * 9, face, chips }
+		yield { do: 'wait', secs: 2 + me.luck * 2, face }
+	}
+
+	/** Porta gli ingredienti dal magazzino alla bottega, e il prodotto dalla bottega al magazzino. */
+	private *supply(me: Person, spot: Point, face: Point, from: GoodId[], to: GoodId | null, job: 'work' | 'step'): Routine {
+		if (!this.hour.working[job]) return yield* this.idle(me)
+		yield* this.store(me, from.length ? loadOf(from[Math.floor(this.clock) % from.length]) : null)
+		yield { to: spot }
+		if (me.load) {
+			yield { do: 'lift', secs: 1.5, face }
+			me.load = null
+		}
+		yield { do: 'talk', secs: 3 + me.luck * 3, face }
+		if (!to) return
+		yield { do: 'lift', secs: 1.5, face }
+		me.load = loadOf(to)
+	}
+
+	/** Al molo si portano le merci solo se c'è una nave da caricare. */
+	private *load(me: Person, i: number): Routine {
+		if (!this.hour.ship) return yield* this.idle(me)
+		yield* this.store(me, loadOf(this.good ?? 'food'))
+		const lane = i % 2 ? 0.35 : -0.25
+		const pier = [4.6, -9 + i * 2].map(inland => this.quarter.at(inland, lane))
+		yield { to: pier[0] }
+		yield { along: pier }
+		yield { do: 'lift', secs: 1.8, face: this.quarter.at(-9 + i * 2, 6) }
+		me.load = null
+		yield { along: [...pier].reverse() }
+	}
+
+	private *fish(me: Person): Routine {
+		const pier = [4.6, -11.9].map(inland => this.quarter.at(inland, 0.75))
+		yield { to: pier[0] }
+		yield { along: pier }
+		for (let i = 0; i < 6 && !this.hour.rest; i++) yield { do: 'rod', secs: 12, face: this.quarter.at(-30, 0.75) }
+		yield { along: [...pier].reverse() }
+		yield* this.idle(me)
+	}
+
+	/** Spazza la strada un pezzo per volta. */
+	private *sweep(): Routine {
+		const spot = this.dry(8 + Math.random() * 12, 1.6 + Math.random())
+		yield { to: spot }
+		yield { do: 'broom', secs: 9 + Math.random() * 6, face: this.quarter.at(30, 4) }
+	}
+
+	/** Gira per il paese: si ferma a parlare, guarda il mare, passa in magazzino. */
+	private *stroll(me: Person): Routine {
+		const luck = Math.random()
+		if (luck < 0.4) return yield* this.idle(me)
+		yield { to: luck < 0.6 ? this.dry(7, 4 + me.luck * 3) : luck < 0.8 ? this.yard() : this.dry(20 + me.luck * 5, -3) }
+		yield { do: 'wait', secs: 4 + me.luck * 5 }
+	}
+
+	private *play(): Routine {
+		const spot = this.dry(8 + Math.random() * 12, (Math.random() - 0.5) * 8)
+		yield { to: spot, pace: PACES.run }
+		if (Math.random() < 0.5) yield { do: 'wait', secs: 1 + Math.random() * 3 }
+	}
+}

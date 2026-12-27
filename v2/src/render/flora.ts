@@ -1,3 +1,4 @@
+import type * as THREE from 'three'
 import { Builder, model, type Paint } from './builder'
 import { blend, rgb, type P } from './sculpt'
 import { hash } from './voxel'
@@ -222,7 +223,7 @@ const CROPS = (['cane', 'grain', 'cotton'] as const).map(kind =>
 			for (let i = 0; i < stalks; i++) {
 				const a = (i / stalks) * TAU + seed
 				const [s, c] = [Math.sin(a), Math.cos(a)]
-				const high = (cane ? 1.55 : 0.82) * (0.85 + hash(i, seed) * 0.3)
+				const high = (cane ? 1.2 : 0.82) * (0.85 + hash(i, seed) * 0.3)
 				const lean = cane ? 0.16 : 0.12
 				const [x, z] = [s * 0.12, c * 0.12]
 				const top: P = [x + s * lean, high, z + c * lean]
@@ -251,14 +252,41 @@ const ROWS: Record<CropId, [number, number]> = { cane: [0x8db03f, 0x6d9335], gra
 
 /** Metà larghezza e metà profondità di un campo. */
 export const FIELD = { x: 7.2, z: 5.4 }
-const FURROW = 0.9
+export const FURROW = 0.9
+const CROP_IDS: CropId[] = ['cane', 'grain', 'cotton']
+const cropGeometry = new Map<string, THREE.BufferGeometry>()
+/** Una delle varianti di una pianta coltivata, da disegnare in tante copie. */
+export function cropModel(kind: CropId, variant: number) {
+	const name = kind + variant
+	let known = cropGeometry.get(name)
+	if (!known) cropGeometry.set(name, (known = CROPS[CROP_IDS.indexOf(kind)][variant]().geometry()))
+	return known
+}
 
-/** Un campo a solchi. `lift` è la quota del terreno rispetto al centro: sul bordo del mare non si semina. */
-export function field(b: Builder, kind: CropId, seed: number, lift: (x: number, z: number) => number, detailed: boolean) {
-	const crops = CROPS[['cane', 'grain', 'cotton'].indexOf(kind)]
+/** Il solco va seminato solo dove il terreno non scende troppo: sul bordo del mare niente. */
+const tillable = (lift: (x: number, z: number) => number) => (x: number, z: number) => [-0.5, 0, 0.5].every(side => Math.abs(lift(x, z + side * FURROW)) < 0.9)
+
+/** Dove sta ogni pianta di un campo, rispetto al suo centro. */
+export function* sownAt(kind: CropId, seed: number, lift: (x: number, z: number) => number) {
+	const good = tillable(lift)
+	const step = { cane: 0.52, grain: 0.4, cotton: 0.7 }[kind]
+	for (let row = 0; row < Math.floor((FIELD.z * 2) / FURROW); row++) {
+		const z = -FIELD.z + (row + 0.5) * FURROW
+		for (let x = -FIELD.x + 0.25; x < FIELD.x; x += step) {
+			const s = hash(Math.round(x * 9), row, Math.round(seed * 1e4))
+			// Qualche pianta manca.
+			if (s > 0.94 || !good(x, z)) continue
+			yield { row, x: x + (s - 0.5) * 0.15, y: lift(x, z) + 0.2, z: z + (hash(row, Math.round(x * 7)) - 0.5) * 0.16, variant: Math.floor(s * 40) % 3, yaw: s * 40, size: 0.85 + s * 0.35, light: 0.82 + hash(Math.round(x), row, 5) * 0.34 }
+		}
+	}
+}
+export const sown = (...of: Parameters<typeof sownAt>) => [...sownAt(...of)]
+
+/** La terra di un campo a solchi: le piante le disegna `Crop`, che da lontano sono già nel colore. `lift` è la quota del terreno rispetto al centro: sul bordo del mare non si semina. */
+export function field(b: Builder, kind: CropId, lift: (x: number, z: number) => number, detailed: boolean) {
 	const rows = Math.floor((FIELD.z * 2) / FURROW)
 	const pieces = detailed ? 12 : 3
-	const good = (x: number, z: number) => [-0.5, 0, 0.5].every(side => Math.abs(lift(x, z + side * FURROW)) < 0.9)
+	const good = tillable(lift)
 	for (let r = 0; r < rows; r++) {
 		const z = -FIELD.z + (r + 0.5) * FURROW
 		for (let i = 0; i < pieces; i++) {
@@ -273,14 +301,6 @@ export function field(b: Builder, kind: CropId, seed: number, lift: (x: number, 
 			b.poly([[x0, y(x0, a) - 0.02, z + a], [x1, y(x1, a) - 0.02, z + a], [x1, y(x1, c) + h, z + c], [x0, y(x0, c) + h, z + c]], detailed ? { ...earth, foot: 0.45 } : { ...earth, color: 0x5d4a26 })
 			b.poly([[x0, y(x0, c) + h, z + c], [x1, y(x1, c) + h, z + c], [x1, y(x1, -c) + h, z - c], [x0, y(x0, -c) + h, z - c]], crop)
 			b.poly([[x0, y(x0, -c) + h, z - c], [x1, y(x1, -c) + h, z - c], [x1, y(x1, -a) - 0.02, z - a], [x0, y(x0, -a) - 0.02, z - a]], detailed ? { ...earth, foot: 0.6 } : { ...crop, color: ROWS[kind][1] })
-		}
-		if (!detailed) continue
-		const step = { cane: 0.52, grain: 0.4, cotton: 0.7 }[kind]
-		for (let x = -FIELD.x + 0.25; x < FIELD.x; x += step) {
-			const s = hash(Math.round(x * 9), r, Math.round(seed * 1e4))
-			// Qualche pianta manca: passano i contadini.
-			if (s > 0.94 || !good(x, z)) continue
-			b.stamp(crops[Math.floor(s * 40) % 3](), x + (s - 0.5) * 0.15, lift(x, z) + 0.2, z + (hash(r, Math.round(x * 7)) - 0.5) * 0.16, s * 40, 0.85 + s * 0.35, 0.82 + hash(Math.round(x), r, 5) * 0.34)
 		}
 	}
 }

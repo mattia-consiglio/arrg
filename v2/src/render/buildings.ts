@@ -101,6 +101,49 @@ export function hearth(seed: number): P {
 	return [-off * 1.5, tall + d * 0.54 + 0.6, -d * 0.22]
 }
 
+/** La porta di una casa: quanto sta di lato e quanto in avanti. */
+export function doorstep(seed: number): [number, number] {
+	const { d, off } = measures(seed)
+	return [off, d / 2]
+}
+
+/** Il magazzino dell'isola: un fienile di assi su una base di pietra, il portone spalancato e la merce sotto gli occhi di tutti. */
+export function warehouse(b: Builder) {
+	const [w, d, tall] = [8.4, 5.6, 3.6]
+	const boards: Paint = { skin: 'plank', color: 0x9a6b45, foot: 0.62 }
+	const inside: Paint = { skin: 'plank', color: 0x2c1f16 }
+	const gate = 1.55
+	b.box([0, -ROOTS, -0.4], [w + 0.3, ROOTS + 0.22, d + 0.3], STONE)
+	// Le pareti hanno uno spessore: dal portone si vede dentro.
+	b.box([0, 0.2, -0.4 - d / 2 + 0.1], [w, tall - 0.2, 0.2], boards, 'y')
+	for (const s of SIDES) {
+		b.box([s * (w / 2 - 0.1), 0.2, -0.4], [0.2, tall - 0.2, d], boards, 'y')
+		b.box([s * (gate + (w / 2 - gate) / 2), 0.2, d / 2 - 0.5], [w / 2 - gate, tall - 0.2, 0.2], boards, 'y')
+		// I battenti aperti contro la facciata, con la croce di rinforzo.
+		b.box([s * (gate + 0.86), 0.25, d / 2 - 0.34], [1.6, 2.7, 0.1], { skin: 'plank', color: 0x7d4a30 }, 'y')
+		b.beam([s * (gate + 0.14), 0.4, d / 2 - 0.25], [s * (gate + 1.58), 2.8, d / 2 - 0.25], 0.14, 0.08, TIMBER)
+		for (const y of [0.4, 2.75]) b.box([s * (gate + 0.86), y, d / 2 - 0.26], [1.6, 0.14, 0.08], TIMBER)
+		for (const z of [-0.4 - d / 2 + 0.15, d / 2 - 0.5]) b.box([s * (w / 2 - 0.05), 0.1, z], [0.32, tall - 0.1, 0.32], TIMBER, 'y')
+		b.box([s * (gate + 0.02), 0.1, d / 2 - 0.45], [0.24, 3, 0.3], TIMBER, 'y')
+	}
+	b.box([0, 3, d / 2 - 0.45], [gate * 2 + 0.4, 0.28, 0.32], TIMBER)
+	b.box([0, 3.2, d / 2 - 0.5], [gate * 2, tall - 3.2, 0.2], boards, 'y')
+	b.box([0, 0.2, -0.4], [w - 0.3, 0.04, d - 0.3], inside, 'z')
+	for (const [x, z, k] of [[-1.1, -1.4, 0.9], [-0.1, -1.7, 1], [1, -1.3, 0.85], [-0.6, -1.6, 0.7]] as P[]) crate(b, [x, x === -0.6 ? 1.15 : 0.24, z], k, x)
+	b.at(0, 0, -0.4, 0, () => gable(b, w, d, tall, 2.3, { skin: 'tile', color: 0x7a5a48 }, boards, 0.6))
+	// La finestra del fienile, con l'argano per issare i sacchi.
+	b.at(w / 2, tall + 0.35, -0.4, Math.PI / 2, () => pane(b, 0.8, 0.8, null))
+	b.at(-w / 2, tall + 0.35, -0.4, -Math.PI / 2, () => pane(b, 0.8, 0.8, null))
+	b.lathe([gate + 0.05, 2.35, d / 2 - 0.1], [[0.13, 0], [0.13, 0.32]], 6, { skin: 'plain', color: 0xe8c46a })
+	for (let k = 0; k < 4; k++) b.at(gate + 0.05, 2.35, d / 2 - 0.1, (k * Math.PI) / 2, () => b.lamp([0, 0, 0.13], 0.2, 0.3))
+	// Fuori, ciò che aspetta di entrare.
+	for (const [x, z, k] of [[-3.6, 3.7, 0.95], [-2.7, 3.9, 0.8], [3.2, 3.6, 1]] as P[]) crate(b, [x, 0, z], k, x * 0.3)
+	crate(b, [-3.3, 0.95, 3.75], 0.7, 0.5)
+	for (const [i, x] of [4.1, 4.5, 4.3].entries()) sack(b, [x, i > 1 ? 0.5 : 0, 3.4 + (i % 2) * 0.5], i)
+	cask(b, [-4.6, 0, 3.3], 1.1)
+	cask(b, [-4.7, 0, 2.4], 1.1)
+}
+
 /** Una casa del villaggio: zoccolo di pietra, intonaco con i travi a vista e tetto di coppi. */
 export function house(b: Builder, seed: number, side: Side) {
 	const { w, d, tall, off } = measures(seed)
