@@ -117,7 +117,7 @@ body,
 	position: absolute;
 	inset: 0;
 	margin: auto;
-	width: min(640px, calc(100% - 32px));
+	width: min(720px, calc(100% - 32px));
 	height: fit-content;
 	max-height: calc(100% - 16px);
 	display: flex;
@@ -192,17 +192,118 @@ body,
 	text-align: center;
 	font-size: 22px;
 }
-.row.stat .value {
-	width: 64px;
-	text-align: right;
-	font-size: 20px;
-}
 .row.stat button {
 	min-width: 46px;
 }
-.panel .wide {
-	width: 100%;
-	margin-top: 6px;
+.hud .with-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-width: 56px;
+}
+.tabs {
+	display: flex;
+	gap: 6px;
+}
+.panel .tabs button[aria-selected='true'] {
+	background: var(--gold);
+	box-shadow: inset 0 -4px 0 #cf9b2f;
+}
+.facts {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: 2px;
+}
+.facts div,
+.hold-title,
+.cargo li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.facts dt {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.facts dd,
+.hold-title span,
+.cargo span {
+	margin-left: auto;
+}
+.hold-title {
+	margin-top: 8px;
+}
+.cargo {
+	list-style: none;
+	padding: 4px 0 0;
+}
+.cargo .free {
+	width: 18px;
+	height: 18px;
+	background: #5a4432;
+}
+.hold-line {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font-size: 19px;
+}
+.hold-line .hold-bar {
+	flex: 1;
+	height: 24px;
+}
+.row.goods .name {
+	flex: 0 0 150px;
+}
+.panel .row small.coins {
+	display: flex;
+}
+.sells {
+	margin-left: 8px;
+}
+.amount {
+	flex: 1;
+	display: grid;
+	grid-template-columns: auto 1fr;
+	align-items: baseline;
+	column-gap: 8px;
+}
+.amount b {
+	font-weight: 400;
+	font-size: 23px;
+	line-height: 1;
+}
+.amount small {
+	grid-row: 1;
+	grid-column: 2;
+	text-align: right;
+}
+.reach {
+	grid-column: 1 / -1;
+	position: relative;
+	height: 10px;
+	background: #5a4432;
+}
+.reach i {
+	position: absolute;
+	left: 0;
+	top: 2px;
+	bottom: 2px;
+	background: var(--good);
+}
+.reach .most {
+	background: #9c8262;
+}
+.voyages {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-right: auto;
+}
+.voyages button {
+	padding: 0 10px;
 }
 .panel .note {
 	min-height: 1.3em;
@@ -229,7 +330,10 @@ body,
 	font-size: 21px;
 	grid-row: span 2;
 }
-.status .detail,
+.status .hold-bar {
+	grid-column: 1 / -1;
+	height: 10px;
+}
 .status .crew {
 	grid-column: 1 / -1;
 	display: flex;
@@ -262,8 +366,44 @@ body,
 .icon.rum {
 	color: #7a3b1d;
 }
+.fire .icon.gold,
+.with-icon.fire .icon {
+	color: inherit;
+}
 .icon.gold {
 	color: #a87614;
+}
+.icon.life {
+	color: #b93a26;
+}
+.bar .icon {
+	color: inherit;
+	vertical-align: -1px;
+}
+.food {
+	--good: #c98338;
+}
+.water {
+	--good: #3b8bbd;
+}
+.rum {
+	--good: #8a4424;
+}
+.hold-bar {
+	display: flex;
+	height: 18px;
+	padding: 3px;
+	background: #5a4432;
+}
+.hold-bar span {
+	display: contents;
+}
+.hold-bar i {
+	background: var(--good);
+}
+.hold-bar .new,
+.reach .new {
+	background: color-mix(in srgb, var(--good) 55%, #fff);
 }
 .icon.mood {
 	color: #397a36;
@@ -389,6 +529,15 @@ body,
 	}
 	.panel .columns {
 		grid-template-columns: 1fr;
+	}
+	.row.goods {
+		flex-wrap: wrap;
+	}
+	.row.goods .name {
+		flex: 1 0 60%;
+	}
+	.actions {
+		flex-wrap: wrap;
 	}
 }
 .failure {

@@ -1,0 +1,103 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+import { SUPPLY_IDS } from '../sim/data'
+import { NO_TRADE, unitsOf, type Trade } from '../sim/progress'
+import type { Supplies } from '../sim/types'
+import { Icon, type IconName } from './Icon'
+
+export const Gold = ({ value }: { value: number | string }) => (
+	<span className="coins">
+		<Icon name="gold" size={16} /> {value}
+	</span>
+)
+
+interface IconButtonProps {
+	icon: IconName
+	label: string
+	act: () => void
+	disabled?: boolean
+	fire?: boolean
+	children?: ReactNode
+}
+
+export const IconButton = ({ icon, label, act, disabled, fire, children }: IconButtonProps) => (
+	<button
+		className={fire ? 'with-icon fire' : 'with-icon'}
+		aria-label={label}
+		title={label}
+		disabled={disabled}
+		onClick={act}
+	>
+		<Icon name={icon} />
+		{children}
+	</button>
+)
+
+/** La stiva intera: ogni merce ha il suo colore, più chiaro ciò che si sta comprando. */
+export function HoldBar({ supplies, hold, trade = NO_TRADE }: { supplies: Supplies; hold: number; trade?: Trade }) {
+	return (
+		<div className="hold-bar" aria-hidden="true">
+			{SUPPLY_IDS.map(id => {
+				const held = unitsOf(supplies, id)
+				const kept = held + Math.min(0, trade[id])
+				return (
+					<span key={id} className={id}>
+						<i style={{ width: `${(kept / hold) * 100}%` }} />
+						<i className="new" style={{ width: `${(Math.max(0, trade[id]) / hold) * 100}%` }} />
+					</span>
+				)
+			})}
+		</div>
+	)
+}
+
+interface StepperProps {
+	label: string
+	disabled: boolean
+	/** Riceve quante unità aggiungere: di più se si tiene premuto a lungo. */
+	act: (step: number) => void
+	children: ReactNode
+}
+
+const FIRST_REPEAT = 350
+const REPEAT = 80
+
+/** Pulsante − o +: un tocco vale 1, tenendolo premuto accelera. */
+export function Stepper({ label, disabled, act, children }: StepperProps) {
+	const latest = useRef(act)
+	const timer = useRef(0)
+	useEffect(() => {
+		latest.current = act
+	})
+	const stop = () => window.clearTimeout(timer.current)
+	useEffect(() => stop, [])
+	useEffect(() => {
+		if (disabled) stop()
+	}, [disabled])
+
+	const start = () => {
+		stop()
+		let count = 0
+		const again = () => {
+			latest.current(count < 12 ? 1 : count < 30 ? 5 : 25)
+			timer.current = window.setTimeout(again, count++ ? REPEAT : FIRST_REPEAT)
+		}
+		again()
+	}
+
+	return (
+		<button
+			className="square"
+			aria-label={label}
+			disabled={disabled}
+			onPointerDown={e => e.button === 0 && start()}
+			onPointerUp={stop}
+			onPointerLeave={stop}
+			onPointerCancel={stop}
+			onContextMenu={e => e.preventDefault()}
+			// Da tastiera non c'è un puntatore: arriva solo il clic.
+			onClick={e => e.detail === 0 && act(1)}
+		>
+			{children}
+		</button>
+	)
+}

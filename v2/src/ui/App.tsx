@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { SUPPLIES, SUPPLY_IDS } from '../sim/data'
+import { unitsOf } from '../sim/progress'
+import { HoldBar, IconButton } from './controls'
 import { Icon, type IconName } from './Icon'
 import { SettingsPanel, ShipPanel, ShopPanel, type PanelName } from './Panels'
 import { Session, type Hud } from './session'
@@ -80,14 +82,12 @@ function Panels({ session }: { session: Session }) {
 						</p>
 					</div>
 					{!hud.port.friendly && !hud.port.guards && (
-						<button className="fire" disabled={hud.port.landing !== null} onClick={session.land}>
-							{hud.port.landing === null ? 'Sbarca' : `${Math.round(hud.port.landing * 100)}%`}
-						</button>
+						<IconButton icon="land" label="Sbarca" fire disabled={hud.port.landing !== null} act={session.land}>
+							{hud.port.landing !== null && `${Math.round(hud.port.landing * 100)}%`}
+						</IconButton>
 					)}
 					{canShop && (
-						<button className="fire" onClick={() => setPanel('shop')}>
-							Negozio
-						</button>
+						<IconButton icon="shop" label="Negozio" fire act={() => setPanel('shop')} />
 					)}
 				</section>
 			)}
@@ -128,7 +128,7 @@ function Status({ hud, openShip }: { hud: Hud; openShip: () => void }) {
 			<p className="level">Liv {hud.level}</p>
 			<div className="bar" style={{ '--hp': hud.hp / hud.maxHp } as React.CSSProperties}>
 				<span>
-					Vita {hud.hp}/{hud.maxHp}
+					<Icon name="life" size={12} /> {hud.hp}/{hud.maxHp}
 				</span>
 			</div>
 			<div className="bar xp" style={{ '--hp': hud.xp / hud.xpNext } as React.CSSProperties}>
@@ -136,26 +136,32 @@ function Status({ hud, openShip }: { hud: Hud; openShip: () => void }) {
 					XP {hud.xp}/{hud.xpNext}
 				</span>
 			</div>
-			<p className="detail">
-				<span className="coins">
-					<Icon name="gold" size={16} /> {hud.gold} oro
-				</span>
-				<span>Attacco {hud.attack}</span>
-			</p>
 			<ul className="crew">
-				{SUPPLY_IDS.map(id => (
-					<li key={id} className={hud.supplies[id] <= 2 ? 'low' : ''} aria-label={SUPPLIES[id].name}>
-						<Icon name={id} size={16} /> {Math.ceil(hud.supplies[id])}
-					</li>
-				))}
+				<li aria-label="Oro">
+					<Icon name="gold" size={16} /> {hud.gold}
+				</li>
+				<li aria-label="Attacco">
+					<Icon name="attack" size={16} /> {hud.attack}
+				</li>
 				<li className={hud.mood < 50 ? 'low' : ''} aria-label="Umore dell'equipaggio">
 					<Icon name="mood" size={16} /> {hud.mood}%
 				</li>
 			</ul>
+			<ul className="crew">
+				{SUPPLY_IDS.map(id => (
+					<li key={id} className={hud.supplies[id] <= 2 ? 'low' : ''} aria-label={SUPPLIES[id].name}>
+						<Icon name={id} size={16} /> {unitsOf(hud.supplies, id)}
+					</li>
+				))}
+				<li aria-label="Stiva occupata">
+					<Icon name="hold" size={16} /> {hud.cargo}/{hud.hold}
+				</li>
+			</ul>
+			<HoldBar supplies={hud.supplies} hold={hud.hold} />
 			{hud.freePoints > 0 && (
-				<button className="fire" onClick={openShip}>
-					Assegna {hud.freePoints} punti
-				</button>
+				<IconButton icon="star" label={`Assegna ${hud.freePoints} punti`} fire act={openShip}>
+					+{hud.freePoints}
+				</IconButton>
 			)}
 		</section>
 	)
@@ -177,11 +183,13 @@ function Target({ hud, session }: { hud: Hud; session: Session }) {
 				</div>
 			</div>
 			{!target.engaged && (
-				<button className="fire" onClick={session.attack}>
-					Attacca
-				</button>
+				<IconButton icon="attack" label="Attacca" fire act={session.attack} />
 			)}
-			<button onClick={session.release}>{target.engaged ? 'Ritirati' : 'Lascia'}</button>
+			<IconButton
+				icon={target.engaged ? 'retreat' : 'close'}
+				label={target.engaged ? 'Ritirati' : 'Lascia'}
+				act={session.release}
+			/>
 		</section>
 	)
 }

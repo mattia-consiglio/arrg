@@ -46,17 +46,18 @@ interface Supply {
 	name: string
 	/** Consumo rispetto al cibo. */
 	use: number
-	/** Quota di stiva riempita da "Rifornisci". */
-	share: number
 }
 
 export const SUPPLIES: Record<SupplyId, Supply> = {
-	food: { name: 'Cibo', use: 1, share: 0.3 },
-	water: { name: 'Acqua', use: 1, share: 0.3 },
-	rum: { name: 'Rum', use: 0.5, share: 0.15 },
+	food: { name: 'Cibo', use: 1 },
+	water: { name: 'Acqua', use: 1 },
+	rum: { name: 'Rum', use: 0.5 },
 }
 /** Prezzi in un porto senza specialità. */
 export const PRICES: Prices = { food: 3, water: 2, rum: 5, repair: 0.4, gear: 1 }
+
+/** Vendere rende questa parte del prezzo di acquisto. */
+export const SELL_SHARE = 0.5
 
 export const SUPPLY_IDS: SupplyId[] = ['food', 'water', 'rum']
 export const STARTING_SUPPLIES: Supplies = { food: 12, water: 12, rum: 6 }

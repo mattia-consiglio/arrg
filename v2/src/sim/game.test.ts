@@ -3,11 +3,15 @@ import { ISLANDS, pointsFor, statsFor, totalPoints, WORLD_SIZE } from './data'
 import { Game } from './game'
 import {
 	autoAssign,
+	canTrade,
 	cargoUsed,
 	freePoints,
 	gearCost,
 	maxPerStat,
+	mostOf,
+	NO_TRADE,
 	pricesAt,
+	provisionsFor,
 	respecCost,
 	spentPoints,
 	xpToNext,
@@ -188,7 +192,7 @@ describe('crescita', () => {
 		const game = inPort()
 		game.player!.gold = 1000
 		expect(game.pointsProblem({ life: maxPerStat(1) + 1, attack: 0, hold: 2 })).toBe('invalid')
-		game.buySupply('water', 20)
+		expect(game.trade({ ...NO_TRADE, water: 20 })).toBe(true)
 		expect(game.pointsProblem({ life: 5, attack: 4, hold: 0 })).toBe('hold')
 	})
 })
@@ -197,16 +201,44 @@ describe('negozio e provviste', () => {
 	it('si compra solo in un porto amico, entro oro e stiva', () => {
 		const away = new Game(1)
 		away.player!.gold = 500
-		expect(away.buySupply('food', 5)).toBe(0)
+		expect(away.trade({ ...NO_TRADE, food: 5 })).toBe(false)
 
 		const game = inPort()
 		const player = game.player!
 		player.gold = pricesAt(game.port).food * 3
-		expect(game.buySupply('food', 5)).toBe(3)
+		expect(mostOf('food', player, NO_TRADE, game.port)).toBe(3)
+		expect(game.trade({ ...NO_TRADE, food: 4 })).toBe(false)
+		expect(game.trade({ ...NO_TRADE, food: 3 })).toBe(true)
 		expect(player.gold).toBe(0)
 		player.gold = 1000
-		game.buySupply('water', 1000)
+		const most = mostOf('water', player, NO_TRADE, game.port)
+		expect(game.trade({ ...NO_TRADE, water: most + 1 })).toBe(false)
+		expect(game.trade({ ...NO_TRADE, water: most })).toBe(true)
 		expect(cargoUsed(player.supplies)).toBe(statsFor(player).hold)
+	})
+
+	it('vendere libera posto e rende metà del prezzo, mai più di quanto si ha', () => {
+		const game = inPort()
+		const player = game.player!
+		player.supplies = { food: 10, water: 10, rum: 6 }
+		player.gold = 0
+		expect(game.trade({ ...NO_TRADE, rum: -7 })).toBe(false)
+		expect(game.trade({ food: 0, water: 0, rum: -6 })).toBe(true)
+		expect(player.supplies.rum).toBe(0)
+		expect(player.gold).toBe(pricesAt(game.port).rum * 3)
+	})
+
+	it('le provviste per una durata tengono le proporzioni e rispettano oro e stiva', () => {
+		const game = inPort()
+		const player = game.player!
+		player.supplies = { food: 0, water: 0, rum: 0 }
+		player.gold = 1000
+		expect(provisionsFor(10, player, game.port)).toEqual({ food: 10, water: 10, rum: 5 })
+		const big = provisionsFor(60, player, game.port)
+		expect(big.food).toBe(big.water)
+		expect(canTrade(player, big, game.port)).toBe(true)
+		player.gold = 0
+		expect(provisionsFor(10, player, game.port)).toEqual(NO_TRADE)
 	})
 
 	it('un equipaggiamento migliora la nave e non supera il suo livello', () => {

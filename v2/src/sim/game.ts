@@ -16,24 +16,25 @@ import {
 import { islandNames } from './names'
 import { distance, Navigator, shoreDistance } from './path'
 import {
+	canTrade,
 	cargoUsed,
 	conquestXp,
 	freePoints,
 	gearCost,
 	maxPerStat,
 	moodGoal,
-	pricesAt,
 	repairCost,
 	respecCost,
-	restockPlan,
 	spentPoints,
 	STATS,
 	supplyUse,
+	tradeCost,
+	type Trade,
 	xpForSinking,
 	xpToNext,
 } from './progress'
 import { nextRandom } from './random'
-import type { EnemySpawn, GearId, Island, Point, Ship, StatPoints, SupplyId, World } from './types'
+import type { EnemySpawn, GearId, Island, Point, Ship, StatPoints, World } from './types'
 
 const SHOT_SPEED = 34
 const BARREL_LIFE = 90
@@ -275,22 +276,13 @@ export class Game {
 		return true
 	}
 
-	/** Compra fino a `amount` unità, quante ne permettono oro e stiva. */
-	buySupply(id: SupplyId, amount: number) {
+	/** Compra e vende in un colpo solo, oppure non fa nulla. */
+	trade(trade: Trade) {
 		const player = this.player
-		if (!player) return 0
-		const space = statsFor(player).hold - cargoUsed(player.supplies)
-		const price = pricesAt(this.port)[id]
-		const bought = Math.max(0, Math.min(amount, space, Math.floor(player.gold / price)))
-		if (!bought || !this.pay(bought * price)) return 0
-		player.supplies[id] += bought
-		return bought
-	}
-
-	restock() {
-		if (!this.player) return
-		const { buy } = restockPlan(this.player, this.port)
-		for (const id of SUPPLY_IDS) this.buySupply(id, buy[id])
+		if (!player || !this.port || !canTrade(player, trade, this.port)) return false
+		player.gold -= tradeCost(trade, this.port)
+		for (const id of SUPPLY_IDS) player.supplies[id] = Math.max(0, player.supplies[id] + trade[id])
+		return true
 	}
 
 	/** Il livello dell'equipaggiamento non supera quello della nave. */

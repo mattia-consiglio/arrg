@@ -3,12 +3,13 @@ import {
 	GEAR,
 	MAX_STAT_SHARE,
 	PRICES,
+	SELL_SHARE,
 	statsFor,
 	SUPPLIES,
 	SUPPLY_IDS,
 	totalPoints,
 } from './data'
-import type { CategoryId, GearId, Island, Prices, Ship, StatPoints, Supplies } from './types'
+import type { CategoryId, GearId, Island, Prices, Ship, StatPoints, Supplies, SupplyId } from './types'
 
 /** Conti su esperienza, punti, provviste e prezzi. Nessuno di questi cambia lo stato. */
 
@@ -66,20 +67,65 @@ export const gearCost = (id: GearId, owned: number, port?: Port) =>
 export const repairCost = (ship: Ship, port?: Port) =>
 	Math.ceil(Math.max(0, statsFor(ship).maxHp - ship.hp) * pricesAt(port).repair)
 
-/** Quanto manca per una scorta equilibrata che lascia libera parte della stiva. */
-export function restockPlan(ship: Ship, port?: Port) {
-	const { hold } = statsFor(ship)
+// --- Compravendita ---
+
+/** Unità da comprare (positive) o da vendere (negative) per ogni merce. */
+export type Trade = Supplies
+
+export const NO_TRADE: Trade = { food: 0, water: 0, rum: 0 }
+
+/** Unità intere a bordo: una razione iniziata occupa ancora il suo posto. */
+export const unitsOf = (supplies: Supplies, id: SupplyId) => Math.ceil(supplies[id])
+
+/** Oro da pagare, negativo se si incassa. Arrotonda sempre a favore del porto. */
+export function tradeCost(trade: Trade, port: Port) {
 	const prices = pricesAt(port)
-	const buy: Supplies = { food: 0, water: 0, rum: 0 }
-	let space = hold - cargoUsed(ship.supplies)
-	let cost = 0
-	for (const id of SUPPLY_IDS) {
-		const wanted = Math.floor(hold * SUPPLIES[id].share)
-		buy[id] = Math.max(0, Math.min(space, wanted - Math.ceil(ship.supplies[id])))
-		space -= buy[id]
-		cost += buy[id] * prices[id]
+	return Math.ceil(
+		SUPPLY_IDS.reduce(
+			(sum, id) => sum + trade[id] * prices[id] * (trade[id] < 0 ? SELL_SHARE : 1),
+			0,
+		),
+	)
+}
+
+export function canTrade(ship: Ship, trade: Trade, port: Port) {
+	const change = SUPPLY_IDS.reduce((sum, id) => sum + trade[id], 0)
+	return (
+		SUPPLY_IDS.every(id => Number.isInteger(trade[id]) && trade[id] >= -unitsOf(ship.supplies, id)) &&
+		// Una stiva già troppo piena si può sempre alleggerire.
+		(change <= 0 || cargoUsed(ship.supplies) + change <= statsFor(ship).hold) &&
+		tradeCost(trade, port) <= ship.gold
+	)
+}
+
+/** Il massimo che si può comprare di una merce senza toccare il resto dello scambio. */
+export function mostOf(id: SupplyId, ship: Ship, trade: Trade, port: Port) {
+	let low = trade[id]
+	let high = Math.max(low, statsFor(ship).hold)
+	while (low < high) {
+		const middle = Math.ceil((low + high) / 2)
+		if (canTrade(ship, { ...trade, [id]: middle }, port)) low = middle
+		else high = middle - 1
 	}
-	return { buy, cost }
+	return low
+}
+
+/** Minuti di mare prima che finisca la prima provvista. */
+export const enduranceOf = (ship: Pick<Ship, 'level' | 'supplies'>) =>
+	Math.min(...SUPPLY_IDS.map(id => ship.supplies[id] / supplyUse(ship.level, id)))
+
+/**
+ * Le provviste che mancano per navigare `minutes` minuti, nelle giuste proporzioni.
+ * Se oro o stiva non bastano, riduce la durata invece di togliere una sola merce.
+ */
+export function provisionsFor(minutes: number, ship: Ship, port: Port): Trade {
+	for (let m = minutes; m > 0; m--) {
+		const trade = { ...NO_TRADE }
+		for (const id of SUPPLY_IDS)
+			trade[id] = Math.max(0, Math.ceil(supplyUse(ship.level, id) * m) - unitsOf(ship.supplies, id))
+		if (canTrade(ship, trade, port)) return trade
+	}
+	return { ...NO_TRADE }
 }
 
 export const conquestXp = (level: number) => xpForSinking(level) * 3

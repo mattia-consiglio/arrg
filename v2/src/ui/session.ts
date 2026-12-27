@@ -3,12 +3,13 @@ import { attackOf, CATEGORIES, LANDING_SECONDS, statsFor, SUPPLIES } from '../si
 import { Game } from '../sim/game'
 import {
 	cargoUsed,
+	enduranceOf,
 	freePoints,
 	repairCost,
-	restockPlan,
 	xpToNext,
+	type Trade,
 } from '../sim/progress'
-import type { Gear, GearId, Island, Ship, StatPoints, Supplies, SupplyId } from '../sim/types'
+import type { Gear, GearId, Island, Ship, StatPoints, Supplies } from '../sim/types'
 import { listen } from './input'
 import { loadSave, loadSettings, writeSave, writeSettings, type Settings } from './save'
 
@@ -32,7 +33,10 @@ export interface Hud {
 	freePoints: number
 	freeRespec: boolean
 	repairCost: number
-	restock: { cost: number; units: number }
+	/** Minuti di mare con le provviste a bordo. */
+	endurance: number
+	speed: number
+	range: number
 	safe: boolean
 	target: {
 		id: number
@@ -134,8 +138,7 @@ export class Session {
 		this.publish()
 		return result
 	}
-	buySupply = (id: SupplyId, amount: number) => this.settle(this.game.buySupply(id, amount))
-	restock = () => this.settle(this.game.restock())
+	trade = (trade: Trade) => this.settle(this.game.trade(trade))
 	buyGear = (id: GearId) => this.settle(this.game.buyGear(id))
 	land = () => this.settle(this.game.land())
 	repairNow = () => this.settle(this.game.repairNow())
@@ -232,7 +235,6 @@ export class Session {
 		const shown = statsFor(ship)
 		const stats = player && statsFor(player)
 		const port = player?.docked ? world.islands.find(i => i.id === player.dockIsland) : undefined
-		const plan = restockPlan(ship, port)
 		const target = this.game.ship(this.view.selectedId)
 		return {
 			hp: Math.max(0, Math.ceil(player?.hp ?? 0)),
@@ -251,7 +253,9 @@ export class Session {
 			freePoints: freePoints(ship),
 			freeRespec: ship.freeRespec,
 			repairCost: repairCost(ship, port),
-			restock: { cost: plan.cost, units: plan.buy.food + plan.buy.water + plan.buy.rum },
+			endurance: enduranceOf(ship),
+			speed: shown.speed,
+			range: shown.range,
 			safe: this.game.sheltered,
 			target: target
 				? {
