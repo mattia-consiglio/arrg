@@ -41,6 +41,8 @@ export function createWater(islands: Island[], size: number) {
 		uSize: { value: size },
 		/** 0 nel gioco, 1 sulla mappa: da lontano le increspature sarebbero rumore. */
 		uFar: { value: 0 },
+		/** Centro di ogni isola, e 1 se è del giocatore: sulla mappa hanno un alone. */
+		uIslands: { value: islands.map(i => new THREE.Vector3(i.center.x, i.center.z, 0)) },
 	}
 	const material = new THREE.MeshLambertMaterial()
 	material.onBeforeCompile = shader => {
@@ -57,6 +59,7 @@ export function createWater(islands: Island[], size: number) {
 				uniform float uSize;
 				uniform float uFar;
 				uniform sampler2D uShore;
+				uniform vec3 uIslands[${islands.length}];
 				${SEA_NOISE}`,
 			)
 			.replace(
@@ -75,6 +78,16 @@ export function createWater(islands: Island[], size: number) {
 				float foam = step(shore, 4.2) * step(0.72, wave + ripple * 0.35);
 				foam = max(foam, step(shore + ripple * 1.6, 1.4));
 				diffuseColor.rgb = mix(sea, vec3(0.86, 0.95, 0.93), foam * 0.8);
+				if (uFar > 0.0) {
+					float nearest = 1.0e9, mine = 0.0;
+					for (int i = 0; i < ${islands.length}; i++) {
+						float d = distance(tile, uIslands[i].xy);
+						if (d < nearest) { nearest = d; mine = uIslands[i].z; }
+					}
+					vec3 halo = mix(vec3(0.75, 0.10, 0.05), vec3(0.10, 0.85, 0.22), mine);
+					float glow = (1.0 - smoothstep(3.0, 17.0, shore)) * 0.55 + step(shore, 5.0) * 0.35;
+					diffuseColor.rgb = mix(diffuseColor.rgb, halo, glow * uFar);
+				}
 				vec2 fleck = floor(vSea / 0.25) * 0.25;
 				vec2 shadowWave = (vec2(
 					seaNoise(fleck * 0.9 + vec2(uTime * 0.9, 0.0)),

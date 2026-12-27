@@ -37,7 +37,8 @@ import {
 	STATS,
 	supplyUse,
 	tradeCost,
-	traderCost,
+	TRADER_PRICE,
+	traderUpgradeCost,
 	unitsOf,
 	type Trade,
 	xpForSinking,
@@ -124,6 +125,9 @@ export interface AwayReport {
 	sold: number
 }
 
+/** Quanto resta indietro chi segue una nave. */
+const ESCORT_GAP = 13
+
 /**
  * Le regole del gioco, senza grafica né browser. Avanza con `step` e segnala
  * ciò che è successo in `world.events`, che la grafica legge e svuota.
@@ -204,6 +208,9 @@ export class Game {
 		for (const island of this.world.islands) if (island.owner === 'enemy') this.placeGuards(island)
 	}
 
+	/** Nave propria che il giocatore sta seguendo. */
+	escorting: number | null = null
+
 	get player(): Ship | undefined {
 		return this.ship(this.world.playerId)
 	}
@@ -218,10 +225,45 @@ export class Game {
 	sailTo(to: Point) {
 		const player = this.player
 		if (!player) return
+		this.escorting = null
 		player.chasing = false
 		player.dockIsland = null
 		player.docked = false
 		player.path = this.navigator.find(player, to)
+	}
+
+	/** Naviga in scia a una propria nave finché non riceve un altro ordine. */
+	escort(shipId: number | null) {
+		const { player } = this
+		const lead = this.ship(shipId)
+		if (!player) return
+		if (this.escorting !== null) player.path = []
+		this.escorting = null
+		if (!lead || lead === player || lead.owner !== 'player') return
+		this.sailTo(lead)
+		this.escorting = lead.id
+		player.repathLeft = 0
+	}
+
+	private followLead(dt: number) {
+		if (this.escorting === null) return
+		const { player } = this
+		const lead = this.ship(this.escorting)
+		if (!player || !lead) {
+			this.escorting = null
+			if (player) player.path = []
+			return
+		}
+		player.repathLeft -= dt
+		if (player.repathLeft > 0) return
+		player.repathLeft = 0.25
+		const behind = this.navigator.nearestSea({
+			x: lead.x - Math.sin(lead.heading) * ESCORT_GAP,
+			z: lead.z - Math.cos(lead.heading) * ESCORT_GAP,
+		})
+		// Con la nave ferma basta esserle vicino, senza girarle intorno.
+		const close = lead.speed < 1 && distance(player, lead) < ESCORT_GAP * 1.6
+		player.path = close ? [] : this.navigator.find(player, behind)
 	}
 
 	dockAt(islandId: number) {
@@ -234,7 +276,8 @@ export class Game {
 
 	attack(targetId: number) {
 		const player = this.player
-		if (!player || targetId === player.id || !this.ship(targetId)) return
+		if (!player || this.ship(targetId)?.owner !== 'enemy') return
+		this.escorting = null
 		player.targetId = targetId
 		player.chasing = true
 		player.dockIsland = null
@@ -401,13 +444,13 @@ export class Game {
 	}
 
 	/** Compra un mercantile, che riprende una rotta rimasta senza nave o ne comincia una. */
-	buyTrader(level: number) {
+	buyTrader() {
 		const { player, port, world } = this
 		const orphan = world.routes.find(r => !this.fleet.shipOf(r))
 		const stops = orphan?.stops ?? this.fleet.suggest()
-		if (!player || !port?.shipyard || !stops || level < 1 || level > player.level) return null
-		if (this.traders >= this.fleetLimit || !this.pay(traderCost(level))) return null
-		const ship = this.addTrader(level, port.dock)
+		if (!player || !port?.shipyard || !stops) return null
+		if (this.traders >= this.fleetLimit || !this.pay(TRADER_PRICE)) return null
+		const ship = this.addTrader(1, port.dock)
 		const route: Route = orphan ?? {
 			id: world.nextId++,
 			shipId: 0,
@@ -422,6 +465,19 @@ export class Game {
 		if (!orphan) world.routes.push(route)
 		Object.assign(ship, this.fleet.berth(port, route))
 		return route
+	}
+
+	/** Un livello alla volta, ovunque si trovi la nave, e mai oltre il livello del giocatore. */
+	upgradeTrader(routeId: number) {
+		const route = this.world.routes.find(r => r.id === routeId)
+		const ship = route && this.fleet.shipOf(route)
+		if (!ship || !this.player || ship.level >= this.player.level) return false
+		if (!this.pay(traderUpgradeCost(ship.level), true)) return false
+		this.changeHull(ship, () => {
+			ship.level++
+			ship.points = pointsFor(ship.category, ship.level)
+		})
+		return true
 	}
 
 	private addTrader(level: number, home: Point) {
@@ -584,6 +640,7 @@ export class Game {
 		const { world } = this
 		world.time += dt
 		this.fleet.step(dt)
+		this.followLead(dt)
 		for (const ship of world.ships) {
 			if (ship.category === 'tower') this.watch(ship)
 			else {

@@ -9,6 +9,7 @@ import { Particles } from './particles'
 import { towerGeometry } from './towerModel'
 import { shipBeam, shipGeometry, type ShipCategory } from './shipModel'
 import { createShipMaterials } from './shipMaterial'
+import { TapMarks } from './tapMarks'
 import { Wakes } from './wakes'
 import { createWater } from './water'
 
@@ -23,7 +24,7 @@ const AUTO_CENTER_AFTER = 2.5
 const SHADOW_SPAN = 70
 const MAX_BALLS = 160
 const MAX_DASHES = 220
-const MAX_ROUTE_DASHES = 700
+const MAX_ROUTE_DASHES = 1600
 const COURSE = 0xfff3cf
 const ATTACK_COURSE = 0xff7a55
 /** Sotto questa parte di vita una nave fuma e brucia. */
@@ -63,6 +64,8 @@ export class View {
 	readonly focus = { x: 0, z: 0 }
 	viewHeight = 46
 	following = true
+	/** Nave propria inquadrata al posto di quella del giocatore. */
+	watchedId: number | null = null
 	/** Dopo un trascinamento la visuale torna da sola sulla nave. */
 	autoCenter = true
 	/** Un dito sta trascinando: la visuale resta dov'è. */
@@ -82,6 +85,7 @@ export class View {
 	private readonly particles = new Particles()
 	private readonly hullWater = new HullWater()
 	private readonly wakes = new Wakes()
+	private readonly tapMarks = new TapMarks()
 	private readonly balls: THREE.InstancedMesh
 	private readonly dashes: THREE.InstancedMesh
 	private readonly dashMaterial = new THREE.MeshBasicMaterial({ color: COURSE, transparent: true, opacity: 0.85 })
@@ -137,7 +141,7 @@ export class View {
 
 		const { islands, size } = game.world
 		this.water = createWater(islands, size)
-		this.scene.add(this.water.mesh, this.wakes.mesh, this.hullWater.mesh, this.particles.mesh)
+		this.scene.add(this.water.mesh, this.wakes.mesh, this.hullWater.mesh, this.particles.mesh, this.tapMarks.mesh)
 
 		for (const island of islands) {
 			const { geometry, x, z } = buildIsland(island)
@@ -255,10 +259,22 @@ export class View {
 
 	toggleMap() {
 		this.mapOpen = !this.mapOpen
-		if (this.mapOpen) this.center()
+		if (this.mapOpen) this.recenter()
 	}
 
+	/** Torna sulla nave del giocatore. */
 	center() {
+		this.watchedId = null
+		this.recenter()
+	}
+
+	watch(id: number) {
+		this.watchedId = id
+		this.following = true
+		this.mapOpen = false
+	}
+
+	private recenter() {
 		this.following = true
 		const { player } = this.game
 		if (player) Object.assign(this.mapFocus, { x: player.x, z: player.z })
@@ -318,18 +334,29 @@ export class View {
 		return hit ? (hit.object.userData.islandId as number) : null
 	}
 
+	/** Segna il punto toccato: schizzi sull'acqua, terra sulle isole. */
+	markTap(px: number, py: number) {
+		this.aim(px, py)
+		const land = this.raycaster.intersectObjects(this.islandMeshes, false)[0]
+		const sea = this.seaAt(px, py)
+		const at = land?.point ?? (sea && new THREE.Vector3(sea.x, 0, sea.z))
+		// Sullo schermo è grande sempre uguale, da vicino e da lontano.
+		if (at) this.tapMarks.add(at, this.span / 46, !!land)
+		if (at && this.mapBlend < 0.5) this.particles.drops(at.x, at.y, at.z, !!land)
+	}
+
 	toScreen(p: Point, y = 0) {
 		const v = new THREE.Vector3(p.x, y, p.z).project(this.camera)
 		return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height }
 	}
 
-	/** La nave nemica più vicina al dito, con un margine comodo per il touch. */
-	enemyAt(px: number, py: number): Ship | null {
+	/** La nave più vicina al dito, nemica o mercantile proprio, con un margine comodo per il touch. */
+	shipAt(px: number, py: number): Ship | null {
 		const unit = this.height / this.span
 		let best: Ship | null = null
 		let bestDistance = Infinity
 		for (const ship of this.game.world.ships) {
-			if (ship.owner !== 'enemy') continue
+			if (ship.id === this.game.world.playerId) continue
 			const at = this.toScreen(ship, this.mapBlend > 0.5 ? 0 : 2.5)
 			const d = Math.hypot(at.x - px, at.y - py)
 			if (d < Math.max(30, shipLength(ship.level) * 0.62 * unit) && d < bestDistance) {
@@ -345,13 +372,15 @@ export class View {
 		const change = dt / 0.55
 		this.mapBlend += Math.max(-change, Math.min(change, target - this.mapBlend))
 		const t = ease(this.mapBlend)
-		const player = this.game.player
+		const watched = this.game.ship(this.watchedId)
+		if (!watched) this.watchedId = null
+		const subject = watched ?? this.game.player
 		this.idle = this.dragging ? 0 : this.idle + dt
 		if (this.autoCenter && this.idle > AUTO_CENTER_AFTER) this.following = true
-		if (this.following && player) {
+		if (this.following && subject) {
 			const k = 1 - Math.exp(-dt * 5)
-			this.focus.x += (player.x - this.focus.x) * k
-			this.focus.z += (player.z - this.focus.z) * k
+			this.focus.x += (subject.x - this.focus.x) * k
+			this.focus.z += (subject.z - this.focus.z) * k
 		}
 		const pitch = mix(ISO_PITCH, TOP_PITCH, t)
 		const yaw = mix(ISO_YAW, 0, t)
@@ -385,6 +414,9 @@ export class View {
 		this.water.uniforms.uTime.value = this.time
 		this.shipMaterials.time.value = this.time
 		this.water.uniforms.uFar.value = ease(this.mapBlend)
+		this.game.world.islands.forEach((island, i) => {
+			this.water.uniforms.uIslands.value[i].z = island.owner === 'player' ? 1 : 0
+		})
 		this.hullWater.begin(this.time)
 		this.syncShips(dt)
 		this.syncBarrels()
@@ -394,6 +426,7 @@ export class View {
 		this.hullWater.end()
 		this.wakes.update(this.time, 1 - ease(this.mapBlend))
 		this.particles.update(dt)
+		this.tapMarks.update(dt)
 		this.renderer.render(this.scene, this.camera)
 		this.adaptQuality(dt)
 	}
@@ -561,9 +594,9 @@ export class View {
 			this.ring.scale.setScalar(r)
 			this.ring.rotation.z = selected.heading
 			const engaged = player?.targetId === selected.id
-			;(this.ring.material as THREE.MeshBasicMaterial).color.setHex(engaged ? 0xff5a3c : 0xffc94a)
+			;(this.ring.material as THREE.MeshBasicMaterial).color.setHex(selected.owner === 'player' ? 0x8be0a0 : engaged ? 0xff5a3c : 0xffc94a)
 		}
-		this.rangeRing.visible = !!selected && !!player
+		this.rangeRing.visible = selected?.owner === 'enemy' && !!player
 		if (player) {
 			this.rangeRing.position.set(player.x, 0.2, player.z)
 			this.rangeRing.scale.setScalar(statsFor(player).range)
@@ -606,33 +639,33 @@ export class View {
 		this.dashes.instanceMatrix.needsUpdate = true
 	}
 
-	/** Le rotte automatiche si vedono sulla mappa: verde dove è sicuro, arancione dove si rischia. */
+	/** Le rotte dei mercantili: verdi dove è sicuro, arancioni dove si rischia. Nel gioco sono più sottili che sulla mappa. */
 	private syncRoutes() {
-		this.dangerZones.visible = !!this.editing && this.mapBlend > 0.4
+		const map = this.mapBlend > 0.4
+		this.dangerZones.visible = !!this.editing && map
+		const size = map ? this.mapHeight / 130 : 0.26
+		const gap = map ? size * 2.4 : 1.7
 		let n = 0
-		if (this.mapBlend > 0.4) {
-			const size = this.mapHeight / 130
-			const gap = size * 2.4
-			for (const route of this.game.world.routes) {
-				if (this.editing && this.editing !== route) continue
-				const { legs } = this.game.fleet.plan(route)
-				let at = legs[legs.length - 1].at(-1)!
-				// Con due tappe andata e ritorno coincidono.
-				for (const leg of legs.length === 2 ? legs.slice(0, 1) : legs) {
-					let offset = 0
-					for (const next of leg) {
-						const length = Math.hypot(next.x - at.x, next.z - at.z)
-						for (; offset < length && n < MAX_ROUTE_DASHES; offset += gap) {
-							const t = offset / length
-							const p = { x: mix(at.x, next.x, t), z: mix(at.z, next.z, t) }
-							this.matrix.makeScale(size, 1, size)
-							this.matrix.setPosition(p.x, 0.3, p.z)
-							this.routeDashes.setMatrixAt(n, this.matrix)
-							this.routeDashes.setColorAt(n++, this.game.fleet.risky(p) ? RISKY_ROUTE : SAFE_ROUTE)
-						}
-						offset -= length
-						at = next
+		for (const route of this.game.world.routes) {
+			if (this.editing && this.editing !== route) continue
+			const { legs } = this.game.fleet.plan(route)
+			let at = legs[legs.length - 1].at(-1)!
+			// Con due tappe andata e ritorno coincidono.
+			for (const leg of legs.length === 2 ? legs.slice(0, 1) : legs) {
+				let offset = 0
+				for (const next of leg) {
+					const length = Math.hypot(next.x - at.x, next.z - at.z)
+					for (; offset < length && n < MAX_ROUTE_DASHES; offset += gap) {
+						const t = offset / length
+						const p = { x: mix(at.x, next.x, t), z: mix(at.z, next.z, t) }
+						if (!map && !this.inSight(p)) continue
+						this.matrix.makeScale(size, 1, size)
+						this.matrix.setPosition(p.x, map ? 0.3 : 0.1, p.z)
+						this.routeDashes.setMatrixAt(n, this.matrix)
+						this.routeDashes.setColorAt(n++, this.game.fleet.risky(p) ? RISKY_ROUTE : SAFE_ROUTE)
 					}
+					offset -= length
+					at = next
 				}
 			}
 		}

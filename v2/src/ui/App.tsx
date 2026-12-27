@@ -3,7 +3,7 @@ import { GOODS, SUPPLY_IDS } from '../sim/data'
 import { unitsOf } from '../sim/progress'
 import { Gold, HoldBar, IconButton } from './controls'
 import { Icon, type IconName } from './Icon'
-import { AwayPanel, RouteBar, RoutesPanel } from './RoutePanels'
+import { AwayPanel, RouteBar, RoutesPanel, TraderCard } from './RoutePanels'
 import { SettingsPanel, ShipPanel, ShopPanel, type PanelName } from './Panels'
 import { Session, type Hud } from './session'
 
@@ -50,6 +50,7 @@ function Panels({ session }: { session: Session }) {
 	const close = () => setPanel(null)
 	const toggle = (name: PanelName) => setPanel(panel === name ? null : name)
 	const editing = hud.routes.find(r => r.id === hud.editing)
+	const trader = hud.trader && hud.routes.find(r => r.id === hud.trader!.routeId)
 	const canShop = !!hud.port?.friendly
 	// Salpando o affondando il pannello non ha più senso.
 	if ((panel === 'shop' && !canShop) || (panel === 'ship' && hud.sunk)) setPanel(null)
@@ -75,7 +76,10 @@ function Panels({ session }: { session: Session }) {
 			</nav>
 			{editing && <RouteBar route={editing} done={() => session.editRoute(null)} />}
 			{!panel && !editing && <Target hud={hud} session={session} />}
-			{!panel && !editing && !hud.target && hud.port && (
+			{!panel && !editing && trader && (
+				<TraderCard route={trader} trader={hud.trader!} session={session} openRoutes={() => setPanel('routes')} />
+			)}
+			{!panel && !editing && !hud.target && !trader && hud.port && (
 				<section className="target port" aria-label="Porto">
 					<div>
 						<h2>{hud.port.name}</h2>
@@ -107,7 +111,9 @@ function Panels({ session }: { session: Session }) {
 						</IconButton>
 					)}
 					{canShop && (
-						<IconButton icon="shop" label="Negozio" fire act={() => setPanel('shop')} />
+						<IconButton icon="shop" label="Entra in porto: negozio, magazzino e cantiere" fire act={() => setPanel('shop')}>
+							Entra
+						</IconButton>
 					)}
 				</section>
 			)}
@@ -257,7 +263,7 @@ function Hint() {
 			<h1>Arrg 2</h1>
 			<ul>
 				<li>Tocca il mare per navigare, un'isola per attraccare.</li>
-				<li>Tocca una nave per selezionarla. Doppio tocco per attaccarla.</li>
+				<li>Tocca una nave per selezionarla. Doppio tocco: attacca un nemico, segue un tuo mercantile.</li>
 				<li>Affonda navi per salire di livello. Spendi l'oro nel negozio del tuo porto.</li>
 				<li>Per conquistare un'isola batti torri e difensori, poi attracca e sbarca.</li>
 				<li>Trascina per spostare la vista, due dita per lo zoom.</li>

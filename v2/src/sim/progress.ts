@@ -138,5 +138,7 @@ export function provisionsFor(minutes: number, ship: Ship, port: Port): Trade {
 
 export const conquestXp = (level: number) => xpForSinking(level) * 3
 
-/** Prezzo di un mercantile al cantiere. */
-export const traderCost = (level: number) => 120 + 100 * level
+/** Prezzo di un mercantile al cantiere: nasce sempre al livello 1. */
+export const TRADER_PRICE = 220
+/** Per portarlo dal livello indicato a quello dopo. */
+export const traderUpgradeCost = (level: number) => 60 + 40 * level

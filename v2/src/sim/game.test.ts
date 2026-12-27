@@ -18,7 +18,7 @@ import {
 } from './progress'
 import { storeSize } from './production'
 import { distance, Navigator, shoreDistance } from './path'
-import type { CategoryId } from './types'
+import type { CategoryId, Route } from './types'
 
 const run = (game: Game, seconds: number, each?: () => void) => {
 	for (let t = 0; t < seconds; t += 1 / 30) {
@@ -495,7 +495,7 @@ describe('produzione e rotte', () => {
 		Object.assign(game.player!, { x: dock.x, z: dock.z, gold: 5000 })
 		game.dockAt(2)
 		run(game, 3)
-		const route = game.buyTrader(1)!
+		const route = game.buyTrader()!
 		expect(route).not.toBeNull()
 		return { game, route, ship: game.fleet.shipOf(route)! }
 	}
@@ -528,28 +528,69 @@ describe('produzione e rotte', () => {
 		expect(cargoUsed(ship.cargo)).toBeLessThanOrEqual(statsFor(ship).hold)
 	})
 
-	it('una deviazione evita il pericolo, e nessuna rotta arriva al 100%', () => {
-		const { game, route } = trading()
-		const direct = game.fleet.plan(route)
-		expect(direct.chance).toBeLessThan(0.9)
-		const around = [{ x: -150, z: 300 }, { x: -60, z: 255 }, { x: 60, z: 260 }]
+	/** Fa passare la rotta dalla zona di una nave di livello 9. */
+	const throughDanger = (game: Game, route: Route) => {
 		const [a, b] = route.stops
-		expect(game.setStops(route.id, [{ ...a, via: around }, { ...b, via: [...around].reverse() }])).toBe(true)
+		const den = { x: -250, z: -370 }
+		expect(game.setStops(route.id, [{ ...a, via: [den] }, { ...b, via: [den] }])).toBe(true)
+	}
+
+	it('le navi sotto il livello 9 lasciano stare i mercantili', () => {
+		const { game, route, ship } = trading(false)
+		expect(game.fleet.plan(route).quiet).toBe(true)
+		run(game, 240, () => expect(game.world.ships.some(s => s.targetId === ship.id)).toBe(false))
+		expect(route.earned).toBeGreaterThan(0)
+	})
+
+	it('le navi dal livello 9 in su attaccano i mercantili che passano da loro', () => {
+		const { game, ship } = trading(false)
+		const hunter = game.world.ships.find(s => s.owner === 'enemy' && s.level === 9 && s.guards === null)!
+		let hunted = false
+		run(game, 120, () => {
+			if (!hunted) Object.assign(ship, { x: hunter.home.x + 30, z: hunter.home.z, path: [] })
+			hunted ||= hunter.targetId === ship.id
+		})
+		expect(hunted).toBe(true)
+	})
+
+	it('evitare le navi pericolose rende la rotta più sicura, mai al 100%', () => {
+		const { game, route } = trading()
+		const [a, b] = route.stops
 		const safer = game.fleet.plan(route)
-		expect(safer.chance).toBeGreaterThan(direct.chance)
 		expect(safer.chance).toBeLessThanOrEqual(0.99)
-		expect(safer.seconds).toBeGreaterThan(direct.seconds)
+		throughDanger(game, route)
+		expect(game.fleet.plan(route).chance).toBeLessThan(safer.chance)
+		game.setStops(route.id, [a, b])
+		expect(game.fleet.plan(route).quiet).toBe(true)
 	})
 
 	it('a gioco chiuso lavorano solo le rotte senza pericoli', () => {
 		const { game, route } = trading()
+		const { stops } = route
+		throughDanger(game, route)
 		expect(game.fleet.plan(route).quiet).toBe(false)
 		expect(game.away(3600).sold).toBe(0)
-		const around = [{ x: -150, z: 300 }, { x: -110, z: 255 }, { x: 60, z: 255 }]
-		const [a, b] = route.stops
-		game.setStops(route.id, [{ ...a, via: around }, { ...b, via: [...around].reverse() }])
-		expect(game.fleet.plan(route).quiet).toBe(true)
+		game.setStops(route.id, stops)
 		expect(game.away(3600).sold).toBeGreaterThan(100)
+	})
+
+	it('la nave del giocatore segue un mercantile finché non riceve un altro ordine', () => {
+		const { game, ship } = trading()
+		const player = game.player!
+		game.escort(ship.id)
+		run(game, 10)
+		let farthest = 0
+		run(game, 60, () => (farthest = Math.max(farthest, Math.hypot(player.x - ship.x, player.z - ship.z))))
+		expect(farthest).toBeLessThan(45)
+		expect(player.docked).toBe(false)
+		game.sailTo({ x: 0, z: 200 })
+		expect(game.escorting).toBeNull()
+	})
+
+	it('non si può attaccare un proprio mercantile', () => {
+		const { game, ship } = trading()
+		game.attack(ship.id)
+		expect(game.player!.targetId).toBeNull()
 	})
 
 	it('un mercantile affondato non fa perdere il livello e la rotta aspetta una nave', () => {
@@ -558,14 +599,29 @@ describe('produzione e rotte', () => {
 		game.world.ships = game.world.ships.filter(s => s !== ship)
 		run(game, 1)
 		expect(game.player!.level).toBe(level)
-		expect(game.buyTrader(1)).toBe(route)
+		expect(game.buyTrader()).toBe(route)
 		expect(game.fleet.shipOf(route)).toBeDefined()
+	})
+
+	it('un mercantile nasce al livello 1 e sale di un livello alla volta, fino a quello del giocatore', () => {
+		const { game, route, ship } = trading()
+		expect(ship.level).toBe(1)
+		expect(game.upgradeTrader(route.id)).toBe(false)
+		game.setLevel(3)
+		const gold = game.player!.gold
+		const { hold } = statsFor(ship)
+		expect(game.upgradeTrader(route.id)).toBe(true)
+		expect(ship.level).toBe(2)
+		expect(statsFor(ship).hold).toBeGreaterThan(hold)
+		expect(game.player!.gold).toBeLessThan(gold)
+		expect(game.upgradeTrader(route.id)).toBe(true)
+		expect(game.upgradeTrader(route.id)).toBe(false)
 	})
 
 	it('le navi non superano il limite e il carico passa tra nave e magazzino', () => {
 		const { game } = trading()
-		expect(game.buyTrader(1)).not.toBeNull()
-		expect(game.buyTrader(1)).toBeNull()
+		expect(game.buyTrader()).not.toBeNull()
+		expect(game.buyTrader()).toBeNull()
 		const { stock } = game.world.islands[1]
 		stock.rum = 9
 		const before = game.player!.cargo.rum

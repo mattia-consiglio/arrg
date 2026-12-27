@@ -26,7 +26,7 @@ import {
 	spentPoints,
 	STATS,
 	tradeCost,
-	traderCost,
+	TRADER_PRICE,
 	unitsOf,
 	type Trade,
 } from '../sim/progress'
@@ -204,6 +204,7 @@ export function ShipPanel({ hud, session, close }: Props) {
 
 // --- Negozio ---
 
+type Port = NonNullable<Hud['port']>
 type Tab = 'goods' | 'store' | 'yard'
 const TABS: Record<Tab, { label: string; icon: IconName }> = {
 	goods: { label: 'Negozio', icon: 'shop' },
@@ -228,14 +229,12 @@ export function ShopPanel({ hud, session, close }: Props) {
 							return (
 								<button
 									key={name}
-									className="square"
+									className="with-icon"
 									role="tab"
 									aria-selected={tab === name}
-									aria-label={label}
-									title={label}
 									onClick={() => setTab(name)}
 								>
-									<Icon name={icon} />
+									<Icon name={icon} size={24} /> {label}
 								</button>
 							)
 						})}
@@ -277,6 +276,7 @@ function Market({ hud, session }: Omit<Props, 'close'>) {
 					{after}/{hud.hold}
 				</span>
 			</div>
+			<p className="lead">Con + compri, con − vendi quello che hai a bordo. Poi conferma.</p>
 			{GOOD_IDS.map(id => {
 				const held = unitsOf(hud.cargo, id)
 				const now = held + trade[id]
@@ -309,7 +309,7 @@ function Market({ hud, session }: Omit<Props, 'close'>) {
 					</div>
 				)
 			})}
-			<div className="actions">
+			<div className="actions stay">
 				<span className="voyages">
 					<Icon name="clock" size={24} />
 					{VOYAGES.map(m => (
@@ -333,7 +333,7 @@ function Market({ hud, session }: Omit<Props, 'close'>) {
 						if (session.trade(trade)) setTrade(NO_TRADE)
 					}}
 				>
-					{touched && <Gold value={cost > 0 ? `−${cost}` : `+${-cost}`} />}
+					Conferma {touched && <Gold value={cost > 0 ? `−${cost}` : `+${-cost}`} />}
 				</IconButton>
 			</div>
 		</>
@@ -352,70 +352,91 @@ function Reach({ held, now, most, hold, supply }: { held: number; now: number; m
 	)
 }
 
+/** Cosa fa l'isola, a parole, e perché eventualmente è ferma. */
+function works({ output, turns, stock, storeSize }: Port) {
+	if (!output) return "Quest'isola non produce merci, ma può conservarle."
+	const good = GOODS[output.good].name.toLowerCase()
+	const rate = `${decimal(output.perMinute)} al minuto`
+	const full = GOOD_IDS.reduce((sum, id) => sum + stock[id], 0) >= storeSize - 0.01
+	if (!turns) return `Quest'isola produce ${good}: ${full ? 'ora è ferma, il magazzino è pieno' : rate}.`
+	const from = GOODS[turns.from].name.toLowerCase()
+	const state = stock[turns.from] < 0.05 ? `ora è ferma, manca ${from}` : rate
+	return `Quest'isola trasforma ${from} in ${good}: ${state}. Per ogni unità di ${good} ne servono ${turns.ratio} di ${from}.`
+}
+
 /** La merce dell'isola è già del giocatore: si carica e si scarica gratis, senza conferma. */
 function Store({ hud, session }: Omit<Props, 'close'>) {
 	const { port } = hud
 	if (!port) return null
-	const { output, turns, stock } = port
+	const { output, turns, stock, next } = port
 	const used = GOOD_IDS.reduce((sum, id) => sum + stock[id], 0)
 	const shown = GOOD_IDS.filter(
 		id => stock[id] >= 1 || hud.cargo[id] > 0 || id === output?.good || id === turns?.from,
 	)
-	const free = hud.hold - hud.loaded
+	const aboardFull = hud.loaded >= hud.hold
+	const islandFull = used >= port.storeSize - 0.01
 	return (
 		<>
-			<div className="hold-line">
-				<Icon name="store" size={24} />
-				<HoldBar cargo={stock} hold={port.storeSize} />
-				<span>
-					{Math.floor(used)}/{port.storeSize}
-				</span>
+			<p className="lead">{works(port)}</p>
+			<div className="places">
+				<div>
+					<Icon name="store" size={28} />
+					<span>
+						Sull'isola
+						<small>
+							{Math.floor(used)} di {port.storeSize}
+							{islandFull && ', pieno'}
+						</small>
+					</span>
+					<HoldBar cargo={stock} hold={port.storeSize} />
+				</div>
+				<div>
+					<HoldBar cargo={hud.cargo} hold={hud.hold} />
+					<span>
+						Sulla tua nave
+						<small>
+							{hud.loaded} di {hud.hold}
+							{aboardFull && ', piena'}
+						</small>
+					</span>
+					<Icon name="ship" size={28} />
+				</div>
 			</div>
-			<p className="lead">
-				{output
-					? `${GOODS[output.good].name}: ${decimal(output.perMinute)} al minuto${turns ? `, da ${turns.ratio} di ${GOODS[turns.from].name.toLowerCase()} ciascuno` : ''}.`
-					: 'Quest\'isola non produce merci, ma può conservarle.'}
-			</p>
 			{shown.map(id => {
 				const { name } = GOODS[id]
 				const aboard = unitsOf(hud.cargo, id)
 				const stored = Math.floor(stock[id])
+				const canLoad = stored > 0 && !aboardFull
+				const canUnload = aboard > 0 && !islandFull
 				return (
-					<div className="row goods" key={id}>
-						<Icon name={id} size={32} />
-						<span className="name">{name}</span>
-						<span className="place">
-							<Icon name="store" size={22} /> {stored}
-						</span>
-						<Stepper label={`Scarica ${name}`} disabled={!aboard} act={step => session.moveGoods(id, -step)}>
-							−
-						</Stepper>
-						<span className="place">
-							<Icon name="ship" size={22} /> {aboard}
-						</span>
-						<Stepper
-							label={`Carica ${name}`}
-							disabled={!stored || free <= 0}
-							act={step => session.moveGoods(id, step)}
-						>
-							+
-						</Stepper>
-						<button
-							className="max"
-							disabled={!stored || free <= 0}
-							onClick={() => session.moveGoods(id, stored)}
-							aria-label={`Carica tutto: ${name}`}
-						>
-							Max
+					<div className="row transfer" key={id}>
+						<b aria-label={`Sull'isola: ${stored}`}>{stored}</b>
+						<button disabled={!canUnload} onClick={() => session.moveGoods(id, -aboard)} aria-label={`Scarica tutto: ${name}`}>
+							Tutto
 						</button>
+						<Stepper label={`Scarica ${name}`} wide disabled={!canUnload} act={step => session.moveGoods(id, -step)}>
+							◄ Scarica
+						</Stepper>
+						<span className="name">
+							<Icon name={id} size={30} />
+							<small>{name}</small>
+						</span>
+						<Stepper label={`Carica ${name}`} wide disabled={!canLoad} act={step => session.moveGoods(id, step)}>
+							Carica ►
+						</Stepper>
+						<button disabled={!canLoad} onClick={() => session.moveGoods(id, stored)} aria-label={`Carica tutto: ${name}`}>
+							Tutto
+						</button>
+						<b aria-label={`Sulla nave: ${aboard}`}>{aboard}</b>
 					</div>
 				)
 			})}
+			<h3>Migliora l'isola</h3>
 			<div className="columns">
 				<Offer
 					icon="store"
-					name={`Magazzino ${port.levels.store}`}
-					detail="+50% di spazio"
+					name={`Magazzino, livello ${port.levels.store}`}
+					detail={`Spazio da ${port.storeSize} a ${next.storeSize}`}
 					cost={worksCost('store', port.levels.store)}
 					gold={hud.gold}
 					locked={false}
@@ -424,8 +445,8 @@ function Store({ hud, session }: Omit<Props, 'close'>) {
 				{output && (
 					<Offer
 						icon={output.good}
-						name={`Produzione ${port.levels.work}`}
-						detail="+30% di velocità"
+						name={`Produzione, livello ${port.levels.work}`}
+						detail={`Da ${decimal(output.perMinute)} a ${decimal(next.perMinute)} al minuto`}
 						cost={worksCost('work', port.levels.work)}
 						gold={hud.gold}
 						locked={false}
@@ -438,33 +459,23 @@ function Store({ hud, session }: Omit<Props, 'close'>) {
 }
 
 function Shipyard({ hud, session }: Omit<Props, 'close'>) {
-	const [wanted, setWanted] = useState(hud.level)
-	// Dopo una sconfitta il livello del giocatore può scendere.
-	const level = Math.min(wanted, hud.level)
 	const limit = hud.owned.length
-	const cost = traderCost(level)
-	const blocked = limit < 2 ? 'Prima conquista una seconda isola' : hud.traders >= limit ? 'Una nave per isola: conquistane altre' : null
+	const blocked =
+		limit < 2
+			? 'Prima conquista una seconda isola'
+			: hud.traders >= limit
+				? `Ne hai già ${hud.traders}, uno per isola. Conquistane altre per averne di più`
+				: null
 	return (
-		<div className="row">
-			<Icon name="ship" size={32} />
-			<span className="name">
-				Mercantile Liv {level}
-				<small>{blocked ?? `Commercia da solo. Ne hai ${hud.traders} su ${limit}`}</small>
-			</span>
-			<Stepper label="Livello più basso" disabled={level <= 1} act={() => setWanted(level - 1)}>
-				−
-			</Stepper>
-			<Stepper label="Livello più alto" disabled={level >= hud.level} act={() => setWanted(level + 1)}>
-				+
-			</Stepper>
-			<button
-				disabled={!!blocked || hud.gold < cost}
-				onClick={() => session.buyTrader(level)}
-				aria-label={`Compra un mercantile, ${cost} oro`}
-			>
-				<Gold value={cost} />
-			</button>
-		</div>
+		<Offer
+			icon="ship"
+			name="Mercantile, livello 1"
+			detail={blocked ?? `Commercia da solo tra le tue isole. Poi lo migliori da Rotte. Ne hai ${hud.traders} su ${limit}`}
+			cost={TRADER_PRICE}
+			gold={hud.gold}
+			locked={!!blocked}
+			act={session.buyTrader}
+		/>
 	)
 }
 
@@ -524,7 +535,10 @@ const Offer = ({ icon, name, detail, cost, gold, locked, act }: OfferProps) => (
 		<Icon name={icon} size={32} />
 		<span className="name">
 			{name}
-			<small>{detail}</small>
+			<small>
+				{detail}
+				{!locked && gold < cost && <em>. Ti mancano {cost - gold} oro</em>}
+			</small>
 		</span>
 		<button disabled={locked || gold < cost} onClick={act} aria-label={`${name}, ${cost} oro`}>
 			<Gold value={cost} />

@@ -93,6 +93,14 @@ export class Particles {
 		if (this.quality === QUALITY.high) this.add({ x, y, z, size: 0.2, grow: 0.8, life: 0.35, color: 0xd8d5cf })
 	}
 
+	/** Gocce o zolle che saltano dove si tocca. */
+	drops(x: number, y: number, z: number, land: boolean) {
+		this.burst(10, r => ({
+			x, y: y + 0.1, z, vx: r() * 1.8, vy: 2.5 + Math.random() * 2, vz: r() * 1.8,
+			gravity: 12, size: 0.26, life: 0.5, delay: 0.3, color: pick(land ? [0x7d5632, 0xb58550, 0x6fa83c] : [0xe4f5f3, 0x9ed6da]),
+		}))
+	}
+
 	/** Colonna d'acqua dove cade una palla. */
 	splash(x: number, z: number) {
 		this.burst(26, r => ({

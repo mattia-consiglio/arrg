@@ -52,6 +52,8 @@ export function HoldBar({ cargo, hold, trade = NO_TRADE }: { cargo: Goods; hold:
 
 interface StepperProps {
 	label: string
+	/** Con una scritta invece di un segno. */
+	wide?: boolean
 	disabled: boolean
 	/** Riceve quante unità aggiungere: di più se si tiene premuto a lungo. */
 	act: (step: number) => void
@@ -62,7 +64,7 @@ const FIRST_REPEAT = 350
 const REPEAT = 80
 
 /** Pulsante − o +: un tocco vale 1, tenendolo premuto accelera. */
-export function Stepper({ label, disabled, act, children }: StepperProps) {
+export function Stepper({ label, disabled, wide = false, act, children }: StepperProps) {
 	const latest = useRef(act)
 	const timer = useRef(0)
 	useEffect(() => {
@@ -88,7 +90,7 @@ export function Stepper({ label, disabled, act, children }: StepperProps) {
 
 	return (
 		<button
-			className="square"
+			className={wide ? '' : 'square'}
 			aria-label={label}
 			disabled={disabled}
 			onPointerDown={e => e.button === 0 && start()}

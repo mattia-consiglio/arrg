@@ -1,5 +1,5 @@
 import { View } from '../render/view'
-import { ABILITIES, attackOf, CATEGORIES, LANDING_SECONDS, statsFor, GOODS } from '../sim/data'
+import { ABILITIES, attackOf, CATEGORIES, LANDING_SECONDS, NO_GOODS, statsFor, GOODS } from '../sim/data'
 import { Game, type AwayReport } from '../sim/game'
 import { outputOf, storeSize } from '../sim/production'
 import {
@@ -60,7 +60,16 @@ export interface Hud {
 		quiet: boolean
 		earned: number
 		stops: Stop[]
+		shipId: number
+		/** Dove va, o dove è ferma. */
+		place: string
+		attack: number
+		speed: number
+		hold: number
+		cargo: Goods
 	}[]
+	/** Mercantile proprio selezionato: la sua rotta e chi lo sta seguendo. */
+	trader: { routeId: number; watched: boolean; escorted: boolean } | null
 	owned: { id: number; name: string; shipyard: boolean }[]
 	shipyards: string[]
 	traders: number
@@ -82,6 +91,8 @@ export interface Hud {
 		storeSize: number
 		levels: Island['levels']
 		output: ReturnType<typeof outputOf>
+		/** Spazio e produzione dopo il prossimo miglioramento. */
+		next: { storeSize: number; perMinute: number }
 		turns: Island['turns']
 		guards: number
 		/** Da 0 a 1, null se non si sta sbarcando. */
@@ -189,8 +200,9 @@ export class Session {
 	buyGear = (id: GearId) => this.settle(this.game.buyGear(id))
 	moveGoods = (id: GoodId, amount: number) => this.settle(this.game.moveGoods(id, amount))
 	upgrade = (id: WorksId) => this.settle(this.game.upgrade(id))
-	buyTrader = (level: number) => {
-		const route = this.settle(this.game.buyTrader(level))
+	upgradeTrader = (routeId: number) => this.settle(this.game.upgradeTrader(routeId))
+	buyTrader = () => {
+		const route = this.settle(this.game.buyTrader())
 		if (route) this.say('Il mercantile è pronto e segue la sua rotta', 4)
 	}
 	setStops = (id: number, stops: Stop[]) => this.settle(this.game.setStops(id, stops))
@@ -215,8 +227,24 @@ export class Session {
 		if (this.view.selectedId !== null) this.game.attack(this.view.selectedId)
 		this.publish()
 	}
+	/** La telecamera segue un mercantile, o torna sulla nave del giocatore. */
+	watch = (shipId: number | null) => {
+		if (shipId === null) this.view.center()
+		else {
+			this.view.selectedId = shipId
+			this.view.watch(shipId)
+		}
+		this.publish()
+	}
+	/** La nave del giocatore segue un mercantile, o smette. */
+	escort = (shipId: number | null) => {
+		this.game.escort(shipId)
+		if (shipId !== null) this.view.center()
+		this.publish()
+	}
 	release = () => {
-		this.game.disengage()
+		// Chiudere la scheda di un mercantile non interrompe un combattimento.
+		if (this.game.ship(this.view.selectedId)?.owner !== 'player') this.game.disengage()
 		this.view.selectedId = null
 		this.publish()
 	}
@@ -230,15 +258,17 @@ export class Session {
 	private tap = (x: number, y: number, double: boolean) => {
 		// Mentre si modifica una rotta un tocco sbagliato non deve far partire la nave.
 		if (this.editing !== null) return
-		const enemy = this.view.enemyAt(x, y)
-		if (enemy) {
-			const already = this.view.selectedId === enemy.id
-			this.view.selectedId = enemy.id
-			if (double) this.game.attack(enemy.id)
+		const ship = this.view.shipAt(x, y)
+		if (ship) {
+			const already = this.view.selectedId === ship.id
+			this.view.selectedId = ship.id
+			if (double && ship.owner === 'player') this.game.escort(ship.id)
+			else if (double) this.game.attack(ship.id)
 			else if (already) this.release()
 		} else {
 			const island = this.view.islandAt(x, y)
 			const sea = this.view.seaAt(x, y)
+			this.view.markTap(x, y)
 			if (island !== null) this.game.dockAt(island)
 			else if (sea) this.game.sailTo(sea)
 		}
@@ -313,7 +343,9 @@ export class Session {
 		const shown = statsFor(ship)
 		const stats = player && statsFor(player)
 		const port = player?.docked ? world.islands.find(i => i.id === player.dockIsland) : undefined
-		const target = this.game.ship(this.view.selectedId)
+		const selected = this.game.ship(this.view.selectedId)
+		const target = selected?.owner === 'enemy' ? selected : undefined
+		const mine = selected?.owner === 'player' ? world.routes.find(r => r.shipId === selected.id) : undefined
 		return {
 			hp: Math.max(0, Math.ceil(player?.hp ?? 0)),
 			maxHp: shown.maxHp,
@@ -347,6 +379,13 @@ export class Session {
 							!!stats && Math.hypot(player.x - target.x, player.z - target.z) <= stats.range,
 					}
 				: null,
+			trader: mine
+				? {
+						routeId: mine.id,
+						watched: this.view.watchedId === mine.shipId && this.view.following,
+						escorted: this.game.escorting === mine.shipId,
+					}
+				: null,
 			routes: world.routes.map(route => this.readRoute(route)),
 			owned: world.islands
 				.filter(i => i.owner === 'player')
@@ -355,7 +394,7 @@ export class Session {
 			traders: this.game.traders,
 			editing: this.editing,
 			away: this.awayReport,
-			following: this.view.following,
+			following: this.view.following && this.view.watchedId === null,
 			mapOpen: this.view.mapOpen,
 			settings: this.settings,
 			port: port
@@ -371,6 +410,10 @@ export class Session {
 						storeSize: storeSize(port),
 						levels: { ...port.levels },
 						output: outputOf(port),
+						next: {
+							storeSize: storeSize({ ...port, levels: { ...port.levels, store: port.levels.store + 1 } }),
+							perMinute: outputOf({ ...port, levels: { ...port.levels, work: port.levels.work + 1 } })?.perMinute ?? 0,
+						},
 						turns: port.turns,
 						guards: this.game.guardsOf(port.id).length,
 						landing: world.landing === null ? null : world.landing / LANDING_SECONDS,
@@ -385,12 +428,19 @@ export class Session {
 	private readRoute(route: Route): Hud['routes'][number] {
 		const ship = this.game.fleet.shipOf(route)
 		const { seconds, chance, quiet } = this.game.fleet.plan(route)
+		const stats = ship && statsFor(ship)
 		return {
 			id: route.id,
 			state: !ship ? 'lost' : route.fleeing ? 'fleeing' : route.waiting === null ? 'sailing' : 'docked',
 			level: ship?.level ?? 0,
 			hp: Math.ceil(ship?.hp ?? 0),
-			maxHp: ship ? statsFor(ship).maxHp : 1,
+			maxHp: stats?.maxHp ?? 1,
+			shipId: route.shipId,
+			place: this.game.world.islands.find(i => i.id === route.stops[route.next].islandId)!.name,
+			attack: stats ? attackOf(stats) : 0,
+			speed: stats?.speed ?? 0,
+			hold: stats?.hold ?? 0,
+			cargo: { ...(ship?.cargo ?? NO_GOODS) },
 			seconds,
 			chance,
 			quiet,
@@ -443,11 +493,13 @@ export class Session {
 				el.className = `tag ship ${ship.owner}`
 				el.innerHTML = '<b></b><i><s></s></i>'
 			}
-			const level = ship.category === 'tower' ? `Torre ${ship.level}` : `Liv ${ship.level}`
+			const trader = ship.owner === 'player' && ship.id !== this.game.world.playerId
+			const kind = ship.category === 'tower' ? 'Torre' : trader ? (map ? 'Mio · Liv' : 'Mio mercantile · Liv') : 'Liv'
+			const level = `${kind} ${ship.level}`
 			const title = el.querySelector('b')!
 			if (title.textContent !== level) title.textContent = level
 			el.classList.toggle('dot', map)
-			el.classList.toggle('trader', ship.owner === 'player' && ship.id !== this.game.world.playerId)
+			el.classList.toggle('trader', trader)
 			el.classList.toggle('angry', ship.targetId !== null && ship.owner === 'enemy')
 			this.place(el, ship, map ? 0 : this.mastHeight(ship))
 			const share = Math.max(0, ship.hp / statsFor(ship).maxHp)
@@ -456,11 +508,14 @@ export class Session {
 		}
 		for (const island of this.game.world.islands) {
 			const el = this.label(`island-${island.id}`, used)
-			const text =
-				island.owner === 'player' ? island.name : `${island.name} · difesa ${island.defence.level}`
-			if (el.textContent !== text) {
+			const mine = island.owner === 'player'
+			const state = mine ? 'Tua' : `Nemica · difesa ${island.defence.level}`
+			if (!el.firstChild) el.innerHTML = '<b></b><small></small>'
+			const [name, detail] = el.children
+			if (name.textContent !== island.name) name.textContent = island.name
+			if (detail.textContent !== state) {
 				el.className = `tag island ${island.owner}`
-				el.textContent = text
+				detail.textContent = state
 			}
 			el.classList.toggle('visible', map)
 			this.place(el, island.center, 0)

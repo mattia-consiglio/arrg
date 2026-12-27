@@ -1,18 +1,21 @@
 import { GOOD_IDS, GOODS } from '../sim/data'
+import { cargoUsed, traderUpgradeCost } from '../sim/progress'
 import type { GoodId, Stop } from '../sim/types'
-import { Gold, IconButton } from './controls'
-import { Icon } from './Icon'
+import { Gold, HoldBar, IconButton } from './controls'
+import { Icon, type IconName } from './Icon'
 import { Panel, type Props } from './Panels'
-import type { Hud } from './session'
+import { Select, type Option } from './Select'
+import type { Hud, Session } from './session'
 
 type RouteInfo = Hud['routes'][number]
 
-const STATES: Record<RouteInfo['state'], string> = {
-	lost: 'Nave affondata: comprane un\'altra al cantiere',
-	fleeing: 'In fuga da un nemico',
-	docked: 'In porto',
-	sailing: 'In viaggio',
-}
+const stateOf = ({ state, place }: RouteInfo) =>
+	({
+		lost: "Nave affondata: comprane un'altra al cantiere",
+		fleeing: 'In fuga da un nemico',
+		docked: `In porto: ${place}`,
+		sailing: `Verso ${place}`,
+	})[state]
 
 const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`
 
@@ -20,13 +23,19 @@ const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.rou
 const Odds = ({ route }: { route: RouteInfo }) => (
 	<>
 		<span className="coins" title="Durata di un giro">
-			<Icon name="clock" size={22} /> {time(route.seconds)}
+			<Icon name="clock" size={22} />
+			<span>
+				{time(route.seconds)} <small>a giro</small>
+			</span>
 		</span>
 		<span
 			className={`coins ${route.chance < 0.7 ? 'bad' : route.quiet ? 'good' : ''}`}
 			title="Probabilità di un giro senza attacchi"
 		>
-			<Icon name="danger" size={22} /> {Math.round(route.chance * 100)}%
+			<Icon name="danger" size={22} />
+			<span>
+				{Math.round(route.chance * 100)}% <small>senza attacchi</small>
+			</span>
 		</span>
 	</>
 )
@@ -47,7 +56,7 @@ export function RoutesPanel({ hud, session, close, edit }: Props & { edit: (id: 
 						<Icon name="ship" size={32} />
 						<span className="name">
 							{route.state === 'lost' ? 'Mercantile' : `Mercantile Liv ${route.level}`}
-							<small>{STATES[route.state]}</small>
+							<small>{stateOf(route)}</small>
 						</span>
 						{route.state !== 'lost' && (
 							<span className="coins">
@@ -56,9 +65,31 @@ export function RoutesPanel({ hud, session, close, edit }: Props & { edit: (id: 
 						)}
 						<Odds route={route} />
 						<span className="coins" title="Guadagno totale">
-							<Icon name="gold" size={22} /> +{route.earned}
+							<Icon name="gold" size={22} />
+							<span>
+								+{route.earned} <small>finora</small>
+							</span>
 						</span>
-						<IconButton icon="map" label="Modifica il percorso sulla mappa" act={() => edit(route.id)} />
+					</div>
+					<div className="row">
+						<IconButton icon="map" label="Modifica il percorso sulla mappa" act={() => edit(route.id)}>
+							Percorso
+						</IconButton>
+						{route.state !== 'lost' && (
+							<IconButton
+								icon="center"
+								label="Mostra il mercantile e seguilo con la telecamera"
+								act={() => {
+									session.watch(route.shipId)
+									close()
+								}}
+							>
+								Mostra
+							</IconButton>
+						)}
+						{route.state !== 'lost' && (
+							<Upgrade route={route} hud={hud} act={() => session.upgradeTrader(route.id)} />
+						)}
 					</div>
 					<Stops route={route} owned={hud.owned} change={stops => session.setStops(route.id, stops)} />
 				</article>
@@ -66,6 +97,30 @@ export function RoutesPanel({ hud, session, close, edit }: Props & { edit: (id: 
 		</Panel>
 	)
 }
+
+function Upgrade({ route, hud, act }: { route: RouteInfo; hud: Hud; act: () => void }) {
+	const cost = traderUpgradeCost(route.level)
+	if (route.level >= hud.level)
+		return <small>Nave al livello massimo per ora: non può superare il tuo ({hud.level}).</small>
+	return (
+		<>
+			<IconButton
+				icon="ship"
+				label={`Porta il mercantile al livello ${route.level + 1} per ${cost} oro`}
+				disabled={hud.gold < cost}
+				act={act}
+			>
+				Porta al livello {route.level + 1} <Gold value={cost} />
+			</IconButton>
+			{hud.gold < cost && <small>Ti mancano {cost - hud.gold} oro</small>}
+		</>
+	)
+}
+
+const LOADS: Option<GoodId | ''>[] = [
+	{ value: '', label: 'Niente' },
+	...GOOD_IDS.map(id => ({ value: id, label: GOODS[id].name, icon: id })),
+]
 
 function Stops({ route, owned, change }: { route: RouteInfo; owned: Hud['owned']; change: (stops: Stop[]) => void }) {
 	const { stops } = route
@@ -86,17 +141,12 @@ function Stops({ route, owned, change }: { route: RouteInfo; owned: Hud['owned']
 		<ol className="stops">
 			{stops.map((stop, i) => (
 				<li key={i}>
-					<select
-						aria-label={`Isola della tappa ${i + 1}`}
+					<Select
+						label={`Isola della tappa ${i + 1}`}
 						value={stop.islandId}
-						onChange={e => moveTo(i, Number(e.target.value))}
-					>
-						{owned.map(({ id, name }) => (
-							<option key={id} value={id}>
-								{name}
-							</option>
-						))}
-					</select>
+						options={owned.map(({ id, name }) => ({ value: id, label: name }))}
+						change={id => moveTo(i, id)}
+					/>
 					<button
 						className="with-icon"
 						onClick={() => patch(i, { deliver: stop.deliver === 'sell' ? 'store' : 'sell' })}
@@ -104,21 +154,13 @@ function Stops({ route, owned, change }: { route: RouteInfo; owned: Hud['owned']
 						<Icon name={stop.deliver === 'sell' ? 'gold' : 'store'} />
 						{stop.deliver === 'sell' ? 'Vendi' : 'Deposita'}
 					</button>
-					<label className="load">
-						{stop.load && <Icon name={stop.load} />}
-						Carica
-						<select
-							value={stop.load ?? ''}
-							onChange={e => patch(i, { load: (e.target.value || null) as GoodId | null })}
-						>
-							<option value="">niente</option>
-							{GOOD_IDS.map(id => (
-								<option key={id} value={id}>
-									{GOODS[id].name}
-								</option>
-							))}
-						</select>
-					</label>
+					<span className="load">Carica</span>
+					<Select
+						label={`Merce da caricare alla tappa ${i + 1}`}
+						value={stop.load ?? ''}
+						options={LOADS}
+						change={id => patch(i, { load: id || null })}
+					/>
 					{stops.length > 2 && (
 						<IconButton icon="close" label="Togli la tappa" act={() => change(stops.filter((_, k) => k !== i))} />
 					)}
@@ -142,6 +184,76 @@ function Stops({ route, owned, change }: { route: RouteInfo; owned: Hud['owned']
 				</li>
 			)}
 		</ol>
+	)
+}
+
+interface TraderProps {
+	route: RouteInfo
+	trader: NonNullable<Hud['trader']>
+	session: Session
+	openRoutes: () => void
+}
+
+/** Il mercantile toccato: come sta, cosa porta e come seguirlo. */
+export function TraderCard({ route, trader, session, openRoutes }: TraderProps) {
+	const { watched, escorted } = trader
+	const facts: [IconName, string, string | number][] = [
+		['attack', 'attacco', route.attack],
+		['sails', 'velocità', route.speed.toLocaleString('it', { maximumFractionDigits: 1 })],
+		['gold', 'guadagnati', `+${route.earned}`],
+	]
+	return (
+		<section className="target trader-card" aria-label="Mercantile selezionato">
+			<div>
+				<h2>
+					Mio mercantile <small>Liv {route.level}</small>
+				</h2>
+				<small>{stateOf(route)}</small>
+				<div className="bar" style={{ '--hp': route.hp / route.maxHp } as React.CSSProperties}>
+					<span>
+						<Icon name="life" size={16} /> {route.hp}/{route.maxHp}
+					</span>
+				</div>
+			</div>
+			<div>
+				<p className="facts-line">
+					{facts.map(([icon, name, value]) => (
+						<span key={name}>
+							<Icon name={icon} size={20} /> {value} <small>{name}</small>
+						</span>
+					))}
+				</p>
+				<div className="facts-line">
+					<span>
+						<Icon name="hold" size={20} /> {cargoUsed(route.cargo)}/{route.hold} <small>stiva</small>
+					</span>
+					<HoldBar cargo={route.cargo} hold={route.hold} />
+				</div>
+				<div className="follow">
+					<small>Segui con</small>
+					<button
+						className="with-icon"
+						aria-pressed={watched}
+						aria-label="Segui con la telecamera"
+						onClick={() => session.watch(watched ? null : route.shipId)}
+					>
+						<Icon name="center" /> Telecamera
+					</button>
+					<button
+						className="with-icon"
+						aria-pressed={escorted}
+						aria-label="Segui con la tua nave"
+						onClick={() => session.escort(escorted ? null : route.shipId)}
+					>
+						<Icon name="ship" /> Nave
+					</button>
+				</div>
+			</div>
+			<div className="side">
+				<IconButton icon="close" label="Chiudi" act={session.release} />
+				<IconButton icon="route" label="Apri la sua rotta" act={openRoutes} />
+			</div>
+		</section>
 	)
 }
 

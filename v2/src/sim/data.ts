@@ -124,14 +124,14 @@ export function statsFor(ship: {
 /** Danno di una bordata intera andata a segno. */
 export const attackOf = (stats: ShipStats) => Math.round(stats.damage * stats.cannons)
 
-/** Navi che assaltano i mercantili di passaggio nella loro zona. */
-export const isHunter = (ship: { category: CategoryId; level: number; guards?: number | null }) =>
-	!ship.guards && ship.level >= 3 && ship.category !== 'cargo' && ship.category !== 'tower'
 /** Quanto oltre la propria zona un cacciatore avvista un mercantile. */
 export const HUNT_MARGIN = 15
 
 /** Da questo livello in su le navi attaccano chi entra nella loro zona. */
 export const AGGRESSIVE_LEVEL = 9
+/** Navi che assaltano i mercantili di passaggio nella loro zona. */
+export const isHunter = (ship: { category: CategoryId; level: number; guards?: number | null }) =>
+	!ship.guards && ship.level >= AGGRESSIVE_LEVEL && ship.category !== 'cargo' && ship.category !== 'tower'
 
 export const chaseSeconds = (level: number) => 6 + level * 3
 
