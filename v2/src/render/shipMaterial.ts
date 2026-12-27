@@ -1,10 +1,13 @@
 import * as THREE from 'three'
 import { patched, type Atmosphere, type Shader } from './materials'
 
-/** La stessa pelle, piena o velata dalla nebbia. */
-const skins = (name: string, ...patches: ((shader: Shader) => void)[]) => {
-	const skin = (options: THREE.MeshLambertMaterialParameters) =>
-		patched(new THREE.MeshLambertMaterial({ vertexColors: true, shadowSide: THREE.FrontSide, ...options }), ...patches)
+/** La stessa pelle, piena o velata dalla nebbia. `base` è il materiale da cui parte. */
+export const skins = (name: string, base: () => THREE.Material, ...patches: ((shader: Shader) => void)[]) => {
+	const skin = (options: THREE.MaterialParameters) => {
+		const material = patched(base(), ...patches)
+		material.setValues({ shadowSide: THREE.FrontSide, ...options })
+		return material
+	}
 	return {
 		solid: skin({ name }),
 		veiled: () => skin({ name: `${name} nella nebbia`, transparent: true }),
@@ -17,7 +20,7 @@ const skins = (name: string, ...patches: ((shader: Shader) => void)[]) => {
 export class Fading {
 	/** 1 si vede bene, 0 è sparita. */
 	share = 0
-	private veiled: THREE.MeshLambertMaterial | null = null
+	private veiled: THREE.Material | null = null
 	private hollow: THREE.Mesh | null = null
 
 	constructor(
@@ -49,37 +52,8 @@ export class Fading {
 
 /** Materiali di navi e torri, con la stoffa mossa dal vento anche nell'ombra. */
 export const createShipMaterials = ({ wind }: Atmosphere) => ({
-	...skins('navi', wind),
+	...skins('navi', () => new THREE.MeshLambertMaterial({ vertexColors: true }), wind),
 	/** Una torre scoperta non svanisce: fa parte dell'isola. */
 	tower: patched(new THREE.MeshLambertMaterial({ name: 'torri', vertexColors: true, shadowSide: THREE.FrontSide }), wind),
 	shadow: patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.FrontSide }), wind),
 })
-
-/** Come nuota un mostro lungo: quanto si piega, quante onde ha addosso e la metà della sua lunghezza. */
-export interface Swim {
-	amp: number
-	wave: number
-	long: number
-}
-
-/** Il corpo ondeggia dalla testa alla coda, che nelle curve resta indietro. Ogni mostro ha il suo passo. */
-export function createSwimMaterials({ wind }: Atmosphere, { amp, wave, long }: Swim) {
-	const uniforms = { uStroke: { value: 0 }, uBend: { value: 0 }, uSwim: { value: new THREE.Vector3(amp, wave, long) } }
-	const swim = (shader: Shader) => {
-		Object.assign(shader.uniforms, uniforms)
-		shader.vertexShader = shader.vertexShader
-			.replace('#include <common>', '#include <common>\nuniform float uStroke; uniform float uBend; uniform vec3 uSwim;')
-			.replace(
-				'vec3 transformed = windy(position);',
-				`vec3 transformed = windy(position);
-				float tail = clamp(0.5 - position.z / uSwim.z * 0.5, 0.0, 1.0);
-				transformed.x += sin(position.z * uSwim.y + uStroke) * uSwim.x * (0.15 + tail) + uBend * tail * tail * uSwim.z;
-				transformed.y += sin(position.z * uSwim.y * 0.8 + uStroke) * uSwim.x * 0.45 * tail;`,
-			)
-	}
-	return {
-		...skins('mostri', wind, swim),
-		shadow: patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.FrontSide }), wind, swim),
-		uniforms,
-	}
-}

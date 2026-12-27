@@ -33,7 +33,7 @@ import {
 } from './data'
 import { Factions, FLAG_LEVEL } from './factions'
 import { ESCORTED, Fleet, LURE } from './fleet'
-import { huntRate, LAIR_REST, Lairs, placeLairs } from './monsters'
+import { atHour, huntRate, LAIR_REST, Lairs, placeLairs } from './monsters'
 import { islandNames, portNames } from './names'
 import { distance, Navigator, shoreDistance } from './path'
 import {
@@ -95,6 +95,7 @@ import type {
 	Stop,
 	WorksId,
 	World,
+	Trials,
 } from './types'
 
 const SHOT_SPEED = 34
@@ -1111,6 +1112,29 @@ export class Game {
 		return true
 	}
 
+	/** Per le prove: aiuti che valgono finché restano accesi. */
+	private trials: Trials = { heal: false, hold: false, supplies: false, clock: false }
+	setTrials(trials: Trials) {
+		this.trials = trials
+		// Spegnendo la stiva infinita il carico in più resta a bordo: si può solo alleggerire.
+		if (this.player) this.player.boundless = trials.hold
+	}
+
+	/** Per le prove: sposta il sole. Mostri e luci seguono da soli. */
+	setHour(hour: number) {
+		this.world.time = atHour(this.world.time, hour)
+	}
+
+	/** Per le prove: il nemico si riprende subito un porto. Quello di partenza non si può perdere. */
+	surrender(portId: number) {
+		const port = this.world.ports.find(p => p.id === portId)
+		if (!port || port.owner !== 'player' || this.sieges.isHome(port)) return false
+		if (this.world.siege?.portId === portId) this.world.siege = null
+		this.sieges.raze(port)
+		this.losePort(port)
+		return true
+	}
+
 	/** Se la vita massima cambia, la nave non guadagna né perde danni. */
 	private changeHull(ship: Ship, change: () => void) {
 		const before = statsFor(ship).maxHp
@@ -1166,7 +1190,7 @@ export class Game {
 			if (safe) drift(100, MOOD_IN_PORT)
 			return
 		}
-		for (const id of SUPPLY_IDS) {
+		for (const id of this.trials.supplies ? [] : SUPPLY_IDS) {
 			const { cargo } = player
 			const left = () => (id === 'food' ? foodOf(cargo) : cargo[id])
 			const had = left()
@@ -1182,7 +1206,8 @@ export class Game {
 
 	step(dt: number) {
 		const { world } = this
-		world.time += dt
+		if (!this.trials.clock) world.time += dt
+		this.help(dt)
 		world.tally.seconds += dt
 		this.fleet.step(dt)
 		this.lairs.step(dt)
@@ -1210,6 +1235,15 @@ export class Game {
 		this.updateBarrels(dt)
 		this.updateRespawns(dt)
 		this.vision.step(dt, () => this.eyes(), () => this.landfalls())
+	}
+
+	private help(dt: number) {
+		const { player, trials } = this
+		if (!player) return
+		player.boundless = trials.hold
+		if (!trials.heal) return
+		const { maxHp } = statsFor(player)
+		player.hp = Math.min(maxHp, player.hp + maxHp * dt)
 	}
 
 	private random() {
@@ -1710,6 +1744,7 @@ export class Game {
 		ship.hp -= amount
 		this.world.events.push({ type: 'hit', shipId: ship.id, fromId, at, damage: amount, look })
 		if (ship.owner === 'enemy' && this.ship(fromId)) this.alarm(ship, fromId)
+		if (this.trials.heal && ship.id === this.world.playerId) ship.hp = Math.max(1, ship.hp)
 		if (ship.hp > 0) return
 		// Chi segue il giocatore combatte per lui: esperienza e barili sono suoi.
 		const own = fromId === this.world.playerId || (this.ship(fromId)?.post && this.ship(fromId)!.post!.kind !== 'guard')

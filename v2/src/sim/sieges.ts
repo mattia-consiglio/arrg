@@ -68,6 +68,14 @@ export class Sieges {
 		this.rebuild.delete(port.id)
 	}
 
+	/** Toglie le torri del giocatore da un porto che ha perso. */
+	raze(port: Port) {
+		const { world } = this.realm
+		const towers = this.towersOf(port)
+		world.ships = world.ships.filter(ship => !towers.includes(ship))
+		this.rebuild.delete(port.id)
+	}
+
 	isHome(port: Port) {
 		return port.id === HOME_PORT
 	}

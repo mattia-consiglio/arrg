@@ -42,21 +42,16 @@ export const lampMaterial = () =>
 
 let halo: THREE.BufferGeometry | null = null
 
-/** Un alone di luce sull'acqua, a gradini come il resto del mondo. `through` illumina anche il corpo. */
+/** Un alone di luce sull'acqua, che sfuma piano verso il bordo. `through` illumina anche il corpo. */
 export function glowMesh(color: number, radius: number, through: boolean) {
 	if (!halo) {
-		const rings = [1, 0.72, 0.46, 0.24]
-		halo = new THREE.BufferGeometry()
-		const positions: number[] = []
-		for (const r of rings)
-			for (let i = 0; i < 24; i++) {
-				const [a, b] = [i, i + 1].map(k => (k / 24) * Math.PI * 2)
-				positions.push(0, 0, 0, Math.sin(a) * r, 0, Math.cos(a) * r, Math.sin(b) * r, 0, Math.cos(b) * r)
-			}
-		halo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+		halo = new THREE.RingGeometry(0.001, 1, 48, 12).rotateX(-Math.PI / 2)
+		const at = halo.getAttribute('position')
+		const light = Array.from({ length: at.count }, (_, i) => (1 - Math.min(1, Math.hypot(at.getX(i), at.getZ(i)))) ** 2)
+		halo.setAttribute('color', new THREE.Float32BufferAttribute(light.flatMap(v => [v, v, v]), 3))
 	}
 	const material = new THREE.MeshBasicMaterial({
-		color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: !through, side: THREE.DoubleSide,
+		color, vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: !through, side: THREE.DoubleSide,
 	})
 	const mesh = new THREE.Mesh(halo, material)
 	mesh.scale.setScalar(radius)

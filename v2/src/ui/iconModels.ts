@@ -186,6 +186,11 @@ const MODELS = {
 			.fill(INK, (x, y, z) => Math.hypot(x - 18.5, y - 12, z - 9.5) < 4.4)
 			.box(GOLD, 17, 11, 13, 3, 3, 2),
 	settings: m => m.plate(STEEL, gear, 8, 3).paint(DARK_STEEL, cut(disc(12, 12, 6), disc(12, 12, 4.4)), 10),
+	bench: m =>
+		m.plate(0xcfe6ea, any(rect(9, 13, 6, 10), polygon([9, 15], [15, 15], [22, 3], [20, 0], [4, 0], [2, 3])), 7, 5)
+			.paint(0x4fbf6a, polygon([6.8, 9.5], [17.2, 9.5], [20.6, 3], [19.4, 1.4], [4.6, 1.4], [3.4, 3]))
+			.paint(0xd6f7c8, any(disc(9, 5, 1.6), disc(14, 7, 1.2), disc(15, 3, 1)))
+			.paint(DARK_WOOD, rect(8, 21, 8, 3)),
 	close: m => m.plate(RED, any(line(5, 4, 4, 20, 20), line(5, 20, 4, 4, 20))),
 	food: m =>
 		m.plate(0xd79a4e, disc(12, 12, 11), 7, 5)

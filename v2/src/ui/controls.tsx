@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { GOOD_IDS, GOODS } from '../sim/data'
+import { ENDLESS_HOLD, GOOD_IDS, GOODS } from '../sim/data'
 import { NO_TRADE, unitsOf, type Trade } from '../sim/progress'
 import type { Goods } from '../sim/types'
 import { Icon, type IconName } from './Icon'
@@ -49,7 +49,9 @@ export const IconButton = ({ icon, label, act, disabled, fire, children }: IconB
 )
 
 /** La stiva intera: ogni merce ha il suo colore, più chiaro ciò che si sta comprando. */
-export function HoldBar({ cargo, hold, trade = NO_TRADE }: { cargo: Goods; hold: number; trade?: Trade }) {
+export function HoldBar({ cargo, hold: room, trade = NO_TRADE }: { cargo: Goods; hold: number; trade?: Trade }) {
+	// Una stiva senza fine si mostra piena a metà: resta leggibile che cosa contiene.
+	const hold = room < ENDLESS_HOLD ? room : Math.max(50, GOOD_IDS.reduce((sum, id) => sum + (cargo[id] + Math.max(0, trade[id])) * GOODS[id].size, 0) * 2)
 	return (
 		<div className="hold-bar" aria-hidden="true">
 			{GOOD_IDS.map(id => {

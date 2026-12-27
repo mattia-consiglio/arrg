@@ -55,6 +55,9 @@ export const dayTime = (time: number, endless = false): DayTime => ({
 	dark: darkness(time),
 })
 
+/** Lo stesso giorno, a un'altra ora. */
+export const atHour = (time: number, hour: number) => (Math.floor(time / DAY) + ((hour - DAWN_HOUR + 24) % 24) / 24) * DAY
+
 /** La strada tra i primi due porti resta libera: è la prima rotta di chiunque. */
 function nearRoute(p: Point, route: Point[]) {
 	return route.slice(1).some((b, i) => {

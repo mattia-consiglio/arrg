@@ -5,7 +5,8 @@ import { darkness } from '../sim/monsters'
 import { skyTime } from '../sim/seas'
 import type { BeastId, GameEvent, Point, Route, Ship, Shot, ShotLook } from '../sim/types'
 import { Buoys } from './buoys'
-import { beastGeometry, beastScale, GLOWS, SWIMMERS } from './beastModel'
+import { createBeastMaterials, prepareSkin, type BeastMaterials } from './beastMaterial'
+import { beastGeometry, beastScale, GLOWS, LURE, sculptAll } from './beastModel'
 import { Diagnosis } from './diagnosis'
 import { HullWater } from './hullWater'
 import { IslandLife, merge } from './islandLife'
@@ -16,7 +17,7 @@ import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
 import { towerGeometry, towerMuzzle } from './towerModel'
 import { shipBeam, muzzleOf, shipGeometry, shipLights, type ShipCategory } from './shipModel'
-import { createShipMaterials, createSwimMaterials, Fading } from './shipMaterial'
+import { createShipMaterials, Fading } from './shipMaterial'
 import { TapMarks } from './tapMarks'
 import { Terrain } from './terrain'
 import { Wakes } from './wakes'
@@ -36,6 +37,11 @@ const MIN_MAP = 260
 const PULL = 1.12
 /** Punti disegnati a ogni fotogramma, al massimo. */
 const MOST_PIXELS = 3_400_000
+/** Prima il mare, poi ciò che ci sta sotto, poi il resto del mondo. */
+const SEA_ORDER = -3
+const SUNKEN_ORDER = -2
+/** Da sdraiato sull'acqua a rivolto verso la visuale. */
+const FACING = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2)
 /** Secondi senza trascinare prima che la visuale torni sulla nave. */
 const AUTO_CENTER_AFTER = 2.5
 const SHADOW_SPAN = 70
@@ -76,9 +82,11 @@ interface ShipView {
 	trim: number
 	heading: number
 	glow: ReturnType<typeof glowMesh> | null
-	/** Bracciate di un mostro e materiali che lo piegano, null per chi non nuota così. */
+	lure: THREE.MeshBasicMaterial | null
+	/** Bracciate di un mostro, la sua pelle e il corpo che si intravede sott'acqua. */
 	stroke: number
-	swim: ReturnType<typeof createSwimMaterials> | null
+	hide: BeastMaterials | null
+	sunken: THREE.Mesh | null
 	fading: Fading
 }
 
@@ -299,7 +307,9 @@ export class View {
 		this.scene.add(this.buoys.group)
 
 		this.barrelGeometry = barrelGeometry()
+		sculptAll(prepareSkin)
 		this.water.mesh.material.name = 'mare'
+		this.water.mesh.renderOrder = SEA_ORDER
 		ground.name = 'isole'
 		this.setRichEffects(richEffects)
 		if (diagnose) this.diagnosis = new Diagnosis(this.renderer, this.scene)
@@ -656,9 +666,8 @@ export class View {
 	}
 
 	private makeShip(ship: Ship): ShipView {
-		const style = isBeast(ship.category) && SWIMMERS[ship.category]
-		const swim = style ? createSwimMaterials(this.atmosphere, style) : null
-		const skin = swim ?? this.shipMaterials
+		const hide = isBeast(ship.category) ? createBeastMaterials(this.atmosphere, ship.category, ship.id * 1.7) : null
+		const skin = hide ?? this.shipMaterials
 		const mesh = new THREE.Mesh(this.geometryOf(ship), ship.category === 'tower' ? this.shipMaterials.tower : skin.solid)
 		mesh.customDepthMaterial = skin.shadow
 		mesh.castShadow = mesh.receiveShadow = true
@@ -666,15 +675,32 @@ export class View {
 		group.add(mesh)
 		group.rotation.order = 'YXZ'
 		this.scene.add(group)
+		const sunken = hide && new THREE.Mesh(mesh.geometry, hide.sunken)
+		if (sunken) {
+			sunken.renderOrder = SUNKEN_ORDER
+			group.add(sunken)
+		}
 		const light = isBeast(ship.category) && GLOWS[ship.category]
-		const glow = light ? glowMesh(light, 9, ship.category === 'jelly') : null
+		const glow = light ? glowMesh(light, 10, ship.category === 'jelly') : null
 		if (glow) group.add(glow.mesh)
+		const lure = glow && isBeast(ship.category) && LURE[ship.category]
+		const lureLight = lure ? glow.material.clone() : null
+		if (lure && lureLight) {
+			lureLight.depthTest = false
+			// Un secondo alone, girato verso chi guarda, attorno alla lanterna.
+			const lamp = new THREE.Mesh(glow.mesh.geometry, lureLight)
+			lamp.position.set(...lure)
+			lamp.scale.setScalar(4)
+			lamp.renderOrder = GLOW_ORDER
+			lamp.onBeforeRender = (_, __, camera) => void lamp.quaternion.copy(group.quaternion).invert().multiply(camera.quaternion).multiply(FACING)
+			group.add(lamp)
+		}
 		const lights = !isBeast(ship.category) && ship.category !== 'tower' ? new THREE.Mesh(shipLights(ship), this.lamps) : null
 		if (lights) {
 			lights.renderOrder = GLOW_ORDER
 			group.add(lights)
 		}
-		return { group, mesh, lights, level: ship.level, category: ship.category, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, heading: ship.heading, glow, stroke: ship.id * 1.7, swim, fading: new Fading(mesh, skin) }
+		return { group, mesh, lights, level: ship.level, category: ship.category, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, heading: ship.heading, glow, lure: lureLight, stroke: ship.id * 1.7, hide, sunken, fading: new Fading(mesh, skin) }
 	}
 
 	private syncShips(dt: number) {
@@ -727,9 +753,10 @@ export class View {
 			if (!alive.has(id)) {
 				this.scene.remove(view.group)
 				view.fading.dispose()
-				view.swim?.solid.dispose()
-				view.swim?.hollow.dispose()
-				view.swim?.shadow.dispose()
+				view.hide?.solid.dispose()
+				view.hide?.hollow.dispose()
+				view.hide?.shadow.dispose()
+				view.hide?.sunken.dispose()
 				this.ships.delete(id)
 			}
 	}
@@ -758,20 +785,22 @@ export class View {
 		const turning = dt > 0 ? Math.sin(ship.heading - view.heading) / dt : 0
 		view.heading = ship.heading
 		view.heel += (Math.max(-0.5, Math.min(0.5, turning * 0.9)) - view.heel) * (1 - Math.exp(-dt * 2))
-		if (view.swim) {
-			view.swim.uniforms.uStroke.value = view.stroke
-			view.swim.uniforms.uBend.value = view.heel
+		if (view.hide && view.sunken) {
+			view.hide.uniforms.uStroke.value = view.stroke
+			view.hide.uniforms.uBend.value = view.heel
+			view.hide.sunken.opacity = view.fading.share * (1 - ease(this.mapBlend))
+			view.sunken.visible = view.hide.sunken.opacity > 0.02
+			view.sunken.geometry = view.mesh.geometry
 		}
-		const sway = view.swim ? 0 : Math.sin(t * 0.7) * 0.05
+		const sway = Math.sin(t * 0.7) * 0.05
 		group.position.set(ship.x, Math.sin(t * 1.1) * 0.35, ship.z)
 		// Ogni attacco lo fa scattare in avanti.
 		group.rotation.set(Math.sin(t * 0.8) * 0.04 + Math.abs(view.kick) * 1.6, ship.heading + sway, Math.sin(t * 0.9 + 1) * 0.05)
 		const pulse = kind === 'jelly' ? Math.sin(t * 2.4) * 0.07 : 0
 		group.scale.set(size * (1 + pulse), size * (1 - pulse), size * (1 + pulse))
-		if (view.glow) view.glow.material.opacity = darkness(skyTime(this.game.world)) * (0.11 + Math.sin(t * 3) * 0.02) * (1 - ease(this.mapBlend)) * view.fading.share
-		if (!this.inSight(ship)) return
-		this.addHullWater(ship, view.fading.share)
-		this.leaveWake(ship, view, 0)
+		if (view.lure && view.glow) view.lure.opacity = Math.min(1, view.glow.material.opacity * 2.4)
+		if (view.glow) view.glow.material.opacity = darkness(skyTime(this.game.world)) * (0.42 + Math.sin(t * 3) * 0.07) * (1 - ease(this.mapBlend)) * view.fading.share
+		if (this.inSight(ship)) this.leaveWake(ship, view, 0)
 	}
 
 	/** Ingombro sull'acqua: un mostro è tondo, una nave è lunga. */

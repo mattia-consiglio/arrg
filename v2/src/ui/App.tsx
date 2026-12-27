@@ -10,6 +10,8 @@ import { RouteEditor } from './RouteEditor'
 import { SearchPanel } from './Search'
 import { SettingsPanel, ShipPanel, ShopPanel, type PanelName } from './Panels'
 import { DashButton, WarshipCard } from './FleetPanels'
+import { Bench } from './Bench'
+import { capacity } from './format'
 import { markLost } from './save'
 import { Victory } from './Seas'
 import { lastReport } from '../render/diagnosis'
@@ -133,10 +135,14 @@ function Panels({ session }: { session: Session }) {
 				/>
 				<Tool icon="port" label="Torna in porto" on={panel === 'harbours'} act={() => (hud.ports.length > 1 ? toggle('harbours') : session.goHome())} />
 				<Tool icon="settings" label="Impostazioni" on={panel === 'settings'} act={() => toggle('settings')} />
+				{hud.settings.debug && (
+					<Tool icon="bench" label="Strumenti di prova" on={hud.settings.bench} act={() => session.change({ bench: !hud.settings.bench })} />
+				)}
 				{(!hud.following || hud.mapOpen) && (
 					<Tool icon="center" label="Centra sulla nave" act={session.center} />
 				)}
 			</nav>
+			{hud.settings.debug && hud.settings.bench && !panel && !editing && !hud.search && <Bench hud={hud} session={session} />}
 			{editing && <RouteEditor route={editing} hud={hud} session={session} />}
 			{!editing && hud.search && <SearchPanel search={hud.search} hud={hud} session={session} />}
 			{!editing && !hud.search && !panel && hud.mapOpen && !hud.target && !trader && !warship && (
@@ -330,7 +336,7 @@ function Status({ hud, openShip, repair }: { hud: Hud; openShip: () => void; rep
 					</li>
 				))}
 				<li aria-label="Stiva occupata">
-					<Icon name="hold" size={20} /> {hud.loaded}/{hud.hold}
+					<Icon name="hold" size={20} /> {hud.loaded}/{capacity(hud.hold)}
 				</li>
 			</ul>
 			<HoldBar cargo={hud.cargo} hold={hud.hold} />

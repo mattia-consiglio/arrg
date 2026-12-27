@@ -101,6 +101,20 @@ export interface Ship {
 	repathLeft: number
 	/** Velocità con cui sta virando, usata dai mostri che curvano con calma. */
 	spin: number
+	/** Per le prove: la stiva non finisce mai. */
+	boundless?: boolean
+}
+
+/** Aiuti per provare il gioco, spenti in una partita normale. */
+export interface Trials {
+	/** Tutta la vita torna ogni secondo, e la nave non può affondare. */
+	heal: boolean
+	/** Stiva senza limiti. */
+	hold: boolean
+	/** Le provviste non calano. */
+	supplies: boolean
+	/** L'ora del giorno resta ferma. */
+	clock: boolean
 }
 
 /** Seguire il giocatore, difendere un porto o scortare il mercantile di una rotta. `id` è 0 per chi segue. */

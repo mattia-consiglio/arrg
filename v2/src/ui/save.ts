@@ -2,7 +2,7 @@ import { isWarship, type WarshipId, NO_GEAR, NO_GOODS, pointsFor, STARTING_MOOD,
 import type { Volumes } from '../audio/sound'
 import type { SavedGame, SavedGuard, SavedPlayer, SavedPort, SavedRoute, SavedWarship } from '../sim/game'
 import { mapOfSea } from '../sim/seas'
-import type { Gear, GoodId, Goods, Ship, Tally, World } from '../sim/types'
+import type { Gear, GoodId, Goods, Ship, Tally, Trials, World } from '../sim/types'
 import { fogCells } from '../sim/vision'
 
 const KEY = 'arrg2.save'
@@ -378,6 +378,8 @@ export function writeSave({ map, generated, ports, routes, ships, explored, time
 	return true
 }
 
+export const NO_TRIALS: Trials = { heal: false, hold: false, supplies: false, clock: false }
+
 export interface Settings {
 	/** Dopo un trascinamento la visuale torna sulla nave. */
 	autoCenter: boolean
@@ -388,6 +390,10 @@ export interface Settings {
 	damageNumbers: boolean
 	/** Mostra gli strumenti per provare il gioco. */
 	debug: boolean
+	/** Gli aiuti accesi per le prove. */
+	trials: Trials
+	/** La finestra delle prove è aperta. */
+	bench: boolean
 	sound: Volumes
 }
 
@@ -399,6 +405,8 @@ export function loadSettings(): Settings {
 		cubeFog: true,
 		damageNumbers: true,
 		debug: false,
+		trials: NO_TRIALS,
+		bench: false,
 		// Si comincia in silenzio: chi vuole i suoni li accende con un tocco.
 		sound: { muted: true, music: 0.6, effects: 0.7 },
 	}

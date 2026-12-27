@@ -225,12 +225,16 @@ export const shipLength = (level: number) => 7 + Math.min(level, MAX_LOOK_LEVEL)
 export const radiusOf = ({ category, level }: { category: CategoryId; level: number }) =>
 	category === 'tower' ? 4 : shipLength(level) * 0.42 * (CATEGORIES[category].beast?.bulk ?? 1)
 
+/** Per le prove: una stiva che non si riempie mai. */
+export const ENDLESS_HOLD = 1_000_000
+
 export function statsFor(ship: {
 	level: number
 	category: CategoryId
 	points: StatPoints
 	gear?: Gear
 	mood?: number
+	boundless?: boolean
 }): ShipStats {
 	const { level, points, category, gear = NO_GEAR, mood = 50 } = ship
 	const spirit = moodFactor(mood)
@@ -241,7 +245,7 @@ export function statsFor(ship: {
 		maxHp: Math.round((60 + points.life * 14) * gearBonus('hull', gear.hull) * gearBonus('armour', gear.armour) * (beast?.tough ?? CATEGORIES[category].tough ?? 1)),
 		damage: (4 + points.attack) * gearBonus('guns', gear.guns) * (beast ? (cannons * beast.might) / beast.shots : 1),
 		cannons: beast?.shots ?? cannons,
-		hold: 20 + points.hold * 10,
+		hold: ship.boundless ? ENDLESS_HOLD : 20 + points.hold * 10,
 		speed:
 			(8.65 + Math.min(level, 10) * 0.1) *
 			CATEGORIES[category].speed *

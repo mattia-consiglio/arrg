@@ -186,7 +186,7 @@ body,
 	padding: 0 10px;
 }
 /* Casella e cursori disegnati a gradini come il resto, non quelli del browser. */
-.row input[type='checkbox'] {
+:is(.row, .bench) input[type='checkbox'] {
 	appearance: none;
 	width: 32px;
 	height: 32px;
@@ -195,7 +195,7 @@ body,
 	box-shadow: inset 0 0 0 4px #5a4432, inset 0 0 0 20px #fff3d6;
 	cursor: pointer;
 }
-.row input[type='checkbox']:checked {
+:is(.row, .bench) input[type='checkbox']:checked {
 	background:
 		conic-gradient(var(--green) 0 0) 8px 16px / 4px 4px,
 		conic-gradient(var(--green) 0 0) 12px 20px / 4px 4px,
@@ -1696,4 +1696,76 @@ ul.crew.known {
 }
 .tag.port.source img {
 	background: #8be0a0;
+}
+
+/* --- Strumenti di prova --- */
+
+.bench {
+	position: absolute;
+	top: calc(max(10px, env(safe-area-inset-top)) + 54px);
+	right: calc(max(12px, env(safe-area-inset-right)) + 54px);
+	box-sizing: border-box;
+	width: 256px;
+	max-height: calc(100dvh - 76px);
+	overflow-x: hidden;
+	overflow-y: auto;
+	padding: 8px 12px 12px;
+	background: var(--paper);
+	pointer-events: auto;
+	display: grid;
+	gap: 8px;
+	font-size: 16px;
+	z-index: 2;
+}
+.bench header,
+.bench label,
+.bench .level {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+.bench h2 {
+	font-size: 20px;
+}
+.bench h3 {
+	font-size: 16px;
+}
+.bench small {
+	display: block;
+	font-size: 13px;
+	opacity: 0.8;
+}
+.bench .level > span {
+	flex: 1;
+}
+.bench .hours {
+	display: grid;
+	gap: 6px;
+}
+.bench .hours > span {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.bench .hours p {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 4px;
+}
+.bench .hours button {
+	padding: 4px 0;
+	font-size: 14px;
+}
+.bench > * {
+	min-width: 0;
+}
+.bench input[type='checkbox'] {
+	flex: none;
+	margin-right: 4px;
+}
+.bench input[type='range'] {
+	width: 100%;
+	min-width: 0;
+	margin: 0;
 }

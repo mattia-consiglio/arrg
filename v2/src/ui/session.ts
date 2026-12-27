@@ -28,7 +28,7 @@ import { goodsIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
 import { Cloud } from './cloud'
 import { Anchored, type Box } from './anchored'
 import { DamageNumbers } from './damageNumbers'
-import { sailAway, seasElsewhere, adoptSave, loadSave, loadSettings, markLost, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
+import { sailAway, seasElsewhere, adoptSave, loadSave, loadSettings, markLost, NO_TRIALS, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
 
 /** Da nord in senso orario: sullo schermo il nord è in alto. */
 /** Quanto dentro la terra, dal molo, sta il pulsante per conquistare. */
@@ -279,6 +279,7 @@ export class Session {
 		const saved = loadSave()
 		this.game = new Game(Date.now() | 0, saved?.game)
 		if (saved) this.catchUp(saved.away)
+		this.applyTrials()
 		if (this.diagnosing) Object.assign(this.settings, { richEffects: true, cubeFog: false })
 		this.view = new View(canvas, this.game, this.settings.richEffects, this.diagnosing)
 		this.view.autoCenter = this.settings.autoCenter
@@ -366,6 +367,7 @@ export class Session {
 		writeSettings(this.settings)
 		this.view.autoCenter = this.settings.autoCenter
 		if (patch.sound) this.sound.set(patch.sound)
+		this.applyTrials()
 		if (patch.cubeFog !== undefined) this.view.setLayeredFog(patch.cubeFog)
 		if (patch.richEffects !== undefined) this.view.setRichEffects(patch.richEffects)
 		this.publish()
@@ -593,6 +595,15 @@ export class Session {
 	setLevel = (level: number) => {
 		if (this.settle(this.game.setLevel(level))) this.say(`Ora sei al livello ${level}`)
 	}
+	/** Gli aiuti valgono solo con la modalità debug accesa. */
+	private applyTrials() {
+		this.game.setTrials(this.settings.debug ? this.settings.trials : NO_TRIALS)
+	}
+	setHour = (hour: number) => {
+		this.game.setHour(hour)
+		this.publish()
+	}
+	surrender = (portId: number) => this.settle(this.game.surrender(portId))
 	assignPoints = (points: StatPoints) => this.settle(this.game.assignPoints(points))
 	attack = () => {
 		if (this.view.selectedId !== null) this.game.attack(this.view.selectedId)

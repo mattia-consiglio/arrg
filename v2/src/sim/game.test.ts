@@ -24,7 +24,7 @@ import {
 import { produce, roomFor, stockUsed, storeSize } from './production'
 import { berthAt, fromPier } from './quay'
 import { distance, Navigator, shoreDistance } from './path'
-import { LAIR_REST, placeLairs } from './monsters'
+import { dayTime, LAIR_REST, placeLairs } from './monsters'
 import { fateAt, loadsAt, stopAt, tripsOf, withTrip } from './itinerary'
 import { dealers, enemyShips, lairs } from './finder'
 import { BUILD_SECONDS } from './yard'
@@ -1744,5 +1744,83 @@ describe('fazioni', () => {
 		Object.assign(game.player!, game['navigator'].nearestSea({ x: 480, z: -480 }))
 		run(game, 260, () => fighters(game).length === 0)
 		expect(fighters(game)).toHaveLength(0)
+	})
+})
+
+describe('strumenti di prova', () => {
+	const NONE = { heal: false, hold: false, supplies: false, clock: false }
+
+	it('con la vita infinita una bordata enorme non affonda, e in un secondo si guarisce', () => {
+		const game = new Game(5)
+		const player = game.player!
+		const { maxHp } = statsFor(player)
+		game.setTrials({ ...NONE, heal: true })
+		const lair = game.world.lairs[0]
+		Object.assign(player, { x: lair.x, z: lair.z, docked: false, dockPort: null })
+		game.world.ships = [player]
+		const shot = { fromId: -1, targetId: player.id, delay: 0, damage: maxHp * 50, from: player, end: { ...player }, time: 9, flight: 1, look: 'ball' } as unknown as Shot
+		game.world.shots.push(shot)
+		game.step(1 / 30)
+		expect(game.player).toBe(player)
+		expect(player.hp).toBeLessThan(maxHp / 2)
+		run(game, 1.1)
+		expect(player.hp).toBe(maxHp)
+	})
+
+	it('spenta la stiva infinita il carico resta, ma non se ne aggiunge altro', () => {
+		const game = new Game(5)
+		const player = game.player!
+		game.setTrials({ ...NONE, hold: true })
+		player.cargo.wood = 5000
+		game.setTrials(NONE)
+		run(game, 1)
+		expect(player.cargo.wood).toBe(5000)
+		expect(cargoUsed(player.cargo)).toBeGreaterThan(statsFor(player).hold)
+		player.docked = true
+		player.dockPort = 1
+		player.gold = 1000
+		expect(game.trade({ ...NO_TRADE, water: 1 })).toBe(false)
+		expect(game.moveGoods('wood', -10)).toBe(-10)
+	})
+
+	it('le provviste ferme non calano in mare', () => {
+		const game = new Game(5)
+		const player = game.player!
+		const lair = game.world.lairs[0]
+		game.setTrials({ ...NONE, supplies: true, heal: true })
+		Object.assign(player, { x: lair.x, z: lair.z, docked: false, dockPort: null })
+		const { water } = player.cargo
+		run(game, 20)
+		expect(player.cargo.water).toBe(water)
+	})
+
+	it("l'ora scelta porta la notte e i mostri di notte", () => {
+		const game = new Game(5)
+		game.setTrials({ ...NONE, clock: true })
+		game.setHour(13)
+		run(game, 8)
+		game.setHour(1)
+		expect(dayTime(game.world.time)).toMatchObject({ night: true, dark: 1 })
+		run(game, 8)
+		expect(dayTime(game.world.time).hour).toBeCloseTo(1)
+		const beasts = game.world.ships.filter(s => isBeast(s.category))
+		expect(beasts.length).toBeGreaterThan(0)
+		for (const beast of beasts) expect(CATEGORIES[beast.category].beast!.night).not.toBe(false)
+	})
+
+	it('un porto ridato al nemico torna difeso e senza torri del giocatore', () => {
+		const game = new Game(5)
+		const port = game.world.ports.find(p => p.owner === 'enemy' && p.defence.towers > 0)!
+		expect(game.surrender(1)).toBe(false)
+		expect(game.surrender(port.id)).toBe(false)
+		game.world.ships = game.world.ships.filter(s => s.guards !== port.id)
+		port.owner = 'player'
+		port.levels.tower = 1
+		game.sieges.raise(port)
+		expect(game.surrender(port.id)).toBe(true)
+		expect(port.owner).toBe('enemy')
+		const guards = game.world.ships.filter(s => s.guards === port.id)
+		expect(guards.length).toBe(port.defence.towers + port.defence.ships.length)
+		expect(guards.every(s => s.owner === 'enemy')).toBe(true)
 	})
 })

@@ -4,6 +4,7 @@ import {
 	WARSHIP_IDS,
 	WARSHIPS,
 	attackOf,
+	ENDLESS_HOLD,
 	ABILITIES,
 	ABILITY_IDS,
 	GEAR,
@@ -37,7 +38,7 @@ import {
 } from '../sim/progress'
 import type { StatPoints, GoodId } from '../sim/types'
 import { Gold, HoldBar, IconButton, Stepper, Tabs } from './controls'
-import { decimal, listed } from './format'
+import { capacity, decimal, listed } from './format'
 import { Icon, type IconName } from './Icon'
 import { Select } from './Select'
 import type { SyncResult } from './cloud'
@@ -131,7 +132,7 @@ export function ShipPanel({ hud, session, close }: Props) {
 						})}
 					</ul>
 					<h3 className="hold-title">
-						<Icon name="hold" size={22} /> Stiva <span>{hud.loaded}/{hud.hold}</span>
+						<Icon name="hold" size={22} /> Stiva <span>{hud.loaded}/{capacity(hud.hold)}</span>
 					</h3>
 					<HoldBar cargo={hud.cargo} hold={hud.hold} />
 					<ul className="cargo">
@@ -139,13 +140,14 @@ export function ShipPanel({ hud, session, close }: Props) {
 							<li key={id}>
 								<Icon name={id} size={22} /> {GOODS[id].name}
 								<span>
-									{unitsOf(hud.cargo, id)} ({Math.round(((unitsOf(hud.cargo, id) * GOODS[id].size) / hud.hold) * 100)}%)
+									{unitsOf(hud.cargo, id)}
+									{hud.hold < ENDLESS_HOLD && ` (${Math.round(((unitsOf(hud.cargo, id) * GOODS[id].size) / hud.hold) * 100)}%)`}
 								</span>
 							</li>
 						))}
 						<li>
 							<i className="free" /> Libera
-							<span>{Math.max(0, hud.hold - hud.loaded)}</span>
+							<span>{hud.hold < ENDLESS_HOLD ? Math.max(0, hud.hold - hud.loaded) : capacity(hud.hold)}</span>
 						</li>
 					</ul>
 				</div>
@@ -268,7 +270,7 @@ function Market({ hud, session }: Omit<Props, 'close'>) {
 				<Icon name="hold" size={24} />
 				<HoldBar cargo={hud.cargo} hold={hud.hold} trade={trade} />
 				<span>
-					{after}/{hud.hold}
+					{after}/{capacity(hud.hold)}
 				</span>
 			</div>
 			<p className="lead">Con + compri, con − vendi quello che hai a bordo. Poi conferma.</p>
@@ -359,7 +361,8 @@ function Market({ hud, session }: Omit<Props, 'close'>) {
 }
 
 /** Quanto c'è di una merce, quanto se ne aggiunge e fin dove si può arrivare. */
-function Reach({ held, now, most, hold, supply }: { held: number; now: number; most: number; hold: number; supply: GoodId }) {
+function Reach({ held, now, most, hold: room, supply }: { held: number; now: number; most: number; hold: number; supply: GoodId }) {
+	const hold = room < ENDLESS_HOLD ? room : Math.max(1, most)
 	const share = (n: number) => `${Math.min(100, (n / hold) * 100)}%`
 	return (
 		<span className={`reach ${supply}`} aria-hidden="true">
@@ -466,7 +469,7 @@ function Store({ hud, session }: Omit<Props, 'close'>) {
 					<span>
 						Sulla tua nave
 						<small>
-							{hud.loaded} di {hud.hold}
+							{hud.loaded} di {capacity(hud.hold)}
 							{aboardFull && ', piena'}
 						</small>
 					</span>
@@ -762,7 +765,7 @@ export function SettingsPanel({ hud, session, close }: Props) {
 			<label className="row">
 				<span className="name">
 					Modalità debug
-					<small>Strumenti per provare il gioco</small>
+					<small>Un pulsante in più a destra apre gli strumenti per provare il gioco</small>
 				</span>
 				<input
 					type="checkbox"
@@ -773,7 +776,6 @@ export function SettingsPanel({ hud, session, close }: Props) {
 			<Games session={session} />
 			<GameFile session={session} />
 			<CloudCopy session={session} />
-			{settings.debug && <LevelChooser level={hud.level} session={session} />}
 		</Panel>
 	)
 }
@@ -912,34 +914,5 @@ function Games({ session }: Pick<Props, 'session'>) {
 				</div>
 			)}
 		</>
-	)
-}
-
-const TOP_DEBUG_LEVEL = 30
-
-function LevelChooser({ level, session }: { level: number; session: Props['session'] }) {
-	const [wanted, setWanted] = useState(level)
-	const move = (by: number) => setWanted(Math.max(1, Math.min(TOP_DEBUG_LEVEL, wanted + by)))
-	return (
-		<div className="row">
-			<Icon name="star" size={32} />
-			<span className="name">
-				Livello {wanted}
-				<small>Punti distribuiti da soli, poi li sposti gratis una volta</small>
-			</span>
-			<Stepper label="Abbassa il livello" disabled={wanted <= 1} act={step => move(-step)}>
-				−
-			</Stepper>
-			<Stepper label="Alza il livello" disabled={wanted >= TOP_DEBUG_LEVEL} act={move}>
-				+
-			</Stepper>
-			<IconButton
-				icon="check"
-				label="Imposta il livello"
-				fire
-				disabled={wanted === level}
-				act={() => session.setLevel(wanted)}
-			/>
-		</div>
 	)
 }

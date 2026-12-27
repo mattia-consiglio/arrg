@@ -1,4 +1,9 @@
+import { ENDLESS_HOLD } from '../sim/data'
+
 export const decimal = (n: number) => n.toLocaleString('it', { maximumFractionDigits: 1 })
+
+/** Quanto sta in una stiva, che nelle prove può non finire mai. */
+export const capacity = (hold: number) => (hold >= ENDLESS_HOLD ? '∞' : `${hold}`)
 
 /** Minuti e secondi. */
 export const clock = (seconds: number) => `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`
