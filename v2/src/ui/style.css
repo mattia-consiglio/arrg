@@ -1020,3 +1020,26 @@ body,
 .route .row {
 	flex-wrap: wrap;
 }
+
+/* Flotta, porti e scatto */
+.alert {
+	color: var(--red);
+	font-style: normal;
+	font-size: 22px;
+	line-height: 1;
+}
+.alert-line {
+	display: block;
+	padding: 2px 0 4px 44px;
+}
+.hud .dash {
+	position: absolute;
+	left: max(12px, env(safe-area-inset-left));
+	bottom: max(12px, env(safe-area-inset-bottom));
+	min-width: 104px;
+	min-height: 52px;
+}
+.hud .dash.on {
+	background: var(--gold);
+	opacity: 1;
+}

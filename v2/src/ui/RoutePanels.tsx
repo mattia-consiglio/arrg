@@ -1,7 +1,8 @@
 import { COMMON_IDS, GOODS } from '../sim/data'
 import { cargoUsed, traderUpgradeCost } from '../sim/progress'
 import type { GoodId, Stop } from '../sim/types'
-import { Gold, HoldBar, IconButton } from './controls'
+import { Gold, HoldBar, IconButton, Tabs } from './controls'
+import { FleetTab, PortsTab } from './FleetPanels'
 import { Icon, type IconName } from './Icon'
 import { Panel, type Props } from './Panels'
 import { Select, type Option } from './Select'
@@ -41,9 +42,38 @@ const Odds = ({ route }: { route: RouteInfo }) => (
 	</>
 )
 
-export function RoutesPanel({ hud, session, close, edit }: Props & { edit: (id: number) => void }) {
+export type FleetTabId = 'routes' | 'fleet' | 'ports'
+const TABS: Record<FleetTabId, { label: string; icon: IconName }> = {
+	routes: { label: 'Mercantili', icon: 'ship' },
+	fleet: { label: 'Navi da guerra', icon: 'ward' },
+	ports: { label: 'Porti', icon: 'port' },
+}
+
+type CompanyProps = Props & { edit: (id: number) => void; tab: FleetTabId; setTab: (tab: FleetTabId) => void }
+
+/** Tutto ciò che lavora per il giocatore: mercantili, navi da guerra e porti. */
+export function CompanyPanel({ hud, session, close, edit, tab, setTab }: CompanyProps) {
 	return (
-		<Panel title="Rotte" side={<Gold value={hud.gold} />} close={close}>
+		<Panel
+			title="Flotta"
+			side={
+				<>
+					<Tabs tabs={TABS} value={tab} change={setTab} />
+					<Gold value={hud.gold} />
+				</>
+			}
+			close={close}
+		>
+			{tab === 'routes' && <RoutesTab hud={hud} session={session} close={close} edit={edit} />}
+			{tab === 'fleet' && <FleetTab hud={hud} session={session} close={close} />}
+			{tab === 'ports' && <PortsTab hud={hud} session={session} close={close} />}
+		</Panel>
+	)
+}
+
+function RoutesTab({ hud, session, close, edit }: Props & { edit: (id: number) => void }) {
+	return (
+		<>
 			{!hud.routes.length && (
 				<p className="lead">
 					{hud.owned.length < 2
@@ -101,7 +131,7 @@ export function RoutesPanel({ hud, session, close, edit }: Props & { edit: (id: 
 					)}
 				</article>
 			))}
-		</Panel>
+		</>
 	)
 }
 

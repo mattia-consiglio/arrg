@@ -1,5 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import {
+	CATEGORIES,
+	WARSHIP_IDS,
+	WARSHIPS,
 	attackOf,
 	ABILITIES,
 	ABILITY_IDS,
@@ -31,7 +34,8 @@ import {
 	type Trade,
 } from '../sim/progress'
 import type { StatPoints, GoodId } from '../sim/types'
-import { Gold, HoldBar, IconButton, Stepper } from './controls'
+import { Gold, HoldBar, IconButton, Stepper, Tabs } from './controls'
+import { decimal } from './format'
 import { Icon, type IconName } from './Icon'
 import type { Hud, Session } from './session'
 
@@ -58,7 +62,6 @@ export function Panel({ title, side, close, children }: { title: string; side?: 
 	)
 }
 
-const decimal = (n: number) => n.toLocaleString('it', { maximumFractionDigits: 1 })
 const minutes = (n: number) => (n < 1 ? 'meno di 1 min' : `${Math.floor(n)} min`)
 
 // --- Nave e punti ---
@@ -223,22 +226,7 @@ export function ShopPanel({ hud, session, close }: Props) {
 			title={port.name}
 			side={
 				<>
-					<div className="tabs" role="tablist">
-						{(Object.keys(TABS) as Tab[]).map(name => {
-							const { label, icon } = TABS[name]
-							return (
-								<button
-									key={name}
-									className="with-icon"
-									role="tab"
-									aria-selected={tab === name}
-									onClick={() => setTab(name)}
-								>
-									<Icon name={icon} size={24} /> {label}
-								</button>
-							)
-						})}
-					</div>
+					<Tabs tabs={TABS} value={tab} change={setTab} />
 					<Gold value={hud.gold} />
 				</>
 			}
@@ -484,6 +472,22 @@ function Shipyard({ hud, session }: Omit<Props, 'close'>) {
 	)
 }
 
+function Warships({ hud, session }: Omit<Props, 'close'>) {
+	const full = hud.fleet.length >= hud.fleetMost
+	return WARSHIP_IDS.map(id => (
+		<Offer
+			key={id}
+			icon={id}
+			name={`${CATEGORIES[id].name}, livello 1`}
+			detail={full ? `Hai già ${hud.fleet.length} navi da guerra, il massimo per ora` : WARSHIPS[id].use}
+			cost={WARSHIPS[id].price}
+			gold={hud.gold}
+			locked={full}
+			act={() => session.buyWarship(id)}
+		/>
+	))
+}
+
 function Towers({ hud, session }: Omit<Props, 'close'>) {
 	const { towers, truce, levels } = hud.port!
 	const level = levels.tower
@@ -517,6 +521,7 @@ function Yard({ hud, session }: Omit<Props, 'close'>) {
 				{port.specialty.name}: {port.specialty.effect.toLowerCase()}. Tasse: {port.income} oro al minuto.
 			</p>
 			{port.shipyard && <Shipyard hud={hud} session={session} />}
+			{port.shipyard && <Warships hud={hud} session={session} />}
 			<Towers hud={hud} session={session} />
 			<div className="columns">
 				<Offer

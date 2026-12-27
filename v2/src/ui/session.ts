@@ -1,9 +1,9 @@
 import { View } from '../render/view'
 import { beastHeight } from '../render/beastModel'
-import { ABILITIES, attackOf, CATEGORIES, isBeast, LANDING_SECONDS, NO_GOODS, statsFor, GOODS } from '../sim/data'
+import { ABILITIES, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, LANDING_SECONDS, NO_GOODS, statsFor, GOODS } from '../sim/data'
 import { Game, type AwayReport } from '../sim/game'
 import { SEIZE_SECONDS } from '../sim/sieges'
-import { outputOf, storeSize } from '../sim/production'
+import { outputOf, stockUsed, storeSize, storeSpace, worksCost } from '../sim/production'
 import {
 	cargoUsed,
 	enduranceOf,
@@ -12,7 +12,7 @@ import {
 	xpToNext,
 	type Trade,
 } from '../sim/progress'
-import type { Gear, GearId, Port, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId } from '../sim/types'
+import type { Gear, GearId, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId } from '../sim/types'
 import { listen } from './input'
 import { RouteHandles } from './routeHandles'
 import { loadSave, loadSettings, writeSave, writeSettings, type Settings } from './save'
@@ -74,6 +74,41 @@ export interface Hud {
 	}[]
 	/** Mercantile proprio selezionato: la sua rotta e chi lo sta seguendo. */
 	trader: { routeId: number; watched: boolean; escorted: boolean } | null
+	fleet: {
+		id: number
+		category: WarshipId
+		level: number
+		hp: number
+		maxHp: number
+		attack: number
+		post: Post
+		fighting: boolean
+	}[]
+	fleetMost: number
+	/** Gli ordini possibili, con i posti occupati. */
+	posts: { post: Post; name: string; used: number; most: number }[]
+	/** Nave da guerra selezionata. */
+	warship: number | null
+	/** Scatto: secondi alla prossima volta, null se non è ancora sbloccato. */
+	dash: { active: boolean; left: number } | null
+	/** I porti del giocatore, per la schermata generale. */
+	ports: {
+		id: number
+		name: string
+		island: string
+		specialty: string
+		output: ReturnType<typeof outputOf>
+		stored: number
+		storeSize: number
+		chest: number
+		towers: number
+		warships: number
+		/** Magazzino pieno o materia prima finita. */
+		full: boolean
+		missing: GoodId | null
+		exposed: boolean
+		affordable: boolean
+	}[]
 	owned: { id: number; name: string; shipyard: boolean }[]
 	shipyards: string[]
 	traders: number
@@ -211,6 +246,15 @@ export class Session {
 	moveGoods = (id: GoodId, amount: number) => this.settle(this.game.moveGoods(id, amount))
 	upgrade = (id: WorksId) => this.settle(this.game.upgrade(id))
 	upgradeTrader = (routeId: number) => this.settle(this.game.upgradeTrader(routeId))
+	upgradeWarship = (id: number) => this.settle(this.game.upgradeWarship(id))
+	order = (id: number, post: Post) => this.settle(this.game.order(id, post))
+	dash = () => this.settle(this.game.dash())
+	buyWarship = (id: WarshipId) => {
+		const ship = this.settle(this.game.buyWarship(id))
+		if (!ship) return
+		const { name } = CATEGORIES[id]
+		this.say(ship.post?.kind === 'follow' ? `${name}: ti segue. Cambia ordine da Flotta` : `${name}: resta a difesa di ${this.portName(ship.post!.id)}`, 5)
+	}
 	buyTrader = () => {
 		const route = this.settle(this.game.buyTrader())
 		if (!route) return
@@ -322,7 +366,14 @@ export class Session {
 			if (event.type === 'sold') this.say(`+${event.gold} oro da una rotta`)
 			if (event.type === 'raided') this.say('Un tuo mercantile è sotto attacco!', 4)
 			if (event.type === 'sunk' && event.ship.owner === 'player' && event.ship.id !== this.game.world.playerId)
-				this.say(event.ship.category === 'tower' ? 'Una tua torre è distrutta' : 'Un tuo mercantile è affondato', 5)
+				this.say(
+					event.ship.category === 'tower'
+						? 'Una tua torre è distrutta'
+						: event.ship.category === 'cargo'
+							? 'Un tuo mercantile è affondato'
+							: `${CATEGORIES[event.ship.category].name} della tua flotta: affondata`,
+					5,
+				)
 			if (event.type === 'ranOut')
 				this.say(`${GOODS[event.supply].name}: scorta finita, l'umore cala`, 4)
 			if (event.type === 'repelled') this.say(`${this.portName(event.portId)} è salvo!`, 5)
@@ -443,6 +494,13 @@ export class Session {
 			owned: world.ports
 				.filter(i => i.owner === 'player')
 				.map(({ id, name, shipyard }) => ({ id, name, shipyard })),
+			...this.readFleet(),
+			warship: selected && isWarship(selected) && selected.owner === 'player' ? selected.id : null,
+			dash:
+				ship.level >= ABILITIES.dash.level
+					? { active: ship.dash > DASH.rest - DASH.lasts, left: Math.ceil(ship.dash) }
+					: null,
+			ports: world.ports.filter(p => p.owner === 'player').map(p => this.readPort(p, ship)),
 			shipyards: world.ports.filter(i => i.shipyard).map(i => i.name),
 			traders: this.game.traders,
 			editing: this.editing,
@@ -497,6 +555,58 @@ export class Session {
 			enemies: ships.filter(s => s.raids === port.id).length,
 			towers: this.game.sieges.towersOf(port).length,
 			seizing: siege.seizing / SEIZE_SECONDS,
+		}
+	}
+
+	private readFleet(): Pick<Hud, 'fleet' | 'fleetMost' | 'posts'> {
+		const { squadron, world } = this.game
+		const post = (kind: Post['kind'], id: number, name: string) => ({ post: { kind, id }, name, ...squadron.room({ kind, id }) })
+		return {
+			fleet: squadron.ships.map(s => ({
+				id: s.id,
+				category: s.category as WarshipId,
+				level: s.level,
+				hp: Math.ceil(s.hp),
+				maxHp: statsFor(s).maxHp,
+				attack: attackOf(statsFor(s)),
+				post: s.post ?? { kind: 'follow', id: 0 },
+				fighting: s.targetId !== null,
+			})),
+			fleetMost: this.game.warshipLimit,
+			posts: [
+				post('follow', 0, 'Segui me'),
+				...world.ports.filter(p => p.owner === 'player').map(p => post('guard', p.id, `Difendi ${p.name}`)),
+				...world.routes
+					.filter(r => r.stops.length > 1 && this.game.fleet.shipOf(r))
+					.map(r => post('escort', r.id, `Scorta il mercantile per ${this.portName(r.stops[r.next].portId)}`)),
+			],
+		}
+	}
+
+	private readPort(port: Port, ship: Ship): Hud['ports'][number] {
+		const { sieges, squadron, world } = this.game
+		const output = outputOf(port)
+		const works: WorksId[] = ['store', 'work', 'tower']
+		return {
+			id: port.id,
+			name: port.name,
+			island: world.islands.find(i => i.id === port.islandId)!.name,
+			specialty: port.specialty.name,
+			output,
+			stored: Math.floor(stockUsed(port)),
+			storeSize: storeSize(port),
+			chest: Math.floor(port.chest),
+			towers: sieges.towersOf(port).length,
+			warships: squadron.mates({ kind: 'guard', id: port.id }).length,
+			full: !!output && storeSpace(port) < 0.5,
+			missing: port.turns && port.stock[port.turns.from] < 0.05 ? port.turns.from : null,
+			exposed: sieges.exposed(port),
+			affordable: works.some(
+				id =>
+					!(id === 'work' && !output) &&
+					!(id === 'tower' && port.levels.tower >= ship.level) &&
+					ship.gold >= worksCost(id, port.levels[id]),
+			),
 		}
 	}
 
@@ -571,7 +681,7 @@ export class Session {
 			}
 			const trader = ship.owner === 'player' && ship.id !== this.game.world.playerId
 			const beast = isBeast(ship.category) && !map && ship.category
-			const kind = beast ? `${CATEGORIES[beast].name} · Liv` : ship.category === 'tower' ? 'Torre' : trader ? (map ? 'Mio · Liv' : 'Mio mercantile · Liv') : 'Liv'
+			const kind = beast ? `${CATEGORIES[beast].name} · Liv` : ship.category === 'tower' ? 'Torre' : trader ? (map ? 'Mio · Liv' : ship.category === 'cargo' ? 'Mio mercantile · Liv' : `${CATEGORIES[ship.category].name} · Liv`) : 'Liv'
 			const level = `${kind} ${ship.level}`
 			const title = el.querySelector('b')!
 			if (title.textContent !== level) title.textContent = level

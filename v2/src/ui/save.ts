@@ -1,5 +1,5 @@
-import { NO_GEAR, NO_GOODS, pointsFor, STARTING_MOOD, STARTING_GOODS, WORLD_SIZE } from '../sim/data'
-import type { SavedGame, SavedPlayer, SavedPort, SavedRoute } from '../sim/game'
+import { isWarship, type WarshipId, NO_GEAR, NO_GOODS, pointsFor, STARTING_MOOD, STARTING_GOODS, WORLD_SIZE } from '../sim/data'
+import type { SavedGame, SavedPlayer, SavedPort, SavedRoute, SavedWarship } from '../sim/game'
 import type { GoodId, Goods, Ship, World } from '../sim/types'
 import { fogCells } from '../sim/vision'
 
@@ -118,13 +118,14 @@ function unpack(text: string) {
 	return Uint8Array.from({ length: fogCells(WORLD_SIZE) ** 2 }, (_, i) => (bytes.charCodeAt(i >> 3) >> (i & 7)) & 1)
 }
 
-function isValid({ map, player: p, ports, routes }: SavedGame) {
+function isValid({ map, player: p, ports, routes, fleet = [] }: SavedGame) {
 	return (
 		ports.some(i => i.owner !== 'enemy') &&
 		routes.every(route => route.stops.length > 0) &&
 		[
 			...ports.flatMap(i => [i.id, i.chest, ...Object.values(i.stock), ...Object.values(i.levels)]),
 			...routes.flatMap(({ next, earned, ship }) => [next, earned, ship?.hp ?? 0, ship?.level ?? 0]),
+			...fleet.flatMap(s => [s.x, s.z, s.heading, s.hp, s.level, s.post.id]),
 			map, p.x, p.z, p.heading, p.hp, p.gold, p.level, p.xp, p.mood,
 			...Object.values(p.points), ...Object.values(p.gear), ...Object.values(p.cargo),
 		].every(Number.isFinite)
@@ -194,6 +195,13 @@ export function writeSave({ map, ports, routes, ships, explored, time, lairs }: 
 			ports: ports
 				.filter(i => i.owner === 'player' || i.levels.store > 1 || i.levels.work > 1)
 				.map(({ id, owner, chest, stock, levels, truceUntil }): SavedPort => ({ id, owner, chest, stock, levels, truceUntil })),
+			fleet: ships
+				.filter(s => s.owner === 'player' && isWarship(s))
+				.map(({ x, z, heading, hp, level, points, category, post }): SavedWarship => ({
+					x, z, heading, hp, level, points,
+					category: category as WarshipId,
+					post: post?.kind === 'escort' ? { ...post, id: routes.findIndex(r => r.id === post.id) } : (post ?? { kind: 'follow', id: 0 }),
+				})),
 			routes: routes.map(({ stops, next, earned, shipId }): SavedRoute => {
 				const trader = ships.find(s => s.id === shipId)
 				if (!trader) return { stops, next, earned, ship: null }

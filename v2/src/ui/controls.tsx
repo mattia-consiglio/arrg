@@ -10,6 +10,22 @@ export const Gold = ({ value }: { value: number | string }) => (
 	</span>
 )
 
+interface TabsProps<T extends string> {
+	tabs: Record<T, { label: string; icon: IconName }>
+	value: T
+	change: (tab: T) => void
+}
+
+export const Tabs = <T extends string>({ tabs, value, change }: TabsProps<T>) => (
+	<div className="tabs" role="tablist">
+		{(Object.keys(tabs) as T[]).map(name => (
+			<button key={name} className="with-icon" role="tab" aria-selected={value === name} onClick={() => change(name)}>
+				<Icon name={tabs[name].icon} size={24} /> {tabs[name].label}
+			</button>
+		))}
+	</div>
+)
+
 interface IconButtonProps {
 	icon: IconName
 	label: string

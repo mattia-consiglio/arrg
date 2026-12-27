@@ -24,8 +24,8 @@ const LOOKS: Record<Owner, Record<ShipCategory, Look>> = {
 	player: {
 		flagship: { sail: 0xf4ead2, sailShade: 0xdccfb0, stripe: 0xc8452f, flag: 0x1c1d22 },
 		cargo: { sail: 0xcfe6c4, sailShade: 0xa9cc9c, stripe: 0x3f8f6b, flag: 0x2f7d4a },
-		bomb: { sail: 0xf4ead2, sailShade: 0xdccfb0, stripe: 0x3a3c44, flag: 0x1c1d22 },
-		ward: { sail: 0xf4ead2, sailShade: 0xdccfb0, stripe: 0x2f5fa8, flag: 0x1c1d22 },
+		bomb: { sail: 0xf4ead2, sailShade: 0xdccfb0, stripe: 0x3a3c44, flag: 0x2f7d4a },
+		ward: { sail: 0xf4ead2, sailShade: 0xdccfb0, stripe: 0x2f5fa8, flag: 0x2f7d4a },
 	},
 	enemy: {
 		flagship: { sail: 0xb7473c, sailShade: 0x963830, stripe: 0xe2c48b, flag: 0xe8dcc0 },

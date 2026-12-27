@@ -120,6 +120,13 @@ const shield = polygon([12, 24], [22, 20.5], [22, 11], [18, 4.5], [12, 0], [6, 4
 const smallShield = polygon([12, 21.4], [19.8, 18.6], [19.8, 11.6], [16.6, 6.3], [12, 2.8], [7.4, 6.3], [4.2, 11.6], [4.2, 18.6])
 
 /** La carta sta in piedi piegata a fisarmonica: tre ante, una indietro, una avanti e una indietro. */
+/** Lo scafo comune a tutte le icone di navi. */
+const hull = (m: Model) =>
+	m.fill(WOOD, (x, y, z) => z < 6 && Math.abs(y - 12) < Math.min(3.6, (24 - x) * 0.8) && x > 3 - z * 0.5)
+		.fill(DARK_WOOD, (x, y, z) => z >= 4.9 && z < 6 && Math.abs(y - 12) < Math.min(2.4, (22 - x) * 0.6) && x > 2)
+		.box(WOOD, 0, 9, 6, 5, 7, 2)
+		.box(DARK_WOOD, 11, 11, 6, 2, 2, 18)
+
 const fold = (x: number) => (x < 8 ? 12 - x * 0.6 : x < 16 ? 7.2 + (x - 8) * 0.6 : 12 - (x - 16) * 0.6)
 
 const MODELS = {
@@ -147,12 +154,22 @@ const MODELS = {
 			2,
 		),
 	ship: m =>
-		m.fill(WOOD, (x, y, z) => z < 6 && Math.abs(y - 12) < Math.min(3.6, (24 - x) * 0.8) && x > 3 - z * 0.5)
-			.fill(DARK_WOOD, (x, y, z) => z >= 4.9 && z < 6 && Math.abs(y - 12) < Math.min(2.4, (22 - x) * 0.6) && x > 2)
-			.box(WOOD, 0, 9, 6, 5, 7, 2)
-			.box(DARK_WOOD, 11, 11, 6, 2, 2, 18)
+		hull(m)
 			.plate(SAIL, any(rect(4, 9, 16, 7), rect(6, 17, 12, 5)), 13, 1)
 			.plate(RED, any(rect(10, 9, 4, 7), rect(10, 17, 4, 5)), 13, 1),
+	ward: m =>
+		hull(m)
+			.plate(SAIL, any(rect(3, 8, 18, 8), rect(5, 17, 14, 5)), 13, 1)
+			.plate(BLUE, any(rect(3, 11, 18, 3), rect(5, 18, 14, 2)), 13, 1)
+			.box(BLUE, 5, 7, 2, 3, 1, 3)
+			.box(BLUE, 11, 7, 2, 3, 1, 3)
+			.box(BLUE, 17, 8, 2, 3, 1, 3),
+	bomb: m =>
+		hull(m)
+			.plate(SAIL, rect(3, 13, 12, 8), 13, 1)
+			.plate(INK, rect(3, 16, 12, 2), 13, 1)
+			.fill(INK, (x, y, z) => Math.hypot(x - 18.5, y - 12, z - 9.5) < 4.4)
+			.box(GOLD, 17, 11, 13, 3, 3, 2),
 	settings: m => m.plate(STEEL, gear, 8, 3).paint(DARK_STEEL, cut(disc(12, 12, 6), disc(12, 12, 4.4)), 10),
 	close: m => m.plate(RED, any(line(5, 4, 4, 20, 20), line(5, 20, 4, 4, 20))),
 	food: m =>

@@ -145,3 +145,4 @@ export const conquestXp = (level: number) => xpForSinking(level) * 3
 export const TRADER_PRICE = 220
 /** Per portarlo dal livello indicato a quello dopo. */
 export const traderUpgradeCost = (level: number) => 60 + 40 * level
+export const warshipUpgradeCost = (level: number) => 80 + 50 * level

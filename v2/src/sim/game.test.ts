@@ -19,7 +19,7 @@ import {
 import { storeSize } from './production'
 import { distance, Navigator, shoreDistance } from './path'
 import { LAIR_REST, placeLairs } from './monsters'
-import type { BeastId, CategoryId, Route } from './types'
+import type { Point, BeastId, CategoryId, Route } from './types'
 
 const run = (game: Game, seconds: number, each?: () => void) => {
 	for (let t = 0; t < seconds; t += 1 / 30) {
@@ -160,6 +160,14 @@ const ownPort = (id: number, chest = 0) => ({
 })
 
 /** Una partita con la nave già attraccata nel porto di partenza. */
+/** Una nave nemica in un punto preciso. */
+const foe = (game: Game, at: Point, level: number) => {
+	const [template] = new Game(1).world.ships.filter(s => s.owner === 'enemy' && s.category === 'flagship')
+	const ship = { ...template, ...at, id: 7000, level, home: at, points: pointsFor('flagship', level) }
+	ship.hp = statsFor(ship).maxHp
+	game.world.ships.push(ship)
+	return ship
+}
 const inPort = (seed = 1) => {
 	const game = new Game(seed)
 	game.dockAt(1)
@@ -592,6 +600,104 @@ describe('difesa dei porti', () => {
 		game.world.ships = game.world.ships.filter(s => s.category !== 'tower')
 		run(game, 100)
 		expect(game.sieges.towersOf(port).length).toBe(1)
+	})
+})
+
+describe('navi da guerra', () => {
+	const FOLLOW = { kind: 'follow', id: 0 } as const
+	/** Il giocatore è al cantiere del porto 2, ricco e al livello 6. */
+	const yard = () => {
+		const { dockPort, ...player } = new Game(1).player!
+		const game = new Game(6, {
+			map: 1,
+			player: { ...player, dockPort },
+			ports: [ownPort(1), { ...ownPort(2), truceUntil: Date.now() + 1e9 }],
+			routes: [],
+		})
+		game.world.lairs = []
+		game.world.ships = game.world.ships.filter(s => s.owner === 'player')
+		game.setLevel(6)
+		Object.assign(game.player!, { ...portOf(game, 2).dock, gold: 5000 })
+		game.dockAt(2)
+		run(game, 3)
+		return game
+	}
+
+	it('seguono il giocatore fino al limite del suo livello, poi difendono il porto', () => {
+		const game = yard()
+		const ships = [0, 1, 2, 3].map(() => game.buyWarship('ward')!)
+		expect(ships.map(s => s.post!.kind)).toEqual(['follow', 'follow', 'follow', 'guard'])
+		expect(game.order(ships[3].id, FOLLOW)).toBe(false)
+		expect(game.order(ships[0].id, { kind: 'guard', id: 1 })).toBe(true)
+		expect(game.order(ships[3].id, FOLLOW)).toBe(true)
+		expect(game.order(ships[0].id, { kind: 'guard', id: 3 })).toBe(false)
+	})
+
+	it('restano vicine alla nave del giocatore, i vascelli davanti e le bombarde dietro', () => {
+		const game = yard()
+		const ward = game.buyWarship('ward')!
+		const bomb = game.buyWarship('bomb')!
+		game.sailTo({ x: 60, z: 160 })
+		run(game, 14)
+		const { player } = game
+		expect(player!.speed).toBeGreaterThan(5)
+		const ahead = (s: typeof ward) => (s.x - player!.x) * Math.sin(player!.heading) + (s.z - player!.z) * Math.cos(player!.heading)
+		expect(distance(ward, player!)).toBeLessThan(35)
+		expect(distance(bomb, player!)).toBeLessThan(35)
+		expect(ahead(ward)).toBeGreaterThan(ahead(bomb))
+	})
+
+	it('attaccano il bersaglio del giocatore e tornano quando si ritira', () => {
+		const game = yard()
+		const ward = game.buyWarship('ward')!
+		const enemy = foe(game, { x: 90, z: 180 }, 3)
+		game.attack(enemy.id)
+		run(game, 1)
+		expect(ward.targetId).toBe(enemy.id)
+		game.disengage()
+		run(game, 1)
+		expect(ward.targetId).toBeNull()
+	})
+
+	it('chi segue il giocatore affonda con lui, le altre navi restano', () => {
+		const game = yard()
+		game.buyWarship('ward')
+		const guard = game.buyWarship('bomb')!
+		game.order(guard.id, { kind: 'guard', id: 2 })
+		game.player!.hp = 1
+		game.world.siege = null
+		const enemy = foe(game, { x: 90, z: 180 }, 9)
+		Object.assign(game.player!, { x: 90, z: 200, docked: false, dockPort: null })
+		game.attack(enemy.id)
+		for (let t = 0; t < 40 && game.player; t++) run(game, 1)
+		expect(game.player).toBeUndefined()
+		expect(game.squadron.ships).toEqual([guard])
+	})
+
+	it('la scorta abbassa il rischio della rotta e si salva con la partita', () => {
+		const game = yard()
+		const route = game.buyTrader()!
+		game.setStops(route.id, [
+			{ portId: 1, deliver: 'sell', load: 'cane', via: [{ x: 330, z: -400 }] },
+			{ portId: 2, deliver: 'sell', load: null, via: [] },
+		])
+		const alone = game.fleet.plan(route).chance
+		const ship = game.buyWarship('ward')!
+		expect(game.order(ship.id, { kind: 'escort', id: route.id })).toBe(true)
+		expect(game.fleet.plan(route).chance).toBeGreaterThan(alone)
+	})
+
+	it('lo scatto dura pochi secondi e poi si ricarica', () => {
+		const game = yard()
+		expect(game.dash()).toBe(true)
+		expect(game.dash()).toBe(false)
+		game.sailTo({ x: 40, z: 130 })
+		run(game, 4)
+		const fast = game.player!.speed
+		run(game, 4)
+		expect(fast).toBeGreaterThan(game.player!.speed * 1.2)
+		run(game, 55)
+		expect(game.dash()).toBe(true)
 	})
 })
 

@@ -3,8 +3,9 @@ import { GOODS, SUPPLY_IDS } from '../sim/data'
 import { unitsOf } from '../sim/progress'
 import { Gold, HoldBar, IconButton } from './controls'
 import { Icon, type IconName } from './Icon'
-import { AwayPanel, RouteBar, RoutesPanel, TraderCard } from './RoutePanels'
+import { AwayPanel, RouteBar, CompanyPanel, TraderCard, type FleetTabId } from './RoutePanels'
 import { SettingsPanel, ShipPanel, ShopPanel, type PanelName } from './Panels'
+import { DashButton, WarshipCard } from './FleetPanels'
 import { Session, type Hud } from './session'
 
 const HINT_KEY = 'arrg2.hint'
@@ -47,10 +48,16 @@ export function App() {
 function Panels({ session }: { session: Session }) {
 	const hud = useSyncExternalStore(session.subscribe, session.snapshot)
 	const [panel, setPanel] = useState<PanelName | null>(null)
+	const [tab, setTab] = useState<FleetTabId>('routes')
+	const openFleet = (tab: FleetTabId) => {
+		setTab(tab)
+		setPanel('routes')
+	}
 	const close = () => setPanel(null)
 	const toggle = (name: PanelName) => setPanel(panel === name ? null : name)
 	const editing = hud.routes.find(r => r.id === hud.editing)
 	const trader = hud.trader && hud.routes.find(r => r.id === hud.trader!.routeId)
+	const warship = hud.fleet.find(s => s.id === hud.warship)
 	const canShop = !!hud.port?.friendly
 	// Salpando o affondando il pannello non ha più senso.
 	if ((panel === 'shop' && !canShop) || (panel === 'ship' && hud.sunk)) setPanel(null)
@@ -63,9 +70,9 @@ function Panels({ session }: { session: Session }) {
 				<Tool icon="ship" label="La tua nave" on={panel === 'ship'} alert={hud.freePoints > 0} act={() => toggle('ship')} />
 				<Tool
 					icon="route"
-					label="Rotte"
+					label="Flotta, rotte e porti"
 					on={panel === 'routes'}
-					alert={hud.routes.some(r => r.state === 'lost' || r.state === 'fleeing')}
+					alert={hud.routes.some(r => r.state === 'lost' || r.state === 'fleeing') || hud.ports.some(p => p.full || p.missing)}
 					act={() => toggle('routes')}
 				/>
 				<Tool icon="port" label="Torna in porto" act={session.goHome} />
@@ -77,9 +84,13 @@ function Panels({ session }: { session: Session }) {
 			{editing && <RouteBar route={editing} done={() => session.editRoute(null)} />}
 			{!panel && !editing && <Target hud={hud} session={session} />}
 			{!panel && !editing && trader && (
-				<TraderCard route={trader} trader={hud.trader!} session={session} openRoutes={() => setPanel('routes')} />
+				<TraderCard route={trader} trader={hud.trader!} session={session} openRoutes={() => openFleet('routes')} />
 			)}
-			{!panel && !editing && !hud.target && !trader && hud.port && (
+			{!panel && !editing && warship && (
+				<WarshipCard ship={warship} hud={hud} session={session} openFleet={() => openFleet('fleet')} />
+			)}
+			{!panel && !editing && hud.dash && !hud.sunk && <DashButton dash={hud.dash} act={session.dash} />}
+			{!panel && !editing && !hud.target && !trader && !warship && hud.port && (
 				<section className="target port" aria-label="Porto">
 					<div>
 						<h2>
@@ -148,7 +159,9 @@ function Panels({ session }: { session: Session }) {
 			{panel === 'shop' && <ShopPanel hud={hud} session={session} close={close} />}
 			{panel === 'settings' && <SettingsPanel hud={hud} session={session} close={close} />}
 			{panel === 'routes' && (
-				<RoutesPanel
+				<CompanyPanel
+					tab={tab}
+					setTab={setTab}
 					hud={hud}
 					session={session}
 					close={close}

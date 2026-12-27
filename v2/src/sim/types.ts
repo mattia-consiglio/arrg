@@ -76,6 +76,10 @@ export interface Ship {
 	guards: number | null
 	/** Porto del giocatore che sta assaltando. */
 	raids: number | null
+	/** Ordine di una nave da guerra del giocatore, null per tutte le altre. */
+	post: Post | null
+	/** Secondi prima di poter usare di nuovo lo scatto, 0 se è pronto. */
+	dash: number
 	/** Livello più basso con cui può tornare in mare. */
 	baseLevel: number
 	/** Secondi di inseguimento rimasti prima di perdere interesse. */
@@ -83,6 +87,12 @@ export interface Ship {
 	wait: number
 	gold: number
 	repathLeft: number
+}
+
+/** Seguire il giocatore, difendere un porto o scortare il mercantile di una rotta. `id` è 0 per chi segue. */
+export interface Post {
+	kind: 'follow' | 'guard' | 'escort'
+	id: number
 }
 
 /** Cosa vola: `bite` non si vede, è un colpo da vicino. */
@@ -229,6 +239,7 @@ export type GameEvent =
 	| { type: 'conquered'; port: Port }
 	| { type: 'docked'; portId: number }
 	| { type: 'respawn' }
+	| { type: 'dash'; shipId: number }
 	| { type: 'xp'; amount: number }
 	| { type: 'levelUp'; level: number }
 	| { type: 'safeWater'; inside: boolean }

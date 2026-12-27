@@ -9,6 +9,8 @@ import type { Port, Point, Route, Ship, Stop, World } from './types'
 const MIN_STOP = 4
 const MAX_STOP = 20
 const REPAIR = 0.02
+/** Quanto cala il rischio per ogni nave di scorta. */
+export const ESCORTED = 0.55
 /** Distanza a cui un mercantile è arrivato al suo posto in porto. */
 const BERTHED = 6
 /** Se il posto è occupato va bene anche fermarsi lì accanto. */
@@ -42,6 +44,9 @@ interface Harbour {
 	navigator: Navigator
 	safe: (p: Point) => boolean
 	earn: (gold: number) => void
+	/** Navi da guerra che accompagnano una rotta. */
+	escorts: (route: Route) => number
+	dash: (ship: Ship) => void
 }
 
 /** Le navi del giocatore che lavorano da sole. */
@@ -88,7 +93,8 @@ export class Fleet {
 		const ship = this.shipOf(route)
 		const level = ship?.level ?? 1
 		const owned = this.harbour.world.ports.filter(i => i.owner === 'player').length
-		const key = JSON.stringify([route.stops, level, ship?.points, owned, this.harbour.world.routes.indexOf(route)])
+		const escorts = this.harbour.escorts(route)
+		const key = JSON.stringify([route.stops, level, ship?.points, owned, this.harbour.world.routes.indexOf(route), escorts])
 		const known = this.plans.get(route)
 		if (known?.key === key) return known.plan
 
@@ -111,7 +117,7 @@ export class Fleet {
 					if (this.harbour.safe(p)) continue
 					for (const danger of this.dangers)
 						if (distance(p, danger) < danger.r)
-							exposure += (huntRate(danger.level, level) * d) / steps / speed
+							exposure += (huntRate(danger.level, level) * ESCORTED ** escorts * d) / steps / speed
 				}
 				at = to
 			}
@@ -159,6 +165,7 @@ export class Fleet {
 			}
 			route.fleeing = true
 			route.waiting = null
+			this.harbour.dash(ship)
 			ship.repathLeft -= dt
 			if (ship.repathLeft > 0) return
 			ship.repathLeft = 2

@@ -458,7 +458,7 @@ export const ENEMY_SPAWNS: EnemySpawn[] = [
 	{ category: 'flagship', level: 9, home: { x: -300, z: -440 }, roam: 45 },
 ]
 
-export type AbilityId = 'salvage'
+export type AbilityId = 'salvage' | 'dash'
 /** Abilità della nave del giocatore, dal livello indicato in poi. */
 export const ABILITIES: Record<AbilityId, { name: string; level: number; effect: string }> = {
 	salvage: {
@@ -466,5 +466,24 @@ export const ABILITIES: Record<AbilityId, { name: string; level: number; effect:
 		level: 3,
 		effect: 'I barili delle navi che affondi arrivano da soli',
 	},
+	dash: {
+		name: 'Scatto',
+		level: 4,
+		effect: 'Con il pulsante delle vele vai molto più veloce per 5 secondi',
+	},
 }
+/** Lo scatto: secondi di durata e di attesa, e quanto si va più veloci. */
+export const DASH = { lasts: 5, rest: 60, boost: 1.5 }
+
+export type WarshipId = 'ward' | 'bomb'
+export const WARSHIPS: Record<WarshipId, { price: number; use: string }> = {
+	ward: { price: 260, use: 'Molto resistente, sta davanti e assorbe i colpi' },
+	bomb: { price: 280, use: 'Attacco altissimo ma fragile, spara da dietro' },
+}
+export const WARSHIP_IDS = Object.keys(WARSHIPS) as WarshipId[]
+export const isWarship = (ship: { category: CategoryId }) => ship.category in WARSHIPS
+
+/** Navi da guerra che possono seguire il giocatore, da 1 a 5. */
+export const followLimit = (level: number) => Math.max(1, Math.min(5, Math.floor(level / 2)))
+
 export const ABILITY_IDS = Object.keys(ABILITIES) as AbilityId[]
