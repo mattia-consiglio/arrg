@@ -121,6 +121,30 @@ export class Particles {
 		this.ripple(x, z, 26, 5 * power)
 	}
 
+	/** Un tentacolo che schiaffeggia l'acqua: una corona di schizzi, una colonna e una pioggia di goccioline. */
+	crash(x: number, z: number, power: number) {
+		const white = () => pick([0xffffff, 0xe4f5f3, 0xbfe6e6, 0x9ed6da])
+		let i = 0
+		this.burst(40 * power, r => {
+			const a = (i++ * 2.399) % (Math.PI * 2)
+			const out = (2.6 + Math.random() * 3.2) * power ** 0.6
+			return { x: x + Math.sin(a) * 0.5, y: 0.1, z: z + Math.cos(a) * 0.5, vx: Math.sin(a) * out + r() * 0.5, vy: (3 + Math.random() * 4.5) * power ** 0.6, vz: Math.cos(a) * out + r() * 0.5, gravity: 13, size: 0.07 + Math.random() * 0.16, life: 1.2, color: white() }
+		})
+		this.burst(26 * power, r => ({ x: x + r() * 0.5, y: 0.1, z: z + r() * 0.5, vx: r() * 1.2, vy: (5 + Math.random() * 6) * power ** 0.5, vz: r() * 1.2, gravity: 13, size: 0.1 + Math.random() * 0.2, life: 1.4, color: white() }))
+		this.burst(12 * power, r => ({ x: x + r() * 1.6, y: 0.5 + Math.random(), z: z + r() * 1.6, vx: r() * 1.2, vy: 0.8 + Math.random() * 1.2, vz: r() * 1.2, drag: 1.5, size: 0.2, grow: 1.5, life: 0.8, color: 0xd9eeee, to: 0xf2fbfa }))
+	}
+
+	/** Gocce d'acido che la bocca raccoglie nella palla che sta crescendo. `size` è quanto è già grande. */
+	gather(x: number, y: number, z: number, size: number) {
+		this.burst(3, r => {
+			const [dx, dy, dz] = [r() * 1.5, r() * 1.2, r() * 1.5]
+			// Partono da fuori e arrivano al centro proprio quando finiscono.
+			return { x: x + dx, y: y + dy, z: z + dz, vx: -dx / 0.35, vy: -dy / 0.35, vz: -dz / 0.35, size: 0.1 + size * 0.1, life: 0.33, color: pick(ACID), glow: 1.6 }
+		})
+		if (Math.random() < 0.6) this.burst(1, r => ({ x: x + r() * size * 0.4, y: y - size * 0.7, z: z + r() * size * 0.4, vy: -0.6, gravity: 9, size: 0.13, life: 0.9, color: pick(ACID), glow: 1.4 }))
+		if (Math.random() < 0.4) this.burst(1, r => ({ x, y: y + size * 0.6, z, vx: r() * 0.4, vy: 1, vz: r() * 0.4, size: 0.24, grow: 1.6, life: 0.7, color: 0xb9d98a, to: 0xdfe9cc }))
+	}
+
 	/** Scintille di una scossa. */
 	zap(x: number, y: number, z: number) {
 		this.burst(22, r => ({ x, y, z, vx: r() * 8, vy: 2 + r() * 5, vz: r() * 8, drag: 2, gravity: 6, size: 0.13, life: 0.45, color: pick([0xffffff, 0x9ff6ff, 0x58c8ff]), glow: 2.4 }))

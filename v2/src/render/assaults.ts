@@ -136,7 +136,7 @@ export class Acid {
 		this.seen = new Set()
 	}
 
-	add(id: number, x: number, y: number, z: number, size: number, particles: Particles) {
+	add(id: number, x: number, y: number, z: number, size: number, particles: Particles | null) {
 		this.seen.add(id)
 		if (this.n >= MAX_DROPS) return
 		const before = this.last.get(id)
@@ -147,7 +147,7 @@ export class Acid {
 		this.mesh.setMatrixAt(this.n++, this.place.matrix)
 		if (before) before.set(x, y, z)
 		else this.last.set(id, new THREE.Vector3(x, y, z))
-		particles.drip(x, y, z, size)
+		particles?.drip(x, y, z, size)
 	}
 
 	end() {

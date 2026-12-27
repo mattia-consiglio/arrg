@@ -74,11 +74,15 @@ interface Tempo {
 	lock: number
 }
 export const TEMPO: Record<'slap' | 'claw' | 'shock' | 'spit', Tempo> = {
-	slap: { first: 1.55, apart: 0.55, after: 1.2, lock: 0.24 },
+	slap: { first: 1.35, apart: 0.6, after: 1.1, lock: 0.2 },
 	claw: { first: 0.95, apart: 0, after: 1.7, lock: 0.24 },
 	shock: { first: 1.5, apart: 0.24, after: 0.9, lock: 0.05 },
-	spit: { first: 0.7, apart: 0.55, after: 0.5, lock: 0 },
+	spit: { first: 1.15, apart: 0.95, after: 0.6, lock: 0 },
 }
+/** Quanta acqua può esserci tra il corpo e lo scafo perché un tentacolo, che non si allunga, arrivi, e quanta ne vuole il mostro. A livello 1. */
+const GRASP: Partial<Record<Style, { far: number; near: number }>> = { slap: { far: 2.2, near: 1 }, shock: { far: 4.8, near: 3.2 } }
+/** Chi ha tentacoli si avvicina a spinte, come una medusa: quanto va veloce rispetto a una nave tra una spinta e l'altra, e quanto in più nella spinta. */
+const JET = { calm: 0.8, burst: 1.2, every: 1.5 }
 /** Dove cadono i tentacoli lungo la nave, dal primo al terzo e poi da capo. */
 const SPREAD = [-0.24, 0.26, 0.02]
 /** Quanto può spostarsi la nave dopo che il colpo è partito prima di averlo schivato. */
@@ -96,6 +100,8 @@ interface Field {
 	/** Lancia qualcosa che vola, dopo `delay` secondi. */
 	spit: (beast: Ship, target: Ship, delay: number) => void
 	isSafe: (ship: Ship) => boolean
+	/** Il tempo del gioco, in secondi. */
+	now: () => number
 	/** Il bersaglio è a tiro e di fronte. */
 	reaches: (beast: Ship, target: Ship) => boolean
 	random: () => number
@@ -116,7 +122,7 @@ export class Assaults {
 		if (beast.assault) {
 			const { assault } = beast
 			assault.age += dt
-			if (assault.age > assault.length || !target || target.id !== assault.targetId || field.isSafe(target) || distance(beast, target) > stats.range * 1.35) {
+			if (assault.age > assault.length || !target || target.id !== assault.targetId || field.isSafe(target) || distance(beast, target) > stats.range * 1.35 || this.beyond(beast, target, 2.6)) {
 				beast.assault = undefined
 				return
 			}
@@ -125,11 +131,11 @@ export class Assaults {
 			for (let i = assault.dealt; i < stats.cannons; i++) if (assault.age < first + i * apart - lock) assault.aims[i] = flank(target, beast, this.spread(style, i))
 			if (assault.dealt >= stats.cannons || assault.age < first + assault.dealt * apart) return
 			const at = assault.aims[assault.dealt++]
-			if (distance(flank(target, at), at) < DODGE) field.hurt(target, { damage: stats.damage, fromId: beast.id, end: at, look: style })
+			if (distance(flank(target, at), at) < DODGE && !this.beyond(beast, target, 1.5)) field.hurt(target, { damage: stats.damage, fromId: beast.id, end: at, look: style })
 			else field.miss(at)
 			return
 		}
-		if (!target || beast.reloadLeft > 0 || field.isSafe(target) || !field.reaches(beast, target)) return
+		if (!target || beast.reloadLeft > 0 || field.isSafe(target) || !field.reaches(beast, target) || this.beyond(beast, target, 1)) return
 		const { first, apart, after } = TEMPO[style]
 		const length = first + (stats.cannons - 1) * apart + after
 		beast.reloadLeft = Math.max(stats.reload, length + 0.5)
@@ -138,11 +144,40 @@ export class Assaults {
 		if (style === 'spit') for (let i = 0; i < stats.cannons; i++) field.spit(beast, target, first + i * apart)
 	}
 
+	/** Vero se lo scafo è più lontano di dove arrivano i tentacoli, contati `share` volte. */
+	private beyond(beast: Ship, target: Ship, share: number) {
+		const grasp = GRASP[styleOf(beast)]
+		return grasp !== undefined && gapTo(beast, target).gap > grasp.far * share * (shipLength(beast.level) / shipLength(1))
+	}
+
+	/** Chi ha tentacoli va addosso alla nave a spinte, e quando è a un braccio di distanza le resta accanto. */
+	private close(beast: Ship, target: Ship, room: number, dt: number) {
+		const { speed } = statsFor(beast)
+		const near = room * (shipLength(beast.level) / shipLength(1))
+		const off = angleDelta(beast.heading, headingTo(beast, target))
+		swerve(beast, off, dt, 1.5)
+		const thrust = Math.max(0, Math.sin((this.field.now() / JET.every + beast.id * 0.37) * TAU)) ** 1.5
+		const most = (speed / CATEGORIES[beast.category].speed) * (JET.calm + JET.burst * thrust)
+		// Vicino conta quanto la nave si allontana: le sta dietro senza finirle addosso.
+		const leaving = target.speed * Math.cos(angleDelta(target.heading, beast.heading))
+		const wanted = Math.max(0, Math.min(most, (gapTo(beast, target).gap - near) * 1.6 + leaving)) * Math.max(0.1, Math.cos(off))
+		beast.speed += Math.max(-9 * dt, Math.min(9 * dt, wanted - beast.speed))
+		beast.x += Math.sin(beast.heading) * beast.speed * dt
+		beast.z += Math.cos(beast.heading) * beast.speed * dt
+	}
+
 	private spread = (style: Style, i: number) => (style === 'claw' ? 0 : SPREAD[i % SPREAD.length])
 
-	/** Chi si lancia nuota da sé: rincorsa, carica, colpo, rimbalzo e da capo, senza mai fermarsi. Falso se non è il suo caso. */
+	/** Chi ha tentacoli o si lancia nuota da sé. Chi si lancia: rincorsa, carica, colpo, rimbalzo e da capo, senza mai fermarsi. Falso se non è il suo caso. */
 	swim(beast: Ship, dt: number) {
 		const style = styleOf(beast)
+		const grasp = GRASP[style]
+		if (grasp !== undefined) {
+			const target = this.field.ship(beast.targetId)
+			if (!target || !beast.chasing) return false
+			this.close(beast, target, grasp.near, dt)
+			return true
+		}
 		if (!isRunner(style)) return false
 		const target = this.field.ship(beast.targetId)
 		if (!target || !beast.chasing) {
