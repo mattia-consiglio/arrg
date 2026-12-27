@@ -4,7 +4,9 @@ import { FleetTab, PortsTab, YardLine } from './FleetPanels'
 import { clock } from './format'
 import { Icon, type IconName } from './Icon'
 import { Panel, type Props } from './Panels'
+import { FlowTab } from './Flow'
 import { Summary } from './RouteEditor'
+import { ShipDeals } from './ShipDeals'
 import { SeasTab } from './Seas'
 import type { Hud, Session } from './session'
 
@@ -40,10 +42,11 @@ export const Odds = ({ route }: { route: RouteInfo }) => (
 	</>
 )
 
-export type FleetTabId = 'routes' | 'fleet' | 'ports' | 'seas'
+export type FleetTabId = 'routes' | 'flow' | 'fleet' | 'ports' | 'seas'
 const TABS: Record<FleetTabId, { label: string; icon: IconName }> = {
 	routes: { label: 'Mercantili', icon: 'ship' },
-	fleet: { label: 'Navi da guerra', icon: 'ward' },
+	flow: { label: 'Risorse', icon: 'flow' },
+	fleet: { label: 'Da guerra', icon: 'ward' },
 	ports: { label: 'Porti', icon: 'port' },
 	seas: { label: 'Mari', icon: 'sea' },
 }
@@ -64,6 +67,7 @@ export function CompanyPanel({ hud, session, close, edit, tab, setTab }: Company
 			close={close}
 		>
 			{tab === 'routes' && <RoutesTab hud={hud} session={session} close={close} edit={edit} />}
+			{tab === 'flow' && <FlowTab hud={hud} session={session} close={close} />}
 			{tab === 'fleet' && <FleetTab hud={hud} session={session} close={close} />}
 			{tab === 'ports' && <PortsTab hud={hud} session={session} close={close} />}
 			{tab === 'seas' && <SeasTab hud={hud} session={session} />}
@@ -79,7 +83,7 @@ function RoutesTab({ hud, session, close, edit }: Props & { edit: (id: number) =
 				<p className="lead">
 					{hud.owned.length < 2
 						? 'Una rotta collega due porti tuoi. Conquista il secondo, poi compra un mercantile al cantiere.'
-						: `Compra un mercantile al cantiere: ce l'hanno ${hud.shipyards.join(' e ')}. Poi scegli la sua rotta toccando i porti sulla mappa.`}
+						: `Compra un mercantile al cantiere: ce l'hanno ${hud.shipyards.join(' e ')}. Poi scegli cosa trasporta e dove portarlo.`}
 				</p>
 			)}
 			{hud.routes.map(route => (
@@ -123,7 +127,18 @@ function RoutesTab({ hud, session, close, edit }: Props & { edit: (id: number) =
 						{route.state !== 'lost' && (
 							<Upgrade route={route} hud={hud} act={() => session.upgradeTrader(route.id)} />
 						)}
+						{route.state === 'lost' && (
+							<IconButton icon="close" label="Elimina questa rotta" act={() => session.dropRoute(route.id)}>
+								Elimina rotta
+							</IconButton>
+						)}
 					</div>
+					{route.gold > 0 && (
+						<p className="lead with-icon">
+							<Icon name="gold" size={22} /> A bordo: {route.gold} oro, tuo all'arrivo a {hud.owned.find(p => p.id === route.stops[0].portId)?.name}
+						</p>
+					)}
+					{route.state !== 'lost' && <ShipDeals shipId={route.shipId} session={session} />}
 					{route.stops.length > 1 && (
 						<label className="row">
 							<span className="name">

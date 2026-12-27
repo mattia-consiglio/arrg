@@ -14,6 +14,8 @@ import {
 	GOODS,
 	SUPPLY_IDS,
 	totalPoints,
+	WARSHIPS,
+	type WarshipId,
 } from './data'
 import type { CategoryId, GearId, Port, Prices, Ship, StatPoints, Goods, GoodId } from './types'
 
@@ -75,7 +77,7 @@ const cheers = (cargo: Goods) => cargo.rum > 0 || cargo.ration > 0
 export const moodGoal = (cargo: Goods) =>
 	(foodOf(cargo) > 0 ? 35 : 0) + (cargo.water > 0 ? 35 : 0) + (cheers(cargo) ? 30 : 0)
 
-type Market = (Pick<Port, 'prices'> & Partial<Pick<Port, 'quality'>>) | undefined
+type Market = (Pick<Port, 'prices'> & Partial<Pick<Port, 'quality' | 'buys' | 'sells'>>) | undefined
 
 export const pricesAt = (port: Market): Prices => ({ ...PRICES, ...port?.prices })
 
@@ -121,12 +123,16 @@ export const tradeSize = (trade: Trade) => GOOD_IDS.reduce((sum, id) => sum + tr
 export function canTrade(ship: Ship, trade: Trade, port: Market) {
 	const change = tradeSize(trade)
 	return (
-		GOOD_IDS.every(id => (isSold(id) || trade[id] <= 0) && Number.isInteger(trade[id]) && trade[id] >= -unitsOf(ship.cargo, id)) &&
+		GOOD_IDS.every(id => (!trade[id] || (trade[id] > 0 ? sellsHere : buysHere)(port, id)) && Number.isInteger(trade[id]) && trade[id] >= -unitsOf(ship.cargo, id)) &&
 		// Una stiva già troppo piena si può sempre alleggerire.
 		(change <= 0 || cargoUsed(ship.cargo) + change <= statsFor(ship).hold) &&
 		tradeCost(trade, port) <= ship.gold
 	)
 }
+
+/** Vero se il porto ha quella merce da vendere, o la vuole comprare. */
+export const sellsHere = (port: Market, id: GoodId) => port?.sells?.includes(id) ?? isSold(id)
+export const buysHere = (port: Market, id: GoodId) => port?.buys?.includes(id) ?? true
 
 /** Il massimo che si può comprare di una merce senza toccare il resto dello scambio. */
 export function mostOf(id: GoodId, ship: Ship, trade: Trade, port: Market) {
@@ -171,6 +177,19 @@ export const TRADER_PRICE = 220
 /** Per portarlo dal livello indicato a quello dopo. */
 export const traderUpgradeCost = (level: number) => 60 + 40 * level
 export const warshipUpgradeCost = (level: number) => 80 + 50 * level
+
+/** Ciò che è costata una nave, livelli compresi. */
+const paidFor = (category: 'cargo' | WarshipId, level: number) => {
+	let paid = category === 'cargo' ? TRADER_PRICE : WARSHIPS[category].price
+	for (let l = 1; l < level; l++) paid += (category === 'cargo' ? traderUpgradeCost : warshipUpgradeCost)(l)
+	return paid
+}
+/** Vendendo una nave torna metà di ciò che è costata. */
+export const shipWorth = (category: 'cargo' | WarshipId, level: number) => Math.round(paidFor(category, level) * SELL_SHARE)
+/** Cambiare tipo tiene il livello e costa un terzo della nave nuova. */
+export const refitCost = (category: 'cargo' | WarshipId, level: number) => Math.round(paidFor(category, level) / 3)
+/** L'oro che vale un carico, ai prezzi normali. */
+export const cargoWorth = (cargo: Goods) => Math.floor(GOOD_IDS.reduce((sum, id) => sum + cargo[id] * PRICES[id] * SELL_SHARE, 0))
 
 /** Materiali per portare un oggetto dal livello indicato a quello dopo, o per una nave nuova. */
 export function materialsFor(id: RecipeId, owned = 0) {

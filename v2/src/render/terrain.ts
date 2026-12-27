@@ -27,7 +27,7 @@ const BEACH = 4.5
 export type Work = 'cane' | 'grain' | 'distillery' | 'sawmill' | 'spring' | 'mine' | 'arsenal' | 'lighthouse'
 
 export function workOf({ makes, turns }: Port, biome: Biome): Work {
-	if (turns) return turns.to === 'rum' ? 'distillery' : 'arsenal'
+	if (turns) return turns.to === 'rum' ? 'distillery' : turns.to === 'flour' ? 'lighthouse' : 'arsenal'
 	const works: Partial<Record<GoodId, Work>> = { cane: 'cane', grain: 'grain', wood: 'sawmill', water: 'spring', iron: 'mine', nugget: 'mine', cotton: 'grain' }
 	const own = makes && works[makes.good]
 	if (own) return own
@@ -190,7 +190,7 @@ export class Terrain {
 				})
 			}
 			if (work === 'grain')
-				this.add(at(33, 17), 9, mill, { half: 4, tall: 22, color: 0xe8dcc0, top: 0x8a4a2f })
+				this.add(at(...MILL_AT.grain), 9, mill, { half: 4, tall: 22, color: 0xe8dcc0, top: 0x8a4a2f })
 		}
 		if (work === 'distillery') {
 			this.add(site, 18, distillery, { half: 9, tall: 14, color: 0xb0694a, top: 0x5f4636 })
@@ -207,7 +207,10 @@ export class Terrain {
 		if (work === 'spring') this.add(site, 20, spring, { half: 9, tall: 1, color: 0x4aa7c4, top: 0x4aa7c4 })
 		if (work === 'mine') this.add(site, 22, mine, { half: 9, tall: 12, color: ROCK[1], top: ROCK[0] })
 		if (work === 'arsenal') this.add(site, 20, arsenal, { half: 9, tall: 12, color: 0x8f8981, top: 0x4c4a4d })
-		if (work === 'lighthouse') this.add(site, 10, lighthouse, { half: 5, tall: 44, color: 0xf2ece0, top: 0xc8402f })
+		if (work === 'lighthouse') {
+			this.add(site, 10, lighthouse, { half: 5, tall: 44, color: 0xf2ece0, top: 0xc8402f })
+			this.add(at(...MILL_AT.lighthouse), 9, mill, { half: 4, tall: 22, color: 0xe8dcc0, top: 0x8a4a2f })
+		}
 	}
 }
 
@@ -296,6 +299,8 @@ function field(v: Voxels, x: number, h: number, z: number, kind: number) {
 }
 
 /** Il mulino. Le pale girano, quindi le disegna `IslandLife`. */
+/** Dove sta il mulino a vento rispetto al molo: verso l'interno e di lato. */
+export const MILL_AT: Record<'grain' | 'lighthouse', [number, number]> = { grain: [33, 17], lighthouse: [20, -11] }
 export const MILL_HEIGHT = 17
 function mill(v: Voxels, x: number, h: number, z: number) {
 	for (let y = 1; y <= 18; y++) {

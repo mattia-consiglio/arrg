@@ -11,6 +11,7 @@ import {
 	GOOD_IDS,
 	HUNT_MARGIN,
 	isBeast,
+	isWarship,
 	isHunter,
 	NO_GEAR,
 	NO_GOODS,
@@ -24,6 +25,7 @@ import {
 	WORLD_SIZE,
 	knowsHow,
 	DASH,
+	DOCKING,
 	followLimit,
 	WARSHIPS,
 	type WarshipId,
@@ -37,6 +39,9 @@ import { distance, Navigator, shoreDistance } from './path'
 import {
 	canTrade,
 	cargoUsed,
+	cargoWorth,
+	refitCost,
+	shipWorth,
 	conquestXp,
 	freePoints,
 	eat,
@@ -549,6 +554,12 @@ export class Game {
 		player.path = close ? [] : this.course(player, behind)
 	}
 
+	/** Il proprio porto a cui si attracca toccando il mare in quel punto. Sotto assalto lì si combatte. */
+	berthNear(p: Point): Port | undefined {
+		const { ports, siege } = this.world
+		return ports.find(port => port.owner === 'player' && !(siege?.arrived && siege.portId === port.id) && distance(port.dock, p) <= DOCKING)
+	}
+
 	dockAt(portId: number) {
 		const port = this.world.ports.find(i => i.id === portId)
 		const player = this.player
@@ -926,6 +937,78 @@ export class Game {
 			ship.level++
 			ship.points = pointsFor(ship.category, ship.level)
 		})
+		return true
+	}
+
+	/** Vero per un mercantile o una nave da guerra del giocatore, lontana da un combattimento. */
+	private idleShip(id: number) {
+		const ship = this.ship(id)
+		if (!ship || ship.owner !== 'player' || ship.id === this.world.playerId || (ship.category !== 'cargo' && !isWarship(ship))) return undefined
+		return ship.targetId === null && !this.world.ships.some(s => s.targetId === ship.id) ? ship : undefined
+	}
+
+	/** Toglie una rotta. Chi la scortava va a difendere un porto. */
+	dropRoute(routeId: number) {
+		const { world, squadron } = this
+		const mates = squadron.mates({ kind: 'escort', id: routeId })
+		world.routes = world.routes.filter(r => r.id !== routeId)
+		for (const ship of mates) squadron.reassign(ship)
+	}
+
+	/** Ciò che è a bordo diventa oro del giocatore. */
+	private cashIn(ship: Ship, captain: Ship) {
+		captain.gold += ship.gold + cargoWorth(ship.cargo)
+		Object.assign(ship, { gold: 0, cargo: { ...NO_GOODS } })
+	}
+
+	/** Vende una nave con ciò che porta, e con lei la sua rotta. */
+	sellShip(shipId: number) {
+		const { player, world } = this
+		const ship = this.idleShip(shipId)
+		if (!ship || !player) return false
+		this.cashIn(ship, player)
+		player.gold += shipWorth(ship.category as 'cargo' | WarshipId, ship.level)
+		const route = world.routes.find(r => r.shipId === shipId)
+		if (this.escorting === shipId) this.escort(null)
+		world.ships = world.ships.filter(s => s !== ship)
+		if (route) this.dropRoute(route.id)
+		return true
+	}
+
+	/** Perché una nave non può cambiare tipo, null se può. */
+	refitProblem(shipId: number, category: 'cargo' | WarshipId): 'busy' | 'full' | 'gold' | null {
+		const ship = this.idleShip(shipId)
+		if (!ship || !this.player || ship.category === category) return 'busy'
+		if (category === 'cargo' && this.traders >= this.fleetLimit) return 'full'
+		if (ship.category === 'cargo' && this.squadron.ships.length >= this.warshipLimit) return 'full'
+		return this.player.gold < refitCost(category, ship.level) ? 'gold' : null
+	}
+
+	/** Trasforma una nave in un altro tipo, allo stesso livello. Un mercantile lascia la sua rotta. */
+	refit(shipId: number, category: 'cargo' | WarshipId) {
+		if (this.refitProblem(shipId, category)) return false
+		const { world, squadron } = this
+		const ship = this.ship(shipId)!
+		const player = this.player!
+		player.gold -= refitCost(category, ship.level)
+		const share = ship.hp / statsFor(ship).maxHp
+		this.cashIn(ship, player)
+		const route = world.routes.find(r => r.shipId === shipId)
+		if (this.escorting === shipId) this.escort(null)
+		const wasWarship = isWarship(ship)
+		Object.assign(ship, { category, points: pointsFor(category, ship.level), path: [], targetId: null, chasing: false })
+		ship.hp = Math.max(1, statsFor(ship).maxHp * share)
+		if (category === 'cargo') {
+			ship.post = null
+			const port = this.nearestPort(ship)
+			world.routes.push({
+				id: world.nextId++, shipId, next: 0, waiting: null, fleeing: false, earned: 0, renew: false, losses: 0, level: ship.level,
+				stops: [{ portId: port.id, deliver: 'auto', load: null, via: [] }],
+			})
+		} else if (!wasWarship) {
+			if (route) this.dropRoute(route.id)
+			if (!squadron.assign(ship, { kind: 'follow', id: 0 })) squadron.reassign(ship)
+		}
 		return true
 	}
 

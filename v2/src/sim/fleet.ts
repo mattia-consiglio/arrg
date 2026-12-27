@@ -1,11 +1,11 @@
 import { GOOD_IDS, HUNT_MARGIN, isHunter, GOODS, statsFor } from './data'
-import { fateAt, stopAt } from './itinerary'
+import { fateAt, makesHere, salesFrom, stopAt, trimmed, tripsOf } from './itinerary'
 import { huntRate } from './monsters'
 import { distance, type Navigator } from './path'
 import { roomFor } from './production'
 import { traderBerth } from './quay'
 import { cargoUsed, sellPrice, unitsOf } from './progress'
-import type { EnemySpawn, Port, Point, Route, Ship, Stop, World } from './types'
+import type { EnemySpawn, GoodId, Port, Point, Route, Ship, Stop, World } from './types'
 
 /** Soste: il minimo per scaricare e il massimo ad aspettare che ci sia merce. */
 const MIN_STOP = 4
@@ -216,10 +216,11 @@ export class Fleet {
 		const { stops, next } = route
 		const port = this.port(stops[next].portId)
 		let gold = 0
+		let chests = 0
 		if (!next) {
 			// La prima tappa è quella centrale: qui l'oro raccolto diventa del giocatore.
 			if (stops[0].collect) this.collect(port, ship)
-			gold = ship.gold
+			chests = gold = ship.gold
 			ship.gold = 0
 		}
 		for (const id of GOOD_IDS) {
@@ -227,7 +228,8 @@ export class Fleet {
 			if (!units) continue
 			const fate = fateAt(stops, next, id, id => this.port(id))
 			if (fate === 'keep') continue
-			const amount = fate === 'sell' ? units : Math.min(units, Math.floor(roomFor(port, id)))
+			// Ciò che si vende si divide tra le tappe che lo comprano, così ogni porto ne riceve.
+			const amount = fate === 'sell' ? Math.ceil(units / salesFrom(stops, next, id, id => this.port(id))) : Math.min(units, Math.floor(roomFor(port, id)))
 			ship.cargo[id] -= amount
 			if (fate === 'sell') gold += amount * sellPrice(id, port)
 			else port.stock[id] += amount
@@ -236,14 +238,15 @@ export class Fleet {
 		if (!gold) return
 		route.earned += gold
 		this.harbour.earn(gold)
-		this.harbour.world.events.push({ type: 'sold', gold, at: { x: ship.x, z: ship.z } })
+		this.harbour.world.events.push({ type: 'sold', gold, chests: chests > gold / 2, portId: port.id, at: { x: ship.x, z: ship.z } })
 	}
 
 	private load({ stops, next }: Route, ship: Ship) {
 		const stop = stops[next]
 		const port = this.port(stop.portId)
 		if (stop.collect && next) this.collect(port, ship)
-		if (!stop.load) return
+		// Senza nessuno che la compri, la merce resterebbe in stiva per sempre.
+		if (!stop.load || !tripsOf(stops, id => this.port(id)).some(t => t.from === next)) return
 		const { stock } = port
 		const amount = Math.min(Math.floor(stock[stop.load]), Math.floor((statsFor(ship).hold - cargoUsed(ship.cargo)) / GOODS[stop.load].size))
 		if (amount <= 0) return
@@ -275,18 +278,31 @@ export class Fleet {
 
 	/** Andata e ritorno tra due porti, con il carico che ha senso per ciò che producono. */
 	between(fromId: number, toId: number): Stop[] {
-		return [stopAt(this.port(fromId)), stopAt(this.port(toId))]
+		return trimmed([stopAt(this.port(fromId)), stopAt(this.port(toId))], id => this.port(id))
 	}
 
-	/** Il giro di tutte le casse: dal porto centrale si va ogni volta al più vicino non ancora visto. */
+	/** Il giro di tutte le casse: l'oro arriva al porto centrale, e lì diventa del giocatore. */
 	collection(centreId: number): Stop[] {
-		const left = this.harbour.world.ports.filter(p => p.owner === 'player' && p.id !== centreId)
-		const round = [this.port(centreId)]
+		const ports = this.harbour.world.ports.filter(p => p.owner === 'player' && p.id !== centreId)
+		return this.round(centreId, ports).map(({ id }) => ({ portId: id, deliver: 'auto', load: null, collect: true, via: [] }))
+	}
+
+	/** Un giro che porta una merce a tutti i porti del giocatore che la comprano e non la fanno. */
+	distribution(good: GoodId, fromId: number): Stop[] {
+		const ports = this.harbour.world.ports.filter(
+			p => p.owner === 'player' && p.id !== fromId && p.buys.includes(good) && !makesHere(p).includes(good),
+		)
+		return this.round(fromId, ports).map(({ id }, i) => ({ portId: id, deliver: 'auto', load: i ? null : good, via: [] }))
+	}
+
+	/** Dal porto di partenza si va ogni volta al più vicino non ancora visto. */
+	private round(startId: number, left: Port[]) {
+		const round = [this.port(startId)]
 		while (left.length) {
 			const at = round[round.length - 1].dock
 			left.sort((a, b) => distance(b.dock, at) - distance(a.dock, at))
 			round.push(left.pop()!)
 		}
-		return round.map(({ id }) => ({ portId: id, deliver: 'auto', load: null, collect: true, via: [] }))
+		return round
 	}
 }

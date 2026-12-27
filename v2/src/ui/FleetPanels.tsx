@@ -7,6 +7,7 @@ import { PortName } from './PortCards'
 import { Icon } from './Icon'
 import type { Props } from './Panels'
 import { Select } from './Select'
+import { ShipDeals } from './ShipDeals'
 import type { Hud, Session } from './session'
 
 type Warship = Hud['fleet'][number]
@@ -80,6 +81,7 @@ export function FleetTab({ hud, session, close }: Props) {
 						</IconButton>
 						<Upgrade ship={ship} hud={hud} session={session} />
 					</div>
+					<ShipDeals shipId={ship.id} session={session} />
 				</article>
 			))}
 		</>

@@ -1,0 +1,68 @@
+import { GOODS } from '../sim/data'
+import type { Dealer } from '../sim/finder'
+import type { GoodId } from '../sim/types'
+import { IconButton } from './controls'
+import { dealText } from './dealText'
+import { Icon } from './Icon'
+import type { Session } from './session'
+
+const lower = (id: GoodId) => GOODS[id].name.toLowerCase()
+
+/** Tutto su una merce: chi la produce, chi la lavora, chi la compra e chi la trasporta. */
+interface SheetProps {
+	good: GoodId
+	session: Session
+	/** Porta la mappa su un punto. */
+	show?: (at: { x: number; z: number }) => void
+	/** Chiude il pannello che la contiene, quando si passa alla mappa. */
+	leave?: () => void
+}
+
+export function GoodSheet({ good, session, show, leave }: SheetProps) {
+	const all = session.dealers(good)
+	const { routes } = session.game.world
+	const carried = routes.filter(r => r.stops.some(s => s.load === good)).length
+	const groups: [string, Dealer[]][] = [
+		['Chi la produce', all.filter(d => d.makes)],
+		['Chi la lavora', all.filter(d => !d.makes && d.works)],
+		['Chi la compra e basta', all.filter(d => !d.makes && !d.works && d.buys)],
+		['Solo in magazzino', all.filter(d => !d.makes && !d.works && !d.buys)],
+	]
+	const canCarry = session.sourcesOf(good).length > 0
+	return (
+		<>
+			<div className="row">
+				<Icon name={good} size={36} />
+				<span className="name">
+					{GOODS[good].name}
+					<small>{carried ? `Mercantili che la trasportano: ${carried}` : 'Nessun mercantile la trasporta'}</small>
+				</span>
+				{canCarry && (
+					<IconButton icon="route" label={`Nuova rotta per ${lower(good)}`} act={() => session.routeFor(good) && leave?.()}>
+						Nuova rotta
+					</IconButton>
+				)}
+			</div>
+			{groups.map(
+				([title, list]) =>
+					list.length > 0 && (
+						<div key={title}>
+							<h3>{title}</h3>
+							{list.map(dealer => (
+								<div className="row" key={dealer.port.id}>
+									<span className="name">
+										{dealer.port.name} {dealer.port.owner === 'enemy' && <small className="inline bad">nemico</small>}
+										<small>{dealText(dealer, good)}</small>
+									</span>
+									{show && (
+										<IconButton icon="center" label={`Mostra ${dealer.port.name} sulla mappa`} act={() => show(dealer.port.dock)} />
+									)}
+								</div>
+							))}
+						</div>
+					),
+			)}
+			{!all.length && <p className="lead">{GOODS[good].rare ? 'La lasciano i mostri.' : 'Nessun porto conosciuto ha a che fare con questa merce. Esplora ancora.'}</p>}
+		</>
+	)
+}

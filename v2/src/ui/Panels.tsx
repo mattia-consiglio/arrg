@@ -10,7 +10,6 @@ import {
 	GEAR_IDS,
 	GOOD_IDS,
 	gearBonus,
-	isSold,
 	LABOUR,
 	statsFor,
 	GOODS,
@@ -30,13 +29,15 @@ import {
 	STATS,
 	tradeCost,
 	sellPrice,
+	buysHere,
+	sellsHere,
 	tradeSize,
 	unitsOf,
 	type Trade,
 } from '../sim/progress'
 import type { StatPoints, GoodId } from '../sim/types'
 import { Gold, HoldBar, IconButton, Stepper, Tabs } from './controls'
-import { decimal } from './format'
+import { decimal, listed } from './format'
 import { Icon, type IconName } from './Icon'
 import { Select } from './Select'
 import type { SyncResult } from './cloud'
@@ -252,6 +253,8 @@ function Market({ hud, session }: Omit<Props, 'close'>) {
 	const prices = pricesAt(port)
 	const cost = tradeCost(trade, port)
 	const after = hud.loaded + tradeSize(trade)
+	const unwanted = GOOD_IDS.filter(id => hud.cargo[id] >= 1 && !buysHere(port, id))
+	const cargoOnly = GOOD_IDS.filter(id => hud.cargo[id] > 0 && !SUPPLY_IDS.includes(id) && buysHere(port, id))
 	const touched = GOOD_IDS.some(id => trade[id] !== 0)
 	const set = (id: GoodId, amount: number) => {
 		const most = mostOf(id, player, trade, port)
@@ -269,7 +272,19 @@ function Market({ hud, session }: Omit<Props, 'close'>) {
 				</span>
 			</div>
 			<p className="lead">Con + compri, con − vendi quello che hai a bordo. Poi conferma.</p>
-			{GOOD_IDS.filter(id => isSold(id) || hud.cargo[id] > 0).map(id => {
+			{unwanted.length > 0 && (
+				<p className="lead">
+					Questo porto non compra:{' '}
+					{unwanted
+						.map(id => {
+							const ports = session.game.world.ports.filter(p => p.owner === 'player' && p.buys.includes(id)).map(p => p.name)
+							return `${lower(id)} (${ports.length ? `vendila a ${listed(ports)}` : 'nessun tuo porto la vuole ancora'})`
+						})
+						.join(', ')}
+					. Puoi lasciarla nel magazzino.
+				</p>
+			)}
+			{GOOD_IDS.filter(id => sellsHere(port, id) || (hud.cargo[id] > 0 && buysHere(port, id))).map(id => {
 				const held = unitsOf(hud.cargo, id)
 				const now = held + trade[id]
 				const most = mostOf(id, player, trade, port)
@@ -281,7 +296,7 @@ function Market({ hud, session }: Omit<Props, 'close'>) {
 						<span className="name">
 							{name}
 							<small className="coins">
-								<Icon name="gold" size={16} /> {isSold(id) && prices[id]}
+								<Icon name="gold" size={16} /> {sellsHere(port, id) && prices[id]}
 								<span className="sells">
 									vendi a {decimal(sellPrice(id, port))}
 									{quality && `, qualità ${quality}`}
@@ -323,6 +338,9 @@ function Market({ hud, session }: Omit<Props, 'close'>) {
 						</button>
 					))}
 				</span>
+				{cargoOnly.length > 0 && (
+					<button onClick={() => setTrade({ ...trade, ...Object.fromEntries(cargoOnly.map(id => [id, -unitsOf(hud.cargo, id)])) })}>Vendi tutto il carico</button>
+				)}
 				<IconButton icon="undo" label="Annulla" disabled={!touched} act={() => setTrade(NO_TRADE)} />
 				<IconButton
 					icon="check"

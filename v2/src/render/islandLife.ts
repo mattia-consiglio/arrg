@@ -3,7 +3,7 @@ import { isWorking } from '../sim/production'
 import type { GoodId, Point } from '../sim/types'
 import { patched, type Atmosphere } from './materials'
 import type { Particles } from './particles'
-import { CHIMNEY, CUBE, LAMP_HEIGHT, MILL_HEIGHT, type Quarter, type Terrain, type Work } from './terrain'
+import { CHIMNEY, CUBE, LAMP_HEIGHT, MILL_AT, MILL_HEIGHT, type Quarter, type Terrain, type Work } from './terrain'
 
 const MAX = 260
 const MAX_GULLS = 40
@@ -174,8 +174,8 @@ export class IslandLife {
 		const settlement: Settlement = { quarter, terrain, workers, chimney, smoke: 0 }
 		this.settlements.push(settlement)
 
-		if (work === 'grain') {
-			const mill = at(33, 17)
+		if (work === 'grain' || work === 'lighthouse') {
+			const mill = quarter.at(...MILL_AT[work])
 			const arms = [0, 1, 2, 3].flatMap(i => {
 				const turned = (g: THREE.BufferGeometry) => g.rotateZ((i * Math.PI) / 2)
 				return [turned(box(0.2, 4.6, 0.2, 0, 2.3, 0, 0x6a4527)), turned(box(0.95, 3.3, 0.1, 0.5, 2.8, 0, 0xf4ead2))]

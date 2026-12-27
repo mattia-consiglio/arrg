@@ -25,9 +25,10 @@ import { produce, roomFor, stockUsed, storeSize } from './production'
 import { berthAt, fromPier } from './quay'
 import { distance, Navigator, shoreDistance } from './path'
 import { LAIR_REST, placeLairs } from './monsters'
-import { stopAt, tripsOf } from './itinerary'
+import { fateAt, loadsAt, stopAt, tripsOf, withTrip } from './itinerary'
+import { dealers, enemyShips, lairs } from './finder'
 import { BUILD_SECONDS } from './yard'
-import { goodsIn, inSuite, nightIn } from './seas'
+import { goodsIn, portInSea, seaOf, inSuite, nightIn } from './seas'
 import type { Point, BeastId, CategoryId, GoodId, Route, Shot } from './types'
 
 const run = (game: Game, seconds: number, each?: () => unknown) => {
@@ -1320,7 +1321,9 @@ describe('filiere', () => {
 		Object.assign(player, { gold: 5000, cargo: { ...NO_TRADE, cannon: 2 } })
 		expect(cargoUsed(player.cargo)).toBe(8)
 		expect(canTrade(player, { ...NO_TRADE, cannon: 1 }, game.port)).toBe(false)
-		expect(canTrade(player, { ...NO_TRADE, cannon: -1 }, game.port)).toBe(true)
+		// Al porto dei viveri i cannoni non servono, al bacino sì.
+		expect(canTrade(player, { ...NO_TRADE, cannon: -1 }, game.port)).toBe(false)
+		expect(canTrade(player, { ...NO_TRADE, cannon: -1 }, portOf(game, 2))).toBe(true)
 		portOf(game, 1).stock.plank = 100
 		game.moveGoods('plank', 100)
 		expect(cargoUsed(player.cargo)).toBeLessThanOrEqual(statsFor(player).hold)
@@ -1388,8 +1391,120 @@ describe('giri dei mercantili', () => {
 		expect(tripsOf(stops, portById)).toEqual([
 			{ good: 'cane', from: 0, to: 2, fate: 'store' },
 			{ good: 'water', from: 1, to: 2, fate: 'sell' },
+			{ good: 'water', from: 1, to: 0, fate: 'sell' },
 			{ good: 'rum', from: 2, to: 0, fate: 'sell' },
+			{ good: 'rum', from: 2, to: 1, fate: 'sell' },
 		])
+	})
+
+	it('in ogni mare ogni merce si vende da qualche parte, lontano da chi la produce', () => {
+		for (const number of [1, 2, 3, 4, 5, 6]) {
+			const ports = PORTS.map(p => portInSea(p, seaOf(number)))
+			const goods = new Set(ports.flatMap(p => [p.makes?.good, p.turns?.to, p.step?.to]).filter(id => !!id) as GoodId[])
+			for (const good of goods) {
+				const makers = ports.filter(p => p.makes?.good === good || p.turns?.to === good || p.step?.to === good)
+				expect(ports.some(p => p.buys.includes(good) && !makers.includes(p)), `${good} nel mare ${number}`).toBe(true)
+			}
+		}
+	})
+
+	it('un porto compra solo ciò che lavora o che la sua gente chiede', () => {
+		const mill = portInSea(PORTS.find(p => p.id === 4)!, seaOf(1))
+		expect(mill.turns).toMatchObject({ from: 'grain', to: 'flour' })
+		expect(mill.buys).toContain('grain')
+		expect(mill.buys).not.toContain('cane')
+		expect(mill.sells).toEqual(['food', 'water', 'rum'])
+	})
+
+	it('scelta una merce e una meta il giro si compone da solo, e la merce lavorata prosegue', () => {
+		const game = setup()
+		const portById = (id: number) => portOf(game, id)
+		const idle = [{ portId: 2, deliver: 'auto' as const, load: null, via: [] }]
+		const first = withTrip(idle, 'grain', 5, 4, portById)
+		expect(first.map(s => [s.portId, s.load])).toEqual([[5, 'grain'], [4, null]])
+		// La farina del mulino si porta al porto dei viveri.
+		const second = withTrip(first, 'flour', 4, 1, portById)
+		expect(second.map(s => [s.portId, s.load])).toEqual([[5, 'grain'], [4, 'flour'], [1, null]])
+		expect(tripsOf(second, portById).map(t => [t.good, t.fate])).toEqual([['grain', 'store'], ['flour', 'sell']])
+		// La distilleria rimanda indietro il rum: lì la canna, qui il rum.
+		expect(withTrip(idle, 'cane', 1, 2, portById).map(s => s.load)).toEqual(['cane', 'rum'])
+	})
+
+	it('una merce che nessuno vuole non si carica, e se è già a bordo si lascia in magazzino', () => {
+		const game = setup()
+		const route = buy(game)
+		const stop = (portId: number, load: GoodId | null = null) => ({ portId, deliver: 'auto' as const, load, via: [] })
+		game.setStops(route.id, [stop(5, 'grain'), stop(6)])
+		const ship = game.fleet.shipOf(route)!
+		const portById = (id: number) => portOf(game, id)
+		expect(tripsOf(route.stops, portById)).toEqual([])
+		expect(fateAt(route.stops, 1, 'grain', portById)).toBe('store')
+		portOf(game, 5).stock.grain = 60
+		run(game, 200, () => ship.cargo.grain > 0)
+		expect(ship.cargo.grain).toBe(0)
+	})
+
+	it('la distribuzione divide il carico in parti uguali tra i porti che lo comprano', () => {
+		const game = setup()
+		const route = buy(game)
+		portOf(game, 2).stock.rum = 100
+		const stops = game.fleet.distribution('rum', 2)
+		expect(stops[0]).toMatchObject({ portId: 2, load: 'rum' })
+		// I porti che fanno già rum non ne hanno bisogno.
+		expect(stops.map(s => s.portId)).not.toContain(9)
+		game.setStops(route.id, stops)
+		const ship = game.fleet.shipOf(route)!
+		let before = 0
+		const sold: number[] = []
+		run(game, 900, () => {
+			if (ship.cargo.rum < before) sold.push(before - ship.cargo.rum)
+			before = ship.cargo.rum
+			return sold.length === 3
+		})
+		expect(sold).toHaveLength(3)
+		expect(Math.max(...sold) - Math.min(...sold)).toBeLessThanOrEqual(1)
+	})
+
+	it('si carica ciò che il porto produce, e ciò che ha da parte in magazzino', () => {
+		const game = setup()
+		const port = portOf(game, 5)
+		expect(loadsAt(port)).toEqual(['grain'])
+		port.levels.step = 1
+		port.stock.plank = 4
+		expect(loadsAt(port)).toEqual(['grain', 'flour', 'plank'])
+	})
+
+	it('una nave si vende con la sua rotta, o cambia tipo tenendo il livello', () => {
+		const game = setup()
+		const route = buy(game)
+		const ship = game.fleet.shipOf(route)!
+		game.upgradeTrader(route.id)
+		const gold = game.player!.gold
+		expect(game.refit(ship.id, 'ward')).toBe(true)
+		expect(ship).toMatchObject({ category: 'ward', level: 2 })
+		expect(ship.points).toEqual(pointsFor('ward', 2))
+		expect(game.player!.gold).toBeLessThan(gold)
+		expect(game.world.routes).toHaveLength(0)
+		expect(ship.post).not.toBeNull()
+		expect(game.refit(ship.id, 'cargo')).toBe(true)
+		expect(game.world.routes).toMatchObject([{ shipId: ship.id, level: 2 }])
+		run(game, 2)
+		const before = game.player!.gold
+		expect(game.sellShip(ship.id)).toBe(true)
+		expect(game.player!.gold).toBeGreaterThan(before)
+		expect(game.world.routes).toHaveLength(0)
+		expect(game.sellShip(game.player!.id)).toBe(false)
+	})
+
+	it('la ricerca trova solo ciò che sta nel mare conosciuto', () => {
+		const fresh = new Game(1)
+		expect(enemyShips(fresh).length).toBeLessThan(fresh.world.ships.filter(s => s.owner === 'enemy').length)
+		fresh.world.explored.fill(1)
+		expect(enemyShips(fresh)).toHaveLength(fresh.world.ships.filter(s => s.owner === 'enemy' && !isBeast(s.category)).length)
+		expect(lairs(fresh)).toHaveLength(fresh.world.lairs.length)
+		const grain = dealers(fresh, 'grain')
+		expect(grain.filter(d => d.makes).map(d => d.port.id)).toEqual([5])
+		expect(grain.filter(d => d.works).map(d => d.port.id)).toContain(4)
 	})
 
 	it('la raccolta svuota le casse e porta l\'oro alla prima tappa', () => {

@@ -4,6 +4,7 @@ import type { Game } from '../sim/game'
 import { darkness } from '../sim/monsters'
 import { skyTime } from '../sim/seas'
 import type { BeastId, GameEvent, Point, Route, Ship, Shot, ShotLook } from '../sim/types'
+import { Buoys } from './buoys'
 import { beastGeometry, beastScale, GLOWS, SWIMMERS } from './beastModel'
 import { Diagnosis } from './diagnosis'
 import { HullWater } from './hullWater'
@@ -64,6 +65,7 @@ interface ShipView {
 	/** Le luci della nave, null per torri e mostri. */
 	lights: THREE.Mesh | null
 	level: number
+	category: Ship['category']
 	/** Rollio dato dalla bordata, torna a zero come una molla. */
 	kick: number
 	kickSpeed: number
@@ -145,6 +147,7 @@ export class View {
 	private readonly rangeRing: THREE.LineSegments
 	private readonly routeDashes: THREE.InstancedMesh
 	private readonly dangerZones = new THREE.Group()
+	private readonly buoys: Buoys
 	private readonly safeRings = new Map<number, THREE.Mesh>()
 	private readonly barrelGeometry: THREE.BufferGeometry
 	private readonly matrix = new THREE.Matrix4()
@@ -292,6 +295,9 @@ export class View {
 			this.safeRings.set(port.id, ring)
 		}
 
+		this.buoys = new Buoys(ports, this.game.world.islands, this.material, this.lamps)
+		this.scene.add(this.buoys.group)
+
 		this.barrelGeometry = barrelGeometry()
 		this.water.mesh.material.name = 'mare'
 		ground.name = 'isole'
@@ -415,9 +421,18 @@ export class View {
 		return this.mapBlend
 	}
 
+	/** Un pannello sta accanto alla mappa anche senza una rotta da modificare. */
+	beside = false
+
+	/** Porta la mappa su un punto, abbastanza vicina da riconoscerlo. */
+	lookAt({ x, z }: Point) {
+		Object.assign(this.mapFocus, { x, z })
+		this.mapHeight = Math.min(this.mapHeight, 480)
+	}
+
 	/** Parte dello schermo a sinistra coperta da un pannello mentre si sceglie una rotta. */
 	private get covered() {
-		return this.editing ? Math.min(410, this.width * 0.5) : 0
+		return this.editing || this.beside ? Math.min(410, this.width * 0.5) : 0
 	}
 
 	/** Porta la mappa a inquadrare tutti i punti, lasciando spazio ai pannelli. */
@@ -435,7 +450,7 @@ export class View {
 		if (this.mapOpen) {
 			const wanted = this.mapHeight * factor
 			// Avvicinando ancora la mappa si entra nel gioco, nel punto che si stava guardando.
-			if (wanted < MIN_MAP * 0.92 && !this.editing) this.dive()
+			if (wanted < MIN_MAP * 0.92 && !this.editing && !this.beside) this.dive()
 			else this.mapHeight = Math.max(MIN_MAP, Math.min(this.game.world.size * 1.04, wanted))
 			return
 		}
@@ -659,7 +674,7 @@ export class View {
 			lights.renderOrder = GLOW_ORDER
 			group.add(lights)
 		}
-		return { group, mesh, lights, level: ship.level, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, heading: ship.heading, glow, stroke: ship.id * 1.7, swim, fading: new Fading(mesh, skin) }
+		return { group, mesh, lights, level: ship.level, category: ship.category, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, heading: ship.heading, glow, stroke: ship.id * 1.7, swim, fading: new Fading(mesh, skin) }
 	}
 
 	private syncShips(dt: number) {
@@ -676,8 +691,9 @@ export class View {
 				view.group.scale.setScalar(this.shipScale)
 				continue
 			}
-			if (view.level !== ship.level) {
+			if (view.level !== ship.level || view.category !== ship.category) {
 				view.level = ship.level
+				view.category = ship.category
 				view.mesh.geometry = this.geometryOf(ship)
 				if (view.lights) view.lights.geometry = shipLights(ship)
 			}
@@ -881,6 +897,7 @@ export class View {
 			// Un porto nemico senza più difensori mostra fin dove bisogna arrivare per prenderlo.
 			this.safeRings.get(port.id)!.visible = port.owner === 'player' || (this.game.isPrize(port) && this.game.vision.knows(port.dock))
 
+		this.buoys.update(this.time, this.mapBlend < 0.5)
 		this.syncRoutes()
 
 		// La rotta è una fila di trattini che scorre verso la meta.

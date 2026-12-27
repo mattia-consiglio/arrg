@@ -346,7 +346,14 @@ body,
 	gap: 8px;
 }
 
+/* Un tocco sull'interfaccia non deve mai arrivare al mare che c'è sotto. */
+.status,
+.target,
+.day {
+	pointer-events: auto;
+}
 .status {
+	cursor: pointer;
 	justify-self: start;
 	align-self: start;
 	padding: 9px 12px;
@@ -1482,4 +1489,211 @@ ul.crew.known {
 .tag.port.boss img {
 	width: 40px;
 	height: 40px;
+}
+
+/* Merci, filiere e ricerca */
+.good-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 6px;
+	margin: 6px 0;
+}
+.good-grid button {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 8px;
+	text-align: left;
+	line-height: 1.05;
+}
+.good-grid small,
+.node small {
+	display: block;
+}
+.levels {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+	margin-bottom: 6px;
+}
+.levels button {
+	min-width: 46px;
+	padding: 0 8px;
+}
+.panel button.wide {
+	width: 100%;
+	margin-bottom: 6px;
+}
+.panel.editor .tabs {
+	flex-wrap: wrap;
+	margin-bottom: 6px;
+}
+.panel.editor .tabs button {
+	flex: 1;
+	justify-content: center;
+	padding: 0 6px;
+}
+.bad {
+	color: var(--red);
+}
+.flow {
+	display: grid;
+	gap: 8px;
+	margin: 6px 0;
+}
+.chain {
+	display: flex;
+	overflow-x: auto;
+	padding-bottom: 2px;
+}
+.chain .step {
+	display: flex;
+	flex: none;
+	align-items: center;
+}
+.hud button.node {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 138px;
+	padding: 6px 10px 8px 6px;
+	text-align: left;
+	line-height: 1.05;
+	opacity: 0.72;
+}
+.hud button.node.on,
+.hud button.node[aria-pressed='true'] {
+	opacity: 1;
+}
+.link {
+	position: relative;
+	width: 66px;
+	text-align: center;
+	line-height: 1;
+}
+.link small {
+	display: block;
+	min-height: 24px;
+	padding: 0 3px;
+}
+.link i {
+	display: block;
+	height: 6px;
+	margin: 0 12px 24px 3px;
+	background: repeating-linear-gradient(90deg, #b9a27c 0 6px, transparent 6px 11px);
+}
+.link i::after {
+	content: '';
+	position: absolute;
+	right: 2px;
+	margin-top: -5px;
+	border: 8px solid transparent;
+	border-left: 11px solid #b9a27c;
+	border-right: 0;
+}
+.link.on i {
+	background: #3f9a4a;
+}
+.link.on i::after {
+	border-left-color: #3f9a4a;
+}
+.link.todo i {
+	background: repeating-linear-gradient(90deg, #d8792b 0 6px, transparent 6px 11px);
+}
+.link.todo i::after {
+	border-left-color: #d8792b;
+}
+.link.todo small {
+	color: #a34a10;
+}
+.route.sheet {
+	border: 3px solid var(--gold);
+	padding: 6px 8px;
+}
+.row.deals {
+	flex-wrap: wrap;
+}
+.hud .seek {
+	position: absolute;
+	left: max(12px, env(safe-area-inset-left));
+	bottom: max(12px, env(safe-area-inset-bottom));
+	min-height: 52px;
+}
+.editor ~ .loot {
+	display: none;
+}
+.loot {
+	position: absolute;
+	right: max(72px, calc(env(safe-area-inset-right) + 60px));
+	bottom: max(12px, env(safe-area-inset-bottom));
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	text-align: right;
+	font-size: 20px;
+	line-height: 1.2;
+	color: #fff6e0;
+	text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 2px -1px 0 var(--ink), -1px 2px 0 var(--ink);
+}
+.hud:has(> .target) .loot {
+	bottom: max(96px, calc(env(safe-area-inset-bottom) + 84px));
+}
+.loot li {
+	animation: loot 6s linear both;
+}
+.loot .icon {
+	vertical-align: -6px;
+}
+.loot small {
+	margin-left: 6px;
+	font-size: 15px;
+	color: #ffb09c;
+}
+@keyframes loot {
+	0% {
+		opacity: 0;
+		transform: translateY(14px);
+	}
+	4%,
+	85% {
+		opacity: 1;
+		transform: none;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+.found {
+	position: absolute;
+	left: 0;
+	top: 0;
+	min-width: 26px;
+	height: 26px;
+	padding: 0 4px;
+	line-height: 26px;
+	text-align: center;
+	font-size: 16px;
+	color: #fff6e0;
+	background: var(--red);
+	box-shadow: 0 0 0 3px var(--ink);
+	will-change: transform;
+}
+.tag.port.dim {
+	opacity: 0.4;
+}
+.tag.port.fit b,
+.tag.port.source b {
+	font-size: 18px;
+}
+.tag.port.fit img,
+.tag.port.source img {
+	width: 38px;
+	height: 38px;
+	padding: 4px;
+	background: var(--gold);
+	box-shadow: 0 0 0 3px var(--ink);
+	animation: beckon 1.4s ease-in-out infinite;
+}
+.tag.port.source img {
+	background: #8be0a0;
 }

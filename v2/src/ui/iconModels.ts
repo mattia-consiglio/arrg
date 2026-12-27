@@ -147,6 +147,14 @@ const MODELS = {
 	},
 	sound: m => speaker(m).plate(GOLD, any(wave(6.5), wave(10.5)), 9, 4),
 	mute: m => speaker(m).plate(RED, any(line(3, 14.5, 8, 21.5, 16), line(3, 14.5, 16, 21.5, 8)), 9, 4),
+	search: m =>
+		m.plate(DARK_WOOD, line(4.4, 13, 11, 21, 3), 8, 3).plate(STEEL, cut(disc(9.5, 14.5, 8), disc(9.5, 14.5, 5.2)), 8, 3).plate(SAIL, disc(9.5, 14.5, 5.2), 9, 1),
+	flow: m =>
+		m
+			.plate(GREEN, rect(0, 14, 8, 8), 8, 3)
+			.plate(GOLD, rect(16, 14, 8, 8), 8, 3)
+			.plate(RED, rect(8, 1, 8, 8), 8, 3)
+			.plate(DARK_WOOD, any(rect(8, 17, 8, 2.4), line(2, 4, 14, 8, 6), line(2, 20, 14, 16, 6)), 9, 1),
 	center: m =>
 		m.plate(RED, any(cut(any(disc(12, 12, 9.5), rect(10.4, 0, 3.2, 24), rect(0, 10.4, 24, 3.2)), disc(12, 12, 6.6)), disc(12, 12, 2.8)), 8, 2),
 	port: m =>

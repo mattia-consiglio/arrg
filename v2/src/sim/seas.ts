@@ -1,4 +1,4 @@
-import { COMMON_IDS, WATER_PRICE } from './data'
+import { COMMON_IDS, GOOD_IDS, GOODS, isSold, SUPPLY_IDS, WATER_PRICE } from './data'
 import { DAY, isNight } from './monsters'
 import { nextRandom } from './random'
 import type { GoodId, Port, RareId, Ship, World } from './types'
@@ -66,7 +66,7 @@ export const mapOfSea = (from: number, number: number) => Math.floor(nextRandom(
 export const skyTime = ({ time, sea }: Pick<World, 'time' | 'sea'>) => (sea.rule === 'night' ? DAY * 0.82 : time)
 export const nightIn = (world: Pick<World, 'time' | 'sea'>, seconds = 0) => isNight(skyTime(world) + (world.sea.rule === 'night' ? 0 : seconds))
 
-type PortPlan = Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality'>
+type PortPlan = Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality' | 'buys' | 'sells'>
 
 /** Dal secondo mare in poi alcuni porti lavorano cotone e oro invece della canna da zucchero. */
 const FAR_PORTS: Record<number, Partial<PortPlan>> = {
@@ -79,6 +79,7 @@ const FAR_PORTS: Record<number, Partial<PortPlan>> = {
 	4: {
 		specialty: { name: "Faro e miniera d'oro", effect: "Zona sicura più grande, e un filone d'oro grezzo" },
 		makes: { good: 'nugget', perMinute: 4 },
+		turns: null,
 		step: { from: { nugget: 2 }, to: 'bullion', perMinute: 1.6 },
 		storeSize: 120,
 	},
@@ -89,8 +90,21 @@ const FAR_PORTS: Record<number, Partial<PortPlan>> = {
 	},
 }
 
+/**
+ * Cosa compra e cosa vende un porto. Le provviste girano ovunque, e i trofei dei mostri trovano sempre un
+ * collezionista. Per il resto compra ciò che lavora e ciò che la sua gente chiede, e vende ciò che produce.
+ */
+function marketOf({ makes, turns, step, demand }: PortPlan): Pick<Port, 'buys' | 'sells'> {
+	const inputs = [turns?.from, ...(step ? (Object.keys(step.from) as GoodId[]) : [])]
+	const made = [makes?.good, turns?.to]
+	return {
+		buys: GOOD_IDS.filter(id => SUPPLY_IDS.includes(id) || GOODS[id].rare || inputs.includes(id) || demand.includes(id)),
+		sells: GOOD_IDS.filter(id => SUPPLY_IDS.includes(id) || (isSold(id) && made.includes(id))),
+	}
+}
+
 /** Un porto come si presenta in un certo mare. */
-export function portInSea(port: PortPlan, { number, rise, rule }: SeaInfo): PortPlan {
+export function portInSea(port: PortPlan, { number, rise, rule }: SeaInfo): PortPlan & Pick<Port, 'buys' | 'sells'> {
 	const plan = { ...port, ...(number > 1 ? FAR_PORTS[port.id] : {}) }
 	if (rule === 'dry') {
 		const spring = plan.makes?.good === 'water'
@@ -102,6 +116,7 @@ export function portInSea(port: PortPlan, { number, rise, rule }: SeaInfo): Port
 	}
 	return {
 		...plan,
+		...marketOf(plan),
 		defence: { ...plan.defence, level: plan.defence.level + rise },
 		income: Math.round(plan.income * (1 + rise / 10)),
 		chestSize: Math.round(plan.chestSize * (1 + rise / 10)),

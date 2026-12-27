@@ -7,6 +7,7 @@ import { Icon, type IconName } from './Icon'
 import { AwayPanel, CompanyPanel, TraderCard, type FleetTabId } from './RoutePanels'
 import { HarbourPanel } from './PortCards'
 import { RouteEditor } from './RouteEditor'
+import { SearchPanel } from './Search'
 import { SettingsPanel, ShipPanel, ShopPanel, type PanelName } from './Panels'
 import { DashButton, WarshipCard } from './FleetPanels'
 import { markLost } from './save'
@@ -127,7 +128,7 @@ function Panels({ session }: { session: Session }) {
 					icon="route"
 					label="Flotta, rotte e porti"
 					on={panel === 'routes'}
-					alert={hud.routes.some(r => r.state === 'lost' || r.state === 'fleeing') || hud.ports.some(p => p.full || p.missing)}
+					alert={hud.routes.some(r => r.state === 'lost' || r.state === 'fleeing') || hud.routes.some(r => r.useless) || hud.ports.some(p => p.full || p.missing)}
 					act={() => toggle('routes')}
 				/>
 				<Tool icon="port" label="Torna in porto" on={panel === 'harbours'} act={() => (hud.ports.length > 1 ? toggle('harbours') : session.goHome())} />
@@ -137,6 +138,22 @@ function Panels({ session }: { session: Session }) {
 				)}
 			</nav>
 			{editing && <RouteEditor route={editing} hud={hud} session={session} />}
+			{!editing && hud.search && <SearchPanel search={hud.search} hud={hud} session={session} />}
+			{!editing && !hud.search && !panel && hud.mapOpen && !hud.target && !trader && !warship && (
+				<button className="with-icon seek" onClick={() => session.openSearch({ kind: 'goods', good: null, level: null })}>
+					<Icon name="search" /> Cerca
+				</button>
+			)}
+			{hud.loot.length > 0 && !panel && (
+				<ul className="loot" role="status" aria-label="Appena caricato a bordo">
+					{hud.loot.map(({ id, icon, amount, full }) => (
+						<li key={id}>
+							+{amount} {icon === 'gold' ? 'oro' : GOODS[icon].name.toLowerCase()} <Icon name={icon} size={26} />
+							{full && <small>stiva piena</small>}
+						</li>
+					))}
+				</ul>
+			)}
 			{!panel && !editing && !hud.mapOpen && !hud.sunk && hud.prize && (
 				<div className="ashore" ref={session.prizeButton.hold}>
 					<button className="fire with-icon conquer" onClick={session.conquer}>
@@ -156,7 +173,7 @@ function Panels({ session }: { session: Session }) {
 				<WarshipCard ship={warship} hud={hud} session={session} openFleet={() => openFleet('fleet')} />
 			)}
 			{!panel && !editing && !hud.mapOpen && hud.dash && !hud.sunk && <DashButton dash={hud.dash} act={session.dash} />}
-			{!panel && !editing && !hud.target && !trader && !warship && hud.port && (
+			{!panel && !editing && !hud.search && !hud.target && !trader && !warship && hud.port && (
 				<section className="target port" aria-label="Porto">
 					<div>
 						<h2>
@@ -282,7 +299,8 @@ const Tool = ({ icon, label, on, alert, act }: ToolProps) => (
 
 function Status({ hud, openShip, repair }: { hud: Hud; openShip: () => void; repair: () => void }) {
 	return (
-		<section className="status" aria-label="La tua nave">
+		// I pulsanti qui dentro fanno la loro parte, tutto il resto apre la scheda della nave.
+		<section className="status" aria-label="La tua nave" onClick={e => (e.target as Element).closest('button') || openShip()}>
 			<p className="level">Liv {hud.level}</p>
 			<div className="bar" style={{ '--hp': hud.hp / hud.maxHp } as React.CSSProperties}>
 				<span>

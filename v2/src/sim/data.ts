@@ -29,6 +29,8 @@ export const MAX_LOOK_LEVEL = 10
 /** Una sola statistica non può superare questa quota dei punti. */
 export const MAX_STAT_SHARE = 0.7
 const SAFE_RADIUS = 36
+/** Entro questi metri dal molo di un proprio porto un tocco sul mare fa attraccare. */
+export const DOCKING = 30
 
 interface Category {
 	name: string
@@ -319,13 +321,13 @@ export function dockAt(isle: Omit<Island, 'name'>, bearing: number): Point {
 	return at(r)
 }
 
-type PortData = Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality' | 'dock' | 'dockHeading' | 'safeRadius' | 'vision'> &
+type PortData = Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality' | 'dock' | 'dockHeading' | 'safeRadius' | 'vision' | 'buys' | 'sells'> &
 	Partial<Pick<Port, 'safeRadius' | 'vision'>> & {
 		/** Direzione del molo vista dal centro dell'isola: 0 verso +z, cresce verso +x. */
 		bearing: number
 	}
 
-const port = ({ bearing, ...data }: PortData): Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality'> => ({
+const port = ({ bearing, ...data }: PortData): Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality' | 'buys' | 'sells'> => ({
 	safeRadius: SAFE_RADIUS,
 	vision: 80,
 	...data,
@@ -344,6 +346,7 @@ export const PORTS = [
 		owner: 'player',
 		defence: { level: 1, towers: 1, ships: [] },
 		specialty: { name: 'Viveri', effect: 'Cibo e acqua costano meno' },
+		demand: ['grain', 'flour', 'biscuit', 'plank'],
 		prices: { food: 2, water: 1 },
 		income: 4,
 		chestSize: 60,
@@ -359,6 +362,7 @@ export const PORTS = [
 		owner: 'enemy',
 		defence: { level: 1, towers: 1, ships: [] },
 		specialty: { name: 'Granai', effect: 'Il cibo costa pochissimo, e qui cresce il grano' },
+		demand: ['plank', 'ration', 'jewel'],
 		prices: { food: 1 },
 		income: 4,
 		chestSize: 80,
@@ -374,6 +378,7 @@ export const PORTS = [
 		owner: 'enemy',
 		defence: { level: 2, towers: 1, ships: ['ward'] },
 		specialty: { name: 'Bacino e distilleria', effect: 'Riparazioni e rum costano meno' },
+		demand: ['wood', 'iron', 'plank', 'cannon', 'cotton', 'cloth'],
 		prices: { repair: 0.2, rum: 4 },
 		income: 8,
 		chestSize: 160,
@@ -390,6 +395,7 @@ export const PORTS = [
 		owner: 'enemy',
 		defence: { level: 3, towers: 1, ships: ['bomb'] },
 		specialty: { name: 'Segheria', effect: 'Il legname costa meno' },
+		demand: ['biscuit', 'ingot', 'ration'],
 		prices: { wood: 2 },
 		income: 8,
 		chestSize: 160,
@@ -405,6 +411,7 @@ export const PORTS = [
 		owner: 'enemy',
 		defence: { level: 3, towers: 2, ships: [] },
 		specialty: { name: 'Sorgente', effect: "L'acqua costa pochissimo" },
+		demand: ['plank', 'ration'],
 		prices: { water: 0.5 },
 		income: 9,
 		chestSize: 180,
@@ -420,6 +427,7 @@ export const PORTS = [
 		owner: 'enemy',
 		defence: { level: 5, towers: 2, ships: ['ward'] },
 		specialty: { name: 'Arsenale', effect: 'Equipaggiamenti scontati del 25%, e una fonderia di cannoni' },
+		demand: ['wood', 'iron', 'plank', 'cannon', 'cloth', 'bullion'],
 		prices: { gear: 0.75 },
 		income: 20,
 		chestSize: 500,
@@ -435,6 +443,7 @@ export const PORTS = [
 		owner: 'enemy',
 		defence: { level: 6, towers: 1, ships: ['bomb'] },
 		specialty: { name: 'Miniera', effect: 'Il ferro costa meno' },
+		demand: ['biscuit', 'plank', 'ration'],
 		prices: { iron: 5 },
 		income: 16,
 		chestSize: 400,
@@ -450,6 +459,7 @@ export const PORTS = [
 		owner: 'enemy',
 		defence: { level: 6, towers: 2, ships: ['ward'] },
 		specialty: { name: 'Grande distilleria', effect: 'Il rum costa meno' },
+		demand: ['biscuit', 'ingot', 'nugget', 'cloth'],
 		prices: { rum: 4 },
 		income: 18,
 		chestSize: 450,
@@ -464,6 +474,7 @@ export const PORTS = [
 		owner: 'enemy',
 		defence: { level: 4, towers: 1, ships: ['ward'] },
 		specialty: { name: 'Piantagione', effect: 'La canna da zucchero costa meno' },
+		demand: ['flour', 'biscuit', 'ration'],
 		prices: { cane: 1 },
 		income: 14,
 		chestSize: 350,
@@ -478,12 +489,14 @@ export const PORTS = [
 		bearing: 0.9,
 		owner: 'enemy',
 		defence: { level: 5, towers: 1, ships: ['bomb'] },
-		specialty: { name: 'Faro', effect: 'Zona sicura più grande, e si vede lontano nella nebbia' },
+		specialty: { name: 'Faro e mulini a vento', effect: 'Zona sicura più grande, si vede lontano nella nebbia, e il vento macina il grano' },
+		demand: ['biscuit', 'ingot', 'cannon', 'ration', 'jewel'],
+		turns: { from: 'grain', to: 'flour', ratio: 2, perMinute: 8 },
 		income: 10,
 		chestSize: 200,
 		safeRadius: 72,
 		vision: 190,
-		storeSize: 60,
+		storeSize: 120,
 	}),
 ]
 

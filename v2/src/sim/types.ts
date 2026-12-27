@@ -191,6 +191,11 @@ export interface Port {
 	specialty: { name: string; effect: string }
 	/** Prezzi migliori di quelli normali. */
 	prices: Partial<Prices>
+	/** Prodotti che la gente del porto compra, oltre a ciò che qui si lavora. */
+	demand: GoodId[]
+	/** Tutto ciò che il porto compra, e ciò che vende a chi attracca. */
+	buys: GoodId[]
+	sells: GoodId[]
 	/** Oro guadagnato ogni minuto dalle tasse, fino a riempire la cassa. */
 	income: number
 	chestSize: number
@@ -291,7 +296,7 @@ export type GameEvent =
 	| { type: 'raided'; shipId: number }
 	| { type: 'built'; category: CategoryId; portId: number }
 	| { type: 'suspended'; what: 'route' | 'garrison'; portId: number }
-	| { type: 'sold'; gold: number; at: Point }
+	| { type: 'sold'; gold: number; /** Vero se è soprattutto oro raccolto dalle casse. */ chests: boolean; portId: number; at: Point }
 	| { type: 'ranOut'; supply: GoodId }
 	| { type: 'lostInterest'; shipId: number }
 	| { type: 'lair'; lairId: number }

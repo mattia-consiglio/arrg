@@ -1,0 +1,70 @@
+import { useEffect, useState } from 'react'
+import { CATEGORIES, WARSHIP_IDS, type WarshipId } from '../sim/data'
+import { cargoWorth, refitCost, shipWorth } from '../sim/progress'
+import { Gold } from './controls'
+import { Icon } from './Icon'
+import { Select } from './Select'
+import type { Session } from './session'
+
+type Kind = 'cargo' | WarshipId
+const KINDS: Kind[] = ['cargo', ...WARSHIP_IDS]
+const nameOf = (kind: Kind) => (kind === 'cargo' ? 'Mercantile' : CATEGORIES[kind].name)
+const PROBLEMS = {
+	busy: 'La nave sta combattendo: aspetta che sia al sicuro',
+	full: 'Hai già il massimo di navi di quel tipo',
+	gold: 'Non hai abbastanza oro',
+}
+
+/** Vendere una nave o cambiarle tipo. Si conferma con un secondo tocco, perché non si torna indietro gratis. */
+export function ShipDeals({ shipId, session }: { shipId: number; session: Session }) {
+	const [plan, setPlan] = useState<'sell' | Kind | null>(null)
+	// Senza conferma si lascia perdere da soli.
+	useEffect(() => {
+		if (!plan) return
+		const timer = window.setTimeout(() => setPlan(null), 8000)
+		return () => window.clearTimeout(timer)
+	}, [plan])
+	const ship = session.game.ship(shipId)
+	if (!ship) return null
+	const kind = ship.category as Kind
+	const aboard = ship.gold + cargoWorth(ship.cargo)
+	const problem = plan && plan !== 'sell' ? session.game.refitProblem(shipId, plan) : null
+	const route = kind === 'cargo' && session.game.world.routes.some(r => r.shipId === shipId && r.stops.length > 1)
+	const act = () => {
+		if (plan === 'sell') session.sellShip(shipId)
+		else if (plan) session.refit(shipId, plan)
+		setPlan(null)
+	}
+	return (
+		<div className="row deals">
+			{plan ? (
+				<>
+					<span className="name">
+						{plan === 'sell' ? 'Vendere questa nave?' : `Trasformarla in ${nameOf(plan).toLowerCase()}?`}
+						<small className={problem ? 'bad' : ''}>
+							{problem
+								? PROBLEMS[problem]
+								: [plan !== 'sell' && `Resta al livello ${ship.level}`, route && 'La sua rotta si cancella', aboard > 0 && `Il carico ti rende ${aboard} oro`].filter(Boolean).join('. ')}
+						</small>
+					</span>
+					<button className="fire with-icon" disabled={!!problem} onClick={act}>
+						Conferma <Gold value={plan === 'sell' ? `+${shipWorth(kind, ship.level) + aboard}` : `−${refitCost(plan, ship.level)}`} />
+					</button>
+					<button onClick={() => setPlan(null)}>Annulla</button>
+				</>
+			) : (
+				<>
+					<Select
+						label="Cambia tipo di nave"
+						value={kind}
+						options={KINDS.map(id => ({ value: id, label: id === kind ? `Tipo: ${nameOf(id).toLowerCase()}` : `Trasforma in ${nameOf(id).toLowerCase()}, ${refitCost(id, ship.level)} oro` }))}
+						change={next => next !== kind && setPlan(next)}
+					/>
+					<button className="with-icon" onClick={() => setPlan('sell')}>
+						<Icon name="gold" size={22} /> Vendi <Gold value={`+${shipWorth(kind, ship.level) + aboard}`} />
+					</button>
+				</>
+			)}
+		</div>
+	)
+}
