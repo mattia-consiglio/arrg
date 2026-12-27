@@ -6,6 +6,7 @@ import type { IslandMaterials } from './islandSkin'
 import type { Particles } from './particles'
 import { Terrain } from './terrain'
 import { Townsfolk } from './townsfolk'
+import { wagonsOf } from './wagons'
 
 describe('chi abita le isole', () => {
 	const { islands, ports } = new Game(3).world
@@ -16,6 +17,27 @@ describe('chi abita le isole', () => {
 
 	for (const island of islands) {
 		const terrain = new Terrain(island, ports)
+		it(`sull'isola ${island.id} i carretti avanzano piano, si caricano e di notte si fermano`, () => {
+			for (const { port } of terrain.quarters) port.owner = 'player'
+			const wagons = wagonsOf(terrain)
+			const dt = 0.1
+			const gone = wagons.map(() => 0)
+			let worst = 0
+			for (let i = 0; i < 6000; i++) {
+				const rest = i > 3000
+				wagons.forEach((wagon, k) => {
+					const { x, z } = wagon
+					wagon.update(i * dt, dt, rest, wagons, cast)
+					const step = Math.hypot(wagon.x - x, wagon.z - z)
+					worst = Math.max(worst, step)
+					gone[k] += step
+					// Dopo mezza notte sono tutti alla fermata.
+					if (i > 5900) expect(step).toBeLessThan(0.001)
+				})
+			}
+			expect(worst).toBeLessThan(0.3)
+			for (const far of gone) expect(far).toBeGreaterThan(60)
+		})
 		for (const quarter of terrain.quarters)
 			it(`a ${quarter.port.name} nessuno salta da un posto all'altro`, () => {
 				const folk = new Townsfolk(quarter, terrain, materials, particles)

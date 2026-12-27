@@ -12,6 +12,7 @@ import { smooth } from './sculpt'
 import { MILL_AT, type Quarter, type Terrain } from './terrain'
 import { Townsfolk } from './townsfolk'
 import { hash } from './voxel'
+import { Wagon, wagonsOf } from './wagons'
 import { DOWNWIND } from './wind'
 
 const MAX_GULLS = 40
@@ -113,6 +114,7 @@ export function merge(parts: THREE.BufferGeometry[]) {
 export class IslandLife {
 	readonly group = new THREE.Group()
 	private readonly settlements: Settlement[] = []
+	private readonly wagons: Wagon[] = []
 	private readonly cast: Cast
 	private readonly flocks: { center: Point; radius: number }[] = []
 	private readonly blades: { mesh: THREE.Mesh; settlement: Settlement; job: 'work' | 'step' }[] = []
@@ -137,6 +139,7 @@ export class IslandLife {
 		this.group.add(this.cast.group)
 		for (const terrain of terrains) {
 			for (const quarter of terrain.quarters) this.settle(terrain, quarter, materials.solid)
+			this.wagons.push(...wagonsOf(terrain))
 			this.flocks.push({ center: terrain.island.center, radius: terrain.island.radius })
 		}
 	}
@@ -222,6 +225,7 @@ export class IslandLife {
 				else this.particles.chimney(x, y, z, 0.8, 0x98948e, 0.22)
 			}
 		}
+		for (const wagon of this.wagons) if (Math.hypot(wagon.x - focus.x, wagon.z - focus.z) < NEAR && knows(wagon)) wagon.update(time, dt, rest, this.wagons, this.cast)
 		for (const { mesh, settlement, job } of this.blades) {
 			const { port } = settlement.quarter
 			mesh.visible = job === 'work' || port.levels.step > 0

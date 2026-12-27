@@ -202,16 +202,29 @@ export class Terrain {
 		return { y, toil: soil > 0.4 ? 0.55 : 1 + sand * 0.4 + Math.max(0, y - 9) * 0.5 }
 	}
 
+	/** Scosta un punto da case, alberi e botteghe, finché attorno c'è `room` libero. */
+	skirt(p: Point, room: number): Point {
+		let { x, z } = p
+		for (const s of this.solids) {
+			const [dx, dz] = [x - s.x, z - s.z]
+			const d = Math.hypot(dx, dz)
+			if (d >= s.r + room || d < 0.01) continue
+			x = s.x + (dx / d) * (s.r + room)
+			z = s.z + (dz / d) * (s.r + room)
+		}
+		return { x, z }
+	}
+
 	private obstruct(quarter: Quarter) {
 		const { work, site, yaw, annex, at, port, slip } = quarter
 		const block = (p: Point, r: number) => this.solids.push({ x: p.x, z: p.z, r })
 		for (const home of this.homes(quarter)) block(home, 2.9)
 		block(at(6, 13), 2.4)
 		if (port.shipyard) block(at(slip, SLIP_SIDE), 5.6)
-		if (annex) block(annex.spot, 4.4)
+		if (annex) block(annex.spot, 5)
 		if (work === 'craft') block(site, 4.4)
 		else if (work === 'spring') block(site, 5.6)
-		else if (work === 'lumber') block(site, 3.4)
+		else if (work === 'lumber') block(site, 4.6)
 		else if (work === 'mine') for (const side of [-6, 0, 6]) block(facing(site, yaw, side, -4.4), side ? 5 : 5.6)
 		else if (work === 'lighthouse') {
 			block(site, 3)
@@ -262,7 +275,7 @@ export class Terrain {
 				const spot = { x: p.x + Math.sin(a) * 8.5, z: p.z + Math.cos(a) * 8.5 }
 				const { inland, y } = this.surface(spot.x, spot.z)
 				if (inland < DEPOT_ROOM + 2 || y > 11) continue
-				if (this.solids.some(s => away(s, spot) < s.r + DEPOT_ROOM + (s.r > 4 ? 1.8 : 0)) || this.fields.some(f => [0, 1, 2, 3, 4, 5].some(i => inField(f, { x: spot.x + Math.sin(i) * DEPOT_ROOM, z: spot.z + Math.cos(i) * DEPOT_ROOM })))) continue
+				if (this.solids.some(s => away(s, spot) < s.r + DEPOT_ROOM + (s.r > 4 ? 3 : 0)) || this.fields.some(f => [0, 1, 2, 3, 4, 5].some(i => inField(f, { x: spot.x + Math.sin(i) * DEPOT_ROOM, z: spot.z + Math.cos(i) * DEPOT_ROOM })))) continue
 				if (this.lanes.some(lane => toLane(lane, spot) < lane.wide + 4)) continue
 				const yaw = showing(a + Math.PI)
 				// Meglio in piano, e con la porta proprio verso la strada.
@@ -274,7 +287,7 @@ export class Terrain {
 		const { spot, yaw, yard } = best
 		const depot = { spot, yaw, yard }
 		this.flats.push({ ...spot, r: DEPOT_ROOM + 1, site: true, port: null, y: this.ground(spot) })
-		this.solids.push({ ...spot, r: 4 })
+		this.solids.push({ ...spot, r: 5.3 })
 		this.depots.push(depot)
 		const nearest = points.reduce((a, b) => (away(b, yard) < away(a, yard) ? b : a))
 		this.lane(yard, nearest, 1.3)

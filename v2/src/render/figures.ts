@@ -15,6 +15,17 @@ const SIDES = [-1, 1]
 const WHITE = 0xffffff
 const WOOD: Paint = { skin: 'plank', color: 0x7a5c3c }
 
+/** Una testa di asino o di cavallo: cambia solo quanto sono lunghe le orecchie. */
+const muzzle = (ears: number) => (b: Builder) => {
+	const coat: Paint = { skin: 'plaster', color: WHITE, foot: 0.8 }
+	b.tube([[0, 0.02, -0.1], [0, -0.02, 0.12], [0, -0.16, 0.42]], t => 0.15 - t * 0.045, 8, 4, coat)
+	b.blob([0, -0.18, 0.44], [0.11, 0.1, 0.1], 1, 0, 1, { skin: 'plaster', color: 0xe8e0d6 })
+	for (const s of SIDES) {
+		b.tube([[s * 0.08, 0.1, -0.02], [s * 0.14, ears * 0.62, -0.08], [s * 0.16, ears, -0.06]], t => 0.05 * Math.sin(Math.PI * (0.25 + t * 0.72)) + 0.01, 5, 4, coat)
+		b.blob([s * 0.125, 0, 0.12], [0.025, 0.03, 0.03], 0, 0, 1, { skin: 'plain', color: 0x17130f })
+	}
+}
+
 /** Le parti. Le bianche prendono il colore di ognuno. */
 const PARTS = {
 	torso: (b: Builder) => {
@@ -137,15 +148,9 @@ const PARTS = {
 		b.at(0, 1.22, 0.62, 0, () => b.lathe([0, 0, 0], [[0.27, -0.05], [0.3, 0.02], [0.26, 0.08]], 10, { skin: 'plain', color: 0x6b3f2a }, false), [0.7, 0])
 		b.lathe([0, 1.05, -0.12], [[0.02, 0.3], [0.36, 0.3], [0.37, -0.02]], 10, { skin: 'plain', color: 0x8a5a3a }, false)
 	},
-	muzzle: (b: Builder) => {
-		const coat: Paint = { skin: 'plaster', color: WHITE, foot: 0.8 }
-		b.tube([[0, 0.02, -0.1], [0, -0.02, 0.12], [0, -0.16, 0.42]], t => 0.15 - t * 0.045, 8, 4, coat)
-		b.blob([0, -0.18, 0.44], [0.11, 0.1, 0.1], 1, 0, 1, { skin: 'plaster', color: 0xe8e0d6 })
-		for (const s of SIDES) {
-			b.tube([[s * 0.08, 0.1, -0.02], [s * 0.14, 0.3, -0.08], [s * 0.16, 0.48, -0.06]], t => 0.05 * Math.sin(Math.PI * (0.25 + t * 0.72)) + 0.01, 5, 4, coat)
-			b.blob([s * 0.125, 0, 0.12], [0.025, 0.03, 0.03], 0, 0, 1, { skin: 'plain', color: 0x17130f })
-		}
-	},
+	muzzle: muzzle(0.48),
+	/** Il cavallo ha le orecchie corte. */
+	horse: muzzle(0.26),
 	hoof: (b: Builder) => {
 		b.tube([[0, 0, 0], [0, -0.42, 0.03], [0, -0.84, 0]], t => 0.105 - t * 0.055, 6, 4, { skin: 'plaster', color: WHITE, foot: 0.8 })
 		b.lathe([0, -0.95, 0.01], [[0.075, 0], [0.06, 0.13]], 7, { skin: 'plain', color: 0x3a302a })
@@ -192,7 +197,7 @@ const PARTS = {
 }
 export type Part = keyof typeof PARTS
 /** Quanti se ne vedono insieme, al massimo. */
-const MOST: Partial<Record<Part, number>> = { leg: 440, arm: 440, torso: 220, head: 220, sheaf: 400, hoof: 64, wheel: 32, beast: 16, muzzle: 16, wagon: 16, gull: 40, wing: 80, cart: 12, ore: 12, casting: 48, doorway: 40 }
+const MOST: Partial<Record<Part, number>> = { leg: 440, arm: 440, torso: 220, head: 220, sheaf: 400, hoof: 64, wheel: 32, beast: 16, muzzle: 16, horse: 16, wagon: 16, gull: 40, wing: 80, cart: 12, ore: 12, casting: 48, doorway: 40 }
 const USUAL = 130
 /** Troppo piccoli perché l'ombra si noti. */
 const SHADELESS = new Set<Part>(['hair', 'bun', 'beard', 'apron', 'hammer', 'doorway', 'heap', 'casting'])
@@ -397,13 +402,20 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, walked, g
 	else arms(-step * 0.5, step * 0.5)
 }
 
-/** Un asino che tira: `walked` muove le zampe, `pitch` lo inclina in salita. */
-export function drawDonkey(cast: Cast, coat: number, { x, y, z }: THREE.Vector3Like, heading: number, pitch: number, walked: number, gait: number, time: number) {
-	frame.makeRotationFromEuler(swing.set(pitch, heading, 0, 'YXZ')).setPosition(x, y + Math.abs(Math.sin(walked * 2.2)) * 0.03 * gait, z)
-	cast.put('beast', frame, coat)
-	// La testa segue il passo, e da fermo ogni tanto si abbassa a brucare.
-	const graze = (1 - gait) * Math.max(0, Math.sin(time * 0.3 + x)) * 0.5
-	cast.put('muzzle', piece.makeRotationX(Math.sin(walked * 2.2) * 0.09 * gait + graze).setPosition(0, 1.7 - graze * 0.1, 1.02).premultiply(frame), coat)
-	for (const [i, [sx, sz]] of [[-0.16, 0.5], [0.16, 0.5], [-0.17, -0.62], [0.17, -0.62]].entries())
-		cast.put('hoof', piece.makeRotationX(Math.sin(walked * 2.2 + [0, Math.PI, Math.PI, 0][i]) * 0.42 * gait).setPosition(sx, 0.94, sz).premultiply(frame), coat)
+/** Una bestia da tiro: `walked` muove le zampe, `pitch` la inclina in salita. */
+export interface Beast {
+	horse: boolean
+	coat: number
+	size: number
 }
+export function drawBeast(cast: Cast, { horse, coat, size }: Beast, { x, y, z }: THREE.Vector3Like, heading: number, pitch: number, walked: number, gait: number, time: number) {
+	const trot = (walked * 2.2) / size
+	frame.makeRotationFromEuler(swing.set(pitch, heading, 0, 'YXZ')).setPosition(x, y + Math.abs(Math.sin(trot)) * 0.03 * gait, z).multiply(piece.makeScale(size, size, size))
+	cast.put('beast', frame, coat)
+	// La testa segue il passo, e da fermo ogni tanto si abbassa.
+	const nod = (1 - gait) * Math.max(0, Math.sin(time * 0.3 + coat)) * 0.5
+	cast.put(horse ? 'horse' : 'muzzle', piece.makeRotationX(Math.sin(trot) * 0.09 * gait + nod).setPosition(0, 1.7 - nod * 0.1, 1.02).premultiply(frame), coat)
+	HOOVES.forEach(([sx, sz, turn]) => cast.put('hoof', piece.makeRotationX(Math.sin(trot + turn) * 0.42 * gait).setPosition(sx, 0.94, sz).premultiply(frame), coat))
+}
+/** Dove sono attaccate le zampe, e chi si muove con chi. */
+const HOOVES = [[-0.16, 0.5, 0], [0.16, 0.5, Math.PI], [-0.17, -0.62, Math.PI], [0.17, -0.62, 0]]
