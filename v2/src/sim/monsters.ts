@@ -1,7 +1,7 @@
 import type { Atlas } from './atlas'
 import { CATEGORIES, HUNT_MARGIN, isBeast, WORLD_SIZE } from './data'
-import { traderBerth } from './quay'
-import { distance, shoreDistance, type Navigator } from './path'
+import { pierLand, traderBerth } from './quay'
+import { distance, shoreDistance, Waters } from './path'
 import { nextRandom } from './random'
 import { nightIn, type SeaInfo } from './seas'
 import type { BeastId, EnemySpawn, Lair, Point, Ship, World } from './types'
@@ -69,12 +69,13 @@ function nearRoute(p: Point, route: Point[]) {
 }
 
 /** I covi sono fissi per tutta la partita: deboli verso il centro del mare, forti ai bordi. */
-export function placeLairs(map: number, { islands, ports }: Atlas, navigator: Navigator, { rise, rule }: Pick<SeaInfo, 'rise' | 'rule'> = { rise: 0, rule: null }): Lair[] {
+export function placeLairs(map: number, { islands, ports }: Atlas, { rise, rule }: Pick<SeaInfo, 'rise' | 'rule'> = { rise: 0, rule: null }): Omit<Lair, 'sea'>[] {
+	const waters = new Waters([...islands, ...ports.map(pierLand)], WORLD_SIZE)
 	const wanted = LAIRS + (rule === 'beasts' ? MORE_LAIRS : 0)
 	const [first, second] = [1, 2].map(id => traderBerth(islands, ports.find(port => port.id === id)!, 0))
-	const route = [first, ...navigator.find(first, second), ...navigator.find(second, first)]
+	const route = [first, ...waters.find(first, second), ...waters.find(second, first)]
 	const state = { seed: map * 7919 + 13 }
-	const lairs: Lair[] = []
+	const lairs: Omit<Lair, 'sea'>[] = []
 	const most = WORLD_SIZE / 2 - LAIR_RADIUS - 10
 	let stuck = 0
 	for (let tries = 0; lairs.length < wanted && tries < 20_000; tries++) {
@@ -99,7 +100,7 @@ export function placeLairs(map: number, { islands, ports }: Atlas, navigator: Na
 			level: rise + Math.max(1, Math.round(1 + (9 * out) / most + nextRandom(state) - 0.5)),
 			shipId: null,
 			left: 0,
-			rest: 0,
+			rest: LAIR_REST,
 			next: null,
 		})
 	}
@@ -148,11 +149,17 @@ export class Lairs {
 		return { category: able[Math.floor(this.sea.random() * able.length)], level }
 	}
 
+	/** Se nel mare del covo è notte, adesso o tra un po'. */
+	private nightAt(lair: Lair, seconds = 0) {
+		const { time, seas } = this.sea.world
+		return nightIn(time + seconds, seas[lair.sea - 1])
+	}
+
 	private rest(lair: Lair, seconds: number) {
 		lair.called = false
 		lair.shipId = null
 		lair.left = lair.rest = seconds
-		lair.next = this.pick(lair, nightIn(this.sea.world, seconds))
+		lair.next = this.pick(lair, this.nightAt(lair, seconds))
 	}
 
 	/** Il covo in cui si trova un punto. */
@@ -174,8 +181,8 @@ export class Lairs {
 
 	step(dt: number) {
 		const { world, ship } = this.sea
-		const night = nightIn(world)
 		for (const lair of world.lairs) {
+			const night = this.nightAt(lair)
 			const beast = ship(lair.shipId)
 			if (beast) {
 				const when = CATEGORIES[beast.category].beast!.night

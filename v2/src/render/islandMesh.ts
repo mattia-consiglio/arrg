@@ -44,12 +44,17 @@ export class IslandMesh {
 		private readonly lamps: THREE.Material,
 	) {
 		this.built = terrain.built
-		const { center, radius } = terrain.island
+	}
+
+	/** Costruisce l'isola come si vede sulla mappa, un riquadro per volta. */
+	*raise() {
+		const { center, radius } = this.terrain.island
 		const from = (v: number) => Math.floor((v - radius - 8) / CHUNK)
 		const to = (v: number) => Math.floor((v + radius + 8) / CHUNK)
 		for (let z = from(center.z); z <= to(center.z); z++)
 			for (let x = from(center.x); x <= to(center.x); x++) {
 				const far = this.build(x * CHUNK, z * CHUNK, false)
+				yield
 				if (!far) continue
 				const middle = new THREE.Vector3((x + 0.5) * CHUNK, 6, (z + 0.5) * CHUNK)
 				this.chunks.push({ x, z, bounds: new THREE.Sphere(middle, REACH), far, near: null })

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pointsFor, statsFor } from '../sim/data'
+import { originOf, seaAt } from '../sim/chart'
 import { Game } from '../sim/game'
 import { parseSave, writeSave } from './save'
 
@@ -73,13 +74,67 @@ describe('partite salvate', () => {
 		game.world.ships = game.world.ships.filter(s => s !== down)
 		game.world.respawns.push({ spawn: { category: down.category, level: down.level, home: down.home, roam: 0, guards: port.id }, left: 200 })
 		hurt.hp = 20
-		writeSave(game.world, game.player!)
+		writeSave(game, game.player!)
 		const again = new Game(1, parseSave()!.game)
 		const guards = again.guardsOf(port.id)
 		expect(guards).toHaveLength(1 + well.length)
 		expect(guards.some(g => g.hp === 20)).toBe(true)
 		for (let t = 0; t < 10; t += 0.05) again.step(0.05)
 		expect(again.guardsOf(port.id)).toHaveLength(1 + well.length)
+	})
+
+	it('i mari che erano mappe separate finiscono uno accanto all\'altro, senza perdere nulla', () => {
+		const memory = new Map<string, string>()
+		vi.stubGlobal('localStorage', { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => memory.set(k, v), removeItem: (k: string) => memory.delete(k) })
+		const at = Date.now() - 60_000
+		const via = [{ x: 10, z: 20 }]
+		// Il giocatore è nel secondo mare; nel primo ha lasciato due porti, una rotta con la scorta e un presidio.
+		const away = {
+			...version5(), sea: 1, beaten: true, at: at - 3_600_000, chains: true, lairs: [0, 90], player: undefined,
+			routes: [{ ...version5().routes[0], stops: [{ portId: 1, deliver: 'auto', load: null, via }, { portId: 2, deliver: 'auto', load: null, via: [] }] }],
+			fleet: [
+				{ ...version5().fleet[0], post: { kind: 'guard', id: 2 } },
+				{ ...version5().fleet[0], post: { kind: 'escort', id: 0 } },
+			],
+			guards: [{ x: 5, z: 6, port: 3, hp: 20 }],
+		}
+		const here = {
+			...version5(), sea: 2, map: 77, generated: true, beaten: false, at, chains: true, others: [away],
+			player: { ...captain, x: 7, z: 8, dockPort: null },
+			ports: [{ id: 1, chest: 9, stock: {}, levels: { store: 3, work: 2 } }],
+			routes: [{ ...version5().routes[0], stops: [{ portId: 1, deliver: 'auto', load: null, via: [] }] }],
+			fleet: [version5().fleet[0], { ...version5().fleet[0], post: { kind: 'escort', id: 0 } }],
+		}
+		const saved = parseSave(JSON.parse(JSON.stringify(here)))!
+		const east = originOf(2)
+		expect(saved.joined).toBe(true)
+		expect(saved.game.map).toBe(3)
+		expect(saved.game.player).toMatchObject({ x: 7 + east.x, z: 8 + east.z })
+		expect(saved.game.ports.map(p => p.id).sort((a, b) => a - b)).toEqual([1, 2, 11])
+		expect(saved.game.seas!.map(s => [s.number, s.map, s.beaten, Math.round(s.owed!)])).toEqual([[2, 77, false, 0], [1, 3, true, 3600]])
+		// Le rotte del secondo mare vengono prima: la scorta lasciata nel primo segue ancora la sua.
+		expect(saved.game.routes.map(r => r.stops.map(s => s.portId))).toEqual([[11], [1, 2]])
+		expect(saved.game.routes[1].stops[0].via).toEqual(via)
+		expect(saved.game.fleet!.map(s => s.post)).toEqual([{ kind: 'follow', id: 0 }, { kind: 'escort', id: 0 }, { kind: 'guard', id: 2 }, { kind: 'escort', id: 1 }])
+		expect(saved.game.guards).toEqual([{ x: 5, z: 6, port: 3, hp: 20 }])
+
+		const game = new Game(1, saved.game)
+		expect(game.world.seas.map(s => s.open)).toEqual([true, true, false])
+		expect(seaAt(game.player!)).toBe(2)
+		expect(game.world.ports.filter(p => p.owner === 'player').map(p => p.id)).toEqual([1, 2, 11])
+		expect(game.world.lairs[1].left).toBe(90)
+		expectHealthy(game)
+
+		// Salvata e riaperta è la stessa partita.
+		writeSave(game, game.player!)
+		const again = parseSave()!
+		expect(again.joined).toBe(false)
+		expect(again.game.ports.map(p => p.id)).toEqual([1, 2, 11])
+		expect(again.game.seas!.map(s => [s.number, s.map, s.beaten])).toEqual([[1, 3, true], [2, 77, false], [3, game.world.seas[2].map, false]])
+		const twin = new Game(1, again.game)
+		expect(twin.vision.known).toBeGreaterThanOrEqual(game.vision.known)
+		expect(twin.world.routes.map(r => r.stops)).toEqual(game.world.routes.map(r => r.stops))
+		expect(twin.world.ships.filter(s => s.owner === 'player').length).toBe(game.world.ships.filter(s => s.owner === 'player').length)
 	})
 
 	it('il carico minimo e la vendita di un mercantile restano salvati, e chi non li ha riparte come prima', () => {
@@ -90,7 +145,7 @@ describe('partite salvate', () => {
 		expect(game.world.routes[0].selling).toBeFalsy()
 		game.world.routes[0].stops[0].least = 35
 		game.world.routes[0].selling = true
-		writeSave(game.world, game.player!)
+		writeSave(game, game.player!)
 		const { routes } = parseSave()!.game
 		expect(routes[0]).toMatchObject({ selling: true, stops: [{ least: 35 }, {}] })
 		// Un numero rovinato vale come nessun minimo.

@@ -5,45 +5,43 @@ import { Icon, type IconName } from './Icon'
 import type { Hud, SeaCard, Session } from './session'
 
 function stateOf(sea: SeaCard) {
-	if (!sea.open) return "Si apre battendo l'ammiraglio del mare prima"
-	if (sea.owned === null) return 'Mai esplorato'
+	if (sea.owned === null) return "Il varco è chiuso: si apre battendo l'ammiraglio del mare prima"
 	const ports = `Porti tuoi: ${sea.owned} di 10`
 	if (sea.beaten) return `${ports}. ${upper(sea.admiral)} è in fondo al mare`
 	return sea.owned >= BOSS_PORTS ? `${ports}. ${upper(sea.admiral)} ti aspetta: è la corona sulla mappa` : `${ports}. Con ${BOSS_PORTS} arriva ${sea.admiral}`
 }
 
-/** I mari: dove si è, dove si è stati e il prossimo da aprire. */
-export function SeasTab({ hud, session }: { hud: Hud; session: Session }) {
+/** I mari del mondo: dove si è, quelli aperti e quelli oltre le mura. */
+export function SeasTab({ hud, session, close }: { hud: Hud; session: Session; close: () => void }) {
 	return (
 		<>
 			<p className="lead">
-				Ogni mare ha le sue isole e il suo ammiraglio. Quando parti, il mare che lasci continua a produrre e a commerciare. Vengono con te la nave, il
-				carico, l'oro e le navi che ti seguono.
+				I mari stanno uno accanto all'altro sulla stessa mappa, divisi da mura. Battuto l'ammiraglio di un mare, lo sbarramento del varco cala e si passa
+				navigando. Le navi e le rotte possono andare da un mare aperto all'altro.
 			</p>
 			{hud.seas.map(sea => (
 				<article className="route" key={sea.number}>
 					<div className="row">
-						<Icon name={sea.beaten ? 'crown' : 'sea'} size={36} />
+						<Icon name={sea.beaten ? 'crown' : sea.open ? 'sea' : 'lock'} size={36} />
 						<span className="name">
 							{sea.name} {sea.rise > 0 && <small>nemici +{sea.rise} livelli</small>}
 							<small>{sea.about}</small>
 							<small>{stateOf(sea)}</small>
 						</span>
-						{sea.here ? (
-							<span className="coins">Sei qui</span>
-						) : (
-							sea.open && (
-								<IconButton icon="ship" label={`Salpa verso ${sea.name}`} fire disabled={!hud.canLeave} act={() => session.sailToSea(sea.number)}>
-									Salpa
-								</IconButton>
-							)
-						)}
+						{sea.here && <span className="coins">Sei qui</span>}
+						<IconButton
+							icon="map"
+							label={`Guarda ${sea.name} sulla mappa`}
+							act={() => {
+								session.showSea(sea.number)
+								close()
+							}}
+						>
+							Vedi
+						</IconButton>
 					</div>
 				</article>
 			))}
-			{!hud.canLeave && hud.seas.some(s => s.open && !s.here) && (
-				<p className="lead">Per cambiare mare attracca in un tuo porto, senza assalti in corso.</p>
-			)}
 		</>
 	)
 }
@@ -56,11 +54,10 @@ const hours = (seconds: number) => {
 interface VictoryProps {
 	victory: NonNullable<Hud['victory']>
 	session: Session
-	openSeas: () => void
 }
 
 /** L'ammiraglio è affondato. Con l'ultimo della campagna finisce la storia, e si aprono i mari ignoti. */
-export function Victory({ victory: { sea, next, finale, tally }, session, openSeas }: VictoryProps) {
+export function Victory({ victory: { sea, next, finale, tally }, session }: VictoryProps) {
 	const facts: [IconName, string, string | number][] = [
 		['map', 'In mare per', hours(tally.seconds)],
 		['attack', 'Navi affondate', tally.sunk],
@@ -76,8 +73,8 @@ export function Victory({ victory: { sea, next, finale, tally }, session, openSe
 			<p>
 				{upper(sea.admiral)} è in fondo al mare.{' '}
 				{finale
-					? 'La campagna finisce qui, il tuo impero no: oltre l\'orizzonte ci sono i mari ignoti, ognuno con una regola diversa e una merce che altrove non esiste.'
-					: `Si apre il ${next.name}.`}
+					? 'La campagna finisce qui, il tuo impero no: oltre le mura ci sono i mari ignoti, ognuno con una regola diversa e una merce che altrove non esiste.'
+					: `Il varco verso il ${next.name} si sta aprendo, e di là un porto amico ti aspetta.`}
 			</p>
 			{finale && (
 				<dl className="facts">
@@ -97,10 +94,10 @@ export function Victory({ victory: { sea, next, finale, tally }, session, openSe
 					className="fire"
 					onClick={() => {
 						session.closeVictory()
-						openSeas()
+						session.showSea(next.number)
 					}}
 				>
-					Guarda i mari
+					Guarda sulla mappa
 				</button>
 			</div>
 		</section>

@@ -3,17 +3,15 @@ import { isBeast, knowsHow, shipLength, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
 import { TEMPO } from '../sim/assault'
 import { darkness } from '../sim/monsters'
-import { skyTime } from '../sim/seas'
-import type { BeastId, GameEvent, HitLook, Point, Route, Ship, Shot, ShotLook } from '../sim/types'
-import { Buoys } from './buoys'
+import { seaIn, skyTime } from '../sim/seas'
+import type { BeastId, GameEvent, HitLook, Lair, Point, Port, Route, Ship, Shot, ShotLook } from '../sim/types'
 import { Acid, Bolts } from './assaults'
 import { BeastRig } from './beastRig'
 import { createBeastMaterials, prepareSkin, type BeastMaterials } from './beastMaterial'
 import { beastGeometry, beastScale, GLOWS, LURE, sculptAll } from './beastModel'
 import { Diagnosis } from './diagnosis'
 import { HullWater } from './hullWater'
-import { IslandLife, merge } from './islandLife'
-import { IslandMesh } from './islandMesh'
+import { merge } from './islandLife'
 import { createIslandMaterials, type IslandMaterials } from './islandSkin'
 import { Atmosphere, patched } from './materials'
 import { Clouds } from './clouds'
@@ -22,12 +20,12 @@ import { Particles } from './particles'
 import { towerGeometry, towerMuzzle } from './towerModel'
 import { castleHeight, deckHeight, shipBeam, shipHeight, muzzleOf, shipGeometry, shipLights, type ShipCategory } from './shipModel'
 import { createShipMaterials, Fading } from './shipMaterial'
-import { Surf } from './surf'
+import { SeaView, type Brushes } from './seaView'
 import { TapMarks } from './tapMarks'
-import { Terrain } from './terrain'
 import { Splashes } from './splashes'
 import { Wakes } from './wakes'
-import { createWater } from './water'
+import { Walls } from './walls'
+import { Water } from './water'
 
 const ISO_PITCH = Math.atan(1 / Math.SQRT2)
 const ISO_YAW = Math.PI / 4
@@ -51,6 +49,12 @@ const FACING = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0
 /** Secondi senza trascinare prima che la visuale torni sulla nave. */
 const AUTO_CENTER_AFTER = 2.5
 const SHADOW_SPAN = 70
+/** Quanta mezza mappa deve restare dentro il mondo da vicino: il resto può sporgere, così si arriva bene fino ai bordi. */
+const INSIDE = 0.7
+/** Millisecondi per fotogramma da spendere a costruire i mari che ancora non si vedono, nel gioco e sulla mappa. */
+const BUILDING = { game: 3, map: 9 }
+/** Quanto in fretta cambia la luce passando in un mare dove è sempre notte. */
+const DUSK = 0.6
 const MAX_BALLS = 160
 const MAX_DASHES = 220
 const MAX_ROUTE_DASHES = 1600
@@ -138,7 +142,7 @@ export class View {
 
 	private readonly scene = new THREE.Scene()
 	private readonly sun = new THREE.DirectionalLight(0xfff0d0, 2.4)
-	private readonly water
+	private readonly water: Water
 	private readonly particles = new Particles()
 	private readonly hullWater = new HullWater()
 	private readonly wakes = new Wakes()
@@ -163,9 +167,13 @@ export class View {
 	private readonly atmosphere: Atmosphere
 	private readonly shipMaterials: ReturnType<typeof createShipMaterials>
 	private readonly islandMaterials: IslandMaterials
-	private readonly islands: IslandMesh[]
-	private readonly life: IslandLife
-	private readonly surf: Surf
+	/** I mari disegnati finora, e quelli ancora da finire. */
+	private readonly seas: SeaView[] = []
+	private readonly building: Generator[] = []
+	private readonly brushes: Brushes
+	private readonly walls: Walls
+	/** Quanto è buio adesso, da 0 a 1. */
+	private dark: number
 	private readonly frustum = new THREE.Frustum()
 	private readonly ships = new Map<number, ShipView>()
 	private readonly barrels = new Map<number, THREE.Mesh>()
@@ -174,7 +182,10 @@ export class View {
 	private readonly rangeRing: THREE.LineSegments
 	private readonly routeDashes: THREE.InstancedMesh
 	private readonly dangerZones = new THREE.Group()
-	private readonly buoys: Buoys
+	private readonly zoneMaterial = new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.16, depthWrite: false })
+	private readonly lairFill = new THREE.MeshBasicMaterial({ color: LAIR_COLOR, transparent: true, opacity: 0.2, depthWrite: false })
+	private readonly lairEdge = new THREE.MeshBasicMaterial({ color: LAIR_COLOR, transparent: true, opacity: 0.5, depthWrite: false })
+	private readonly safeMaterial = new THREE.MeshBasicMaterial({ color: 0xa8f0c0, transparent: true, opacity: 0.4 })
 	private readonly safeRings = new Map<number, THREE.Mesh>()
 	private readonly barrelGeometry: THREE.BufferGeometry
 	private readonly matrix = new THREE.Matrix4()
@@ -216,18 +227,16 @@ export class View {
 		s.far = 320
 		this.scene.add(this.sun, this.sun.target)
 
-		const { islands, ports, size } = game.world
-		this.atmosphere = new Atmosphere(game.vision, size, islands.map(({ center, radius }) => ({ ...center, r: radius })))
+		this.atmosphere = new Atmosphere(game.vision, this.outlines, game.shores.length)
 		this.clouds = new Clouds(this.atmosphere)
 		this.shipMaterials = createShipMaterials(this.atmosphere)
-		const terrains = islands.map(island => new Terrain(island, ports))
-		this.water = createWater(islands, terrains, ports, size, this.atmosphere, game.world.sea)
-		this.surf = new Surf(terrains, ports, this.atmosphere, this.particles)
+		this.water = new Water(this.atmosphere)
+		this.water.beyond.renderOrder = SEA_ORDER + 0.5
 		this.islandMaterials = createIslandMaterials(this.atmosphere)
-		this.islands = terrains.map(terrain => new IslandMesh(terrain, this.islandMaterials, this.lamps))
-		this.life = new IslandLife(terrains, this.islandMaterials, this.particles)
-		this.scene.add(this.water.mesh, this.surf.mesh, this.wakes.mesh, this.hullWater.mesh, this.splashes.mesh, this.particles.mesh, this.tapMarks.mesh, this.life.group, this.bolts.mesh, this.acid.mesh)
-		for (const { group } of this.islands) this.scene.add(group)
+		this.brushes = { atmosphere: this.atmosphere, water: this.water, materials: this.islandMaterials, lamps: this.lamps, particles: this.particles }
+		this.walls = new Walls(this.islandMaterials, this.lamps, (a, b) => [a, b].every(n => game.world.seas[n - 1]?.open))
+		this.dark = this.darkOutside
+		this.scene.add(this.water.beyond, this.walls.group, this.wakes.mesh, this.hullWater.mesh, this.splashes.mesh, this.particles.mesh, this.tapMarks.mesh, this.bolts.mesh, this.acid.mesh)
 
 		this.balls = new THREE.InstancedMesh(
 			new THREE.BoxGeometry(0.55, 0.55, 0.55),
@@ -254,29 +263,8 @@ export class View {
 			MAX_ROUTE_DASHES,
 		)
 		this.routeDashes.setColorAt(0, SAFE_ROUTE)
-		const zoneMaterial = new THREE.MeshBasicMaterial({
-			color: 0xff4a2a,
-			transparent: true,
-			opacity: 0.16,
-			depthWrite: false,
-		})
-		for (const danger of game.fleet.dangers) {
-			const zone = new THREE.Mesh(new THREE.CircleGeometry(danger.r, 40), zoneMaterial)
-			zone.rotation.x = -Math.PI / 2
-			zone.position.set(danger.x, 0.15, danger.z)
-			this.dangerZones.add(zone)
-		}
 		this.dangerZones.visible = false
 		this.scene.add(this.dangerZones)
-		const lairFill = new THREE.MeshBasicMaterial({ color: LAIR_COLOR, transparent: true, opacity: 0.2, depthWrite: false })
-		const lairEdge = new THREE.MeshBasicMaterial({ color: LAIR_COLOR, transparent: true, opacity: 0.5, depthWrite: false })
-		for (const lair of game.world.lairs) {
-			const zone = new THREE.Group()
-			zone.add(new THREE.Mesh(new THREE.CircleGeometry(lair.r, 48), lairFill), new THREE.Mesh(new THREE.RingGeometry(lair.r - 0.6, lair.r, 48), lairEdge))
-			zone.rotation.x = -Math.PI / 2
-			zone.position.set(lair.x, 0.14, lair.z)
-			this.lairZones.add(zone)
-		}
 		this.scene.add(this.lairZones, this.night.mesh, this.clouds.mesh)
 		for (const m of [this.balls, this.dashes, this.blindDashes, this.routeDashes]) {
 			m.frustumCulled = false
@@ -307,28 +295,45 @@ export class View {
 		this.rangeRing.visible = false
 		this.scene.add(this.ring, this.rangeRing)
 
-		const safeMaterial = new THREE.MeshBasicMaterial({ color: 0xa8f0c0, transparent: true, opacity: 0.4 })
-		for (const port of ports) {
-			const safe = new THREE.RingGeometry(port.safeRadius - 0.5, port.safeRadius, 96)
-			const ring = new THREE.Mesh(safe, safeMaterial)
-			ring.rotation.x = -Math.PI / 2
-			ring.position.set(port.dock.x, 0.2, port.dock.z)
-			this.scene.add(ring)
-			this.safeRings.set(port.id, ring)
-		}
-
-		this.buoys = new Buoys(ports, this.game.world.islands, this.islandMaterials.tower, this.lamps)
-		this.scene.add(this.buoys.group)
-
 		this.barrelGeometry = barrelGeometry()
 		sculptAll(prepareSkin)
-		this.water.mesh.material.name = 'mare'
-		this.water.mesh.renderOrder = SEA_ORDER
+		this.layOut()
 		this.setRichEffects(richEffects)
 		if (diagnose) this.diagnosis = new Diagnosis(this.renderer, this.scene)
 		this.resize()
 		const player = game.player
 		if (player) Object.assign(this.focus, { x: player.x, z: player.z })
+	}
+
+	/** Le isole di tutti i mari, anche di quelli chiusi: nella nebbia se ne vede la sagoma. */
+	private get outlines() {
+		return this.game.shores.flatMap(shore => shore.islands.map(({ center, radius }) => ({ ...center, r: radius })))
+	}
+
+	/** Quanto è buio nel mare che si guarda. */
+	private get darkOutside() {
+		return darkness(skyTime(this.game.world.time, seaIn(this.game.world, this.game.player ?? this.focus)))
+	}
+
+	/** Mette al loro posto i mari nuovi. Quello del giocatore si costruisce subito, gli altri un po' per volta. */
+	private layOut() {
+		const { shores, world, player } = this.game
+		const here = player && seaIn(world, player).number
+		for (const shore of shores.slice(this.seas.length)) {
+			const sea = new SeaView(shore, this.brushes)
+			sea.water.mesh.renderOrder = SEA_ORDER
+			this.seas.push(sea)
+			this.scene.add(sea.group)
+			this.walls.surround(shore.sea.number)
+			const work = sea.raise()
+			if (shore.sea.number !== here) this.building.push(work)
+			else while (!work.next().done);
+		}
+	}
+
+	private build() {
+		const until = performance.now() + (this.mapBlend > 0.5 ? BUILDING.map : BUILDING.game)
+		while (this.building.length && performance.now() < until) if (this.building[0].next().done) this.building.shift()
 	}
 
 	setLayeredFog(on: boolean) {
@@ -360,9 +365,13 @@ export class View {
 
 	/** Altezza visibile in uso, tra gioco e mappa. */
 	private get span() {
-		const aspect = this.width / this.height
-		const whole = Math.max(this.game.world.size, this.game.world.size / aspect) * 1.04
-		return mix(this.viewHeight, Math.min(whole, this.mapHeight), ease(this.mapBlend))
+		return mix(this.viewHeight, Math.min(this.whole, this.mapHeight), ease(this.mapBlend))
+	}
+
+	/** Altezza da cui si vede tutto il mondo. */
+	private get whole() {
+		const { width, depth } = this.game.world.bounds
+		return Math.max(depth, (width * this.height) / this.width) * 1.04
 	}
 
 	/** Ingrandimento degli oggetti piccoli, che sulla mappa sarebbero puntini. */
@@ -455,10 +464,15 @@ export class View {
 	/** Un pannello sta accanto alla mappa anche senza una rotta da modificare. */
 	beside = false
 
-	/** Porta la mappa su un punto, abbastanza vicina da riconoscerlo. */
-	lookAt({ x, z }: Point) {
+	/** Porta la mappa su un punto, abbastanza vicina da riconoscerlo, o da vedere `height` metri di mare. */
+	lookAt({ x, z }: Point, height = Math.min(this.mapHeight, 480)) {
 		Object.assign(this.mapFocus, { x, z })
-		this.mapHeight = Math.min(this.mapHeight, 480)
+		this.mapHeight = height
+	}
+
+	/** Pixel per metro di mare. */
+	get scale() {
+		return this.height / this.span
 	}
 
 	/** Parte dello schermo a sinistra coperta da un pannello mentre si sceglie una rotta. */
@@ -474,7 +488,7 @@ export class View {
 		const [top, bottom] = [Math.min(...zs), Math.max(...zs)]
 		Object.assign(this.mapFocus, { x: (left + right) / 2, z: (top + bottom) / 2 })
 		const fit = Math.max((bottom - top) * 1.5, ((right - left) * 1.5 * this.height) / (this.width * 0.48))
-		this.mapHeight = Math.max(MIN_MAP, Math.min(this.game.world.size, fit))
+		this.mapHeight = Math.max(MIN_MAP, Math.min(this.whole, fit))
 	}
 
 	zoomBy(factor: number) {
@@ -482,7 +496,7 @@ export class View {
 			const wanted = this.mapHeight * factor
 			// Avvicinando ancora la mappa si entra nel gioco, nel punto che si stava guardando.
 			if (wanted < MIN_MAP * 0.92 && !this.editing && !this.beside) this.dive()
-			else this.mapHeight = Math.max(MIN_MAP, Math.min(this.game.world.size * 1.04, wanted))
+			else this.mapHeight = Math.max(MIN_MAP, Math.min(this.whole, wanted))
 			return
 		}
 		// Allontanando ancora, oltre il limite, si apre la mappa.
@@ -495,11 +509,11 @@ export class View {
 		const a = this.seaAt(from.x, from.y)
 		const b = this.seaAt(to.x, to.y)
 		if (!a || !b) return
-		const limit = this.game.world.size / 2
+		const { x, z, width, depth } = this.game.world.bounds
 		const focus = this.mapOpen ? this.mapFocus : this.focus
 		if (!this.mapOpen) this.following = false
-		focus.x = Math.max(-limit, Math.min(limit, focus.x + a.x - b.x))
-		focus.z = Math.max(-limit, Math.min(limit, focus.z + a.z - b.z))
+		focus.x = Math.max(x, Math.min(x + width, focus.x + a.x - b.x))
+		focus.z = Math.max(z, Math.min(z + depth, focus.z + a.z - b.z))
 		this.placeCamera(0)
 	}
 
@@ -519,7 +533,7 @@ export class View {
 	/** Il punto dell'isola sotto il dito, se è già stata esplorata. */
 	private landAt(px: number, py: number) {
 		this.aim(px, py)
-		const hit = this.raycaster.intersectObjects(this.islands.flatMap(i => i.targets), false)[0]
+		const hit = this.raycaster.intersectObjects(this.seas.flatMap(sea => sea.islands.flatMap(i => i.targets)), false)[0]
 		return hit && this.game.vision.knows(hit.point) ? hit : null
 	}
 
@@ -528,9 +542,9 @@ export class View {
 		const hit = this.landAt(px, py)
 		if (!hit) return null
 		const away = (p: Point) => Math.hypot(p.x - hit.point.x, p.z - hit.point.z)
-		return this.game.world.ports
-			.filter(p => p.islandId === hit.object.userData.islandId)
-			.reduce((a, b) => (away(b.dock) < away(a.dock) ? b : a)).id
+		// I porti di un mare ancora chiuso non ci sono.
+		const [first, ...others] = this.game.world.ports.filter(p => p.islandId === hit.object.userData.islandId)
+		return first ? others.reduce((a, b) => (away(b.dock) < away(a.dock) ? b : a), first).id : null
 	}
 
 	/** Segna il punto toccato: schizzi sull'acqua, zolle del colore del terreno sulle isole. */
@@ -568,6 +582,19 @@ export class View {
 		return best
 	}
 
+	/** Più la mappa è lontana, più il mondo sta in mezzo allo schermo invece di lasciare mezza vista al vuoto. */
+	private keepWorldInView() {
+		const { x, z, width, depth } = this.game.world.bounds
+		const half = Math.min(this.whole, this.mapHeight) / 2
+		const inside = mix(INSIDE, 1, Math.max(0, (half * 2 - MIN_MAP) / (this.whole - MIN_MAP)))
+		const within = (v: number, from: number, long: number, reach: number) => {
+			const slack = Math.max(0, long / 2 - reach * inside)
+			return Math.max(from + long / 2 - slack, Math.min(from + long / 2 + slack, v))
+		}
+		this.mapFocus.x = within(this.mapFocus.x, x, width, (half * this.width) / this.height)
+		this.mapFocus.z = within(this.mapFocus.z, z, depth, half)
+	}
+
 	private placeCamera(dt: number) {
 		const target = this.mapOpen ? 1 : 0
 		const change = dt / 0.55
@@ -588,6 +615,7 @@ export class View {
 			this.focus.x += (x - this.focus.x) * k
 			this.focus.z += (z - this.focus.z) * k
 		}
+		if (this.mapOpen && !this.covered) this.keepWorldInView()
 		const pitch = mix(ISO_PITCH, TOP_PITCH, t)
 		const yaw = mix(ISO_YAW, 0, t)
 		const jolt = this.shake * (1 - t)
@@ -618,14 +646,12 @@ export class View {
 		this.time += dt
 		this.shake = Math.max(0, this.shake - dt * 2.4)
 		this.placeCamera(dt)
-		this.water.uniforms.uTime.value = this.time
+		this.water.time.value = this.time
+		this.build()
 		this.atmosphere.update(dt)
 		this.clouds.update(this.camera, this.span)
 		this.syncIslands(dt)
-		this.water.uniforms.uFar.value = ease(this.mapBlend)
-		this.game.world.ports.forEach((port, i) => {
-			this.water.uniforms.uPorts.value[i].z = port.owner === 'player' ? 1 : 0
-		})
+		this.water.far.value = ease(this.mapBlend)
 		this.hullWater.begin(this.time)
 		this.camera.getWorldDirection(this.facing)
 		this.bolts.clear()
@@ -651,11 +677,12 @@ export class View {
 	/** I covi si vedono dove il mare è esplorato: pieni sulla mappa, solo il bordo da vicino. */
 	private syncLairs(dt: number) {
 		// Sulla mappa la notte è più leggera, per leggerla bene.
-		this.night.update(darkness(skyTime(this.game.world)) * (1 - 0.6 * ease(this.mapBlend)))
-		this.lamps.opacity = darkness(skyTime(this.game.world))
+		this.dark += (this.darkOutside - this.dark) * (1 - Math.exp(-dt * DUSK))
+		this.night.update(this.dark * (1 - 0.6 * ease(this.mapBlend)))
+		this.lamps.opacity = this.dark
 		this.lamps.visible = this.lamps.opacity > 0.01
 		this.game.world.lairs.forEach((lair, i) => {
-			const zone = this.lairZones.children[i]
+			const zone = this.lairZones.children[i] ?? this.addLairZone(lair)
 			zone.visible = this.game.vision.knows(lair)
 			zone.children[0].visible = this.mapBlend > 0.3
 			if (zone.visible && lair.shipId !== null && this.inSight(lair) && Math.random() < dt * 5) {
@@ -666,17 +693,24 @@ export class View {
 		})
 	}
 
+	private addLairZone({ x, z, r }: Lair) {
+		const zone = new THREE.Group()
+		zone.add(new THREE.Mesh(new THREE.CircleGeometry(r, 48), this.lairFill), new THREE.Mesh(new THREE.RingGeometry(r - 0.6, r, 48), this.lairEdge))
+		zone.rotation.x = -Math.PI / 2
+		zone.position.set(x, 0.14, z)
+		this.lairZones.add(zone)
+		return zone
+	}
+
 	/** Prepara i riquadri di isola inquadrati, uno per fotogramma, e fa muovere chi ci abita. */
 	private syncIslands(dt: number) {
 		const { camera } = this
 		this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-		const focus = new THREE.Vector3(this.focus.x, 0, this.focus.z)
 		const detailed = this.mapBlend < 0.5
 		const knows = (p: Point) => this.game.vision.knows(p)
 		let budget = 1
-		for (const island of this.islands) budget -= island.update(this.frustum, focus, detailed, budget, knows)
-		this.life.update(this.time, dt, this.focus, detailed, this.lamps.opacity, knows)
-		this.surf.update(this.time, this.focus, detailed, this.game.world.ships.filter(s => s.category === 'tower'), knows)
+		for (const sea of this.seas) budget -= sea.update(dt, this.time, this.focus, detailed, this.lamps.opacity, this.frustum, budget, this.game.world.ships, knows)
+		this.walls.update(dt, detailed, Math.max(1, Math.min(4, this.span / 420)), knows, at => this.particles.bubbles(at.x, at.z))
 	}
 
 	/** Se il telefono fatica, abbassa la risoluzione invece di andare a scatti. */
@@ -864,7 +898,7 @@ export class View {
 			view.glow.mesh.position.set(ship.x, 0.5, ship.z)
 			view.glow.mesh.scale.setScalar(GLOW_REACH * size)
 		}
-		if (view.glow) view.glow.material.opacity = darkness(skyTime(this.game.world)) * (0.42 + Math.sin(t * 3) * 0.07) * (1 - ease(this.mapBlend)) * view.fading.share
+		if (view.glow) view.glow.material.opacity = this.dark * (0.42 + Math.sin(t * 3) * 0.07) * (1 - ease(this.mapBlend)) * view.fading.share
 		if (this.inSight(ship)) this.leaveWake(ship, view, 0, kind === 'jelly' || kind === 'octopus' || kind === 'kraken' ? 0.45 : 1)
 	}
 
@@ -1023,9 +1057,8 @@ export class View {
 
 		for (const port of this.game.world.ports)
 			// Un porto nemico senza più difensori mostra fin dove bisogna arrivare per prenderlo.
-			this.safeRings.get(port.id)!.visible = port.owner === 'player' || (this.game.isPrize(port) && this.game.vision.knows(port.dock))
+			this.safeRing(port).visible = port.owner === 'player' || (this.game.isPrize(port) && this.game.vision.knows(port.dock))
 
-		this.buoys.update(this.time, this.mapBlend < 0.5)
 		this.syncRoutes()
 
 		// La rotta è una fila di trattini che scorre verso la meta.
@@ -1060,10 +1093,32 @@ export class View {
 		this.dashes.instanceMatrix.needsUpdate = true
 	}
 
+	private safeRing({ id, dock, safeRadius }: Port) {
+		const known = this.safeRings.get(id)
+		if (known) return known
+		const ring = new THREE.Mesh(new THREE.RingGeometry(safeRadius - 0.5, safeRadius, 96), this.safeMaterial)
+		ring.rotation.x = -Math.PI / 2
+		ring.position.set(dock.x, 0.2, dock.z)
+		this.scene.add(ring)
+		this.safeRings.set(id, ring)
+		return ring
+	}
+
+	/** Le zone dove girano i nemici: crescono con i mari aperti. */
+	private layDangers() {
+		for (const { x, z, r } of this.game.fleet.dangers.slice(this.dangerZones.children.length)) {
+			const zone = new THREE.Mesh(new THREE.CircleGeometry(r, 40), this.zoneMaterial)
+			zone.rotation.x = -Math.PI / 2
+			zone.position.set(x, 0.15, z)
+			this.dangerZones.add(zone)
+		}
+	}
+
 	/** Le rotte dei mercantili: verdi dove è sicuro, arancioni dove si rischia. Nel gioco sono più sottili che sulla mappa. */
 	private syncRoutes() {
 		const map = this.mapBlend > 0.4
 		this.dangerZones.visible = !!this.editing && map
+		this.layDangers()
 		for (const zone of this.dangerZones.children) zone.visible = this.game.vision.knows({ x: zone.position.x, z: zone.position.z })
 		const size = map ? this.mapHeight / 130 : 0.26
 		const gap = map ? size * 2.4 : 1.7
@@ -1200,13 +1255,22 @@ export class View {
 		}
 		if (event.type === 'conquered') {
 			// Bandiera e tetti cambiano colore: il modello si ricostruisce.
-			this.islands.find(i => i.terrain.island.id === event.port.islandId)?.refresh()
+			this.redraw(event.port)
 		}
 		if (event.type === 'lost') {
-			const { islandId } = this.game.world.ports.find(p => p.id === event.portId)!
-			this.islands.find(i => i.terrain.island.id === islandId)?.refresh()
+			this.redraw(this.game.world.ports.find(p => p.id === event.portId)!)
+		}
+		if (event.type === 'opened') {
+			// Il mondo si allarga: spunta il mare successivo, e in quello aperto c'è già un porto amico.
+			this.atmosphere.stretch(this.outlines, this.game.shores.length)
+			this.layOut()
+			for (const port of this.game.shores[event.sea - 1].ports) if (port.owner === 'player') this.redraw(port)
 		}
 		if (event.type === 'respawn') this.following = true
+	}
+
+	private redraw({ sea, islandId }: Port) {
+		this.seas[sea - 1].refresh(islandId)
 	}
 }
 

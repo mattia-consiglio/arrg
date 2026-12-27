@@ -1,12 +1,13 @@
 import * as THREE from 'three'
 import { shoreDistance } from '../sim/path'
+import { GATE, PITCH, PORTS_EACH, WALL } from '../sim/chart'
 import type { SeaInfo, SeaRule } from '../sim/seas'
-import type { Island, Port } from '../sim/types'
+import type { Island, Point, Port } from '../sim/types'
 import { patched, SEA_NOISE, type Atmosphere, type Shader } from './materials'
 import { BREAKERS, SURF } from './surfShader'
 import type { Terrain } from './terrain'
 
-const MAP = 1024
+const MAP = 1136
 /** Ogni quanti punti si misura la distanza dalla costa dove non serve essere precisi. */
 const LEAP = 8
 
@@ -50,36 +51,58 @@ function waveTexture() {
 	return texture
 }
 
-/** Distanza dalla costa in una texture: precisa vicino a riva, per l'acqua bassa e le onde, e grossolana al largo, per il fondale. Poi quanto la costa è di scoglio. */
-function shoreTexture(islands: Island[], terrains: Terrain[], size: number) {
+/** Quante righe della texture si calcolano per volta. */
+const ROWS = 16
+
+/**
+ * Distanza dalla costa in una texture: precisa vicino a riva, per l'acqua bassa e le onde, e grossolana al largo,
+ * per il fondale. Poi quanto la costa è di scoglio. Si calcola a fette, per non fermare il gioco.
+ */
+function* shoreTexture(islands: Island[], terrains: Terrain[], center: Point) {
 	const data = new Uint8Array(MAP * MAP * 4)
-	const at = (i: number, j: number) => ({ x: (i / MAP - 0.5) * size, z: (j / MAP - 0.5) * size })
+	const at = (i: number, j: number) => ({ x: center.x + (i / MAP - 0.5) * PITCH, z: center.z + (j / MAP - 0.5) * PITCH })
 	// Al largo basta una distanza ogni tanto: in mezzo cambia in modo regolare.
 	const wide = MAP / LEAP + 1
-	const sparse = Float32Array.from({ length: wide * wide }, (_, k) => shoreDistance(islands, at((k % wide) * LEAP, Math.floor(k / wide) * LEAP)))
+	const sparse = new Float32Array(wide * wide)
+	for (let k = 0; k < sparse.length; k++) {
+		sparse[k] = shoreDistance(islands, at((k % wide) * LEAP, Math.floor(k / wide) * LEAP))
+		if (k % (wide * ROWS) === 0) yield
+	}
 	const roughly = (i: number, j: number) => {
 		const [a, b] = [Math.floor(i / LEAP), Math.floor(j / LEAP)]
 		const [u, v] = [i / LEAP - a, j / LEAP - b]
 		const k = b * wide + a
 		return (sparse[k] * (1 - u) + sparse[k + 1] * u) * (1 - v) + (sparse[k + wide] * (1 - u) + sparse[k + wide + 1] * u) * v
 	}
-	for (let j = 0; j < MAP; j++)
+	const byte = (v: number) => Math.max(0, Math.min(255, v))
+	for (let j = 0; j < MAP; j++) {
+		if (j % ROWS === 0) yield
 		for (let i = 0; i < MAP; i++) {
-			const p = at(i + 0.5, j + 0.5)
 			let shore = roughly(i + 0.5, j + 0.5)
-			if (Math.abs(shore) < 26) shore = shoreDistance(islands, p)
 			let [edge, rocky] = [shore, 0]
-			if (shore > -8 && shore < 12) {
-				// Vicino a riva conta la costa vera, con le sue insenature, e dove è di scoglio.
-				const nearest = terrains.reduce((a, b) => (shoreDistance([b.island], p) < shoreDistance([a.island], p) ? b : a))
-				const { inland, cliff } = nearest.coast(p.x, p.z, shore)
-				const far = Math.max(0, Math.min(1, (shore - 7) / 5))
-				edge = -inland * (1 - far) + shore * far
-				rocky = cliff
+			if (Math.abs(shore) < 26) {
+				const p = at(i + 0.5, j + 0.5)
+				edge = shore = shoreDistance(islands, p)
+				if (shore > -8 && shore < 12) {
+					// Vicino a riva conta la costa vera, con le sue insenature, e dove è di scoglio.
+					const nearest = terrains.reduce((a, b) => (shoreDistance([b.island], p) < shoreDistance([a.island], p) ? b : a))
+					const { inland, cliff } = nearest.coast(p.x, p.z, shore)
+					const far = Math.max(0, Math.min(1, (shore - 7) / 5))
+					edge = -inland * (1 - far) + shore * far
+					rocky = cliff
+				}
 			}
-			data.set([edge * 10 + 40, shore * 2, rocky * 255, 255].map(v => Math.max(0, Math.min(255, v))), (j * MAP + i) * 4)
+			const k = (j * MAP + i) * 4
+			data[k] = byte(edge * 10 + 40)
+			data[k + 1] = byte(shore * 2)
+			data[k + 2] = rocky * 255
+			data[k + 3] = 255
 		}
-	const texture = new THREE.DataTexture(data, MAP, MAP, THREE.RGBAFormat)
+	}
+	return finished(new THREE.DataTexture(data, MAP, MAP, THREE.RGBAFormat))
+}
+
+function finished(texture: THREE.DataTexture) {
 	texture.magFilter = THREE.LinearFilter
 	texture.minFilter = THREE.LinearFilter
 	texture.needsUpdate = true
@@ -89,20 +112,62 @@ function shoreTexture(islands: Island[], terrains: Terrain[], size: number) {
 const STORY_TINTS: [number, number, number][] = [[1, 1, 1], [0.8, 1.12, 0.92], [1.25, 0.88, 1.12]]
 const RULE_TINTS: Record<SeaRule, [number, number, number]> = { night: [0.9, 0.85, 1.25], dry: [1.7, 1.12, 0.85], beasts: [0.75, 1.02, 0.7] }
 
-/** Il mare: a riva onde che si rompono sull'acqua bassa, al largo onde fitte su un fondale sempre più scuro. */
-export function createWater(islands: Island[], terrains: Terrain[], ports: Port[], size: number, atmosphere: Atmosphere, sea: SeaInfo) {
-	const uniforms = {
-		uTime: { value: 0 },
-		uShore: { value: shoreTexture(islands, terrains, size) },
-		uWaves: { value: waveTexture() },
-		uSize: { value: size },
-		/** 0 nel gioco, 1 sulla mappa: da lontano le increspature sarebbero rumore. */
-		uFar: { value: 0 },
-		/** Ogni mare ha la sua acqua. */
-		uTint: { value: new THREE.Vector3(...(sea.rule ? RULE_TINTS[sea.rule] : (STORY_TINTS[sea.number - 1] ?? STORY_TINTS[0]))) },
-		/** Molo di ogni porto, e 1 se è del giocatore: sulla mappa la sua costa ha un alone. */
-		uPorts: { value: ports.map(p => new THREE.Vector3(p.dock.x, p.dock.z, 0)) },
+/** Ciò che l'acqua di tutti i mari ha in comune. */
+export class Water {
+	readonly time = { value: 0 }
+	/** 0 nel gioco, 1 sulla mappa: da lontano le increspature sarebbero rumore. */
+	readonly far = { value: 0 }
+	private readonly waves = { value: waveTexture() }
+	/** Mare aperto dappertutto, finché non si sa dove sono le coste. */
+	private readonly open = finished(new THREE.DataTexture(new Uint8Array([255, 255, 0, 255]), 1, 1, THREE.RGBAFormat))
+	/** Il mare oltre l'ultimo muro: sta appena più sotto, e si vede solo dove non ce n'è un altro. */
+	readonly beyond: THREE.Mesh
+
+	constructor(private readonly atmosphere: Atmosphere) {
+		const plane = new THREE.PlaneGeometry(PITCH * 40, PITCH * 40)
+		this.beyond = new THREE.Mesh(plane, patched(new THREE.MeshBasicMaterial({ name: 'mare lontano', color: 0x0c4a66 }), atmosphere.fog))
+		this.beyond.rotation.x = -Math.PI / 2
+		this.beyond.position.y = -0.3
 	}
+
+	/** Il mare di un quadrato del mondo. La costa arriva dopo, con `chart`. */
+	sea(center: Point, ports: Port[], sea: SeaInfo) {
+		return new SeaWater(center, ports, sea, this.atmosphere, { uTime: this.time, uFar: this.far, uWaves: this.waves }, this.open)
+	}
+}
+
+/** Il mare: a riva onde che si rompono sull'acqua bassa, al largo onde fitte su un fondale sempre più scuro. */
+export class SeaWater {
+	readonly mesh: THREE.Mesh
+	private readonly uniforms
+
+	constructor(private readonly center: Point, private readonly ports: Port[], sea: SeaInfo, atmosphere: Atmosphere, common: Record<string, THREE.IUniform>, open: THREE.Texture) {
+		this.uniforms = {
+			uShore: { value: open },
+			uCenter: { value: new THREE.Vector2(center.x, center.z) },
+			/** Ogni mare ha la sua acqua, che verso le mura si fonde con quella accanto. */
+			uTint: { value: new THREE.Vector3(...(sea.rule ? RULE_TINTS[sea.rule] : (STORY_TINTS[sea.number - 1] ?? STORY_TINTS[0]))) },
+			/** Molo di ogni porto, e 1 se è del giocatore: sulla mappa la sua costa ha un alone. */
+			uPorts: { value: ports.map(p => new THREE.Vector3(p.dock.x, p.dock.z, 0)) },
+		}
+		const material = patched(new THREE.MeshLambertMaterial({ name: 'mare' }), wavesOf({ ...common, ...this.uniforms }), atmosphere.fog)
+		this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(PITCH, PITCH), material)
+		this.mesh.rotation.x = -Math.PI / 2
+		this.mesh.position.set(center.x, 0, center.z)
+		this.mesh.receiveShadow = true
+	}
+
+	/** Disegna la costa delle isole. */
+	*chart(islands: Island[], terrains: Terrain[]) {
+		this.uniforms.uShore.value = yield* shoreTexture(islands, terrains, this.center)
+	}
+
+	update() {
+		this.ports.forEach((port, i) => (this.uniforms.uPorts.value[i].z = port.owner === 'player' ? 1 : 0))
+	}
+}
+
+const wavesOf = (uniforms: Record<string, THREE.IUniform>) => {
 	const waves = (shader: Shader) => {
 		Object.assign(shader.uniforms, uniforms)
 		shader.vertexShader = shader.vertexShader
@@ -114,12 +179,12 @@ export function createWater(islands: Island[], terrains: Terrain[], ports: Port[
 				`#include <common>
 				varying vec2 vSea;
 				uniform float uTime;
-				uniform float uSize;
+				uniform vec2 uCenter;
 				uniform float uFar;
 				uniform vec3 uTint;
 				uniform sampler2D uShore;
 				uniform sampler2D uWaves;
-				uniform vec3 uPorts[${ports.length}];
+				uniform vec3 uPorts[${PORTS_EACH}];
 				${SEA_NOISE}
 				${SURF}`,
 			)
@@ -128,11 +193,19 @@ export function createWater(islands: Island[], terrains: Terrain[], ports: Port[
 				`vec2 tile = floor(vSea / 0.6) * 0.6;
 				float swell = seaNoise(tile * 0.055 + vec2(uTime * 0.12, uTime * 0.07));
 				float ripple = seaNoise(vSea * 0.32 + vec2(-uTime * 0.35, uTime * 0.28));
-				vec3 coast = texture2D(uShore, vSea / uSize + 0.5).rgb;
-				float shore = (coast.r * 255.0 - 40.0) / 10.0;
+				vec3 coast = texture2D(uShore, (vSea - uCenter) / ${PITCH.toFixed(1)} + 0.5).rgb;
+				float land = (coast.r * 255.0 - 40.0) / 10.0;
 				float depth = coast.g * 127.5;
 				float rocky = coast.b;
-				if (abs(tile.x) > uSize * 0.5 || abs(tile.y) > uSize * 0.5) { shore = 20.0; depth = 127.5; }
+				// Contro le mura l'acqua sbatte come sugli scogli, tranne in mezzo ai varchi.
+				vec2 across = abs(vSea - uCenter);
+				float brim = ${(PITCH / 2).toFixed(1)} - max(across.x, across.y);
+				float wall = max(brim - ${WALL.toFixed(1)}, 0.0);
+				float aside = ${GATE.toFixed(1)} - min(across.x, across.y);
+				if (aside > 0.0) wall = length(vec2(wall, aside));
+				float shore = min(land, wall);
+				rocky = max(rocky, step(wall, land));
+				vec3 tint = mix(vec3(1.0), uTint, smoothstep(0.0, 70.0, brim));
 				// Tre treni di onde che si incrociano: lunghe, medie e increspature.
 				vec3 roll = texture2D(uWaves, (vSea + vec2(uTime * 1.5, uTime * 1.0)) / 83.0).rgb;
 				vec3 chop = texture2D(uWaves, (vSea.yx * vec2(1.0, -1.0) + vec2(-uTime * 0.9, uTime * 1.3)) / 37.0).rgb;
@@ -148,7 +221,7 @@ export function createWater(islands: Island[], terrains: Terrain[], ports: Port[
 				// Dove l'onda è sottile la luce la attraversa, sulle pendenze giuste si specchia il cielo.
 				deep += vec3(0.010, 0.085, 0.090) * smoothstep(0.52, 0.80, crest) * open * calm;
 				deep += vec3(0.24, 0.35, 0.39) * smoothstep(0.36, 0.80, lit) * open * calm;
-				vec3 sea = deep * uTint;
+				vec3 sea = deep * tint;
 				if (shore < 19.0) {
 					${BREAKERS}
 					// Sotto riva il fondo sale: prima turchese, poi verde chiaro, poi si vede la sabbia.
@@ -159,11 +232,11 @@ export function createWater(islands: Island[], terrains: Terrain[], ports: Port[
 					shallow = mix(shallow, vec3(0.045, 0.250, 0.270), rocky * 0.6 * smoothstep(0.3, 0.6, seabed));
 					// La luce che passa tra le increspature balla sul fondo.
 					shallow *= 1.0 + clamp(lit * 0.55 + (crest - 0.5) * 0.7, -0.3, 0.45) * calm;
-					sea = mix(deep, shallow, smoothstep(0.0, 1.0, near)) * uTint;
+					sea = mix(deep, shallow, smoothstep(0.0, 1.0, near)) * tint;
 					float lively = swelling * calm;
 					sea *= 1.0 - trough * lively * 0.26;
 					// Il fronte in piedi è sottile: il sole lo attraversa.
-					sea = mix(sea, vec3(0.150, 0.660, 0.620) * uTint, face * lively * 0.55);
+					sea = mix(sea, vec3(0.150, 0.660, 0.620) * tint, face * lively * 0.55);
 					float spread = max(1.0 - back * 1.5, 0.0);
 					float foam = breaking * max(crestLine * (0.55 + 0.45 * smoothstep(0.3, 0.6, seaNoise(vSea * 1.7 - uTime * 0.2))), surfLace(vSea, spread) * 0.8);
 					foam = max(foam, crestLine * lively * smoothstep(0.55, 0.8, ripple) * 0.45);
@@ -177,12 +250,12 @@ export function createWater(islands: Island[], terrains: Terrain[], ports: Port[
 				diffuseColor.rgb = sea;
 				if (uFar > 0.0) {
 					float nearest = 1.0e9, mine = 0.0;
-					for (int i = 0; i < ${ports.length}; i++) {
+					for (int i = 0; i < ${PORTS_EACH}; i++) {
 						float d = distance(tile, uPorts[i].xy);
 						if (d < nearest) { nearest = d; mine = uPorts[i].z; }
 					}
 					vec3 halo = mix(vec3(0.75, 0.10, 0.05), vec3(0.10, 0.85, 0.22), mine);
-					float glow = (1.0 - smoothstep(3.0, 17.0, shore)) * 0.55 + step(shore, 5.0) * 0.35;
+					float glow = (1.0 - smoothstep(3.0, 17.0, land)) * 0.55 + step(land, 5.0) * 0.35;
 					diffuseColor.rgb = mix(diffuseColor.rgb, halo, glow * uFar);
 				}
 				vec2 fleck = floor(vSea / 0.25) * 0.25;
@@ -193,9 +266,5 @@ export function createWater(islands: Island[], terrains: Terrain[], ports: Port[
 			)
 			.replace('#include <lights_fragment_begin>', WAVY_SHADOW)
 	}
-	const material = patched(new THREE.MeshLambertMaterial(), waves, atmosphere.fog)
-	const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size * 3, size * 3), material)
-	mesh.rotation.x = -Math.PI / 2
-	mesh.receiveShadow = true
-	return { mesh, uniforms }
+	return waves
 }

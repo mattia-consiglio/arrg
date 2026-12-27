@@ -1,3 +1,4 @@
+import type { Bounds } from './chart'
 import { distance } from './path'
 import type { Circle, Point } from './types'
 
@@ -10,28 +11,61 @@ const DIMMING = 0.35
 /** Quanto bene si vede a una certa distanza: tutto da vicino, poi sempre meno fino al limite. */
 const sharpness = (d: number, r: number) => Math.max(0, Math.min(1, (1 - d / r) / DIMMING))
 
-export const fogCells = (size: number) => Math.ceil(size / FOG_CELL)
+/** La posizione nel mondo del centro della casella `i` lungo un lato che comincia in `from`. */
+export const middleOf = (i: number, from: number) => from + (i + 0.5) * FOG_CELL
 
 /** Cosa si vede adesso e cosa si è già visto. */
 export class Vision {
-	readonly n: number
-	/** Cambia quando la nebbia va ridisegnata. */
-	version = 0
+	/** Caselle per il largo e per il lungo. */
+	nx = 0
+	nz = 0
 	/** Quanto bene si vede adesso ogni casella: 1 vicino a chi guarda, poi sempre meno fino a 0. */
-	readonly watched: Float32Array
+	watched = new Float32Array(0)
+	explored = new Uint8Array(0)
+	/** Quante caselle si sono viste finora. */
+	known = 0
 	private eyes: Circle[] = []
 	private left = 0
 
-	constructor(
-		private readonly size: number,
-		readonly explored: Uint8Array,
-	) {
-		this.n = fogCells(size)
-		this.watched = new Float32Array(this.n * this.n)
+	constructor(public bounds: Bounds) {
+		this.stretch(bounds)
 	}
 
-	private cell(v: number) {
-		return Math.floor((v + this.size / 2) / FOG_CELL)
+	/** Allarga il mondo, senza dimenticare ciò che si è visto. */
+	stretch(bounds: Bounds) {
+		const old = { explored: this.explored, nx: this.nx, nz: this.nz, from: this.bounds }
+		this.bounds = bounds
+		this.nx = Math.round(bounds.width / FOG_CELL)
+		this.nz = Math.round(bounds.depth / FOG_CELL)
+		this.watched = new Float32Array(this.nx * this.nz)
+		this.explored = new Uint8Array(this.nx * this.nz)
+		if (old.explored.length) this.fill(old.explored, old.nx, old.from)
+	}
+
+	/** Segna come viste le caselle di un riquadro largo `side` che comincia in `from`. */
+	fill(cells: Uint8Array, side: number, from: Point) {
+		const [x0, z0] = [this.column(from.x + 1), this.row(from.z + 1)]
+		for (let i = 0; i < cells.length; i++) if (cells[i]) this.mark((z0 + Math.floor(i / side)) * this.nx + x0 + (i % side))
+	}
+
+	/** Le caselle di un riquadro quadrato: è così che si salva ogni mare. */
+	tile(from: Point, side: number) {
+		const [x0, z0] = [this.column(from.x + 1), this.row(from.z + 1)]
+		return Uint8Array.from({ length: side * side }, (_, i) => this.explored[(z0 + Math.floor(i / side)) * this.nx + x0 + (i % side)])
+	}
+
+	private mark(i: number) {
+		if (this.explored[i]) return
+		this.explored[i] = 1
+		this.known++
+	}
+
+	private column(x: number) {
+		return Math.floor((x - this.bounds.x) / FOG_CELL)
+	}
+
+	private row(z: number) {
+		return Math.floor((z - this.bounds.z) / FOG_CELL)
 	}
 
 	step(dt: number, eyes: () => Circle[], found: () => Circle[]) {
@@ -47,21 +81,19 @@ export class Vision {
 		this.watched.fill(0)
 		for (const eye of eyes)
 			this.within(eye, (i, d) => {
-				this.explored[i] = 1
+				this.mark(i)
 				this.watched[i] = Math.max(this.watched[i], sharpness(d, eye.r))
 			})
-		for (const zone of found) this.within(zone, i => (this.explored[i] = 1))
-		this.version++
+		for (const zone of found) this.within(zone, i => this.mark(i))
 	}
 
 	/** Le caselle con il centro dentro un cerchio. */
 	private within(eye: Circle, visit: (i: number, distance: number) => void) {
-		const { n } = this
-		for (let z = Math.max(0, this.cell(eye.z - eye.r)); z <= Math.min(n - 1, this.cell(eye.z + eye.r)); z++)
-			for (let x = Math.max(0, this.cell(eye.x - eye.r)); x <= Math.min(n - 1, this.cell(eye.x + eye.r)); x++) {
-				const middle = { x: (x + 0.5) * FOG_CELL - this.size / 2, z: (z + 0.5) * FOG_CELL - this.size / 2 }
-				const d = distance(middle, eye)
-				if (d <= eye.r) visit(z * n + x, d)
+		const { nx, nz, bounds } = this
+		for (let z = Math.max(0, this.row(eye.z - eye.r)); z <= Math.min(nz - 1, this.row(eye.z + eye.r)); z++)
+			for (let x = Math.max(0, this.column(eye.x - eye.r)); x <= Math.min(nx - 1, this.column(eye.x + eye.r)); x++) {
+				const d = Math.hypot(middleOf(x, bounds.x) - eye.x, middleOf(z, bounds.z) - eye.z)
+				if (d <= eye.r) visit(z * nx + x, d)
 			}
 	}
 
@@ -77,8 +109,8 @@ export class Vision {
 
 	/** È già stato visto almeno una volta. */
 	knows(p: Point) {
-		const x = this.cell(p.x)
-		const z = this.cell(p.z)
-		return x >= 0 && z >= 0 && x < this.n && z < this.n && this.explored[z * this.n + x] === 1
+		const x = this.column(p.x)
+		const z = this.row(p.z)
+		return x >= 0 && z >= 0 && x < this.nx && z < this.nz && this.explored[z * this.nx + x] === 1
 	}
 }

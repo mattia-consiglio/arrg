@@ -1,3 +1,4 @@
+import { GATE, originOf, PITCH, seaAt, sidesOf, WALL, wallDistance } from './chart'
 import type { Island, Point } from './types'
 
 const CELL = 5
@@ -69,8 +70,8 @@ class Queue {
 	}
 }
 
-/** Una rotta in mare aperto che aggira le isole, senza il punto di partenza. */
-export class Navigator {
+/** Le rotte dentro un mare solo: un quadrato d'acqua con le sue isole. */
+export class Waters {
 	private readonly n: number
 	private readonly half: number
 	private readonly blocked: Uint8Array
@@ -78,6 +79,7 @@ export class Navigator {
 	constructor(
 		private readonly islands: Land[],
 		size: number,
+		private readonly center: Point = { x: 0, z: 0 },
 	) {
 		this.n = Math.floor(size / CELL)
 		this.half = size / 2
@@ -88,8 +90,8 @@ export class Navigator {
 
 	private toPoint(i: number): Point {
 		return {
-			x: ((i % this.n) + 0.5) * CELL - this.half,
-			z: (Math.floor(i / this.n) + 0.5) * CELL - this.half,
+			x: ((i % this.n) + 0.5) * CELL - this.half + this.center.x,
+			z: (Math.floor(i / this.n) + 0.5) * CELL - this.half + this.center.z,
 		}
 	}
 
@@ -97,8 +99,8 @@ export class Navigator {
 	private freeCell(p: Point): number {
 		const clamp = (v: number) =>
 			Math.max(0, Math.min(this.n - 1, Math.floor((v + this.half) / CELL)))
-		const cx = clamp(p.x)
-		const cz = clamp(p.z)
+		const cx = clamp(p.x - this.center.x)
+		const cz = clamp(p.z - this.center.z)
 		let best = -1
 		let bestDistance = Infinity
 		for (let r = 0; r < this.n; r++) {
@@ -118,10 +120,11 @@ export class Navigator {
 		return best
 	}
 
-	/** Il punto riportato dentro i confini del mondo. */
+	/** Il punto riportato dentro i confini di questo mare. */
 	inside(p: Point): Point {
 		const limit = this.half - CELL
-		return { x: Math.max(-limit, Math.min(limit, p.x)), z: Math.max(-limit, Math.min(limit, p.z)) }
+		const { x, z } = this.center
+		return { x: x + Math.max(-limit, Math.min(limit, p.x - x)), z: z + Math.max(-limit, Math.min(limit, p.z - z)) }
 	}
 
 	/** Il punto stesso se è navigabile, altrimenti il mare più vicino. */
@@ -191,5 +194,149 @@ export class Navigator {
 			k = far + 1
 		}
 		return path
+	}
+}
+
+/** Acqua tra le mura e il punto più vicino in cui si può andare. */
+const OFF_WALL = 10
+/** Un mare navigabile, da un muro all'altro. */
+export const REACH = PITCH - 2 * (WALL + OFF_WALL) + 2 * CELL
+/** Quanto si sta di lato attraversando un varco: chi va e chi viene tengono ognuno la propria destra. */
+const LANE = 9
+/** Quanto si sta alla larga dai lati del varco. */
+const JAMB = 6
+
+/** Le rotte in tutto il mondo: dentro ogni mare si aggirano le isole, da un mare all'altro si passa dai varchi. */
+export class Navigator {
+	private readonly seas = new Map<number, Waters>()
+	/** Il giro di mari da attraversare per andare da uno all'altro. Cambia solo quando se ne apre uno. */
+	private readonly tours = new Map<string, number[]>()
+
+	/** Aggiunge un mare aperto, con le sue isole già al loro posto nel mondo. */
+	open(sea: number, islands: Land[]) {
+		this.seas.set(sea, new Waters(islands, REACH, originOf(sea)))
+		this.tours.clear()
+	}
+
+	/** Vero se tra due mari vicini si passa. */
+	readonly joined = (a: number, b: number) => this.seas.has(a) && this.seas.has(b)
+
+	/** Il mare aperto in cui sta un punto, o il più vicino se lì non si può andare. */
+	private home(p: Point): number {
+		const sea = seaAt(p)
+		if (this.seas.has(sea)) return sea
+		const away = (n: number) => distance(p, this.seas.get(n)!.inside(p))
+		return [...this.seas.keys()].reduce((a, b) => (away(b) < away(a) ? b : a))
+	}
+
+	/** Metri d'acqua fino alle mura. */
+	wallAt(p: Point) {
+		return wallDistance(p, this.joined)
+	}
+
+	/** Riporta in acqua una nave finita contro le mura, a `margin` metri. Nel varco la rimette in mezzo. */
+	offWall(ship: Point, margin: number) {
+		const sea = seaAt(ship)
+		if (!this.seas.has(sea)) return void Object.assign(ship, this.inside(ship))
+		const { x, z } = originOf(sea)
+		for (const { dx, dz, beyond } of sidesOf(sea)) {
+			const over = (ship.x - x) * dx + (ship.z - z) * dz - (PITCH / 2 - WALL - margin)
+			if (over <= 0) continue
+			const along = dx ? ship.z - z : ship.x - x
+			const aside = Math.abs(along) - (GATE - margin)
+			if (this.joined(sea, beyond) && aside < Math.max(over, margin)) {
+				if (aside <= 0) continue
+				ship.x -= Math.sign(along) * aside * Math.abs(dz)
+				ship.z -= Math.sign(along) * aside * Math.abs(dx)
+			} else {
+				ship.x -= over * dx
+				ship.z -= over * dz
+			}
+		}
+	}
+
+	/** Il punto riportato in acque dove si può andare. */
+	inside(p: Point): Point {
+		return this.seas.has(seaAt(p)) && this.wallAt(p) >= OFF_WALL ? { x: p.x, z: p.z } : this.seas.get(this.home(p))!.inside(p)
+	}
+
+	/** Il punto stesso se è navigabile, altrimenti il mare più vicino. */
+	nearestSea(p: Point): Point {
+		return this.seas.get(this.home(p))!.nearestSea(p)
+	}
+
+	/** Come `nearestSea`, ma dalla stessa parte delle mura di chi è lì accanto. */
+	nearestTo(p: Point, mate: Point): Point {
+		const sea = this.home(mate)
+		return this.home(p) === sea || this.clear(mate, p) ? this.nearestSea(p) : this.seas.get(sea)!.nearestSea(p)
+	}
+
+	/** Vero se si può andare dritti da un punto all'altro senza toccare coste né mura. */
+	clear(from: Point, to: Point) {
+		const [a, b] = [seaAt(from), seaAt(to)]
+		if (!this.joined(a, b)) return false
+		if (a === b) return this.seas.get(a)!.clear(from, to)
+		const side = sidesOf(a).find(s => s.beyond === b)
+		if (!side) return false
+		const { x, z } = originOf(a)
+		const out = (p: Point) => (p.x - x) * side.dx + (p.z - z) * side.dz
+		const along = (p: Point) => (p.x - x) * side.dz + (p.z - z) * side.dx
+		// Si passa nel varco quando la retta ci sta dentro da una faccia all'altra delle mura.
+		return (
+			[PITCH / 2 - WALL, PITCH / 2 + WALL].every(depth => {
+				const t = Math.max(0, Math.min(1, (depth - out(from)) / (out(to) - out(from) || 1)))
+				return Math.abs(along(from) + (along(to) - along(from)) * t) < GATE - JAMB
+			}) && this.seas.get(a)!.clear(from, to) && this.seas.get(b)!.clear(from, to)
+		)
+	}
+
+	/** I mari da attraversare, estremi compresi: la strada con meno varchi. */
+	private tour(from: number, to: number): number[] {
+		const key = `${from}-${to}`
+		const known = this.tours.get(key)
+		if (known) return known
+		const before = new Map<number, number>([[from, from]])
+		const line = [from]
+		for (const sea of line) {
+			if (sea === to) break
+			for (const { beyond } of sidesOf(sea))
+				if (this.seas.has(beyond) && !before.has(beyond)) {
+					before.set(beyond, sea)
+					line.push(beyond)
+				}
+		}
+		const tour = [to]
+		while (tour[0] !== from) tour.unshift(before.get(tour[0])!)
+		this.tours.set(key, tour)
+		return tour
+	}
+
+	/** Una rotta che aggira le isole e passa dai varchi, senza il punto di partenza. */
+	find(from: Point, to: Point): Point[] {
+		const [start, end] = [this.home(from), this.home(to)]
+		if (start === end) return this.seas.get(start)!.find(from, to)
+		const path: Point[] = []
+		let at = from
+		const tour = this.tour(start, end)
+		for (const [i, sea] of tour.slice(0, -1).entries()) {
+			const { dx, dz } = sidesOf(sea).find(s => s.beyond === tour[i + 1])!
+			const { x, z } = originOf(sea)
+			const mouth = (out: number) => ({ x: x + dx * out - dz * LANE, z: z + dz * out + dx * LANE })
+			path.push(...this.seas.get(sea)!.find(at, mouth(PITCH / 2 - WALL - OFF_WALL)), mouth(PITCH / 2 + WALL + OFF_WALL))
+			at = path[path.length - 1]
+		}
+		path.push(...this.seas.get(end)!.find(at, to))
+		return this.straighten(from, path)
+	}
+
+	/** Salta i punti di cui si può fare a meno: chi passa già in linea con un varco non fa deviazioni. */
+	private straighten(from: Point, path: Point[]) {
+		const short: Point[] = []
+		let at = from
+		for (let i = 0; i < path.length; i++) {
+			if (i < path.length - 1 && this.clear(at, path[i + 1])) continue
+			short.push((at = path[i]))
+		}
+		return short
 	}
 }

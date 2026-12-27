@@ -1,7 +1,8 @@
 import { COMMON_IDS, GOOD_IDS, GOODS, isSold, SUPPLY_IDS, WATER_PRICE } from './data'
 import { DAY, isNight } from './monsters'
 import { nextRandom } from './random'
-import type { GoodId, Port, RareId, Ship, World } from './types'
+import { seaAt } from './chart'
+import type { GoodId, Point, Port, RareId, Sea, Ship, World } from './types'
 
 /** La regola speciale di un mare: `night` è sempre notte, `dry` non ha quasi acqua dolce, `beasts` è pieno di mostri. */
 export type SeaRule = 'night' | 'dry' | 'beasts'
@@ -59,14 +60,17 @@ export function seaOf(number: number): SeaInfo {
 	}
 }
 
-/** La mappa di un mare nasce da quella del mare da cui si parte. */
+/** La mappa di un mare nasce da quella del primo. */
 export const mapOfSea = (from: number, number: number) => Math.floor(nextRandom({ seed: from * 31 + number * 7919 }) * 2 ** 31) | 0
 
 /** L'ora che si vede in cielo: dove è sempre notte il tempo passa ma il sole non sorge. */
-export const skyTime = ({ time, sea }: Pick<World, 'time' | 'sea'>) => (sea.rule === 'night' ? DAY * 0.82 : time)
-export const nightIn = (world: Pick<World, 'time' | 'sea'>, seconds = 0) => isNight(skyTime(world) + (world.sea.rule === 'night' ? 0 : seconds))
+export const skyTime = (time: number, { rule }: Pick<SeaInfo, 'rule'>) => (rule === 'night' ? DAY * 0.82 : time)
+export const nightIn = (time: number, sea: Pick<SeaInfo, 'rule'>) => isNight(skyTime(time, sea))
 
-type PortPlan = Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality' | 'buys' | 'sells'>
+/** Il mare in cui sta un punto. Oltre i confini del mondo vale il primo. */
+export const seaIn = ({ seas }: Pick<World, 'seas'>, p: Point): Sea => seas[seaAt(p) - 1] ?? seas[0]
+
+type PortPlan = Omit<Port, 'name' | 'sea' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality' | 'buys' | 'sells'>
 
 /** Dal secondo mare in poi alcuni porti lavorano cotone e oro invece della canna da zucchero. */
 const FAR_PORTS: Record<number, Partial<PortPlan>> = {
@@ -123,9 +127,9 @@ export function portInSea(port: PortPlan, { number, rise, rule }: SeaInfo): Port
 	}
 }
 
-/** Le merci che si possono comprare o produrre in un mare. */
+/** Le merci che si possono comprare o produrre nei mari aperti. */
 export const goodsIn = (world: World): GoodId[] =>
-	COMMON_IDS.filter(id => world.sea.number > 1 || !['cotton', 'cloth', 'nugget', 'bullion', 'jewel'].includes(id))
+	COMMON_IDS.filter(id => world.seas.some(s => s.open && s.number > 1) || !['cotton', 'cloth', 'nugget', 'bullion', 'jewel'].includes(id))
 
 /** Le navi al servizio dell'ammiraglio stanno attorno a lui. */
 export const inSuite = (ship: Ship, boss: Ship) => ship.owner === 'enemy' && ship.guards === null && Math.hypot(ship.home.x - boss.home.x, ship.home.z - boss.home.z) < 40
