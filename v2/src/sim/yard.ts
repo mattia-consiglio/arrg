@@ -1,6 +1,7 @@
-import { LABOUR, WARSHIP_IDS, WARSHIPS, type WarshipId } from './data'
+import { LABOUR, RECIPES, WARSHIP_IDS, WARSHIPS, type WarshipId } from './data'
 import { distance } from './path'
-import { materialsFor, TRADER_PRICE, traderUpgradeCost, warshipUpgradeCost } from './progress'
+import { materialsFor } from './materials'
+import { TRADER_PRICE, traderUpgradeCost, warshipUpgradeCost } from './progress'
 import type { Squadron } from './squadron'
 import type { GoodId, Port, Route, Ship, World } from './types'
 
@@ -77,7 +78,7 @@ export class Yard {
 
 	/** Con i materiali nel magazzino del cantiere si paga solo il lavoro. I livelli costano come sempre. */
 	private bill({ category, level }: Job, yard: Port) {
-		const materials: [GoodId, number][] = materialsFor(category === 'cargo' ? 'trader' : category)
+		const materials: [GoodId, number][] = materialsFor(RECIPES[category === 'cargo' ? 'trader' : category], 1)
 		const ready = materials.every(([good, need]) => yard.stock[good] >= need)
 		let cost = Math.round((category === 'cargo' ? TRADER_PRICE : WARSHIPS[category].price) * (ready ? LABOUR : 1))
 		for (let l = 1; l < level; l++) cost += (category === 'cargo' ? traderUpgradeCost : warshipUpgradeCost)(l)
