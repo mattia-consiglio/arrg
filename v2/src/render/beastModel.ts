@@ -1,6 +1,7 @@
 import type * as THREE from 'three'
 import { shipLength } from '../sim/data'
 import type { BeastId } from '../sim/types'
+import type { Swim } from './shipMaterial'
 import { flagCloth, hash, Voxels } from './voxel'
 
 /** Lato di un cubetto di un mostro di livello 1. Poi cresce con il livello, come le navi. */
@@ -214,6 +215,9 @@ const MODELS: Record<BeastId, () => Clay> = {
 	},
 }
 
+/** I cubetti di un mostro, per disegnarne l'icona. */
+export const beastVoxels = (kind: BeastId) => MODELS[kind]().v
+
 const cache = new Map<BeastId, THREE.BufferGeometry>()
 
 export function beastGeometry(kind: BeastId) {
@@ -231,3 +235,10 @@ export const beastHeight = (kind: BeastId, level: number) => HEIGHT[kind] * beas
 
 /** Chi fa luce di notte, e di che colore. */
 export const GLOWS: Partial<Record<BeastId, number>> = { jelly: 0x4fd8f0, angler: 0xffe36a, kraken: 0xff5a2a }
+
+/** Chi ha un corpo lungo e nuota ondeggiando. */
+export const SWIMMERS: Partial<Record<BeastId, Swim>> = {
+	serpent: { amp: 0.75, wave: 0.62, long: 9 },
+	shark: { amp: 0.6, wave: 0.42, long: 6 },
+	angler: { amp: 0.4, wave: 0.4, long: 5 },
+}

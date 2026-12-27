@@ -89,6 +89,8 @@ export interface Ship {
 	wait: number
 	gold: number
 	repathLeft: number
+	/** Velocità con cui sta virando, usata dai mostri che curvano con calma. */
+	spin: number
 }
 
 /** Seguire il giocatore, difendere un porto o scortare il mercantile di una rotta. `id` è 0 per chi segue. */
@@ -202,6 +204,7 @@ export interface Port {
 	levels: Record<WorksId, number>
 	/** Ora vera fino a cui nessuno può attaccarlo. */
 	truceUntil: number
+	garrison: Garrison
 }
 
 /** Ciò che si può potenziare in un porto, ognuno con il suo livello. */
@@ -216,9 +219,11 @@ export interface Step {
 
 export interface Stop {
 	portId: number
-	/** Cosa fare con la merce che arriva. */
-	deliver: 'store' | 'sell'
+	/** Cosa fare con la merce che arriva. `auto` lascia ciò che il porto lavora e vende ciò che non serve più avanti. */
+	deliver: 'auto' | 'store' | 'sell' | 'keep'
 	load: GoodId | null
+	/** Svuota la cassa del porto. L'oro diventa del giocatore arrivando alla prima tappa. */
+	collect?: boolean
 	/** Punti di navigazione verso la tappa successiva. */
 	via: Point[]
 }
@@ -235,6 +240,21 @@ export interface Route {
 	fleeing: boolean
 	/** Oro guadagnato finora. */
 	earned: number
+	/** Se la nave affonda il cantiere ne costruisce un'altra, dello stesso livello. */
+	renew: boolean
+	/** Navi perse di fila, senza un giro intero in mezzo. */
+	losses: number
+	/** Livello dell'ultima nave. */
+	level: number
+}
+
+/** Le navi da guerra che un porto deve avere: quelle che mancano le costruisce il cantiere. */
+export interface Garrison {
+	ward: number
+	bomb: number
+	level: number
+	/** Navi perse di fila senza aver respinto un assalto. */
+	losses: number
 }
 
 export interface Prices extends Record<GoodId, number> {
@@ -259,6 +279,8 @@ export type GameEvent =
 	| { type: 'levelUp'; level: number }
 	| { type: 'safeWater'; inside: boolean }
 	| { type: 'raided'; shipId: number }
+	| { type: 'built'; category: CategoryId; portId: number }
+	| { type: 'suspended'; what: 'route' | 'garrison'; portId: number }
 	| { type: 'sold'; gold: number; at: Point }
 	| { type: 'ranOut'; supply: GoodId }
 	| { type: 'lostInterest'; shipId: number }

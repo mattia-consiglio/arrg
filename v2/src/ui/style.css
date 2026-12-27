@@ -63,7 +63,9 @@ body,
 		0 calc(100% - var(--step)), 0 var(--step), var(--step) var(--step)
 	);
 }
-.hud button {
+.hud button,
+.hint button,
+.diagnosis button {
 	pointer-events: auto;
 	font: inherit;
 	font-size: 17px;
@@ -86,7 +88,8 @@ body,
 	background: var(--gold);
 	box-shadow: inset 0 -4px 0 #cf9b2f;
 }
-.hud button.fire {
+.hud button.fire,
+.hint button.fire {
 	background: var(--red);
 	color: #fff6e0;
 	box-shadow: inset 0 -4px 0 #8c2a1b;
@@ -631,7 +634,7 @@ body,
 	}
 }
 .hint {
-	position: absolute;
+	position: fixed;
 	inset: 0;
 	margin: auto;
 	width: min(430px, calc(100% - 32px));
@@ -679,16 +682,6 @@ body,
 	.actions {
 		flex-wrap: wrap;
 	}
-}
-.failure {
-	position: fixed;
-	inset: 0;
-	display: grid;
-	place-content: center;
-	padding: 24px;
-	text-align: center;
-	color: var(--paper);
-	font-size: 20px;
 }
 
 .tag {
@@ -755,18 +748,6 @@ body,
 	padding-top: 8px;
 	border-top: 3px solid var(--paper-dark);
 }
-.stops {
-	list-style: none;
-	padding: 0;
-	display: grid;
-	gap: 6px;
-}
-.stops li {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px;
-}
 .hud button.select {
 	display: inline-flex;
 	align-items: center;
@@ -821,20 +802,11 @@ body,
 .menu li[aria-selected='true'] {
 	background: var(--gold);
 }
-.load {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-}
 .bad {
 	color: #a52a17;
 }
 .good {
 	color: #2f6b2c;
-}
-.route-bar p {
-	max-width: 210px;
-	line-height: 1.15;
 }
 .handle {
 	position: absolute;
@@ -895,6 +867,19 @@ body,
 .tag.port small {
 	display: block;
 	font-size: 13px;
+}
+.tag.lair img {
+	width: 44px;
+	height: 44px;
+	margin: 0 auto;
+	image-rendering: pixelated;
+}
+.tag.lair img:not([hidden]) {
+	display: block;
+}
+.tag.lair.empty small {
+	font-size: 24px;
+	line-height: 1;
 }
 .tag.port.player {
 	color: #b6f7c4;
@@ -1149,4 +1134,235 @@ body,
 .materials .got {
 	color: #2c6e3f;
 	font-weight: 700;
+}
+
+/* Scelta della rotta, accanto alla mappa */
+.panel.editor {
+	inset: 0 auto 0 0;
+	margin: 0;
+	width: min(410px, 50%);
+	height: 100%;
+	max-height: 100%;
+}
+.panel.editor h2 {
+	font-size: 20px;
+}
+.story {
+	margin: 0 0 4px;
+	padding: 6px 10px;
+	list-style: none;
+	background: #fff3d6;
+	line-height: 1.15;
+}
+.story li + li {
+	margin-top: 5px;
+}
+.cards {
+	list-style: none;
+	margin: 6px 0;
+	padding: 0;
+	display: grid;
+	gap: 8px;
+}
+.cards li {
+	padding: 6px 8px;
+	border: 3px solid var(--paper-dark);
+}
+.cards .row {
+	padding: 0;
+	align-items: flex-start;
+}
+.cards .row button {
+	min-width: 46px;
+}
+.number {
+	display: inline-block;
+	min-width: 22px;
+	padding: 0 5px;
+	text-align: center;
+	font-weight: 400;
+	background: var(--ink);
+	color: var(--paper);
+}
+.name b:not(.number) {
+	font-weight: 400;
+	color: #8c2a1b;
+}
+.row .name small.inline {
+	display: inline;
+}
+.duty {
+	display: grid;
+	grid-template-columns: 52px 1fr auto;
+	align-items: center;
+	gap: 6px;
+	margin-top: 4px;
+}
+.duty p {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 12px;
+}
+.duty p span {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+.duty > span:first-child {
+	color: #7b6048;
+}
+.choices {
+	display: grid;
+	gap: 6px;
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 3px solid var(--paper-dark);
+}
+.choices label {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+.panel button[aria-pressed='true']:not(.fire) {
+	background: var(--gold);
+	box-shadow: inset 0 -4px 0 #cf9b2f;
+}
+.harbour + .harbour {
+	border-top: 3px solid var(--paper-dark);
+}
+.far {
+	text-align: right;
+	white-space: nowrap;
+}
+.far small {
+	display: block;
+}
+.count {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	white-space: nowrap;
+}
+.count > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+.panel .garrison button {
+	min-width: 46px;
+}
+.tag.port.stop b {
+	color: var(--gold);
+	font-size: 19px;
+}
+.editor ~ .messages {
+	left: 50%;
+}
+.tag.port img {
+	display: block;
+	width: 26px;
+	height: 26px;
+	margin: 0 auto;
+	image-rendering: pixelated;
+}
+.tag.port.crowded b,
+.tag.port.crowded small {
+	display: none;
+}
+/* Giorno e notte */
+.day {
+	position: absolute;
+	top: max(10px, env(safe-area-inset-top));
+	right: calc(max(12px, env(safe-area-inset-right)) + 122px);
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 46px;
+	padding: 0 8px 0 0;
+	background: var(--paper);
+	line-height: 1;
+	white-space: nowrap;
+}
+.day small {
+	display: block;
+	margin-top: 2px;
+	font-size: 14px;
+}
+/* Quadrante di 24 ore: mezzogiorno in alto, mezzanotte in basso. */
+.day i {
+	position: relative;
+	width: 42px;
+	height: 42px;
+	margin-left: 4px;
+	border-radius: 50%;
+	background:
+		radial-gradient(circle, color-mix(in srgb, #1b2a55 calc(var(--dark) * 100%), #7cc4e6) 12px, transparent 12.5px),
+		conic-gradient(from 135deg, #1b2a55 0 135deg, #f2c14e 0);
+	box-shadow: inset 0 0 0 3px var(--ink);
+}
+.day i::before {
+	content: '';
+	position: absolute;
+	left: 19px;
+	top: 3px;
+	width: 4px;
+	height: 9px;
+	background: var(--red);
+	box-shadow: 0 0 0 1px var(--ink);
+	transform: rotate(var(--hour));
+	transform-origin: 2px 18px;
+}
+.day b,
+.day u {
+	position: absolute;
+	left: 14px;
+	top: 14px;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	background: color-mix(in srgb, #f6f2dc calc(var(--dark) * 100%), #ffe14d);
+}
+/* L'ombra scivola sul sole e ne lascia uno spicchio di luna. */
+.day u {
+	background: #1b2a55;
+	opacity: var(--dark);
+	transform: translate(calc((1 - var(--dark)) * 14px + 5px), -3px);
+}
+.editor ~ .day,
+.day:has(~ .editor) {
+	display: none;
+}
+@media (max-width: 720px) {
+	.day span {
+		display: none;
+	}
+	.day {
+		padding: 0;
+	}
+}
+.messages p {
+	width: fit-content;
+	max-width: min(460px, 100% - 24px);
+	margin: 0 auto;
+}
+.diagnosis {
+	position: fixed;
+	left: 12px;
+	bottom: 12px;
+	width: min(560px, 60vw);
+	padding: 10px;
+	background: #1d1512e6;
+	color: #f3e6c4;
+}
+.diagnosis button {
+	color: #2a1a10;
+}
+.diagnosis pre {
+	max-height: 40vh;
+	margin: 8px 0 0;
+	overflow: auto;
+	font-size: 12px;
+	white-space: pre-wrap;
+	user-select: text;
 }

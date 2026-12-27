@@ -4,6 +4,7 @@ import { beastHeight } from '../render/beastModel'
 import { shipHeight } from '../render/shipModel'
 import { ABILITIES, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, LANDING_SECONDS, NO_GOODS, statsFor, GOODS } from '../sim/data'
 import { Game, type AwayReport } from '../sim/game'
+import { dayTime, type DayTime } from '../sim/monsters'
 import { SEIZE_SECONDS } from '../sim/sieges'
 import { isWorking, missingFor, outputOf, stepOf, stockUsed, storeSize, worksCost, worksLevel, type Output } from '../sim/production'
 import {
@@ -14,10 +15,14 @@ import {
 	xpToNext,
 	type Trade,
 } from '../sim/progress'
-import type { Gear, GearId, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId } from '../sim/types'
+import { productOf, stopAt } from '../sim/itinerary'
+import { SETBACKS, type YardState } from '../sim/yard'
+import type { Garrison, Gear, GearId, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId } from '../sim/types'
+import { clock } from './format'
+import { beastUrl, iconUrl } from './Icon'
 import { listen } from './input'
 import { RouteHandles } from './routeHandles'
-import { loadSave, loadSettings, swapSave, writeSave, writeSettings, type Settings } from './save'
+import { loadSave, loadSettings, markLost, swapSave, wasLost, writeSave, writeSettings, type Settings } from './save'
 
 const MAX_FRAME = 0.1
 const MAX_STEP = 1 / 30
@@ -65,6 +70,11 @@ export interface Hud {
 		chance: number
 		quiet: boolean
 		earned: number
+		renew: boolean
+		/** Troppe navi perse di fila: il cantiere aspetta un nuovo ordine. */
+		suspended: boolean
+		/** Oro raccolto dalle casse che sta portando. */
+		gold: number
 		stops: Stop[]
 		shipId: number
 		/** Dove va, o dove è ferma. */
@@ -98,7 +108,7 @@ export interface Hud {
 		id: number
 		name: string
 		island: string
-		specialty: string
+		specialty: Port['specialty']
 		output: Output | null
 		step: Output | null
 		stored: number
@@ -111,7 +121,10 @@ export interface Hud {
 		missing: GoodId | null
 		exposed: boolean
 		affordable: boolean
+		garrison: Garrison & { suspended: boolean }
 	}[]
+	/** La nave che il cantiere sta costruendo da solo. */
+	yard: YardState | null
 	owned: { id: number; name: string; shipyard: boolean }[]
 	shipyards: string[]
 	traders: number
@@ -149,6 +162,8 @@ export interface Hud {
 	} | null
 	/** Assalto in corso a un porto del giocatore. */
 	siege: { portId: number; name: string; arrived: boolean; enemies: number; towers: number; seizing: number } | null
+	/** Che ore sono nel mondo di gioco. */
+	day: DayTime
 	sunk: boolean
 	/** La partita continua in un'altra finestra, qui è ferma. */
 	superseded: boolean
@@ -157,7 +172,13 @@ export interface Hud {
 	message: { id: number; text: string } | null
 }
 
-const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
+/** Posto occupato da una scritta, in pixel. */
+interface Box {
+	left: number
+	right: number
+	top: number
+	bottom: number
+}
 
 /** Tiene insieme regole, grafica e comandi, e racconta a React solo ciò che mostra. */
 export class Session {
@@ -182,6 +203,8 @@ export class Session {
 	private message: Hud['message'] = null
 	private messageLeft = 0
 	private settings = loadSettings()
+	/** Con `?diagnosi` nell'indirizzo si accende tutta la grafica e si annota cosa la mette in difficoltà. */
+	readonly diagnosing = new URLSearchParams(location.search).has('diagnosi')
 	private readonly sound = new Sound(this.settings.sound)
 
 	constructor(
@@ -191,8 +214,12 @@ export class Session {
 		const saved = loadSave()
 		this.game = new Game(Date.now() | 0, saved?.game)
 		if (saved) this.catchUp(saved.away)
-		this.view = new View(canvas, this.game, this.settings.richEffects)
+		if (this.diagnosing) Object.assign(this.settings, { richEffects: true, layeredFog: true })
+		this.view = new View(canvas, this.game, this.settings.richEffects, this.diagnosing)
 		this.view.autoCenter = this.settings.autoCenter
+		this.settings.layeredFog ??= !this.view.direct3d
+		this.view.setLayeredFog(this.settings.layeredFog)
+		canvas.addEventListener('webglcontextlost', this.contextLost)
 		this.handles = new RouteHandles(overlay, this.view, this.game.fleet, (route, stops) =>
 			this.setStops(route.id, stops),
 		)
@@ -205,9 +232,26 @@ export class Session {
 		window.addEventListener('click', this.clicked)
 		document.addEventListener('visibilitychange', this.visibility)
 		this.frame = requestAnimationFrame(this.tick)
+		if (wasLost()) this.say('La scheda video si era interrotta: ora la grafica è più leggera. Puoi rialzarla dalle Impostazioni', 9)
 	}
 
+	/** Il browser ha tolto la scheda video alla pagina: si salva e si riparte, più leggeri se è successo mentre si giocava. */
+	private readonly contextLost = () => {
+		cancelAnimationFrame(this.frame)
+		this.save()
+		if (this.superseded || this.diagnosing) return
+		const restart = () => window.setTimeout(() => location.reload(), 1500)
+		if (!document.hidden) {
+			markLost()
+			this.say('La scheda video si è interrotta: riparto con una grafica più leggera', 60)
+			restart()
+		} else document.addEventListener('visibilitychange', restart, { once: true })
+	}
+
+	diagnosis = () => this.view.diagnosis?.report() ?? ''
+
 	dispose() {
+		this.view.renderer.domElement.removeEventListener('webglcontextlost', this.contextLost)
 		cancelAnimationFrame(this.frame)
 		this.stopInput()
 		window.removeEventListener('resize', this.resize)
@@ -246,6 +290,7 @@ export class Session {
 		writeSettings(this.settings)
 		this.view.autoCenter = this.settings.autoCenter
 		if (patch.sound) this.sound.set(patch.sound)
+		if (patch.layeredFog != null) this.view.setLayeredFog(patch.layeredFog)
 		if (patch.richEffects !== undefined) this.view.setRichEffects(patch.richEffects)
 		this.publish()
 	}
@@ -301,16 +346,51 @@ export class Session {
 			5,
 		)
 	}
-	/** Prima rotta di un mercantile fermo, dal porto dove aspetta. */
-	startRoute = (route: Hud['routes'][number], portId: number) =>
-		this.setStops(route.id, this.game.fleet.between(route.stops[0].portId, portId))
+	/** Aggiunge un porto in fondo al giro, con il carico che ha più senso. */
+	addStop = (routeId: number, portId: number) => {
+		const { fleet, world } = this.game
+		const route = world.routes.find(r => r.id === routeId)
+		const port = world.ports.find(p => p.id === portId)
+		if (!route || !port) return
+		const { stops } = route
+		if (port.owner !== 'player') this.say(`${port.name} è nemico: prima va conquistato`, 3)
+		else if (stops.some(s => s.portId === portId)) this.say(`${port.name} è già una tappa`)
+		// Un mercantile fermo comincia dal porto dove aspetta.
+		else if (stops.length < 2) this.setStops(routeId, fleet.between(stops[0].portId, portId))
+		// Dalla tappa finale si va ora verso quella nuova.
+		else this.setStops(routeId, [...stops.map((s, i) => (stops.length === 2 || i === stops.length - 1 ? { ...s, via: [] } : s)), stopAt(port)])
+	}
+	/** Il giro che svuota le casse di tutti i porti. */
+	collectGold = (routeId: number) => {
+		const route = this.game.world.routes.find(r => r.id === routeId)
+		if (route) this.setStops(routeId, this.game.fleet.collection(route.stops[0].portId))
+		this.frameRoute()
+	}
+	renew = (routeId: number, renew: boolean) => {
+		const route = this.game.world.routes.find(r => r.id === routeId)
+		if (route) this.settle(Object.assign(route, { renew, losses: 0 }))
+	}
+	garrison = (portId: number, change: Partial<Garrison>) => {
+		const port = this.game.world.ports.find(p => p.id === portId)
+		if (port) this.settle(Object.assign(port.garrison, change, { losses: 0 }))
+	}
+	/** I porti del giocatore, dal più vicino alla sua nave. */
+	harbours = () => this.game.harbours()
+	sailToPort = (portId: number) => this.defend(portId)
 	setStops = (id: number, stops: Stop[]) => this.settle(this.game.setStops(id, stops))
 	editRoute = (id: number | null) => {
 		this.editing = id
 		if ((id !== null) !== this.view.mapOpen) this.view.toggleMap()
-		const route = this.game.world.routes.find(r => r.id === id)
-		if (route) this.view.showRoute(this.game.fleet.plan(route).legs.flat())
+		this.frameRoute()
 		this.publish()
+	}
+	/** Inquadra i porti tra cui scegliere, e la rotta con le sue deviazioni. */
+	private frameRoute() {
+		const { world, fleet } = this.game
+		const route = world.routes.find(r => r.id === this.editing)
+		if (!route) return
+		this.view.editing = route
+		this.view.showRoute([...fleet.plan(route).legs.flat(), ...world.ports.filter(p => p.owner === 'player').map(p => p.dock)])
 	}
 	closeAway = () => {
 		this.awayReport = null
@@ -362,7 +442,11 @@ export class Session {
 
 	private tap = (x: number, y: number, double: boolean) => {
 		// Mentre si modifica una rotta un tocco sbagliato non deve far partire la nave.
-		if (this.editing !== null) return
+		if (this.editing !== null) {
+			const port = this.view.stopAt(x, y)
+			if (port !== null) this.addStop(this.editing, port)
+			return
+		}
 		const ship = this.view.shipAt(x, y)
 		if (ship) {
 			const already = this.view.selectedId === ship.id
@@ -401,6 +485,10 @@ export class Session {
 				this.save()
 			}
 			if (event.type === 'sold') this.say(`+${event.gold} oro da una rotta`)
+			if (event.type === 'built')
+				this.say(`Il cantiere ha varato ${event.category === 'cargo' ? 'un mercantile' : CATEGORIES[event.category].name.toLowerCase()} per ${this.portName(event.portId)}`, 4)
+			if (event.type === 'suspended')
+				this.say(`Due navi perse di fila: ordine del cantiere sospeso ${event.what === 'route' ? 'per una rotta' : `per ${this.portName(event.portId)}`}`, 7)
 			if (event.type === 'raided') this.say('Un tuo mercantile è sotto attacco!', 4)
 			if (event.type === 'sunk' && event.ship.owner === 'player' && event.ship.id !== this.game.world.playerId)
 				this.say(
@@ -539,6 +627,7 @@ export class Session {
 					? { active: ship.dash > DASH.rest - DASH.lasts, left: Math.ceil(ship.dash) }
 					: null,
 			ports: world.ports.filter(p => p.owner === 'player').map(p => this.readPort(p, ship)),
+			yard: this.game.yard.state,
 			shipyards: world.ports.filter(i => i.shipyard).map(i => i.name),
 			traders: this.game.traders,
 			editing: this.editing,
@@ -577,6 +666,7 @@ export class Session {
 					}
 				: null,
 			siege: this.readSiege(),
+			day: dayTime(world.time),
 			sunk: !player,
 			superseded: this.superseded,
 			levelUp: this.levelUp,
@@ -636,7 +726,7 @@ export class Session {
 			id: port.id,
 			name: port.name,
 			island: world.islands.find(i => i.id === port.islandId)!.name,
-			specialty: port.specialty.name,
+			specialty: port.specialty,
 			output,
 			step,
 			stored: Math.floor(stockUsed(port)),
@@ -646,6 +736,7 @@ export class Session {
 			warships: squadron.mates({ kind: 'guard', id: port.id }).length,
 			full: !!output && !output.from.length && !isWorking(port),
 			missing: missingFor(port, output) ?? (step?.perMinute ? missingFor(port, step) : null),
+			garrison: { ...port.garrison, suspended: port.garrison.losses >= SETBACKS },
 			exposed: sieges.exposed(port),
 			affordable: works.some(
 				id =>
@@ -677,6 +768,9 @@ export class Session {
 			chance,
 			quiet,
 			earned: route.earned,
+			renew: route.renew,
+			suspended: route.renew && route.losses >= SETBACKS,
+			gold: ship?.gold ?? 0,
 			stops: route.stops,
 		}
 	}
@@ -743,7 +837,8 @@ export class Session {
 			el.classList.toggle('hurt', share < 1)
 		}
 		const { islands, ports } = this.game.world
-		for (const island of map ? islands : []) {
+		const written: Box[] = []
+		for (const island of map && !this.editing ? islands : []) {
 			if (!ports.some(p => p.islandId === island.id && this.game.vision.knows(p.dock))) continue
 			const el = this.label(`island-${island.id}`, used)
 			if (!el.firstChild) el.innerHTML = '<b></b><small></small>'
@@ -754,29 +849,55 @@ export class Session {
 			const state = here.length === 1 ? (mine ? 'tua' : 'nemica') : `Porti tuoi: ${mine} di ${here.length}`
 			if (name.textContent !== island.name) name.textContent = island.name
 			if (detail.textContent !== state) detail.textContent = state
-			this.place(el, { x: island.center.x, z: island.center.z - island.radius }, 0)
+			const top = { x: island.center.x, z: island.center.z - island.radius }
+			this.place(el, top, 0)
+			const { x, y } = this.view.toScreen(top)
+			const half = island.name.length * 5.5
+			written.push({ left: x - half, right: x + half, top: y - 40, bottom: y })
 		}
-		for (const lair of map && this.view.mapClose ? this.game.world.lairs : []) {
-			if (!this.game.vision.knows(lair)) continue
+		for (const lair of this.game.world.lairs) {
+			if (!this.game.vision.knows(lair) || (map && !this.view.mapClose)) continue
+			const empty = lair.shipId === null && lair.left > 0
+			// Vicino si vede già il mostro: sul mare resta solo il conto alla rovescia di un covo vuoto.
+			if (!map && !empty) continue
 			const el = this.label(`lair-${lair.id}`, used)
-			if (!el.firstChild) el.innerHTML = '<b></b><small></small>'
-			el.className = 'tag port lair'
+			if (!el.firstChild) el.innerHTML = '<img alt="" hidden><b></b><small></small>'
+			el.className = `tag port lair ${empty ? 'empty' : ''}`
 			const who = this.game.lairs.resident(lair)
-			const title = who ? `${CATEGORIES[who.category].name} Liv ${who.level}` : 'Covo vuoto'
-			const state = lair.shipId === null && lair.left > 0 ? `tra ${clock(lair.left)}` : ''
-			const [name, detail] = el.children
+			const [face, name, detail] = el.children as unknown as [HTMLImageElement, HTMLElement, HTMLElement]
+			const kind = who?.category ?? ''
+			if (face.dataset.kind !== kind) {
+				face.dataset.kind = kind
+				face.hidden = !who
+				if (who) face.src = beastUrl(who.category)
+			}
+			const title = who ? `${CATEGORIES[who.category].name} Liv ${who.level}` : 'Prossimo mostro'
+			const state = empty ? clock(lair.left) : ''
 			if (name.textContent !== title) name.textContent = title
 			if (detail.textContent !== state) detail.textContent = state
 			this.place(el, lair, 0)
 		}
-		for (const port of map && this.view.mapClose ? ports : []) {
+		const stops = this.game.world.routes.find(r => r.id === this.editing)?.stops ?? []
+		// Prima le tappe, poi i porti propri: se manca posto sono gli altri a restare solo un'icona.
+		const rank = (port: Port) => (stops.some(s => s.portId === port.id) ? 0 : port.owner === 'player' ? 1 : 2)
+		for (const port of map && (this.view.mapClose || stops.length) ? [...ports].sort((a, b) => rank(a) - rank(b)) : []) {
 			if (!this.game.vision.knows(port.dock)) continue
 			const el = this.label(`port-${port.id}`, used)
-			if (!el.firstChild) el.innerHTML = '<b></b><small></small>'
-			el.className = `tag port ${port.owner}`
+			if (!el.firstChild) {
+				el.innerHTML = '<b></b><small></small><img alt="">'
+				el.querySelector('img')!.src = iconUrl(productOf(port) ?? 'port')
+			}
+			const place = stops.findIndex(s => s.portId === port.id)
+			const { x, y } = this.view.toScreen(port.dock)
+			const half = 6 + Math.max(port.name.length, port.specialty.name.length) * 3.6
+			const box = { left: x - half, right: x + half, top: y - 58, bottom: y }
+			const crowded = written.some(o => o.left < box.right && box.left < o.right && o.top < box.bottom && box.top < o.bottom)
+			written.push(crowded ? { left: x - 14, right: x + 14, top: y - 26, bottom: y } : box)
+			el.className = `tag port ${port.owner} ${place >= 0 ? 'stop' : ''} ${crowded ? 'crowded' : ''}`
 			const [name, detail] = el.children
-			const state = port.owner === 'player' ? 'Tuo' : `Nemico · difesa ${port.defence.level}`
-			if (name.textContent !== port.name) name.textContent = port.name
+			const state = port.owner === 'player' ? port.specialty.name : `${port.specialty.name} · nemico, difesa ${port.defence.level}`
+			const title = place >= 0 ? `${place + 1}. ${port.name}` : port.name
+			if (name.textContent !== title) name.textContent = title
 			if (detail.textContent !== state) detail.textContent = state
 			this.place(el, port.dock, 0)
 		}

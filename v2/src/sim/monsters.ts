@@ -32,6 +32,23 @@ export function darkness(time: number) {
 }
 export const isNight = (time: number) => (time % DAY) / DAY >= DUSK
 
+/** Il giorno in ore: il sole sorge alle 6 e tramonta alle 21. */
+export const DAWN_HOUR = 6
+export const DUSK_HOUR = DAWN_HOUR + DUSK * 24
+
+export interface DayTime {
+	/** Da 0 a 24. */
+	hour: number
+	night: boolean
+	/** Quanto è già buio, da 0 a 1. */
+	dark: number
+}
+export const dayTime = (time: number): DayTime => ({
+	hour: (((time % DAY) / DAY) * 24 + DAWN_HOUR) % 24,
+	night: isNight(time),
+	dark: darkness(time),
+})
+
 /** La strada tra i primi due porti resta libera: è la prima rotta di chiunque. */
 function nearRoute(p: Point, route: Point[]) {
 	return route.slice(1).some((b, i) => {
@@ -142,7 +159,7 @@ export class Lairs {
 			lair.left -= dt
 			if (lair.left > 0) continue
 			const { category, level } = (lair.next ??= this.pick(lair, night))!
-			lair.shipId = this.sea.spawn({ category, level, home: { x: lair.x, z: lair.z }, roam: 10 }).id
+			lair.shipId = this.sea.spawn({ category, level, home: { x: lair.x, z: lair.z }, roam: 15 }).id
 			lair.next = null
 			world.events.push({ type: 'emerge', at: { x: lair.x, z: lair.z } })
 		}
@@ -175,11 +192,12 @@ export class Lairs {
 				return
 			}
 		}
-		beast.wait -= dt
-		if (beast.path.length || beast.wait > 0) return
-		beast.wait = 4 + random() * 6
-		const angle = random() * Math.PI * 2
-		const far = random() * beast.roam
-		beast.path = [{ x: lair.x + Math.sin(angle) * far, z: lair.z + Math.cos(angle) * far }]
+		// Gira attorno al covo senza fermarsi: c'è sempre già un punto dopo quello a cui sta andando.
+		if (beast.path.length > 1) return
+		const from = beast.path[0] ?? beast
+		const way = beast.id % 2 ? 1 : -1
+		const angle = Math.atan2(from.x - lair.x, from.z - lair.z) + way * (0.7 + random() * 0.5)
+		const far = beast.roam * (0.75 + random() * 0.6)
+		beast.path.push({ x: lair.x + Math.sin(angle) * far, z: lair.z + Math.cos(angle) * far })
 	}
 }

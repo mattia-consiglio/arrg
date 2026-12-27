@@ -1,10 +1,11 @@
 import { GOOD_IDS, HUNT_MARGIN, isHunter, GOODS, statsFor } from './data'
+import { fateAt, stopAt } from './itinerary'
 import { huntRate } from './monsters'
 import { distance, type Navigator } from './path'
-import { roomFor, stepOf } from './production'
+import { roomFor } from './production'
 import { traderBerth } from './quay'
 import { cargoUsed, sellPrice, unitsOf } from './progress'
-import type { EnemySpawn, GoodId, Port, Point, Route, Ship, Stop, World } from './types'
+import type { EnemySpawn, Port, Point, Route, Ship, Stop, World } from './types'
 
 /** Soste: il minimo per scaricare e il massimo ad aspettare che ci sia merce. */
 const MIN_STOP = 4
@@ -12,6 +13,8 @@ const MAX_STOP = 20
 const REPAIR = 0.02
 /** Quanto cala il rischio per ogni nave di scorta. */
 export const ESCORTED = 0.55
+/** Quanto cresce il rischio con l'oro a bordo: ai mostri non interessa, ai cacciatori sì. */
+export const LURE = 1.6
 /** Distanza a cui un mercantile è arrivato al suo posto in porto. */
 const BERTHED = 6
 /** Se il posto è occupato va bene anche fermarsi lì accanto. */
@@ -20,6 +23,8 @@ const CROWDED = 18
 export interface Danger extends Point {
 	r: number
 	level: number
+	/** Un covo: chi lo abita non bada all'oro. */
+	lair: boolean
 }
 
 export interface RoutePlan {
@@ -50,7 +55,7 @@ export class Fleet {
 	private readonly plans = new WeakMap<Route, { key: string; plan: RoutePlan }>()
 
 	constructor(private readonly harbour: Harbour) {
-		this.dangers = [...harbour.hunters.filter(isHunter).map(({ home, roam, level }) => ({ ...home, r: roam + HUNT_MARGIN, level })), ...harbour.world.lairs.map(({ x, z, r, level }) => ({ x, z, r, level }))]
+		this.dangers = [...harbour.hunters.filter(isHunter).map(({ home, roam, level }) => ({ ...home, r: roam + HUNT_MARGIN, level, lair: false })), ...harbour.world.lairs.map(({ x, z, r, level }) => ({ x, z, r, level, lair: true }))]
 	}
 
 	/** Dove un mercantile rischia: vicino ai cacciatori e nei covi dei mostri. */
@@ -97,6 +102,7 @@ export class Fleet {
 		let length = 0
 		let exposure = 0
 		legs.forEach((leg, i) => {
+			const gold = route.stops.some((s, k) => s.collect && k > 0 && k <= i)
 			let at = berths[i]
 			for (const to of leg) {
 				const d = distance(at, to)
@@ -108,7 +114,7 @@ export class Fleet {
 					if (this.harbour.safe(p)) continue
 					for (const danger of this.dangers)
 						if (distance(p, danger) < danger.r)
-							exposure += (huntRate(danger.level, level) * ESCORTED ** escorts * d) / steps / speed
+							exposure += (huntRate(danger.level, level) * (gold && !danger.lair ? LURE : 1) * ESCORTED ** escorts * d) / steps / speed
 				}
 				at = to
 			}
@@ -176,7 +182,9 @@ export class Fleet {
 			if (distance(ship, this.berth(port, route)) < (ship.path.length ? BERTHED : CROWDED)) {
 				ship.path = []
 				route.waiting = 0
-				this.deliver(route, stop, ship)
+				// Arrivata fin qui dalla prima tappa: la strada si può fare.
+				if (route.next === route.stops.length - 1) route.losses = 0
+				this.deliver(route, ship)
 			} else if (!ship.path.length) this.resume(route, ship)
 			return
 		}
@@ -185,7 +193,7 @@ export class Fleet {
 		const { maxHp } = statsFor(ship)
 		ship.hp = Math.min(maxHp, ship.hp + maxHp * REPAIR * dt)
 		if (route.stops.length < 2) return
-		this.load(stop, ship)
+		this.load(route, ship)
 		if (route.waiting < MIN_STOP || ship.hp < maxHp) return
 		if (stop.load && route.waiting < MAX_STOP && cargoUsed(ship.cargo) < statsFor(ship).hold / 2) return
 		this.depart(route, ship)
@@ -198,15 +206,30 @@ export class Fleet {
 		ship.path = leg.map(p => ({ ...p }))
 	}
 
-	private deliver(route: Route, stop: Stop, ship: Ship) {
-		const port = this.port(stop.portId)
+	private collect(port: Port, ship: Ship) {
+		const gold = Math.floor(port.chest)
+		port.chest -= gold
+		ship.gold += gold
+	}
+
+	private deliver(route: Route, ship: Ship) {
+		const { stops, next } = route
+		const port = this.port(stops[next].portId)
 		let gold = 0
+		if (!next) {
+			// La prima tappa è quella centrale: qui l'oro raccolto diventa del giocatore.
+			if (stops[0].collect) this.collect(port, ship)
+			gold = ship.gold
+			ship.gold = 0
+		}
 		for (const id of GOOD_IDS) {
 			const units = unitsOf(ship.cargo, id)
 			if (!units) continue
-			const amount = stop.deliver === 'sell' ? units : Math.min(units, Math.floor(roomFor(port, id)))
+			const fate = fateAt(stops, next, id, id => this.port(id))
+			if (fate === 'keep') continue
+			const amount = fate === 'sell' ? units : Math.min(units, Math.floor(roomFor(port, id)))
 			ship.cargo[id] -= amount
-			if (stop.deliver === 'sell') gold += amount * sellPrice(id, port)
+			if (fate === 'sell') gold += amount * sellPrice(id, port)
 			else port.stock[id] += amount
 		}
 		gold = Math.floor(gold)
@@ -216,9 +239,12 @@ export class Fleet {
 		this.harbour.world.events.push({ type: 'sold', gold, at: { x: ship.x, z: ship.z } })
 	}
 
-	private load(stop: Stop, ship: Ship) {
+	private load({ stops, next }: Route, ship: Ship) {
+		const stop = stops[next]
+		const port = this.port(stop.portId)
+		if (stop.collect && next) this.collect(port, ship)
 		if (!stop.load) return
-		const { stock } = this.port(stop.portId)
+		const { stock } = port
 		const amount = Math.min(Math.floor(stock[stop.load]), Math.floor((statsFor(ship).hold - cargoUsed(ship.cargo)) / GOODS[stop.load].size))
 		if (amount <= 0) return
 		stock[stop.load] -= amount
@@ -238,8 +264,8 @@ export class Fleet {
 			timers.set(route, left)
 			if (left > 0) continue
 			const stop = route.stops[route.next]
-			this.deliver(route, stop, ship)
-			this.load(stop, ship)
+			this.deliver(route, ship)
+			this.load(route, ship)
 			Object.assign(ship, this.berth(this.port(stop.portId), route), { path: [], speed: 0 })
 			route.next = (route.next + 1) % route.stops.length
 			route.waiting = null
@@ -249,18 +275,18 @@ export class Fleet {
 
 	/** Andata e ritorno tra due porti, con il carico che ha senso per ciò che producono. */
 	between(fromId: number, toId: number): Stop[] {
-		const from = this.port(fromId)
-		const to = this.port(toId)
-		// Se il porto lavora già il passaggio successivo si spedisce quello, che vale di più.
-		const product = (port: Port) => stepOf(port)?.good ?? port.makes?.good ?? port.turns?.to ?? null
-		const needs = (port: Port, good: GoodId | null) =>
-			!!good && (port.turns?.from === good || !!stepOf(port)?.from.some(([id]) => id === good))
-		const stop = (port: Port, other: Port): Stop => ({
-			portId: port.id,
-			deliver: needs(port, product(other)) ? 'store' : 'sell',
-			load: product(port),
-			via: [],
-		})
-		return [stop(from, to), stop(to, from)]
+		return [stopAt(this.port(fromId)), stopAt(this.port(toId))]
+	}
+
+	/** Il giro di tutte le casse: dal porto centrale si va ogni volta al più vicino non ancora visto. */
+	collection(centreId: number): Stop[] {
+		const left = this.harbour.world.ports.filter(p => p.owner === 'player' && p.id !== centreId)
+		const round = [this.port(centreId)]
+		while (left.length) {
+			const at = round[round.length - 1].dock
+			left.sort((a, b) => distance(b.dock, at) - distance(a.dock, at))
+			round.push(left.pop()!)
+		}
+		return round.map(({ id }) => ({ portId: id, deliver: 'auto', load: null, collect: true, via: [] }))
 	}
 }

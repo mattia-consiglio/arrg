@@ -1,8 +1,9 @@
-import { ABILITIES, CATEGORIES, GOODS, WARSHIPS } from '../sim/data'
+import { ABILITIES, CATEGORIES, GOODS, WARSHIP_IDS, WARSHIPS } from '../sim/data'
+import { GUARD_LIMIT } from '../sim/squadron'
 import { warshipUpgradeCost } from '../sim/progress'
 import type { Post } from '../sim/types'
-import { Gold, IconButton } from './controls'
-import { decimal } from './format'
+import { Gold, IconButton, Stepper } from './controls'
+import { PortName } from './PortCards'
 import { Icon } from './Icon'
 import type { Props } from './Panels'
 import { Select } from './Select'
@@ -85,10 +86,66 @@ export function FleetTab({ hud, session, close }: Props) {
 	)
 }
 
+/** Ciò che il cantiere sta costruendo da solo. */
+export const YardLine = ({ yard }: Pick<Hud, 'yard'>) =>
+	yard && (
+		<p className="lead with-icon">
+			<Icon name={yard.category === 'cargo' ? 'ship' : yard.category} size={24} />
+			Il cantiere {yard.left === null ? 'aspetta' : 'prepara'} {CATEGORIES[yard.category].name.toLowerCase()} Liv {yard.level} per {yard.port}:{' '}
+			{yard.left === null ? `mancano ${yard.short} oro` : `${yard.cost} oro, tra ${yard.left} s`}
+		</p>
+	)
+
+/** Quante navi deve avere un porto: quelle che mancano le costruisce il cantiere. */
+function GarrisonRow({ port, hud, session }: { port: Hud['ports'][number]; hud: Hud; session: Session }) {
+	const { garrison } = port
+	const wanted = garrison.ward + garrison.bomb
+	const set = (change: Partial<typeof garrison>) => session.garrison(port.id, change)
+	return (
+		<div className="row garrison">
+			<span className="name">
+				Difesa fissa
+				<small>
+					{garrison.suspended && wanted
+						? 'Sospesa: due navi perse di fila. Cambia un numero per riprovare'
+						: wanted
+							? 'Il cantiere costruisce le navi che mancano'
+							: 'Scegli quante navi deve avere sempre'}
+				</small>
+			</span>
+			{WARSHIP_IDS.map(id => (
+				<span className="count" key={id}>
+					<Stepper label={`Meno: ${CATEGORIES[id].name}`} disabled={!garrison[id]} act={() => set({ [id]: garrison[id] - 1 })}>
+						−
+					</Stepper>
+					<span title={CATEGORIES[id].name}>
+						<Icon name={id} size={26} /> {garrison[id]}
+					</span>
+					<Stepper label={`Più: ${CATEGORIES[id].name}`} disabled={wanted >= GUARD_LIMIT} act={() => set({ [id]: garrison[id] + 1 })}>
+						+
+					</Stepper>
+				</span>
+			))}
+			{wanted > 0 && (
+				<span className="count">
+					<Stepper label="Livello più basso" disabled={garrison.level < 2} act={() => set({ level: garrison.level - 1 })}>
+						−
+					</Stepper>
+					<span>Liv {garrison.level}</span>
+					<Stepper label="Livello più alto" disabled={garrison.level >= hud.level} act={() => set({ level: garrison.level + 1 })}>
+						+
+					</Stepper>
+				</span>
+			)}
+		</div>
+	)
+}
+
 /** Tutti i porti del giocatore in una schermata, con ciò che chiede attenzione. */
 export function PortsTab({ hud, session, close }: Props) {
 	return (
 		<>
+			<YardLine yard={hud.yard} />
 			{hud.ports.map(port => {
 				const alerts = [
 					port.full && 'Magazzino pieno: la produzione è ferma',
@@ -99,15 +156,8 @@ export function PortsTab({ hud, session, close }: Props) {
 				return (
 					<article className="route" key={port.id}>
 						<div className="row">
-							<Icon name={port.output?.good ?? 'port'} size={32} />
-							<span className="name">
-								{port.name} {alerts.length > 0 && <em className="alert">!</em>}
-								<small>
-									{port.island}. {port.specialty}
-									{port.output && `, ${GOODS[port.output.good].name.toLowerCase()} ${decimal(port.output.perMinute)} al minuto`}
-									{port.step && `, ${GOODS[port.step.good].name.toLowerCase()} ${decimal(port.step.perMinute)} al minuto`}
-								</small>
-							</span>
+							<PortName port={port} />
+							{alerts.length > 0 && <em className="alert">!</em>}
 							<span className="coins" title="Magazzino">
 								<Icon name="store" size={22} /> {port.stored}/{port.storeSize}
 							</span>
@@ -131,6 +181,7 @@ export function PortsTab({ hud, session, close }: Props) {
 								Vai
 							</IconButton>
 						</div>
+						<GarrisonRow port={port} hud={hud} session={session} />
 						{alerts.map(text => (
 							<small className="alert-line" key={text as string}>
 								<em className="alert">!</em> {text}

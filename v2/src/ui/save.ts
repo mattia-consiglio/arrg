@@ -223,7 +223,7 @@ export function writeSave({ map, generated, ports, routes, ships, explored, time
 			explored: pack(explored),
 			ports: ports
 				.filter(i => i.owner === 'player' || i.levels.store > 1 || i.levels.work > 1 || i.levels.step > 0)
-				.map(({ id, owner, chest, stock, levels, share, truceUntil }): SavedPort => ({ id, owner, chest, stock, levels, share, truceUntil })),
+				.map(({ id, owner, chest, stock, levels, share, truceUntil, garrison }): SavedPort => ({ id, owner, chest, stock, levels, share, truceUntil, garrison })),
 			fleet: ships
 				.filter(s => s.owner === 'player' && isWarship(s))
 				.map(({ x, z, heading, hp, level, points, category, post }): SavedWarship => ({
@@ -231,11 +231,11 @@ export function writeSave({ map, generated, ports, routes, ships, explored, time
 					category: category as WarshipId,
 					post: post?.kind === 'escort' ? { ...post, id: routes.findIndex(r => r.id === post.id) } : (post ?? { kind: 'follow', id: 0 }),
 				})),
-			routes: routes.map(({ stops, next, earned, shipId }): SavedRoute => {
+			routes: routes.map(({ stops, next, earned, shipId, renew, losses, level: last }): SavedRoute => {
 				const trader = ships.find(s => s.id === shipId)
-				if (!trader) return { stops, next, earned, ship: null }
-				const { x, z, heading, hp, level, points, gear, cargo } = trader
-				return { stops, next, earned, ship: { x, z, heading, hp, level, points, gear, cargo } }
+				if (!trader) return { stops, next, earned, renew, losses, level: last, ship: null }
+				const { x, z, heading, hp, level, points, gear, cargo, gold } = trader
+				return { stops, next, earned, renew, losses, level: last, ship: { x, z, heading, hp, level, points, gear, cargo, gold } }
 			}),
 		}))
 	} catch {
@@ -248,6 +248,8 @@ export interface Settings {
 	/** Dopo un trascinamento la visuale torna sulla nave. */
 	autoCenter: boolean
 	richEffects: boolean
+	/** Nebbia a strati sul mare mai visto, invece di un velo piatto. Null finché non si sa che scheda video c'è. */
+	layeredFog: boolean | null
 	/** Mostra gli strumenti per provare il gioco. */
 	debug: boolean
 	sound: Volumes
@@ -258,6 +260,7 @@ export function loadSettings(): Settings {
 		autoCenter: true,
 		// Chiave usata dalla prima versione del prototipo.
 		richEffects: localStorage.getItem('arrg2.effects') !== 'low',
+		layeredFog: null,
 		debug: false,
 		// Si comincia in silenzio: chi vuole i suoni li accende con un tocco.
 		sound: { muted: true, music: 0.6, effects: 0.7 },
@@ -271,4 +274,18 @@ export function loadSettings(): Settings {
 
 export function writeSettings(settings: Settings) {
 	localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
+}
+
+const LOST_KEY = 'arrg2.gpuLost'
+
+/** La scheda video si è interrotta: al prossimo avvio si parte leggeri, e si spiega perché. */
+export function markLost() {
+	writeSettings({ ...loadSettings(), richEffects: false, layeredFog: false })
+	localStorage.setItem(LOST_KEY, 'yes')
+}
+
+export function wasLost() {
+	const lost = localStorage.getItem(LOST_KEY) !== null
+	localStorage.removeItem(LOST_KEY)
+	return lost
 }

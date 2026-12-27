@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { GOODS, SUPPLY_IDS } from '../sim/data'
+import { DAWN_HOUR, DUSK_HOUR } from '../sim/monsters'
 import { unitsOf } from '../sim/progress'
 import { Gold, HoldBar, IconButton } from './controls'
 import { Icon, type IconName } from './Icon'
-import { AwayPanel, RouteBar, CompanyPanel, TraderCard, type FleetTabId } from './RoutePanels'
+import { AwayPanel, CompanyPanel, TraderCard, type FleetTabId } from './RoutePanels'
+import { HarbourPanel } from './PortCards'
+import { RouteEditor } from './RouteEditor'
 import { SettingsPanel, ShipPanel, ShopPanel, type PanelName } from './Panels'
 import { DashButton, WarshipCard } from './FleetPanels'
+import { markLost } from './save'
 import { Session, type Hud } from './session'
 
 const HINT_KEY = 'arrg2.hint'
@@ -22,6 +26,7 @@ export function App() {
 			created = new Session(canvas.current!, overlay.current!)
 		} catch (error) {
 			console.error(error)
+			markLost()
 			setFailed(true)
 			return
 		}
@@ -36,12 +41,48 @@ export function App() {
 			<canvas ref={canvas} className="sea" />
 			<div ref={overlay} className="tags" aria-hidden="true" />
 			{session && <Panels session={session} />}
-			{failed && (
-				<p className="failure" role="alert">
-					Questo browser non riesce ad avviare la grafica 3D. Prova con Chrome aggiornato.
-				</p>
-			)}
+			{session?.diagnosing && <DiagnosisCard read={session.diagnosis} />}
+			{failed && <Failure />}
 		</>
+	)
+}
+
+/** Ciò che la diagnosi ha trovato finora, da copiare. */
+function DiagnosisCard({ read }: { read: () => string }) {
+	const [text, setText] = useState('')
+	const [copied, setCopied] = useState(false)
+	useEffect(() => {
+		const timer = window.setInterval(() => setText(read()), 500)
+		return () => window.clearInterval(timer)
+	}, [read])
+	const copy = () =>
+		navigator.clipboard.writeText(text).then(
+			() => setCopied(true),
+			() => setCopied(false),
+		)
+	return (
+		<section className="diagnosis" aria-label="Diagnosi della grafica">
+			<button onClick={copy}>{copied ? 'Copiata' : 'Copia la diagnosi'}</button>
+			<pre>{text}</pre>
+		</section>
+	)
+}
+
+/** La grafica non parte: quasi sempre il browser l'ha bloccata dopo un errore della scheda video. */
+function Failure() {
+	return (
+		<section className="hint" role="alertdialog" aria-label="La grafica 3D non parte">
+			<h1>La grafica 3D non parte</h1>
+			<ul>
+				<li>La partita è al sicuro: i progressi sono salvati.</li>
+				<li>Di solito il browser ha bloccato la scheda video dopo un errore. Chiudi tutte le finestre del browser e riaprilo.</li>
+				<li>Se succede ancora, apri <a href="?diagnosi">la diagnosi</a> e copia quello che dice.</li>
+				<li>Se non basta, controlla che nelle impostazioni del browser sia attiva l'accelerazione grafica.</li>
+			</ul>
+			<button className="fire" onClick={() => location.reload()}>
+				Riprova con la grafica leggera
+			</button>
+		</section>
 	)
 }
 
@@ -73,6 +114,7 @@ function Panels({ session }: { session: Session }) {
 			>
 				<Icon name={hud.settings.sound.muted ? 'mute' : 'sound'} />
 			</button>
+			<DayClock day={hud.day} />
 			<nav className="tools">
 				<Tool icon="map" label={hud.mapOpen ? 'Chiudi mappa' : 'Mappa'} on={hud.mapOpen} act={session.toggleMap} />
 				<Tool icon="ship" label="La tua nave" on={panel === 'ship'} alert={hud.freePoints > 0} act={() => toggle('ship')} />
@@ -83,16 +125,16 @@ function Panels({ session }: { session: Session }) {
 					alert={hud.routes.some(r => r.state === 'lost' || r.state === 'fleeing') || hud.ports.some(p => p.full || p.missing)}
 					act={() => toggle('routes')}
 				/>
-				<Tool icon="port" label="Torna in porto" act={session.goHome} />
+				<Tool icon="port" label="Torna in porto" on={panel === 'harbours'} act={() => (hud.ports.length > 1 ? toggle('harbours') : session.goHome())} />
 				<Tool icon="settings" label="Impostazioni" on={panel === 'settings'} act={() => toggle('settings')} />
 				{(!hud.following || hud.mapOpen) && (
 					<Tool icon="center" label="Centra sulla nave" act={session.center} />
 				)}
 			</nav>
-			{editing && <RouteBar route={editing} done={() => session.editRoute(null)} />}
+			{editing && <RouteEditor route={editing} hud={hud} session={session} />}
 			{!panel && !editing && <Target hud={hud} session={session} />}
 			{!panel && !editing && trader && (
-				<TraderCard route={trader} trader={hud.trader!} session={session} openRoutes={() => openFleet('routes')} />
+				<TraderCard route={trader} trader={hud.trader!} session={session} openRoutes={() => session.editRoute(trader.id)} />
 			)}
 			{!panel && !editing && warship && (
 				<WarshipCard ship={warship} hud={hud} session={session} openFleet={() => openFleet('fleet')} />
@@ -165,6 +207,7 @@ function Panels({ session }: { session: Session }) {
 				<ShipPanel key={`${hud.level} ${Object.values(hud.points)}`} hud={hud} session={session} close={close} />
 			)}
 			{panel === 'shop' && <ShopPanel hud={hud} session={session} close={close} />}
+			{panel === 'harbours' && <HarbourPanel hud={hud} session={session} close={close} />}
 			{panel === 'settings' && <SettingsPanel hud={hud} session={session} close={close} />}
 			{panel === 'routes' && (
 				<CompanyPanel
@@ -192,6 +235,23 @@ function Panels({ session }: { session: Session }) {
 			)}
 			<p className="rotate">Ruota il telefono in orizzontale per vedere più mare</p>
 		</div>
+	)
+}
+
+/** Orologio di un giorno intero: la parte scura è la notte, la lancetta l'ora. In mezzo il sole diventa luna. */
+function DayClock({ day: { hour, night, dark } }: Pick<Hud, 'day'>) {
+	const minutes = Math.floor((hour % 1) * 6) * 10
+	return (
+		<p className="day" title="Di notte i mostri sono più forti">
+			<i aria-hidden="true" style={{ '--hour': `${hour * 15 + 180}deg`, '--dark': dark } as React.CSSProperties}>
+				<b />
+				<u />
+			</i>
+			<span>
+				{Math.floor(hour)}:{String(minutes).padStart(2, '0')}
+				<small>{night ? `alba alle ${DAWN_HOUR}` : `notte alle ${DUSK_HOUR}`}</small>
+			</span>
+		</p>
 	)
 }
 

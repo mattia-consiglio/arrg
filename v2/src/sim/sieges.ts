@@ -117,6 +117,7 @@ export class Sieges {
 		siege.time += dt
 		if (!raiders.length || siege.time > RAID_PATIENCE) {
 			world.siege = null
+			port.garrison.losses = 0
 			world.events.push({ type: 'repelled', portId: port.id })
 			for (const ship of raiders) {
 				ship.targetId = null

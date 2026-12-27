@@ -1,11 +1,10 @@
-import { COMMON_IDS, GOODS } from '../sim/data'
 import { cargoUsed, traderUpgradeCost } from '../sim/progress'
-import type { GoodId, Stop } from '../sim/types'
 import { Gold, HoldBar, IconButton, Tabs } from './controls'
-import { FleetTab, PortsTab } from './FleetPanels'
+import { FleetTab, PortsTab, YardLine } from './FleetPanels'
+import { clock } from './format'
 import { Icon, type IconName } from './Icon'
 import { Panel, type Props } from './Panels'
-import { Select, type Option } from './Select'
+import { Summary } from './RouteEditor'
 import type { Hud, Session } from './session'
 
 type RouteInfo = Hud['routes'][number]
@@ -19,15 +18,13 @@ const stateOf = ({ state, place }: RouteInfo) =>
 		sailing: `Verso ${place}`,
 	})[state]
 
-const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`
-
 /** Durata di un giro e probabilità che fili liscio. */
-const Odds = ({ route }: { route: RouteInfo }) => (
+export const Odds = ({ route }: { route: RouteInfo }) => (
 	<>
 		<span className="coins" title="Durata di un giro">
 			<Icon name="clock" size={22} />
 			<span>
-				{time(route.seconds)} <small>a giro</small>
+				{clock(route.seconds)} <small>a giro</small>
 			</span>
 		</span>
 		<span
@@ -74,11 +71,12 @@ export function CompanyPanel({ hud, session, close, edit, tab, setTab }: Company
 function RoutesTab({ hud, session, close, edit }: Props & { edit: (id: number) => void }) {
 	return (
 		<>
+			<YardLine yard={hud.yard} />
 			{!hud.routes.length && (
 				<p className="lead">
 					{hud.owned.length < 2
 						? 'Una rotta collega due porti tuoi. Conquista il secondo, poi compra un mercantile al cantiere.'
-						: `Compra un mercantile al cantiere: ce l'hanno ${hud.shipyards.join(' e ')}. Poi scegli qui la sua rotta.`}
+						: `Compra un mercantile al cantiere: ce l'hanno ${hud.shipyards.join(' e ')}. Poi scegli la sua rotta toccando i porti sulla mappa.`}
 				</p>
 			)}
 			{hud.routes.map(route => (
@@ -102,12 +100,11 @@ function RoutesTab({ hud, session, close, edit }: Props & { edit: (id: number) =
 							</span>
 						</span>
 					</div>
+					{route.stops.length > 1 && <Summary stops={route.stops} session={session} />}
 					<div className="row">
-						{route.stops.length > 1 && (
-							<IconButton icon="map" label="Modifica il percorso sulla mappa" act={() => edit(route.id)}>
-								Percorso
-							</IconButton>
-						)}
+						<IconButton icon="map" label="Scegli porti, carichi e percorso sulla mappa" fire={route.stops.length < 2} act={() => edit(route.id)}>
+							{route.stops.length > 1 ? 'Modifica rotta' : 'Scegli la rotta'}
+						</IconButton>
 						{route.state !== 'lost' && (
 							<IconButton
 								icon="center"
@@ -124,10 +121,18 @@ function RoutesTab({ hud, session, close, edit }: Props & { edit: (id: number) =
 							<Upgrade route={route} hud={hud} act={() => session.upgradeTrader(route.id)} />
 						)}
 					</div>
-					{route.stops.length > 1 ? (
-						<Stops route={route} owned={hud.owned} change={stops => session.setStops(route.id, stops)} />
-					) : (
-						<FirstRoute route={route} owned={hud.owned} start={id => session.startRoute(route, id)} />
+					{route.stops.length > 1 && (
+						<label className="row">
+							<span className="name">
+								Rimpiazza se affonda
+								<small>
+									{route.suspended
+										? 'Sospeso: due navi perse di fila. Spegni e riaccendi per riprovare'
+										: 'Il cantiere ne costruisce un\'altra dello stesso livello, a tue spese, e la manda sulla rotta'}
+								</small>
+							</span>
+							<input type="checkbox" checked={route.renew} onChange={e => session.renew(route.id, e.target.checked)} />
+						</label>
 					)}
 				</article>
 			))}
@@ -151,97 +156,6 @@ function Upgrade({ route, hud, act }: { route: RouteInfo; hud: Hud; act: () => v
 			</IconButton>
 			{hud.gold < cost && <small>Ti mancano {cost - hud.gold} oro</small>}
 		</>
-	)
-}
-
-/** Un mercantile senza rotta: si sceglie dove mandarlo, poi compaiono le tappe da modificare. */
-function FirstRoute({ route, owned, start }: { route: RouteInfo; owned: Hud['owned']; start: (id: number) => void }) {
-	const home = route.stops[0].portId
-	return (
-		<div className="row">
-			<span>Rotta da {owned.find(o => o.id === home)?.name} a</span>
-			<Select
-				label="Porto di arrivo"
-				value={0}
-				options={[
-					{ value: 0, label: 'Scegli un porto' },
-					...owned.filter(o => o.id !== home).map(({ id, name }) => ({ value: id, label: name })),
-				]}
-				change={start}
-			/>
-		</div>
-	)
-}
-
-const LOADS: Option<GoodId | ''>[] = [
-	{ value: '', label: 'Niente' },
-	...COMMON_IDS.map(id => ({ value: id, label: GOODS[id].name, icon: id })),
-]
-
-function Stops({ route, owned, change }: { route: RouteInfo; owned: Hud['owned']; change: (stops: Stop[]) => void }) {
-	const { stops } = route
-	const patch = (i: number, next: Partial<Stop>) => change(stops.map((s, k) => (k === i ? { ...s, ...next } : s)))
-	/** Scegliere il porto di un'altra tappa le scambia. I punti intermedi non valgono più. */
-	const moveTo = (i: number, portId: number) => {
-		const twin = stops.findIndex(s => s.portId === portId)
-		change(
-			stops.map((s, k) => ({
-				...s,
-				via: [],
-				portId: k === i ? portId : k === twin ? stops[i].portId : s.portId,
-			})),
-		)
-	}
-	const spare = owned.find(o => stops.every(s => s.portId !== o.id))
-	return (
-		<ol className="stops">
-			{stops.map((stop, i) => (
-				<li key={i}>
-					<Select
-						label={`Porto della tappa ${i + 1}`}
-						value={stop.portId}
-						options={owned.map(({ id, name }) => ({ value: id, label: name }))}
-						change={id => moveTo(i, id)}
-					/>
-					<button
-						className="with-icon"
-						onClick={() => patch(i, { deliver: stop.deliver === 'sell' ? 'store' : 'sell' })}
-					>
-						<Icon name={stop.deliver === 'sell' ? 'gold' : 'store'} />
-						{stop.deliver === 'sell' ? 'Vendi' : 'Deposita'}
-					</button>
-					<span className="load">Carica</span>
-					<Select
-						label={`Merce da caricare alla tappa ${i + 1}`}
-						value={stop.load ?? ''}
-						options={LOADS}
-						change={id => patch(i, { load: id || null })}
-					/>
-					<IconButton
-						icon="close"
-						label={stops.length > 2 ? 'Togli la tappa' : 'Togli la tappa e ferma il mercantile nell\'altro porto'}
-						act={() => change(stops.filter((_, k) => k !== i))}
-					/>
-				</li>
-			))}
-			{spare && (
-				<li>
-					<IconButton
-						icon="plus"
-						label="Aggiungi una tappa"
-						act={() =>
-							change([
-								// Dalla tappa finale si va ora verso quella nuova.
-								...stops.map((s, i) => (stops.length === 2 || i === stops.length - 1 ? { ...s, via: [] } : s)),
-								{ portId: spare.id, deliver: 'sell', load: null, via: [] },
-							])
-						}
-					>
-						Tappa
-					</IconButton>
-				</li>
-			)}
-		</ol>
 	)
 }
 
@@ -314,17 +228,6 @@ export function TraderCard({ route, trader, session, openRoutes }: TraderProps) 
 		</section>
 	)
 }
-
-/** In basso mentre si trascinano i punti sulla mappa. */
-export const RouteBar = ({ route, done }: { route: RouteInfo; done: () => void }) => (
-	<section className="target route-bar" aria-label="Modifica della rotta">
-		<p>
-			Trascina <b>+</b> per deviare, tocca un punto per toglierlo
-		</p>
-		<Odds route={route} />
-		<IconButton icon="check" label="Fatto" fire act={done} />
-	</section>
-)
 
 export function AwayPanel({ away, close }: { away: NonNullable<Hud['away']>; close: () => void }) {
 	const minutes = Math.round(away.seconds / 60)

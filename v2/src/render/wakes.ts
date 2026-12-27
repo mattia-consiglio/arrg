@@ -82,6 +82,7 @@ export class Wakes {
 		this.mesh = new THREE.Mesh(
 			this.geometry,
 			new THREE.ShaderMaterial({
+				name: 'scie',
 				vertexShader: VERTEX,
 				fragmentShader: FRAGMENT,
 				uniforms: this.uniforms,

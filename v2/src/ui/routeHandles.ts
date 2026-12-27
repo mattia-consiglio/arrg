@@ -3,6 +3,8 @@ import type { Fleet } from '../sim/fleet'
 import type { Point, Route, Stop } from '../sim/types'
 
 const MOVE_START = 8
+/** Pixel di un tratto che si può deviare. */
+const SHORTEST = 80
 
 interface Handle {
 	leg: number
@@ -71,6 +73,9 @@ export class RouteHandles {
 			stops[leg].via.forEach((at, index) => points.push({ leg, index, at, add: false }))
 			if (this.drag) continue
 			for (let index = 0; index < all.length - 1; index++) {
+				const [a, b] = [all[index], all[index + 1]].map(p => this.view.toScreen(p))
+				// Su un tratto cortissimo il + coprirebbe i porti: prima si ingrandisce la mappa.
+				if (Math.hypot(a.x - b.x, a.y - b.y) < SHORTEST) continue
 				const at = { x: (all[index].x + all[index + 1].x) / 2, z: (all[index].z + all[index + 1].z) / 2 }
 				plus.push({ leg, index, at, add: true })
 			}

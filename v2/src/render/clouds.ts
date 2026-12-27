@@ -6,6 +6,8 @@ const TOP = 12
 const VEILS = 5
 /** Lato di un cubetto di nuvola da vicino. Sulla mappa raddoppia finché non è di nuovo leggibile. */
 const PUFF = 1.6
+/** Caselle attraversate al massimo da un raggio: quello più inclinato ne tocca meno di venti. */
+const STEPS = 20
 const NOISE = 128
 /** Lo schermo è diviso in riquadri: si disegnano solo quelli dove c'è nebbia. */
 const COLUMNS = 24
@@ -57,18 +59,20 @@ uniform vec3 uDown;
 uniform mat4 uToScreen;
 varying vec2 vTop;
 
+// Dentro i cicli si legge sempre il primo livello della texture: con texture2D Direct3D srotola
+// tutto il ciclo, e su Windows la compilazione può bloccare la scheda video.
 float explored(vec2 p) {
 	vec2 uv = p / uFogSize + 0.5;
 	vec2 inside = step(vec2(0.0), uv) * step(uv, vec2(1.0));
-	return texture2D(uFog, uv).r * inside.x * inside.y;
+	return textureLod(uFog, uv, 0.0).r * inside.x * inside.y;
 }
 
 /** Banchi larghi che scorrono piano, con sbuffi piccoli sopra. */
 float billow(vec2 p) {
 	// Da lontano i banchi crescono insieme ai cubetti, altrimenti sarebbero rumore.
 	p *= 1.6 / uPuff;
-	return texture2D(uNoise, p / 210.0 + vec2(uFogTime * 0.0016, uFogTime * 0.0009)).r * 0.68
-		+ texture2D(uNoise, p / 74.0 - vec2(uFogTime * 0.0031, 0.0)).r * 0.32;
+	return textureLod(uNoise, p / 210.0 + vec2(uFogTime * 0.0016, uFogTime * 0.0009), 0.0).r * 0.68
+		+ textureLod(uNoise, p / 74.0 - vec2(uFogTime * 0.0031, 0.0), 0.0).r * 0.32;
 }
 
 /** Quanto è alta la colonna di nebbia in una casella, 0 se il mare è già stato visto. */
@@ -86,7 +90,7 @@ float heightAt(vec2 cell) {
 /** Velature sottili sopra i banchi, che scorrono in un altro verso. */
 float veilAt(vec2 p) {
 	vec2 q = (floor(p / (uPuff * 2.0)) + 0.5) * uPuff * 2.0;
-	float n = texture2D(uNoise, q * 1.6 / uPuff * vec2(0.0042, 0.0085) + vec2(-uFogTime * 0.0045, uFogTime * 0.0012)).r;
+	float n = textureLod(uNoise, q * 1.6 / uPuff * vec2(0.0042, 0.0085) + vec2(-uFogTime * 0.0045, uFogTime * 0.0012), 0.0).r;
 	return step(0.60, n) * (1.0 - smoothstep(0.05, 0.35, explored(q)));
 }
 
@@ -102,7 +106,7 @@ void main() {
 	if (side.x == 0.0) next.x = 1e9;
 	if (side.y == 0.0) next.y = 1e9;
 	float fall = 0.0, h = 0.0, light = -1.0;
-	for (int i = 0; i < 26; i++) {
+	for (int i = 0; i < ${STEPS}; i++) {
 		h = heightAt(cell);
 		float leave = min(next.x, next.y);
 		if (h > 0.0 && ${TOP.toFixed(1)} - fall <= h) {
@@ -157,15 +161,22 @@ export class Clouds {
 		}
 		this.mesh = new THREE.Mesh(
 			this.geometry,
-			new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT }),
+			new THREE.ShaderMaterial({ name: 'nebbia', uniforms: this.uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT }),
 		)
 		this.mesh.frustumCulled = false
 		// Per prima: ciò che sta sotto la nebbia non va nemmeno disegnato.
 		this.mesh.renderOrder = -10
 	}
 
+	/** Falso per le schede video lente: resta il velo piatto sul mare. */
+	enabled = true
+
 	/** `span` è quanto mare si vede in altezza. */
 	update(camera: THREE.OrthographicCamera, span: number) {
+		if (!this.enabled) {
+			this.mesh.visible = false
+			return
+		}
 		const { uDown, uFromScreen, uToScreen, uPuff } = this.uniforms
 		camera.getWorldDirection(uDown.value)
 		uDown.value.divideScalar(-uDown.value.y)

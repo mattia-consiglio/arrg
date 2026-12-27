@@ -98,7 +98,7 @@ export class IslandLife {
 		atmosphere: Atmosphere,
 		private readonly particles: Particles,
 	) {
-		const material = patched(new THREE.MeshLambertMaterial({ vertexColors: true }), atmosphere.fog)
+		const material = patched(new THREE.MeshLambertMaterial({ name: 'vita sulle isole', vertexColors: true }), atmosphere.fog)
 		const crowd = (parts: THREE.BufferGeometry[], max = MAX) => {
 			const mesh = new THREE.InstancedMesh(merge(parts), material, max)
 			mesh.frustumCulled = false

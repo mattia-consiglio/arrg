@@ -427,11 +427,16 @@ const shade = (color: number, light: number) =>
 export function drawIcon(name: IconName) {
 	const model = new Model()
 	MODELS[name](model)
+	return drawSolid([GRID, GRID, GRID], (x, y, z) => model.cells[(z * GRID + y) * GRID + x], ICON_SIZE, model.matte)
+}
 
+/** Un solido di cubetti visto in isometria, ridotto a un quadrato di lato `size`. `at` dà il colore, o -1 dove è vuoto. */
+export function drawSolid([w, d, h]: [number, number, number], at: (x: number, y: number, z: number) => number, size: number, matte = false) {
 	// Dal cubetto più lontano al più vicino, così chi sta davanti copre.
-	const wide = GRID * 2 + 2
-	const canvas = new Int32Array(wide * wide * 2).fill(-1)
-	const box = { left: wide, right: 0, top: wide * 2, bottom: 0 }
+	const wide = w + d + 2
+	const tall = w + d + h + 4
+	const canvas = new Int32Array(wide * tall).fill(-1)
+	const box = { left: wide, right: 0, top: tall, bottom: 0 }
 	const put = (x: number, y: number, color: number) => {
 		canvas[y * wide + x] = color
 		box.left = Math.min(box.left, x)
@@ -439,38 +444,38 @@ export function drawIcon(name: IconName) {
 		box.top = Math.min(box.top, y)
 		box.bottom = Math.max(box.bottom, y)
 	}
-	for (let z = 0; z < GRID; z++)
-		for (let y = 0; y < GRID; y++)
-			for (let x = 0; x < GRID; x++) {
-				const color = model.cells[(z * GRID + y) * GRID + x]
+	for (let z = 0; z < h; z++)
+		for (let y = 0; y < d; y++)
+			for (let x = 0; x < w; x++) {
+				const color = at(x, y, z)
 				if (color < 0) continue
-				const sx = GRID + x - y
-				const sy = GRID + ((x + y) >> 1) - z
+				const sx = d + x - y
+				const sy = h + ((x + y) >> 1) - z
 				put(sx - 1, sy, shade(color, LIGHT.top))
 				put(sx, sy, shade(color, LIGHT.top))
 				put(sx - 1, sy + 1, shade(color, LIGHT.left))
-				put(sx, sy + 1, shade(color, model.matte ? LIGHT.left : LIGHT.right))
+				put(sx, sy + 1, shade(color, matte ? LIGHT.left : LIGHT.right))
 			}
 
 	// Riduce al lato dell'icona, lasciando un quadretto per il contorno.
-	const room = ICON_SIZE - 2
+	const room = size - 2
 	const scale = Math.max((box.right - box.left + 1) / room, (box.bottom - box.top + 1) / room)
 	const [midX, midY] = [(box.left + box.right + 1) / 2, (box.top + box.bottom + 1) / 2]
-	const icon = new Int32Array(ICON_SIZE ** 2).fill(-1)
-	const half = ICON_SIZE / 2
+	const icon = new Int32Array(size ** 2).fill(-1)
+	const half = size / 2
 	for (let y = 1; y <= room; y++)
 		for (let x = 1; x <= room; x++) {
 			const sx = Math.floor(midX + (x + 0.5 - half) * scale)
 			const sy = Math.floor(midY + (y + 0.5 - half) * scale)
-			if (sx >= 0 && sx < wide && sy >= 0 && sy < wide * 2) icon[y * ICON_SIZE + x] = canvas[sy * wide + sx]
+			if (sx >= 0 && sx < wide && sy >= 0 && sy < tall) icon[y * size + x] = canvas[sy * wide + sx]
 		}
 	const filled = icon.slice()
-	for (let y = 0; y < ICON_SIZE; y++)
-		for (let x = 0; x < ICON_SIZE; x++) {
-			const at = (dx: number, dy: number) =>
-				x + dx >= 0 && x + dx < ICON_SIZE && y + dy >= 0 && y + dy < ICON_SIZE &&
-				filled[(y + dy) * ICON_SIZE + x + dx] >= 0
-			if (!at(0, 0) && (at(1, 0) || at(-1, 0) || at(0, 1) || at(0, -1))) icon[y * ICON_SIZE + x] = OUTLINE
+	for (let y = 0; y < size; y++)
+		for (let x = 0; x < size; x++) {
+			const near = (dx: number, dy: number) =>
+				x + dx >= 0 && x + dx < size && y + dy >= 0 && y + dy < size &&
+				filled[(y + dy) * size + x + dx] >= 0
+			if (!near(0, 0) && (near(1, 0) || near(-1, 0) || near(0, 1) || near(0, -1))) icon[y * size + x] = OUTLINE
 		}
 	return icon
 }

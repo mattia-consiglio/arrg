@@ -42,7 +42,7 @@ import { Select } from './Select'
 import { shelved } from './save'
 import type { Hud, Session } from './session'
 
-export type PanelName = 'ship' | 'shop' | 'routes' | 'settings'
+export type PanelName = 'ship' | 'shop' | 'routes' | 'settings' | 'harbours'
 
 export interface Props {
 	hud: Hud
@@ -697,6 +697,13 @@ export function SettingsPanel({ hud, session, close }: Props) {
 					checked={settings.richEffects}
 					onChange={e => session.change({ richEffects: e.target.checked })}
 				/>
+			</label>
+			<label className="row">
+				<span className="name">
+					Nebbia a strati
+					<small>Nuvole a cubetti sul mare mai visto. Su Windows parte spenta: se accendendola il gioco si ferma, riparte da solo senza</small>
+				</span>
+				<input type="checkbox" checked={!!settings.layeredFog} onChange={e => session.change({ layeredFog: e.target.checked })} />
 			</label>
 			{(['music', 'effects'] as const).map(id => {
 				const { sound } = settings

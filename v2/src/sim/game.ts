@@ -30,7 +30,7 @@ import {
 	type WarshipId,
 	CATEGORIES,
 } from './data'
-import { ESCORTED, Fleet } from './fleet'
+import { ESCORTED, Fleet, LURE } from './fleet'
 import { huntRate, LAIR_REST, Lairs, placeLairs } from './monsters'
 import { islandNames, portNames } from './names'
 import { distance, Navigator, shoreDistance } from './path'
@@ -68,10 +68,12 @@ import { nextRandom } from './random'
 import { Sieges, truceFrom } from './sieges'
 import { Squadron } from './squadron'
 import { fogCells, Vision } from './vision'
+import { Yard } from './yard'
 import type {
 	Barrel,
 	Circle,
 	EnemySpawn,
+	Garrison,
 	GearId,
 	GoodId,
 	Port,
@@ -110,6 +112,11 @@ const ARRIVE = 2.5
 const LOOKOUT = 4.5
 /** Spazio in più da lasciare tra due scafi quando ci si passa accanto. */
 const PASSING = 2.5
+/** Quanto in fretta gira un mostro, e quanto ci mette a cominciare: radianti al secondo. */
+const MOST_SPIN = 1
+const SPIN_UP = 1.6
+/** Un mostro attacca solo chi ha davanti. */
+const FRONT = Math.cos(0.75)
 const BEAST_ROOM = 22
 /** Velocità con cui si arretra al posto di ormeggio. */
 const MOORING = 4
@@ -152,6 +159,7 @@ export type SavedPort = Pick<Port, 'id' | 'chest' | 'stock'> & {
 	share?: number
 	owner?: Port['owner']
 	truceUntil?: number
+	garrison?: Garrison
 }
 
 export interface SavedGame {
@@ -178,8 +186,11 @@ export interface SavedRoute {
 	stops: Stop[]
 	next: number
 	earned: number
+	renew?: boolean
+	losses?: number
+	level?: number
 	/** null se la nave è affondata e la rotta ne aspetta un'altra. */
-	ship: Pick<Ship, 'x' | 'z' | 'heading' | 'hp' | 'level' | 'points' | 'gear' | 'cargo'> | null
+	ship: (Pick<Ship, 'x' | 'z' | 'heading' | 'hp' | 'level' | 'points' | 'gear' | 'cargo'> & { gold?: number }) | null
 }
 
 /** Cosa è successo a gioco chiuso. */
@@ -202,6 +213,7 @@ export class Game {
 	readonly squadron: Squadron
 	readonly lairs: Lairs
 	readonly sieges: Sieges
+	readonly yard: Yard
 	readonly vision: Vision
 
 	constructor(seed = 1, saved?: SavedGame) {
@@ -235,6 +247,7 @@ export class Game {
 					share: owned?.share ?? 1,
 					quality: {},
 					truceUntil: owned?.truceUntil ?? truceFrom(Date.now()),
+					garrison: { ward: 0, bomb: 0, level: 1, losses: 0, ...owned?.garrison },
 				}
 			}),
 			ships: [],
@@ -302,6 +315,9 @@ export class Game {
 			// I punti di un mercantile dipendono solo dal suo livello.
 			if (trader) Object.assign(trader, ship, { points: trader.points }, this.navigator.nearestSea(ship))
 			this.world.routes.push({
+				renew: false,
+				losses: 0,
+				level: ship?.level ?? 1,
 				...route,
 				id: this.world.nextId++,
 				shipId: trader?.id ?? 0,
@@ -315,6 +331,17 @@ export class Game {
 			Object.assign(warship, ship, this.navigator.nearestSea(ship))
 			warship.post = post.kind !== 'escort' ? post : route ? { kind: 'escort', id: route.id } : null
 		}
+		this.yard = new Yard({
+			world: this.world,
+			squadron: this.squadron,
+			captain: () => this.player ?? this.fallen,
+			traders: () => [this.traders, this.fleetLimit],
+			warships: () => [this.squadron.ships.length, this.warshipLimit],
+			launch: (category, level, port) => {
+				const at = { ...this.offDock(port, 14, 14), level }
+				return category === 'cargo' ? this.addTrader(level, at) : this.addWarship(category, at)
+			},
+		})
 		this.sieges = new Sieges({
 			world: this.world,
 			random: () => this.random(),
@@ -483,6 +510,26 @@ export class Game {
 		return true
 	}
 
+	/** I porti del giocatore dal più vicino, con la strada da fare e il tempo che serve. */
+	harbours() {
+		const ship = this.player ?? this.fallen
+		if (!ship) return []
+		const { speed } = statsFor(ship)
+		return this.world.ports
+			.filter(p => p.owner === 'player')
+			.map(port => {
+				let at: Point = ship
+				let length = 0
+				for (const next of this.navigator.find(ship, port.dock)) {
+					length += distance(at, next)
+					at = next
+				}
+				const here = ship.docked && ship.dockPort === port.id
+				return { id: port.id, length: here ? 0 : length, seconds: here ? 0 : length / speed }
+			})
+			.sort((a, b) => a.length - b.length)
+	}
+
 	private runPort(port: Port, seconds: number) {
 		port.chest = Math.min(port.chestSize, port.chest + (port.income * seconds) / 60)
 		produce(port, seconds)
@@ -557,7 +604,7 @@ export class Game {
 			const left = route.stops.filter(s => s.portId !== port.id).map(s => ({ ...s, via: [] }))
 			const stops = left.filter((s, i) => i === 0 || s.portId !== left[i - 1].portId)
 			if (stops.length > 2 && stops[0].portId === stops[stops.length - 1].portId) stops.pop()
-			this.setStops(route.id, stops.length ? stops : [{ portId: this.nearestPort().id, deliver: 'sell', load: null, via: [] }])
+			this.setStops(route.id, stops.length ? stops : [{ portId: this.nearestPort().id, deliver: 'auto', load: null, via: [] }])
 		}
 		for (const ship of this.squadron.mates({ kind: 'guard', id: port.id })) this.squadron.reassign(ship)
 		world.events.push({ type: 'lost', portId: port.id })
@@ -705,14 +752,18 @@ export class Game {
 		const route: Route = orphan ?? {
 			id: world.nextId++,
 			shipId: 0,
-			stops: [{ portId: port.id, deliver: 'sell', load: null, via: [] }],
+			stops: [{ portId: port.id, deliver: 'auto', load: null, via: [] }],
 			next: 0,
 			waiting: null,
 			fleeing: false,
 			earned: 0,
+			renew: false,
+			losses: 0,
+			level: 1,
 		}
 		route.shipId = ship.id
 		route.waiting = null
+		Object.assign(route, { losses: 0, level: 1 })
 		if (!orphan) world.routes.push(route)
 		Object.assign(ship, this.fleet.berth(port, route))
 		return route
@@ -728,6 +779,7 @@ export class Game {
 			ship.level++
 			ship.points = pointsFor(ship.category, ship.level)
 		})
+		route.level = ship.level
 		return true
 	}
 
@@ -956,6 +1008,7 @@ export class Game {
 		this.lairs.step(dt)
 		this.sieges.step(dt)
 		this.squadron.step(dt)
+		this.yard.step(dt)
 		this.followLead(dt)
 		for (const ship of world.ships) {
 			if (ship.category === 'tower') this.watch(ship)
@@ -1021,6 +1074,7 @@ export class Game {
 			wait: this.random() * 3,
 			gold: owner === 'enemy' ? 20 + points.hold * 6 + spawn.level * 10 : 0,
 			repathLeft: 0,
+			spin: 0,
 		}
 		ship.hp = statsFor(ship).maxHp
 		this.world.ships.push(ship)
@@ -1054,7 +1108,7 @@ export class Game {
 				const prey = this.fleet.shipOf(route)
 				if (!prey || this.isSafe(prey) || distance(prey, ship.home) > ship.roam + HUNT_MARGIN) continue
 				const guarded = ESCORTED ** this.squadron.mates({ kind: 'escort', id: route.id }).length
-				if (this.random() < huntRate(ship.level, prey.level) * guarded * dt) this.provoke(ship, prey.id)
+				if (this.random() < huntRate(ship.level, prey.level) * guarded * (prey.gold > 0 ? LURE : 1) * dt) this.provoke(ship, prey.id)
 			}
 		if (ship.targetId !== null) {
 			// Chi assalta un porto non si stanca: smette solo quando l'assalto finisce.
@@ -1124,7 +1178,8 @@ export class Game {
 		ship.repathLeft = 0.5
 		const wanted = statsFor(ship).range * FIGHTING_DISTANCE
 		if (isBeast(ship.category)) {
-			ship.path = distance(ship, target) > wanted ? [{ x: target.x, z: target.z }] : []
+			// Una volta partito si avvicina davvero, così non si ferma e riparte di continuo.
+			ship.path = distance(ship, target) > wanted * (ship.path.length ? 0.8 : 1) ? [{ x: target.x, z: target.z }] : []
 			return
 		}
 		// Dal porto si esce prima in mare aperto: dentro la zona sicura non si può combattere.
@@ -1200,6 +1255,7 @@ export class Game {
 		stats.speed = this.squadron.pace(ship, stats.speed)
 		if (ship.dash > DASH.rest - DASH.lasts) stats.speed *= DASH.boost
 		while (ship.path.length && this.reached(ship, ship.path[0])) ship.path.shift()
+		this.stepAside(ship)
 		const next = ship.path[0]
 		let wanted = 0
 		if (next) {
@@ -1211,14 +1267,16 @@ export class Game {
 			if (!clear) wanted *= 0.15
 			if (last) wanted = Math.min(wanted, distance(ship, next) * 0.9 + 0.8)
 			const maxTurn = Math.max(0.6, 1.5 - ship.level * 0.05) * dt
-			ship.heading += Math.max(-maxTurn, Math.min(maxTurn, turn))
+			if (isBeast(ship.category)) this.swerve(ship, turn, dt)
+			else ship.heading += Math.max(-maxTurn, Math.min(maxTurn, turn))
 		} else if (ship.chasing) {
 			// Ferma davanti al bersaglio, mostra il fianco con i cannoni. Un mostro lo guarda in faccia.
 			const target = this.ship(ship.targetId)
 			if (target) {
 				const bow = angleDelta(ship.heading, headingTo(ship, target))
-				const turn = isBeast(ship.category) ? bow : bow - Math.sign(bow || 1) * (Math.PI / 2)
-				ship.heading += Math.max(-0.6 * dt, Math.min(0.6 * dt, turn))
+				const turn = bow - Math.sign(bow || 1) * (Math.PI / 2)
+				if (isBeast(ship.category)) this.swerve(ship, bow, dt)
+				else ship.heading += Math.max(-0.6 * dt, Math.min(0.6 * dt, turn))
 			}
 		} else if (ship.dockPort !== null && !ship.docked) {
 			ship.docked = true
@@ -1232,6 +1290,30 @@ export class Game {
 		ship.speed += Math.max(-7 * dt, Math.min(4.5 * dt, wanted - ship.speed))
 		ship.x += Math.sin(ship.heading) * ship.speed * dt
 		ship.z += Math.cos(ship.heading) * ship.speed * dt
+	}
+
+	/** Un mostro comincia e finisce di girare un po' alla volta. */
+	private swerve(beast: Ship, turn: number, dt: number) {
+		const wanted = Math.max(-MOST_SPIN, Math.min(MOST_SPIN, turn * 1.4))
+		beast.spin += Math.max(-SPIN_UP * dt, Math.min(SPIN_UP * dt, wanted - beast.spin))
+		beast.heading += beast.spin * dt
+	}
+
+	/** Un punto di passaggio occupato da una nave ferma si sposta di lato: altrimenti le girerebbe attorno per sempre. */
+	private stepAside(ship: Ship) {
+		const [next, after] = ship.path
+		if (!after || distance(ship, next) > 25) return
+		const idle = this.world.ships.find(
+			o => o !== ship && o.speed < 1 && distance(o, next) < radiusOf(ship) + radiusOf(o) + PASSING,
+		)
+		if (!idle) return
+		const reach = radiusOf(ship) + radiusOf(idle) + PASSING + 1
+		const length = (p: Point) => distance(ship, p) + distance(p, after)
+		const [best] = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8)
+			.map(a => ({ x: idle.x + Math.sin(a) * reach, z: idle.z + Math.cos(a) * reach }))
+			.filter(p => this.navigator.clear(ship, p) && this.navigator.clear(p, after))
+			.sort((a, b) => length(a) - length(b))
+		if (best) ship.path = [best, ...ship.path.slice(1)]
 	}
 
 	/** Arrivata, oppure il posto è occupato da un'altra nave ferma e le è già accanto. */
@@ -1352,9 +1434,10 @@ export class Game {
 		}
 	}
 
-	/** I cannoni stanno sui fianchi: a prua e a poppa non si spara. Una torre ne ha tutto intorno. */
+	/** I cannoni stanno sui fianchi: a prua e a poppa non si spara. Una torre ne ha tutto intorno, un mostro attacca di fronte. */
 	bears(ship: Ship, target: Point) {
-		return ship.category === 'tower' || isBeast(ship.category) || Math.abs(Math.cos(angleDelta(ship.heading, headingTo(ship, target)))) < BROADSIDE
+		const ahead = Math.cos(angleDelta(ship.heading, headingTo(ship, target)))
+		return ship.category === 'tower' || (isBeast(ship.category) ? ahead > FRONT : Math.abs(ahead) < BROADSIDE)
 	}
 
 	private shoot(ship: Ship, dt: number) {
@@ -1442,6 +1525,7 @@ export class Game {
 		const { world } = this
 		world.ships = world.ships.filter(s => s !== ship)
 		world.events.push({ type: 'sunk', ship })
+		if (ship.owner === 'player') this.yard.mourn(ship)
 		const isPlayer = ship.id === world.playerId
 		const lost = isPlayer ? Math.ceil(ship.gold / 2) : ship.gold
 		const count = lost > 0 ? Math.min(3, 1 + Math.floor(ship.level / 2)) : 0

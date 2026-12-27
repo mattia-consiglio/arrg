@@ -13,6 +13,7 @@ export class Night {
 
 	constructor() {
 		const material = new THREE.ShaderMaterial({
+			name: 'notte',
 			uniforms: { uDark: this.dark, uMoon: { value: MOON } },
 			vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
 			fragmentShader: 'uniform float uDark; uniform vec3 uMoon; void main() { gl_FragColor = vec4(mix(vec3(1.0), uMoon, uDark), 1.0); }',

@@ -3,7 +3,8 @@ import { isBeast, shipLength, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
 import { darkness } from '../sim/monsters'
 import type { BeastId, GameEvent, Point, Route, Ship, Shot, ShotLook } from '../sim/types'
-import { beastGeometry, beastScale, GLOWS } from './beastModel'
+import { beastGeometry, beastScale, GLOWS, SWIMMERS } from './beastModel'
+import { Diagnosis } from './diagnosis'
 import { HullWater } from './hullWater'
 import { IslandLife, merge } from './islandLife'
 import { IslandMesh } from './islandMesh'
@@ -13,7 +14,7 @@ import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
 import { towerGeometry, towerMuzzle } from './towerModel'
 import { shipBeam, muzzleOf, shipGeometry, shipLights, type ShipCategory } from './shipModel'
-import { createShipMaterials } from './shipMaterial'
+import { createShipMaterials, createSwimMaterials } from './shipMaterial'
 import { TapMarks } from './tapMarks'
 import { Terrain } from './terrain'
 import { Wakes } from './wakes'
@@ -25,6 +26,8 @@ const TOP_PITCH = Math.PI / 2 - 0.001
 const MIN_VIEW = 26
 const MAX_VIEW = 95
 const MIN_MAP = 260
+/** Punti disegnati a ogni fotogramma, al massimo. */
+const MOST_PIXELS = 3_400_000
 /** Secondi senza trascinare prima che la visuale torni sulla nave. */
 const AUTO_CENTER_AFTER = 2.5
 const SHADOW_SPAN = 70
@@ -63,6 +66,9 @@ interface ShipView {
 	trim: number
 	heading: number
 	glow: ReturnType<typeof glowMesh> | null
+	/** Bracciate di un mostro e materiali che lo piegano, null per chi non nuota così. */
+	stroke: number
+	swim: ReturnType<typeof createSwimMaterials> | null
 }
 
 interface Sinking {
@@ -135,18 +141,22 @@ export class View {
 	/** I proiettili dei mostri sono più grossi di una palla di cannone. */
 	private readonly shotSize = new THREE.Vector3(2, 2, 2)
 	private readonly raycaster = new THREE.Raycaster()
+	/** Solo quando si cerca un problema della scheda video. */
+	readonly diagnosis: Diagnosis | null = null
 	private mapBlend = 0
 	private time = 0
 	private shake = 0
 	private width = 1
 	private height = 1
-	private pixelRatio = Math.min(window.devicePixelRatio, 2)
+	private pixelRatio = 1
+	private mostRatio = 2
 	private slowFrames = 0
 
 	constructor(
 		canvas: HTMLCanvasElement,
 		private readonly game: Game,
 		richEffects: boolean,
+		diagnose = false,
 	) {
 		this.renderer = new THREE.WebGLRenderer({
 			canvas,
@@ -272,17 +282,32 @@ export class View {
 		}
 
 		this.barrelGeometry = barrelGeometry()
+		this.water.mesh.material.name = 'mare'
+		ground.name = 'isole'
 		this.setRichEffects(richEffects)
+		if (diagnose) this.diagnosis = new Diagnosis(this.renderer, this.scene)
 		this.resize()
 		const player = game.player
 		if (player) Object.assign(this.focus, { x: player.x, z: player.z })
+	}
+
+	/** Su Windows il browser traduce gli shader per Direct3D, che con i cicli lunghi può bloccarsi. */
+	get direct3d() {
+		const gl = this.renderer.getContext()
+		const info = gl.getExtension('WEBGL_debug_renderer_info')
+		return !!info && /direct3d/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)))
+	}
+
+	setLayeredFog(on: boolean) {
+		this.clouds.enabled = on
 	}
 
 	setRichEffects(on: boolean) {
 		this.renderer.shadowMap.enabled = on
 		this.sun.castShadow = on
 		this.particles.setRich(on)
-		this.pixelRatio = Math.min(window.devicePixelRatio, on ? 2 : 1.25)
+		this.mostRatio = on ? 2 : 1.25
+		this.pixelRatio = this.mostRatio
 		this.scene.traverse(o => {
 			if (o instanceof THREE.Mesh) o.material.needsUpdate = true
 		})
@@ -292,6 +317,8 @@ export class View {
 	resize() {
 		this.width = window.innerWidth
 		this.height = window.innerHeight
+		// Su uno schermo molto grande si disegnano meno punti, e il browser li ingrandisce.
+		this.pixelRatio = Math.min(this.pixelRatio, window.devicePixelRatio, this.mostRatio, Math.max(0.75, Math.sqrt(MOST_PIXELS / (this.width * this.height))))
 		this.renderer.setPixelRatio(this.pixelRatio)
 		this.renderer.setSize(this.width, this.height, false)
 	}
@@ -312,7 +339,10 @@ export class View {
 
 	toggleMap() {
 		this.mapOpen = !this.mapOpen
-		if (this.mapOpen) this.recenter()
+		if (!this.mapOpen) return
+		// Chi l'ha chiusa avvicinandola non la ritrova al limite.
+		this.mapHeight = Math.max(this.mapHeight, MIN_MAP * 1.8)
+		this.recenter()
 	}
 
 	/** Torna sulla nave del giocatore. */
@@ -333,6 +363,27 @@ export class View {
 		if (player) Object.assign(this.mapFocus, { x: player.x, z: player.z })
 	}
 
+	private dive() {
+		const { player } = this.game
+		const { x, z } = this.mapFocus
+		this.mapOpen = false
+		this.watchedId = null
+		this.following = !!player && Math.hypot(player.x - x, player.z - z) < MAX_VIEW * 0.5
+		if (!this.following) Object.assign(this.focus, { x, z })
+		this.idle = 0
+		this.viewHeight = MAX_VIEW
+	}
+
+	/** Il porto amico toccato mentre si sceglie una rotta: va bene anche vicino al molo o al suo nome. */
+	stopAt(px: number, py: number): number | null {
+		const near = this.game.world.ports
+			.filter(p => this.game.vision.knows(p.dock))
+			.map(p => ({ id: p.id, at: this.toScreen(p.dock) }))
+			.map(({ id, at }) => ({ id, d: Math.hypot(at.x - px, at.y - py) }))
+			.sort((a, b) => a.d - b.d)[0]
+		return near && near.d < 52 ? near.id : this.portAt(px, py)
+	}
+
 	/** La mappa è abbastanza vicina da leggere i nomi dei porti. */
 	get mapClose() {
 		return this.mapHeight < 520
@@ -342,20 +393,28 @@ export class View {
 		return this.mapBlend
 	}
 
-	/** Porta la mappa a inquadrare tutta la rotta, lasciando spazio ai pannelli. */
+	/** Parte dello schermo a sinistra coperta da un pannello mentre si sceglie una rotta. */
+	private get covered() {
+		return this.editing ? Math.min(410, this.width * 0.5) : 0
+	}
+
+	/** Porta la mappa a inquadrare tutti i punti, lasciando spazio ai pannelli. */
 	showRoute(points: Point[]) {
 		const xs = points.map(p => p.x)
 		const zs = points.map(p => p.z)
 		const [left, right] = [Math.min(...xs), Math.max(...xs)]
 		const [top, bottom] = [Math.min(...zs), Math.max(...zs)]
 		Object.assign(this.mapFocus, { x: (left + right) / 2, z: (top + bottom) / 2 })
-		const fit = Math.max((bottom - top) * 2.2, ((right - left) * 1.7 * this.height) / this.width)
+		const fit = Math.max((bottom - top) * 1.5, ((right - left) * 1.5 * this.height) / (this.width * 0.48))
 		this.mapHeight = Math.max(MIN_MAP, Math.min(this.game.world.size, fit))
 	}
 
 	zoomBy(factor: number) {
 		if (this.mapOpen) {
-			this.mapHeight = Math.max(MIN_MAP, Math.min(this.game.world.size * 1.04, this.mapHeight * factor))
+			const wanted = this.mapHeight * factor
+			// Avvicinando ancora la mappa si entra nel gioco, nel punto che si stava guardando.
+			if (wanted < MIN_MAP * 0.92 && !this.editing) this.dive()
+			else this.mapHeight = Math.max(MIN_MAP, Math.min(this.game.world.size * 1.04, wanted))
 			return
 		}
 		this.viewHeight = Math.max(MIN_VIEW, Math.min(MAX_VIEW, this.viewHeight * factor))
@@ -461,7 +520,8 @@ export class View {
 		const pitch = mix(ISO_PITCH, TOP_PITCH, t)
 		const yaw = mix(ISO_YAW, 0, t)
 		const jolt = this.shake * (1 - t)
-		const cx = mix(this.focus.x, this.mapFocus.x, t) + (Math.random() - 0.5) * jolt
+		const aside = (this.covered / 2 / this.height) * this.span
+		const cx = mix(this.focus.x, this.mapFocus.x - aside, t) + (Math.random() - 0.5) * jolt
 		const cz = mix(this.focus.z, this.mapFocus.z, t) + (Math.random() - 0.5) * jolt
 		const flat = Math.cos(pitch) * 200
 		this.camera.position.set(cx + Math.sin(yaw) * flat, Math.sin(pitch) * 200, cz + Math.cos(yaw) * flat)
@@ -506,7 +566,9 @@ export class View {
 		this.wakes.update(this.time, 1 - ease(this.mapBlend))
 		this.particles.update(dt)
 		this.tapMarks.update(dt)
+		this.diagnosis?.before()
 		this.renderer.render(this.scene, this.camera)
+		this.diagnosis?.after()
 		this.adaptQuality(dt)
 	}
 
@@ -554,8 +616,11 @@ export class View {
 	}
 
 	private makeShip(ship: Ship): ShipView {
-		const mesh = new THREE.Mesh(this.geometryOf(ship), this.shipMaterials.solid)
-		mesh.customDepthMaterial = this.shipMaterials.shadow
+		const style = isBeast(ship.category) && SWIMMERS[ship.category]
+		const swim = style ? createSwimMaterials(this.atmosphere, style) : null
+		const { solid, shadow } = swim ?? this.shipMaterials
+		const mesh = new THREE.Mesh(this.geometryOf(ship), solid)
+		mesh.customDepthMaterial = shadow
 		mesh.castShadow = mesh.receiveShadow = true
 		const group = new THREE.Group()
 		group.add(mesh)
@@ -569,7 +634,7 @@ export class View {
 			lights.renderOrder = GLOW_ORDER
 			group.add(lights)
 		}
-		return { group, mesh, lights, level: ship.level, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, heading: ship.heading, glow }
+		return { group, mesh, lights, level: ship.level, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, heading: ship.heading, glow, stroke: ship.id * 1.7, swim }
 	}
 
 	private syncShips(dt: number) {
@@ -594,7 +659,7 @@ export class View {
 			view.kickSpeed += (-view.kick * 60 - view.kickSpeed * 5) * dt
 			view.kick += view.kickSpeed * dt
 			if (isBeast(ship.category)) {
-				this.syncBeast(ship, ship.category, view)
+				this.syncBeast(ship, ship.category, view, dt)
 				continue
 			}
 			const turning = dt > 0 ? Math.sin(ship.heading - view.heading) / dt : 0
@@ -620,19 +685,30 @@ export class View {
 		for (const [id, view] of this.ships)
 			if (!alive.has(id)) {
 				this.scene.remove(view.group)
+				view.swim?.solid.dispose()
+				view.swim?.shadow.dispose()
 				this.ships.delete(id)
 			}
 	}
 
 	/** Ogni mostro si muove a modo suo: chi nuota di traverso, chi pulsa, chi ondeggia. */
-	private syncBeast(ship: Ship, kind: BeastId, view: ShipView) {
+	private syncBeast(ship: Ship, kind: BeastId, view: ShipView, dt: number) {
 		const { group } = view
 		const t = this.time + view.phase
 		const size = beastScale(ship.level) * this.onMap(1 / 180)
-		const swim = kind === 'shark' || kind === 'serpent' ? Math.sin(t * (2 + ship.speed * 0.4)) * 0.16 : Math.sin(t * 0.7) * 0.05
+		// Le bracciate si sommano un po' alla volta: più è veloce più sono fitte, senza mai saltare.
+		view.stroke += dt * (1.4 + ship.speed * 0.45)
+		const turning = dt > 0 ? Math.sin(ship.heading - view.heading) / dt : 0
+		view.heading = ship.heading
+		view.heel += (Math.max(-0.5, Math.min(0.5, turning * 0.9)) - view.heel) * (1 - Math.exp(-dt * 2))
+		if (view.swim) {
+			view.swim.uniforms.uStroke.value = view.stroke
+			view.swim.uniforms.uBend.value = view.heel
+		}
+		const sway = view.swim ? 0 : Math.sin(t * 0.7) * 0.05
 		group.position.set(ship.x, Math.sin(t * 1.1) * 0.35, ship.z)
 		// Ogni attacco lo fa scattare in avanti.
-		group.rotation.set(Math.sin(t * 0.8) * 0.04 + Math.abs(view.kick) * 1.6, ship.heading + swim, Math.sin(t * 0.9 + 1) * 0.05)
+		group.rotation.set(Math.sin(t * 0.8) * 0.04 + Math.abs(view.kick) * 1.6, ship.heading + sway, Math.sin(t * 0.9 + 1) * 0.05)
 		const pulse = kind === 'jelly' ? Math.sin(t * 2.4) * 0.07 : 0
 		group.scale.set(size * (1 + pulse), size * (1 - pulse), size * (1 + pulse))
 		if (view.glow) view.glow.material.opacity = darkness(this.game.world.time) * (0.11 + Math.sin(t * 3) * 0.02) * (1 - ease(this.mapBlend))

@@ -113,6 +113,7 @@ export class HullWater {
 		this.geometry.setAttribute('aPlace', this.place.setUsage(THREE.DynamicDrawUsage))
 		this.geometry.setAttribute('aHull', this.hull.setUsage(THREE.DynamicDrawUsage))
 		const material = new THREE.ShaderMaterial({
+			name: 'acqua attorno agli scafi',
 			vertexShader: VERTEX,
 			fragmentShader: FRAGMENT,
 			uniforms: { uTime: this.time },

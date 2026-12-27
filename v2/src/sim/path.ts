@@ -131,6 +131,11 @@ export class Navigator {
 		return this.toPoint(this.freeCell(inside))
 	}
 
+	/** Vero se si può andare dritti da un punto all'altro senza toccare la costa. */
+	clear(from: Point, to: Point) {
+		return lineIsClear(this.islands, from, to, CLEARANCE - 1)
+	}
+
 	find(from: Point, to: Point): Point[] {
 		const goal = this.nearestSea(to)
 		if (lineIsClear(this.islands, from, goal, CLEARANCE - 1)) return [goal]
