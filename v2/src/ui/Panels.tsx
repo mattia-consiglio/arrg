@@ -384,10 +384,10 @@ function NextStep({ hud, session }: Omit<Props, 'close'>) {
 				name={built ? `${GOODS[output.good].name}, livello ${port.levels.step}` : `Produci ${lower(output.good)} qui`}
 				detail={
 					locked
-						? `Serve la nave al livello ${needed}`
+						? `Si sblocca quando la tua nave arriva al livello ${needed}. Ora è al ${hud.level}`
 						: built
-							? `Fino a ${decimal(next)} al minuto`
-							: `${decimal(next)} al minuto, ${recipe(output)}`
+							? `${share ? `Da ${decimal(output.perMinute / share)} a` : 'Fino a'} ${decimal(next)} al minuto`
+							: `Sbloccata: puoi costruirla. ${decimal(next)} al minuto, ${recipe(output)}`
 				}
 				cost={worksCost('step', port.levels.step)}
 				gold={hud.gold}
@@ -416,13 +416,43 @@ function NextStep({ hud, session }: Omit<Props, 'close'>) {
 	)
 }
 
-export const IMPROVE_ID = 'improve'
+/** Ogni merce del porto ha il suo livello, e sale per conto suo. In fondo il magazzino, che serve a tutte. */
+export function Improvements({ hud, session }: Omit<Props, 'close'>) {
+	const { port } = hud
+	if (!port) return null
+	const { output, next } = port
+	return (
+		<>
+			{output && (
+				<Offer
+					icon={output.good}
+					name={`${GOODS[output.good].name}, livello ${port.levels.work}`}
+					detail={`Da ${decimal(output.perMinute)} a ${decimal(next.perMinute)} al minuto${qualityAt(port.levels.work + 1) > qualityAt(port.levels.work) ? `, qualità ${QUALITIES[qualityAt(port.levels.work + 1)]}` : ''}`}
+					cost={worksCost('work', port.levels.work)}
+					gold={hud.gold}
+					locked={false}
+					act={() => session.upgrade('work')}
+				/>
+			)}
+			<NextStep hud={hud} session={session} />
+			<Offer
+				icon="store"
+				name={`Magazzino, livello ${port.levels.store}`}
+				detail={`Spazio da ${port.storeSize} a ${next.storeSize}`}
+				cost={worksCost('store', port.levels.store)}
+				gold={hud.gold}
+				locked={false}
+				act={() => session.upgrade('store')}
+			/>
+		</>
+	)
+}
 
 /** La merce del porto è già del giocatore: si carica e si scarica gratis, senza conferma. */
 export function Store({ hud, session }: Omit<Props, 'close'>) {
 	const { port } = hud
 	if (!port) return null
-	const { output, step, stock, next } = port
+	const { output, step, stock } = port
 	const used = stockUsed(port)
 	const making = [output, step?.built ? step.output : null].flatMap(o => (o ? [o.good, ...o.from.map(([id]) => id)] : []))
 	const shown = GOOD_IDS.filter(
@@ -491,30 +521,6 @@ export function Store({ hud, session }: Omit<Props, 'close'>) {
 					</div>
 				)
 			})}
-			<h3 id={IMPROVE_ID}>Migliora il porto</h3>
-			<NextStep hud={hud} session={session} />
-			<div className="columns">
-				<Offer
-					icon="store"
-					name={`Magazzino, livello ${port.levels.store}`}
-					detail={`Spazio da ${port.storeSize} a ${next.storeSize}`}
-					cost={worksCost('store', port.levels.store)}
-					gold={hud.gold}
-					locked={false}
-					act={() => session.upgrade('store')}
-				/>
-				{output && (
-					<Offer
-						icon={output.good}
-						name={`Produzione, livello ${port.levels.work}`}
-						detail={`Da ${decimal(output.perMinute)} a ${decimal(next.perMinute)} al minuto${qualityAt(port.levels.work + 1) > qualityAt(port.levels.work) ? `, qualità ${QUALITIES[qualityAt(port.levels.work + 1)]}` : ''}`}
-						cost={worksCost('work', port.levels.work)}
-						gold={hud.gold}
-						locked={false}
-						act={() => session.upgrade('work')}
-					/>
-				)}
-			</div>
 		</>
 	)
 }

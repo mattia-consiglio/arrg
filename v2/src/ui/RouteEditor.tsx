@@ -265,7 +265,7 @@ export function PortSheet({ portId, hud, session }: { portId: number; hud: Hud; 
 				</>
 			)}
 			<h3>Cosa si lavora qui</h3>
-			<Works port={port} />
+			<Works port={port} level={hud.level} />
 			{!editing && info && (
 				<>
 					<h3>A chi vendere</h3>

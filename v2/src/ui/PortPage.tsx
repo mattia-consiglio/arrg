@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { GOODS, SUPPLY_IDS, WORKSHOPS } from '../sim/data'
 import { madeWith, makesHere, tripsOf } from '../sim/itinerary'
-import { balanceOf, missingFor, outputOf, portLevel, stepOf, stockUsed, storeSize, towardsNext, WORKS_PER_LEVEL, type Output } from '../sim/production'
+import { balanceOf, missingFor, outputOf, portLevel, stepOf, stockUsed, storeSize, towardsNext, WORKS_PER_LEVEL, worksLevel, type Output } from '../sim/production'
 import { sellPrice } from '../sim/progress'
 import type { GoodId, Port } from '../sim/types'
 import { Gold, IconButton, Tabs } from './controls'
 import { decimal, listed } from './format'
 import { Icon, type IconName } from './Icon'
-import { IMPROVE_ID, Market, Panel, Store, Yard, type Props } from './Panels'
+import { Improvements, Market, Panel, Store, Yard, type Props } from './Panels'
 import { RouteCard } from './RoutePanels'
 import type { Hud, Session } from './session'
 
@@ -38,13 +38,8 @@ export function PortPanel({ portId, hud, session, close, ...links }: Props & Lin
 	const [tab, setTab] = useState<Tab>('port')
 	const port = session.game.world.ports.find(p => p.id === portId)
 	if (!port) return null
-	const here = hud.port?.friendly && hud.port.id === portId
+	const here = !!hud.port?.friendly && hud.port.id === portId
 	const shown = here || tab in FAR_TABS ? tab : 'port'
-	/** I miglioramenti stanno in fondo al magazzino: ci si arriva con un tocco. */
-	const improve = () => {
-		setTab('store')
-		window.setTimeout(() => document.getElementById(IMPROVE_ID)?.scrollIntoView(), 50)
-	}
 	return (
 		<Panel
 			key={shown}
@@ -77,7 +72,7 @@ export function PortPanel({ portId, hud, session, close, ...links }: Props & Lin
 			}
 			close={close}
 		>
-			{shown === 'port' && <Overview port={port} hud={hud} session={session} close={close} links={links} showShips={() => setTab('ships')} improve={here ? improve : undefined} />}
+			{shown === 'port' && <Overview port={port} hud={hud} session={session} close={close} links={links} showShips={() => setTab('ships')} here={here} />}
 			{shown === 'ships' && <PortRoutes port={port} hud={hud} session={session} close={close} links={links} />}
 			{shown === 'goods' && <Market hud={hud} session={session} />}
 			{shown === 'store' && <Store hud={hud} session={session} />}
@@ -90,10 +85,11 @@ interface OverviewProps extends Props {
 	port: Port
 	links: Links
 	showShips: () => void
-	improve?: () => void
+	/** Il giocatore è in questo porto, e può migliorarlo. */
+	here: boolean
 }
 
-function Overview({ port, hud, session, close, links, showShips, improve }: OverviewProps) {
+function Overview({ port, hud, session, close, links, showShips, here }: OverviewProps) {
 	const { island, towers, warships, chest } = hud.ports.find(p => p.id === port.id)!
 	const done = towardsNext(port)
 	const facts: [IconName, string, string][] = [
@@ -116,11 +112,6 @@ function Overview({ port, hud, session, close, links, showShips, improve }: Over
 						{WORKS_PER_LEVEL - done === 1 ? 'manca 1 miglioramento' : `mancano ${WORKS_PER_LEVEL - done} miglioramenti`} al {portLevel(port) + 1}
 					</small>
 				</span>
-				{improve && (
-					<IconButton icon="plus" label="Migliora magazzino e produzione" act={improve}>
-						Migliora
-					</IconButton>
-				)}
 			</div>
 			<div className="facts-line port-facts">
 				{facts.map(([icon, value, name]) => (
@@ -131,7 +122,15 @@ function Overview({ port, hud, session, close, links, showShips, improve }: Over
 				<small>{island}</small>
 			</div>
 			<h3>Cosa si lavora qui</h3>
-			<Works port={port} openGood={links.openGood} />
+			<Works port={port} level={hud.level} openGood={links.openGood} />
+			{here ? (
+				<>
+					<h3>Migliora ogni risorsa</h3>
+					<Improvements hud={hud} session={session} />
+				</>
+			) : (
+				<p className="lead">Per migliorare le lavorazioni devi essere in questo porto.</p>
+			)}
 			<div className="columns market">
 				<div>
 					<h3>A chi vendere</h3>
@@ -180,9 +179,11 @@ const Arrow = ({ text, on }: { text: string; on: boolean }) => (
 )
 
 /** Ogni riga va da ciò che entra a ciò che esce, con il nome dell'edificio che lo fa. */
-export function Works({ port, openGood }: { port: Port; openGood?: (good: GoodId) => void }) {
+export function Works({ port, level, openGood }: { port: Port; /** Il livello del giocatore. */ level: number; openGood?: (good: GoodId) => void }) {
 	const main = outputOf(port)
 	const own = port.owner === 'player'
+	/** Livello della nave a cui si può costruire il passaggio successivo. */
+	const unlock = worksLevel('step', port)
 	const built = port.levels.step > 0
 	const step = port.step && stepOf(port, Math.max(1, port.levels.step))
 	if (!main && !step) return <p className="lead">Qui non si produce niente: il porto può conservare merci e comprarle.</p>
@@ -217,8 +218,8 @@ export function Works({ port, openGood }: { port: Port; openGood?: (good: GoodId
 			<Node
 				port={port}
 				good={step.good}
-				work={WORKSHOPS[step.good] ?? 'Lavorazione'}
-				state={!built ? 'da costruire' : !step.perMinute ? 'ferma per tua scelta' : stopped(step) ? `ferma, manca ${lower(stopped(step)!)}` : makes(step)}
+				work={`${WORKSHOPS[step.good] ?? 'Lavorazione'}${built ? ` · Liv ${port.levels.step}` : ''}`}
+				state={!built ? (unlock > level ? `si sblocca con la nave al livello ${unlock}` : own ? 'sbloccata, da costruire' : 'da costruire') : !step.perMinute ? 'ferma per tua scelta' : stopped(step) ? `ferma, manca ${lower(stopped(step)!)}` : makes(step)}
 				bad={own && built && !!stopped(step)}
 				openGood={openGood}
 			/>
@@ -233,7 +234,7 @@ export function Works({ port, openGood }: { port: Port; openGood?: (good: GoodId
 					<Node
 						port={port}
 						good={main.good}
-						work={WORKSHOPS[main.good] ?? 'Lavorazione'}
+						work={`${WORKSHOPS[main.good] ?? 'Lavorazione'}${own ? ` · Liv ${port.levels.work}` : ''}`}
 						state={stopped(main) ? `ferma, manca ${lower(stopped(main)!)}` : full && !main.from.length ? 'ferma, magazzino pieno' : makes(main)}
 						bad={!!stopped(main) || (full && !main.from.length)}
 						openGood={openGood}
