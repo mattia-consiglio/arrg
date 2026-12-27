@@ -97,7 +97,7 @@ function Panels({ session }: { session: Session }) {
 			{!panel && !editing && warship && (
 				<WarshipCard ship={warship} hud={hud} session={session} openFleet={() => openFleet('fleet')} />
 			)}
-			{!panel && !editing && hud.dash && !hud.sunk && <DashButton dash={hud.dash} act={session.dash} />}
+			{!panel && !editing && !hud.mapOpen && hud.dash && !hud.sunk && <DashButton dash={hud.dash} act={session.dash} />}
 			{!panel && !editing && !hud.target && !trader && !warship && hud.port && (
 				<section className="target port" aria-label="Porto">
 					<div>

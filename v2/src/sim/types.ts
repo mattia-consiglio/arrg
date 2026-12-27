@@ -257,6 +257,8 @@ export interface World {
 	seed: number
 	/** Seme della mappa, fisso per tutta la partita. */
 	map: number
+	/** Falso per le partite cominciate sulla prima mappa, che era uguale per tutti. */
+	generated: boolean
 	nextId: number
 	size: number
 	islands: Island[]

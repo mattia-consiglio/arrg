@@ -1,4 +1,5 @@
-import { CATEGORIES, HUNT_MARGIN, isBeast, ISLANDS, KRAKEN_LEVEL, PORTS, WORLD_SIZE } from './data'
+import type { Atlas } from './atlas'
+import { CATEGORIES, HUNT_MARGIN, isBeast, KRAKEN_LEVEL, WORLD_SIZE } from './data'
 import { distance, shoreDistance } from './path'
 import { nextRandom } from './random'
 import type { BeastId, EnemySpawn, Lair, Point, Ship, World } from './types'
@@ -31,15 +32,15 @@ export function darkness(time: number) {
 export const isNight = (time: number) => (time % DAY) / DAY >= DUSK
 
 /** Il segmento tra i primi due porti resta libero: è la prima rotta di chiunque. */
-function nearFirstRoute(p: Point) {
-	const [a, b] = [1, 2].map(id => PORTS.find(port => port.id === id)!.dock)
+function nearFirstRoute(p: Point, ports: Atlas['ports']) {
+	const [a, b] = [1, 2].map(id => ports.find(port => port.id === id)!.dock)
 	const [dx, dz] = [b.x - a.x, b.z - a.z]
 	const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz)))
 	return distance(p, { x: a.x + dx * t, z: a.z + dz * t }) < LAIR_RADIUS + HUNT_MARGIN
 }
 
 /** I covi sono fissi per tutta la partita: deboli verso il centro del mare, forti ai bordi. */
-export function placeLairs(map: number): Lair[] {
+export function placeLairs(map: number, { islands, ports }: Atlas): Lair[] {
 	const state = { seed: map * 7919 + 13 }
 	const lairs: Lair[] = []
 	const most = WORLD_SIZE / 2 - LAIR_RADIUS - 10
@@ -51,11 +52,11 @@ export function placeLairs(map: number): Lair[] {
 		const angle = nextRandom(state) * Math.PI * 2
 		const at = { x: Math.sin(angle) * out, z: Math.cos(angle) * out }
 		if (
-			shoreDistance(ISLANDS, at) < LAIR_RADIUS + 12 ||
-			PORTS.some(port => distance(port.dock, at) < port.safeRadius + LAIR_RADIUS + 20) ||
+			shoreDistance(islands, at) < LAIR_RADIUS + 12 ||
+			ports.some(port => distance(port.dock, at) < port.safeRadius + LAIR_RADIUS + 20) ||
 			lairs.some(lair => distance(lair, at) < LAIR_RADIUS * 3) ||
-			nearFirstRoute(at) ||
-			distance(PORTS[0].dock, at) < QUIET_START
+			nearFirstRoute(at, ports) ||
+			distance(ports[0].dock, at) < QUIET_START
 		)
 			continue
 		stuck = 0

@@ -16,7 +16,7 @@ import {
 import type { Gear, GearId, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId } from '../sim/types'
 import { listen } from './input'
 import { RouteHandles } from './routeHandles'
-import { loadSave, loadSettings, writeSave, writeSettings, type Settings } from './save'
+import { loadSave, loadSettings, swapSave, writeSave, writeSettings, type Settings } from './save'
 
 const MAX_FRAME = 0.1
 const MAX_STEP = 1 / 30
@@ -244,6 +244,15 @@ export class Session {
 		this.publish()
 	}
 	toggleSound = () => this.change({ sound: { ...this.settings.sound, muted: !this.settings.sound.muted } })
+	/** Comincia una partita nuova, o torna a quella messa da parte. Quella in corso non si perde. */
+	switchGame = (fresh: boolean) => {
+		this.save()
+		if (this.superseded) return
+		swapSave(fresh)
+		// Da qui in poi questa finestra non salva più: scriverebbe sopra all'altra partita.
+		this.superseded = true
+		location.reload()
+	}
 	/** Ogni acquisto o assegnazione si salva subito. */
 	private readonly settle = <T>(result: T) => {
 		this.save()

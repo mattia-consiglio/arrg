@@ -5,6 +5,7 @@ import type { GoodId, Goods, Ship, World } from '../sim/types'
 import { fogCells } from '../sim/vision'
 
 const KEY = 'arrg2.save'
+const SHELF_KEY = 'arrg2.previous'
 const SETTINGS_KEY = 'arrg2.settings'
 /** Da aumentare quando cambia il formato, insieme a una conversione dal precedente. */
 const VERSION = 5
@@ -162,6 +163,25 @@ export function loadSave(): { game: SavedGame; away: number } | undefined {
 	return saved
 }
 
+/** La partita messa da parte quando se ne comincia un'altra. */
+export function shelved(): { level: number; ports: number } | null {
+	try {
+		const save = JSON.parse(localStorage.getItem(SHELF_KEY) ?? 'null')
+		return save && { level: save.player.level, ports: save.ports.filter((p: SavedPort) => p.owner !== 'enemy').length }
+	} catch {
+		return null
+	}
+}
+
+/** Mette da parte la partita in corso e riprende l'altra, oppure ne lascia cominciare una nuova. */
+export function swapSave(fresh: boolean) {
+	const current = localStorage.getItem(KEY)
+	const other = fresh ? null : localStorage.getItem(SHELF_KEY)
+	if (current) localStorage.setItem(SHELF_KEY, current)
+	if (other) localStorage.setItem(KEY, JSON.stringify({ ...JSON.parse(other), opened: 0 }))
+	else localStorage.removeItem(KEY)
+}
+
 function parseSave(): { game: SavedGame; away: number } | undefined {
 	try {
 		const save = read()
@@ -175,7 +195,7 @@ function parseSave(): { game: SavedGame; away: number } | undefined {
 }
 
 /** Falso se questa finestra non può più salvare. */
-export function writeSave({ map, ports, routes, ships, explored, time, lairs }: World, ship: Ship) {
+export function writeSave({ map, generated, ports, routes, ships, explored, time, lairs }: World, ship: Ship) {
 	if (!ownsSave()) return false
 	const { x, z, heading, hp, gold, level, xp, points, gear, cargo, mood, freeRespec } = ship
 	const player: SavedPlayer = {
@@ -189,6 +209,7 @@ export function writeSave({ map, ports, routes, ships, explored, time, lairs }: 
 			opened: OPENED,
 			at: Date.now(),
 			map,
+			generated,
 			time,
 			lairs: lairs.map(lair => (lair.shipId === null ? Math.max(0, lair.left) : 0)),
 			player,

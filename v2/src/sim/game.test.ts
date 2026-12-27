@@ -1,3 +1,4 @@
+import { FIRST_ATLAS, generateAtlas } from './atlas'
 import { describe, expect, it } from 'vitest'
 import { ISLANDS, PORTS, pointsFor, statsFor, totalPoints, WORLD_SIZE } from './data'
 import { Game } from './game'
@@ -83,7 +84,7 @@ describe('gioco', () => {
 			const { ships } = game.world
 			const radius = ships.map(s => statsFor(s).radius)
 			for (let i = 0; i < ships.length; i++) {
-				shore = Math.min(shore, shoreDistance(ISLANDS, ships[i]))
+				shore = Math.min(shore, shoreDistance(game.world.islands, ships[i]))
 				for (let j = i + 1; j < ships.length; j++)
 					gap = Math.min(gap, distance(ships[i], ships[j]) / (radius[i] + radius[j]))
 			}
@@ -472,12 +473,13 @@ describe('mostri', () => {
 
 	it('i covi sono sempre gli stessi, lontani da porti e coste, più forti verso i bordi', () => {
 		for (let map = 1; map < 30; map++) {
-			const lairs = placeLairs(map)
-			expect(lairs).toEqual(placeLairs(map))
+			const atlas = map % 2 ? FIRST_ATLAS : generateAtlas(map)
+			const lairs = placeLairs(map, atlas)
+			expect(lairs).toEqual(placeLairs(map, atlas))
 			expect(lairs.length).toBe(10)
 			for (const lair of lairs) {
-				expect(shoreDistance(ISLANDS, lair)).toBeGreaterThan(lair.r)
-				for (const port of PORTS) expect(distance(port.dock, lair)).toBeGreaterThan(port.safeRadius + lair.r)
+				expect(shoreDistance(atlas.islands, lair)).toBeGreaterThan(lair.r)
+				for (const port of atlas.ports) expect(distance(port.dock, lair)).toBeGreaterThan(port.safeRadius + lair.r)
 			}
 			const levels = lairs.map(lair => lair.level)
 			expect(Math.min(...levels)).toBeLessThan(5)
@@ -698,6 +700,53 @@ describe('navi da guerra', () => {
 		expect(fast).toBeGreaterThan(game.player!.speed * 1.2)
 		run(game, 55)
 		expect(game.dash()).toBe(true)
+	})
+})
+
+describe('mappa generata', () => {
+	const maps = Array.from({ length: 40 }, (_, i) => i * 7717 + 3)
+
+	it('lo stesso codice dà la stessa mappa, codici diversi mappe diverse', () => {
+		expect(generateAtlas(12)).toEqual(generateAtlas(12))
+		expect(new Set(maps.map(map => JSON.stringify(generateAtlas(map).islands))).size).toBe(maps.length)
+	})
+
+	it('ha sempre le quattro isole e i dieci porti, tutti raggiungibili dal primo', () => {
+		for (const map of maps) {
+			const { islands, ports, spawns } = generateAtlas(map)
+			expect(ports.map(p => p.id)).toEqual(PORTS.map(p => p.id))
+			const navigator = new Navigator(islands, WORLD_SIZE)
+			for (const { dock } of ports) {
+				expect(shoreDistance(islands, dock)).toBeGreaterThan(6)
+				if (dock === ports[0].dock) continue
+				const path = navigator.find(ports[0].dock, dock)
+				expect(distance(path[path.length - 1], dock)).toBeLessThan(6)
+				path.forEach((p, i) => {
+					const from = i ? path[i - 1] : ports[0].dock
+					for (let t = 0; t <= 1; t += 0.05)
+						expect(shoreDistance(islands, { x: from.x + (p.x - from.x) * t, z: from.z + (p.z - from.z) * t })).toBeGreaterThan(0)
+				})
+			}
+			for (const { home } of spawns) expect(shoreDistance(islands, home)).toBeGreaterThan(10)
+		}
+	})
+
+	it('la prima rotta è sicura e i nemici forti stanno lontani dalla partenza', () => {
+		for (const map of maps.slice(0, 15)) {
+			const game = new Game(map)
+			portOf(game, 2).owner = 'player'
+			const route = { id: 1, shipId: 0, stops: game.fleet.between(1, 2), next: 0, waiting: null, fleeing: false, earned: 0 }
+			game.world.routes.push(route)
+			expect(game.fleet.plan(route).chance).toBeGreaterThan(0.9)
+			const home = portOf(game, 1).dock
+			for (const ship of game.world.ships)
+				if (ship.owner === 'enemy' && ship.level >= 7 && ship.guards === null) expect(distance(ship, home)).toBeGreaterThan(300)
+		}
+	})
+
+	it('una partita iniziata sulla prima mappa la tiene', () => {
+		const game = new Game(9, { map: 77, player: new Game(1).player!, ports: [ownPort(1)], routes: [] })
+		expect(portOf(game, 1).dock).toEqual(PORTS[0].dock)
 	})
 })
 

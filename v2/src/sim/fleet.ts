@@ -1,9 +1,9 @@
-import { ENEMY_SPAWNS, GOOD_IDS, HUNT_MARGIN, isHunter, SELL_SHARE, statsFor } from './data'
+import { GOOD_IDS, HUNT_MARGIN, isHunter, SELL_SHARE, statsFor } from './data'
 import { huntRate } from './monsters'
 import { distance, type Navigator } from './path'
 import { storeSpace } from './production'
 import { cargoUsed, pricesAt, unitsOf } from './progress'
-import type { Port, Point, Route, Ship, Stop, World } from './types'
+import type { EnemySpawn, Port, Point, Route, Ship, Stop, World } from './types'
 
 /** Soste: il minimo per scaricare e il massimo ad aspettare che ci sia merce. */
 const MIN_STOP = 4
@@ -21,13 +21,6 @@ export interface Danger extends Point {
 	level: number
 }
 
-/** Le zone di caccia, uguali per tutta la partita. */
-const HUNTERS: Danger[] = ENEMY_SPAWNS.filter(isHunter).map(({ home, roam, level }) => ({
-	...home,
-	r: roam + HUNT_MARGIN,
-	level,
-}))
-
 export interface RoutePlan {
 	/** Punti da toccare per ogni tratto, dalla tappa `i` alla successiva. */
 	legs: Point[][]
@@ -42,6 +35,8 @@ export interface RoutePlan {
 interface Harbour {
 	world: World
 	navigator: Navigator
+	/** I nemici della mappa: conta dove cacciano, uguale per tutta la partita. */
+	hunters: EnemySpawn[]
 	safe: (p: Point) => boolean
 	earn: (gold: number) => void
 	/** Navi da guerra che accompagnano una rotta. */
@@ -54,7 +49,7 @@ export class Fleet {
 	private readonly plans = new WeakMap<Route, { key: string; plan: RoutePlan }>()
 
 	constructor(private readonly harbour: Harbour) {
-		this.dangers = [...HUNTERS, ...harbour.world.lairs.map(({ x, z, r, level }) => ({ x, z, r, level }))]
+		this.dangers = [...harbour.hunters.filter(isHunter).map(({ home, roam, level }) => ({ ...home, r: roam + HUNT_MARGIN, level })), ...harbour.world.lairs.map(({ x, z, r, level }) => ({ x, z, r, level }))]
 	}
 
 	/** Dove un mercantile rischia: vicino ai cacciatori e nei covi dei mostri. */

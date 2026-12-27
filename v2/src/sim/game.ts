@@ -1,9 +1,7 @@
+import { FIRST_ATLAS, generateAtlas } from './atlas'
 import {
 	AGGRESSIVE_LEVEL,
 	chaseSeconds,
-	ENEMY_SPAWNS,
-	ISLANDS,
-	PORTS,
 	visionOf,
 	GEAR_IDS,
 	GOOD_IDS,
@@ -146,6 +144,8 @@ export type SavedPort = Pick<Port, 'id' | 'chest' | 'stock'> & {
 export interface SavedGame {
 	/** Seme della mappa: decide i nomi di isole e porti. */
 	map: number
+	/** Vero se anche isole, porti e nemici nascono da quel numero. */
+	generated?: boolean
 	player: SavedPlayer
 	/** I porti del giocatore e quelli persi, che tengono i loro livelli. */
 	ports: SavedPort[]
@@ -193,19 +193,23 @@ export class Game {
 
 	constructor(seed = 1, saved?: SavedGame) {
 		const map = saved?.map ?? seed
-		const lands = islandNames(map, ISLANDS.length)
-		const harbours = portNames(map, PORTS.length)
+		// Una partita salvata senza `generated` è di quando la mappa era una sola.
+		const generated = saved ? !!saved.generated : true
+		const atlas = generated ? generateAtlas(map) : FIRST_ATLAS
+		const lands = islandNames(map, atlas.islands.length)
+		const harbours = portNames(map, atlas.ports.length)
 		const fog = fogCells(WORLD_SIZE) ** 2
 		const explored = saved?.explored?.length === fog ? saved.explored.slice() : new Uint8Array(fog)
 		this.world = {
 			time: saved?.time ?? 0,
 			seed,
 			map,
+			generated,
 			nextId: 1,
 			size: WORLD_SIZE,
 			explored,
-			islands: ISLANDS.map((island, i) => ({ ...island, name: lands[i] })),
-			ports: PORTS.map((port, i) => {
+			islands: atlas.islands.map((island, i) => ({ ...island, name: lands[i] })),
+			ports: atlas.ports.map((port, i) => {
 				const owned = saved?.ports.find(s => s.id === port.id)
 				return {
 					...port,
@@ -221,7 +225,7 @@ export class Game {
 			shots: [],
 			barrels: [],
 			routes: [],
-			lairs: placeLairs(map).map((lair, i) => ({ ...lair, left: saved?.lairs?.[i] ?? 0, rest: LAIR_REST })),
+			lairs: placeLairs(map, atlas).map((lair, i) => ({ ...lair, left: saved?.lairs?.[i] ?? 0, rest: LAIR_REST })),
 			playerId: 0,
 			respawns: [],
 			playerRespawn: null,
@@ -229,7 +233,7 @@ export class Game {
 			landing: null,
 			events: [],
 		}
-		this.navigator = new Navigator(ISLANDS, WORLD_SIZE)
+		this.navigator = new Navigator(atlas.islands, WORLD_SIZE)
 		this.vision = new Vision(WORLD_SIZE, explored)
 		this.lairs = new Lairs({
 			world: this.world,
@@ -250,6 +254,7 @@ export class Game {
 		this.fleet = new Fleet({
 			world: this.world,
 			navigator: this.navigator,
+			hunters: atlas.spawns,
 			safe: p => this.isSafe(p),
 			earn: gold => {
 				const captain = this.player ?? this.fallen
@@ -306,7 +311,7 @@ export class Game {
 			seen: p => this.vision.sees(p),
 			fall: port => this.losePort(port),
 		})
-		for (const spawn of ENEMY_SPAWNS) this.addShip('enemy', spawn)
+		for (const spawn of atlas.spawns) this.addShip('enemy', spawn)
 		for (const port of this.world.ports) if (port.owner === 'enemy') this.placeGuards(port)
 		this.vision.look(this.eyes())
 	}

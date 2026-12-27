@@ -37,6 +37,7 @@ import type { StatPoints, GoodId } from '../sim/types'
 import { Gold, HoldBar, IconButton, Stepper, Tabs } from './controls'
 import { decimal } from './format'
 import { Icon, type IconName } from './Icon'
+import { shelved } from './save'
 import type { Hud, Session } from './session'
 
 export type PanelName = 'ship' | 'shop' | 'routes' | 'settings'
@@ -641,8 +642,46 @@ export function SettingsPanel({ hud, session, close }: Props) {
 					onChange={e => session.change({ debug: e.target.checked })}
 				/>
 			</label>
+			<Games session={session} />
 			{settings.debug && <LevelChooser level={hud.level} session={session} />}
 		</Panel>
+	)
+}
+
+/** Partita nuova, con una mappa mai vista, e ritorno a quella di prima. */
+function Games({ session }: Pick<Props, 'session'>) {
+	const [asking, setAsking] = useState(false)
+	const [other] = useState(shelved)
+	return (
+		<>
+			<div className="row">
+				<span className="name">
+					{asking ? 'Cominciare una partita nuova?' : 'Partita nuova'}
+					<small>
+						{!asking
+							? 'Isole, porti, nemici e mostri in posti sempre diversi'
+							: other
+								? `Questa si mette da parte, ma prende il posto di quella già da parte (livello ${other.level}), che si perde`
+								: 'Quella in corso si mette da parte: potrai riprenderla da qui'}
+					</small>
+				</span>
+				{asking && <button onClick={() => setAsking(false)}>Annulla</button>}
+				<button className={asking ? 'fire' : ''} onClick={() => (asking ? session.switchGame(true) : setAsking(true))}>
+					{asking ? 'Comincia' : 'Nuova'}
+				</button>
+			</div>
+			{other && !asking && (
+				<div className="row">
+					<span className="name">
+						Partita messa da parte
+						<small>
+							Livello {other.level}, porti: {other.ports}. Quella in corso prende il suo posto
+						</small>
+					</span>
+					<button onClick={() => session.switchGame(false)}>Riprendi</button>
+				</div>
+			)}
+		</>
 	)
 }
 

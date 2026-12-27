@@ -7,7 +7,7 @@ import type {
 	GearId,
 	Island,
 	Port,
-	ShipStats,
+	Point, ShipStats,
 	StatPoints,
 	BeastId,
 	RareId,
@@ -230,7 +230,7 @@ type IslandData = Omit<Island, 'name' | 'radius' | 'land'> & {
 	shape: [number, number, number][]
 }
 
-const island = ({ shape, ...data }: IslandData): Omit<Island, 'name'> => ({
+export const makeIsland = ({ shape, ...data }: IslandData): Omit<Island, 'name'> => ({
 	...data,
 	radius: Math.max(...shape.map(([x, z, r]) => Math.hypot(x, z) + r)),
 	land: shape.map(([x, z, r]): Circle => ({ x: data.center.x + x, z: data.center.z + z, r })),
@@ -238,25 +238,25 @@ const island = ({ shape, ...data }: IslandData): Omit<Island, 'name'> => ({
 
 /** I nomi propri arrivano da `names.ts` quando nasce la partita. */
 export const ISLANDS: Omit<Island, 'name'>[] = [
-	island({
+	makeIsland({
 		id: 1,
 		biome: 'farm',
 		center: { x: -285, z: 235 },
 		shape: [[0, 0, 36], [-32, 8, 28], [30, -10, 30], [-8, -28, 26], [12, 26, 24], [-54, -6, 18], [54, -20, 18]],
 	}),
-	island({
+	makeIsland({
 		id: 2,
 		biome: 'forest',
 		center: { x: 225, z: 290 },
 		shape: [[0, 0, 38], [-34, -8, 30], [34, 6, 30], [-6, 30, 28], [10, -30, 26], [-60, 6, 20], [60, -14, 20]],
 	}),
-	island({
+	makeIsland({
 		id: 3,
 		biome: 'mountain',
 		center: { x: 130, z: -250 },
 		shape: [[0, 0, 46], [-42, 10, 34], [44, 8, 36], [10, -36, 32], [-20, 34, 28], [26, 38, 26], [-72, -6, 24], [76, -10, 24]],
 	}),
-	island({
+	makeIsland({
 		id: 4,
 		biome: 'rock',
 		center: { x: -345, z: -250 },
@@ -265,8 +265,7 @@ export const ISLANDS: Omit<Island, 'name'>[] = [
 ]
 
 /** Il molo sta appena al largo della costa, nella direzione data dal centro dell'isola. */
-function dockAt(islandId: number, bearing: number) {
-	const isle = ISLANDS.find(i => i.id === islandId)!
+export function dockAt(isle: Omit<Island, 'name'>, bearing: number): Point {
 	const at = (r: number) => ({
 		x: isle.center.x + Math.sin(bearing) * r,
 		z: isle.center.z + Math.cos(bearing) * r,
@@ -286,7 +285,7 @@ const port = ({ bearing, ...data }: PortData): Omit<Port, 'name' | 'chest' | 'st
 	safeRadius: SAFE_RADIUS,
 	vision: 70,
 	...data,
-	dock: dockAt(data.islandId, bearing),
+	dock: dockAt(ISLANDS.find(i => i.id === data.islandId)!, bearing),
 	dockHeading: bearing,
 })
 
