@@ -62,6 +62,7 @@ export function foundSea(number: number, firstMap: number, open: boolean, saved?
 			stock: { ...NO_GOODS },
 			levels: { store: 1, work: 1, step: 0, tower: 0 },
 			share: 1,
+			pace: 1,
 			quality: {},
 			truceUntil: 0,
 			garrison: { ward: 0, bomb: 0, level: 1, losses: 0 },

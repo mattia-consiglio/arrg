@@ -18,7 +18,7 @@ import { Clouds } from './clouds'
 import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
 import { towerGeometry, towerMuzzle } from './towerModel'
-import { castleHeight, deckHeight, shipBeam, shipHeight, muzzleOf, shipGeometry, shipLights, type ShipCategory } from './shipModel'
+import { castleHeight, deckHeight, shipBeam, shipHeight, muzzleOf, shipGeometry, shipLights, wearOf, type ShipCategory } from './shipModel'
 import { createShipMaterials, Fading } from './shipMaterial'
 import { SeaView, type Brushes } from './seaView'
 import { TapMarks } from './tapMarks'
@@ -61,7 +61,6 @@ const MAX_ROUTE_DASHES = 1600
 const COURSE = 0xfff3cf
 const ATTACK_COURSE = 0xff7a55
 /** Sotto questa parte di vita una nave fuma e brucia. */
-const BURNING_BELOW = 0.35
 const SPIED_COURSE = new THREE.Color(0xff9a5c)
 const SAFE_ROUTE = new THREE.Color(0xa8f0c0)
 /** Colore di ciò che lancia ogni mostro. */
@@ -102,6 +101,8 @@ interface ShipView {
 	rig: BeastRig | null
 	sunken: THREE.Mesh | null
 	fading: Fading
+	/** 0 intatta, 1 danneggiata, 2 in fiamme. */
+	wear: number
 }
 
 interface Sinking {
@@ -236,15 +237,15 @@ export class View {
 		this.brushes = { atmosphere: this.atmosphere, water: this.water, materials: this.islandMaterials, lamps: this.lamps, particles: this.particles }
 		this.walls = new Walls(this.islandMaterials, this.lamps, (a, b) => [a, b].every(n => game.world.seas[n - 1]?.open))
 		this.dark = this.darkOutside
-		this.scene.add(this.water.beyond, this.walls.group, this.wakes.mesh, this.hullWater.mesh, this.splashes.mesh, this.particles.mesh, this.tapMarks.mesh, this.bolts.mesh, this.acid.mesh)
+		this.scene.add(this.water.beyond, this.walls.group, this.wakes.mesh, this.hullWater.mesh, this.splashes.mesh, ...this.particles.meshes, this.tapMarks.mesh, this.bolts.mesh, this.acid.mesh)
 
 		this.balls = new THREE.InstancedMesh(
-			new THREE.BoxGeometry(0.55, 0.55, 0.55),
-			new THREE.MeshLambertMaterial(),
+			new THREE.SphereGeometry(0.27, 14, 10),
+			new THREE.MeshPhongMaterial({ shininess: 60, specular: 0x8a9298 }),
 			MAX_BALLS,
 		)
 		this.balls.castShadow = true
-		this.balls.setColorAt(0, SHOTS.ball)
+		for (let i = 0; i < MAX_BALLS; i++) this.balls.setColorAt(i, SHOTS.ball)
 		this.dashes = new THREE.InstancedMesh(
 			new THREE.BoxGeometry(0.5, 0.12, 0.5),
 			this.dashMaterial,
@@ -730,7 +731,7 @@ export class View {
 	private makeShip(ship: Ship): ShipView {
 		const rig = isBeast(ship.category) ? new BeastRig(ship.category) : null
 		const hide = rig && isBeast(ship.category) ? createBeastMaterials(this.atmosphere, ship.category, ship.id * 1.7, rig) : null
-		const skin = hide ?? this.shipMaterials
+		const skin = hide ?? this.shipMaterials[0]
 		const mesh = new THREE.Mesh(this.geometryOf(ship), ship.category === 'tower' ? this.islandMaterials.tower : skin.solid)
 		mesh.customDepthMaterial = ship.category === 'tower' ? this.islandMaterials.shadow : skin.shadow
 		mesh.castShadow = mesh.receiveShadow = true
@@ -765,7 +766,7 @@ export class View {
 			lights.renderOrder = GLOW_ORDER
 			group.add(lights)
 		}
-		return { group, mesh, lights, level: ship.level, category: ship.category, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, lean: 0, heading: ship.heading, glow, lure: lureLight, stroke: ship.id * 1.7, hide, rig, sunken, fading: new Fading(mesh, skin) }
+		return { group, mesh, lights, level: ship.level, category: ship.category, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, lean: 0, heading: ship.heading, glow, lure: lureLight, stroke: ship.id * 1.7, hide, rig, sunken, fading: new Fading(mesh, skin), wear: 0 }
 	}
 
 	private syncShips(dt: number) {
@@ -789,6 +790,7 @@ export class View {
 				view.mesh.geometry = this.geometryOf(ship)
 				if (view.lights) view.lights.geometry = shipLights(ship)
 			}
+			if (!isBeast(ship.category)) this.weather(view, wearOf(ship.hp, statsFor(ship).maxHp))
 			this.fade(ship, view, dt)
 			view.kickSpeed += (-view.kick * 60 - view.kickSpeed * 5) * dt
 			view.kick += view.kickSpeed * dt
@@ -812,8 +814,7 @@ export class View {
 			if (!this.inSight(ship)) continue
 			this.addHullWater(ship, view.fading.share)
 			this.leaveWake(ship, view, dt)
-			if (ship.hp < statsFor(ship).maxHp * BURNING_BELOW && view.fading.share > 0.4 && Math.random() < dt * 14)
-				this.particles.burning(ship.x, 1.6, ship.z)
+			this.smoulder(ship, view, dt)
 		}
 		for (const [id, view] of this.ships)
 			if (!alive.has(id)) {
@@ -827,6 +828,51 @@ export class View {
 				view.hide?.sunken.dispose()
 				this.ships.delete(id)
 			}
+	}
+
+	/** Cambia l'aspetto di una nave con la vita che le resta. Riparata, torna come nuova. */
+	private weather(view: ShipView, wear: number) {
+		if (view.wear === wear) return
+		view.wear = wear
+		view.fading.wear(this.shipMaterials[wear])
+		view.mesh.customDepthMaterial = this.shipMaterials[wear].shadow
+		// L'incendio rischiara il mare attorno.
+		if (wear === 2) {
+			view.glow = glowMesh(0xff7a2a, 1, false)
+			this.scene.add(view.glow.mesh)
+		} else if (view.glow) {
+			this.scene.remove(view.glow.mesh)
+			view.glow = null
+		}
+	}
+
+	/** Fumo di una nave danneggiata, fiamme di una messa molto male. */
+	private smoulder(ship: Ship, view: ShipView, dt: number) {
+		const { wear, glow, group } = view
+		if (!wear) return
+		const length = shipLength(ship.level) * this.shipScale
+		if (glow) {
+			// A filo d'acqua: più in alto taglierebbe il fianco con una riga dritta.
+			glow.mesh.position.set(ship.x, 0.1, ship.z)
+			glow.mesh.scale.setScalar(length * 0.95)
+			glow.material.opacity = this.dark * (0.5 + Math.sin(this.time * 9 + view.phase) * 0.06 + Math.sin(this.time * 23) * 0.04) * (1 - ease(this.mapBlend)) * view.fading.share
+		}
+		if (view.fading.share < 0.4 || this.mapBlend > 0.5) return
+		const size = Math.max(0.6, Math.min(1.25, length / 14))
+		const beam = shipBeam(ship.category as ShipCategory, ship.level)
+		// I focolai stanno sempre negli stessi punti della nave.
+		const spots = wear === 2 ? BLAZES : BLAZES.slice(0, 1)
+		const drift = ship.speed * 0.9
+		for (const [along, across] of spots) {
+			const burns = wear === 2 && Math.random() < dt * 17
+			const smokes = Math.random() < dt * (wear === 2 ? 3.4 : 2)
+			if (!burns && !smokes) continue
+			const at = new THREE.Vector3(across * beam, deckHeight(ship.level) + (along < -0.16 ? castleHeight(ship.level) : 0) + 0.1, along * shipLength(ship.level))
+			group.updateMatrixWorld()
+			view.mesh.localToWorld(at)
+			if (burns) this.particles.flames(at.x, at.y, at.z, size, Math.sin(ship.heading) * drift, Math.cos(ship.heading) * drift)
+			if (smokes) this.particles.smoulder(at.x, at.y + (wear === 2 ? 1.1 : 0.2) * size, at.z, size, wear === 2)
+		}
 	}
 
 	/** Chi si allontana nella nebbia sfuma a poco a poco, chi combatte con noi non sparisce mai del tutto. */
@@ -1220,7 +1266,7 @@ export class View {
 				view.mesh.localToWorld(from.set(gun.x, gun.y, gun.z))
 			}
 			this.muzzles.set(event.shot, from)
-			if (look === 'ball') this.particles.muzzle(from.x, from.y, from.z, dx, dz)
+			if (look === 'ball') this.particles.muzzle(from.x, from.y, from.z, dx, dz, ship.category === 'tower' ? 1.1 : Math.min(1.2, 0.7 + ship.level * 0.05))
 			else this.particles.gush(from.x, from.y, from.z, dx, dz)
 			if (!isBeast(ship.category)) view.kickSpeed += side * 0.5
 		}
@@ -1229,7 +1275,17 @@ export class View {
 			const force = FORCE[look]
 			const view = this.ships.get(event.shipId)
 			const ship = this.game.ship(event.shipId)
-			if (look === 'ball') this.particles.impact(at.x, 1.6, at.z)
+			if (look === 'ball') {
+				const from = this.game.ship(event.fromId)
+				if (ship && from && ship.category !== 'tower' && !isBeast(ship.category)) {
+					// La palla entra dal fianco rivolto a chi ha sparato, e il legno salta da quella parte.
+					const [sin, cos] = [Math.sin(ship.heading), Math.cos(ship.heading)]
+					const side = (from.x - ship.x) * cos - (from.z - ship.z) * sin > 0 ? 1 : -1
+					const along = Math.max(-0.4, Math.min(0.4, ((at.x - ship.x) * sin + (at.z - ship.z) * cos) / shipLength(ship.level))) * shipLength(ship.level)
+					const beam = shipBeam(ship.category, ship.level) * 0.9 * side
+					this.particles.impact(ship.x + sin * along + cos * beam, 0.4 + Math.random() * deckHeight(ship.level), ship.z + cos * along - sin * beam, cos * side, -sin * side)
+				} else this.particles.impact(at.x, 1.6, at.z)
+			}
 			else if (look === 'venom') this.particles.corrode(at.x, 1.8, at.z)
 			else if (look === 'shock') this.particles.zap(at.x, 2, at.z)
 			else this.particles.slam(at.x, 1.3, at.z, force)
@@ -1241,11 +1297,15 @@ export class View {
 			if (event.shipId === this.game.world.playerId) this.shake = Math.min(1.1, this.shake + 0.35 * force)
 		}
 		if (event.type === 'emerge' || event.type === 'dive') this.particles.upheaval(event.at.x, event.at.z)
-		if (event.type === 'splash') this.particles.splash(event.at.x, event.at.z)
+		if (event.type === 'splash') {
+			this.particles.splash(event.at.x, event.at.z)
+			this.splashes.add(event.at.x, event.at.z, 0.45)
+		}
 		if (event.type === 'sunk') {
 			const view = this.ships.get(event.ship.id)
 			if (!view) return
 			this.ships.delete(event.ship.id)
+			if (!isBeast(event.ship.category) && event.ship.category !== 'tower') this.weather(view, 2)
 			if (view.glow) this.scene.remove(view.glow.mesh)
 			this.sinking.push({ group: view.group, ship: { ...event.ship, speed: 0 }, age: 0 })
 			const { x, z, heading, level, category } = event.ship
@@ -1273,6 +1333,9 @@ export class View {
 		this.seas[sea - 1].refresh(islandId)
 	}
 }
+
+/** I focolai di una nave che brucia: quanto avanti sulla sua lunghezza, quanto di lato. Il primo fuma già quando è solo danneggiata. */
+const BLAZES = [[0.06, 0.35], [-0.26, -0.2], [0.27, -0.25]]
 
 /** Fin dove si sente un rumore. */
 const EARSHOT = 130

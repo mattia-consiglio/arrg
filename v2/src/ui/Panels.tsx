@@ -16,7 +16,7 @@ import {
 	GOODS,
 	SUPPLY_IDS,
 } from '../sim/data'
-import { missingFor, QUALITIES, qualityAt, stockUsed, worksCost, type Output } from '../sim/production'
+import { missingFor, QUALITIES, qualityAt, stockUsed, type Output } from '../sim/production'
 import {
 	autoAssign,
 	canTrade,
@@ -36,7 +36,8 @@ import {
 	unitsOf,
 	type Trade,
 } from '../sim/progress'
-import type { StatPoints, GoodId } from '../sim/types'
+import type { Bill } from '../sim/game'
+import type { StatPoints, GoodId, WorksId } from '../sim/types'
 import { Gold, HoldBar, IconButton, Stepper } from './controls'
 import { capacity, decimal, listed } from './format'
 import { Icon, type IconName } from './Icon'
@@ -363,11 +364,14 @@ const recipe = ({ from, good }: Output) => `${from.map(([id, n]) => `${n} ${lowe
 function works(port: Port, output: Output | null) {
 	if (!output) return 'Questo porto non produce merci, ma può conservarle.'
 	const missing = missingFor(port, output)
-	const state = missing ? `ferma, manca ${lower(missing)}` : `${decimal(output.perMinute)} al minuto`
+	const state = missing ? `ferma, manca ${lower(missing)}` : `${decimal(output.perMinute)} al minuto${port.night ? ', a metà ritmo perché è notte' : ''}`
 	if (output.from.length) return `${GOODS[output.good].name}: ${state} (${recipe(output)}).`
 	const full = stockUsed(port) >= port.storeSize - 0.01
 	return `${GOODS[output.good].name}: ${full ? 'produzione ferma, il magazzino è pieno' : state}.`
 }
+
+/** Il conto del prossimo livello di una struttura del porto in cui si è. */
+const billFor = (session: Session, id: WorksId) => session.game.worksQuote(id, session.game.port!)
 
 /** Il passaggio successivo della filiera: si costruisce, si migliora e si regola quanto lavora. */
 function NextStep({ hud, session }: Omit<Props, 'close'>) {
@@ -389,7 +393,7 @@ function NextStep({ hud, session }: Omit<Props, 'close'>) {
 							? `${share ? `Da ${decimal(output.perMinute / share)} a` : 'Fino a'} ${decimal(next)} al minuto`
 							: `Sbloccata: puoi costruirla. ${decimal(next)} al minuto, ${recipe(output)}`
 				}
-				cost={worksCost('step', port.levels.step)}
+				bill={billFor(session, 'step')}
 				gold={hud.gold}
 				locked={locked}
 				act={() => session.upgrade('step')}
@@ -428,7 +432,7 @@ export function Improvements({ hud, session }: Omit<Props, 'close'>) {
 					icon={output.good}
 					name={`${GOODS[output.good].name}, livello ${port.levels.work}`}
 					detail={`Da ${decimal(output.perMinute)} a ${decimal(next.perMinute)} al minuto${qualityAt(port.levels.work + 1) > qualityAt(port.levels.work) ? `, qualità ${QUALITIES[qualityAt(port.levels.work + 1)]}` : ''}`}
-					cost={worksCost('work', port.levels.work)}
+					bill={billFor(session, 'work')}
 					gold={hud.gold}
 					locked={false}
 					act={() => session.upgrade('work')}
@@ -439,7 +443,7 @@ export function Improvements({ hud, session }: Omit<Props, 'close'>) {
 				icon="store"
 				name={`Magazzino, livello ${port.levels.store}`}
 				detail={`Spazio da ${port.storeSize} a ${next.storeSize}`}
-				cost={worksCost('store', port.levels.store)}
+				bill={billFor(session, 'store')}
 				gold={hud.gold}
 				locked={false}
 				act={() => session.upgrade('store')}
@@ -544,8 +548,7 @@ function Shipyard({ hud, session }: Omit<Props, 'close'>) {
 					? `Riprende la rotta di quello affondato. Ne hai ${hud.traders} su ${limit}`
 					: `Resta fermo in questo porto finché non gli dai una rotta. Ne hai ${hud.traders} su ${limit}`)
 			}
-			cost={quote.cost}
-			materials={quote}
+			bill={quote}
 			gold={hud.gold}
 			locked={!!blocked}
 			act={session.buyTrader}
@@ -561,8 +564,7 @@ function Warships({ hud, session }: Omit<Props, 'close'>) {
 			icon={id}
 			name={`${CATEGORIES[id].name}, livello 1`}
 			detail={full ? `Hai già ${hud.fleet.length} navi da guerra, il massimo per ora` : WARSHIPS[id].use}
-			cost={session.game.quote(id).cost}
-			materials={session.game.quote(id)}
+			bill={session.game.quote(id)}
 			gold={hud.gold}
 			locked={full}
 			act={() => session.buyWarship(id)}
@@ -586,7 +588,7 @@ function Towers({ hud, session }: Omit<Props, 'close'>) {
 			icon="tower"
 			name={level ? `Torri di difesa, livello ${level}` : 'Costruisci le torri di difesa'}
 			detail={`${risk}. ${locked ? `Per il livello ${level + 1} serve la nave al livello ${level + 1}` : state}`}
-			cost={worksCost('tower', level)}
+			bill={billFor(session, 'tower')}
 			gold={hud.gold}
 			locked={locked}
 			act={() => session.upgrade('tower')}
@@ -610,7 +612,7 @@ export function Yard({ hud, session }: Omit<Props, 'close'>) {
 					icon="repair"
 					name="Riparazione"
 					detail={hud.repairCost ? 'Subito. Gratis, ma lenta, restando in porto' : 'La nave è intatta'}
-					cost={hud.repairCost}
+					bill={{ cost: hud.repairCost, full: hud.repairCost, materials: [], must: false, ready: true }}
 					gold={hud.gold}
 					locked={!hud.repairCost}
 					act={session.repairNow}
@@ -618,8 +620,6 @@ export function Yard({ hud, session }: Omit<Props, 'close'>) {
 				{GEAR_IDS.map(id => {
 					const level = hud.gear[id]
 					const quote = session.game.quote(id, level)
-					const short = !!GEAR[id].crafted && !quote.ready
-					const locked = level >= hud.level || short
 					const gain = Math.round((gearBonus(id, level + 1) - 1) * 100)
 					return (
 						<Offer
@@ -627,11 +627,9 @@ export function Yard({ hud, session }: Omit<Props, 'close'>) {
 							icon={id}
 							name={`${GEAR[id].name}${level ? ` ${level}` : ''}`}
 							detail={level >= hud.level ? `Serve la nave al livello ${level + 1}` : `${GEAR[id].effect} +${gain}% in tutto`}
-							cost={quote.cost}
-							materials={quote}
-							crafted={short}
+							bill={quote}
 							gold={hud.gold}
-							locked={locked}
+							locked={level >= hud.level}
 							act={() => session.buyGear(id)}
 						/>
 					)
@@ -645,44 +643,44 @@ interface OfferProps {
 	icon: IconName
 	name: string
 	detail: string
-	cost: number
+	bill: Bill
 	gold: number
 	locked: boolean
-	/** Ciò che serve per costruirlo, e se c'è tutto. */
-	materials?: ReturnType<Session['game']['quote']>
-	/** Senza materiali non si può fare. */
-	crafted?: boolean
 	act: () => void
 }
 
-/** I materiali di una costruzione: con tutti si paga solo il lavoro. */
-const Materials = ({ quote, crafted }: { quote: NonNullable<OfferProps['materials']>; crafted?: boolean }) => (
-	<small className="materials">
-		{quote.ready ? 'Usi' : crafted ? 'Servono' : `${Math.round(quote.full * LABOUR)} oro con`}
-		{quote.materials.map(({ good, need, have }) => (
-			<span key={good} className={have >= need ? 'got' : ''} title={GOODS[good].name}>
-				<Icon name={good} size={20} /> {lower(good)} {quote.ready ? need : `${Math.min(have, need)}/${need}`}
-			</span>
-		))}
-	</small>
-)
+/** I materiali di un conto: obbligatori, oppure un modo per pagare solo il lavoro. */
+export const Materials = ({ bill: { must, ready, full, materials } }: { bill: Bill }) =>
+	materials.length > 0 && (
+		<small className="materials">
+			{must ? 'Servono' : ready ? 'Usi' : `${Math.round(full * LABOUR)} oro con`}
+			{materials.map(({ good, need, have }) => (
+				<span key={good} className={have >= need ? 'got' : must ? 'short' : ''} title={GOODS[good].name}>
+					<Icon name={good} size={20} /> {lower(good)} {have >= need ? need : `${have}/${need}`}
+				</span>
+			))}
+		</small>
+	)
 
-const Offer = ({ icon, name, detail, cost, gold, locked, materials, crafted, act }: OfferProps) => (
-	<div className="row">
-		<Icon name={icon} size={32} />
-		<span className="name">
-			{name}
-			<small>
-				{detail}
-				{!locked && gold < cost && <em>. Ti mancano {cost - gold} oro</em>}
-			</small>
-			{materials && <Materials quote={materials} crafted={crafted} />}
-		</span>
-		<button disabled={locked || gold < cost} onClick={act} aria-label={`${name}, ${cost} oro`}>
-			<Gold value={cost} />
-		</button>
-	</div>
-)
+const Offer = ({ icon, name, detail, bill, gold, locked, act }: OfferProps) => {
+	const { cost, must, ready } = bill
+	return (
+		<div className="row">
+			<Icon name={icon} size={32} />
+			<span className="name">
+				{name}
+				<small>
+					{detail}
+					{!locked && gold < cost && <em>. Ti mancano {cost - gold} oro</em>}
+				</small>
+				<Materials bill={bill} />
+			</span>
+			<button disabled={locked || gold < cost || (must && !ready)} onClick={act} aria-label={`${name}, ${cost} oro`}>
+				<Gold value={cost} />
+			</button>
+		</div>
+	)
+}
 
 // --- Impostazioni ---
 

@@ -33,6 +33,8 @@ export function darkness(time: number) {
 	const fade = 0.05
 	return Math.max(0, Math.min(1, (t - DUSK) / fade, (1 - t) / fade))
 }
+/** La parte del giorno in cui è notte. */
+export const NIGHT_SHARE = 1 - DUSK
 export const isNight = (time: number) => (time % DAY) / DAY >= DUSK
 
 /** Il giorno in ore: il sole sorge alle 6 e tramonta alle 21. */

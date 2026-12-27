@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { foam } from './foam'
 import { patched, type Atmosphere, type Shader } from './materials'
 
 /** La stessa pelle, piena o velata dalla nebbia. `base` è il materiale da cui parte. */
@@ -25,8 +26,20 @@ export class Fading {
 
 	constructor(
 		private readonly mesh: THREE.Mesh,
-		private readonly skin: ReturnType<typeof skins>,
+		private skin: ReturnType<typeof skins>,
 	) {}
+
+	/** Cambia pelle, per esempio quando una nave si rovina. */
+	wear(skin: ReturnType<typeof skins>) {
+		if (skin === this.skin) return
+		this.skin = skin
+		this.veiled?.dispose()
+		if (this.hollow) {
+			this.veiled = skin.veiled()
+			this.hollow.material = skin.hollow
+		}
+		this.set(this.share)
+	}
 
 	set(share: number) {
 		this.share = share
@@ -112,6 +125,23 @@ function grainTexture() {
 	return texture
 }
 
+/** Il teschio con le ossa, in ellissi. Restituisce quanto colore c'è e quanto è chiaro. */
+const JOLLY = `
+float blot(vec2 p, vec2 c, vec2 r, float turn, float soft) {
+	p -= c;
+	float s = sin(turn), k = cos(turn);
+	p = vec2(p.x * k + p.y * s, p.y * k - p.x * s) / r;
+	return 1.0 - smoothstep(-soft, soft, (length(p) - 1.0) * min(r.x, r.y));
+}
+vec2 jollyRoger(vec2 p, float soft) {
+	float ink = max(blot(p, vec2(0.0, -0.34), vec2(1.05, 0.15), 0.5, soft), blot(p, vec2(0.0, -0.34), vec2(1.05, 0.15), -0.5, soft));
+	ink = max(ink, max(blot(p, vec2(0.0, 0.20), vec2(0.56, 0.52), 0.0, soft), blot(p, vec2(0.0, -0.30), vec2(0.32, 0.26), 0.0, soft)));
+	vec2 q = vec2(abs(p.x), p.y);
+	float holes = max(blot(q, vec2(0.22, 0.14), vec2(0.15, 0.16), 0.0, soft), blot(p, vec2(0.0, -0.10), vec2(0.06, 0.09), 0.0, soft));
+	holes = max(holes, max(blot(q, vec2(0.12, -0.38), vec2(0.025, 0.12), 0.0, soft), blot(p, vec2(0.0, -0.38), vec2(0.025, 0.12), 0.0, soft)));
+	return vec2(ink, holes);
+}`
+
 /** Legno, tela, ferro e vetro: un solo materiale, `aGrain.z` dice quale. */
 const grained = (time: { value: number }) => {
 	const grain = { value: grainTexture() }
@@ -119,10 +149,10 @@ const grained = (time: { value: number }) => {
 		shader.uniforms.uGrain = grain
 		shader.uniforms.uSeaTime = time
 		shader.vertexShader = shader.vertexShader
-			.replace('#include <common>', '#include <common>\nattribute vec3 aGrain;\nvarying vec3 vGrain;\nvarying float vHigh;')
-			.replace('#include <project_vertex>', '#include <project_vertex>\nvGrain = aGrain;\nvHigh = (modelMatrix * vec4(transformed, 1.0)).y;')
+			.replace('#include <common>', '#include <common>\nattribute vec3 aGrain;\nattribute vec2 aEmblem;\nattribute vec4 aInk;\nvarying vec2 vEmblem;\nvarying vec3 vInk;\nvarying vec3 vGrain;\nvarying float vHigh;')
+			.replace('#include <project_vertex>', '#include <project_vertex>\nvGrain = aGrain;\nvEmblem = aEmblem;\nvInk = pow(aInk.rgb, vec3(2.2));\nvHigh = (modelMatrix * vec4(transformed, 1.0)).y;')
 		shader.fragmentShader = shader.fragmentShader
-			.replace('#include <common>', '#include <common>\nuniform sampler2D uGrain;\nuniform float uSeaTime;\nvarying vec3 vGrain;\nvarying float vHigh;')
+			.replace('#include <common>', `#include <common>\nuniform sampler2D uGrain;\nuniform float uSeaTime;\nvarying vec3 vGrain;\nvarying float vHigh;\nvarying vec2 vEmblem;\nvarying vec3 vInk;\n${JOLLY}`)
 			.replace(
 				'#include <color_fragment>',
 				`#include <color_fragment>
@@ -134,6 +164,10 @@ const grained = (time: { value: number }) => {
 				vec4 board = texture2D(uGrain, boardAt);
 				vec4 stain = texture2D(uGrain, vGrain.xy * 0.21 + 0.37);
 				diffuseColor.rgb *= mix(1.0, (0.30 + board.b * 1.12) * (0.80 + stain.a * 0.40), isWood);
+				// Il disegno sta sotto cuciture e macchie, come tinta nella tela. I buchi sono chiari, o scuri se il teschio è chiaro.
+				vec2 paint = jollyRoger(vEmblem, max(0.004, 0.45 * length(fwidth(vEmblem))));
+				vec3 holes = dot(vInk, vec3(0.33)) < 0.25 ? vec3(0.90, 0.82, 0.65) : vec3(0.02);
+				diffuseColor.rgb = mix(diffuseColor.rgb, mix(vInk, holes, paint.y), paint.x * isCloth);
 				// La tela: ferzi cuciti, trama e macchie di sole e di sale.
 				float seam = abs(fract(vGrain.x) - 0.5) * 2.0;
 				diffuseColor.rgb *= mix(1.0, (1.0 - 0.20 * smoothstep(0.90, 0.97, seam)) * (0.84 + stain.a * 0.30), isCloth);
@@ -164,8 +198,70 @@ const grained = (time: { value: number }) => {
 	}
 }
 
+/** Gli alberi di una nave rovinata pendono, ognuno per conto suo, e i pennoni sono storti. Lo scafo resta dritto. */
+const crooked = (hurt: number) => {
+	const value = { value: hurt }
+	return (shader: Shader) => {
+		shader.uniforms.uHurt = value
+		shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uHurt;').replace(
+			'#include <project_vertex>',
+			`float aloft = max(0.0, position.y - 2.2);
+			float bent = aloft * aloft / (aloft + 4.0) * uHurt;
+			transformed.x += bent * 0.17 * sin(position.z * 1.1 + 2.0);
+			transformed.z -= bent * 0.05;
+			transformed.y += position.x * sin(position.z * 0.9 + 0.6) * 0.13 * uHurt * smoothstep(0.8, 3.0, aloft);
+			#include <project_vertex>`,
+		)
+	}
+}
+
+/** Vele bucate e bruciate, fori di palla con il legno scheggiato attorno, fuliggine. */
+const battered = (shader: Shader) => {
+	shader.uniforms.uFoam = { value: foam() }
+	shader.vertexShader = shader.vertexShader
+		.replace('#include <common>', '#include <common>\nvarying vec3 vBody;\nvarying vec3 vFace;')
+		.replace('#include <project_vertex>', '#include <project_vertex>\nvBody = position;\nvFace = abs(normal);')
+	shader.fragmentShader = shader.fragmentShader
+		.replace(
+			'#include <common>',
+			`#include <common>
+			uniform sampler2D uFoam;
+			uniform float uHurt;
+			varying vec3 vBody;
+			varying vec3 vFace;
+			float dice(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }`,
+		)
+		.replace(
+			'#include <specularmap_fragment>',
+			`// La stoffa: strappi dal bordo bruciato.
+			vec2 torn = vGrain.xy * 0.085 + vec2(vBody.z * 0.021, vBody.y * 0.012);
+			float rip = texture2D(uFoam, torn).b * 0.62 + texture2D(uFoam, torn * 3.7).b * 0.38 - mix(0.70, 0.545, uHurt);
+			if (isCloth > 0.5 && rip > 0.0) discard;
+			diffuseColor.rgb *= mix(1.0, mix(0.12, 1.0, smoothstep(0.0, 0.05 + uHurt * 0.05, -rip)), isCloth);
+			// Il legno: ogni riquadro dello scafo può avere un foro, in un punto a caso.
+			vec2 side = vFace.y > 0.7 ? vBody.xz + 40.0 : vFace.z > 0.7 ? vBody.xy + 80.0 : vec2(vBody.z, vBody.y + sign(vBody.x) * 30.0);
+			vec2 cell = floor(side / 1.25);
+			vec2 spot = (cell + 0.3 + 0.4 * vec2(dice(cell + 3.0), dice(cell + 17.0))) * 1.25;
+			float ragged = texture2D(uFoam, side * 0.31).b * 0.7 + texture2D(uFoam, side * 1.1).b * 0.3 - 0.5;
+			float far = length((side - spot) * vec2(0.8, 1.15)) + ragged * 0.34 + (1.0 - step(dice(cell), mix(0.18, 0.62, uHurt))) * 9.0;
+			float soot = 1.0 - smoothstep(0.12, 0.62, far);
+			float grime = smoothstep(mix(0.66, 0.46, uHurt), 0.86, texture2D(uFoam, side * 0.045).b * 0.6 + texture2D(uFoam, side * 0.17).b * 0.4 + 0.08);
+			diffuseColor.rgb *= mix(1.0, mix(1.0, 0.22, max(soot * 0.85, grime * uHurt)), isWood);
+			float splint = smoothstep(0.13, 0.16, far) * (1.0 - smoothstep(0.19, 0.25, far));
+			diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.27, 0.13) * (0.5 + board.b), splint * isWood * 0.8);
+			diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.008, 0.006, 0.005), (1.0 - smoothstep(0.12, 0.15, far)) * isWood);
+			#include <specularmap_fragment>`,
+		)
+}
+
 /** Materiali delle navi, con la stoffa mossa dal vento anche nell'ombra. */
-export const createShipMaterials = ({ wind, time }: Atmosphere) => ({
-	...skins('navi', () => new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 38, specular: 0x9aa4a8 }), wind, grained(time)),
-	shadow: patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.FrontSide }), wind),
-})
+export const createShipMaterials = ({ wind, time }: Atmosphere) => {
+	const make = (name: string, before: ((shader: Shader) => void)[] = [], after: ((shader: Shader) => void)[] = []) => ({
+		...skins(name, () => new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 38, specular: 0x9aa4a8 }), wind, ...before, ...after),
+		shadow: patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.FrontSide }), wind, ...before),
+	})
+	const grain = grained(time)
+	const hurt = (name: string, amount: number) => make(name, [crooked(amount)], [battered, grain])
+	/** Intatta, danneggiata, messa molto male. Solo le navi rovinate pagano il costo dei loro danni. */
+	return [make('navi', [], [grain]), hurt('navi danneggiate', 0.4), hurt('navi in fiamme', 1)]
+}

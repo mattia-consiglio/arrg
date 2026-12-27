@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { GOODS, SUPPLY_IDS, WORKSHOPS } from '../sim/data'
 import { madeWith, makesHere, tripsOf } from '../sim/itinerary'
+import { DAWN_HOUR } from '../sim/monsters'
+import { lackingOf } from '../sim/materials'
 import { balanceOf, missingFor, outputOf, portLevel, stepOf, stockUsed, storeSize, towardsNext, WORKS_PER_LEVEL, worksLevel, type Output } from '../sim/production'
 import { sellPrice } from '../sim/progress'
-import type { GoodId, Port } from '../sim/types'
+import type { GoodId, Port, WorksId } from '../sim/types'
 import { Gold, IconButton, Tabs } from './controls'
 import { decimal, listed } from './format'
 import { Icon, type IconName } from './Icon'
@@ -131,6 +133,7 @@ function Overview({ port, hud, session, close, links, showShips, here }: Overvie
 			) : (
 				<p className="lead">Per migliorare le lavorazioni devi essere in questo porto.</p>
 			)}
+			<Shortages port={port} session={session} close={close} links={links} />
 			<div className="columns market">
 				<div>
 					<h3>A chi vendere</h3>
@@ -143,6 +146,68 @@ function Overview({ port, hud, session, close, links, showShips, here }: Overvie
 			</div>
 			<h3>Navi che passano di qui</h3>
 			<Callers port={port} hud={hud} session={session} act={showShips} />
+		</>
+	)
+}
+
+/** I materiali che mancano per i prossimi miglioramenti, chi li fa e come farli arrivare. */
+function Shortages({ port, session, close, links }: Pick<OverviewProps, 'port' | 'session' | 'close' | 'links'>) {
+	const works: WorksId[] = ['work', 'step', 'store', 'tower']
+	const missing = new Map<GoodId, { need: number; have: number }>()
+	for (const id of works) {
+		if (worksLevel(id, port) > session.game.player!.level) continue
+		for (const { good, need, have } of session.game.worksQuote(id, port).materials)
+			if (have < need && need > (missing.get(good)?.need ?? 0)) missing.set(good, { need, have })
+	}
+	if (!missing.size) return null
+	return (
+		<>
+			<h3>Materiali da portare qui</h3>
+			{[...missing].map(([good, { need, have }]) => {
+				const sources = session.sourcesOf(good)
+				const [source] = sources.filter(p => p.id !== port.id)
+				const makers = session.dealers(good).filter(d => d.makes).map(d => d.port)
+				const [maker] = makers
+				return (
+					<div className="row" key={good}>
+						<Icon name={good} size={32} />
+						<span className="name">
+							{GOODS[good].name}{' '}
+							<small className="inline">
+								{have} di {need}
+							</small>
+							<small>
+								{sources.some(p => p.id === port.id) ? (
+									'si fanno qui: la scorta resta da parte da sola'
+								) : source ? (
+									<>
+										da <PortLink port={source} open={links.openPort} />
+										{shipsText(carriers(session, good, source.id, port.id)) && `, ${shipsText(carriers(session, good, source.id, port.id))}`}
+									</>
+								) : maker ? (
+									<>
+										{maker.owner === 'player' ? 'si fanno a ' : 'prima conquista '}
+										<PortLink port={maker} open={links.openPort} />
+										{maker.owner === 'player' && ', se ci costruisci la lavorazione'}
+									</>
+								) : (
+									'nessun porto conosciuto li fa: esplora ancora'
+								)}
+							</small>
+						</span>
+						{source && !sources.some(p => p.id === port.id) ? (
+							<IconButton icon="route" label={`Nuova rotta: porta ${lower(good)} a ${port.name}`} act={() => session.routeFor(good, source.id, port.id) && close()}>
+								Rotta
+							</IconButton>
+						) : (
+							<IconButton icon="search" label={`Chi produce ${lower(good)}`} act={() => links.openGood(good)}>
+								Chi produce
+							</IconButton>
+						)}
+					</div>
+				)
+			})}
+			<p className="lead">Dal livello 3 ogni miglioramento chiede materiali. I mercantili ne lasciano qui quanto serve al prossimo, e vendono il resto.</p>
 		</>
 	)
 }
@@ -178,6 +243,13 @@ const Arrow = ({ text, on }: { text: string; on: boolean }) => (
 	</span>
 )
 
+/** Perché adesso i numeri sono più bassi. */
+export const NightNote = () => (
+	<p className="lead with-icon">
+		<Icon name="moon" size={22} /> Di notte la gente riposa: si lavora a metà ritmo. Alle {DAWN_HOUR} torna quello pieno.
+	</p>
+)
+
 /** Ogni riga va da ciò che entra a ciò che esce, con il nome dell'edificio che lo fa. */
 export function Works({ port, level, openGood }: { port: Port; /** Il livello del giocatore. */ level: number; openGood?: (good: GoodId) => void }) {
 	const main = outputOf(port)
@@ -189,7 +261,7 @@ export function Works({ port, level, openGood }: { port: Port; /** Il livello de
 	if (!main && !step) return <p className="lead">Qui non si produce niente: il porto può conservare merci e comprarle.</p>
 	const balance = balanceOf(port)
 	const full = own && stockUsed(port) >= storeSize(port) - 0.01
-	const makes = ({ good, perMinute }: Output) => `${decimal(balance.find(b => b.good === good)?.made || perMinute)} al minuto`
+	const makes = ({ good, perMinute }: Output) => `${decimal(balance.find(b => b.good === good)?.made || perMinute)} al minuto${port.pace < 1 ? ', è notte' : ''}`
 	/** Le merci che entrano in una lavorazione e non nascono in questa riga. */
 	const inputs = (output: Output, skip?: GoodId) =>
 		output.from
@@ -227,6 +299,7 @@ export function Works({ port, level, openGood }: { port: Port; /** Il livello de
 	)
 	return (
 		<div className="flow">
+			{port.pace < 1 && <NightNote />}
 			{main && (
 				<div className="chain">
 					{inputs(main)}
@@ -376,6 +449,7 @@ export function Wants({ port, session, close, openPort }: MarketProps) {
 									'ancora nessun tuo porto ne produce'
 								)}
 								{shipsText(carriers(session, good, null, port.id)) && `, ${shipsText(carriers(session, good, null, port.id))}`}
+								{port.owner === 'player' && lackingOf(port, good) > 0 && `, i primi ${lackingOf(port, good)} restano per i miglioramenti`}
 							</small>
 						</span>
 						{sources.length > 0 && port.owner === 'player' && (
