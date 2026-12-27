@@ -341,7 +341,7 @@ export class Game {
 		for (const { ship, ...route } of saved?.routes ?? []) {
 			const trader = ship && this.addTrader(ship.level, ship)
 			// I punti di un mercantile dipendono solo dal suo livello.
-			if (trader) Object.assign(trader, ship, { points: trader.points }, this.navigator.nearestSea(ship))
+			if (trader) Object.assign(trader, ship, { points: trader.points, hp: Math.min(ship.hp, trader.hp) }, this.navigator.nearestSea(ship))
 			this.world.routes.push({
 				renew: false,
 				losses: 0,
@@ -356,7 +356,7 @@ export class Game {
 		for (const { post, category, ...ship } of saved?.fleet ?? []) {
 			const route = this.world.routes[post.id]
 			const warship = this.addWarship(category, ship)
-			Object.assign(warship, ship, this.navigator.nearestSea(ship))
+			Object.assign(warship, ship, { hp: Math.min(ship.hp, warship.hp) }, this.navigator.nearestSea(ship))
 			// Chi arriva da un altro mare con il giocatore compare accanto a lui.
 			if (saved?.arriving && post.kind === 'follow') Object.assign(warship, this.offDock(this.world.ports.find(p => p.id === saved.player.dockPort) ?? home, 16 * (this.squadron.ships.length % 2 ? 1 : -1), 16 + 10 * this.squadron.ships.length))
 			warship.post = post.kind !== 'escort' ? post : route ? { kind: 'escort', id: route.id } : null

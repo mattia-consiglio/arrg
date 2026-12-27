@@ -2,11 +2,13 @@ import { isWarship, type WarshipId, NO_GEAR, NO_GOODS, pointsFor, STARTING_MOOD,
 import type { Volumes } from '../audio/sound'
 import type { SavedGame, SavedPlayer, SavedPort, SavedRoute, SavedWarship } from '../sim/game'
 import { mapOfSea } from '../sim/seas'
-import type { GoodId, Goods, Ship, Tally, World } from '../sim/types'
+import type { Gear, GoodId, Goods, Ship, Tally, World } from '../sim/types'
 import { fogCells } from '../sim/vision'
 
 const KEY = 'arrg2.save'
 const SHELF_KEY = 'arrg2.previous'
+/** Una partita che non si è riusciti a leggere. */
+const UNREAD_KEY = `${KEY}.unread`
 const SETTINGS_KEY = 'arrg2.settings'
 /** Da aumentare quando cambia il formato, insieme a una conversione dal precedente. */
 const VERSION = 5
@@ -96,6 +98,41 @@ const growGrain = <T extends { stops: SavedRoute['stops'] }>(route: T): T => ({
 	stops: route.stops.map(stop => (stop.portId === 5 && stop.load === 'food' ? { ...stop, load: 'grain' as const } : stop)),
 })
 
+const orElse = (value: unknown, fallback: number) => (Number.isFinite(value) ? (value as number) : fallback)
+
+/**
+ * Riempie ciò che manca o non è un numero: un potenziamento aggiunto dopo il salvataggio, o un NaN che
+ * nel file è diventato null. Un solo valore rovinato non deve costare la partita.
+ */
+function mend(game: SavedGame): SavedGame {
+	const whole = (gear: Partial<Gear> | undefined): Gear =>
+		({ ...NO_GEAR, ...Object.fromEntries(Object.entries(gear ?? {}).map(([id, level]) => [id, orElse(level, 0)])) })
+	const goods = (cargo: Partial<Goods> | undefined): Goods =>
+		({ ...NO_GOODS, ...Object.fromEntries(Object.entries(cargo ?? {}).map(([id, amount]) => [id, orElse(amount, 0)])) })
+	const { player } = game
+	return {
+		...game,
+		player: {
+			...player,
+			// Una vita illeggibile torna piena: il gioco la limita al massimo della nave.
+			hp: orElse(player.hp, FULL),
+			gold: orElse(player.gold, 0),
+			xp: orElse(player.xp, 0),
+			mood: orElse(player.mood, STARTING_MOOD),
+			gear: whole(player.gear),
+			cargo: goods(player.cargo),
+		},
+		ports: game.ports.map(port => ({ ...port, chest: orElse(port.chest, 0), stock: goods(port.stock) })),
+		routes: game.routes.map(route => ({
+			...route,
+			earned: orElse(route.earned, 0),
+			ship: route.ship && { ...route.ship, hp: orElse(route.ship.hp, FULL), gold: orElse(route.ship.gold, 0), gear: whole(route.ship.gear), cargo: goods(route.ship.cargo) },
+		})),
+		fleet: game.fleet?.map(ship => ({ ...ship, hp: orElse(ship.hp, FULL) })),
+	}
+}
+const FULL = 1e9
+
 function convert(save: { version: number; player: unknown }): SavedGame {
 	if (save.version === 1) return fromVersion4(fromVersion1(save.player as Parameters<typeof fromVersion1>[0]))
 	if (save.version < 4) return fromVersion4(fromVersion3(save as unknown as Parameters<typeof fromVersion3>[0]))
@@ -104,10 +141,7 @@ function convert(save: { version: number; player: unknown }): SavedGame {
 	return {
 		...game,
 		explored: unpack(explored),
-		// Le merci aggiunte dopo il salvataggio partono da zero.
-		player: { ...game.player, cargo: { ...NO_GOODS, ...game.player.cargo }, gear: { ...NO_GEAR, ...game.player.gear } },
-		ports: game.ports.map(port => ({ ...port, stock: { ...NO_GOODS, ...port.stock } })),
-		routes: (chains ? game.routes : game.routes.map(growGrain)).map(route => ({ ...route, ship: route.ship && { ...route.ship, cargo: { ...NO_GOODS, ...route.ship.cargo } } })),
+		routes: chains ? game.routes : game.routes.map(growGrain),
 	}
 }
 
@@ -164,7 +198,13 @@ export function loadSave(): { game: SavedGame; away: number } | undefined {
 		const text = localStorage.getItem(KEY)
 		if (saved) localStorage.setItem(KEY, JSON.stringify({ ...read(), opened: OPENED }))
 		// Una partita che non si riesce a leggere si mette da parte invece di perderla.
-		else if (text) localStorage.setItem(`${KEY}.unread`, text)
+		else if (text) localStorage.setItem(UNREAD_KEY, text)
+		// Se nel frattempo il gioco ha imparato a leggerla, si può riprendere dalle Impostazioni.
+		const unread = localStorage.getItem(UNREAD_KEY)
+		if (unread && !localStorage.getItem(SHELF_KEY) && parseSave(JSON.parse(unread))) {
+			localStorage.setItem(SHELF_KEY, unread)
+			localStorage.removeItem(UNREAD_KEY)
+		}
 	} catch {
 		// Memoria piena: la partita letta resta buona.
 	}
@@ -231,11 +271,11 @@ export function adoptSave({ text }: FoundSave) {
 	localStorage.setItem(KEY, text)
 }
 
-function parseSave(from?: ReturnType<typeof read>): { game: SavedGame; away: number } | undefined {
+export function parseSave(from?: ReturnType<typeof read>): { game: SavedGame; away: number } | undefined {
 	try {
 		const save = from ?? read()
 		if (!save || ![1, 2, 3, 4, VERSION].includes(save.version)) return undefined
-		const game = convert(save)
+		const game = mend(convert(save))
 		if (!isValid(game)) return undefined
 		return { game, away: Math.max(0, (Date.now() - (save.at ?? Date.now())) / 1000) }
 	} catch {
