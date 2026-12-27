@@ -20,7 +20,7 @@ import { Clouds } from './clouds'
 import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
 import { towerGeometry, towerMuzzle } from './towerModel'
-import { deckHeight, shipBeam, shipHeight, muzzleOf, shipGeometry, shipLights, type ShipCategory } from './shipModel'
+import { castleHeight, deckHeight, shipBeam, shipHeight, muzzleOf, shipGeometry, shipLights, type ShipCategory } from './shipModel'
 import { createShipMaterials, Fading } from './shipMaterial'
 import { Surf } from './surf'
 import { TapMarks } from './tapMarks'
@@ -831,12 +831,15 @@ export class View {
 		// Chi morde scuote la testa con la preda in bocca, chi carica abbassa il muso.
 		view.lean += ((phase === 'charge' ? 0.07 : phase === 'aim' ? -0.09 : 0) - view.lean) * (1 - Math.exp(-dt * 7))
 		const shake = phase === 'hold' ? Math.sin(this.time * 26) * 0.08 : 0
-		group.position.set(ship.x, Math.sin(t * 1.1) * 0.35, ship.z)
-		group.rotation.set(Math.sin(t * 0.8) * 0.04 + view.lean + view.kick, ship.heading + sway + shake, Math.sin(t * 0.9 + 1) * 0.05 + shake)
-		const pulse = kind === 'jelly' ? Math.sin(t * 2.4) * 0.07 : 0
+		// Lo slancio del colpo: si tira indietro, si butta sulla nave e affonda un poco nell'acqua.
+		const { thrust, roll } = view.rig ?? { thrust: 0, roll: 0 }
+		const lunge = thrust * (kind === 'jelly' ? 0.1 : 0.45) * size
+		group.position.set(ship.x + Math.sin(ship.heading) * lunge, Math.sin(t * 1.1) * 0.35 - Math.max(0, thrust) * 0.12 * size, ship.z + Math.cos(ship.heading) * lunge)
+		group.rotation.set(Math.sin(t * 0.8) * 0.04 + view.lean + view.kick + thrust * 0.1, ship.heading + sway + shake, Math.sin(t * 0.9 + 1) * 0.05 + shake - roll * 0.1)
+		const pulse = (kind === 'jelly' ? Math.sin(t * 2.4) * 0.07 : 0) + thrust * 0.03
 		group.scale.set(size * (1 + pulse), size * (1 - pulse), size * (1 + pulse))
 		const target = this.game.ship(ship.targetId)
-		const prey = target && !isBeast(target.category) && target.category !== 'tower' ? { ship: target, deck: deckHeight(target.level) * this.shipScale, top: shipHeight(target.level) * this.shipScale, beam: shipBeam(target.category, target.level) * this.shipScale } : null
+		const prey = target && !isBeast(target.category) && target.category !== 'tower' ? { ship: target, deck: deckHeight(target.level) * this.shipScale, top: shipHeight(target.level) * this.shipScale, beam: shipBeam(target.category, target.level) * this.shipScale, length: shipLength(target.level) * this.shipScale, castle: castleHeight(target.level) * this.shipScale } : null
 		view.rig?.update(dt, t, ship, prey, group)
 		if (prey && view.rig?.tips.length) this.discharge(ship, prey.ship, view.rig.tips)
 		if (this.mapBlend < 0.5)
