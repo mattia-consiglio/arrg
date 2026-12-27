@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { cargoUsed, traderUpgradeCost } from '../sim/progress'
+import { cargoUsed } from '../sim/progress'
 import { Gold, HoldBar, IconButton, Tabs } from './controls'
 import { FleetTab, PortsTab, YardLine } from './FleetPanels'
 import { clock } from './format'
 import { Icon, type IconName } from './Icon'
-import { Panel, type Props } from './Panels'
+import { Materials, Panel, type Props } from './Panels'
 import { FlowTab } from './Flow'
 import { callersOf, PortLink, stateOf, type Links } from './PortPage'
 import { Summary } from './RouteEditor'
@@ -166,7 +166,7 @@ export function RouteCard({ route, hud, session, close, edit, openPort }: Props 
 						Mostra
 					</IconButton>
 				)}
-				{route.state !== 'lost' && !route.selling && <Upgrade route={route} hud={hud} act={() => session.upgradeTrader(route.id)} />}
+				{route.state !== 'lost' && !route.selling && <Upgrade route={route} hud={hud} session={session} />}
 				{route.state === 'lost' && (
 					<IconButton icon="close" label="Elimina questa rotta" act={() => session.dropRoute(route.id)}>
 						Elimina rotta
@@ -196,21 +196,23 @@ export function RouteCard({ route, hud, session, close, edit, openPort }: Props 
 	)
 }
 
-function Upgrade({ route, hud, act }: { route: RouteInfo; hud: Hud; act: () => void }) {
-	const cost = traderUpgradeCost(route.level)
+function Upgrade({ route, hud, session }: { route: RouteInfo; hud: Hud; session: Session }) {
 	if (route.level >= hud.level)
 		return <small>Nave al livello massimo per ora: non può superare il tuo ({hud.level}).</small>
+	const bill = session.game.shipQuote({ category: 'cargo', level: route.level })
+	const { cost, ready } = bill
 	return (
 		<>
 			<IconButton
 				icon="ship"
 				label={`Porta il mercantile al livello ${route.level + 1} per ${cost} oro`}
-				disabled={hud.gold < cost}
-				act={act}
+				disabled={hud.gold < cost || !ready}
+				act={() => session.upgradeTrader(route.id)}
 			>
 				Porta al livello {route.level + 1} <Gold value={cost} />
 			</IconButton>
 			{hud.gold < cost && <small>Ti mancano {cost - hud.gold} oro</small>}
+			<Materials bill={bill} />
 		</>
 	)
 }

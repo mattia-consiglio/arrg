@@ -1,5 +1,7 @@
-import { COMMON_IDS, GOOD_IDS, GOODS, isSold, SUPPLY_IDS, WATER_PRICE } from './data'
+import { COMMON_IDS, FAR_GOODS, GOOD_IDS, GOODS, isSold, SUPPLY_IDS, WATER_PRICE } from './data'
+import { buildsWith } from './materials'
 import { DAY, isNight } from './monsters'
+import { NIGHT_PACE } from './production'
 import { nextRandom } from './random'
 import { seaAt } from './chart'
 import type { GoodId, Point, Port, RareId, Sea, Ship, World } from './types'
@@ -70,7 +72,10 @@ export const nightIn = (time: number, sea: Pick<SeaInfo, 'rule'>) => isNight(sky
 /** Il mare in cui sta un punto. Oltre i confini del mondo vale il primo. */
 export const seaIn = ({ seas }: Pick<World, 'seas'>, p: Point): Sea => seas[seaAt(p) - 1] ?? seas[0]
 
-type PortPlan = Omit<Port, 'name' | 'sea' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality' | 'buys' | 'sells'>
+/** Quanto si lavora a una certa ora. Dove il sole non sorge mai si fanno i turni, e il ritmo non cala. */
+export const paceIn = (time: number, sea: Pick<SeaInfo, 'rule'>) => (sea.rule !== 'night' && nightIn(time, sea) ? NIGHT_PACE : 1)
+
+type PortPlan = Omit<Port, 'far' | 'sea' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'pace' | 'quality' | 'buys' | 'sells'>
 
 /** Dal secondo mare in poi alcuni porti lavorano cotone e oro invece della canna da zucchero. */
 const FAR_PORTS: Record<number, Partial<PortPlan>> = {
@@ -96,20 +101,23 @@ const FAR_PORTS: Record<number, Partial<PortPlan>> = {
 
 /**
  * Cosa compra e cosa vende un porto. Le provviste girano ovunque, e i trofei dei mostri trovano sempre un
- * collezionista. Per il resto compra ciò che lavora e ciò che la sua gente chiede, e vende ciò che produce.
+ * collezionista. Per il resto compra ciò che lavora, i materiali per crescere e ciò che la sua gente chiede, e vende ciò che produce.
  */
-function marketOf({ makes, turns, step, demand }: PortPlan): Pick<Port, 'buys' | 'sells'> {
+function marketOf(plan: PortPlan & Pick<Port, 'far'>): Pick<Port, 'buys' | 'sells'> {
+	const { makes, turns, step, demand } = plan
+	const own = [makes?.good, turns?.to, step?.to]
+	const building = buildsWith(plan).filter(id => !own.includes(id))
 	const inputs = [turns?.from, ...(step ? (Object.keys(step.from) as GoodId[]) : [])]
 	const made = [makes?.good, turns?.to]
 	return {
-		buys: GOOD_IDS.filter(id => SUPPLY_IDS.includes(id) || GOODS[id].rare || inputs.includes(id) || demand.includes(id)),
+		buys: GOOD_IDS.filter(id => SUPPLY_IDS.includes(id) || GOODS[id].rare || inputs.includes(id) || building.includes(id) || demand.includes(id)),
 		sells: GOOD_IDS.filter(id => SUPPLY_IDS.includes(id) || (isSold(id) && made.includes(id))),
 	}
 }
 
 /** Un porto come si presenta in un certo mare. */
-export function portInSea(port: PortPlan, { number, rise, rule }: SeaInfo): PortPlan & Pick<Port, 'buys' | 'sells'> {
-	const plan = { ...port, ...(number > 1 ? FAR_PORTS[port.id] : {}) }
+export function portInSea(port: PortPlan, { number, rise, rule }: SeaInfo): PortPlan & Pick<Port, 'far' | 'buys' | 'sells'> {
+	const plan = { ...port, far: number > 1, ...(number > 1 ? FAR_PORTS[port.id] : {}) }
 	if (rule === 'dry') {
 		const spring = plan.makes?.good === 'water'
 		plan.prices = { ...plan.prices, water: WATER_PRICE * (spring ? 3 : 6) }
@@ -129,7 +137,7 @@ export function portInSea(port: PortPlan, { number, rise, rule }: SeaInfo): Port
 
 /** Le merci che si possono comprare o produrre nei mari aperti. */
 export const goodsIn = (world: World): GoodId[] =>
-	COMMON_IDS.filter(id => world.seas.some(s => s.open && s.number > 1) || !['cotton', 'cloth', 'nugget', 'bullion', 'jewel'].includes(id))
+	COMMON_IDS.filter(id => world.seas.some(s => s.open && s.number > 1) || !FAR_GOODS.includes(id))
 
 /** Le navi al servizio dell'ammiraglio stanno attorno a lui. */
 export const inSuite = (ship: Ship, boss: Ship) => ship.owner === 'enemy' && ship.guards === null && Math.hypot(ship.home.x - boss.home.x, ship.home.z - boss.home.z) < 40

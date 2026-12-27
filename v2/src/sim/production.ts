@@ -3,12 +3,15 @@ import type { GoodId, Goods, Port, Step, WorksId } from './types'
 
 /** Magazzini e lavorazioni dei porti. Vale uguale a gioco aperto e chiuso. */
 
-type Yard = Pick<Port, 'levels' | 'storeSize' | 'stock' | 'makes' | 'turns' | 'step' | 'share'>
+type Yard = Pick<Port, 'levels' | 'storeSize' | 'stock' | 'makes' | 'turns' | 'step' | 'share'> & Partial<Pick<Port, 'pace'>>
 
 export const storeSize = (port: Pick<Yard, 'levels' | 'storeSize'>) =>
 	Math.round(port.storeSize * (1 + 0.5 * (port.levels.store - 1)))
 
 const speedAt = (level: number) => 1 + 0.3 * (level - 1)
+
+/** Di notte la gente riposa, e si lavora a metà ritmo. */
+export const NIGHT_PACE = 0.5
 
 export const stockUsed = (port: Pick<Yard, 'stock'>) =>
 	GOOD_IDS.reduce((sum, id) => sum + port.stock[id] * GOODS[id].size, 0)
@@ -25,8 +28,8 @@ export interface Output {
 const entries = (goods: Partial<Goods>) => Object.entries(goods) as [GoodId, number][]
 
 /** La produzione principale del porto, se non mancano spazio e materie prime. */
-export function outputOf({ makes, turns, levels }: Yard): Output | null {
-	const speed = speedAt(levels.work)
+export function outputOf({ makes, turns, levels, pace = 1 }: Yard): Output | null {
+	const speed = speedAt(levels.work) * pace
 	if (makes) return { good: makes.good, perMinute: makes.perMinute * speed, from: [] }
 	return turns && { good: turns.to, perMinute: turns.perMinute * speed, from: [[turns.from, turns.ratio]] }
 }
@@ -38,8 +41,8 @@ const outputOfStep = ({ from, to, perMinute }: Step, level: number, share: numbe
 })
 
 /** Il passaggio successivo, al livello indicato. Null se il porto non ne ha o non è costruito. */
-export const stepOf = ({ step, levels, share }: Yard, level = levels.step) =>
-	step && level ? outputOfStep(step, level, share) : null
+export const stepOf = ({ step, levels, share, pace = 1 }: Yard, level = levels.step) =>
+	step && level ? outputOfStep(step, level, share * pace) : null
 
 const outputsOf = (port: Yard) => [outputOf(port), stepOf(port)].filter(o => !!o)
 
