@@ -196,6 +196,7 @@ body,
 	min-width: 46px;
 }
 .hud .with-icon {
+	white-space: nowrap;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -357,28 +358,8 @@ body,
 .icon {
 	flex: none;
 }
-.icon.food {
-	color: #a8682c;
-}
-.icon.water {
-	color: #2a6f97;
-}
-.icon.rum {
-	color: #7a3b1d;
-}
-.fire .icon.gold,
-.with-icon.fire .icon {
-	color: inherit;
-}
-.icon.gold {
-	color: #a87614;
-}
-.icon.life {
-	color: #b93a26;
-}
 .bar .icon {
-	color: inherit;
-	vertical-align: -1px;
+	vertical-align: -3px;
 }
 .food {
 	--good: #c98338;
@@ -389,7 +370,11 @@ body,
 .rum {
 	--good: #8a4424;
 }
+.cane {
+	--good: #7fae45;
+}
 .hold-bar {
+	overflow: hidden;
 	display: flex;
 	height: 18px;
 	padding: 3px;
@@ -404,12 +389,6 @@ body,
 .hold-bar .new,
 .reach .new {
 	background: color-mix(in srgb, var(--good) 55%, #fff);
-}
-.icon.mood {
-	color: #397a36;
-}
-.crew .low .icon {
-	color: inherit;
 }
 .status button {
 	grid-column: 1 / -1;
@@ -601,4 +580,91 @@ body,
 }
 .tag.island.visible {
 	display: block;
+}
+
+.tag.dot.trader b {
+	color: #a8f0c0;
+}
+.panel .lead {
+	margin-bottom: 4px;
+}
+.place {
+	flex: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	font-size: 21px;
+}
+.route + .route {
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 3px solid var(--paper-dark);
+}
+.stops {
+	list-style: none;
+	padding: 0;
+	display: grid;
+	gap: 6px;
+}
+.stops li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+.panel select {
+	font: inherit;
+	color: inherit;
+	min-height: 46px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 0;
+	background: #fff6e0;
+	box-shadow: inset 0 0 0 3px var(--paper-dark);
+}
+.load {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.bad {
+	color: #a52a17;
+}
+.good {
+	color: #2f6b2c;
+}
+.route-bar p {
+	max-width: 210px;
+	line-height: 1.15;
+}
+.handle {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 48px;
+	height: 48px;
+	padding: 0;
+	border: 0;
+	background: none;
+	pointer-events: auto;
+	touch-action: none;
+	cursor: grab;
+}
+.handle::before {
+	content: '';
+	position: absolute;
+	inset: 13px;
+	background: var(--gold);
+	box-shadow: 0 0 0 3px var(--ink);
+}
+.handle.add::before {
+	content: '+';
+	inset: 14px;
+	background: var(--paper);
+	font: 22px/20px 'Jersey 20', monospace;
+	color: var(--ink);
+}
+.cargo .locked {
+	opacity: 0.55;
 }

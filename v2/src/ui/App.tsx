@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { SUPPLIES, SUPPLY_IDS } from '../sim/data'
+import { GOODS, SUPPLY_IDS } from '../sim/data'
 import { unitsOf } from '../sim/progress'
-import { HoldBar, IconButton } from './controls'
+import { Gold, HoldBar, IconButton } from './controls'
 import { Icon, type IconName } from './Icon'
+import { AwayPanel, RouteBar, RoutesPanel } from './RoutePanels'
 import { SettingsPanel, ShipPanel, ShopPanel, type PanelName } from './Panels'
 import { Session, type Hud } from './session'
 
@@ -48,24 +49,33 @@ function Panels({ session }: { session: Session }) {
 	const [panel, setPanel] = useState<PanelName | null>(null)
 	const close = () => setPanel(null)
 	const toggle = (name: PanelName) => setPanel(panel === name ? null : name)
+	const editing = hud.routes.find(r => r.id === hud.editing)
 	const canShop = !!hud.port?.friendly
 	// Salpando o affondando il pannello non ha più senso.
 	if ((panel === 'shop' && !canShop) || (panel === 'ship' && hud.sunk)) setPanel(null)
 
 	return (
 		<div className="hud">
-			<Status hud={hud} openShip={() => toggle('ship')} />
+			<Status hud={hud} openShip={() => toggle('ship')} repair={session.repairNow} />
 			<nav className="tools">
 				<Tool icon="map" label={hud.mapOpen ? 'Chiudi mappa' : 'Mappa'} on={hud.mapOpen} act={session.toggleMap} />
 				<Tool icon="ship" label="La tua nave" on={panel === 'ship'} alert={hud.freePoints > 0} act={() => toggle('ship')} />
+				<Tool
+					icon="route"
+					label="Rotte"
+					on={panel === 'routes'}
+					alert={hud.routes.some(r => r.state === 'lost' || r.state === 'fleeing')}
+					act={() => toggle('routes')}
+				/>
 				<Tool icon="port" label="Torna in porto" act={session.goHome} />
 				<Tool icon="settings" label="Impostazioni" on={panel === 'settings'} act={() => toggle('settings')} />
 				{(!hud.following || hud.mapOpen) && (
 					<Tool icon="center" label="Centra sulla nave" act={session.center} />
 				)}
 			</nav>
-			{!panel && <Target hud={hud} session={session} />}
-			{!panel && !hud.target && hud.port && (
+			{editing && <RouteBar route={editing} done={() => session.editRoute(null)} />}
+			{!panel && !editing && <Target hud={hud} session={session} />}
+			{!panel && !editing && !hud.target && hud.port && (
 				<section className="target port" aria-label="Porto">
 					<div>
 						<h2>{hud.port.name}</h2>
@@ -73,7 +83,7 @@ function Panels({ session }: { session: Session }) {
 							{hud.port.friendly
 								? hud.hp < hud.maxHp
 									? 'Riparazione in corso'
-									: `${hud.port.kind}, zona sicura`
+									: 'Equipaggio a terra, provviste ferme'
 								: hud.port.guards
 									? `Isola nemica, difensori: ${hud.port.guards}`
 									: hud.port.landing === null
@@ -84,6 +94,16 @@ function Panels({ session }: { session: Session }) {
 					{!hud.port.friendly && !hud.port.guards && (
 						<IconButton icon="land" label="Sbarca" fire disabled={hud.port.landing !== null} act={session.land}>
 							{hud.port.landing !== null && `${Math.round(hud.port.landing * 100)}%`}
+						</IconButton>
+					)}
+					{canShop && hud.repairCost > 0 && (
+						<IconButton
+							icon="repair"
+							label={`Ripara ora per ${hud.repairCost} oro`}
+							disabled={hud.gold < hud.repairCost}
+							act={session.repairNow}
+						>
+							Ripara ora <Gold value={hud.repairCost} />
 						</IconButton>
 					)}
 					{canShop && (
@@ -101,7 +121,28 @@ function Panels({ session }: { session: Session }) {
 			)}
 			{panel === 'shop' && <ShopPanel hud={hud} session={session} close={close} />}
 			{panel === 'settings' && <SettingsPanel hud={hud} session={session} close={close} />}
+			{panel === 'routes' && (
+				<RoutesPanel
+					hud={hud}
+					session={session}
+					close={close}
+					edit={id => {
+						close()
+						session.editRoute(id)
+					}}
+				/>
+			)}
+			{hud.away && <AwayPanel away={hud.away} close={session.closeAway} />}
 			<Hint />
+			{hud.superseded && (
+				<section className="hint" role="alertdialog" aria-label="Partita aperta altrove">
+					<h1>Partita aperta in un'altra finestra</h1>
+					<p>Qui è in pausa, così i progressi non si sovrascrivono.</p>
+					<button className="fire" onClick={() => location.reload()}>
+						Continua qui
+					</button>
+				</section>
+			)}
 			<p className="rotate">Ruota il telefono in orizzontale per vedere più mare</p>
 		</div>
 	)
@@ -122,13 +163,13 @@ const Tool = ({ icon, label, on, alert, act }: ToolProps) => (
 	</button>
 )
 
-function Status({ hud, openShip }: { hud: Hud; openShip: () => void }) {
+function Status({ hud, openShip, repair }: { hud: Hud; openShip: () => void; repair: () => void }) {
 	return (
 		<section className="status" aria-label="La tua nave">
 			<p className="level">Liv {hud.level}</p>
 			<div className="bar" style={{ '--hp': hud.hp / hud.maxHp } as React.CSSProperties}>
 				<span>
-					<Icon name="life" size={12} /> {hud.hp}/{hud.maxHp}
+					<Icon name="life" size={16} /> {hud.hp}/{hud.maxHp}
 				</span>
 			</div>
 			<div className="bar xp" style={{ '--hp': hud.xp / hud.xpNext } as React.CSSProperties}>
@@ -138,26 +179,36 @@ function Status({ hud, openShip }: { hud: Hud; openShip: () => void }) {
 			</div>
 			<ul className="crew">
 				<li aria-label="Oro">
-					<Icon name="gold" size={16} /> {hud.gold}
+					<Icon name="gold" size={20} /> {hud.gold}
 				</li>
 				<li aria-label="Attacco">
-					<Icon name="attack" size={16} /> {hud.attack}
+					<Icon name="attack" size={20} /> {hud.attack}
 				</li>
 				<li className={hud.mood < 50 ? 'low' : ''} aria-label="Umore dell'equipaggio">
-					<Icon name="mood" size={16} /> {hud.mood}%
+					<Icon name="mood" size={20} /> {hud.mood}%
 				</li>
 			</ul>
 			<ul className="crew">
 				{SUPPLY_IDS.map(id => (
-					<li key={id} className={hud.supplies[id] <= 2 ? 'low' : ''} aria-label={SUPPLIES[id].name}>
-						<Icon name={id} size={16} /> {unitsOf(hud.supplies, id)}
+					<li key={id} className={hud.cargo[id] <= 2 ? 'low' : ''} aria-label={GOODS[id].name}>
+						<Icon name={id} size={20} /> {unitsOf(hud.cargo, id)}
 					</li>
 				))}
 				<li aria-label="Stiva occupata">
-					<Icon name="hold" size={16} /> {hud.cargo}/{hud.hold}
+					<Icon name="hold" size={20} /> {hud.loaded}/{hud.hold}
 				</li>
 			</ul>
-			<HoldBar supplies={hud.supplies} hold={hud.hold} />
+			<HoldBar cargo={hud.cargo} hold={hud.hold} />
+			{!hud.sunk && !hud.port?.friendly && hud.repairCost > 0 && (
+				<IconButton
+					icon="repair"
+					label={`Ripara in mare per ${hud.repairCost} oro`}
+					disabled={hud.gold < hud.repairCost}
+					act={repair}
+				>
+					<Gold value={hud.repairCost} />
+				</IconButton>
+			)}
 			{hud.freePoints > 0 && (
 				<IconButton icon="star" label={`Assegna ${hud.freePoints} punti`} fire act={openShip}>
 					+{hud.freePoints}

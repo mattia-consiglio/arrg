@@ -13,7 +13,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator)
 			navigator.serviceWorker.addEventListener(
 				'controllerchange',
 				() => {
-					if (performance.now() - opened < 20_000) location.reload()
+					if (performance.now() - opened < 20_000) return location.reload()
+					// Altrimenti si aggiorna appena si lascia la finestra, senza interrompere la partita.
+					document.addEventListener('visibilitychange', () => document.hidden && location.reload())
 				},
 				{ once: true },
 			)

@@ -1,12 +1,12 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { SUPPLY_IDS } from '../sim/data'
+import { GOOD_IDS } from '../sim/data'
 import { NO_TRADE, unitsOf, type Trade } from '../sim/progress'
-import type { Supplies } from '../sim/types'
+import type { Goods } from '../sim/types'
 import { Icon, type IconName } from './Icon'
 
 export const Gold = ({ value }: { value: number | string }) => (
 	<span className="coins">
-		<Icon name="gold" size={16} /> {value}
+		<Icon name="gold" size={20} /> {value}
 	</span>
 )
 
@@ -33,11 +33,11 @@ export const IconButton = ({ icon, label, act, disabled, fire, children }: IconB
 )
 
 /** La stiva intera: ogni merce ha il suo colore, più chiaro ciò che si sta comprando. */
-export function HoldBar({ supplies, hold, trade = NO_TRADE }: { supplies: Supplies; hold: number; trade?: Trade }) {
+export function HoldBar({ cargo, hold, trade = NO_TRADE }: { cargo: Goods; hold: number; trade?: Trade }) {
 	return (
 		<div className="hold-bar" aria-hidden="true">
-			{SUPPLY_IDS.map(id => {
-				const held = unitsOf(supplies, id)
+			{GOOD_IDS.map(id => {
+				const held = unitsOf(cargo, id)
 				const kept = held + Math.min(0, trade[id])
 				return (
 					<span key={id} className={id}>
@@ -75,6 +75,8 @@ export function Stepper({ label, disabled, act, children }: StepperProps) {
 	}, [disabled])
 
 	const start = () => {
+		// Un pulsante disabilitato non riceve clic, ma il tocco del dito sì.
+		if (disabled) return
 		stop()
 		let count = 0
 		const again = () => {

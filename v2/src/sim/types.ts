@@ -12,8 +12,9 @@ export interface StatPoints {
 	hold: number
 }
 
-export type SupplyId = 'food' | 'water' | 'rum'
-export type Supplies = Record<SupplyId, number>
+export type GoodId = 'food' | 'water' | 'rum' | 'cane'
+/** Quantità di ogni merce, a bordo o in magazzino. */
+export type Goods = Record<GoodId, number>
 
 export type GearId = 'hull' | 'guns' | 'sails'
 /** Livello di ogni equipaggiamento, 0 se non c'è. */
@@ -44,7 +45,7 @@ export interface Ship {
 	xp: number
 	points: StatPoints
 	gear: Gear
-	supplies: Supplies
+	cargo: Goods
 	/** Umore dell'equipaggio da 0 a 100. A 50 non cambia nulla. */
 	mood: number
 	/** Dopo una sconfitta la prossima ridistribuzione dei punti è gratuita. */
@@ -97,6 +98,8 @@ export interface Barrel {
 	z: number
 	gold: number
 	life: number
+	/** Va da solo verso il giocatore. */
+	drawn: boolean
 }
 
 export interface Circle extends Point {
@@ -128,9 +131,45 @@ export interface Island {
 	income: number
 	chestSize: number
 	chest: number
+	/** Ha un cantiere che costruisce navi mercantili. */
+	shipyard: boolean
+	/** Materia prima che l'isola produce da sola. */
+	makes: { good: GoodId; perMinute: number } | null
+	/** Lavorazione: `ratio` unità di `from` diventano una di `to`. */
+	turns: { from: GoodId; to: GoodId; ratio: number; perMinute: number } | null
+	/** Spazio del magazzino al livello 1, condiviso da tutte le merci. */
+	storeSize: number
+	stock: Goods
+	levels: Record<WorksId, number>
 }
 
-export interface Prices extends Record<SupplyId, number> {
+/** Ciò che si può potenziare su un'isola, ognuno con il suo livello. */
+export type WorksId = 'store' | 'work'
+
+export interface Stop {
+	islandId: number
+	/** Cosa fare con la merce che arriva. */
+	deliver: 'store' | 'sell'
+	load: GoodId | null
+	/** Punti di navigazione verso la tappa successiva. */
+	via: Point[]
+}
+
+/** Un giro che una nave ripete da sola. */
+export interface Route {
+	id: number
+	shipId: number
+	stops: Stop[]
+	/** Tappa verso cui sta andando, o dove è ferma. */
+	next: number
+	/** Secondi passati alla tappa, null se sta navigando. */
+	waiting: number | null
+	fleeing: boolean
+	/** Oro guadagnato finora. */
+	earned: number
+}
+
+export interface Prices extends Record<GoodId, number> {
 	/** Oro per ogni punto vita. */
 	repair: number
 	/** Moltiplicatore sugli equipaggiamenti. */
@@ -150,7 +189,9 @@ export type GameEvent =
 	| { type: 'xp'; amount: number }
 	| { type: 'levelUp'; level: number }
 	| { type: 'safeWater'; inside: boolean }
-	| { type: 'ranOut'; supply: SupplyId }
+	| { type: 'raided'; shipId: number }
+	| { type: 'sold'; gold: number; at: Point }
+	| { type: 'ranOut'; supply: GoodId }
 	| { type: 'lostInterest'; shipId: number }
 
 export interface World {
@@ -164,6 +205,7 @@ export interface World {
 	ships: Ship[]
 	shots: Shot[]
 	barrels: Barrel[]
+	routes: Route[]
 	playerId: number
 	/** Nemici affondati che torneranno in mare. */
 	respawns: { spawn: EnemySpawn; left: number }[]

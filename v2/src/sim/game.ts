@@ -4,15 +4,21 @@ import {
 	ENEMY_SPAWNS,
 	ISLANDS,
 	GEAR_IDS,
+	GOOD_IDS,
+	HUNT_MARGIN,
+	isHunter,
 	NO_GEAR,
+	NO_GOODS,
 	pointsFor,
 	LANDING_SECONDS,
 	STARTING_MOOD,
-	STARTING_SUPPLIES,
+	STARTING_GOODS,
 	statsFor,
 	SUPPLY_IDS,
 	WORLD_SIZE,
+	ABILITIES,
 } from './data'
+import { Fleet, huntRate } from './fleet'
 import { islandNames } from './names'
 import { distance, Navigator, shoreDistance } from './path'
 import {
@@ -23,21 +29,36 @@ import {
 	gearCost,
 	maxPerStat,
 	moodGoal,
+	pricesAt,
 	repairCost,
+	seaRepairPrice,
 	respecCost,
 	spentPoints,
 	STATS,
 	supplyUse,
 	tradeCost,
+	traderCost,
+	unitsOf,
 	type Trade,
 	xpForSinking,
 	xpToNext,
 } from './progress'
+import { produce, storeSpace, worksCost } from './production'
 import { nextRandom } from './random'
-import type { EnemySpawn, GearId, Island, Point, Ship, StatPoints, World } from './types'
+import type { EnemySpawn, GearId,
+	GoodId,
+	Island,
+	Point,
+	Route,
+	Ship,
+	StatPoints,
+	Stop,
+	WorksId,
+	World } from './types'
 
 const SHOT_SPEED = 34
 const BARREL_LIFE = 90
+const BARREL_PULL = 26
 const ENEMY_RESPAWN = 45
 /** I difensori di un'isola tornano dopo un po': c'è il tempo di andare a riparare. */
 const GUARD_RESPAWN = 240
@@ -45,6 +66,8 @@ const GUARD_RESPAWN = 240
 const RESPAWN_DISTANCE = 70
 const PLAYER_RESPAWN = 4
 /** Quota di vita al secondo in un porto amico. Alta apposta: è un prototipo. */
+/** Quanti porti amici, i più vicini, fanno il prezzo delle riparazioni in mare. */
+const REPAIR_PORTS = 3
 const DOCK_REPAIR = 0.02
 /** Punti di umore al secondo, in mare e in porto. */
 const MOOD_AT_SEA = 0.4
@@ -70,7 +93,7 @@ export type SavedPlayer = Pick<
 	| 'xp'
 	| 'points'
 	| 'gear'
-	| 'supplies'
+	| 'cargo'
 	| 'mood'
 	| 'freeRespec'
 	| 'dockIsland'
@@ -80,8 +103,23 @@ export interface SavedGame {
 	/** Seme della mappa: decide i nomi delle isole. */
 	map: number
 	player: SavedPlayer
-	/** Le isole del giocatore, con l'oro rimasto in cassa. */
-	islands: { id: number; chest: number }[]
+	/** Le isole del giocatore, con ciò che contengono. */
+	islands: Pick<Island, 'id' | 'chest' | 'stock' | 'levels'>[]
+	routes: SavedRoute[]
+}
+
+export interface SavedRoute {
+	stops: Stop[]
+	next: number
+	earned: number
+	/** null se la nave è affondata e la rotta ne aspetta un'altra. */
+	ship: Pick<Ship, 'x' | 'z' | 'heading' | 'hp' | 'level' | 'points' | 'gear' | 'cargo'> | null
+}
+
+/** Cosa è successo a gioco chiuso. */
+export interface AwayReport {
+	seconds: number
+	sold: number
 }
 
 /**
@@ -91,6 +129,7 @@ export interface SavedGame {
 export class Game {
 	readonly world: World
 	private readonly navigator: Navigator
+	readonly fleet: Fleet
 
 	constructor(seed = 1, saved?: SavedGame) {
 		const map = saved?.map ?? seed
@@ -108,11 +147,14 @@ export class Game {
 					name: names[i],
 					owner: owned ? 'player' : island.owner,
 					chest: Math.min(island.chestSize, owned?.chest ?? 0),
+					stock: { ...(owned?.stock ?? NO_GOODS) },
+					levels: { ...(owned?.levels ?? { store: 1, work: 1 }) },
 				}
 			}),
 			ships: [],
 			shots: [],
 			barrels: [],
+			routes: [],
 			playerId: 0,
 			respawns: [],
 			playerRespawn: null,
@@ -120,6 +162,15 @@ export class Game {
 			events: [],
 		}
 		this.navigator = new Navigator(ISLANDS, WORLD_SIZE)
+		this.fleet = new Fleet({
+			world: this.world,
+			navigator: this.navigator,
+			safe: p => this.isSafe(p),
+			earn: gold => {
+				const captain = this.player ?? this.fallen
+				if (captain) captain.gold += gold
+			},
+		})
 		const home = this.homePort()
 		const player = this.addShip('player', {
 			category: 'flagship',
@@ -136,6 +187,17 @@ export class Game {
 		}
 		this.world.playerId = player.id
 		this.wasSafe = this.inSafeWater(player)
+		for (const { ship, ...route } of saved?.routes ?? []) {
+			const trader = ship && this.addTrader(ship.level, ship)
+			if (trader) Object.assign(trader, ship, this.navigator.nearestSea(ship))
+			this.world.routes.push({
+				...route,
+				id: this.world.nextId++,
+				shipId: trader?.id ?? 0,
+				waiting: null,
+				fleeing: false,
+			})
+		}
 		for (const spawn of ENEMY_SPAWNS) this.addShip('enemy', spawn)
 		for (const island of this.world.islands) if (island.owner === 'enemy') this.placeGuards(island)
 	}
@@ -208,11 +270,30 @@ export class Game {
 		return true
 	}
 
+	private runIsland(island: Island, seconds: number) {
+		island.chest = Math.min(island.chestSize, island.chest + (island.income * seconds) / 60)
+		produce(island, seconds)
+	}
+
+	/** Recupera il tempo passato a gioco chiuso, al massimo un giorno. */
+	away(seconds: number): AwayReport {
+		const total = Math.max(0, Math.min(86_400, seconds))
+		const before = this.player?.gold ?? 0
+		const timers = new Map<Route, number>()
+		const dt = 5
+		for (let t = 0; t + dt <= total; t += dt) {
+			for (const island of this.world.islands) if (island.owner === 'player') this.runIsland(island, dt)
+			this.fleet.awayStep(dt, timers)
+		}
+		this.world.events.length = 0
+		return { seconds: total, sold: (this.player?.gold ?? 0) - before }
+	}
+
 	private updateIslands(dt: number) {
 		const { world } = this
 		for (const island of world.islands)
 			if (island.owner === 'player')
-				island.chest = Math.min(island.chestSize, island.chest + (island.income * dt) / 60)
+				this.runIsland(island, dt)
 
 		// In porto si ritira l'oro intero, gli spiccioli restano in cassa.
 		const { port } = this
@@ -269,9 +350,9 @@ export class Game {
 		return this.world.islands.find(i => i.id === player.dockIsland && i.owner === 'player')
 	}
 
-	private pay(cost: number) {
+	private pay(cost: number, atSea = false) {
 		const player = this.player
-		if (!player || !this.port || player.gold < cost) return false
+		if (!player || !(atSea || this.port) || player.gold < cost) return false
 		player.gold -= cost
 		return true
 	}
@@ -281,7 +362,84 @@ export class Game {
 		const player = this.player
 		if (!player || !this.port || !canTrade(player, trade, this.port)) return false
 		player.gold -= tradeCost(trade, this.port)
-		for (const id of SUPPLY_IDS) player.supplies[id] = Math.max(0, player.supplies[id] + trade[id])
+		for (const id of GOOD_IDS) player.cargo[id] = Math.max(0, player.cargo[id] + trade[id])
+		return true
+	}
+
+	/** Sposta merce tra la nave e il magazzino dell'isola: positivo carica, negativo scarica. */
+	moveGoods(id: GoodId, amount: number) {
+		const { player, port } = this
+		if (!player || !port) return 0
+		const space = statsFor(player).hold - cargoUsed(player.cargo)
+		const moved =
+			amount > 0
+				? Math.max(0, Math.min(amount, space, Math.floor(port.stock[id])))
+				: -Math.max(0, Math.min(-amount, unitsOf(player.cargo, id), Math.floor(storeSpace(port))))
+		// Una razione già iniziata torna in magazzino per quello che è.
+		const real = moved < 0 ? -Math.min(-moved, player.cargo[id]) : moved
+		player.cargo[id] += real
+		port.stock[id] -= real
+		return moved
+	}
+
+	upgrade(id: WorksId) {
+		const { port } = this
+		if (!port || !this.pay(worksCost(id, port.levels[id]))) return false
+		port.levels[id]++
+		return true
+	}
+
+	/** Una nave da trasporto per ogni isola conquistata. */
+	get fleetLimit() {
+		return this.world.islands.filter(i => i.owner === 'player').length
+	}
+
+	get traders() {
+		return this.world.routes.filter(r => this.fleet.shipOf(r)).length
+	}
+
+	/** Compra un mercantile, che riprende una rotta rimasta senza nave o ne comincia una. */
+	buyTrader(level: number) {
+		const { player, port, world } = this
+		const orphan = world.routes.find(r => !this.fleet.shipOf(r))
+		const stops = orphan?.stops ?? this.fleet.suggest()
+		if (!player || !port?.shipyard || !stops || level < 1 || level > player.level) return null
+		if (this.traders >= this.fleetLimit || !this.pay(traderCost(level))) return null
+		const ship = this.addTrader(level, port.dock)
+		const route: Route = orphan ?? {
+			id: world.nextId++,
+			shipId: 0,
+			stops,
+			next: 0,
+			waiting: null,
+			fleeing: false,
+			earned: 0,
+		}
+		route.shipId = ship.id
+		route.waiting = null
+		if (!orphan) world.routes.push(route)
+		Object.assign(ship, this.fleet.berth(port, route))
+		return route
+	}
+
+	private addTrader(level: number, home: Point) {
+		const ship = this.addShip('player', { category: 'cargo', level, home, roam: 0 })
+		ship.cargo = { ...NO_GOODS }
+		ship.mood = 50
+		return ship
+	}
+
+	/** Cambia le tappe di una rotta. La nave riparte dal punto più vicino. */
+	setStops(routeId: number, stops: Stop[]) {
+		const route = this.world.routes.find(r => r.id === routeId)
+		const own = (id: number) => this.world.islands.some(i => i.id === id && i.owner === 'player')
+		if (!route || stops.length < 2 || !stops.every(s => own(s.islandId))) return false
+		if (stops.some((s, i) => s.islandId === stops[(i + 1) % stops.length].islandId)) return false
+		route.stops = stops
+		route.next %= stops.length
+		route.waiting = null
+		const ship = this.fleet.shipOf(route)
+		if (ship) ship.path = []
 		return true
 	}
 
@@ -294,9 +452,19 @@ export class Game {
 		return true
 	}
 
+	/** Oro per punto vita dove si trova la nave: in un porto amico il suo prezzo, altrove quello di mare. */
+	get repairPrice() {
+		if (this.port) return pricesAt(this.port).repair
+		const from = this.player ?? this.fallen
+		const own = this.world.islands.filter(i => i.owner === 'player')
+		if (from) own.sort((a, b) => distance(a.dock, from) - distance(b.dock, from))
+		return seaRepairPrice(own.slice(0, REPAIR_PORTS))
+	}
+
+	/** Ripara subito tutta la nave, in porto o in mare. */
 	repairNow() {
 		const player = this.player
-		if (!player || !this.pay(repairCost(player, this.port))) return false
+		if (!player || !this.pay(repairCost(player, this.repairPrice), true)) return false
 		player.hp = statsFor(player).maxHp
 		return true
 	}
@@ -308,7 +476,7 @@ export class Game {
 		const limit = maxPerStat(player.level)
 		if (STATS.some(s => !Number.isInteger(points[s]) || points[s] < 0 || points[s] > limit)) return 'invalid'
 		if (spentPoints(points) > freePoints(player) + spentPoints(player.points)) return 'invalid'
-		if (statsFor({ ...player, points }).hold < cargoUsed(player.supplies)) return 'hold'
+		if (statsFor({ ...player, points }).hold < cargoUsed(player.cargo)) return 'hold'
 		if (this.movesPoints(points) && !player.freeRespec) {
 			if (!this.port) return 'port'
 			if (player.gold < respecCost(player.level)) return 'gold'
@@ -333,6 +501,21 @@ export class Game {
 		return true
 	}
 
+	/** Per le prove: porta la nave a un livello, con i punti già distribuiti e liberi da spostare. */
+	setLevel(level: number) {
+		const player = this.player
+		if (!player) return false
+		Object.assign(player, { level, xp: 0, points: pointsFor(player.category, level), freeRespec: true })
+		for (const id of GEAR_IDS) player.gear[id] = Math.min(player.gear[id], level)
+		player.hp = statsFor(player).maxHp
+		// Con una stiva più piccola il carico in più si perde.
+		for (const id of [...GOOD_IDS].reverse()) {
+			const extra = cargoUsed(player.cargo) - statsFor(player).hold
+			if (extra > 0) player.cargo[id] = Math.max(0, Math.ceil(player.cargo[id]) - extra)
+		}
+		return true
+	}
+
 	/** Se la vita massima cambia, la nave non guadagna né perde danni. */
 	private changeHull(ship: Ship, change: () => void) {
 		const before = statsFor(ship).maxHp
@@ -353,16 +536,23 @@ export class Game {
 
 	/** Acque del giocatore: nessuno spara a lui e lui non spara a nessuno. */
 	private inSafeWater(ship: Ship) {
-		return (
-			ship.owner === 'player' &&
-			this.world.islands.some(i => i.owner === 'player' && distance(i.dock, ship) < i.safeRadius)
-		)
+		return ship.owner === 'player' && this.isSafe(ship)
+	}
+	private isSafe(p: Point) {
+		return this.world.islands.some(i => i.owner === 'player' && distance(i.dock, p) < i.safeRadius)
 	}
 	private wasSafe = true
 
 	/** Il giocatore è in acque sicure. */
 	get sheltered() {
 		return this.wasSafe
+	}
+
+	/** In porto l'equipaggio scende a terra e non tocca le scorte di bordo. */
+	get crewAshore() {
+		const player = this.player
+		// Dopo una sconfitta si riparte fermi davanti al proprio porto, senza ormeggio.
+		return !!player && (player.docked || (this.inSafeWater(player) && !player.path.length))
 	}
 
 	private feedCrew(dt: number) {
@@ -374,13 +564,16 @@ export class Game {
 		const drift = (goal: number, rate: number) => {
 			player.mood += Math.max(-rate * dt, Math.min(rate * dt, goal - player.mood))
 		}
-		if (this.port) return drift(100, MOOD_IN_PORT)
-		for (const id of SUPPLY_IDS) {
-			const had = player.supplies[id]
-			player.supplies[id] = Math.max(0, had - (supplyUse(player.level, id) * dt) / 60)
-			if (had > 0 && player.supplies[id] === 0) this.world.events.push({ type: 'ranOut', supply: id })
+		if (this.crewAshore) {
+			if (safe) drift(100, MOOD_IN_PORT)
+			return
 		}
-		drift(moodGoal(player.supplies), MOOD_AT_SEA)
+		for (const id of SUPPLY_IDS) {
+			const had = player.cargo[id]
+			player.cargo[id] = Math.max(0, had - (supplyUse(player.level, id) * dt) / 60)
+			if (had > 0 && player.cargo[id] === 0) this.world.events.push({ type: 'ranOut', supply: id })
+		}
+		drift(moodGoal(player.cargo), MOOD_AT_SEA)
 	}
 
 	// --- Avanzamento ---
@@ -388,6 +581,7 @@ export class Game {
 	step(dt: number) {
 		const { world } = this
 		world.time += dt
+		this.fleet.step(dt)
 		for (const ship of world.ships) {
 			if (ship.category === 'tower') this.watch(ship)
 			else {
@@ -424,7 +618,7 @@ export class Game {
 			xp: 0,
 			points,
 			gear: { ...NO_GEAR },
-			supplies: owner === 'player' ? { ...STARTING_SUPPLIES } : { food: 0, water: 0, rum: 0 },
+			cargo: owner === 'player' ? { ...STARTING_GOODS } : { ...NO_GOODS },
 			mood: owner === 'player' ? STARTING_MOOD : 50,
 			freeRespec: false,
 			hp: 0,
@@ -469,6 +663,12 @@ export class Game {
 		) {
 			this.provoke(ship, player.id)
 		}
+		if (ship.targetId === null && isHunter(ship))
+			for (const route of this.world.routes) {
+				const prey = this.fleet.shipOf(route)
+				if (!prey || this.isSafe(prey) || distance(prey, ship.home) > ship.roam + HUNT_MARGIN) continue
+				if (this.random() < huntRate(ship.level, prey.level) * dt) this.provoke(ship, prey.id)
+			}
 		if (ship.targetId !== null) {
 			ship.aggro -= dt
 			const target = this.ship(ship.targetId)
@@ -542,7 +742,7 @@ export class Game {
 			const calm = ship.owner === 'enemy' && ship.targetId === null ? 0.5 : 1
 			wanted = stats.speed * calm * Math.max(0.25, Math.cos(turn))
 			if (last) wanted = Math.min(wanted, distance(ship, next) * 0.9 + 0.8)
-			const maxTurn = (1.5 - ship.level * 0.05) * dt
+			const maxTurn = Math.max(0.6, 1.5 - ship.level * 0.05) * dt
 			ship.heading += Math.max(-maxTurn, Math.min(maxTurn, turn))
 		} else if (ship.dockIsland !== null && !ship.docked) {
 			ship.docked = true
@@ -656,16 +856,17 @@ export class Game {
 		this.world.events.push({ type: 'hit', shipId: ship.id, at, damage: amount })
 		if (ship.owner === 'enemy' && this.ship(fromId)) this.alarm(ship, fromId)
 		if (ship.hp > 0) return
-		this.sink(ship)
-		const winner = this.ship(fromId)
-		if (winner?.owner === 'player') this.gainXp(winner, xpForSinking(ship.level))
+		const winner = fromId === this.world.playerId ? this.player : undefined
+		this.sink(ship, !!winner && winner.level >= ABILITIES.salvage.level)
+		if (winner) this.gainXp(winner, xpForSinking(ship.level))
 	}
 
-	private sink(ship: Ship) {
+	private sink(ship: Ship, drawn = false) {
 		const { world } = this
 		world.ships = world.ships.filter(s => s !== ship)
 		world.events.push({ type: 'sunk', ship })
-		const lost = ship.owner === 'player' ? Math.ceil(ship.gold / 2) : ship.gold
+		const isPlayer = ship.id === world.playerId
+		const lost = isPlayer ? Math.ceil(ship.gold / 2) : ship.gold
 		const count = lost > 0 ? Math.min(3, 1 + Math.floor(ship.level / 2)) : 0
 		for (let i = 0; i < count; i++) {
 			const angle = this.random() * TAU
@@ -676,14 +877,15 @@ export class Game {
 				...sea,
 				gold: Math.floor(lost / count) + (i < lost % count ? 1 : 0),
 				life: BARREL_LIFE,
+				drawn,
 			})
 		}
-		if (ship.owner === 'player') {
+		if (isPlayer) {
 			ship.gold -= lost
 			this.setBack(ship)
 			this.fallen = ship
 			world.playerRespawn = PLAYER_RESPAWN
-		} else {
+		} else if (ship.owner === 'enemy') {
 			const { category, baseLevel, home, roam, guards } = ship
 			world.respawns.push({
 				spawn: { category, level: baseLevel, home, roam, guards },
@@ -699,7 +901,7 @@ export class Game {
 		ship.points = pointsFor(ship.category, ship.level)
 		ship.freeRespec = ship.level > 1
 		for (const id of GEAR_IDS) ship.gear[id] = Math.min(ship.gear[id], ship.level)
-		ship.supplies = { ...STARTING_SUPPLIES }
+		ship.cargo = { ...STARTING_GOODS }
 		ship.mood = STARTING_MOOD
 	}
 
@@ -711,7 +913,16 @@ export class Game {
 		world.barrels = world.barrels.filter(barrel => {
 			barrel.life -= dt
 			if (barrel.life <= 0) return false
-			if (!player || distance(player, barrel) > statsFor(player).radius + 2) return true
+			if (!player) return true
+			const away = distance(player, barrel)
+			if (away > statsFor(player).radius + 2) {
+				if (barrel.drawn) {
+					const move = Math.min(1, (BARREL_PULL * dt) / away)
+					barrel.x += (player.x - barrel.x) * move
+					barrel.z += (player.z - barrel.z) * move
+				}
+				return true
+			}
 			player.gold += barrel.gold
 			world.events.push({ type: 'pickup', at: { x: barrel.x, z: barrel.z }, gold: barrel.gold })
 			return false

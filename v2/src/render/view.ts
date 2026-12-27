@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { shipLength, statsFor } from '../sim/data'
+import { DANGERS } from '../sim/fleet'
 import type { Game } from '../sim/game'
-import type { GameEvent, Point, Ship } from '../sim/types'
+import type { GameEvent, Point, Route, Ship } from '../sim/types'
 import { buildIsland } from './islandModel'
 import { Particles } from './particles'
 import { towerGeometry } from './towerModel'
@@ -19,6 +20,9 @@ const AUTO_CENTER_AFTER = 2.5
 const SHADOW_SPAN = 70
 const MAX_BALLS = 160
 const MAX_DASHES = 220
+const MAX_ROUTE_DASHES = 700
+const SAFE_ROUTE = new THREE.Color(0xa8f0c0)
+const RISKY_ROUTE = new THREE.Color(0xff7a55)
 
 interface ShipView {
 	group: THREE.Group
@@ -59,6 +63,8 @@ export class View {
 	private readonly mapFocus = { x: 0, z: 0 }
 	private mapHeight = 560
 	selectedId: number | null = null
+	/** Rotta aperta sulla mappa: mostra anche le zone di caccia. */
+	editing: Route | null = null
 
 	private readonly scene = new THREE.Scene()
 	private readonly sun = new THREE.DirectionalLight(0xfff0d0, 2.4)
@@ -77,6 +83,8 @@ export class View {
 	private readonly sinking: Sinking[] = []
 	private readonly ring: THREE.Mesh
 	private readonly rangeRing: THREE.LineLoop
+	private readonly routeDashes: THREE.InstancedMesh
+	private readonly dangerZones = new THREE.Group()
 	private readonly safeRings = new Map<number, THREE.Mesh>()
 	private readonly barrelGeometry: THREE.BufferGeometry
 	private readonly matrix = new THREE.Matrix4()
@@ -138,7 +146,27 @@ export class View {
 			new THREE.MeshBasicMaterial({ color: 0xfff3cf, transparent: true, opacity: 0.85 }),
 			MAX_DASHES,
 		)
-		for (const m of [this.balls, this.dashes]) {
+		this.routeDashes = new THREE.InstancedMesh(
+			new THREE.BoxGeometry(1, 0.12, 1),
+			new THREE.MeshBasicMaterial({ color: 0xffffff }),
+			MAX_ROUTE_DASHES,
+		)
+		this.routeDashes.setColorAt(0, SAFE_ROUTE)
+		const zoneMaterial = new THREE.MeshBasicMaterial({
+			color: 0xff4a2a,
+			transparent: true,
+			opacity: 0.16,
+			depthWrite: false,
+		})
+		for (const danger of DANGERS) {
+			const zone = new THREE.Mesh(new THREE.CircleGeometry(danger.r, 40), zoneMaterial)
+			zone.rotation.x = -Math.PI / 2
+			zone.position.set(danger.x, 0.15, danger.z)
+			this.dangerZones.add(zone)
+		}
+		this.dangerZones.visible = false
+		this.scene.add(this.dangerZones)
+		for (const m of [this.balls, this.dashes, this.routeDashes]) {
 			m.frustumCulled = false
 			m.count = 0
 			this.scene.add(m)
@@ -223,6 +251,17 @@ export class View {
 
 	get mapProgress() {
 		return this.mapBlend
+	}
+
+	/** Porta la mappa a inquadrare tutta la rotta, lasciando spazio ai pannelli. */
+	showRoute(points: Point[]) {
+		const xs = points.map(p => p.x)
+		const zs = points.map(p => p.z)
+		const [left, right] = [Math.min(...xs), Math.max(...xs)]
+		const [top, bottom] = [Math.min(...zs), Math.max(...zs)]
+		Object.assign(this.mapFocus, { x: (left + right) / 2, z: (top + bottom) / 2 })
+		const fit = Math.max((bottom - top) * 2.2, ((right - left) * 1.7 * this.height) / this.width)
+		this.mapHeight = Math.max(MIN_MAP, Math.min(this.game.world.size, fit))
 	}
 
 	zoomBy(factor: number) {
@@ -470,6 +509,8 @@ export class View {
 		for (const island of this.game.world.islands)
 			this.safeRings.get(island.id)!.visible = island.owner === 'player'
 
+		this.syncRoutes()
+
 		// La rotta è una fila di trattini che scorre verso la meta.
 		let n = 0
 		if (player && player.path.length && !player.chasing) {
@@ -496,6 +537,41 @@ export class View {
 		}
 		this.dashes.count = n
 		this.dashes.instanceMatrix.needsUpdate = true
+	}
+
+	/** Le rotte automatiche si vedono sulla mappa: verde dove è sicuro, arancione dove si rischia. */
+	private syncRoutes() {
+		this.dangerZones.visible = !!this.editing && this.mapBlend > 0.4
+		let n = 0
+		if (this.mapBlend > 0.4) {
+			const size = this.mapHeight / 130
+			const gap = size * 2.4
+			for (const route of this.game.world.routes) {
+				if (this.editing && this.editing !== route) continue
+				const { legs } = this.game.fleet.plan(route)
+				let at = legs[legs.length - 1].at(-1)!
+				// Con due tappe andata e ritorno coincidono.
+				for (const leg of legs.length === 2 ? legs.slice(0, 1) : legs) {
+					let offset = 0
+					for (const next of leg) {
+						const length = Math.hypot(next.x - at.x, next.z - at.z)
+						for (; offset < length && n < MAX_ROUTE_DASHES; offset += gap) {
+							const t = offset / length
+							const p = { x: mix(at.x, next.x, t), z: mix(at.z, next.z, t) }
+							this.matrix.makeScale(size, 1, size)
+							this.matrix.setPosition(p.x, 0.3, p.z)
+							this.routeDashes.setMatrixAt(n, this.matrix)
+							this.routeDashes.setColorAt(n++, this.game.fleet.risky(p) ? RISKY_ROUTE : SAFE_ROUTE)
+						}
+						offset -= length
+						at = next
+					}
+				}
+			}
+		}
+		this.routeDashes.count = n
+		this.routeDashes.instanceMatrix.needsUpdate = true
+		this.routeDashes.instanceColor!.needsUpdate = true
 	}
 
 	private updateSinking(dt: number) {

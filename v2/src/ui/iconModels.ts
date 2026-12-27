@@ -1,0 +1,347 @@
+/**
+ * Le icone sono modellini di cubetti visti in isometria, come il mondo di gioco.
+ * x va verso destra in basso, y verso sinistra in basso, z in alto.
+ */
+
+/** Lato dell'immagine di un'icona, in quadretti. */
+export const ICON_SIZE = 32
+const GRID = 24
+
+type Shape = (u: number, v: number) => boolean
+
+// --- Sagome piane, in uno spazio largo e alto 24 ---
+
+const disc =
+	(cx: number, cy: number, r: number): Shape =>
+	(u, v) =>
+		Math.hypot(u - cx, v - cy) <= r
+const rect =
+	(x: number, y: number, w: number, h: number): Shape =>
+	(u, v) =>
+		u >= x && u < x + w && v >= y && v < y + h
+/** Segmento spesso `w`. */
+const line =
+	(w: number, x1: number, y1: number, x2: number, y2: number): Shape =>
+	(u, v) => {
+		const [dx, dy] = [x2 - x1, y2 - y1]
+		const t = Math.max(0, Math.min(1, ((u - x1) * dx + (v - y1) * dy) / (dx * dx + dy * dy)))
+		return Math.hypot(u - x1 - dx * t, v - y1 - dy * t) <= w / 2
+	}
+const polygon =
+	(...points: [number, number][]): Shape =>
+	(u, v) => {
+		let inside = false
+		points.forEach(([x1, y1], i) => {
+			const [x2, y2] = points[(i + 1) % points.length]
+			if (y1 > v !== y2 > v && u < ((x2 - x1) * (v - y1)) / (y2 - y1) + x1) inside = !inside
+		})
+		return inside
+	}
+const any =
+	(...shapes: Shape[]): Shape =>
+	(u, v) =>
+		shapes.some(shape => shape(u, v))
+const cut =
+	(shape: Shape, ...holes: Shape[]): Shape =>
+	(u, v) =>
+		shape(u, v) && !holes.some(hole => hole(u, v))
+
+// --- Colori ---
+
+const PAPER = 0xf3dfae
+const PAPER_SHADE = 0xd9bd82
+const RED = 0xd1452f
+const WOOD = 0xa9713d
+const DARK_WOOD = 0x6e4425
+const STEEL = 0x9fb0ba
+const DARK_STEEL = 0x55656f
+const GOLD = 0xf0b72f
+const DARK_GOLD = 0xb87a16
+const SAIL = 0xf7efdb
+const GREEN = 0x5fa541
+const DARK_GREEN = 0x3c7430
+const BLUE = 0x3f94c4
+const DEEP_BLUE = 0x27698f
+const INK = 0x33241a
+const STONE = 0xd8cdb8
+
+class Model {
+	/** Per le superfici oblique: la stessa luce sui due lati, altrimenti si vedono strisce. */
+	matte = false
+	readonly cells = new Int32Array(GRID ** 3).fill(-1)
+
+	fill(color: number, inside: (x: number, y: number, z: number) => boolean) {
+		for (let z = 0; z < GRID; z++)
+			for (let y = 0; y < GRID; y++)
+				for (let x = 0; x < GRID; x++)
+					if (inside(x + 0.5, y + 0.5, z + 0.5)) this.cells[(z * GRID + y) * GRID + x] = color
+		return this
+	}
+	box(color: number, x: number, y: number, z: number, w: number, d: number, h: number) {
+		return this.fill(
+			color,
+			(a, b, c) => a >= x && a < x + w && b >= y && b < y + d && c >= z && c < z + h,
+		)
+	}
+	/** Una sagoma in piedi, spessa `depth`, rivolta a sinistra verso chi guarda. */
+	plate(color: number, shape: Shape, y = 8, depth = 4) {
+		return this.fill(color, (a, b, c) => b >= y && b < y + depth && shape(a, c))
+	}
+	/** Un decoro sulla faccia di una sagoma. */
+	paint(color: number, shape: Shape, y = 11) {
+		return this.plate(color, shape, y, 1)
+	}
+	/** Una sagoma sdraiata a terra. */
+	slab(color: number, shape: Shape, z = 0, height = 2) {
+		return this.fill(color, (a, b, c) => c >= z && c < z + height && shape(a, b))
+	}
+}
+
+const arrow = any(polygon([0, 16.5], [9, 24], [9, 9]), rect(8, 14.5, 9, 4), cut(disc(16, 10.5, 8), disc(16, 10.5, 4), rect(0, 0, 16, 24)), rect(8, 2.5, 9, 4))
+const star = polygon(
+	...Array.from({ length: 10 }, (_, i): [number, number] => {
+		const angle = Math.PI / 2 + (i * Math.PI) / 5
+		const r = i % 2 ? 5.4 : 12
+		return [12 + r * Math.cos(angle), 11 + r * Math.sin(angle)]
+	}),
+)
+const heart = any(disc(6.8, 15.5, 5.6), disc(17.2, 15.5, 5.6), polygon([1.6, 13.2], [22.4, 13.2], [12, 1]), rect(8, 11, 8, 5))
+const gear = cut(
+	any(
+		disc(12, 12, 8),
+		...[0, 1, 2].map(i => {
+			const [x, y] = [12.4 * Math.cos((i * Math.PI) / 3), 12.4 * Math.sin((i * Math.PI) / 3)]
+			return line(4.4, 12 - x * 0.85, 12 - y * 0.85, 12 + x * 0.85, 12 + y * 0.85)
+		}),
+	),
+	disc(12, 12, 4.4),
+)
+const shield = polygon([12, 24], [22, 20.5], [22, 11], [18, 4.5], [12, 0], [6, 4.5], [2, 11], [2, 20.5])
+const smallShield = polygon([12, 21.4], [19.8, 18.6], [19.8, 11.6], [16.6, 6.3], [12, 2.8], [7.4, 6.3], [4.2, 11.6], [4.2, 18.6])
+
+/** La carta sta in piedi piegata a fisarmonica: tre ante, una indietro, una avanti e una indietro. */
+const fold = (x: number) => (x < 8 ? 12 - x * 0.6 : x < 16 ? 7.2 + (x - 8) * 0.6 : 12 - (x - 16) * 0.6)
+
+const MODELS = {
+	map: m => {
+		m.matte = true
+		const mark = (color: number, shape: Shape) =>
+			m.fill(color, (x, y, z) => shape(x, z) && Math.abs(y - fold(x)) < 1)
+		mark(PAPER, rect(0, 1, 24, 22))
+		mark(PAPER_SHADE, rect(8, 1, 8, 22))
+		mark(GREEN, any(disc(4, 17, 2.6), disc(3.4, 14.6, 2)))
+		mark(DARK_WOOD, any(rect(2, 8, 2, 2), rect(5, 5, 2, 2), rect(9, 5, 3, 2), rect(13, 8, 3, 2), rect(17, 10, 2, 2)))
+		mark(RED, any(line(2, 18, 13, 22.5, 19), line(2, 22.5, 13, 18, 19)))
+	},
+	center: m =>
+		m.plate(RED, any(cut(any(disc(12, 12, 9.5), rect(10.4, 0, 3.2, 24), rect(0, 10.4, 24, 3.2)), disc(12, 12, 6.6)), disc(12, 12, 2.8)), 8, 2),
+	port: m =>
+		m.plate(
+			STEEL,
+			any(
+				cut(disc(12, 20.5, 3.5), disc(12, 20.5, 1.4)), rect(10.4, 1, 3.2, 17), rect(6, 13, 12, 3),
+				line(3.4, 2.5, 8, 5.5, 3.6), line(3.4, 5.5, 3.6, 12, 1.8), line(3.4, 12, 1.8, 18.5, 3.6), line(3.4, 18.5, 3.6, 21.5, 8),
+				polygon([0, 6.5], [2, 12], [6.5, 7.5]), polygon([24, 6.5], [22, 12], [17.5, 7.5]),
+			),
+			8,
+			2,
+		),
+	ship: m =>
+		m.fill(WOOD, (x, y, z) => z < 6 && Math.abs(y - 12) < Math.min(3.6, (24 - x) * 0.8) && x > 3 - z * 0.5)
+			.fill(DARK_WOOD, (x, y, z) => z >= 4.9 && z < 6 && Math.abs(y - 12) < Math.min(2.4, (22 - x) * 0.6) && x > 2)
+			.box(WOOD, 0, 9, 6, 5, 7, 2)
+			.box(DARK_WOOD, 11, 11, 6, 2, 2, 18)
+			.plate(SAIL, any(rect(4, 9, 16, 7), rect(6, 17, 12, 5)), 13, 1)
+			.plate(RED, any(rect(10, 9, 4, 7), rect(10, 17, 4, 5)), 13, 1),
+	settings: m => m.plate(STEEL, gear, 8, 3).paint(DARK_STEEL, cut(disc(12, 12, 6), disc(12, 12, 4.4)), 10),
+	close: m => m.plate(RED, any(line(5, 4, 4, 20, 20), line(5, 20, 4, 4, 20))),
+	food: m =>
+		m.plate(0xd79a4e, disc(12, 12, 11), 7, 5)
+			.paint(0xecb868, disc(12, 12, 9))
+			.paint(DARK_WOOD, any(disc(8, 15, 1.5), disc(14, 17, 1.5), disc(12, 11, 1.5), disc(17, 11, 1.5), disc(7, 8, 1.5), disc(14, 5.5, 1.5))),
+	water: m =>
+		m.plate(BLUE, any(disc(12, 8.4, 8), polygon([12, 24], [19.2, 11.6], [4.8, 11.6])), 7, 5)
+			.paint(0xc7ecfb, any(line(2, 7, 9, 8, 5.4), line(2, 8, 5.4, 11, 3.6))),
+	rum: m => {
+		const tube = (color: number, r: number, from: number, to: number) =>
+			m.fill(color, (x, y, z) => z >= from && z < to && Math.hypot(x - 12, y - 12) < r)
+		tube(0x7a3b1d, 7, 0, 14)
+		tube(0x7a3b1d, 5.2, 14, 16)
+		tube(0x7a3b1d, 2.8, 16, 21)
+		tube(0xd9b27c, 2.4, 21, 24)
+		tube(PAPER, 7.1, 4, 11)
+		m.fill(RED, (x, y, z) => z >= 6 && z < 9 && Math.hypot(x - 12, y - 12) >= 6 && Math.hypot(x - 12, y - 12) < 7.1)
+	},
+	mood: m =>
+		m.plate(GOLD, disc(12, 12, 11), 7, 5)
+			.paint(INK, any(rect(7, 13, 3, 4), rect(14, 13, 3, 4), line(2.2, 6, 9, 9, 6), line(2.2, 9, 6, 15, 6), line(2.2, 15, 6, 18, 9))),
+	gold: m =>
+		m.plate(GOLD, disc(12, 12, 11), 7, 5)
+			.paint(DARK_GOLD, cut(disc(12, 12, 9), disc(12, 12, 7.2)))
+			.paint(DARK_GOLD, rect(10.5, 7.5, 3, 9)),
+	life: m => m.plate(RED, heart, 7, 5).paint(0xf6a08f, any(line(2.4, 5, 15, 6, 18), line(2.4, 6, 18, 8, 18.6))),
+	attack: m => {
+		const sword = (flip: (u: number) => number, y: number) => {
+			const turned = (shape: Shape): Shape => (u, v) => shape(flip(u), v)
+			m.plate(STEEL, turned(line(3.4, 21.5, 22, 8, 8)), y, 3)
+			m.plate(GOLD, turned(line(2.8, 3, 11, 11, 3)), y, 3)
+			m.plate(DARK_WOOD, turned(line(3.2, 6, 6, 2, 2)), y, 3)
+		}
+		sword(u => 24 - u, 7)
+		sword(u => u, 10)
+	},
+	hold: m => {
+		m.box(WOOD, 2, 2, 0, 20, 20, 18)
+		const edge = (v: number, from: number, to: number) => v < from + 2.5 || v > to - 2.5
+		m.fill(DARK_WOOD, (x, y, z) => {
+			if (x < 2 || x > 22 || y < 2 || y > 22 || z > 18) return false
+			const edges = Number(edge(x, 2, 22)) + Number(edge(y, 2, 22)) + Number(edge(z, 0, 18))
+			return edges > 1 || (y > 21 && line(2.6, 2, 0, 22, 18)(x, z)) || (x > 21 && line(2.6, 2, 0, 22, 18)(y, z))
+		})
+	},
+	retreat: m => m.plate(GOLD, arrow, 8, 3),
+	shop: m => {
+		m.box(STONE, 3, 3, 0, 18, 16, 13)
+			.box(DARK_WOOD, 12, 18, 0, 6, 1, 9)
+			.box(BLUE, 5, 18, 4, 5, 1, 5)
+			.box(BLUE, 20, 7, 4, 1, 8, 5)
+		const awning = (x: number, y: number, z: number) => z >= 11 && y > 1 && x > 1 && Math.max(x, y) < 23 - (z - 11) * 0.8 && z < 19
+		m.fill(SAIL, awning).fill(RED, (x, y, z) => awning(x, y, z) && Math.floor((x > y ? y : x) / 3) % 2 === 0)
+	},
+	land: m =>
+		m.slab(0xe6cd8b, disc(12, 12, 9), 0, 2)
+			.slab(GREEN, disc(11, 11, 6), 2, 1)
+			.box(DARK_WOOD, 6, 11, 2, 2, 2, 22)
+			.plate(RED, polygon([8, 23], [23, 20], [19, 16.5], [23, 12], [8, 12]), 11, 2),
+	repair: m =>
+		m.plate(WOOD, line(4.2, 12, 1.5, 12, 16), 8, 4)
+			.plate(STEEL, polygon([2, 14], [2, 23], [15, 23], [23, 18], [23, 15.5], [15, 15], [15, 14]), 6, 8)
+			.plate(DARK_STEEL, rect(2, 14, 3, 9), 6, 8),
+	hull: m => m.plate(STEEL, shield, 7, 5).paint(BLUE, smallShield).paint(SAIL, any(rect(10.6, 2, 2.8, 20), rect(4, 12, 16, 2.8))),
+	guns: m => {
+		const barrel = (color: number, r: number, from: number, to: number) =>
+			m.fill(color, (x, y, z) => y >= from && y < to && Math.hypot(x - 12, z - 12 - (y - 12) * 0.25) < r)
+		m.box(WOOD, 7, 3, 3, 10, 12, 5)
+		barrel(DARK_STEEL, 5, 1, 19)
+		barrel(STEEL, 5.8, 19, 23)
+		barrel(INK, 3, 21, 24)
+		m.fill(DARK_WOOD, (x, y, z) => x >= 17 && x < 20 && Math.hypot(y - 9, z - 5) < 5)
+		m.fill(GOLD, (x, y, z) => x >= 19 && x < 20 && Math.hypot(y - 9, z - 5) < 1.8)
+	},
+	sails: m => {
+		m.box(DARK_WOOD, 11, 8, 0, 2, 2, 24).plate(WOOD, any(rect(1, 20, 22, 2), rect(1, 4, 22, 2)), 8, 2)
+		m.fill(SAIL, (x, y, z) => z > 5 && z < 21 && x > 2 && x < 22 && Math.abs(y - 10 - 4 * Math.sin(((z - 5) / 16) * Math.PI)) < 1)
+		m.fill(RED, (x, y, z) => z > 11 && z < 15 && x > 2 && x < 22 && y > 12.5 && y < 15)
+	},
+	clock: m =>
+		m.plate(DARK_WOOD, disc(12, 12, 11), 7, 5)
+			.paint(SAIL, disc(12, 12, 8.8))
+			.paint(INK, any(rect(10.8, 11, 2.6, 7.5), rect(10.8, 10.4, 7, 2.6))),
+	range: m =>
+		m.slab(RED, disc(12, 12, 12), 0, 3)
+			.slab(SAIL, disc(12, 12, 9), 2, 1)
+			.slab(RED, disc(12, 12, 6), 2, 1)
+			.slab(SAIL, disc(12, 12, 3), 2, 1)
+			.box(DARK_WOOD, 11, 11, 3, 2, 2, 13)
+			.box(BLUE, 11, 9, 12, 2, 6, 5),
+	star: m => m.plate(GOLD, star, 7, 5),
+	check: m => m.plate(GREEN, any(line(5.4, 3.5, 11, 9, 5), line(5.4, 9, 5, 20.5, 19))),
+	undo: m => m.plate(STEEL, arrow, 8, 3),
+	auto: m =>
+		m.box(STEEL, 3, 5, 2, 18, 13, 15)
+			.box(DARK_STEEL, 11, 10, 17, 2, 2, 4)
+			.box(RED, 10, 9, 20, 4, 4, 3)
+			.box(INK, 6, 17, 9, 4, 1, 4)
+			.box(INK, 14, 17, 9, 4, 1, 4)
+			.box(INK, 7, 17, 5, 10, 1, 2)
+			.box(DARK_STEEL, 21, 9, 7, 2, 5, 5),
+	cane: m => {
+		for (const [x, y, height] of [[6, 14, 21], [12, 9, 24], [17, 16, 18]]) {
+			m.fill(GREEN, (a, b, c) => c < height && Math.hypot(a - x, b - y) < 2.4)
+			m.fill(0xd6dc8a, (a, b, c) => c < height && c % 6 > 4.8 && Math.hypot(a - x, b - y) < 2.4)
+			m.fill(DARK_GREEN, (a, b, c) => Math.abs(b - y) < 1 && Math.abs(a - x) < 7 && Math.abs(c - height + 2 + Math.abs(a - x) * 0.7) < 1)
+		}
+	},
+	store: m =>
+		m.box(RED, 3, 2, 0, 17, 20, 11)
+			.fill(DARK_WOOD, (x, y, z) => y > 0 && y < 24 && z >= 10 && z < 22 - Math.abs(x - 11.5) * 1.05)
+			.fill(RED, (x, y, z) => y > 2 && y < 23 && z >= 10 && z < 19.5 - Math.abs(x - 11.5) * 1.05)
+			.box(SAIL, 7, 21, 0, 9, 1, 9)
+			.box(DARK_WOOD, 8, 21, 0, 7, 1, 8)
+			.plate(SAIL, line(1.6, 8, 0, 15, 8), 21, 1),
+	route: m => {
+		m.slab(BLUE, rect(0, 0, 24, 24), 0, 3).slab(DEEP_BLUE, rect(0, 0, 24, 24), 0, 1)
+		m.slab(SAIL, any(rect(6, 16, 3, 3), rect(11, 17, 3, 3), rect(15, 13, 3, 3), rect(16, 8, 3, 3)), 2, 1)
+		for (const [x, y] of [[5, 12], [14, 3]]) {
+			m.slab(0xe6cd8b, disc(x, y, 3.6), 3, 1)
+			m.fill(RED, (a, b, c) => c >= 4 && c < 15 && Math.hypot(a - x, b - y) < (c < 9 ? (c - 3) * 0.6 : Math.sqrt(Math.max(0, 14 - (c - 11) ** 2))))
+		}
+	},
+	danger: m =>
+		m.plate(INK, polygon([12, 24], [24, 1], [0, 1]), 7, 5)
+			.paint(GOLD, polygon([12, 20.4], [21, 2.8], [3, 2.8]))
+			.paint(INK, any(rect(10.6, 8, 2.8, 7), rect(10.6, 4, 2.8, 2.6))),
+	plus: m => m.plate(GREEN, any(rect(9, 2, 6, 20), rect(2, 9, 20, 6))),
+} satisfies Record<string, (m: Model) => unknown>
+
+export type IconName = keyof typeof MODELS
+export const ICON_NAMES = Object.keys(MODELS) as IconName[]
+
+const OUTLINE = 0x33241a
+/** Luce dall'alto: faccia superiore, sinistra e destra. */
+const LIGHT = { top: 1.18, left: 0.98, right: 0.68 }
+
+const shade = (color: number, light: number) =>
+	[16, 8, 0].reduce((sum, bit) => sum | (Math.min(255, Math.round(((color >> bit) & 255) * light)) << bit), 0)
+
+/** I colori dell'icona riga per riga, -1 dove è trasparente. */
+export function drawIcon(name: IconName) {
+	const model = new Model()
+	MODELS[name](model)
+
+	// Dal cubetto più lontano al più vicino, così chi sta davanti copre.
+	const wide = GRID * 2 + 2
+	const canvas = new Int32Array(wide * wide * 2).fill(-1)
+	const box = { left: wide, right: 0, top: wide * 2, bottom: 0 }
+	const put = (x: number, y: number, color: number) => {
+		canvas[y * wide + x] = color
+		box.left = Math.min(box.left, x)
+		box.right = Math.max(box.right, x)
+		box.top = Math.min(box.top, y)
+		box.bottom = Math.max(box.bottom, y)
+	}
+	for (let z = 0; z < GRID; z++)
+		for (let y = 0; y < GRID; y++)
+			for (let x = 0; x < GRID; x++) {
+				const color = model.cells[(z * GRID + y) * GRID + x]
+				if (color < 0) continue
+				const sx = GRID + x - y
+				const sy = GRID + ((x + y) >> 1) - z
+				put(sx - 1, sy, shade(color, LIGHT.top))
+				put(sx, sy, shade(color, LIGHT.top))
+				put(sx - 1, sy + 1, shade(color, LIGHT.left))
+				put(sx, sy + 1, shade(color, model.matte ? LIGHT.left : LIGHT.right))
+			}
+
+	// Riduce al lato dell'icona, lasciando un quadretto per il contorno.
+	const room = ICON_SIZE - 2
+	const scale = Math.max((box.right - box.left + 1) / room, (box.bottom - box.top + 1) / room)
+	const [midX, midY] = [(box.left + box.right + 1) / 2, (box.top + box.bottom + 1) / 2]
+	const icon = new Int32Array(ICON_SIZE ** 2).fill(-1)
+	const half = ICON_SIZE / 2
+	for (let y = 1; y <= room; y++)
+		for (let x = 1; x <= room; x++) {
+			const sx = Math.floor(midX + (x + 0.5 - half) * scale)
+			const sy = Math.floor(midY + (y + 0.5 - half) * scale)
+			if (sx >= 0 && sx < wide && sy >= 0 && sy < wide * 2) icon[y * ICON_SIZE + x] = canvas[sy * wide + sx]
+		}
+	const filled = icon.slice()
+	for (let y = 0; y < ICON_SIZE; y++)
+		for (let x = 0; x < ICON_SIZE; x++) {
+			const at = (dx: number, dy: number) =>
+				x + dx >= 0 && x + dx < ICON_SIZE && y + dy >= 0 && y + dy < ICON_SIZE &&
+				filled[(y + dy) * ICON_SIZE + x + dx] >= 0
+			if (!at(0, 0) && (at(1, 0) || at(-1, 0) || at(0, 1) || at(0, -1))) icon[y * ICON_SIZE + x] = OUTLINE
+		}
+	return icon
+}

@@ -16,7 +16,7 @@ npm run build && npm run preview   # serve per provare l'offline, su /v2/
 
 - `v2/src/sim`: le regole, senza grafica né browser. Navi, isole e nemici sono dati in `data.ts`.
 - `v2/src/render`: la grafica. Legge lo stato e gli eventi del gioco, non decide nulla.
-- `v2/src/ui`: comandi, pannelli e salvataggio.
+- `v2/src/ui`: comandi, pannelli e salvataggio. Le icone sono modellini di cubetti in `iconModels.ts`.
 - `v2/sw.template.js`: diventa il service worker durante la build, con l'elenco esatto dei file.
 
 ---

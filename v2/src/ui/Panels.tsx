@@ -1,14 +1,18 @@
 import { useState, type ReactNode } from 'react'
 import {
 	attackOf,
+	ABILITIES,
+	ABILITY_IDS,
 	GEAR,
 	GEAR_IDS,
+	GOOD_IDS,
 	gearBonus,
 	SELL_SHARE,
 	statsFor,
-	SUPPLIES,
+	GOODS,
 	SUPPLY_IDS,
 } from '../sim/data'
+import { worksCost } from '../sim/production'
 import {
 	autoAssign,
 	canTrade,
@@ -22,30 +26,31 @@ import {
 	spentPoints,
 	STATS,
 	tradeCost,
+	traderCost,
 	unitsOf,
 	type Trade,
 } from '../sim/progress'
-import type { StatPoints, SupplyId } from '../sim/types'
+import type { StatPoints, GoodId } from '../sim/types'
 import { Gold, HoldBar, IconButton, Stepper } from './controls'
 import { Icon, type IconName } from './Icon'
 import type { Hud, Session } from './session'
 
-export type PanelName = 'ship' | 'shop' | 'settings'
+export type PanelName = 'ship' | 'shop' | 'routes' | 'settings'
 
-interface Props {
+export interface Props {
 	hud: Hud
 	session: Session
 	close: () => void
 }
 
-function Panel({ title, side, close, children }: { title: string; side?: ReactNode; close: () => void; children: ReactNode }) {
+export function Panel({ title, side, close, children }: { title: string; side?: ReactNode; close: () => void; children: ReactNode }) {
 	return (
 		<section className="panel" role="dialog" aria-label={title}>
 			<header>
 				<h2>{title}</h2>
 				{side}
 				<button className="square" onClick={close} aria-label="Chiudi">
-					<Icon name="close" size={18} />
+					<Icon name="close" size={22} />
 				</button>
 			</header>
 			<div className="body">{children}</div>
@@ -75,7 +80,10 @@ export function ShipPanel({ hud, session, close }: Props) {
 	const limit = maxPerStat(hud.level)
 	const stats = statsFor({ ...player, points: draft })
 	const values = { life: stats.maxHp, attack: attackOf(stats), hold: stats.hold }
-	const move = (stat: keyof StatPoints, by: number) => setDraft({ ...draft, [stat]: draft[stat] + by })
+	const move = (stat: keyof StatPoints, by: number) => {
+		const most = Math.min(limit, draft[stat] + Math.max(0, left))
+		setDraft({ ...draft, [stat]: Math.max(0, Math.min(most, draft[stat] + by)) })
+	}
 	const changed = STATS.some(s => draft[s] !== hud.points[s])
 	const problem = changed ? session.game.pointsProblem(draft) : null
 	const cost = session.game.movesPoints(draft) && !hud.freeRespec ? respecCost(hud.level) : 0
@@ -97,28 +105,39 @@ export function ShipPanel({ hud, session, close }: Props) {
 						{facts.map(([icon, name, value]) => (
 							<div key={name}>
 								<dt>
-									<Icon name={icon} size={18} /> {name}
+									<Icon name={icon} size={22} /> {name}
 								</dt>
 								<dd>{value}</dd>
 							</div>
 						))}
 					</dl>
-					<h3 className="hold-title">
-						<Icon name="hold" size={18} /> Stiva <span>{hud.cargo}/{hud.hold}</span>
-					</h3>
-					<HoldBar supplies={hud.supplies} hold={hud.hold} />
 					<ul className="cargo">
-						{SUPPLY_IDS.map(id => (
+						{ABILITY_IDS.map(id => {
+							const { name, level, effect } = ABILITIES[id]
+							return (
+								<li key={id} className={hud.level < level ? 'locked' : ''} title={effect}>
+									<Icon name="star" size={22} /> {name}
+									<span>{hud.level < level ? `dal livello ${level}` : 'attiva'}</span>
+								</li>
+							)
+						})}
+					</ul>
+					<h3 className="hold-title">
+						<Icon name="hold" size={22} /> Stiva <span>{hud.loaded}/{hud.hold}</span>
+					</h3>
+					<HoldBar cargo={hud.cargo} hold={hud.hold} />
+					<ul className="cargo">
+						{GOOD_IDS.filter(id => SUPPLY_IDS.includes(id) || hud.cargo[id] > 0).map(id => (
 							<li key={id}>
-								<Icon name={id} size={18} /> {SUPPLIES[id].name}
+								<Icon name={id} size={22} /> {GOODS[id].name}
 								<span>
-									{unitsOf(hud.supplies, id)} ({Math.round((unitsOf(hud.supplies, id) / hud.hold) * 100)}%)
+									{unitsOf(hud.cargo, id)} ({Math.round((unitsOf(hud.cargo, id) / hud.hold) * 100)}%)
 								</span>
 							</li>
 						))}
 						<li>
 							<i className="free" /> Libera
-							<span>{Math.max(0, hud.hold - hud.cargo)}</span>
+							<span>{Math.max(0, hud.hold - hud.loaded)}</span>
 						</li>
 					</ul>
 				</div>
@@ -185,10 +204,17 @@ export function ShipPanel({ hud, session, close }: Props) {
 
 // --- Negozio ---
 
+type Tab = 'goods' | 'store' | 'yard'
+const TABS: Record<Tab, { label: string; icon: IconName }> = {
+	goods: { label: 'Negozio', icon: 'shop' },
+	store: { label: 'Magazzino', icon: 'store' },
+	yard: { label: 'Cantiere', icon: 'repair' },
+}
+
 const VOYAGES = [10, 20, 30]
 
 export function ShopPanel({ hud, session, close }: Props) {
-	const [tab, setTab] = useState<'goods' | 'yard'>('goods')
+	const [tab, setTab] = useState<Tab>('goods')
 	const { port } = hud
 	if (!port) return null
 	return (
@@ -197,8 +223,8 @@ export function ShopPanel({ hud, session, close }: Props) {
 			side={
 				<>
 					<div className="tabs" role="tablist">
-						{(['goods', 'yard'] as const).map(name => {
-							const label = name === 'goods' ? 'Merci' : 'Cantiere'
+						{(Object.keys(TABS) as Tab[]).map(name => {
+							const { label, icon } = TABS[name]
 							return (
 								<button
 									key={name}
@@ -209,7 +235,7 @@ export function ShopPanel({ hud, session, close }: Props) {
 									title={label}
 									onClick={() => setTab(name)}
 								>
-									<Icon name={name === 'goods' ? 'hold' : 'repair'} />
+									<Icon name={icon} />
 								</button>
 							)
 						})}
@@ -219,48 +245,50 @@ export function ShopPanel({ hud, session, close }: Props) {
 			}
 			close={close}
 		>
-			{tab === 'goods' ? <Goods hud={hud} session={session} /> : <Yard hud={hud} session={session} />}
+			{tab === 'goods' && <Market hud={hud} session={session} />}
+			{tab === 'store' && <Store hud={hud} session={session} />}
+			{tab === 'yard' && <Yard hud={hud} session={session} />}
 		</Panel>
 	)
 }
 
 /** Si prepara lo scambio e si conferma una volta sola: cambiare una merce non tocca le altre. */
-function Goods({ hud, session }: Omit<Props, 'close'>) {
+function Market({ hud, session }: Omit<Props, 'close'>) {
 	const [trade, setTrade] = useState<Trade>(NO_TRADE)
 	const { port } = hud
 	const player = session.game.player
 	if (!port || !player) return null
 	const prices = pricesAt(port)
 	const cost = tradeCost(trade, port)
-	const after = hud.cargo + SUPPLY_IDS.reduce((sum, id) => sum + trade[id], 0)
-	const touched = SUPPLY_IDS.some(id => trade[id] !== 0)
-	const set = (id: SupplyId, amount: number) => {
+	const after = hud.loaded + GOOD_IDS.reduce((sum, id) => sum + trade[id], 0)
+	const touched = GOOD_IDS.some(id => trade[id] !== 0)
+	const set = (id: GoodId, amount: number) => {
 		const most = mostOf(id, player, trade, port)
-		const least = -unitsOf(hud.supplies, id)
+		const least = -unitsOf(hud.cargo, id)
 		setTrade({ ...trade, [id]: Math.max(least, Math.min(most, amount)) })
 	}
 
 	return (
 		<>
 			<div className="hold-line">
-				<Icon name="hold" size={20} />
-				<HoldBar supplies={hud.supplies} hold={hud.hold} trade={trade} />
+				<Icon name="hold" size={24} />
+				<HoldBar cargo={hud.cargo} hold={hud.hold} trade={trade} />
 				<span>
 					{after}/{hud.hold}
 				</span>
 			</div>
-			{SUPPLY_IDS.map(id => {
-				const held = unitsOf(hud.supplies, id)
+			{GOOD_IDS.map(id => {
+				const held = unitsOf(hud.cargo, id)
 				const now = held + trade[id]
 				const most = mostOf(id, player, trade, port)
-				const name = SUPPLIES[id].name
+				const name = GOODS[id].name
 				return (
 					<div className="row goods" key={id}>
-						<Icon name={id} size={26} />
+						<Icon name={id} size={32} />
 						<span className="name">
 							{name}
 							<small className="coins">
-								<Icon name="gold" size={12} /> {prices[id]}
+								<Icon name="gold" size={16} /> {prices[id]}
 								<span className="sells">vendi a {decimal(prices[id] * SELL_SHARE)}</span>
 							</small>
 						</span>
@@ -283,7 +311,7 @@ function Goods({ hud, session }: Omit<Props, 'close'>) {
 			})}
 			<div className="actions">
 				<span className="voyages">
-					<Icon name="clock" size={20} />
+					<Icon name="clock" size={24} />
 					{VOYAGES.map(m => (
 						<button
 							key={m}
@@ -313,7 +341,7 @@ function Goods({ hud, session }: Omit<Props, 'close'>) {
 }
 
 /** Quanto c'è di una merce, quanto se ne aggiunge e fin dove si può arrivare. */
-function Reach({ held, now, most, hold, supply }: { held: number; now: number; most: number; hold: number; supply: SupplyId }) {
+function Reach({ held, now, most, hold, supply }: { held: number; now: number; most: number; hold: number; supply: GoodId }) {
 	const share = (n: number) => `${Math.min(100, (n / hold) * 100)}%`
 	return (
 		<span className={`reach ${supply}`} aria-hidden="true">
@@ -321,6 +349,122 @@ function Reach({ held, now, most, hold, supply }: { held: number; now: number; m
 			<i className="new" style={{ width: share(now) }} />
 			<i style={{ width: share(Math.min(held, now)) }} />
 		</span>
+	)
+}
+
+/** La merce dell'isola è già del giocatore: si carica e si scarica gratis, senza conferma. */
+function Store({ hud, session }: Omit<Props, 'close'>) {
+	const { port } = hud
+	if (!port) return null
+	const { output, turns, stock } = port
+	const used = GOOD_IDS.reduce((sum, id) => sum + stock[id], 0)
+	const shown = GOOD_IDS.filter(
+		id => stock[id] >= 1 || hud.cargo[id] > 0 || id === output?.good || id === turns?.from,
+	)
+	const free = hud.hold - hud.loaded
+	return (
+		<>
+			<div className="hold-line">
+				<Icon name="store" size={24} />
+				<HoldBar cargo={stock} hold={port.storeSize} />
+				<span>
+					{Math.floor(used)}/{port.storeSize}
+				</span>
+			</div>
+			<p className="lead">
+				{output
+					? `${GOODS[output.good].name}: ${decimal(output.perMinute)} al minuto${turns ? `, da ${turns.ratio} di ${GOODS[turns.from].name.toLowerCase()} ciascuno` : ''}.`
+					: 'Quest\'isola non produce merci, ma può conservarle.'}
+			</p>
+			{shown.map(id => {
+				const { name } = GOODS[id]
+				const aboard = unitsOf(hud.cargo, id)
+				const stored = Math.floor(stock[id])
+				return (
+					<div className="row goods" key={id}>
+						<Icon name={id} size={32} />
+						<span className="name">{name}</span>
+						<span className="place">
+							<Icon name="store" size={22} /> {stored}
+						</span>
+						<Stepper label={`Scarica ${name}`} disabled={!aboard} act={step => session.moveGoods(id, -step)}>
+							−
+						</Stepper>
+						<span className="place">
+							<Icon name="ship" size={22} /> {aboard}
+						</span>
+						<Stepper
+							label={`Carica ${name}`}
+							disabled={!stored || free <= 0}
+							act={step => session.moveGoods(id, step)}
+						>
+							+
+						</Stepper>
+						<button
+							className="max"
+							disabled={!stored || free <= 0}
+							onClick={() => session.moveGoods(id, stored)}
+							aria-label={`Carica tutto: ${name}`}
+						>
+							Max
+						</button>
+					</div>
+				)
+			})}
+			<div className="columns">
+				<Offer
+					icon="store"
+					name={`Magazzino ${port.levels.store}`}
+					detail="+50% di spazio"
+					cost={worksCost('store', port.levels.store)}
+					gold={hud.gold}
+					locked={false}
+					act={() => session.upgrade('store')}
+				/>
+				{output && (
+					<Offer
+						icon={output.good}
+						name={`Produzione ${port.levels.work}`}
+						detail="+30% di velocità"
+						cost={worksCost('work', port.levels.work)}
+						gold={hud.gold}
+						locked={false}
+						act={() => session.upgrade('work')}
+					/>
+				)}
+			</div>
+		</>
+	)
+}
+
+function Shipyard({ hud, session }: Omit<Props, 'close'>) {
+	const [wanted, setWanted] = useState(hud.level)
+	// Dopo una sconfitta il livello del giocatore può scendere.
+	const level = Math.min(wanted, hud.level)
+	const limit = hud.owned.length
+	const cost = traderCost(level)
+	const blocked = limit < 2 ? 'Prima conquista una seconda isola' : hud.traders >= limit ? 'Una nave per isola: conquistane altre' : null
+	return (
+		<div className="row">
+			<Icon name="ship" size={32} />
+			<span className="name">
+				Mercantile Liv {level}
+				<small>{blocked ?? `Commercia da solo. Ne hai ${hud.traders} su ${limit}`}</small>
+			</span>
+			<Stepper label="Livello più basso" disabled={level <= 1} act={() => setWanted(level - 1)}>
+				−
+			</Stepper>
+			<Stepper label="Livello più alto" disabled={level >= hud.level} act={() => setWanted(level + 1)}>
+				+
+			</Stepper>
+			<button
+				disabled={!!blocked || hud.gold < cost}
+				onClick={() => session.buyTrader(level)}
+				aria-label={`Compra un mercantile, ${cost} oro`}
+			>
+				<Gold value={cost} />
+			</button>
+		</div>
 	)
 }
 
@@ -332,6 +476,7 @@ function Yard({ hud, session }: Omit<Props, 'close'>) {
 			<p className="lead">
 				{port.specialty.name}: {port.specialty.effect.toLowerCase()}. Tasse: {port.income} oro al minuto.
 			</p>
+			{port.shipyard && <Shipyard hud={hud} session={session} />}
 			<div className="columns">
 				<Offer
 					icon="repair"
@@ -376,7 +521,7 @@ interface OfferProps {
 
 const Offer = ({ icon, name, detail, cost, gold, locked, act }: OfferProps) => (
 	<div className="row">
-		<Icon name={icon} size={26} />
+		<Icon name={icon} size={32} />
 		<span className="name">
 			{name}
 			<small>{detail}</small>
@@ -415,6 +560,47 @@ export function SettingsPanel({ hud, session, close }: Props) {
 					onChange={e => session.change({ richEffects: e.target.checked })}
 				/>
 			</label>
+			<label className="row">
+				<span className="name">
+					Modalità debug
+					<small>Strumenti per provare il gioco</small>
+				</span>
+				<input
+					type="checkbox"
+					checked={settings.debug}
+					onChange={e => session.change({ debug: e.target.checked })}
+				/>
+			</label>
+			{settings.debug && <LevelChooser level={hud.level} session={session} />}
 		</Panel>
+	)
+}
+
+const TOP_DEBUG_LEVEL = 30
+
+function LevelChooser({ level, session }: { level: number; session: Props['session'] }) {
+	const [wanted, setWanted] = useState(level)
+	const move = (by: number) => setWanted(Math.max(1, Math.min(TOP_DEBUG_LEVEL, wanted + by)))
+	return (
+		<div className="row">
+			<Icon name="star" size={32} />
+			<span className="name">
+				Livello {wanted}
+				<small>Punti distribuiti da soli, poi li sposti gratis una volta</small>
+			</span>
+			<Stepper label="Abbassa il livello" disabled={wanted <= 1} act={step => move(-step)}>
+				−
+			</Stepper>
+			<Stepper label="Alza il livello" disabled={wanted >= TOP_DEBUG_LEVEL} act={move}>
+				+
+			</Stepper>
+			<IconButton
+				icon="check"
+				label="Imposta il livello"
+				fire
+				disabled={wanted === level}
+				act={() => session.setLevel(wanted)}
+			/>
+		</div>
 	)
 }

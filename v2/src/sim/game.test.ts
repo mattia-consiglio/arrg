@@ -16,6 +16,7 @@ import {
 	spentPoints,
 	xpToNext,
 } from './progress'
+import { storeSize } from './production'
 import { distance, Navigator, shoreDistance } from './path'
 import type { CategoryId } from './types'
 
@@ -149,6 +150,13 @@ describe('gioco', () => {
 	})
 })
 
+const ownIsland = (id: number, chest = 0) => ({
+	id,
+	chest,
+	stock: { ...NO_TRADE },
+	levels: { store: 1, work: 1 },
+})
+
 /** Una partita con la nave già attraccata nel porto di partenza. */
 const inPort = (seed = 1) => {
 	const game = new Game(seed)
@@ -214,26 +222,26 @@ describe('negozio e provviste', () => {
 		const most = mostOf('water', player, NO_TRADE, game.port)
 		expect(game.trade({ ...NO_TRADE, water: most + 1 })).toBe(false)
 		expect(game.trade({ ...NO_TRADE, water: most })).toBe(true)
-		expect(cargoUsed(player.supplies)).toBe(statsFor(player).hold)
+		expect(cargoUsed(player.cargo)).toBe(statsFor(player).hold)
 	})
 
 	it('vendere libera posto e rende metà del prezzo, mai più di quanto si ha', () => {
 		const game = inPort()
 		const player = game.player!
-		player.supplies = { food: 10, water: 10, rum: 6 }
+		player.cargo = { ...NO_TRADE, food: 10, water: 10, rum: 6 }
 		player.gold = 0
 		expect(game.trade({ ...NO_TRADE, rum: -7 })).toBe(false)
-		expect(game.trade({ food: 0, water: 0, rum: -6 })).toBe(true)
-		expect(player.supplies.rum).toBe(0)
+		expect(game.trade({ ...NO_TRADE, rum: -6 })).toBe(true)
+		expect(player.cargo.rum).toBe(0)
 		expect(player.gold).toBe(pricesAt(game.port).rum * 3)
 	})
 
 	it('le provviste per una durata tengono le proporzioni e rispettano oro e stiva', () => {
 		const game = inPort()
 		const player = game.player!
-		player.supplies = { food: 0, water: 0, rum: 0 }
+		player.cargo = { ...NO_TRADE }
 		player.gold = 1000
-		expect(provisionsFor(10, player, game.port)).toEqual({ food: 10, water: 10, rum: 5 })
+		expect(provisionsFor(10, player, game.port)).toEqual({ ...NO_TRADE, food: 10, water: 10, rum: 5 })
 		const big = provisionsFor(60, player, game.port)
 		expect(big.food).toBe(big.water)
 		expect(canTrade(player, big, game.port)).toBe(true)
@@ -256,14 +264,95 @@ describe('negozio e provviste', () => {
 	it("in mare le scorte finiscono e l'umore cala, in porto risale", () => {
 		const game = new Game(1)
 		const player = game.player!
-		player.supplies = { food: 0.1, water: 0.1, rum: 0 }
+		player.cargo = { ...NO_TRADE, food: 0.1, water: 0.1 }
+		game.sailTo({ x: -40, z: 300 })
+		run(game, 20)
 		run(game, 120)
-		expect(player.supplies).toEqual({ food: 0, water: 0, rum: 0 })
+		expect(player.cargo).toEqual(NO_TRADE)
 		const low = player.mood
 		expect(low).toBeLessThan(50)
 		game.dockAt(1)
+		while (!player.docked) game.step(1 / 30)
+		const arrived = player.mood
 		run(game, 30)
-		expect(player.mood).toBeGreaterThan(low)
+		expect(player.mood).toBeGreaterThan(arrived)
+	})
+})
+
+describe('equipaggio e abilità', () => {
+	it('in porto le scorte non calano, in mare sì', () => {
+		const game = new Game(1)
+		const player = game.player!
+		game.dockAt(1)
+		while (!player.docked) game.step(1 / 30)
+		const before = { ...player.cargo }
+		run(game, 60)
+		expect(player.cargo).toEqual(before)
+		game.sailTo({ x: player.x, z: player.z + 60 })
+		run(game, 5)
+		expect(player.cargo.food).toBeLessThan(before.food)
+	})
+
+	it('dal livello 3 i barili delle navi affondate arrivano da soli', () => {
+		const lootAt = (level: number) => {
+			const game = new Game(1)
+			game.setLevel(level)
+			const player = game.player!
+			Object.assign(player, { x: -150, z: 120, path: [] })
+			const enemy = game.world.ships.find(s => s.owner === 'enemy' && s.level === 1)!
+			Object.assign(enemy, { x: -130, z: 120, hp: 1 })
+			const gold = player.gold
+			game.attack(enemy.id)
+			while (game.ship(enemy.id) && game.world.time < 30) game.step(1 / 30)
+			expect(game.ship(enemy.id)).toBeUndefined()
+			game.disengage()
+			player.path = []
+			run(game, 6)
+			return player.gold - gold
+		}
+		expect(lootAt(2)).toBe(0)
+		expect(lootAt(3)).toBeGreaterThan(0)
+	})
+
+	it('il livello scelto per le prove distribuisce tutti i punti', () => {
+		const game = new Game(1)
+		for (const level of [12, 30, 1]) {
+			game.setLevel(level)
+			const player = game.player!
+			expect(player.level).toBe(level)
+			expect(freePoints(player)).toBe(0)
+			expect(cargoUsed(player.cargo)).toBeLessThanOrEqual(statsFor(player).hold)
+		}
+	})
+})
+
+describe('riparazione immediata', () => {
+	it('in mare costa il 30% in più della media dei porti amici vicini', () => {
+		const game = new Game(1)
+		const player = game.player!
+		player.hp = statsFor(player).maxHp - 50
+		player.gold = 100
+		const priceOf = (id: number) => pricesAt(game.world.islands.find(i => i.id === id)).repair
+		const own = game.world.islands.filter(i => i.owner === 'player')
+		expect(game.port).toBeUndefined()
+		expect(game.repairPrice).toBeCloseTo(priceOf(own[0].id) * 1.3)
+
+		const other = game.world.islands.find(i => i.prices.repair && i.owner === 'enemy')!
+		other.owner = 'player'
+		const average = (priceOf(own[0].id) + priceOf(other.id)) / 2
+		expect(game.repairPrice).toBeCloseTo(average * 1.3)
+
+		expect(game.repairNow()).toBe(true)
+		expect(player.hp).toBe(statsFor(player).maxHp)
+		expect(player.gold).toBe(100 - Math.ceil(50 * average * 1.3))
+	})
+
+	it('senza abbastanza oro non ripara e non toglie nulla', () => {
+		const game = new Game(1)
+		const player = game.player!
+		Object.assign(player, { hp: 10, gold: 3 })
+		expect(game.repairNow()).toBe(false)
+		expect(player).toMatchObject({ hp: 10, gold: 3 })
 	})
 })
 
@@ -359,12 +448,109 @@ describe('conquista', () => {
 		const game = new Game(9, {
 			map: 1,
 			player: { ...player, dockIsland },
-			islands: [{ id: 1, chest: 0 }, { id: 2, chest: 10 }],
+			islands: [ownIsland(1), ownIsland(2, 10)],
+			routes: [],
 		})
 		expect(game.world.islands[1].owner).toBe('player')
 		expect(game.guardsOf(2)).toHaveLength(0)
 		run(game, 60)
 		expect(game.world.islands[1].chest).toBeGreaterThan(17)
 		expect(game.world.islands[2].chest).toBe(0)
+	})
+})
+
+describe('produzione e rotte', () => {
+	/** Due isole conquistate, un mercantile appena comprato e nessun nemico. */
+	const trading = (peaceful = true) => {
+		const { dockIsland, ...player } = new Game(1).player!
+		const game = new Game(3, {
+			map: 1,
+			player: { ...player, dockIsland },
+			islands: [ownIsland(1), ownIsland(2)],
+			routes: [],
+		})
+		if (peaceful) game.world.ships = game.world.ships.filter(s => s.owner === 'player')
+		const { dock } = game.world.islands[1]
+		Object.assign(game.player!, { x: dock.x, z: dock.z, gold: 5000 })
+		game.dockAt(2)
+		run(game, 3)
+		const route = game.buyTrader(1)!
+		expect(route).not.toBeNull()
+		return { game, route, ship: game.fleet.shipOf(route)! }
+	}
+
+	it("l'isola produce fino a riempire il magazzino", () => {
+		const game = new Game(1)
+		const island = game.world.islands[0]
+		run(game, 60)
+		expect(island.stock.cane).toBeCloseTo(12, 0)
+		game.away(3600)
+		expect(island.stock.cane).toBeCloseTo(storeSize(island))
+	})
+
+	it('la distilleria consuma canna e ne fa rum', () => {
+		const { game } = trading()
+		const works = game.world.islands[1]
+		works.stock.cane = 20
+		game.world.routes = []
+		run(game, 120)
+		expect(works.stock.cane).toBeCloseTo(0)
+		expect(works.stock.rum).toBeCloseTo(10)
+	})
+
+	it('il mercantile porta canna, riparte con il rum e guadagna da solo', () => {
+		const { game, route, ship } = trading()
+		const gold = game.player!.gold
+		run(game, 420)
+		expect(route.earned).toBeGreaterThan(20)
+		expect(game.player!.gold).toBeGreaterThanOrEqual(gold + route.earned)
+		expect(cargoUsed(ship.cargo)).toBeLessThanOrEqual(statsFor(ship).hold)
+	})
+
+	it('una deviazione evita il pericolo, e nessuna rotta arriva al 100%', () => {
+		const { game, route } = trading()
+		const direct = game.fleet.plan(route)
+		expect(direct.chance).toBeLessThan(0.9)
+		const around = [{ x: -150, z: 300 }, { x: -60, z: 255 }, { x: 60, z: 260 }]
+		const [a, b] = route.stops
+		expect(game.setStops(route.id, [{ ...a, via: around }, { ...b, via: [...around].reverse() }])).toBe(true)
+		const safer = game.fleet.plan(route)
+		expect(safer.chance).toBeGreaterThan(direct.chance)
+		expect(safer.chance).toBeLessThanOrEqual(0.99)
+		expect(safer.seconds).toBeGreaterThan(direct.seconds)
+	})
+
+	it('a gioco chiuso lavorano solo le rotte senza pericoli', () => {
+		const { game, route } = trading()
+		expect(game.fleet.plan(route).quiet).toBe(false)
+		expect(game.away(3600).sold).toBe(0)
+		const around = [{ x: -150, z: 300 }, { x: -110, z: 255 }, { x: 60, z: 255 }]
+		const [a, b] = route.stops
+		game.setStops(route.id, [{ ...a, via: around }, { ...b, via: [...around].reverse() }])
+		expect(game.fleet.plan(route).quiet).toBe(true)
+		expect(game.away(3600).sold).toBeGreaterThan(100)
+	})
+
+	it('un mercantile affondato non fa perdere il livello e la rotta aspetta una nave', () => {
+		const { game, route, ship } = trading()
+		const level = game.player!.level
+		game.world.ships = game.world.ships.filter(s => s !== ship)
+		run(game, 1)
+		expect(game.player!.level).toBe(level)
+		expect(game.buyTrader(1)).toBe(route)
+		expect(game.fleet.shipOf(route)).toBeDefined()
+	})
+
+	it('le navi non superano il limite e il carico passa tra nave e magazzino', () => {
+		const { game } = trading()
+		expect(game.buyTrader(1)).not.toBeNull()
+		expect(game.buyTrader(1)).toBeNull()
+		const { stock } = game.world.islands[1]
+		stock.rum = 9
+		const before = game.player!.cargo.rum
+		expect(game.moveGoods('rum', 100)).toBe(9)
+		expect(game.player!.cargo.rum).toBeCloseTo(before + 9)
+		expect(game.moveGoods('rum', -4)).toBe(-4)
+		expect(stock.rum).toBeCloseTo(4)
 	})
 })

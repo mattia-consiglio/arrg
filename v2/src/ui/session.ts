@@ -1,6 +1,7 @@
 import { View } from '../render/view'
-import { attackOf, CATEGORIES, LANDING_SECONDS, statsFor, SUPPLIES } from '../sim/data'
-import { Game } from '../sim/game'
+import { ABILITIES, attackOf, CATEGORIES, LANDING_SECONDS, statsFor, GOODS } from '../sim/data'
+import { Game, type AwayReport } from '../sim/game'
+import { outputOf, storeSize } from '../sim/production'
 import {
 	cargoUsed,
 	enduranceOf,
@@ -9,8 +10,9 @@ import {
 	xpToNext,
 	type Trade,
 } from '../sim/progress'
-import type { Gear, GearId, Island, Ship, StatPoints, Supplies } from '../sim/types'
+import type { Gear, GearId, Island, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId } from '../sim/types'
 import { listen } from './input'
+import { RouteHandles } from './routeHandles'
 import { loadSave, loadSettings, writeSave, writeSettings, type Settings } from './save'
 
 const MAX_FRAME = 0.1
@@ -25,8 +27,8 @@ export interface Hud {
 	xpNext: number
 	attack: number
 	hold: number
-	cargo: number
-	supplies: Supplies
+	loaded: number
+	cargo: Goods
 	mood: number
 	gear: Gear
 	points: StatPoints
@@ -47,6 +49,24 @@ export interface Hud {
 		engaged: boolean
 		inRange: boolean
 	} | null
+	routes: {
+		id: number
+		state: 'lost' | 'fleeing' | 'docked' | 'sailing'
+		level: number
+		hp: number
+		maxHp: number
+		seconds: number
+		chance: number
+		quiet: boolean
+		earned: number
+		stops: Stop[]
+	}[]
+	owned: { id: number; name: string; shipyard: boolean }[]
+	shipyards: string[]
+	traders: number
+	/** Rotta aperta sulla mappa. */
+	editing: number | null
+	away: (AwayReport & { chests: number }) | null
 	following: boolean
 	mapOpen: boolean
 	settings: Settings
@@ -57,15 +77,30 @@ export interface Hud {
 		specialty: Island['specialty']
 		prices: Island['prices']
 		income: number
+		shipyard: boolean
+		stock: Goods
+		storeSize: number
+		levels: Island['levels']
+		output: ReturnType<typeof outputOf>
+		turns: Island['turns']
 		guards: number
 		/** Da 0 a 1, null se non si sta sbarcando. */
 		landing: number | null
 	} | null
 	sunk: boolean
+	/** La partita continua in un'altra finestra, qui è ferma. */
+	superseded: boolean
 	message: { id: number; text: string } | null
 }
 
 /** Tiene insieme regole, grafica e comandi, e racconta a React solo ciò che mostra. */
+function levelMessage(level: number) {
+	const ability = Object.values(ABILITIES).find(a => a.level === level)
+	return ability
+		? `Livello ${level}! ${ability.name}: ${ability.effect.toLowerCase()}`
+		: `Livello ${level}! Hai 3 punti da assegnare`
+}
+
 export class Session {
 	readonly game: Game
 	private readonly view: View
@@ -74,6 +109,11 @@ export class Session {
 	private readonly listeners = new Set<() => void>()
 	private hud: Hud
 	private lastPlayer!: Ship
+	private readonly handles: RouteHandles
+	private editing: number | null = null
+	private awayReport: Hud['away'] = null
+	private hiddenAt = 0
+	private superseded = false
 	private frame = 0
 	private lastTime = 0
 	private hudLeft = 0
@@ -86,14 +126,19 @@ export class Session {
 		canvas: HTMLCanvasElement,
 		private readonly overlay: HTMLElement,
 	) {
-		this.game = new Game(Date.now() | 0, loadSave())
+		const saved = loadSave()
+		this.game = new Game(Date.now() | 0, saved?.game)
+		if (saved) this.catchUp(saved.away)
 		this.view = new View(canvas, this.game, this.settings.richEffects)
 		this.view.autoCenter = this.settings.autoCenter
+		this.handles = new RouteHandles(overlay, this.view, this.game.fleet, (route, stops) =>
+			this.setStops(route.id, stops),
+		)
 		this.stopInput = listen(canvas, this.view, { tap: this.tap })
 		this.hud = this.readHud()
 		window.addEventListener('resize', this.resize)
 		window.addEventListener('pagehide', this.save)
-		document.addEventListener('visibilitychange', this.save)
+		document.addEventListener('visibilitychange', this.visibility)
 		this.frame = requestAnimationFrame(this.tick)
 	}
 
@@ -102,7 +147,8 @@ export class Session {
 		this.stopInput()
 		window.removeEventListener('resize', this.resize)
 		window.removeEventListener('pagehide', this.save)
-		document.removeEventListener('visibilitychange', this.save)
+		document.removeEventListener('visibilitychange', this.visibility)
+		this.handles.dispose()
 		this.overlay.replaceChildren()
 		this.view.renderer.dispose()
 	}
@@ -119,6 +165,7 @@ export class Session {
 
 	toggleMap = () => {
 		this.view.toggleMap()
+		if (!this.view.mapOpen) this.editing = null
 		this.publish()
 	}
 	center = () => {
@@ -140,8 +187,29 @@ export class Session {
 	}
 	trade = (trade: Trade) => this.settle(this.game.trade(trade))
 	buyGear = (id: GearId) => this.settle(this.game.buyGear(id))
+	moveGoods = (id: GoodId, amount: number) => this.settle(this.game.moveGoods(id, amount))
+	upgrade = (id: WorksId) => this.settle(this.game.upgrade(id))
+	buyTrader = (level: number) => {
+		const route = this.settle(this.game.buyTrader(level))
+		if (route) this.say('Il mercantile è pronto e segue la sua rotta', 4)
+	}
+	setStops = (id: number, stops: Stop[]) => this.settle(this.game.setStops(id, stops))
+	editRoute = (id: number | null) => {
+		this.editing = id
+		if ((id !== null) !== this.view.mapOpen) this.view.toggleMap()
+		const route = this.game.world.routes.find(r => r.id === id)
+		if (route) this.view.showRoute(this.game.fleet.plan(route).legs.flat())
+		this.publish()
+	}
+	closeAway = () => {
+		this.awayReport = null
+		this.publish()
+	}
 	land = () => this.settle(this.game.land())
 	repairNow = () => this.settle(this.game.repairNow())
+	setLevel = (level: number) => {
+		if (this.settle(this.game.setLevel(level))) this.say(`Ora sei al livello ${level}`)
+	}
 	assignPoints = (points: StatPoints) => this.settle(this.game.assignPoints(points))
 	attack = () => {
 		if (this.view.selectedId !== null) this.game.attack(this.view.selectedId)
@@ -160,6 +228,8 @@ export class Session {
 	// --- Comandi sul mare ---
 
 	private tap = (x: number, y: number, double: boolean) => {
+		// Mentre si modifica una rotta un tocco sbagliato non deve far partire la nave.
+		if (this.editing !== null) return
 		const enemy = this.view.enemyAt(x, y)
 		if (enemy) {
 			const already = this.view.selectedId === enemy.id
@@ -181,12 +251,12 @@ export class Session {
 		this.frame = requestAnimationFrame(this.tick)
 		const dt = Math.min(MAX_FRAME, (now - this.lastTime) / 1000 || 0)
 		this.lastTime = now
-		for (let left = dt; left > 0; left -= MAX_STEP) this.game.step(Math.min(left, MAX_STEP))
+		for (let left = this.superseded ? 0 : dt; left > 0; left -= MAX_STEP) this.game.step(Math.min(left, MAX_STEP))
 		for (const event of this.game.world.events) {
 			this.view.handle(event)
 			if (event.type === 'pickup') this.say(`+${event.gold} oro`)
 			if (event.type === 'xp') this.say(`+${event.amount} XP`)
-			if (event.type === 'levelUp') this.say(`Livello ${event.level}! Hai 3 punti da assegnare`, 5)
+			if (event.type === 'levelUp') this.say(levelMessage(event.level), 5)
 			if (event.type === 'safeWater')
 				this.say(event.inside ? 'Zona sicura: qui nessuno ti attacca' : 'Lasci la zona sicura')
 			if (event.type === 'collected') this.say(`+${event.gold} oro dalla cassa del porto`)
@@ -194,14 +264,22 @@ export class Session {
 				this.say(`${event.island.name} è tua!`, 5)
 				this.save()
 			}
+			if (event.type === 'sold') this.say(`+${event.gold} oro da una rotta`)
+			if (event.type === 'raided') this.say('Un tuo mercantile è sotto attacco!', 4)
+			if (event.type === 'sunk' && event.ship.owner === 'player' && event.ship.id !== this.game.world.playerId)
+				this.say('Un tuo mercantile è affondato', 5)
 			if (event.type === 'ranOut')
-				this.say(`${SUPPLIES[event.supply].name}: scorta finita, l'umore cala`, 4)
+				this.say(`${GOODS[event.supply].name}: scorta finita, l'umore cala`, 4)
 			if (event.type === 'lostInterest') this.say('Ha smesso di inseguirti')
-			if (event.type === 'respawn') this.say('Riparti dal tuo porto')
+			if (event.type === 'respawn')
+				this.say(`Dopo la sconfitta riparti dal livello ${this.game.player?.level}`, 5)
 		}
 		this.game.world.events.length = 0
 		if (this.view.selectedId !== null && !this.game.ship(this.view.selectedId)) this.view.selectedId = null
+		const edited = this.game.world.routes.find(r => r.id === this.editing) ?? null
+		this.view.editing = edited
 		this.view.render(dt)
+		this.handles.sync(edited)
 		this.placeLabels()
 
 		this.messageLeft -= dt
@@ -245,14 +323,14 @@ export class Session {
 			xpNext: xpToNext(ship.level),
 			attack: attackOf(shown),
 			hold: shown.hold,
-			cargo: cargoUsed(ship.supplies),
-			supplies: { ...ship.supplies },
+			loaded: cargoUsed(ship.cargo),
+			cargo: { ...ship.cargo },
 			mood: Math.round(ship.mood),
 			gear: { ...ship.gear },
 			points: { ...ship.points },
 			freePoints: freePoints(ship),
 			freeRespec: ship.freeRespec,
-			repairCost: repairCost(ship, port),
+			repairCost: repairCost(ship, this.game.repairPrice),
 			endurance: enduranceOf(ship),
 			speed: shown.speed,
 			range: shown.range,
@@ -269,6 +347,14 @@ export class Session {
 							!!stats && Math.hypot(player.x - target.x, player.z - target.z) <= stats.range,
 					}
 				: null,
+			routes: world.routes.map(route => this.readRoute(route)),
+			owned: world.islands
+				.filter(i => i.owner === 'player')
+				.map(({ id, name, shipyard }) => ({ id, name, shipyard })),
+			shipyards: world.islands.filter(i => i.shipyard).map(i => i.name),
+			traders: this.game.traders,
+			editing: this.editing,
+			away: this.awayReport,
 			following: this.view.following,
 			mapOpen: this.view.mapOpen,
 			settings: this.settings,
@@ -280,12 +366,60 @@ export class Session {
 						specialty: port.specialty,
 						prices: port.prices,
 						income: port.income,
+						shipyard: port.shipyard,
+						stock: { ...port.stock },
+						storeSize: storeSize(port),
+						levels: { ...port.levels },
+						output: outputOf(port),
+						turns: port.turns,
 						guards: this.game.guardsOf(port.id).length,
 						landing: world.landing === null ? null : world.landing / LANDING_SECONDS,
 					}
 				: null,
 			sunk: !player,
+			superseded: this.superseded,
 			message: this.message,
+		}
+	}
+
+	private readRoute(route: Route): Hud['routes'][number] {
+		const ship = this.game.fleet.shipOf(route)
+		const { seconds, chance, quiet } = this.game.fleet.plan(route)
+		return {
+			id: route.id,
+			state: !ship ? 'lost' : route.fleeing ? 'fleeing' : route.waiting === null ? 'sailing' : 'docked',
+			level: ship?.level ?? 0,
+			hp: Math.ceil(ship?.hp ?? 0),
+			maxHp: ship ? statsFor(ship).maxHp : 1,
+			seconds,
+			chance,
+			quiet,
+			earned: route.earned,
+			stops: route.stops,
+		}
+	}
+
+	/** Produzione e rotte sicure recuperano il tempo passato lontano dal gioco. */
+	private catchUp(seconds: number) {
+		if (seconds < 30) return
+		const report = this.game.away(seconds)
+		if (seconds < 120) return
+		const chests = this.game.world.islands.reduce(
+			(sum, i) => sum + (i.owner === 'player' ? Math.floor(i.chest) : 0),
+			0,
+		)
+		this.awayReport = { ...report, chests }
+	}
+	private visibility = () => {
+		if (document.hidden) {
+			this.save()
+			this.hiddenAt = Date.now()
+		} else if (this.superseded) {
+			location.reload()
+		} else if (this.hiddenAt) {
+			this.catchUp((Date.now() - this.hiddenAt) / 1000)
+			this.hiddenAt = 0
+			this.publish()
 		}
 	}
 
@@ -293,7 +427,9 @@ export class Session {
 
 	private save = () => {
 		this.saveLeft = 5
-		if (this.game.player) writeSave(this.game.world, this.game.player)
+		if (this.superseded || !this.game.player || writeSave(this.game.world, this.game.player)) return
+		this.superseded = true
+		this.publish()
 	}
 
 	// --- Etichette sopra navi e isole ---
@@ -311,6 +447,7 @@ export class Session {
 			const title = el.querySelector('b')!
 			if (title.textContent !== level) title.textContent = level
 			el.classList.toggle('dot', map)
+			el.classList.toggle('trader', ship.owner === 'player' && ship.id !== this.game.world.playerId)
 			el.classList.toggle('angry', ship.targetId !== null && ship.owner === 'enemy')
 			this.place(el, ship, map ? 0 : this.mastHeight(ship))
 			const share = Math.max(0, ship.hp / statsFor(ship).maxHp)

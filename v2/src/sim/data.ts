@@ -6,8 +6,8 @@ import type {
 	Island,
 	ShipStats,
 	StatPoints,
-	Supplies,
-	SupplyId,
+	Goods,
+	GoodId,
 	Prices,
 } from './types'
 
@@ -42,25 +42,29 @@ export const CATEGORIES: Record<CategoryId, Category> = {
 	tower: { name: 'Torre', split: { life: 0.65, attack: 0.35, hold: 0 }, speed: 0 },
 }
 
-interface Supply {
+interface Good {
 	name: string
-	/** Consumo rispetto al cibo. */
+	/** Consumo dell'equipaggio rispetto al cibo, 0 se è solo merce. */
 	use: number
 }
 
-export const SUPPLIES: Record<SupplyId, Supply> = {
+export const GOODS: Record<GoodId, Good> = {
 	food: { name: 'Cibo', use: 1 },
 	water: { name: 'Acqua', use: 1 },
 	rum: { name: 'Rum', use: 0.5 },
+	cane: { name: 'Canna da zucchero', use: 0 },
 }
 /** Prezzi in un porto senza specialità. */
-export const PRICES: Prices = { food: 3, water: 2, rum: 5, repair: 0.4, gear: 1 }
+export const PRICES: Prices = { food: 3, water: 2, rum: 7, cane: 2, repair: 0.4, gear: 1 }
 
 /** Vendere rende questa parte del prezzo di acquisto. */
 export const SELL_SHARE = 0.5
 
-export const SUPPLY_IDS: SupplyId[] = ['food', 'water', 'rum']
-export const STARTING_SUPPLIES: Supplies = { food: 12, water: 12, rum: 6 }
+/** Ciò che l'equipaggio consuma. */
+export const SUPPLY_IDS: GoodId[] = ['food', 'water', 'rum']
+export const GOOD_IDS: GoodId[] = [...SUPPLY_IDS, 'cane']
+export const NO_GOODS: Goods = { food: 0, water: 0, rum: 0, cane: 0 }
+export const STARTING_GOODS: Goods = { food: 12, water: 12, rum: 6, cane: 0 }
 export const STARTING_MOOD = 80
 
 export const GEAR: Record<GearId, { name: string; effect: string; price: number }> = {
@@ -120,13 +124,19 @@ export function statsFor(ship: {
 /** Danno di una bordata intera andata a segno. */
 export const attackOf = (stats: ShipStats) => Math.round(stats.damage * stats.cannons)
 
+/** Navi che assaltano i mercantili di passaggio nella loro zona. */
+export const isHunter = (ship: { category: CategoryId; level: number; guards?: number | null }) =>
+	!ship.guards && ship.level >= 3 && ship.category !== 'cargo' && ship.category !== 'tower'
+/** Quanto oltre la propria zona un cacciatore avvista un mercantile. */
+export const HUNT_MARGIN = 15
+
 /** Da questo livello in su le navi attaccano chi entra nella loro zona. */
 export const AGGRESSIVE_LEVEL = 9
 
 export const chaseSeconds = (level: number) => 6 + level * 3
 
 /** Il nome proprio arriva da `names.ts` quando nasce la partita. */
-export const ISLANDS: Omit<Island, 'name' | 'chest'>[] = [
+export const ISLANDS: Omit<Island, 'name' | 'chest' | 'stock' | 'levels'>[] = [
 	{
 		id: 1,
 		kind: 'Isola fertile',
@@ -146,6 +156,10 @@ export const ISLANDS: Omit<Island, 'name' | 'chest'>[] = [
 		prices: { food: 2, water: 1 },
 		income: 4,
 		chestSize: 60,
+		shipyard: false,
+		makes: { good: 'cane', perMinute: 12 },
+		turns: null,
+		storeSize: 80,
 	},
 	{
 		id: 2,
@@ -163,9 +177,13 @@ export const ISLANDS: Omit<Island, 'name' | 'chest'>[] = [
 		safeRadius: SAFE_RADIUS,
 		defence: { level: 2, towers: 1, ships: ['ward'] },
 		specialty: { name: 'Bacino e distilleria', effect: 'Riparazioni e rum costano meno' },
-		prices: { repair: 0.2, rum: 3 },
+		prices: { repair: 0.2, rum: 4 },
 		income: 8,
 		chestSize: 160,
+		shipyard: true,
+		makes: null,
+		turns: { from: 'cane', to: 'rum', ratio: 2, perMinute: 6 },
+		storeSize: 120,
 	},
 	{
 		id: 3,
@@ -187,6 +205,10 @@ export const ISLANDS: Omit<Island, 'name' | 'chest'>[] = [
 		prices: { gear: 0.75 },
 		income: 20,
 		chestSize: 500,
+		shipyard: true,
+		makes: null,
+		turns: null,
+		storeSize: 200,
 	},
 	{
 		id: 4,
@@ -206,6 +228,10 @@ export const ISLANDS: Omit<Island, 'name' | 'chest'>[] = [
 		prices: {},
 		income: 10,
 		chestSize: 200,
+		shipyard: false,
+		makes: null,
+		turns: null,
+		storeSize: 60,
 	},
 ]
 
@@ -230,3 +256,14 @@ export const ENEMY_SPAWNS: EnemySpawn[] = [
 	{ category: 'flagship', level: 9, home: { x: 250, z: -330 }, roam: 45 },
 	{ category: 'flagship', level: 9, home: { x: -250, z: -370 }, roam: 45 },
 ]
+
+export type AbilityId = 'salvage'
+/** Abilità della nave del giocatore, dal livello indicato in poi. */
+export const ABILITIES: Record<AbilityId, { name: string; level: number; effect: string }> = {
+	salvage: {
+		name: 'Recupero',
+		level: 3,
+		effect: 'I barili delle navi che affondi arrivano da soli',
+	},
+}
+export const ABILITY_IDS = Object.keys(ABILITIES) as AbilityId[]
