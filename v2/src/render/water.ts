@@ -4,6 +4,20 @@ import type { Island } from '../sim/types'
 
 const MAP = 768
 
+export const SEA_NOISE = `
+float seaHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float seaNoise(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(seaHash(i), seaHash(i + vec2(1, 0)), f.x), mix(seaHash(i + vec2(0, 1)), seaHash(i + vec2(1, 1)), f.x), f.y);
+}`
+
+/** Le onde muovono il bordo delle ombre. Una unità di mare è 1/140 della mappa delle ombre. */
+const WAVY_SHADOW = THREE.ShaderChunk.lights_fragment_begin.replace(
+	'vDirectionalShadowCoord[ i ]',
+	'(vDirectionalShadowCoord[ i ] + vec4(shadowWave, 0.0, 0.0))',
+)
+
 /** Distanza dalla costa in una texture: serve per l'acqua bassa e la schiuma. */
 function shoreTexture(islands: Island[], size: number) {
 	const data = new Uint8Array(MAP * MAP)
@@ -43,12 +57,7 @@ export function createWater(islands: Island[], size: number) {
 				uniform float uSize;
 				uniform float uFar;
 				uniform sampler2D uShore;
-				float seaHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
-				float seaNoise(vec2 p) {
-					vec2 i = floor(p), f = fract(p);
-					f = f * f * (3.0 - 2.0 * f);
-					return mix(mix(seaHash(i), seaHash(i + vec2(1, 0)), f.x), mix(seaHash(i + vec2(0, 1)), seaHash(i + vec2(1, 1)), f.x), f.y);
-				}`,
+				${SEA_NOISE}`,
 			)
 			.replace(
 				'#include <color_fragment>',
@@ -65,8 +74,14 @@ export function createWater(islands: Island[], size: number) {
 				float wave = sin(shore * 1.5 - uTime * 1.3 + swell * 5.0);
 				float foam = step(shore, 4.2) * step(0.72, wave + ripple * 0.35);
 				foam = max(foam, step(shore + ripple * 1.6, 1.4));
-				diffuseColor.rgb = mix(sea, vec3(0.86, 0.95, 0.93), foam * 0.8);`,
+				diffuseColor.rgb = mix(sea, vec3(0.86, 0.95, 0.93), foam * 0.8);
+				vec2 fleck = floor(vSea / 0.25) * 0.25;
+				vec2 shadowWave = (vec2(
+					seaNoise(fleck * 0.9 + vec2(uTime * 0.9, 0.0)),
+					seaNoise(fleck * 0.9 + vec2(7.0, uTime * 0.8))
+				) - 0.5) * 1.3 / 140.0;`,
 			)
+			.replace('#include <lights_fragment_begin>', WAVY_SHADOW)
 	}
 	const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size * 3, size * 3), material)
 	mesh.rotation.x = -Math.PI / 2

@@ -3,10 +3,11 @@ import { shipLength, statsFor } from '../sim/data'
 import { DANGERS } from '../sim/fleet'
 import type { Game } from '../sim/game'
 import type { GameEvent, Point, Route, Ship } from '../sim/types'
+import { HullWater } from './hullWater'
 import { buildIsland } from './islandModel'
 import { Particles } from './particles'
 import { towerGeometry } from './towerModel'
-import { shipGeometry } from './shipModel'
+import { shipBeam, shipGeometry, type ShipCategory } from './shipModel'
 import { createWater } from './water'
 
 const ISO_PITCH = Math.atan(1 / Math.SQRT2)
@@ -33,12 +34,15 @@ interface ShipView {
 	kickSpeed: number
 	phase: number
 	wake: number
-	x: number
-	z: number
+	/** Inclinazione in curva e prua alzata in velocità, che cambiano con calma. */
+	heel: number
+	trim: number
+	heading: number
 }
 
 interface Sinking {
 	group: THREE.Group
+	ship: Ship
 	age: number
 }
 
@@ -70,6 +74,7 @@ export class View {
 	private readonly sun = new THREE.DirectionalLight(0xfff0d0, 2.4)
 	private readonly water
 	private readonly particles = new Particles()
+	private readonly hullWater = new HullWater()
 	private readonly balls: THREE.InstancedMesh
 	private readonly dashes: THREE.InstancedMesh
 	private readonly material = new THREE.MeshLambertMaterial({
@@ -123,7 +128,7 @@ export class View {
 
 		const { islands, size } = game.world
 		this.water = createWater(islands, size)
-		this.scene.add(this.water.mesh, this.particles.mesh)
+		this.scene.add(this.water.mesh, this.hullWater.mesh, this.particles.mesh)
 
 		for (const island of islands) {
 			const { geometry, x, z } = buildIsland(island)
@@ -369,11 +374,13 @@ export class View {
 		this.placeCamera(dt)
 		this.water.uniforms.uTime.value = this.time
 		this.water.uniforms.uFar.value = ease(this.mapBlend)
+		this.hullWater.begin(this.time)
 		this.syncShips(dt)
 		this.syncBarrels()
 		this.syncShots()
 		this.syncMarkers()
 		this.updateSinking(dt)
+		this.hullWater.end()
 		this.particles.update(dt)
 		this.renderer.render(this.scene, this.camera)
 		this.adaptQuality(dt)
@@ -395,7 +402,7 @@ export class View {
 		group.add(mesh)
 		group.rotation.order = 'YXZ'
 		this.scene.add(group)
-		return { group, mesh, level: ship.level, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, wake: 0, x: ship.x, z: ship.z }
+		return { group, mesh, level: ship.level, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, wake: 0, heel: 0, trim: 0, heading: ship.heading }
 	}
 
 	private syncShips(dt: number) {
@@ -416,36 +423,74 @@ export class View {
 			}
 			view.kickSpeed += (-view.kick * 60 - view.kickSpeed * 5) * dt
 			view.kick += view.kickSpeed * dt
+			const turning = dt > 0 ? Math.sin(ship.heading - view.heading) / dt : 0
+			view.heading = ship.heading
+			const settle = 1 - Math.exp(-dt * 2.5)
+			view.heel += (Math.max(-0.11, Math.min(0.11, turning * ship.speed * 0.022)) - view.heel) * settle
+			view.trim += (Math.min(1, ship.speed / 9) * 0.045 - view.trim) * settle
 			const swell = this.time * 1.3 + view.phase
 			view.group.position.set(ship.x, Math.sin(swell) * 0.13, ship.z)
 			view.group.rotation.set(
-				Math.sin(swell * 0.8) * 0.025,
+				Math.sin(swell * 0.8) * 0.035 - view.trim,
 				ship.heading,
-				Math.sin(swell * 0.9 + 1) * 0.04 + view.kick,
+				Math.sin(swell * 0.9 + 1) * 0.045 + view.kick + view.heel,
 			)
 			// Sulla mappa le navi sono ingrandite, altrimenti sarebbero puntini.
 			view.group.scale.setScalar(this.onMap(1 / 180))
-			view.wake -= dt * ship.speed
-			if (view.wake <= 0 && ship.speed > 1.2) {
-				view.wake = 0.55
-				const half = shipLength(ship.level) * 0.42
-				const sin = Math.sin(ship.heading)
-				const cos = Math.cos(ship.heading)
-				this.particles.wake(ship.x - sin * half, ship.z - cos * half, ship.speed / 8)
-				for (const side of [-1, 1])
-					if (Math.random() > 0.45)
-						this.particles.wake(
-							ship.x + sin * half * 0.8 + cos * side * 0.9,
-							ship.z + cos * half * 0.8 - sin * side * 0.9,
-							0.3,
-						)
-			}
+			if (!this.inSight(ship)) continue
+			this.addHullWater(ship, 1)
+			this.leaveWake(ship, view, dt)
 		}
 		for (const [id, view] of this.ships)
 			if (!alive.has(id)) {
 				this.scene.remove(view.group)
 				this.ships.delete(id)
 			}
+	}
+
+	/** Vero se il punto è inquadrato, con un margine per la scia. */
+	private inSight(p: Point) {
+		const reach = this.span * Math.max(1, this.width / this.height) * 0.5 + 25
+		return this.mapBlend < 1 && Math.hypot(p.x - this.focus.x, p.z - this.focus.z) < reach * 1.3
+	}
+
+	private addHullWater(ship: Ship, share: number) {
+		this.hullWater.add({
+			x: ship.x,
+			z: ship.z,
+			heading: ship.heading,
+			length: shipLength(ship.level),
+			beam: shipBeam(ship.category as ShipCategory, ship.level),
+			speed: ship.speed / 8,
+			phase: (ship.id * 1.7) % 20,
+			fade: share * (1 - ease(this.mapBlend)),
+		})
+	}
+
+	/** La scia resta sul mare dove è passata la nave, quindi curva con lei. */
+	private leaveWake(ship: Ship, view: ShipView, dt: number) {
+		view.wake -= dt * ship.speed
+		if (view.wake > 0 || ship.speed < 1.2) return
+		view.wake = 0.55
+		const strength = Math.min(1, ship.speed / 8)
+		const half = shipLength(ship.level) / 2
+		const beam = shipBeam(ship.category as ShipCategory, ship.level)
+		const sin = Math.sin(ship.heading)
+		const cos = Math.cos(ship.heading)
+		for (const side of [-1, 0, 1])
+			this.particles.wake(
+				ship.x - sin * half + cos * side * beam * 0.8,
+				ship.z - cos * half - sin * side * beam * 0.8,
+				strength,
+			)
+		if (strength < 0.45) return
+		for (const side of [-1, 1])
+			this.particles.spray(
+				ship.x + sin * half * 0.85 + cos * side * beam * 0.5,
+				ship.z + cos * half * 0.85 - sin * side * beam * 0.5,
+				cos * side,
+				-sin * side,
+			)
 	}
 
 	private syncBarrels() {
@@ -464,6 +509,16 @@ export class View {
 			mesh.position.set(barrel.x, Math.sin(this.time * 2 + barrel.id) * 0.18 - sink, barrel.z)
 			mesh.rotation.set(Math.sin(this.time * 1.4 + barrel.id) * 0.2, barrel.id, 0)
 			mesh.scale.setScalar(this.onMap(1 / 150))
+			this.hullWater.add({
+				x: barrel.x,
+				z: barrel.z,
+				heading: 0,
+				length: 1.2,
+				beam: 0.6,
+				speed: 0,
+				phase: barrel.id % 20,
+				fade: (1 - sink / 1.8) * (1 - ease(this.mapBlend)),
+			})
 		}
 		for (const [id, mesh] of this.barrels)
 			if (!alive.has(id)) {
@@ -586,6 +641,7 @@ export class View {
 					s.group.position.x + (Math.random() - 0.5) * 6,
 					s.group.position.z + (Math.random() - 0.5) * 6,
 				)
+			this.addHullWater(s.ship, Math.max(0, 1 - s.age / 4))
 			if (s.age < 6) continue
 			this.scene.remove(s.group)
 			this.sinking.splice(i, 1)
@@ -626,7 +682,7 @@ export class View {
 			const view = this.ships.get(event.ship.id)
 			if (!view) return
 			this.ships.delete(event.ship.id)
-			this.sinking.push({ group: view.group, age: 0 })
+			this.sinking.push({ group: view.group, ship: { ...event.ship, speed: 0 }, age: 0 })
 			for (let i = 0; i < 4; i++)
 				this.particles.impact(event.ship.x + (Math.random() - 0.5) * 5, 2, event.ship.z + (Math.random() - 0.5) * 5)
 			this.shake = Math.max(this.shake, 0.6)

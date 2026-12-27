@@ -18,7 +18,7 @@ interface Look {
 }
 
 /** Le torri hanno un modello proprio. */
-type ShipCategory = Exclude<CategoryId, 'tower'>
+export type ShipCategory = Exclude<CategoryId, 'tower'>
 
 const LOOKS: Record<Owner, Record<ShipCategory, Look>> = {
 	player: {
@@ -36,6 +36,10 @@ const LOOKS: Record<Owner, Record<ShipCategory, Look>> = {
 }
 
 const HULL_WIDTH: Record<ShipCategory, number> = { flagship: 0.3, cargo: 0.38, bomb: 0.28, ward: 0.34 }
+
+/** Metà della larghezza dello scafo in unità di mondo. */
+export const shipBeam = (category: ShipCategory, level: number) =>
+	(shipLength(level) * HULL_WIDTH[category] + SHIP_VOXEL) / 2
 
 /**
  * Costruisce la nave dai suoi dati: ogni livello la allunga e aggiunge ponti,
@@ -81,7 +85,8 @@ export function buildShipVoxels(owner: Owner, category: ShipCategory, lookLevel:
 				}
 				let color = y === top ? WOOD.deck : WOOD.hull
 				if (side) {
-					color = y < 2 ? WOOD.dark : (y + z * 0) % 3 === 0 ? 0x7a4729 : WOOD.hull
+					// Sotto e appena sopra il pelo dell'acqua il legno è bagnato.
+					color = y < 4 ? WOOD.dark : (y + z * 0) % 3 === 0 ? 0x7a4729 : WOOD.hull
 					if (y === depth - 1 || y === depth - 2) color = look.stripe
 				} else if (y === top && z % 4 === 0) color = 0xb07f4b
 				v.set(cx + x, y, z, color)
@@ -156,7 +161,7 @@ export function buildShipVoxels(owner: Owner, category: ShipCategory, lookLevel:
 		for (let i = 1; i <= 5 + (main ? 2 : 0); i++)
 			for (let y = 0; y < 3; y++) v.set(cx, tip - y + Math.round(Math.sin(i * 0.9) * 0.6), z - i, look.flag)
 	}
-	return { v, center: { x: cx + 0.5, y: 3, z: length / 2 } }
+	return { v, center: { x: cx + 0.5, y: 3.5, z: length / 2 } }
 }
 
 /** Un teschio stilizzato, ridotto o assente se la vela è troppo piccola. */

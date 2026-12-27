@@ -12,6 +12,8 @@ interface Particle {
 	size: number
 	/** Quanto cresce prima di svanire: positivo per il fumo. */
 	grow: number
+	/** Schiacciato sull'acqua, come la schiuma. */
+	flat: boolean
 	life: number
 	age: number
 	color: number
@@ -40,7 +42,7 @@ export class Particles {
 
 	add(p: Partial<Particle> & { x: number; y: number; z: number; color: number }) {
 		if (this.list.length >= MAX) this.list.shift()
-		this.list.push({ vx: 0, vy: 0, vz: 0, gravity: 0, drag: 0, size: 0.3, grow: 0, life: 1, age: 0, ...p })
+		this.list.push({ vx: 0, vy: 0, vz: 0, gravity: 0, drag: 0, size: 0.3, grow: 0, flat: false, life: 1, age: 0, ...p })
 	}
 
 	private burst(n: number, make: (r: () => number) => Parameters<Particles['add']>[0]) {
@@ -81,8 +83,16 @@ export class Particles {
 	wake(x: number, z: number, strength: number) {
 		this.add({
 			x: x + (Math.random() - 0.5) * 0.8, y: 0.03, z: z + (Math.random() - 0.5) * 0.8,
-			size: 0.32, grow: 0.5, life: 1.1 * strength + 0.3, color: Math.random() > 0.3 ? 0xd9f0ee : 0xa9dadb,
+			size: 0.34, grow: 0.9, flat: true, life: 2.4 * strength + 0.4, color: Math.random() > 0.3 ? 0xd9f0ee : 0xa9dadb,
 		})
+	}
+
+	/** Spruzzi alzati dalla prua. `dx` e `dz` puntano verso l'esterno. */
+	spray(x: number, z: number, dx: number, dz: number) {
+		this.burst(2, r => ({
+			x, y: 0.2, z, vx: dx * 2 + r() * 0.6, vy: 1.6 + Math.random() * 1.6, vz: dz * 2 + r() * 0.6,
+			gravity: 9, size: 0.17, life: 0.5, color: 0xe4f5f3,
+		}))
 	}
 
 	update(dt: number) {
@@ -101,7 +111,7 @@ export class Particles {
 			this.list[n] = p
 			const t = p.age / p.life
 			const s = p.size * (1 + p.grow * t) * Math.min(1, (1 - t) * 2.2)
-			this.matrix.makeScale(s, s, s).setPosition(p.x, p.y, p.z)
+			this.matrix.makeScale(s, p.flat ? 0.08 : s, s).setPosition(p.x, p.y, p.z)
 			this.mesh.setMatrixAt(n, this.matrix)
 			this.mesh.setColorAt(n, this.color.setHex(p.color))
 			n++
