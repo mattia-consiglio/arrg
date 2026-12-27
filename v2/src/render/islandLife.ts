@@ -186,7 +186,7 @@ export class IslandLife {
 	private readonly people: Record<Part, THREE.InstancedMesh>
 	private readonly flocks: { center: Point; radius: number }[] = []
 	private readonly blades: { mesh: THREE.Mesh; settlement: Settlement; job: 'work' | 'step' }[] = []
-	/** Il fascio del faro: di giorno si intuisce, di notte taglia il buio. */
+	/** Il fascio del faro: di giorno è spento, di notte taglia il buio. */
 	private readonly beam = beamMaterial()
 	private readonly beams: { mesh: THREE.Mesh; dock: Point; ground: number }[] = []
 	private readonly matrix = new THREE.Matrix4()
@@ -347,10 +347,10 @@ export class IslandLife {
 			mesh.visible = job === 'work' || port.levels.step > 0
 			if (job === 'work' ? isWorking(port) : isStepWorking(port)) mesh.rotation.z -= dt * 0.9
 		}
-		this.beam.uniforms.uPower.value = 0.1 + dark * 1.05
+		this.beam.uniforms.uPower.value = dark * 1.15
 		this.beam.uniforms.uTime.value = time
 		for (const { mesh, dock } of this.beams) {
-			mesh.visible = knows(dock)
+			mesh.visible = dark > 0.01 && knows(dock)
 			mesh.rotation.y = time * 0.7
 		}
 		this.drawGulls(time)

@@ -605,7 +605,7 @@ export function lighthouse(b: Builder) {
 		b.lathe([Math.sin(a) * 1.66, 13.85, Math.cos(a) * 1.66], [[0.035, 0], [0.035, 0.75]], 4, IRON)
 	}
 	b.lathe([0, 14.52, 0], [[1.66, 0], [1.7, 0.03], [1.66, 0.07]], 18, IRON, false)
-	b.lathe([0, 13.85, 0], [[0.82, 0], [0.82, 1.75]], 10, { skin: 'plain', color: 0xffe9a8 })
+	b.lathe([0, 13.85, 0], [[0.82, 0], [0.82, 1.75]], 10, { skin: 'plain', color: 0x7f949c })
 	for (let i = 0; i < 10; i++) {
 		const a = (i / 10) * TAU
 		b.box([Math.sin(a) * 0.86, 13.85, Math.cos(a) * 0.86], [0.07, 1.75, 0.07], IRON, 'y')
