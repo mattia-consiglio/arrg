@@ -1,7 +1,7 @@
 import type * as THREE from 'three'
 import { MAX_LOOK_LEVEL, shipLength } from '../sim/data'
 import type { CategoryId, Owner, Ship } from '../sim/types'
-import { Voxels } from './voxel'
+import { flagCloth, sailCloth, Voxels } from './voxel'
 
 /** Lato di un cubetto delle navi. Piccolo apposta: l'effetto pixel resta discreto. */
 export const SHIP_VOXEL = 0.17
@@ -153,13 +153,14 @@ export function buildShipVoxels(owner: Owner, category: ShipCategory, lookLevel:
 					const seam = Math.abs(x) % 5 === 4
 					let color = seam || y === 0 ? look.sailShade : look.sail
 					if (main && s === sails - 2 && isEmblem(x, y - Math.floor(tall / 2), tall, wide)) color = look.flag
-					v.set(cx + x, y0 + y, z + out, color)
+					v.set(cx + x, y0 + y, z + out, color + sailCloth(billow * curve))
 				}
 			}
 		}
 		const tip = foot + height
-		for (let i = 1; i <= 5 + (main ? 2 : 0); i++)
-			for (let y = 0; y < 3; y++) v.set(cx, tip - y + Math.round(Math.sin(i * 0.9) * 0.6), z - i, look.flag)
+		const flag = 6 + (main ? 3 : 0)
+		for (let i = 1; i <= flag; i++)
+			for (let y = 0; y < 3; y++) v.set(cx, tip - y, z - i, look.flag + flagCloth(i / flag))
 	}
 	return { v, center: { x: cx + 0.5, y: 3.5, z: length / 2 } }
 }

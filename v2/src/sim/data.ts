@@ -111,11 +111,11 @@ export function statsFor(ship: {
 		cannons: 2 + Math.floor(level / 3),
 		hold: 20 + points.hold * 10,
 		speed:
-			(9 - Math.min(level, 10) * 0.25) *
+			(8.65 + Math.min(level, 10) * 0.1) *
 			CATEGORIES[category].speed *
 			gearBonus('sails', gear.sails) *
 			spirit,
-		range: 24 + Math.min(level, 10) + (category === 'tower' ? 6 : 0),
+		range: 22.5 + Math.min(level, 10) * 1.5 + (category === 'tower' ? 6 : 0),
 		radius: category === 'tower' ? 4 : shipLength(level) * 0.42,
 		reload: 2.6 / spirit,
 	}

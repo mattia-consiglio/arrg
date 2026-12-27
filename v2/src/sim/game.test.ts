@@ -326,6 +326,27 @@ describe('equipaggio e abilità', () => {
 	})
 })
 
+describe('distanza di combattimento', () => {
+	it('chi ha più raggio colpisce restando fuori dal tiro del nemico', () => {
+		const game = new Game(1)
+		game.setLevel(5)
+		const player = game.player!
+		Object.assign(player, { x: -60, z: 20, path: [] })
+		const enemy = game.world.ships.find(s => s.owner === 'enemy' && s.level === 1)!
+		Object.assign(enemy, { x: -60, z: 60 })
+		game.world.ships = [player, enemy]
+		game.attack(enemy.id)
+		run(game, 8)
+		run(game, 20, () => {
+			// Non deve affondare: qui conta solo dove stanno le navi.
+			enemy.hp = 50
+			const d = distance(player, enemy)
+			expect(d).toBeGreaterThan(statsFor(enemy).range)
+			expect(d).toBeLessThan(statsFor(player).range + 1)
+		})
+	})
+})
+
 describe('riparazione immediata', () => {
 	it('in mare costa il 30% in più della media dei porti amici vicini', () => {
 		const game = new Game(1)

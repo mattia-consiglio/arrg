@@ -17,9 +17,23 @@ interface Particle {
 	life: number
 	age: number
 	color: number
+	/** Colore finale: il fuoco diventa fumo. */
+	to: number
+	/** Più di 1 per ciò che brilla. */
+	glow: number
+	/** Secondi di attesa prima di comparire. */
+	delay: number
 }
 
-const MAX = 900
+/** In alta definizione i cubetti sono di più, più piccoli e durano di più. */
+const QUALITY = {
+	high: { most: 2600, amount: 1, size: 0.8, life: 1.15 },
+	low: { most: 700, amount: 0.4, size: 1.15, life: 0.8 },
+}
+const MAX = QUALITY.high.most
+const FIRE = [0xfff3b0, 0xffc94a, 0xff8a2a, 0xe2501e]
+const SMOKE = [0x3a3634, 0x54504d, 0x6e6a66]
+const pick = (colors: number[]) => colors[Math.floor(Math.random() * colors.length)]
 
 /** Fumo, schiuma, schegge e fiammate: cubetti in un'unica chiamata di disegno. */
 export class Particles {
@@ -27,6 +41,8 @@ export class Particles {
 	private readonly list: Particle[] = []
 	private readonly matrix = new THREE.Matrix4()
 	private readonly color = new THREE.Color()
+	private readonly end = new THREE.Color()
+	private quality = QUALITY.high
 
 	constructor() {
 		this.mesh = new THREE.InstancedMesh(
@@ -40,51 +56,115 @@ export class Particles {
 		this.mesh.setColorAt(0, this.color)
 	}
 
+	setRich(on: boolean) {
+		this.quality = on ? QUALITY.high : QUALITY.low
+	}
+
 	add(p: Partial<Particle> & { x: number; y: number; z: number; color: number }) {
-		if (this.list.length >= MAX) this.list.shift()
-		this.list.push({ vx: 0, vy: 0, vz: 0, gravity: 0, drag: 0, size: 0.3, grow: 0, flat: false, life: 1, age: 0, ...p })
+		if (this.list.length >= this.quality.most) this.list.shift()
+		this.list.push({ vx: 0, vy: 0, vz: 0, gravity: 0, drag: 0, size: 0.3, grow: 0, flat: false, life: 1, age: 0, to: p.color, glow: 1, delay: 0, ...p })
 	}
 
 	private burst(n: number, make: (r: () => number) => Parameters<Particles['add']>[0]) {
 		const r = () => Math.random() * 2 - 1
-		for (let i = 0; i < n; i++) this.add(make(r))
+		const { amount, size, life } = this.quality
+		for (let i = 0; i < Math.max(1, Math.round(n * amount)); i++) {
+			const p = make(r)
+			this.add({ ...p, size: (p.size ?? 0.3) * size, life: (p.life ?? 1) * life })
+		}
 	}
 
+	/** Lampo e nuvola di fumo di un cannone. */
 	muzzle(x: number, y: number, z: number, dx: number, dz: number) {
-		this.burst(5, r => ({
+		this.burst(12, r => ({
 			x: x + dx * 0.4, y, z: z + dz * 0.4,
-			vx: dx * 9 + r() * 2, vy: r() * 1.5, vz: dz * 9 + r() * 2,
-			drag: 6, size: 0.42, life: 0.16, color: Math.random() > 0.5 ? 0xffe07a : 0xff9a3c,
+			vx: dx * (6 + Math.random() * 8) + r() * 2, vy: r() * 1.6, vz: dz * (6 + Math.random() * 8) + r() * 2,
+			drag: 6, size: 0.42, life: 0.2, color: pick(FIRE), to: 0xe2501e, glow: 2,
 		}))
-		this.burst(9, r => ({
+		this.burst(20, r => ({
 			x: x + dx * 0.6, y, z: z + dz * 0.6,
-			vx: dx * (3 + Math.random() * 5) + r(), vy: 0.6 + Math.random(), vz: dz * (3 + Math.random() * 5) + r(),
-			drag: 3, size: 0.34, grow: 1.2, life: 0.9 + Math.random() * 0.7, color: Math.random() > 0.5 ? 0xe9e6df : 0xc9c6c0,
+			vx: dx * (2 + Math.random() * 6) + r(), vy: 0.5 + Math.random(), vz: dz * (2 + Math.random() * 6) + r(),
+			drag: 3, size: 0.32, grow: 1.6, life: 1 + Math.random() * 0.9, color: 0xe9e6df, to: 0x9c9a97,
 		}))
 	}
 
+	/** Scia di fumo di una palla in volo, solo in alta definizione. */
+	trail(x: number, y: number, z: number) {
+		if (this.quality === QUALITY.high) this.add({ x, y, z, size: 0.2, grow: 0.8, life: 0.35, color: 0xd8d5cf })
+	}
+
+	/** Colonna d'acqua dove cade una palla. */
 	splash(x: number, z: number) {
-		this.burst(16, r => ({
-			x, y: 0, z, vx: r() * 2.2, vy: 5 + Math.random() * 5, vz: r() * 2.2,
-			gravity: 15, size: 0.34, life: 0.9, color: Math.random() > 0.4 ? 0xe4f5f3 : 0x9ed6da,
+		this.burst(26, r => ({
+			x: x + r() * 0.3, y: 0, z: z + r() * 0.3, vx: r() * 1.7, vy: 4 + Math.random() * 7, vz: r() * 1.7,
+			gravity: 15, size: 0.3, life: 1, color: Math.random() > 0.4 ? 0xe4f5f3 : 0x9ed6da,
 		}))
+		this.ripple(x, z, 14, 3)
 	}
 
-	impact(x: number, y: number, z: number) {
-		this.burst(14, r => ({
-			x, y, z, vx: r() * 6, vy: 2 + Math.random() * 6, vz: r() * 6,
-			gravity: 16, size: 0.28, life: 0.9, color: [0x8a5230, 0xc08f58, 0x5e3620][Math.floor(Math.random() * 3)],
-		}))
-		this.burst(5, r => ({
-			x, y, z, vx: r() * 3, vy: r() * 3, vz: r() * 3, drag: 4, size: 0.5, life: 0.2, color: 0xffb24a,
-		}))
-	}
-
-	wake(x: number, z: number, strength: number) {
-		this.add({
-			x: x + (Math.random() - 0.5) * 0.8, y: 0.03, z: z + (Math.random() - 0.5) * 0.8,
-			size: 0.34, grow: 0.9, flat: true, life: 2.4 * strength + 0.4, color: Math.random() > 0.3 ? 0xd9f0ee : 0xa9dadb,
+	/** Anello di schiuma che si allarga sull'acqua. */
+	private ripple(x: number, z: number, n: number, speed: number) {
+		const start = Math.random()
+		let i = 0
+		this.burst(n, () => {
+			const angle = ((start + i++) / (n * this.quality.amount)) * Math.PI * 2
+			return {
+				x, y: 0.06, z, vx: Math.sin(angle) * speed, vz: Math.cos(angle) * speed,
+				drag: 1.6, size: 0.32, flat: true, life: 0.9, color: 0xd9f0ee,
+			}
 		})
+	}
+
+	/** Palla di fuoco che diventa fumo. `power` 1 per un colpo a segno, di più per uno scoppio. */
+	blast(x: number, y: number, z: number, power: number, delay = 0) {
+		this.burst(18 * power, r => ({
+			x: x + r() * 0.3, y: y + r() * 0.3, z: z + r() * 0.3,
+			vx: r() * 5 * power, vy: r() * 3 + 2 * power, vz: r() * 5 * power,
+			drag: 5, size: 0.42 * power, grow: 0.7, life: 0.35 + Math.random() * 0.25,
+			color: pick(FIRE), to: 0x7a2c14, glow: 2.2, delay,
+		}))
+		this.burst(14 * power, r => ({
+			x: x + r() * 0.5, y: y + 0.3, z: z + r() * 0.5,
+			vx: r() * 2 * power, vy: 1.5 + Math.random() * 2 * power, vz: r() * 2 * power,
+			drag: 1.8, size: 0.4 * power, grow: 1.3, life: 1 + Math.random() * 1.2,
+			color: pick(SMOKE), to: 0x8f8b87, delay: delay + 0.08,
+		}))
+		// Scintille che ricadono.
+		this.burst(10 * power, r => ({
+			x, y, z, vx: r() * 9, vy: 4 + Math.random() * 7, vz: r() * 9,
+			gravity: 14, size: 0.13, life: 0.7 + Math.random() * 0.4, color: 0xffd76a, to: 0xe2501e, glow: 2.2, delay,
+		}))
+	}
+
+	/** Una palla che colpisce lo scafo: scoppio e schegge di legno. */
+	impact(x: number, y: number, z: number) {
+		this.blast(x, y, z, 1)
+		this.burst(20, r => ({
+			x, y, z, vx: r() * 7, vy: 2 + Math.random() * 7, vz: r() * 7,
+			gravity: 16, size: 0.24, life: 1, color: pick([0x8a5230, 0xc08f58, 0x5e3620]),
+		}))
+	}
+
+	/** Una nave che affonda: scoppi in fila lungo lo scafo, poi l'onda d'urto. */
+	wreck(x: number, z: number, dx: number, dz: number, length: number) {
+		for (let i = 0; i < 5; i++) {
+			const along = (Math.random() - 0.5) * length * 0.8
+			this.blast(x + dx * along, 1.2 + Math.random(), z + dz * along, i === 0 ? 2.2 : 1.3, i * 0.28)
+		}
+		this.ripple(x, z, 40, 9)
+	}
+
+	/** Fumo e fiammelle di una nave messa male. */
+	burning(x: number, y: number, z: number) {
+		this.burst(1, r => ({
+			x: x + r() * 0.5, y, z: z + r() * 0.5, vx: r() * 0.4 + 0.5, vy: 2 + Math.random(), vz: r() * 0.4,
+			drag: 0.4, size: 0.36, grow: 1.6, life: 1.6, color: pick(SMOKE), to: 0x9a9692,
+		}))
+		if (Math.random() < 0.6)
+			this.add({
+				x: x + (Math.random() - 0.5) * 0.9, y, z: z + (Math.random() - 0.5) * 0.9,
+				vy: 1.4 + Math.random(), size: 0.26, life: 0.45, color: 0xffc94a, to: 0xe2501e, glow: 2,
+			})
 	}
 
 	/** Spruzzi alzati dalla prua. `dx` e `dz` puntano verso l'esterno. */
@@ -96,11 +176,18 @@ export class Particles {
 	}
 
 	update(dt: number) {
+		// I vivi si raccolgono in testa alla lista, chi deve ancora comparire non si disegna.
+		let kept = 0
 		let n = 0
-		for (let i = 0; i < this.list.length; i++) {
-			const p = this.list[i]
+		for (const p of this.list) {
+			if (p.delay > 0) {
+				p.delay -= dt
+				this.list[kept++] = p
+				continue
+			}
 			p.age += dt
 			if (p.age >= p.life) continue
+			this.list[kept++] = p
 			const slow = Math.max(0, 1 - p.drag * dt)
 			p.vx *= slow
 			p.vz *= slow
@@ -108,15 +195,15 @@ export class Particles {
 			p.x += p.vx * dt
 			p.y += p.vy * dt
 			p.z += p.vz * dt
-			this.list[n] = p
 			const t = p.age / p.life
 			const s = p.size * (1 + p.grow * t) * Math.min(1, (1 - t) * 2.2)
 			this.matrix.makeScale(s, p.flat ? 0.08 : s, s).setPosition(p.x, p.y, p.z)
 			this.mesh.setMatrixAt(n, this.matrix)
-			this.mesh.setColorAt(n, this.color.setHex(p.color))
-			n++
+			this.color.setHex(p.color)
+			if (p.to !== p.color) this.color.lerp(this.end.setHex(p.to), t)
+			this.mesh.setColorAt(n++, this.color.multiplyScalar(p.glow))
 		}
-		this.list.length = n
+		this.list.length = kept
 		this.mesh.count = n
 		this.mesh.instanceMatrix.needsUpdate = true
 		if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true

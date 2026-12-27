@@ -57,6 +57,8 @@ import type { EnemySpawn, GearId,
 	World } from './types'
 
 const SHOT_SPEED = 34
+/** Parte del proprio raggio a cui una nave combatte: quasi al limite, con un margine per non uscirne. */
+const FIGHTING_DISTANCE = 0.92
 const BARREL_LIFE = 90
 const BARREL_PULL = 26
 const ENEMY_RESPAWN = 45
@@ -714,21 +716,32 @@ export class Game {
 		ship.repathLeft -= dt
 		if (ship.repathLeft > 0) return
 		ship.repathLeft = 0.5
-		const { range } = statsFor(ship)
-		const d = distance(ship, target)
-		if (d > range * 0.8) {
+		const wanted = statsFor(ship).range * FIGHTING_DISTANCE
+		if (distance(ship, target) > wanted + 5) {
 			ship.path = this.navigator.find(ship, target)
 			return
 		}
-		// A tiro: gira attorno al bersaglio, così mostra il fianco con i cannoni.
-		const around = headingTo(target, ship)
-		const side = angleDelta(ship.heading, headingTo(ship, target)) > 0 ? -1 : 1
-		const orbit = range * 0.6
-		const next = {
-			x: target.x + Math.sin(around - side * 0.6) * orbit,
-			z: target.z + Math.cos(around - side * 0.6) * orbit,
+		ship.repathLeft = 0.2
+		ship.path = [this.circle(ship, target, wanted)]
+	}
+
+	/** Prossimo punto per girare attorno al bersaglio, allontanandosi se è più vicino di `wanted`. */
+	private circle(ship: Ship, target: Ship, wanted: number): Point {
+		const outward = headingTo(target, ship)
+		// Conta dove sarà il bersaglio tra poco: se si avvicina, si comincia subito ad arretrare.
+		const closing = target.speed * Math.cos(angleDelta(target.heading, outward))
+		const error = wanted - distance(ship, target) + Math.max(0, closing) * 0.4
+		// 0 gira in tondo, 90 gradi scappa dritto, negativo si avvicina.
+		const away = Math.max(-0.7, Math.min(1.45, error * 0.28))
+		const side = angleDelta(outward, ship.heading) > 0 ? 1 : -1
+		const at = (turn: number) => {
+			const heading = outward + turn * (Math.PI / 2 - away)
+			return { x: ship.x + Math.sin(heading) * 12, z: ship.z + Math.cos(heading) * 12 }
 		}
-		ship.path = [this.navigator.nearestSea(next)]
+		const ahead = at(side)
+		// Contro la costa si gira dall'altra parte.
+		const free = shoreDistance(this.world.islands, ahead) > 4 ? ahead : at(-side)
+		return this.navigator.nearestSea(free)
 	}
 
 	private move(ship: Ship, dt: number) {
@@ -810,7 +823,7 @@ export class Game {
 		ship.reloadLeft = stats.reload
 		const flight = Math.max(0.35, d / SHOT_SPEED)
 		for (let i = 0; i < stats.cannons; i++) {
-			const spread = () => (this.random() + this.random() - 1) * (1.5 + d * 0.13)
+			const spread = () => (this.random() + this.random() - 1) * (1.5 + d * 0.1)
 			const delay = i * 0.13
 			const lead = flight + delay
 			this.world.shots.push({

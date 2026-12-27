@@ -552,7 +552,7 @@ export function SettingsPanel({ hud, session, close }: Props) {
 			<label className="row">
 				<span className="name">
 					Effetti di alta qualità
-					<small>Ombre e massima risoluzione. Spegnili se il gioco scatta</small>
+					<small>Ombre, esplosioni dettagliate e massima risoluzione. Spegnili se il gioco scatta</small>
 				</span>
 				<input
 					type="checkbox"

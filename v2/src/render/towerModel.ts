@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import { hash, Voxels } from './voxel'
+import { flagCloth, hash, Voxels } from './voxel'
 
 const SIZE = 31
 const TOWER_VOXEL = 0.3
@@ -44,7 +44,7 @@ export function towerGeometry() {
 			)
 	}
 	v.box(c, 25, c, c, 44, c, 0x6a4527)
-	v.box(c + 1, 37, c, c + 10, 43, c, 0xc8402f)
+	for (let i = 1; i <= 10; i++) v.box(c, 37, c - i, c, 43, c - i, 0xc8402f + flagCloth(i / 10))
 	geometry = v.toGeometry(TOWER_VOXEL, { x: c + 0.5, y: 2, z: c + 0.5 })
 	return geometry
 }

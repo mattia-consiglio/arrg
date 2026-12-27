@@ -8,6 +8,8 @@ import { buildIsland } from './islandModel'
 import { Particles } from './particles'
 import { towerGeometry } from './towerModel'
 import { shipBeam, shipGeometry, type ShipCategory } from './shipModel'
+import { createShipMaterials } from './shipMaterial'
+import { Wakes } from './wakes'
 import { createWater } from './water'
 
 const ISO_PITCH = Math.atan(1 / Math.SQRT2)
@@ -22,6 +24,10 @@ const SHADOW_SPAN = 70
 const MAX_BALLS = 160
 const MAX_DASHES = 220
 const MAX_ROUTE_DASHES = 700
+const COURSE = 0xfff3cf
+const ATTACK_COURSE = 0xff7a55
+/** Sotto questa parte di vita una nave fuma e brucia. */
+const BURNING_BELOW = 0.35
 const SAFE_ROUTE = new THREE.Color(0xa8f0c0)
 const RISKY_ROUTE = new THREE.Color(0xff7a55)
 
@@ -33,7 +39,7 @@ interface ShipView {
 	kick: number
 	kickSpeed: number
 	phase: number
-	wake: number
+	spray: number
 	/** Inclinazione in curva e prua alzata in velocità, che cambiano con calma. */
 	heel: number
 	trim: number
@@ -75,13 +81,16 @@ export class View {
 	private readonly water
 	private readonly particles = new Particles()
 	private readonly hullWater = new HullWater()
+	private readonly wakes = new Wakes()
 	private readonly balls: THREE.InstancedMesh
 	private readonly dashes: THREE.InstancedMesh
+	private readonly dashMaterial = new THREE.MeshBasicMaterial({ color: COURSE, transparent: true, opacity: 0.85 })
 	private readonly material = new THREE.MeshLambertMaterial({
 		vertexColors: true,
 		// Le isole non hanno facce posteriori: l'ombra nasce da quelle illuminate.
 		shadowSide: THREE.FrontSide,
 	})
+	private readonly shipMaterials = createShipMaterials()
 	private readonly islandMeshes: THREE.Mesh[] = []
 	private readonly ships = new Map<number, ShipView>()
 	private readonly barrels = new Map<number, THREE.Mesh>()
@@ -128,7 +137,7 @@ export class View {
 
 		const { islands, size } = game.world
 		this.water = createWater(islands, size)
-		this.scene.add(this.water.mesh, this.hullWater.mesh, this.particles.mesh)
+		this.scene.add(this.water.mesh, this.wakes.mesh, this.hullWater.mesh, this.particles.mesh)
 
 		for (const island of islands) {
 			const { geometry, x, z } = buildIsland(island)
@@ -148,7 +157,7 @@ export class View {
 		this.balls.castShadow = true
 		this.dashes = new THREE.InstancedMesh(
 			new THREE.BoxGeometry(0.5, 0.12, 0.5),
-			new THREE.MeshBasicMaterial({ color: 0xfff3cf, transparent: true, opacity: 0.85 }),
+			this.dashMaterial,
 			MAX_DASHES,
 		)
 		this.routeDashes = new THREE.InstancedMesh(
@@ -215,6 +224,7 @@ export class View {
 	setRichEffects(on: boolean) {
 		this.renderer.shadowMap.enabled = on
 		this.sun.castShadow = on
+		this.particles.setRich(on)
 		this.pixelRatio = Math.min(window.devicePixelRatio, on ? 2 : 1.25)
 		this.scene.traverse(o => {
 			if (o instanceof THREE.Mesh) o.material.needsUpdate = true
@@ -373,6 +383,7 @@ export class View {
 		this.shake = Math.max(0, this.shake - dt * 2.4)
 		this.placeCamera(dt)
 		this.water.uniforms.uTime.value = this.time
+		this.shipMaterials.time.value = this.time
 		this.water.uniforms.uFar.value = ease(this.mapBlend)
 		this.hullWater.begin(this.time)
 		this.syncShips(dt)
@@ -381,6 +392,7 @@ export class View {
 		this.syncMarkers()
 		this.updateSinking(dt)
 		this.hullWater.end()
+		this.wakes.update(this.time, 1 - ease(this.mapBlend))
 		this.particles.update(dt)
 		this.renderer.render(this.scene, this.camera)
 		this.adaptQuality(dt)
@@ -396,13 +408,14 @@ export class View {
 	}
 
 	private makeShip(ship: Ship): ShipView {
-		const mesh = new THREE.Mesh(ship.category === 'tower' ? towerGeometry() : shipGeometry(ship), this.material)
+		const mesh = new THREE.Mesh(ship.category === 'tower' ? towerGeometry() : shipGeometry(ship), this.shipMaterials.solid)
+		mesh.customDepthMaterial = this.shipMaterials.shadow
 		mesh.castShadow = mesh.receiveShadow = true
 		const group = new THREE.Group()
 		group.add(mesh)
 		group.rotation.order = 'YXZ'
 		this.scene.add(group)
-		return { group, mesh, level: ship.level, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, wake: 0, heel: 0, trim: 0, heading: ship.heading }
+		return { group, mesh, level: ship.level, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, heading: ship.heading }
 	}
 
 	private syncShips(dt: number) {
@@ -440,6 +453,8 @@ export class View {
 			if (!this.inSight(ship)) continue
 			this.addHullWater(ship, 1)
 			this.leaveWake(ship, view, dt)
+			if (ship.hp < statsFor(ship).maxHp * BURNING_BELOW && Math.random() < dt * 14)
+				this.particles.burning(ship.x, 1.6, ship.z)
 		}
 		for (const [id, view] of this.ships)
 			if (!alive.has(id)) {
@@ -467,27 +482,20 @@ export class View {
 		})
 	}
 
-	/** La scia resta sul mare dove è passata la nave, quindi curva con lei. */
+	/** Segna la scia sul mare e alza gli spruzzi di prua. */
 	private leaveWake(ship: Ship, view: ShipView, dt: number) {
-		view.wake -= dt * ship.speed
-		if (view.wake > 0 || ship.speed < 1.2) return
-		view.wake = 0.55
-		const strength = Math.min(1, ship.speed / 8)
-		const half = shipLength(ship.level) / 2
+		const length = shipLength(ship.level)
 		const beam = shipBeam(ship.category as ShipCategory, ship.level)
+		this.wakes.follow(ship.id, ship.x, ship.z, ship.heading, ship.speed, length, beam, this.time)
+		view.spray -= dt * ship.speed
+		if (view.spray > 0 || ship.speed < 3.6) return
+		view.spray = 0.55
 		const sin = Math.sin(ship.heading)
 		const cos = Math.cos(ship.heading)
-		for (const side of [-1, 0, 1])
-			this.particles.wake(
-				ship.x - sin * half + cos * side * beam * 0.8,
-				ship.z - cos * half - sin * side * beam * 0.8,
-				strength,
-			)
-		if (strength < 0.45) return
 		for (const side of [-1, 1])
 			this.particles.spray(
-				ship.x + sin * half * 0.85 + cos * side * beam * 0.5,
-				ship.z + cos * half * 0.85 - sin * side * beam * 0.5,
+				ship.x + sin * length * 0.42 + cos * side * beam * 0.5,
+				ship.z + cos * length * 0.42 - sin * side * beam * 0.5,
 				cos * side,
 				-sin * side,
 			)
@@ -532,11 +540,11 @@ export class View {
 		for (const shot of this.game.world.shots) {
 			if (shot.delay > 0 || n >= MAX_BALLS) continue
 			const t = Math.min(1, shot.time / shot.flight)
-			this.matrix.makeTranslation(
-				mix(shot.start.x, shot.end.x, t),
-				1.4 * (1 - t) + Math.sin(t * Math.PI) * (1.5 + shot.flight * 3.2) + 0.4 * t,
-				mix(shot.start.z, shot.end.z, t),
-			)
+			const x = mix(shot.start.x, shot.end.x, t)
+			const y = 1.4 * (1 - t) + Math.sin(t * Math.PI) * (1.5 + shot.flight * 3.2) + 0.4 * t
+			const z = mix(shot.start.z, shot.end.z, t)
+			this.matrix.makeTranslation(x, y, z)
+			if (this.mapBlend < 0.5) this.particles.trail(x, y, z)
 			this.balls.setMatrixAt(n++, this.matrix)
 		}
 		this.balls.count = n
@@ -568,7 +576,11 @@ export class View {
 
 		// La rotta è una fila di trattini che scorre verso la meta.
 		let n = 0
-		if (player && player.path.length && !player.chasing) {
+		const prey = player?.chasing ? this.game.ship(player.targetId) : undefined
+		// Durante l'attacco la linea porta al nemico, e sparisce quando è a tiro.
+		const inRange = !!player && !!prey && Math.hypot(player.x - prey.x, player.z - prey.z) <= statsFor(player).range
+		this.dashMaterial.color.setHex(prey ? ATTACK_COURSE : COURSE)
+		if (player && player.path.length && !inRange) {
 			const gap = mix(1.9, this.mapHeight / 54, ease(this.mapBlend))
 			const size = this.onMap(1 / 84)
 			let at: Point = player
@@ -584,7 +596,7 @@ export class View {
 				offset -= length
 				at = next
 			}
-			for (const [dx, dz] of [[0, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+			if (!prey) for (const [dx, dz] of [[0, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
 				this.matrix.makeScale(size, 1, size)
 				this.matrix.setPosition(at.x + dx * 0.5 * size, 0.2, at.z + dz * 0.5 * size)
 				this.dashes.setMatrixAt(n++, this.matrix)
@@ -683,8 +695,8 @@ export class View {
 			if (!view) return
 			this.ships.delete(event.ship.id)
 			this.sinking.push({ group: view.group, ship: { ...event.ship, speed: 0 }, age: 0 })
-			for (let i = 0; i < 4; i++)
-				this.particles.impact(event.ship.x + (Math.random() - 0.5) * 5, 2, event.ship.z + (Math.random() - 0.5) * 5)
+			const { x, z, heading, level } = event.ship
+			this.particles.wreck(x, z, Math.sin(heading), Math.cos(heading), shipLength(level))
 			this.shake = Math.max(this.shake, 0.6)
 		}
 		if (event.type === 'conquered') {

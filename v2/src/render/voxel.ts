@@ -1,6 +1,13 @@
 import * as THREE from 'three'
 
-/** Griglia di cubetti colorati. 0 è vuoto, altrimenti il colore 0xRRGGBB. */
+/** Quanto la stoffa si muove al vento, da 0 a 1. Si somma al colore di un cubetto. */
+export const sailCloth = (weight: number) => Math.round(weight * 15) * 0x1000000
+export const flagCloth = (weight: number) => Math.round(weight * 15) * 0x10000000
+
+/**
+ * Griglia di cubetti colorati. 0 è vuoto, altrimenti il colore 0xRRGGBB.
+ * Gli otto bit più alti dicono se il cubetto è stoffa.
+ */
 export class Voxels {
 	private readonly cells: Uint32Array
 
@@ -46,6 +53,7 @@ export class Voxels {
 		const positions: number[] = []
 		const normals: number[] = []
 		const colors: number[] = []
+		const cloth: number[] = []
 		const indices: number[] = []
 		const color = new THREE.Color()
 
@@ -67,8 +75,9 @@ export class Voxels {
 							)
 							normals.push(nx, ny, nz)
 							const shade = grain * this.occlusion(x, y, z, face.normal, [cx, cy, cz])
-							color.setHex(c).multiplyScalar(shade)
+							color.setHex(c & 0xffffff).multiplyScalar(shade)
 							colors.push(color.r, color.g, color.b)
+							cloth.push(...this.clothAt(x + cx, y + cy, z + cz))
 						}
 						indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
 					}
@@ -78,9 +87,28 @@ export class Voxels {
 		geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
 		geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
 		geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+		geometry.setAttribute('cloth', new THREE.Float32BufferAttribute(cloth, 2))
 		geometry.setIndex(indices)
 		geometry.computeBoundingSphere()
 		return geometry
+	}
+
+	/**
+	 * Movimento di un vertice: la media dei cubetti che lo toccano, così due cubetti
+	 * vicini non si staccano mai e la stoffa resta attaccata al legno.
+	 */
+	private clothAt(x: number, y: number, z: number): [number, number] {
+		let sail = 0
+		let flag = 0
+		let solid = 0
+		for (let i = 0; i < 8; i++) {
+			const c = this.get(x - (i & 1), y - ((i >> 1) & 1), z - (i >> 2))
+			if (!c) continue
+			solid++
+			sail += (c >>> 24) & 15
+			flag += c >>> 28
+		}
+		return [sail / solid / 15, flag / solid / 15]
 	}
 
 	/** Scurisce gli angoli chiusi: dà volume senza costare nulla mentre si gioca. */
