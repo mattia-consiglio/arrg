@@ -130,6 +130,8 @@ function Panels({ session }: { session: Session }) {
 	const portId = place ?? (canShop ? hud.port!.id : null)
 	if ((panel === 'shop' && !hud.ports.some(p => p.id === portId)) || (panel === 'ship' && hud.sunk)) setPanel(null)
 
+	const gear = <Tool icon="settings" label="Impostazioni" on={panel === 'settings'} act={() => toggle('settings')} />
+
 	return (
 		<div className="hud">
 			<Status hud={hud} openShip={() => toggle('ship')} repair={session.repairNow} />
@@ -145,6 +147,8 @@ function Panels({ session }: { session: Session }) {
 			>
 				<Icon name={hud.settings.sound.muted ? 'mute' : 'sound'} />
 			</button>
+			{/* Con il telefono in verticale le impostazioni stanno in alto, fuori dalla barra. */}
+			<div className="corner">{gear}</div>
 			<DayClock day={hud.day} />
 			<nav className="tools">
 				<Tool icon="map" label={hud.mapOpen ? 'Chiudi mappa' : 'Mappa'} on={hud.mapOpen} act={session.toggleMap} />
@@ -157,7 +161,7 @@ function Panels({ session }: { session: Session }) {
 					act={() => toggle('routes')}
 				/>
 				<Tool icon="port" label="Torna in porto" on={panel === 'harbours'} act={() => (hud.ports.length > 1 ? toggle('harbours') : session.goHome())} />
-				<Tool icon="settings" label="Impostazioni" on={panel === 'settings'} act={() => toggle('settings')} />
+				{gear}
 				{hud.settings.debug && (
 					<Tool icon="bench" label="Strumenti di prova" on={hud.settings.bench} act={() => session.change({ bench: !hud.settings.bench })} />
 				)}
