@@ -28,7 +28,7 @@ export interface Finish {
 	/** Quanto è scuro un punto: serve a dare ombra agli angoli chiusi. */
 	shade?: (u: number, v: number) => number
 	kind?: number
-	/** Quanto la stoffa si muove al vento: vela e bandiera. La vela si gonfia in avanti, con un peso negativo di lato. */
+	/** Come il vento muove la stoffa: peso della vela, e distanza dall'asta di una bandiera. La vela si gonfia in avanti, con un peso negativo di lato. */
 	cloth?: (u: number, v: number) => [number, number]
 	/** Il disegno dipinto sulla stoffa: dove cade ogni punto, con il centro in 0 e il bordo a circa 1, e di che colore è. */
 	painted?: { at: (u: number, v: number) => [number, number]; ink: number }
