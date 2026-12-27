@@ -22,6 +22,7 @@ import { Particles } from './particles'
 import { towerGeometry, towerMuzzle } from './towerModel'
 import { deckHeight, shipBeam, shipHeight, muzzleOf, shipGeometry, shipLights, type ShipCategory } from './shipModel'
 import { createShipMaterials, Fading } from './shipMaterial'
+import { EDITOR_SHARE, isUpright } from './screen'
 import { Surf } from './surf'
 import { TapMarks } from './tapMarks'
 import { Terrain } from './terrain'
@@ -358,11 +359,16 @@ export class View {
 
 	// --- Visuale ---
 
+	/** Lo zoom misura il lato corto dello schermo: girando il telefono le navi restano grandi uguali. */
+	private get stretch() {
+		return Math.max(1, this.height / this.width)
+	}
+
 	/** Altezza visibile in uso, tra gioco e mappa. */
 	private get span() {
 		const aspect = this.width / this.height
 		const whole = Math.max(this.game.world.size, this.game.world.size / aspect) * 1.04
-		return mix(this.viewHeight, Math.min(whole, this.mapHeight), ease(this.mapBlend))
+		return mix(this.viewHeight * this.stretch, Math.min(whole, this.mapHeight), ease(this.mapBlend))
 	}
 
 	/** Ingrandimento degli oggetti piccoli, che sulla mappa sarebbero puntini. */
@@ -445,7 +451,7 @@ export class View {
 
 	/** La mappa è abbastanza vicina da leggere i nomi dei porti. */
 	get mapClose() {
-		return this.mapHeight < 520
+		return this.mapHeight < 520 * this.stretch
 	}
 
 	get mapProgress() {
@@ -463,7 +469,12 @@ export class View {
 
 	/** Parte dello schermo a sinistra coperta da un pannello mentre si sceglie una rotta. */
 	private get covered() {
-		return this.editing || this.beside ? Math.min(410, this.width * 0.5) : 0
+		return (this.editing || this.beside) && !isUpright() ? Math.min(410, this.width * 0.5) : 0
+	}
+
+	/** Lo stesso pannello, in verticale, copre invece la parte bassa. */
+	private get coveredBelow() {
+		return (this.editing || this.beside) && isUpright() ? this.height * EDITOR_SHARE : 0
 	}
 
 	/** Porta la mappa a inquadrare tutti i punti, lasciando spazio ai pannelli. */
@@ -473,7 +484,8 @@ export class View {
 		const [left, right] = [Math.min(...xs), Math.max(...xs)]
 		const [top, bottom] = [Math.min(...zs), Math.max(...zs)]
 		Object.assign(this.mapFocus, { x: (left + right) / 2, z: (top + bottom) / 2 })
-		const fit = Math.max((bottom - top) * 1.5, ((right - left) * 1.5 * this.height) / (this.width * 0.48))
+		const [tall, wide] = isUpright() ? [1 - EDITOR_SHARE, 1] : [1, 0.48]
+		const fit = Math.max(((bottom - top) * 1.5) / tall, ((right - left) * 1.5 * this.height) / (this.width * wide))
 		this.mapHeight = Math.max(MIN_MAP, Math.min(this.game.world.size, fit))
 	}
 
@@ -593,7 +605,8 @@ export class View {
 		const jolt = this.shake * (1 - t)
 		const aside = (this.covered / 2 / this.height) * this.span
 		const cx = mix(this.focus.x, this.mapFocus.x - aside, t) + (Math.random() - 0.5) * jolt
-		const cz = mix(this.focus.z, this.mapFocus.z, t) + (Math.random() - 0.5) * jolt
+		const below = (this.coveredBelow / 2 / this.height) * this.span
+		const cz = mix(this.focus.z, this.mapFocus.z + below, t) + (Math.random() - 0.5) * jolt
 		const flat = Math.cos(pitch) * 200
 		this.camera.position.set(cx + Math.sin(yaw) * flat, Math.sin(pitch) * 200, cz + Math.cos(yaw) * flat)
 		this.camera.lookAt(cx, 0, cz)

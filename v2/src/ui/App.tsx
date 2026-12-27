@@ -133,6 +133,10 @@ function Panels({ session }: { session: Session }) {
 	return (
 		<div className="hud">
 			<Status hud={hud} openShip={() => toggle('ship')} repair={session.repairNow} />
+			{/* Solo con il telefono in verticale, dove la scheda della nave è lontana dal pollice. */}
+			<div className="quick">
+				<Quick hud={hud} openShip={() => toggle('ship')} repair={session.repairNow} />
+			</div>
 			<button
 				className="square sound"
 				onClick={session.toggleSound}
@@ -294,7 +298,6 @@ function Panels({ session }: { session: Session }) {
 					</button>
 				</section>
 			)}
-			<p className="rotate">Ruota il telefono in orizzontale per vedere più mare</p>
 		</div>
 	)
 }
@@ -331,7 +334,34 @@ const Tool = ({ icon, label, on, alert, act }: ToolProps) => (
 	</button>
 )
 
-function Status({ hud, openShip, repair }: { hud: Hud; openShip: () => void; repair: () => void }) {
+interface QuickProps {
+	hud: Hud
+	openShip: () => void
+	repair: () => void
+}
+
+/** Ciò che si può fare subito per la nave: ripararla in mare e assegnare i punti. */
+const Quick = ({ hud, openShip, repair }: QuickProps) => (
+	<>
+		{!hud.sunk && !hud.port?.friendly && hud.repairCost > 0 && (
+			<IconButton
+				icon="repair"
+				label={`Ripara in mare per ${hud.repairCost} oro`}
+				disabled={hud.gold < hud.repairCost}
+				act={repair}
+			>
+				<Gold value={hud.repairCost} />
+			</IconButton>
+		)}
+		{hud.freePoints > 0 && (
+			<IconButton icon="star" label={`Assegna ${hud.freePoints} punti`} fire act={openShip}>
+				+{hud.freePoints}
+			</IconButton>
+		)}
+	</>
+)
+
+function Status({ hud, openShip, repair }: QuickProps) {
 	return (
 		// I pulsanti qui dentro fanno la loro parte, tutto il resto apre la scheda della nave.
 		<section className="status" aria-label="La tua nave" onClick={e => (e.target as Element).closest('button') || openShip()}>
@@ -368,21 +398,7 @@ function Status({ hud, openShip, repair }: { hud: Hud; openShip: () => void; rep
 				</li>
 			</ul>
 			<HoldBar cargo={hud.cargo} hold={hud.hold} />
-			{!hud.sunk && !hud.port?.friendly && hud.repairCost > 0 && (
-				<IconButton
-					icon="repair"
-					label={`Ripara in mare per ${hud.repairCost} oro`}
-					disabled={hud.gold < hud.repairCost}
-					act={repair}
-				>
-					<Gold value={hud.repairCost} />
-				</IconButton>
-			)}
-			{hud.freePoints > 0 && (
-				<IconButton icon="star" label={`Assegna ${hud.freePoints} punti`} fire act={openShip}>
-					+{hud.freePoints}
-				</IconButton>
-			)}
+			<Quick hud={hud} openShip={openShip} repair={repair} />
 		</section>
 	)
 }

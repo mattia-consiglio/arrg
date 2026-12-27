@@ -477,6 +477,9 @@ body,
 .status button {
 	grid-column: 1 / -1;
 }
+.quick {
+	display: none;
+}
 .bar.xp {
 	height: 18px;
 	line-height: 18px;
@@ -668,20 +671,7 @@ ul.crew.known {
 	padding-left: 18px;
 	margin: 10px 0 14px;
 }
-.rotate {
-	display: none;
-}
 @media (orientation: portrait) and (max-width: 600px) {
-	.rotate {
-		display: block;
-		position: absolute;
-		top: 190px;
-		left: 12px;
-		max-width: 190px;
-		color: #fff6e0;
-		font-size: 15px;
-		text-shadow: 1px 1px 0 var(--ink);
-	}
 	.target > div {
 		min-width: 120px;
 	}
