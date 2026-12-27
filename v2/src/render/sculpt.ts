@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import type { Chain } from './beastRig'
+import { frameAt } from './beastRig'
 import { noise } from './voxel'
 
 export type P = [number, number, number]
@@ -54,6 +56,16 @@ type Sway = [number, number, number]
 const STILL: Sway = [0, 0, 0]
 
 type Paint = (p: P) => Rgb
+
+/** A quale osso segue un punto, da 1 in su, quanto lo segue, e quanto segue il tronco. */
+type Joint = [bone: number, weight: number, trunk: number]
+const LOOSE = (): Joint => [0, 0, 0]
+/** Un braccio e il punto a cui è attaccato ciò che si sta scolpendo. */
+interface Mount {
+	arm: number
+	chain: Chain
+	t: number
+}
 
 /** La parte del corpo fatta di masse che si fondono una nell'altra, come creta. */
 class Mass {
@@ -150,9 +162,62 @@ export class Sculpture {
 	private readonly stuff: number[] = []
 	private readonly sway: number[] = []
 	private readonly index: number[] = []
+	/** Braccio, osso, quanto lo segue e quanto segue il tronco. */
+	private readonly rig: number[] = []
+	/** Posto lungo il braccio e distanza dal suo asse. */
+	private readonly curve: number[] = []
+	private joint: (p: P) => Joint = LOOSE
+	private mount: Mount | null = null
+
+	/** Tutto ciò che si scolpisce dentro `build` segue le ossa. */
+	jointed(joint: (p: P) => Joint, build: () => void) {
+		const before = this.joint
+		this.joint = joint
+		build()
+		this.joint = before
+	}
+
+	/** Ciò che si scolpisce dentro `build` sta attaccato a un braccio: `x` di lato, `y` sul dorso, `z` verso la punta. */
+	mounted(arm: number, chain: Chain, t: number, build: () => void) {
+		this.mount = { arm, chain, t }
+		build()
+		this.mount = null
+	}
+
+	/** Un braccio che si può muovere: la pelle segue una catena di punti. */
+	tentacle(arm: number, chain: Chain, radius: (t: number, back: number) => number, color: (t: number, back: number) => Rgb, { sides = 14, steps = 64, ...stuff }: Stuff & { sides?: number; steps?: number } = {}) {
+		const first = this.positions.length / 3
+		const length = chain.points.slice(1).reduce((sum, p, i) => sum + Math.hypot(...add(p, chain.points[i], -1)), 0)
+		for (let j = 0; j <= steps; j++) {
+			const t = j / steps
+			const slope = (radius(Math.min(1, t + 0.01), 0) - radius(Math.max(0, t - 0.01), 0)) / (0.02 * length)
+			for (let i = 0; i < sides; i++) {
+				const a = (i / sides) * Math.PI * 2
+				const [s, c] = [-Math.sin(a), Math.cos(a)]
+				const r = radius(t, c)
+				this.mount = { arm, chain, t }
+				this.point([s * r, c * r, 0], unit([s, c, -slope]), color(t, c), stuff, STILL)
+			}
+		}
+		this.mount = null
+		for (let j = 0; j < steps; j++)
+			for (let i = 0; i < sides; i++) {
+				const [a, b] = [first + j * sides + i, first + j * sides + ((i + 1) % sides)]
+				this.index.push(a, b, b + sides, a, b + sides, a + sides)
+			}
+	}
 
 	private point(p: P, normal: P, color: Rgb, { grain = 1, gloss = 0.5, light = 0 }: Stuff, sway: Sway) {
-		this.positions.push(...p)
+		const { mount } = this
+		if (mount) {
+			const { at, side, back, ahead } = frameAt(mount.chain, mount.t)
+			this.positions.push(...add(add(add(at, side, p[0]), back, p[1]), ahead, p[2]))
+			this.curve.push(mount.t, ...p)
+		} else {
+			this.positions.push(...p)
+			this.curve.push(0, 0, 0, 0)
+		}
+		this.rig.push(mount ? mount.arm + 1 : 0, ...this.joint(p))
 		this.normals.push(...normal)
 		this.colors.push(...color)
 		this.stuff.push(grain, gloss, light)
@@ -367,6 +432,8 @@ export class Sculpture {
 		put('color', this.colors, 3)
 		put('aStuff', this.stuff, 3)
 		put('aSway', this.sway.map((v, i) => (i % 3 ? v : v * size)), 3)
+		put('aRig', this.rig, 4)
+		put('aCurve', this.curve.map((v, i) => (i % 4 ? v * size : v)), 4)
 		geometry.setIndex(this.index)
 		geometry.computeBoundingSphere()
 		return geometry

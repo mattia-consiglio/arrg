@@ -11,7 +11,7 @@ import type {
 	StatPoints,
 	BeastId,
 	RareId,
-	ShotLook,
+	Style,
 	Goods,
 	GoodId,
 	Prices,
@@ -52,7 +52,8 @@ interface Beast {
 	levels: [number, number]
 	/** Ciò che lascia. */
 	good: RareId
-	shot: ShotLook
+	style: Style
+	/** Colpi di un attacco. */
 	shots: number
 	/** Forza di un attacco intero rispetto alla bordata di una nave dello stesso livello. */
 	might: number
@@ -72,31 +73,31 @@ export const CATEGORIES: Record<CategoryId, Category> = {
 	tower: { name: 'Torre', split: { life: 0.65, attack: 0.35, hold: 0 }, speed: 0, beam: 1 },
 	crab: {
 		name: 'Granchio gigante', split: { life: 0.6, attack: 0.4, hold: 0 }, speed: 0.4, beam: 0.5,
-		beast: { night: false, levels: [1, 9], good: 'claw', shot: 'rock', shots: 1, might: 1, reach: 0.9, tough: 1.3, bulk: 1 },
+		beast: { night: false, levels: [1, 9], good: 'claw', style: 'claw', shots: 1, might: 1.1, reach: 1.04, tough: 1.3, bulk: 1 },
 	},
 	shark: {
 		name: 'Squalo martello', split: { life: 0.5, attack: 0.5, hold: 0 }, speed: 1.12, beam: 0.5,
-		beast: { night: false, levels: [1, 13], good: 'tooth', shot: 'bite', shots: 1, might: 0.42, reach: 0.42, tough: 0.9, bulk: 0.8 },
+		beast: { night: false, levels: [1, 13], good: 'tooth', style: 'ram', shots: 1, might: 1, reach: 0.42, tough: 0.9, bulk: 0.8 },
 	},
 	octopus: {
 		name: 'Polpo gigante', split: { life: 0.6, attack: 0.4, hold: 0 }, speed: 0.35, beam: 0.5,
-		beast: { night: false, levels: [4, 99], good: 'ink', shot: 'ink', shots: 3, might: 0.6, reach: 1, tough: 1.2, bulk: 1.1 },
+		beast: { night: false, levels: [4, 99], good: 'ink', style: 'slap', shots: 2, might: 0.85, reach: 1, tough: 1.2, bulk: 1.1 },
 	},
 	jelly: {
 		name: 'Medusa luminosa', split: { life: 0.55, attack: 0.45, hold: 0 }, speed: 0.3, beam: 0.5,
-		beast: { night: true, levels: [1, 11], good: 'glow', shot: 'spark', shots: 4, might: 0.55, reach: 0.95, tough: 1, bulk: 0.9 },
+		beast: { night: true, levels: [1, 11], good: 'glow', style: 'shock', shots: 4, might: 0.75, reach: 0.95, tough: 1, bulk: 0.9 },
 	},
 	angler: {
 		name: 'Rana pescatrice', split: { life: 0.5, attack: 0.5, hold: 0 }, speed: 1, beam: 0.5,
-		beast: { night: true, levels: [1, 99], good: 'lamp', shot: 'bite', shots: 1, might: 0.6, reach: 0.6, tough: 1.1, bulk: 1 },
+		beast: { night: true, levels: [1, 99], good: 'lamp', style: 'bite', shots: 1, might: 0.8, reach: 0.6, tough: 1.1, bulk: 1 },
 	},
 	serpent: {
 		name: 'Serpente marino', split: { life: 0.55, attack: 0.45, hold: 0 }, speed: 0.8, beam: 0.5,
-		beast: { night: null, levels: [8, 99], good: 'scale', shot: 'venom', shots: 2, might: 0.4, reach: 1.05, tough: 1.2, bulk: 1.1 },
+		beast: { night: null, levels: [8, 99], good: 'scale', style: 'spit', shots: 2, might: 0.4, reach: 1.05, tough: 1.2, bulk: 1.1 },
 	},
 	kraken: {
 		name: 'Kraken', split: { life: 0.6, attack: 0.4, hold: 0 }, speed: 0.3, beam: 0.5,
-		beast: { night: null, levels: [20, 30], good: 'heart', shot: 'rock', shots: 6, might: 0.6, reach: 1.1, tough: 3, bulk: 2 },
+		beast: { night: null, levels: [20, 30], good: 'heart', style: 'slap', shots: 3, might: 0.9, reach: 1.1, tough: 3, bulk: 2 },
 	},
 }
 

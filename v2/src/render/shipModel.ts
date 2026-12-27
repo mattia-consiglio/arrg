@@ -72,6 +72,9 @@ function mastsOf(category: ShipCategory, look: Look): Mast[] {
 
 const cubes = (level: number) => Math.round(shipLength(level) / SHIP_VOXEL)
 
+/** Altezza del ponte sull'acqua, in unità di mondo. */
+export const deckHeight = (level: number) => lookOf(level).depth * SHIP_VOXEL
+
 /** Altezza della punta dell'albero più alto sull'acqua, in unità di mondo. */
 export function shipHeight(level: number) {
 	const { depth, masts } = lookOf(level)

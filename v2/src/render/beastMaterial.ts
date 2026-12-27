@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { BeastId } from '../sim/types'
+import { BONES, LINKS, type BeastRig } from './beastRig'
 import { patched, type Atmosphere, type Shader } from './materials'
 import { skins } from './shipMaterial'
 
@@ -133,6 +134,39 @@ function skinTexture(relief: Hide['relief']) {
 }
 
 const MOVES = `
+attribute vec4 aRig;
+attribute vec4 aCurve;
+uniform mat4 uBones[${BONES}];
+uniform highp sampler2D uArms;
+vec3 linkAt(int row, int i) { return texelFetch(uArms, ivec2(clamp(i, 0, ${LINKS - 1}), row), 0).xyz; }
+/** Bocche e chele girano sulle loro ossa, le braccia seguono la loro catena di punti. */
+void pose(inout vec3 p, inout vec3 n) {
+	bool arm = aRig.x > 0.5;
+	if (arm) p = aCurve.yzw;
+	if (aRig.z > 0.0) {
+		mat4 bone = uBones[int(aRig.y + 0.5)];
+		p = mix(p, (bone * vec4(p, 1.0)).xyz, aRig.z);
+		n = normalize(mix(n, mat3(bone) * n, aRig.z));
+	}
+	if (aRig.w > 0.0) {
+		p = mix(p, (uBones[0] * vec4(p, 1.0)).xyz, aRig.w);
+		n = normalize(mix(n, mat3(uBones[0]) * n, aRig.w));
+	}
+	if (!arm) return;
+	int row = int(aRig.x - 0.5) * 2;
+	float s = aCurve.x * ${LINKS - 1}.0;
+	int i = min(${LINKS - 2}, int(s));
+	float u = s - float(i);
+	vec3 a = linkAt(row, i - 1), b = linkAt(row, i), c = linkAt(row, i + 1), d = linkAt(row, i + 2);
+	vec3 k1 = c - a, k2 = 2.0 * a - 5.0 * b + 4.0 * c - d, k3 = 3.0 * b - a - 3.0 * c + d;
+	vec3 at = 0.5 * (2.0 * b + (k1 + (k2 + k3 * u) * u) * u);
+	vec3 ahead = normalize(k1 + (2.0 * k2 + 3.0 * k3 * u) * u + vec3(0.0, 0.00001, 0.0));
+	vec3 side = mix(linkAt(row + 1, i), linkAt(row + 1, i + 1), u);
+	side = normalize(side - ahead * dot(side, ahead));
+	vec3 back = cross(ahead, side);
+	p = at + side * p.x + back * p.y + ahead * p.z;
+	n = side * n.x + back * n.y + ahead * n.z;
+}
 attribute vec3 aStuff;
 attribute vec3 aSway;
 uniform float uTime;
@@ -181,11 +215,13 @@ const SUNKEN = `
 
 export const prepareSkin = (kind: BeastId) => void skinTexture(HIDES[kind].relief)
 
-export function createBeastMaterials(atmosphere: Atmosphere, kind: BeastId, phase: number) {
+export function createBeastMaterials(atmosphere: Atmosphere, kind: BeastId, phase: number, rig: BeastRig) {
 	const { relief, fine, depth, spots, spotted, sheen, swim } = HIDES[kind]
 	const uniforms = {
 		uTime: atmosphere.time,
 		uSeaTime: atmosphere.time,
+		uBones: { value: rig.bones },
+		uArms: { value: rig.arms },
 		uStroke: { value: 0 },
 		uBend: { value: 0 },
 		uPhase: { value: phase },
@@ -198,10 +234,14 @@ export function createBeastMaterials(atmosphere: Atmosphere, kind: BeastId, phas
 		Object.assign(shader.uniforms, uniforms)
 		shader.vertexShader = shader.vertexShader
 			.replace('#include <common>', `#include <common>\n${MOVES}`)
+			.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal; { vec3 there = position; pose(there, objectNormal); }')
 			.replace(
 				'#include <begin_vertex>',
-				`vec3 transformed = moved(position);
-				vRest = position;
+				`vec3 transformed = position;
+				vec3 aside = normal;
+				pose(transformed, aside);
+				transformed = moved(transformed);
+				vRest = aRig.x > 0.5 ? aCurve.yzw + vec3(0.0, 0.0, aCurve.x * 9.0 + aRig.x * 3.7) : position;
 				vRestNormal = normal;
 				vStuff = aStuff;
 				vHigh = (modelMatrix * vec4(transformed, 1.0)).y;`,

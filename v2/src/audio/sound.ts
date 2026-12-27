@@ -1,4 +1,4 @@
-import type { GameEvent } from '../sim/types'
+import type { GameEvent, Style } from '../sim/types'
 import { ALARMS, another, BATTLE, CALM, frequencyOf, harmonyOf, hitsOf, lengthOf, melodyOf, pitchOf, RELIEFS, timesOf, type Bridge, type Drums, type Tune } from './tunes'
 
 export interface Volumes {
@@ -147,7 +147,13 @@ export class Sound {
 			if (from && event.shot.look === 'ball') this.cannon(from)
 			else if (from) this.burst('spit', from, 0.28, 0.3, 'bandpass', 700, 180, 2)
 		}
-		if (event.type === 'hit' && at) this.crack(at)
+		if (event.type === 'hit' && at) {
+			if (event.look === 'ball') this.crack(at)
+			else if (event.look === 'shock') this.zap(at)
+			else if (event.look === 'venom') this.burst('sizzle', at, 0.5, 1.1, 'highpass', 3800, 1600, 0.6)
+			else this.slam(at, event.look === 'claw' || event.look === 'bite')
+		}
+		if (event.type === 'assault' && at) this.growl(at, event.style)
 		if (event.type === 'splash' && at) this.burst('splash', at, 0.2, 0.5, 'bandpass', 2600, 700, 0.7)
 		if (event.type === 'sunk') {
 			const from = place(event.ship)
@@ -228,6 +234,32 @@ export class Sound {
 			this.burst(`splinter${i}`, place, 0.9 - i * 0.12, 0.09, 'bandpass', 700 + Math.random() * 900, 300, 3, delay)
 		}
 		this.rumble(place, 0.4)
+	}
+
+	/** Un colpo dato con il corpo: tonfo profondo, legno che geme e acqua che ricade. Chele e denti schioccano. */
+	private slam(place: Place, snap: boolean) {
+		if (!this.fresh('slam')) return
+		const tune = 0.9 + Math.random() * 0.2
+		this.thump(place, 0.85, 105 * tune, 34, 0.8)
+		this.burst('wood', place, 2, 0.5, 'bandpass', 620, 190, 0.7)
+		this.burst('wash', place, 0.45, 1.4, 'lowpass', 2200, 300, 0.4, 0.1)
+		if (snap) this.burst('snap', place, 1.1, 0.07, 'bandpass', 1900, 900, 2.5)
+		this.rumble(place, 0.4)
+	}
+
+	private zap(place: Place) {
+		if (!this.fresh('zap')) return
+		for (let i = 0; i < 5; i++) this.burst(`arc${i}`, place, 0.4, 0.05 + Math.random() * 0.05, 'bandpass', 2600 + Math.random() * 3000, 900, 5, i * 0.045 + Math.random() * 0.02)
+		this.thump(place, 0.3, 90, 55, 0.3)
+	}
+
+	/** Prima di colpire il mostro si fa sentire: un gorgoglio cupo, più acuto per chi è piccolo. */
+	private growl(place: Place, style: Style) {
+		if (!this.fresh('growl')) return
+		if (style === 'shock') return this.burst('charge', place, 0.16, 1.4, 'bandpass', 900, 4200, 6)
+		const low = style === 'slap' ? 0.75 : style === 'spit' ? 1.15 : 1
+		this.thump(place, 0.3, 82 * low, 46 * low, 0.9)
+		this.burst('breath', place, 0.42, 0.9, 'bandpass', 260 * low, 620 * low, 1.4)
 	}
 
 	/** Coda bassa e lunga. In una bordata basta una ogni tanto, altrimenti copre tutto. */

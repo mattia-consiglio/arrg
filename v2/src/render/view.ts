@@ -1,10 +1,13 @@
 import * as THREE from 'three'
 import { isBeast, knowsHow, shipLength, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
+import { TEMPO } from '../sim/assault'
 import { darkness } from '../sim/monsters'
 import { skyTime } from '../sim/seas'
-import type { BeastId, GameEvent, Point, Route, Ship, Shot, ShotLook } from '../sim/types'
+import type { BeastId, GameEvent, HitLook, Point, Route, Ship, Shot, ShotLook } from '../sim/types'
 import { Buoys } from './buoys'
+import { Acid, Bolts } from './assaults'
+import { BeastRig } from './beastRig'
 import { createBeastMaterials, prepareSkin, type BeastMaterials } from './beastMaterial'
 import { beastGeometry, beastScale, GLOWS, LURE, sculptAll } from './beastModel'
 import { Diagnosis } from './diagnosis'
@@ -16,7 +19,7 @@ import { Clouds } from './clouds'
 import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
 import { towerGeometry, towerMuzzle } from './towerModel'
-import { shipBeam, muzzleOf, shipGeometry, shipLights, type ShipCategory } from './shipModel'
+import { deckHeight, shipBeam, shipHeight, muzzleOf, shipGeometry, shipLights, type ShipCategory } from './shipModel'
 import { createShipMaterials, Fading } from './shipMaterial'
 import { TapMarks } from './tapMarks'
 import { Terrain } from './terrain'
@@ -55,13 +58,12 @@ const BURNING_BELOW = 0.35
 const SPIED_COURSE = new THREE.Color(0xff9a5c)
 const SAFE_ROUTE = new THREE.Color(0xa8f0c0)
 /** Colore di ciò che lancia ogni mostro. */
-const SHOTS: Record<Exclude<ShotLook, 'bite'>, THREE.Color> = {
+const SHOTS: Record<ShotLook, THREE.Color> = {
 	ball: new THREE.Color(0x1b1c20),
-	rock: new THREE.Color(0x9b958c),
-	ink: new THREE.Color(0x3b1a47),
-	spark: new THREE.Color(0x9ff6ff),
 	venom: new THREE.Color(0xa4e04a),
 }
+/** Quanto forte si sente un colpo, sulla nave e nell'inquadratura. */
+const FORCE: Record<HitLook, number> = { ball: 1, venom: 0.7, spit: 0.7, shock: 0.5, claw: 1.1, bite: 1, ram: 1.6, slap: 1.7 }
 const LAIR_COLOR = 0xb26bff
 /** Fin dove arriva la luce di un mostro di livello 1. */
 const GLOW_REACH = 10
@@ -82,12 +84,15 @@ interface ShipView {
 	/** Inclinazione in curva e prua alzata in velocità, che cambiano con calma. */
 	heel: number
 	trim: number
+	/** Quanto un mostro alza o abbassa il muso. */
+	lean: number
 	heading: number
 	glow: ReturnType<typeof glowMesh> | null
 	lure: THREE.MeshBasicMaterial | null
 	/** Bracciate di un mostro, la sua pelle e il corpo che si intravede sott'acqua. */
 	stroke: number
 	hide: BeastMaterials | null
+	rig: BeastRig | null
 	sunken: THREE.Mesh | null
 	fading: Fading
 }
@@ -132,6 +137,9 @@ export class View {
 	private readonly hullWater = new HullWater()
 	private readonly wakes = new Wakes()
 	private readonly tapMarks = new TapMarks()
+	private readonly bolts = new Bolts()
+	private readonly acid = new Acid()
+	private readonly facing = new THREE.Vector3()
 	private readonly night = new Night()
 	private readonly clouds: Clouds
 	/** La rotta nel mare mai visto, disegnata sopra le nuvole. */
@@ -162,7 +170,6 @@ export class View {
 	private readonly barrelGeometry: THREE.BufferGeometry
 	private readonly matrix = new THREE.Matrix4()
 	/** I proiettili dei mostri sono più grossi di una palla di cannone. */
-	private readonly shotSize = new THREE.Vector3(2, 2, 2)
 	private readonly raycaster = new THREE.Raycaster()
 	/** Solo quando si cerca un problema della scheda video. */
 	readonly diagnosis: Diagnosis | null = null
@@ -214,7 +221,7 @@ export class View {
 		)
 		this.islands = terrains.map(terrain => new IslandMesh(terrain, ground))
 		this.life = new IslandLife(terrains, this.atmosphere, this.particles)
-		this.scene.add(this.water.mesh, this.wakes.mesh, this.hullWater.mesh, this.particles.mesh, this.tapMarks.mesh, this.life.group)
+		this.scene.add(this.water.mesh, this.wakes.mesh, this.hullWater.mesh, this.particles.mesh, this.tapMarks.mesh, this.life.group, this.bolts.mesh, this.acid.mesh)
 		for (const { group } of this.islands) this.scene.add(group)
 
 		this.balls = new THREE.InstancedMesh(
@@ -616,8 +623,11 @@ export class View {
 			this.water.uniforms.uPorts.value[i].z = port.owner === 'player' ? 1 : 0
 		})
 		this.hullWater.begin(this.time)
+		this.camera.getWorldDirection(this.facing)
+		this.bolts.clear()
 		this.syncShips(dt)
 		this.syncBarrels()
+		this.bolts.flush()
 		this.syncShots()
 		this.syncLairs(dt)
 		this.syncMarkers()
@@ -625,7 +635,7 @@ export class View {
 		this.hullWater.end()
 		this.wakes.update(this.time, 1 - ease(this.mapBlend))
 		this.particles.update(dt)
-		this.tapMarks.update(dt, this.camera.getWorldDirection(new THREE.Vector3()))
+		this.tapMarks.update(dt, this.facing)
 		this.diagnosis?.before()
 		this.renderer.render(this.scene, this.camera)
 		this.diagnosis?.after()
@@ -676,7 +686,8 @@ export class View {
 	}
 
 	private makeShip(ship: Ship): ShipView {
-		const hide = isBeast(ship.category) ? createBeastMaterials(this.atmosphere, ship.category, ship.id * 1.7) : null
+		const rig = isBeast(ship.category) ? new BeastRig(ship.category) : null
+		const hide = rig && isBeast(ship.category) ? createBeastMaterials(this.atmosphere, ship.category, ship.id * 1.7, rig) : null
 		const skin = hide ?? this.shipMaterials
 		const mesh = new THREE.Mesh(this.geometryOf(ship), ship.category === 'tower' ? this.shipMaterials.tower : skin.solid)
 		mesh.customDepthMaterial = skin.shadow
@@ -688,6 +699,8 @@ export class View {
 		const sunken = hide && new THREE.Mesh(mesh.geometry, hide.sunken)
 		if (sunken) {
 			sunken.renderOrder = SUNKEN_ORDER
+			// I tentacoli arrivano ben oltre la sagoma a riposo.
+			mesh.frustumCulled = sunken.frustumCulled = false
 			group.add(sunken)
 		}
 		const light = isBeast(ship.category) && GLOWS[ship.category]
@@ -710,7 +723,7 @@ export class View {
 			lights.renderOrder = GLOW_ORDER
 			group.add(lights)
 		}
-		return { group, mesh, lights, level: ship.level, category: ship.category, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, heading: ship.heading, glow, lure: lureLight, stroke: ship.id * 1.7, hide, sunken, fading: new Fading(mesh, skin) }
+		return { group, mesh, lights, level: ship.level, category: ship.category, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, lean: 0, heading: ship.heading, glow, lure: lureLight, stroke: ship.id * 1.7, hide, rig, sunken, fading: new Fading(mesh, skin) }
 	}
 
 	private syncShips(dt: number) {
@@ -765,6 +778,7 @@ export class View {
 				this.scene.remove(view.group)
 				if (view.glow) this.scene.remove(view.glow.mesh)
 				view.fading.dispose()
+				view.rig?.dispose()
 				view.hide?.solid.dispose()
 				view.hide?.hollow.dispose()
 				view.hide?.shadow.dispose()
@@ -804,12 +818,23 @@ export class View {
 			view.sunken.visible = view.hide.sunken.opacity > 0.02
 			view.sunken.geometry = view.mesh.geometry
 		}
-		const sway = Math.sin(t * 0.7) * 0.05
+		const phase = ship.assault?.phase
+		const sway = phase === 'charge' ? 0 : Math.sin(t * 0.7) * 0.05
+		// Chi morde scuote la testa con la preda in bocca, chi carica abbassa il muso.
+		view.lean += ((phase === 'charge' ? 0.07 : phase === 'aim' ? -0.09 : 0) - view.lean) * (1 - Math.exp(-dt * 7))
+		const shake = phase === 'hold' ? Math.sin(this.time * 26) * 0.08 : 0
 		group.position.set(ship.x, Math.sin(t * 1.1) * 0.35, ship.z)
-		// Ogni attacco lo fa scattare in avanti.
-		group.rotation.set(Math.sin(t * 0.8) * 0.04 + Math.abs(view.kick) * 1.6, ship.heading + sway, Math.sin(t * 0.9 + 1) * 0.05)
+		group.rotation.set(Math.sin(t * 0.8) * 0.04 + view.lean + view.kick, ship.heading + sway + shake, Math.sin(t * 0.9 + 1) * 0.05 + shake)
 		const pulse = kind === 'jelly' ? Math.sin(t * 2.4) * 0.07 : 0
 		group.scale.set(size * (1 + pulse), size * (1 - pulse), size * (1 + pulse))
+		const target = this.game.ship(ship.targetId)
+		const prey = target && !isBeast(target.category) && target.category !== 'tower' ? { ship: target, deck: deckHeight(target.level) * this.shipScale, top: shipHeight(target.level) * this.shipScale, beam: shipBeam(target.category, target.level) * this.shipScale } : null
+		view.rig?.update(dt, t, ship, prey, group)
+		if (prey && view.rig?.tips.length) this.discharge(ship, prey.ship, view.rig.tips)
+		if (phase === 'charge' && this.inSight(ship)) {
+			const reach = 5 * size
+			for (const k of [-1, 1]) this.particles.spray(ship.x + Math.sin(ship.heading) * reach + Math.cos(ship.heading) * k, ship.z + Math.cos(ship.heading) * reach - Math.sin(ship.heading) * k, Math.cos(ship.heading) * k * 1.6, -Math.sin(ship.heading) * k * 1.6)
+		}
 		if (view.lure && view.glow) view.lure.opacity = Math.min(1, view.glow.material.opacity * 2.4)
 		if (view.glow) {
 			view.glow.mesh.position.set(ship.x, 0.5, ship.z)
@@ -817,6 +842,26 @@ export class View {
 		}
 		if (view.glow) view.glow.material.opacity = darkness(skyTime(this.game.world)) * (0.42 + Math.sin(t * 3) * 0.07) * (1 - ease(this.mapBlend)) * view.fading.share
 		if (this.inSight(ship)) this.leaveWake(ship, view, 0)
+	}
+
+	/** Le punte dei tentacoli scaricano sulla nave e tra di loro. */
+	private discharge(beast: Ship, ship: Ship, tips: THREE.Vector3[]) {
+		const { age } = beast.assault!
+		const { first, apart } = TEMPO.shock
+		// Prima solo qualche scintilla, poi una scarica per ogni colpo.
+		const since = age - first
+		const beat = since < 0 ? 0.25 : 1 - 0.7 * ((since / apart) % 1)
+		const [sin, cos] = [Math.sin(ship.heading), Math.cos(ship.heading)]
+		const goal = new THREE.Vector3()
+		tips.forEach((tip, i) => {
+			if (Math.random() < beat) {
+				const at = (Math.random() - 0.5) * shipLength(ship.level) * 0.7
+				goal.set(ship.x + sin * at, deckHeight(ship.level) + Math.random() * (since < 0 ? 0.5 : shipHeight(ship.level) * 0.5), ship.z + cos * at)
+				this.bolts.add(tip, goal, this.facing, beat)
+				if (since >= 0 && Math.random() < 0.12) this.particles.zap(goal.x, goal.y, goal.z)
+			}
+			if (Math.random() < beat * 0.5) this.bolts.add(tip, tips[(i + 1) % tips.length], this.facing, beat * 0.7)
+		})
 	}
 
 	/** Ingombro sull'acqua: un mostro è tondo, una nave è lunga. */
@@ -849,7 +894,7 @@ export class View {
 	/** Segna la scia sul mare e alza gli spruzzi di prua. */
 	private leaveWake(ship: Ship, view: ShipView, dt: number) {
 		const { length, beam } = this.hullOf(ship)
-		this.wakes.follow(ship.id, ship.x, ship.z, ship.heading, ship.speed, length, beam, this.time, view.fading.share)
+		this.wakes.follow(ship.id, ship.x, ship.z, ship.heading, Math.max(0, ship.speed), length, beam, this.time, view.fading.share)
 		view.spray -= dt * ship.speed
 		if (view.spray > 0 || ship.speed < 3.6) return
 		view.spray = 0.55
@@ -900,20 +945,25 @@ export class View {
 
 	private syncShots() {
 		let n = 0
+		this.acid.begin(this.time)
 		for (const shot of this.game.world.shots) {
-			if (shot.delay > 0 || n >= MAX_BALLS || shot.look === 'bite') continue
+			if (shot.delay > 0 || n >= MAX_BALLS) continue
 			const t = Math.min(1, shot.time / shot.flight)
 			const from = this.muzzles.get(shot) ?? { ...shot.start, y: 1.4 }
 			const x = mix(from.x, shot.end.x, t)
-			const y = from.y * (1 - t) + Math.sin(t * Math.PI) * (1.5 + shot.flight * 3.2) + 0.4 * t
+			const y = from.y * (1 - t) + Math.sin(t * Math.PI) * (shot.look === 'venom' ? shot.flight * 0.7 : 1.5 + shot.flight * 3.2) + 0.4 * t
 			const z = mix(from.z, shot.end.z, t)
 			this.matrix.makeTranslation(x, y, z)
-			const ball = shot.look === 'ball'
-			if (!ball) this.matrix.scale(this.shotSize)
-			if (this.mapBlend < 0.5) this.particles.trail(x, y, z, ball ? undefined : SHOTS[shot.look].getHex())
-			this.balls.setColorAt(n, SHOTS[shot.look])
+			if (shot.look === 'venom') {
+				const beast = this.game.ship(shot.fromId)
+				// Cresce uscendo dalla bocca.
+				if (this.mapBlend < 0.5) this.acid.add(shot.id, x, y, z, 0.72 * Math.sqrt(beastScale(beast?.level ?? 8)) * Math.min(1, 0.35 + shot.time * 5), this.particles)
+				continue
+			}
+			if (this.mapBlend < 0.5) this.particles.trail(x, y, z)
 			this.balls.setMatrixAt(n++, this.matrix)
 		}
+		this.acid.end()
 		this.balls.count = n
 		this.balls.instanceColor!.needsUpdate = true
 		this.balls.instanceMatrix.needsUpdate = true
@@ -1075,22 +1125,32 @@ export class View {
 			// La palla parte dalla bocca di un cannone vero, dovunque stia sul modello mentre la nave ondeggia.
 			const from = new THREE.Vector3(start.x, 1.1, start.z)
 			if (ship.category === 'tower') view.mesh.localToWorld(from.copy(towerMuzzle(Math.atan2(dx, dz) - view.group.rotation.y)))
-			else if (!isBeast(ship.category)) {
+			else if (isBeast(ship.category)) view.rig?.mouth(view.group, from)
+			else {
 				const gun = muzzleOf(ship, side, event.shot.along, event.shot.id)
 				view.group.updateMatrixWorld()
 				view.mesh.localToWorld(from.set(gun.x, gun.y, gun.z))
 			}
 			this.muzzles.set(event.shot, from)
 			if (look === 'ball') this.particles.muzzle(from.x, from.y, from.z, dx, dz)
-			else this.particles.spit(start.x, start.z, dx, dz, look === 'bite' ? 0xe4f5f3 : SHOTS[look].getHex())
-			view.kickSpeed += side * 0.5
+			else this.particles.gush(from.x, from.y, from.z, dx, dz)
+			if (!isBeast(ship.category)) view.kickSpeed += side * 0.5
 		}
 		if (event.type === 'hit') {
-			if (event.look === 'ball' || event.look === 'rock') this.particles.impact(event.at.x, 1.6, event.at.z)
-			else this.particles.burstOf(event.at.x, 1.6, event.at.z, event.look === 'bite' ? 0xc08f58 : SHOTS[event.look].getHex())
+			const { at, look } = event
+			const force = FORCE[look]
 			const view = this.ships.get(event.shipId)
-			if (view) view.kickSpeed += (Math.random() - 0.5) * 1.6
-			if (event.shipId === this.game.world.playerId) this.shake = Math.min(0.9, this.shake + 0.35)
+			const ship = this.game.ship(event.shipId)
+			if (look === 'ball') this.particles.impact(at.x, 1.6, at.z)
+			else if (look === 'venom') this.particles.corrode(at.x, 1.8, at.z)
+			else if (look === 'shock') this.particles.zap(at.x, 2, at.z)
+			else this.particles.slam(at.x, 1.3, at.z, force)
+			// Un mostro spinge la nave dalla parte opposta, una palla la scuote e basta.
+			const push = ship && look !== 'ball' ? Math.sign((at.x - ship.x) * Math.cos(ship.heading) - (at.z - ship.z) * Math.sin(ship.heading)) * (look === 'claw' ? -1 : 1) : Math.random() - 0.5
+			if (view) view.kickSpeed += push * 1.6 * force
+			const beast = look === 'ram' && this.ships.get(event.fromId)
+			if (beast) beast.kickSpeed += 2.2
+			if (event.shipId === this.game.world.playerId) this.shake = Math.min(1.1, this.shake + 0.35 * force)
 		}
 		if (event.type === 'emerge' || event.type === 'dive') this.particles.upheaval(event.at.x, event.at.z)
 		if (event.type === 'splash') this.particles.splash(event.at.x, event.at.z)

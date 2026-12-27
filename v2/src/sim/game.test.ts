@@ -25,6 +25,7 @@ import { produce, roomFor, stockUsed, storeSize } from './production'
 import { berthAt, fromPier } from './quay'
 import { distance, Navigator, shoreDistance } from './path'
 import { dayTime, LAIR_REST, placeLairs } from './monsters'
+import { gapTo } from './assault'
 import { fateAt, loadsAt, stopAt, tripsOf, withTrip } from './itinerary'
 import { dealers, enemyShips, lairs } from './finder'
 import { BUILD_SECONDS } from './yard'
@@ -528,6 +529,33 @@ describe('mostri', () => {
 		expect(game.lairs.resident(lair)).not.toBeNull()
 		run(game, LAIR_REST * 0.4)
 		expect(lair.shipId).not.toBeNull()
+	})
+
+	it.each(['crab', 'shark', 'octopus', 'jelly', 'angler', 'serpent', 'kraken'] as const)('%s attacca a modo suo e non entra mai nella nave', category => {
+		for (const fighting of [false, true]) {
+			const { game, lair, beast, player } = facing(category, Math.max(6, CATEGORIES[category].beast!.levels[0]), 6)
+			lair.called = true
+			Object.assign(player, { x: lair.x, z: lair.z + 20 })
+			if (fighting) game.attack(beast.id)
+			const { style } = CATEGORIES[category].beast!
+			let hits = 0
+			let still = 0
+			let longest = 0
+			let deepest = 0
+			for (let i = 0; i < 40 * 30; i++) {
+				player.hp = beast.hp = 1e6
+				game.step(1 / 30)
+				for (const event of game.world.events) if (event.type === 'hit' && event.shipId === player.id) hits += event.look === style || (style === 'spit' && event.look === 'venom') ? 1 : -99
+				game.world.events.length = 0
+				deepest = Math.min(deepest, gapTo(beast, player).gap)
+				still = Math.abs(beast.speed) < 0.2 ? still + 1 / 30 : 0
+				longest = Math.max(longest, still)
+			}
+			expect(hits).toBeGreaterThan(fighting ? 0 : 3)
+			// Il margine d'acqua può ridursi un attimo, il legno non si tocca.
+			expect(deepest).toBeGreaterThan(-0.35)
+			if (style === 'ram') expect(longest).toBeLessThan(1)
+		}
 	})
 
 	it('per le prove si chiama un mostro a scelta, che resta anche all\'ora sbagliata', () => {

@@ -1,11 +1,10 @@
 import * as THREE from 'three'
 import { shipLength } from '../sim/data'
 import type { BeastId } from '../sim/types'
+import { restingArms, TENTACLES, UNIT, type Chain } from './beastRig'
 import { blend, clamp, cloud, dim, mix, path, rgb, Sculpture, smooth, type P, type Rgb } from './sculpt'
 import { hash, Voxels } from './voxel'
 
-/** Quanto misura un'unità dei modelli in un mostro di livello 1. Poi cresce con il livello, come le navi. */
-const UNIT = 0.2
 
 const TAU = Math.PI * 2
 const SIDES = [-1, 1]
@@ -20,45 +19,26 @@ const pelt =
 		return blend(belly, c, smooth(line - 1.5, line + 1.5, y + (cloud(x / 2, y / 2, z / 2) - 0.5) * 3))
 	}
 
-interface Arm {
-	angle: number
-	/** Fin dove arriva, quanto esce dall'acqua e da quanto lontano parte. */
-	reach: number
-	rise: number
-	from: number
-	thick: number
-	curl: number
-	phase: number
+interface Hide {
 	skin: (t: number, back: number) => Rgb
 	pale: Rgb
 	suckers: number
-	/** Punta allargata, da calamaro. */
-	club?: number
 }
 
-/** Un tentacolo che esce dall'acqua, si arriccia in punta e ha due file di ventose sul ventre. */
-function arm(s: Sculpture, { angle, reach, rise, from, thick, curl, phase, skin, pale, suckers, club = 0 }: Arm) {
-	const at = (t: number): P => {
-		const out = from + (reach - from) * Math.sin(Math.min(1, t * 1.25) * 1.45) - smooth(0.7, 1, t) * reach * 0.14
-		const turn = angle + curl * t * t * 0.7 + smooth(0.6, 1, t) * curl * 0.35
-		const y = -5 + rise * (Math.sin(clamp(t * 1.1) * Math.PI * 0.72) ** 1.3 * 1.25) - smooth(0, 0.18, t) * (1 - smooth(0.18, 0.4, t)) * 3
-		return [Math.sin(turn) * out, y, Math.cos(turn) * out]
-	}
-	const side: P = [Math.cos(angle), 0, -Math.sin(angle)]
-	const radius = (t: number) => thick * (1 - t) ** 0.8 + 0.35 + club * Math.exp(-(((t - 0.88) / 0.07) ** 2))
-	const sway = (t: number): P => [t ** 1.6 * reach * 0.085, phase, t]
-	s.limb(at, (t, back) => radius(t) * (back < 0 ? 1 - 0.16 * back * back : 1), (t, back) => blend(pale, skin(t, back), smooth(-0.55, -0.15, back)), { side, sides: 14, steps: 60, gloss: 1.1, sway })
-	const frame = s.frame(at, side)
-	for (let i = 0; i < suckers; i++) {
-		const t = 0.1 + 0.86 * (i / suckers) ** 0.85
-		const { s: across, back } = frame(t)
-		const r = radius(t)
-		const [x, y, z] = at(t)
-		for (const k of SIDES) {
-			const out: P = [0, 1, 2].map(j => across[j] * 0.52 * k - back[j] * 0.85) as P
-			s.sucker([x + out[0] * r * 0.88, y + out[1] * r * 0.88, z + out[2] * r * 0.88], out, r * 0.33, pale, sway(t))
+/** I tentacoli di un mostro, con due file di ventose sul ventre. Si muovono uno per uno. */
+function tentacles(s: Sculpture, kind: BeastId, { skin, pale, suckers }: Hide) {
+	const chains = restingArms(kind)
+	TENTACLES[kind]!.forEach(({ thick, club = 0 }, i) => {
+		const radius = (t: number) => thick * (1 - t) ** 0.8 + Math.min(0.35, thick * 0.3) + club * Math.exp(-(((t - 0.88) / 0.07) ** 2))
+		s.tentacle(i, chains[i], (t, back) => radius(t) * (back < 0 ? 1 - 0.16 * back * back : 1), (t, back) => blend(pale, skin(t, back), smooth(-0.55, -0.15, back)), { gloss: 1.1 })
+		for (let n = 0; n < suckers; n++) {
+			const t = 0.08 + 0.88 * (n / suckers) ** 0.9
+			const r = radius(t)
+			s.mounted(i, chains[i], t, () => {
+				for (const k of SIDES) s.sucker([0.52 * k * r * 0.88, -0.85 * r * 0.88, 0], [0.52 * k, -0.85, 0], r * 0.33, pale, [0, 0, 0])
+			})
 		}
-	}
+	})
 }
 
 /** Cirripedi: piccoli coni aperti che crescono addosso ai mostri vecchi. */
@@ -69,6 +49,37 @@ function barnacles(s: Sculpture, spots: { at: P; out: P }[]) {
 		s.limb(t => [mix(at[0], tip[0], t), mix(at[1], tip[1], t), mix(at[2], tip[2], t)], t => r * mix(1, 0.5, t), t => blend(rgb(0x8d8674), rgb(0xe4dcc6), t), { side: [0.3, 0.5, 0.8], sides: 8, steps: 3, grain: 0.5, gloss: 0.2 })
 		s.ball(tip, [r * 0.42, r * 0.42, r * 0.42], INK, { res: 4, grain: 0 })
 	}
+}
+
+/** Un braccio del granchio: anelli di corazza e una chela con due dita che si aprono davvero. */
+function claw(s: Sculpture, k: number, { red, dark, cream }: Record<'red' | 'dark' | 'cream', Rgb>) {
+	const arm = k > 0 ? 0 : 1
+	const chain: Chain = restingArms('crab')[arm]
+	const big = k > 0 ? 1.18 : 0.92
+	const plate = (t: number) => Math.abs(Math.sin(t * Math.PI * 7))
+	s.tentacle(arm, chain, t => 1.75 + 1.05 * plate(t) ** 0.6, (t, back) => blend(dark, blend(cream, red, smooth(-0.8, -0.1, back)), smooth(0.15, 0.5, plate(t))), { sides: 14, steps: 84, gloss: 0.9 })
+	const shell = pelt(red, rgb(0xe0602f), cream, -2.6, 4)
+	const [top, low] = [1 + arm * 2, 2 + arm * 2]
+	const finger = (up: number, bone: number) =>
+		s.jointed(([, , z]) => [bone, smooth(4.5, 7.5, z), 0], () => {
+			const at = up > 0
+				? path([[0, 1.8, 5], [-k * 0.6, 5.4 * big, 10 * big], [-k * 1.8, 2.6 * big, 17 * big]])
+				: path([[0, -1.8, 5], [-k * 0.4, -3.2 * big, 10 * big], [-k * 1.6, 0.4 * big, 16 * big]])
+			s.mass([-7, up > 0 ? -1 : -9, 1], [7, up > 0 ? 12 : 4, 24], 0.55, m => {
+				m.tube(at, t => mix((up > 0 ? 3 : 2.5) * big, 0.45, t), p => blend(shell(p), INK, smooth(12 * big, 16 * big, p[2]) * 0.85), 1, 18)
+			}, { gloss: 1 })
+			for (let i = 0; i < 6; i++) {
+				const [x, y, z] = at(0.34 + i * 0.1)
+				const r = mix((up > 0 ? 3 : 2.5) * big, 0.45, 0.34 + i * 0.1)
+				s.ball([x, y - up * r * 0.95, z], [0.62, 0.8, 0.62], BONE, { res: 5, grain: 0, gloss: 1 })
+			}
+		})
+	s.mounted(arm, chain, 1, () => {
+		s.mass([-8, -8, -4], [8, 8, 13], 0.6, m => m.egg([0, 0, 3.6], [4.3 * big, 4.7 * big, 6 * big], shell), { gloss: 1 })
+		finger(1, top)
+		finger(-1, low)
+		for (let i = 0; i < 5; i++) s.spike([k * 2.4, 3.2, i * 2], [k * 4, 5.2, i * 2.1], 0.75, dark, { tip: rgb(0xd98a5c) })
+	})
 }
 
 const MODELS: Record<BeastId, (s: Sculpture) => void> = {
@@ -107,22 +118,8 @@ const MODELS: Record<BeastId, (s: Sculpture) => void> = {
 					s.spike([p[0], p[1] + 1, p[2]], [p[0] + k * 0.6, p[1] + 2.6, p[2]], 0.35, dark, { tip: BONE })
 				}
 			}
-			// Il braccio e la chela, una più grande dell'altra.
-			const big = k > 0 ? 1.18 : 0.9
-			const palm: P = [k * 19, 8.5, 15]
-			s.limb(path([[k * 11, 3, 5], [k * 18, 6, 6], [k * 20.5, 8, 10.5]]), t => 2.5 + 0.9 * Math.sin(t * 7) ** 2, (_, back) => blend(cream, red, smooth(-0.8, -0.1, back)), { side: [0, 0, -k], sides: 12, steps: 18, gloss: 0.9 })
-			s.mass([palm[0] - 8, 0, 8], [palm[0] + 8, 20, 32], 0.6, m => {
-				const claw = pelt(red, rgb(0xe0602f), cream, 4.5, 4)
-				m.egg(palm, [4.3 * big, 4.7 * big, 6 * big], claw)
-				m.tube(path([[palm[0], palm[1] + 2, palm[2] + 3], [palm[0] - k * 0.6, palm[1] + 6 * big, palm[2] + 8 * big], [palm[0] - k * 2.5, palm[1] + 3.4 * big, palm[2] + 14 * big]]), t => mix(3 * big, 0.5, t), p => blend(claw(p), INK, smooth(palm[2] + 10 * big, palm[2] + 13 * big, p[2]) * 0.85), 1.6)
-				m.tube(path([[palm[0], palm[1] - 2, palm[2] + 3], [palm[0] - k * 0.4, palm[1] - 3 * big, palm[2] + 8 * big], [palm[0] - k * 2.2, palm[1] + 0.6 * big, palm[2] + 13 * big]]), t => mix(2.5 * big, 0.45, t), p => blend(claw(p), INK, smooth(palm[2] + 9 * big, palm[2] + 12 * big, p[2]) * 0.85), 1.6)
-			}, { gloss: 1 })
-			for (let i = 0; i < 5; i++) {
-				const z = palm[2] + (6 + i * 1.5) * big
-				s.ball([palm[0] - k * (0.5 + i * 0.3), palm[1] + (3.6 - i * 0.12) * big, z], [0.6, 0.75, 0.6], BONE, { res: 5, grain: 0, gloss: 1 })
-				s.ball([palm[0] - k * (0.4 + i * 0.3), palm[1] + (-0.7 + i * 0.32) * big, z], [0.6, 0.75, 0.6], BONE, { res: 5, grain: 0, gloss: 1 })
-			}
-			for (let i = 0; i < 5; i++) s.spike([palm[0] + k * 2.4, palm[1] + 3.2, 11 + i * 2], [palm[0] + k * 4, palm[1] + 5.2, 11 + i * 2.1], 0.75, dark, { tip: rgb(0xd98a5c) })
+			// Il braccio a segmenti e la chela, una più grande dell'altra.
+			claw(s, k, { red, dark, cream })
 			// Occhi in cima ai peduncoli, antenne e bocca.
 			s.limb(path([[k * 4.4, 6, 8.6], [k * 4.9, 9, 10.2], [k * 5.2, 11.2, 10.6]]), t => 1 - t * 0.2, () => dark, { sides: 8, steps: 8, sway: t => [t * 0.35, k, t] })
 			s.eye([k * 5.2, 12.2, 10.8], 1.75, [k * 0.35, 0.25, 1], 0x1b1a22, { white: 0x2b2630, sway: [0.35, k, 1] })
@@ -188,11 +185,7 @@ const MODELS: Record<BeastId, (s: Sculpture) => void> = {
 		for (const k of SIDES) s.eye([k * 8.6, 13.4, 8.4], 3.1, [k * 0.65, 0.25, 1], 0xf2b632, { slit: 0.28, white: 0xd9b7a6 })
 		// Il sifone da cui soffia l'acqua.
 		s.limb(path([[7, 5, 6], [11, 6, 9], [13, 8.5, 11]]), t => 2.3 - Math.sin(t * 3) * 0.6, t => blend(violet, rose, t * 0.6), { side: [0, 1, 0], sides: 10, steps: 10, gloss: 1.1 })
-		for (let i = 0; i < 8; i++)
-			arm(s, {
-				angle: ((i + 0.5) / 8) * TAU, reach: 28 + hash(i, 1) * 5, rise: 13 + hash(i, 2) * 9, from: 5, thick: 4, curl: i % 2 ? 1 : -1, phase: i * 1.9, pale: rose, suckers: 20,
-				skin: (t, back) => blend(blend(violet, deep, smooth(0.2, 0.9, t) * 0.7), rgb(0xc27ab0), smooth(0.75, 1, back) * 0.25),
-			})
+		tentacles(s, 'octopus', { pale: rose, suckers: 24, skin: (t, back) => blend(blend(violet, deep, smooth(0.2, 0.9, t) * 0.7), rgb(0xc27ab0), smooth(0.75, 1, back) * 0.25) })
 	},
 
 	jelly: s => {
@@ -227,6 +220,11 @@ const MODELS: Record<BeastId, (s: Sculpture) => void> = {
 			}
 			s.fin(run(-1), run(1), 0.4, (t, out) => blend(pink, pale, Math.abs(out - 0.5) * 1.3 + t * 0.2), { normal: [0, 1, 0], wave: 0.7, steps: 44, light: 0.3, sway: t => [t * 1.6, i, t] })
 		}
+		// Otto tentacoli che pungono, più grossi, con anelli di luce.
+		const chains = restingArms('jelly')
+		TENTACLES.jelly!.forEach(({ thick }, i) =>
+			s.tentacle(i, chains[i], t => thick * (1 - t * 0.62) * (1 + 0.42 * Math.max(0, Math.sin(t * 75)) ** 3), t => blend(blend(aqua, pink, smooth(0.2, 1, t)), pale, Math.max(0, Math.sin(t * 75)) ** 3 * 0.8), { sides: 8, steps: 110, gloss: 1.6, light: 0.45, grain: 0 }),
+		)
 		// Filamenti lunghi e sottili, con le perle che pungono.
 		for (let i = 0; i < 36; i++) {
 			const [a, far] = [(i / 36) * TAU, 24 + hash(i, 4) * 12]
@@ -243,7 +241,7 @@ const MODELS: Record<BeastId, (s: Sculpture) => void> = {
 		const [night, plum, ash] = [rgb(0x2c2440), rgb(0x4a3a5e), rgb(0x6d5d78)]
 		const hide = pelt(night, plum, ash, -3, 6)
 		const [gum, throat] = [rgb(0x7d1f33), rgb(0x1f0710)]
-		s.mass([-18, -10, -27], [18, 20, 25], 0.7, m => {
+		s.jointed(([, y, z]) => [1, smooth(2.2, -0.6, y) * smooth(3, 11, z), 0], () => s.mass([-18, -10, -27], [18, 20, 25], 0.7, m => {
 			m.egg([0, 4, -3], [13.5, 12, 15], hide)
 			m.tube(path([[0, 4, -10], [0, 4, -18], [0, 4.4, -25]]), t => mix(9, 1.6, t), hide, 4, 8)
 			m.egg([0, 9, 8], [11, 5.6, 9], hide, 3)
@@ -262,14 +260,14 @@ const MODELS: Record<BeastId, (s: Sculpture) => void> = {
 				const r = 12 * Math.sqrt(Math.max(0.1, 1 - ((z + 3) / 15) ** 2))
 				m.egg([Math.sin(a) * r * 1.1, 4 + Math.cos(a) * r, z], [1.2, 1.2, 1.2], plum, 1.2)
 			}
-		}, { gloss: 1 })
+		}, { gloss: 1 }))
 		// Denti sottili come vetro, lunghi e storti.
 		for (let i = -7; i <= 7; i++) {
 			const a = (i / 7) * 1.35
 			const [x, z] = [Math.sin(a) * 10, 6 + Math.cos(a) * 13]
 			const [low, high] = [5.4 + hash(i, 1) * 4 - Math.abs(i) * 0.25, 4 + hash(i, 2) * 3 - Math.abs(i) * 0.2]
 			const glass = { tip: rgb(0xfffdf2), gloss: 1.8, bend: [0, 0, 0.9] as P }
-			s.spike([x, -1.6, z - 0.4], [x * 0.93, -1.6 + low, z - 1.4], 0.62, rgb(0xc9b98c), glass)
+			s.jointed(() => [1, smooth(3, 9, z), 0], () => s.spike([x, -1.6, z - 0.4], [x * 0.93, -1.6 + low, z - 1.4], 0.62, rgb(0xc9b98c), glass))
 			s.spike([x * 0.86, 7.4 - Math.abs(i) * 0.25, z - 3.4], [x * 0.86, 7.4 - high - Math.abs(i) * 0.25, z - 2.2], 0.55, rgb(0xc9b98c), glass)
 		}
 		for (const k of SIDES) {
@@ -291,7 +289,7 @@ const MODELS: Record<BeastId, (s: Sculpture) => void> = {
 		}
 	},
 
-	serpent: s => {
+	serpent: s => s.jointed(([, y, z]) => [1, 0, z > 5 ? smooth(6, 19, y) : 0], () => {
 		const [jade, deep, gold, flame] = [rgb(0x1f8a68), rgb(0x0f4f49), rgb(0xe3d08a), rgb(0xe8893a)]
 		// Un corpo solo: il collo dritto, poi le spire che entrano ed escono dall'acqua.
 		const spine = path([
@@ -323,7 +321,8 @@ const MODELS: Record<BeastId, (s: Sculpture) => void> = {
 		ridge(0.6, 0.8, 3)
 		ridge(0.84, 0.98, 2.2)
 		const head = pelt(jade, deep, gold, 25.4, 5)
-		s.mass([-10, 18, 6], [10, 40, 36], 0.55, m => {
+		// Sotto la linea della bocca tutto segue la mandibola.
+		s.jointed(([, y, z]) => [1, smooth(25.8, 24.8, y) * smooth(14, 19, z), 1], () => s.mass([-10, 18, 6], [10, 40, 36], 0.55, m => {
 			m.egg([0, 28.5, 17], [5.4, 4.8, 6.4], head)
 			m.tube(path([[0, 29, 19], [0, 28.8, 25], [0, 27.6, 31]]), t => mix(4.4, 2.6, t), head, 2.5, 8)
 			// Mandibola aperta, gola rossa.
@@ -335,7 +334,7 @@ const MODELS: Record<BeastId, (s: Sculpture) => void> = {
 				m.egg([k * 1.7, 30.2, 33], [0.45, 0.45, 0.6], INK, 0.3, true)
 				m.egg([k * 4.6, 27, 15], [1.8, 2.6, 3], head, 1.4)
 			}
-		}, { gloss: 1.3 })
+		}, { gloss: 1.3 }))
 		for (const k of SIDES) {
 			s.eye([k * 4, 30.4, 21], 1.55, [k, 0.25, 0.55], 0xffc21f, { slit: 0.8, white: 0xc44a1c, light: 0.25 })
 			const horn = path([[k * 3.4, 32.4, 14], [k * 5.6, 37, 9], [k * 6.4, 39.6, 2.6], [k * 5, 43, -2]])
@@ -347,13 +346,13 @@ const MODELS: Record<BeastId, (s: Sculpture) => void> = {
 				const w = mix(3.4, 1.7, i / 5)
 				const fang = i === 4 ? 1.8 : 1
 				s.spike([k * w, 26.4, z], [k * w * 0.95, 26.4 - 1.9 * fang, z + 0.3], 0.42 * Math.sqrt(fang), BONE)
-				if (i < 5) s.spike([k * w * 0.72, 23.2, z - 0.6], [k * w * 0.75, 24.9, z - 0.5], 0.38, BONE)
+				if (i < 5) s.jointed(() => [1, 1, 1], () => s.spike([k * w * 0.72, 23.2, z - 0.6], [k * w * 0.75, 24.9, z - 0.5], 0.38, BONE))
 			}
 			// Baffi lunghi che seguono il vento.
 			s.limb(path([[k * 2, 28, 31], [k * 6, 26, 33], [k * 9, 21, 30], [k * 13, 19, 25]]), t => 0.42 - t * 0.34, () => flame, { side: [0, 1, 0], sides: 6, steps: 24, sway: t => [t * 1.6, k * 2, t] })
 		}
-		s.limb(path([[0, 23.4, 22], [0, 24, 29], [0.6, 23, 34], [1.6, 24.4, 37]]), t => 0.8 - t * 0.62, () => rgb(0xd1384a), { sides: 7, steps: 16, gloss: 1.6, grain: 0, sway: t => [t * 0.9, 3, t] })
-	},
+		s.jointed(() => [1, 1, 1], () => s.limb(path([[0, 23.4, 22], [0, 24, 29], [0.6, 23, 34], [1.6, 24.4, 37]]), t => 0.8 - t * 0.62, () => rgb(0xd1384a), { sides: 7, steps: 16, gloss: 1.6, grain: 0, sway: t => [t * 0.9, 3, t] }))
+	}),
 
 	kraken: s => {
 		const [blood, black, sand] = [rgb(0x8c2528), rgb(0x3f0d14), rgb(0xe8b48c)]
@@ -388,13 +387,7 @@ const MODELS: Record<BeastId, (s: Sculpture) => void> = {
 			s.fin(t => [k * (8.5 - t * 5), 38 + t * 14, -14 - t * 18], path([[k * 13, 36, -14], [k * 24, 43, -23], [k * 25, 51, -32], [k * 14, 55, -38], [k * 3, 54, -36]]), 1.3, (_, out) => blend(blood, black, out * 0.8), { rays: 8, steps: 60, wave: 0.5, normal: [0, 0.7, 0.7], sway: (_, out) => [out * 1.8, k * 1.4, out * 0.6] })
 			for (let i = 0; i < 4; i++) s.spike([k * (13 - i * 1.6), 29 + i * 6.2, -3.5 - i * 5], [k * (18 - i * 1.6), 34.5 + i * 6, -4 - i * 5.4], 1.7, black, { tip: sand, bend: [k * 1.4, -0.4, 0] })
 		}
-		for (let i = 0; i < 10; i++) {
-			const long = i === 1 || i === 8
-			arm(s, {
-				angle: ((i + 0.5) / 10) * TAU, reach: long ? 54 : 38 + hash(i, 1) * 9, rise: long ? 40 : 21 + hash(i, 2) * 17, from: 8, thick: long ? 4.4 : 6, club: long ? 2 : 0, curl: i % 2 ? 1 : -1, phase: i * 1.7, pale: sand, suckers: 26,
-				skin: (t, back) => blend(blend(blood, black, smooth(0.15, 0.95, t) * 0.75), rgb(0xc25a40), smooth(0.75, 1, back) * 0.3),
-			})
-		}
+		tentacles(s, 'kraken', { pale: sand, suckers: 30, skin: (t, back) => blend(blend(blood, black, smooth(0.15, 0.95, t) * 0.75), rgb(0xc25a40), smooth(0.75, 1, back) * 0.3) })
 		barnacles(s, Array.from({ length: 16 }, (_, i) => {
 			const [a, h] = [(hash(i, 1) - 0.5) * 2.6, hash(i, 2)]
 			return { at: [Math.sin(a) * 15.6, 28 + h * 12, -5 - h * 9 + Math.cos(a) * 14.6] as P, out: [Math.sin(a), 0.35, Math.cos(a)] as P }

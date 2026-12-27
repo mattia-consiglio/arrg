@@ -33,6 +33,7 @@ import {
 } from './data'
 import { Factions, FLAG_LEVEL } from './factions'
 import { ESCORTED, Fleet, LURE } from './fleet'
+import { angleDelta, Assaults, beastAndShip, gapTo, headingTo, swerve } from './assault'
 import { atHour, huntRate, LAIR_REST, Lairs, placeLairs } from './monsters'
 import { islandNames, portNames } from './names'
 import { distance, Navigator, shoreDistance } from './path'
@@ -91,7 +92,9 @@ import type {
 	Route,
 	Ship,
 	ShipStats,
+	HitLook,
 	Shot,
+	ShotLook,
 	StatPoints,
 	Stop,
 	WorksId,
@@ -100,6 +103,8 @@ import type {
 } from './types'
 
 const SHOT_SPEED = 34
+/** L'acido è denso e vola piano: si vede arrivare. */
+const ACID_SPEED = 21
 /** Parte del proprio raggio a cui una nave combatte: quasi al limite, con un margine per non uscirne. */
 const FIGHTING_DISTANCE = 0.92
 const BARREL_LIFE = 90
@@ -131,9 +136,6 @@ const LOOKOUT = 4.5
 const PASSING = 2.5
 /** Chi sta venendo ad attraccare si fa largo già all'imbocco del porto: lì davanti si fermano le navi in attesa. */
 const HARBOUR_MOUTH = 24
-/** Quanto in fretta gira un mostro, e quanto ci mette a cominciare: radianti al secondo. */
-const MOST_SPIN = 1
-const SPIN_UP = 1.6
 /** Un mostro attacca solo chi ha davanti. */
 const FRONT = Math.cos(0.75)
 const BEAST_ROOM = 22
@@ -150,11 +152,6 @@ const DODGES = [0.25, 0.5, 0.75, 1, 1.3, 1.6].flatMap(turn => [turn, -turn])
 const BROADSIDE = Math.sin(Math.PI / 4)
 
 const TAU = Math.PI * 2
-export const angleDelta = (from: number, to: number) => {
-	const d = (((to - from) % TAU) + TAU) % TAU
-	return d > Math.PI ? d - TAU : d
-}
-const headingTo = (a: Point, b: Point) => Math.atan2(b.x - a.x, b.z - a.z)
 
 /** Ciò che resta della nave del giocatore tra una partita e l'altra. */
 export type SavedPlayer = Pick<
@@ -244,6 +241,7 @@ export class Game {
 	readonly fleet: Fleet
 	readonly squadron: Squadron
 	readonly lairs: Lairs
+	private readonly assaults: Assaults
 	readonly sieges: Sieges
 	readonly yard: Yard
 	readonly factions: Factions
@@ -313,6 +311,16 @@ export class Game {
 			ship: id => this.ship(id),
 			isSafe: p => this.isSafe(p),
 			provoke: (ship, targetId) => this.provoke(ship, targetId),
+		})
+		this.assaults = new Assaults({
+			ship: id => this.ship(id),
+			hurt: (target, blow) => this.damage(target, blow),
+			miss: at => this.world.events.push({ type: 'splash', at }),
+			spit: (beast, target, delay) => this.launch(beast, target, 'venom', delay),
+			isSafe: ship => this.inSafeWater(ship),
+			reaches: (beast, target) => distance(beast, target) <= statsFor(beast).range && this.bears(beast, target),
+			random: () => this.random(),
+			started: beast => this.world.events.push({ type: 'assault', shipId: beast.id, style: CATEGORIES[beast.category].beast!.style, at: { x: beast.x, z: beast.z } }),
 		})
 		this.squadron = new Squadron({
 			world: this.world,
@@ -1439,6 +1447,7 @@ export class Game {
 			ship.chasing = false
 		}
 		if (!target || !ship.chasing) return
+		if (ship.assault && ship.assault.phase !== 'strike') return
 		ship.repathLeft -= dt
 		if (ship.repathLeft > 0) return
 		ship.repathLeft = 0.5
@@ -1517,6 +1526,7 @@ export class Game {
 	}
 
 	private move(ship: Ship, dt: number) {
+		if (isBeast(ship.category) && this.assaults.swim(ship, dt)) return
 		const stats = statsFor(ship)
 		stats.speed = this.squadron.pace(ship, stats.speed)
 		if (ship.dash > DASH.rest - DASH.lasts) stats.speed *= DASH.boost
@@ -1533,7 +1543,7 @@ export class Game {
 			if (!clear) wanted *= 0.15
 			if (last) wanted = Math.min(wanted, distance(ship, next) * 0.9 + 0.8)
 			const maxTurn = Math.max(0.6, 1.5 - ship.level * 0.05) * dt
-			if (isBeast(ship.category)) this.swerve(ship, turn, dt)
+			if (isBeast(ship.category)) swerve(ship, turn, dt)
 			else ship.heading += Math.max(-maxTurn, Math.min(maxTurn, turn))
 		} else if (ship.chasing) {
 			// Ferma davanti al bersaglio, mostra il fianco con i cannoni. Un mostro lo guarda in faccia.
@@ -1541,7 +1551,7 @@ export class Game {
 			if (target) {
 				const bow = angleDelta(ship.heading, headingTo(ship, target))
 				const turn = bow - Math.sign(bow || 1) * (Math.PI / 2)
-				if (isBeast(ship.category)) this.swerve(ship, bow, dt)
+				if (isBeast(ship.category)) swerve(ship, bow, dt)
 				else ship.heading += Math.max(-0.6 * dt, Math.min(0.6 * dt, turn))
 			}
 		} else if (ship.dockPort !== null && !ship.docked) {
@@ -1556,13 +1566,6 @@ export class Game {
 		ship.speed += Math.max(-7 * dt, Math.min(4.5 * dt, wanted - ship.speed))
 		ship.x += Math.sin(ship.heading) * ship.speed * dt
 		ship.z += Math.cos(ship.heading) * ship.speed * dt
-	}
-
-	/** Un mostro comincia e finisce di girare un po' alla volta. */
-	private swerve(beast: Ship, turn: number, dt: number) {
-		const wanted = Math.max(-MOST_SPIN, Math.min(MOST_SPIN, turn * 1.4))
-		beast.spin += Math.max(-SPIN_UP * dt, Math.min(SPIN_UP * dt, wanted - beast.spin))
-		beast.heading += beast.spin * dt
 	}
 
 	/** Nelle acque dei propri porti il giocatore non gira attorno alle navi: si fa largo. Solo lui, e solo lì. */
@@ -1698,6 +1701,13 @@ export class Game {
 					const a = ships[i]
 					const b = ships[j]
 					const gap = radii[i] + radii[j]
+					// Un mostro è più lungo del suo cerchio: i conti veri si fanno solo da vicino.
+					const wide = gap * 3
+					if (Math.abs(a.x - b.x) >= wide || Math.abs(a.z - b.z) >= wide) continue
+					if (beastAndShip(a, b)) {
+						this.keepOff(a, b)
+						continue
+					}
 					if (Math.abs(a.x - b.x) >= gap || Math.abs(a.z - b.z) >= gap) continue
 					const d = distance(a, b)
 					if (d >= gap) continue
@@ -1738,6 +1748,18 @@ export class Game {
 		for (const id of touching) this.nudged.add(id)
 	}
 
+	/** Un mostro non entra mai in uno scafo: contano le due sagome. Cede lui, a meno che sia la nave ad andargli addosso. */
+	private keepOff(a: Ship, b: Ship) {
+		const [beast, ship] = isBeast(a.category) ? [a, b] : [b, a]
+		const { gap, nx, nz } = gapTo(beast, ship)
+		if (gap >= 0) return
+		const share = ship.docked || beast.assault ? 1 : 0.8
+		beast.x -= nx * gap * share
+		beast.z -= nz * gap * share
+		ship.x += nx * gap * (1 - share)
+		ship.z += nz * gap * (1 - share)
+	}
+
 	/** I cannoni stanno sui fianchi: a prua e a poppa non si spara. Una torre ne ha tutto intorno, un mostro attacca di fronte. */
 	bears(ship: Ship, target: Point) {
 		const ahead = Math.cos(angleDelta(ship.heading, headingTo(ship, target)))
@@ -1746,37 +1768,42 @@ export class Game {
 
 	private shoot(ship: Ship, dt: number) {
 		ship.reloadLeft = Math.max(0, ship.reloadLeft - dt)
+		if (isBeast(ship.category)) return this.assaults.step(ship, dt)
 		const target = this.ship(ship.targetId)
 		if (!target || ship.reloadLeft > 0) return
 		// Una torre difende anche dalle acque sicure.
 		if ((ship.category !== 'tower' && this.inSafeWater(ship)) || this.inSafeWater(target)) return
 		const stats = statsFor(ship)
-		const look = CATEGORIES[ship.category].beast?.shot ?? 'ball'
 		const d = distance(ship, target)
 		if (d > stats.range || !this.bears(ship, target)) return
 		ship.reloadLeft = stats.reload
-		const flight = Math.max(0.35, d / SHOT_SPEED)
-		for (let i = 0; i < stats.cannons; i++) {
-			const spread = () => (this.random() + this.random() - 1) * (1.5 + d * 0.1)
-			const delay = i * 0.13
-			const lead = flight + delay
-			this.world.shots.push({
-				id: this.world.nextId++,
-				look,
-				fromId: ship.id,
-				targetId: target.id,
-				along: ((i + 0.5) / stats.cannons) * 2 - 1,
-				start: { x: ship.x, z: ship.z },
-				end: {
-					x: target.x + Math.sin(target.heading) * target.speed * lead + spread(),
-					z: target.z + Math.cos(target.heading) * target.speed * lead + spread(),
-				},
-				delay,
-				time: 0,
-				flight,
-				damage: stats.damage,
-			})
-		}
+		for (let i = 0; i < stats.cannons; i++) this.launch(ship, target, 'ball', i * 0.13, ((i + 0.5) / stats.cannons) * 2 - 1)
+	}
+
+	/** Qualcosa che vola verso dove sarà il bersaglio, con un po' di errore. */
+	private launch(ship: Ship, target: Ship, look: ShotLook, delay: number, along = 0) {
+		const d = distance(ship, target)
+		const flight = Math.max(0.35, d / (look === 'ball' ? SHOT_SPEED : ACID_SPEED))
+		const lead = flight + delay
+		this.world.shots.push({
+			id: this.world.nextId++,
+			look,
+			fromId: ship.id,
+			targetId: target.id,
+			along,
+			start: { x: ship.x, z: ship.z },
+			end: this.lead(target, lead, d),
+			delay,
+			time: 0,
+			flight,
+			damage: statsFor(ship).damage,
+		})
+	}
+
+	/** Dove sarà il bersaglio tra un po', con un errore che cresce con la distanza. */
+	private lead(target: Ship, seconds: number, d: number): Point {
+		const spread = () => (this.random() + this.random() - 1) * (1.5 + d * 0.1)
+		return { x: target.x + Math.sin(target.heading) * target.speed * seconds + spread(), z: target.z + Math.cos(target.heading) * target.speed * seconds + spread() }
 	}
 
 	private updateShots(dt: number) {
@@ -1786,6 +1813,9 @@ export class Game {
 				shot.delay -= dt
 				if (shot.delay > 0) return true
 				const from = this.ship(shot.fromId)
+				// Un mostro prende la mira mentre sputa, non quando apre la bocca.
+				const prey = shot.look === 'venom' && this.ship(shot.targetId)
+				if (from && prey) shot.end = this.lead(prey, shot.flight, distance(from, prey))
 				// Se nel frattempo la nave ha girato, il cannone non ha più il bersaglio davanti.
 				if (!from || !this.bears(from, shot.end)) return false
 				shot.start = this.muzzle(from, shot)
@@ -1813,7 +1843,7 @@ export class Game {
 		return { x: ship.x + cos * side + sin * fore, z: ship.z - sin * side + cos * fore }
 	}
 
-	private damage(ship: Ship, { damage: amount, fromId, end: at, look }: Shot) {
+	private damage(ship: Ship, { damage: amount, fromId, end: at, look }: { damage: number; fromId: number; end: Point; look: HitLook }) {
 		ship.hp -= amount
 		this.world.events.push({ type: 'hit', shipId: ship.id, fromId, at, damage: amount, look })
 		if (ship.owner === 'enemy' && this.ship(fromId)) this.alarm(ship, fromId)

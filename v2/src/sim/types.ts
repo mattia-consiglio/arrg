@@ -101,6 +101,7 @@ export interface Ship {
 	repathLeft: number
 	/** Velocità con cui sta virando, usata dai mostri che curvano con calma. */
 	spin: number
+	assault?: Assault
 	/** Per le prove: la stiva non finisce mai. */
 	boundless?: boolean
 }
@@ -123,8 +124,27 @@ export interface Post {
 	id: number
 }
 
-/** Cosa vola: `bite` non si vede, è un colpo da vicino. */
-export type ShotLook = 'ball' | 'rock' | 'ink' | 'spark' | 'venom' | 'bite'
+export type ShotLook = 'ball' | 'venom'
+/** Come attacca un mostro: schiaffo di tentacoli, chela a rampino, scosse, acido, testata o morso. */
+export type Style = 'slap' | 'claw' | 'shock' | 'spit' | 'ram' | 'bite'
+/** Che cosa ha colpito. */
+export type HitLook = ShotLook | Style
+
+/** L'attacco in corso di un mostro. */
+export interface Assault {
+	/** `strike` colpisce da fermo, le altre sono le fasi di chi si lancia contro la nave. */
+	phase: 'strike' | 'approach' | 'away' | 'aim' | 'charge' | 'hold' | 'recoil'
+	/** Secondi dall'inizio della fase, e quanto dura se è un attacco da fermo. */
+	age: number
+	length: number
+	targetId: number
+	/** Colpi già arrivati. */
+	dealt: number
+	/** Da che parte comincia, -1 o 1. */
+	side: number
+	/** Punto della fiancata a cui mira ogni colpo. */
+	aims: Point[]
+}
 
 export interface Shot {
 	look: ShotLook
@@ -297,7 +317,8 @@ export interface Prices extends Record<GoodId, number> {
 
 export type GameEvent =
 	| { type: 'fire'; shipId: number; shot: Shot }
-	| { type: 'hit'; shipId: number; fromId: number; at: Point; damage: number; look: ShotLook }
+	| { type: 'hit'; shipId: number; fromId: number; at: Point; damage: number; look: HitLook }
+	| { type: 'assault'; shipId: number; style: Style; at: Point }
 	| { type: 'splash'; at: Point }
 	| { type: 'sunk'; ship: Ship }
 	| { type: 'pickup'; at: Point; gold: number }

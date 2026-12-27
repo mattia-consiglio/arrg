@@ -33,6 +33,7 @@ const QUALITY = {
 const MAX = QUALITY.high.most
 const FIRE = [0xfff3b0, 0xffc94a, 0xff8a2a, 0xe2501e]
 const SMOKE = [0x3a3634, 0x54504d, 0x6e6a66]
+const ACID = [0xc8f04a, 0x8fd128, 0x5a9a1a]
 const pick = (colors: number[]) => colors[Math.floor(Math.random() * colors.length)]
 
 /** Fumo, schiuma, schegge e fiammate: cubetti in un'unica chiamata di disegno. */
@@ -93,19 +94,41 @@ export class Particles {
 		if (this.quality === QUALITY.high) this.add({ x, y, z, size: 0.2, grow: 0.8, life: 0.35, color })
 	}
 
-	/** Un mostro che colpisce: spruzzi del colore di ciò che lancia. */
-	spit(x: number, z: number, dx: number, dz: number, color: number) {
-		this.burst(16, r => ({
-			x: x + dx, y: 1.4, z: z + dz, vx: dx * (3 + Math.random() * 6) + r(), vy: 1.5 + Math.random() * 2, vz: dz * (3 + Math.random() * 6) + r(),
-			gravity: 7, drag: 1, size: 0.32, life: 0.7, color,
-		}))
+	/** Gocce d'acido che cadono da una palla in volo, e il vapore che lascia. */
+	drip(x: number, y: number, z: number, size: number) {
+		if (Math.random() < 0.75)
+			this.burst(1, r => ({
+				x: x + r() * size * 0.5, y: y - size * 0.3, z: z + r() * size * 0.5, vx: r() * 0.8, vy: -0.5, vz: r() * 0.8, gravity: 9, size: 0.2 * size + 0.06, life: 0.7, color: pick(ACID), glow: 1.4,
+			}))
+		if (Math.random() < 0.5) this.burst(1, r => ({ x, y, z, vx: r() * 0.3, vy: 0.6, vz: r() * 0.3, size: 0.3 * size, grow: 1.4, life: 0.6, color: 0xb9d98a, to: 0xdfe9cc }))
 	}
 
-	/** Schizzi dove arriva il colpo di un mostro. */
-	burstOf(x: number, y: number, z: number, color: number) {
-		this.burst(24, r => ({
-			x, y, z, vx: r() * 5, vy: 2 + Math.random() * 4, vz: r() * 5, gravity: 11, size: 0.34, life: 0.9, color,
+	/** L'acido scoppia, schizza e continua a friggere sul legno. */
+	corrode(x: number, y: number, z: number) {
+		this.burst(46, r => ({ x, y, z, vx: r() * 6, vy: 2 + Math.random() * 5, vz: r() * 6, gravity: 12, size: 0.16 + Math.random() * 0.22, life: 0.9, color: pick(ACID), glow: 1.5 }))
+		this.burst(16, r => ({ x: x + r() * 1.4, y: y + r() * 0.4, z: z + r() * 1.4, vy: 1.1 + Math.random(), size: 0.3, grow: 2, life: 1.3, delay: Math.random() * 1.1, color: 0xb9d98a, to: 0xe3e8d8 }))
+		this.burst(14, r => ({ x: x + r() * 2.2, y: 0.08, z: z + r() * 2.2, size: 0.5, flat: true, life: 1.8, color: pick(ACID) }))
+	}
+
+	/** Schegge e acqua di un colpo dato con il corpo. `power` da 0,5 a 2. */
+	slam(x: number, y: number, z: number, power: number) {
+		this.burst(26 * power, r => ({
+			x: x + r() * 0.6, y, z: z + r() * 0.6, vx: r() * 6, vy: 3 + Math.random() * 6 * power, vz: r() * 6, gravity: 16, size: 0.12 + Math.random() * 0.2, life: 1.1, color: pick([0x8a5230, 0xc08f58, 0x5e3620, 0xe0b985]),
 		}))
+		this.burst(44 * power, r => ({
+			x: x + r() * 1.2, y: 0.1, z: z + r() * 1.2, vx: r() * 4.5 * power, vy: 4 + Math.random() * 6 * power, vz: r() * 4.5 * power, gravity: 14, size: 0.14 + Math.random() * 0.2, life: 1.1, color: Math.random() > 0.4 ? 0xe4f5f3 : 0x9ed6da,
+		}))
+		this.ripple(x, z, 26, 5 * power)
+	}
+
+	/** Scintille di una scossa. */
+	zap(x: number, y: number, z: number) {
+		this.burst(22, r => ({ x, y, z, vx: r() * 8, vy: 2 + r() * 5, vz: r() * 8, drag: 2, gravity: 6, size: 0.13, life: 0.45, color: pick([0xffffff, 0x9ff6ff, 0x58c8ff]), glow: 2.4 }))
+	}
+
+	/** Lo spruzzo che esce dalla bocca insieme alla palla d'acido. */
+	gush(x: number, y: number, z: number, dx: number, dz: number) {
+		this.burst(22, r => ({ x, y, z, vx: dx * (4 + Math.random() * 8) + r() * 1.6, vy: r() * 2, vz: dz * (4 + Math.random() * 8) + r() * 1.6, gravity: 8, drag: 1.5, size: 0.12 + Math.random() * 0.16, life: 0.7, color: pick(ACID), glow: 1.4 }))
 	}
 
 	/** Bolle che salgono dal fondo di un covo. */
