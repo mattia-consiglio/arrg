@@ -1,0 +1,311 @@
+import * as THREE from 'three'
+import { SKIN, SPAN, type SkinId } from './islandSkin'
+import { cloud, path, type P, type Rgb } from './sculpt'
+import { hash } from './voxel'
+
+/** Com'è fatta una superficie: materia, colore, e quanto è più scura in basso, dove la luce arriva meno. */
+export interface Paint {
+	skin: SkinId
+	color: number | Rgb
+	/** Luce ai piedi, da 0 a 1. */
+	foot?: number
+	/** Quanto si piega al vento un punto a una certa altezza. */
+	sway?: (p: P) => number
+}
+
+const shades = new Map<number, Rgb>()
+const rgbOf = (color: number | Rgb): Rgb => {
+	if (typeof color !== 'number') return color
+	let known = shades.get(color)
+	if (!known) {
+		const { r, g, b } = new THREE.Color(color)
+		shades.set(color, (known = [r, g, b]))
+	}
+	return known
+}
+
+const sub = (a: P, b: P): P => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const cross = (a: P, b: P): P => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const dot = (a: P, b: P) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const unit = (a: P): P => {
+	const l = Math.hypot(...a) || 1
+	return [a[0] / l, a[1] / l, a[2] / l]
+}
+
+/** Foglie e sassi portano il disegno steso verso la visuale, che non gira mai: così non si stira. */
+const DRAPED = new Set<number>([SKIN.leaf, SKIN.rock])
+const draped = (x: number, y: number, z: number, span: number) => [((x - z) * 0.707) / span, (y * 0.816 - (x + z) * 0.408) / span]
+const SPAN_OF = Object.fromEntries(Object.entries(SKIN).map(([name, layer]) => [layer, SPAN[name as SkinId]])) as Record<number, number>
+
+/** La palla da cui nascono chiome e massi, divisa in triangoli tutti simili. */
+const balls = [0, 1, 2, 4].map(detail => {
+	const g = new THREE.IcosahedronGeometry(1, detail)
+	const at = g.getAttribute('position')
+	const points: P[] = []
+	const index: number[] = []
+	const seen = new Map<string, number>()
+	for (let i = 0; i < at.count; i++) {
+		const p: P = [at.getX(i), at.getY(i), at.getZ(i)]
+		const key = p.map(v => v.toFixed(3)).join()
+		if (!seen.has(key)) seen.set(key, points.push(p) - 1)
+		index.push(seen.get(key)!)
+	}
+	return { points, index }
+})
+
+/** Costruisce modelli in unità di mondo: `x` di lato, `y` in alto, `z` verso la facciata. */
+export class Builder {
+	readonly positions: number[] = []
+	readonly normals: number[] = []
+	readonly colors: number[] = []
+	/** Dove si è nel disegno della materia, e quale materia è. */
+	readonly skins: number[] = []
+	readonly wind: number[] = []
+	readonly index: number[] = []
+	/** Ciò che di notte si accende: quadrati, quattro punti l'uno. */
+	readonly lamps: number[] = []
+	private frame: THREE.Matrix4 | null = null
+	private readonly p = new THREE.Vector3()
+
+	/** Disegna in un posto: `yaw` gira attorno alla verticale, `tilt` inclina in avanti e di lato. */
+	at(x: number, y: number, z: number, yaw: number, draw: () => void, [pitch, roll] = [0, 0]) {
+		const before = this.frame
+		const here = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')).setPosition(x, y, z)
+		this.frame = before ? before.clone().multiply(here) : here
+		draw()
+		this.frame = before
+	}
+
+	private vertex(p: P, n: P, c: Rgb, k: number, u: number, v: number, layer: number, sway = 0, flutter = 0) {
+		let [x, y, z] = p
+		let [nx, ny, nz] = n
+		if (this.frame) {
+			;({ x, y, z } = this.p.set(x, y, z).applyMatrix4(this.frame))
+			;({ x: nx, y: ny, z: nz } = this.p.set(nx, ny, nz).transformDirection(this.frame))
+		}
+		this.positions.push(x, y, z)
+		this.normals.push(nx, ny, nz)
+		this.colors.push(c[0] * k, c[1] * k, c[2] * k)
+		if (DRAPED.has(layer)) this.skins.push(...draped(x, y, z, SPAN_OF[layer]), layer)
+		else this.skins.push(u, v, layer)
+		this.wind.push(sway, flutter)
+		return this.positions.length / 3 - 1
+	}
+
+	/** Un poligono piano. Il disegno corre lungo `along`, che di solito è il primo lato. */
+	poly(points: P[], { skin, color, foot = 1, sway }: Paint, along: P = sub(points[1], points[0])) {
+		const normal = unit(cross(sub(points[1], points[0]), sub(points[points.length - 1], points[0])))
+		const a = unit(along)
+		const b = cross(normal, a)
+		const [layer, span, c] = [SKIN[skin], SPAN[skin], rgbOf(color)]
+		const ys = points.map(p => p[1])
+		const [low, high] = [Math.min(...ys), Math.max(...ys)]
+		const first = points.map(p => this.vertex(p, normal, c, foot + (1 - foot) * Math.min(1, (p[1] - low) / (high - low || 1)), dot(p, a) / span, dot(p, b) / span, layer, sway?.(p)))[0]
+		for (let i = 1; i < points.length - 1; i++) this.index.push(first, first + i, first + i + 1)
+	}
+
+	/** Una scatola larga `w`, alta `h`, profonda `d`, con la base centrata nel punto. `grain` è il verso delle venature. */
+	box([x, y, z]: P, [w, h, d]: P, paint: Paint, grain: 'x' | 'y' | 'z' = 'x', bottom = false) {
+		const [x0, x1, y1, z0, z1] = [x - w / 2, x + w / 2, y + h, z - d / 2, z + d / 2]
+		const lie = (flat: P): P => (grain === 'y' ? [0, 1, 0] : flat)
+		const top = { ...paint, foot: 1 }
+		this.poly([[x0, y, z1], [x1, y, z1], [x1, y1, z1], [x0, y1, z1]], paint, lie([1, 0, 0]))
+		this.poly([[x1, y, z0], [x0, y, z0], [x0, y1, z0], [x1, y1, z0]], paint, lie([-1, 0, 0]))
+		this.poly([[x1, y, z1], [x1, y, z0], [x1, y1, z0], [x1, y1, z1]], paint, lie([0, 0, -1]))
+		this.poly([[x0, y, z0], [x0, y, z1], [x0, y1, z1], [x0, y1, z0]], paint, lie([0, 0, 1]))
+		this.poly([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], top, grain === 'z' ? [0, 0, 1] : [1, 0, 0])
+		if (bottom) this.poly([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], paint)
+	}
+
+	/** Una trave da un punto a un altro. */
+	beam(from: P, to: P, wide: number, thick: number, paint: Paint) {
+		const along = sub(to, from)
+		const long = Math.hypot(...along)
+		const flat = Math.hypot(along[0], along[2])
+		this.at(from[0], from[1], from[2], Math.atan2(along[0], along[2]), () => this.box([0, -thick / 2, long / 2], [wide, thick, long], paint, 'z', true), [-Math.atan2(along[1], flat), 0])
+	}
+
+	/** Un solido tornito: `profile` dà raggio e altezza dal basso in alto. Gli spigoli restano vivi. */
+	lathe([x, y, z]: P, profile: [number, number][], sides: number, paint: Paint, cap = true) {
+		const [layer, span, c] = [SKIN[paint.skin], SPAN[paint.skin], rgbOf(paint.color)]
+		const foot = paint.foot ?? 1
+		const high = profile[profile.length - 1][1] - profile[0][1] || 1
+		const wide = Math.max(...profile.map(([r]) => r))
+		const turns = Math.max(1, Math.round((wide * Math.PI * 2) / span))
+		let along = 0
+		for (let i = 0; i < profile.length - 1; i++) {
+			const [[r0, y0], [r1, y1]] = [profile[i], profile[i + 1]]
+			const length = Math.hypot(r1 - r0, y1 - y0)
+			const [out, up] = [(y1 - y0) / (length || 1), (r0 - r1) / (length || 1)]
+			const base = this.positions.length / 3
+			for (let j = 0; j <= sides; j++) {
+				const a = (j / sides) * Math.PI * 2
+				const [s, k] = [Math.sin(a), Math.cos(a)]
+				for (const [r, h, v] of [[r0, y0, along], [r1, y1, along + length]]) {
+					const p: P = [x + s * r, y + h, z + k * r]
+					this.vertex(p, [s * out, up, k * out], c, foot + (1 - foot) * ((h - profile[0][1]) / high), (j / sides) * turns, v / span, layer, paint.sway?.(p))
+				}
+			}
+			for (let j = 0; j < sides; j++) this.index.push(base + j * 2, base + j * 2 + 2, base + j * 2 + 3, base + j * 2, base + j * 2 + 3, base + j * 2 + 1)
+			along += length
+		}
+		const [r, h] = profile[profile.length - 1]
+		if (cap && r > 0.02)
+			this.poly(Array.from({ length: sides }, (_, j): P => [x + Math.sin((j / sides) * Math.PI * 2) * r, y + h, z + Math.cos((j / sides) * Math.PI * 2) * r]), { ...paint, foot: 1 }, [1, 0, 0])
+	}
+
+	/** Un tubo lungo una curva. */
+	tube(points: P[], radius: (t: number) => number, sides: number, steps: number, paint: Paint) {
+		const at = path(points)
+		const [layer, span, c] = [SKIN[paint.skin], SPAN[paint.skin], rgbOf(paint.color)]
+		const base = this.positions.length / 3
+		let long = 0
+		for (let i = 0; i <= steps; i++) {
+			const t = i / steps
+			const p = at(t)
+			if (i) long += Math.hypot(...sub(p, at((i - 1) / steps)))
+			const along = unit(sub(at(Math.min(1, t + 0.02)), at(Math.max(0, t - 0.02))))
+			const side = unit(cross(Math.abs(along[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0], along))
+			const back = cross(along, side)
+			const r = radius(t)
+			const shade = (paint.foot ?? 1) + (1 - (paint.foot ?? 1)) * t
+			for (let j = 0; j <= sides; j++) {
+				const a = (j / sides) * Math.PI * 2
+				const n = [0, 1, 2].map(k => side[k] * Math.cos(a) + back[k] * Math.sin(a)) as P
+				const q: P = [p[0] + n[0] * r, p[1] + n[1] * r, p[2] + n[2] * r]
+				this.vertex(q, n, c, shade, j / sides, long / span, layer, paint.sway?.(p))
+			}
+		}
+		const wide = sides + 1
+		for (let i = 0; i < steps; i++)
+			for (let j = 0; j < sides; j++) {
+				const a = base + i * wide + j
+				this.index.push(a, a + 1, a + wide + 1, a, a + wide + 1, a + wide)
+			}
+	}
+
+	/** Un masso, spaccato a facce, o una chioma ammaccata. Più scura sotto, come tutto ciò che si fa ombra da sé. */
+	blob([x, y, z]: P, [rx, ry, rz]: P, detail: number, lumps: number, seed: number, paint: Paint) {
+		const { points, index } = balls[detail]
+		const [layer, span, c] = [SKIN[paint.skin], SPAN[paint.skin], rgbOf(paint.color)]
+		// La roccia si rompe lungo piani: ciò che sporge oltre ognuno è tagliato via.
+		const cuts = paint.skin === 'rock' ? Array.from({ length: 11 }, (_, i) => ({ n: unit([hash(i, seed * 91, 1) - 0.5, hash(i, seed * 91, 2) - 0.35, hash(i, seed * 91, 3) - 0.5]), d: 0.56 + hash(i, seed * 91, 4) * 0.3 })) : []
+		const shape = points.map((p): P => {
+			p = [p[0], p[1], p[2]]
+			for (const { n, d } of cuts) {
+				const over = dot(p, n) - d
+				if (over > 0) for (let k = 0; k < 3; k++) p[k] -= n[k] * over
+			}
+			const k = 1 + (cloud(p[0] * 1.7 + seed * 7.1, p[1] * 1.7 + seed * 3.3, p[2] * 1.7) - 0.5) * 2 * lumps
+			return [p[0] * rx * k, p[1] * ry * k, p[2] * rz * k]
+		})
+		const normals = points.map((): P => [0, 0, 0])
+		for (let i = 0; i < index.length; i += 3) {
+			const [a, b, d] = [index[i], index[i + 1], index[i + 2]]
+			const n = cross(sub(shape[b], shape[a]), sub(shape[d], shape[a]))
+			for (const v of [a, b, d]) for (let k = 0; k < 3; k++) normals[v][k] += n[k]
+		}
+		const base = this.positions.length / 3
+		const foot = paint.foot ?? 0.55
+		shape.forEach((p, i) => {
+			const q: P = [p[0] + x, p[1] + y, p[2] + z]
+			this.vertex(q, unit(normals[i]), c, foot + (1 - foot) * (points[i][1] * 0.5 + 0.5), q[0] / span, q[1] / span, layer, paint.sway?.(q))
+		})
+		for (const i of index) this.index.push(base + i)
+	}
+
+	/** Una foglia o un filo d'erba: triangoli sottili che prendono la luce da `normal`. `sway` vale per ogni punto. */
+	leaf(points: P[], normal: P, skin: SkinId, color: number | Rgb, sway: number[], shade: number[] = []) {
+		const c = rgbOf(color)
+		const n = unit(normal)
+		const base = this.positions.length / 3
+		points.forEach((p, i) => {
+			this.vertex(p, n, c, shade[i] ?? 1, p[0] / SPAN[skin], p[2] / SPAN[skin], SKIN[skin], sway[i])
+		})
+		for (let i = 1; i < points.length - 1; i++) this.index.push(base, base + i, base + i + 1)
+	}
+
+	/** Una bandiera: parte dall'asta e si allunga verso `z`, con i colori decisi da `color`. */
+	flag([x, y, z]: P, long: number, high: number, color: (u: number, v: number) => number) {
+		const [cols, rows] = [10, 6]
+		for (let i = 0; i < cols; i++)
+			for (let j = 0; j < rows; j++) {
+				const c = rgbOf(color((i + 0.5) / cols, (j + 0.5) / rows))
+				const base = this.positions.length / 3
+				for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+					const [u, v] = [(i + a) / cols, (j + b) / rows]
+					this.vertex([x, y + v * high - u * u * 0.18, z + u * long], [0.94, 0.33, 0.1], c, 0.8 + 0.2 * Math.sin(u * 9), u, v, SKIN.plain, 0, u)
+				}
+				this.index.push(base, base + 1, base + 2, base, base + 2, base + 3)
+			}
+	}
+
+	/** Un quadrato che di notte fa luce, rivolto verso `z`. */
+	lamp([x, y, z]: P, w: number, h: number) {
+		for (const [a, b] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) {
+			this.p.set(x + a * w, y + b * h, z)
+			if (this.frame) this.p.applyMatrix4(this.frame)
+			this.lamps.push(this.p.x, this.p.y, this.p.z)
+		}
+	}
+
+	/** Copia un modello già fatto, girato, ingrandito e con una luce un po' diversa. Vale dove il posto è girato ma non inclinato. */
+	stamp(model: Builder, x: number, y: number, z: number, yaw: number, scale = 1, light = 1) {
+		if (this.frame) {
+			const m = this.frame.elements
+			;({ x, y, z } = this.p.set(x, y, z).applyMatrix4(this.frame))
+			yaw += Math.atan2(m[8], m[0])
+		}
+		const [s, c] = [Math.sin(yaw), Math.cos(yaw)]
+		const base = this.positions.length / 3
+		const { positions, normals, colors, skins, wind, index, lamps } = model
+		for (let i = 0, j = 0; i < positions.length; i += 3, j += 2) {
+			const px = x + (positions[i] * c + positions[i + 2] * s) * scale
+			const py = y + positions[i + 1] * scale
+			const pz = z + (positions[i + 2] * c - positions[i] * s) * scale
+			this.positions.push(px, py, pz)
+			this.normals.push(normals[i] * c + normals[i + 2] * s, normals[i + 1], normals[i + 2] * c - normals[i] * s)
+			this.colors.push(colors[i] * light, colors[i + 1] * light, colors[i + 2] * light)
+			const layer = skins[i + 2]
+			if (DRAPED.has(layer)) this.skins.push(...draped(px, py, pz, SPAN_OF[layer]), layer)
+			else this.skins.push(skins[i], skins[i + 1], layer)
+			this.wind.push(wind[j] * scale, wind[j + 1])
+		}
+		for (const i of index) this.index.push(base + i)
+		for (let i = 0; i < lamps.length; i += 3) this.lamps.push(x + (lamps[i] * c + lamps[i + 2] * s) * scale, y + lamps[i + 1] * scale, z + (lamps[i + 2] * c - lamps[i] * s) * scale)
+	}
+
+	geometry() {
+		const geometry = new THREE.BufferGeometry()
+		const put = (name: string, values: number[], n: number) => geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, n))
+		put('position', this.positions, 3)
+		put('normal', this.normals, 3)
+		put('color', this.colors, 3)
+		put('aSkin', this.skins, 3)
+		put('aWind', this.wind, 2)
+		geometry.setIndex(this.index)
+		geometry.computeBoundingSphere()
+		return geometry
+	}
+
+	/** Le luci della notte, null se non ce ne sono. */
+	lampGeometry() {
+		if (!this.lamps.length) return null
+		const geometry = new THREE.BufferGeometry()
+		geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.lamps, 3))
+		geometry.setIndex(Array.from({ length: this.lamps.length / 12 }, (_, i) => [0, 1, 2, 0, 2, 3].map(k => i * 4 + k)).flat())
+		geometry.computeBoundingSphere()
+		return geometry
+	}
+}
+
+/** Un modello che si costruisce una volta sola. */
+export function model(draw: (b: Builder) => void) {
+	let known: Builder | null = null
+	return () => {
+		if (known) return known
+		known = new Builder()
+		draw(known)
+		return known
+	}
+}

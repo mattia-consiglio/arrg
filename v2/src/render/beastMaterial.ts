@@ -50,7 +50,7 @@ function repeating(n: number) {
 	}
 }
 
-const fold = (v: number, n: number) => ((v % n) + n) % n
+export const fold = (v: number, n: number) => ((v % n) + n) % n
 
 /** Altezza della pelle, da 0 a 1, che si ripete senza giunte. */
 const RELIEFS: Record<Hide['relief'], () => (u: number, v: number) => number> = {
