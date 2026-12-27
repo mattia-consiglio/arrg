@@ -1,3 +1,26 @@
+# Arrg
+
+Un gioco di pirati nel browser. Il repository contiene due versioni:
+
+- `/` è la versione attuale, a griglia, in `src/`.
+- `/v2/` è il prototipo della versione 2, in `v2/`: 3D isometrico a cubetti, installabile e giocabile offline.
+
+```bash
+npm install
+npm run dev    # poi apri http://localhost:5173/v2/index.html
+npm test       # regole di gioco della versione 2
+npm run build && npm run preview   # serve per provare l'offline, su /v2/
+```
+
+## Come è divisa la versione 2
+
+- `v2/src/sim`: le regole, senza grafica né browser. Navi, isole e nemici sono dati in `data.ts`.
+- `v2/src/render`: la grafica. Legge lo stato e gli eventi del gioco, non decide nulla.
+- `v2/src/ui`: comandi, pannelli e salvataggio.
+- `v2/sw.template.js`: diventa il service worker durante la build, con l'elenco esatto dei file.
+
+---
+
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.

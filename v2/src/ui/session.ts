@@ -1,0 +1,263 @@
+import { View } from '../render/view'
+import { CATEGORIES, statsFor } from '../sim/data'
+import { Game } from '../sim/game'
+import type { Ship } from '../sim/types'
+import { listen } from './input'
+import { loadEffects, loadSave, writeEffects, writeSave } from './save'
+
+const MAX_FRAME = 0.1
+const MAX_STEP = 1 / 30
+
+export interface Hud {
+	hp: number
+	maxHp: number
+	gold: number
+	level: number
+	stats: { damage: number; cannons: number; hold: number }
+	target: {
+		id: number
+		name: string
+		level: number
+		hp: number
+		maxHp: number
+		engaged: boolean
+		inRange: boolean
+	} | null
+	following: boolean
+	mapOpen: boolean
+	richEffects: boolean
+	port: { name: string; friendly: boolean } | null
+	sunk: boolean
+	message: { id: number; text: string } | null
+}
+
+/** Tiene insieme regole, grafica e comandi, e racconta a React solo ciò che mostra. */
+export class Session {
+	private readonly game: Game
+	private readonly view: View
+	private readonly stopInput: () => void
+	private readonly labels = new Map<string, HTMLElement>()
+	private readonly listeners = new Set<() => void>()
+	private hud: Hud
+	private frame = 0
+	private lastTime = 0
+	private hudLeft = 0
+	private saveLeft = 5
+	private message: Hud['message'] = null
+	private messageLeft = 0
+	private richEffects = loadEffects()
+
+	constructor(
+		canvas: HTMLCanvasElement,
+		private readonly overlay: HTMLElement,
+	) {
+		this.game = new Game(Date.now() | 0, loadSave())
+		this.view = new View(canvas, this.game, this.richEffects)
+		this.stopInput = listen(canvas, this.view, { tap: this.tap })
+		this.hud = this.readHud()
+		window.addEventListener('resize', this.resize)
+		window.addEventListener('pagehide', this.save)
+		document.addEventListener('visibilitychange', this.save)
+		this.frame = requestAnimationFrame(this.tick)
+	}
+
+	dispose() {
+		cancelAnimationFrame(this.frame)
+		this.stopInput()
+		window.removeEventListener('resize', this.resize)
+		window.removeEventListener('pagehide', this.save)
+		document.removeEventListener('visibilitychange', this.save)
+		this.overlay.replaceChildren()
+		this.view.renderer.dispose()
+	}
+
+	// --- Collegamento con React ---
+
+	subscribe = (listener: () => void) => {
+		this.listeners.add(listener)
+		return () => {
+			this.listeners.delete(listener)
+		}
+	}
+	snapshot = () => this.hud
+
+	toggleMap = () => {
+		this.view.mapOpen = !this.view.mapOpen
+		this.publish()
+	}
+	center = () => {
+		this.view.following = true
+		this.publish()
+	}
+	toggleEffects = () => {
+		this.richEffects = !this.richEffects
+		writeEffects(this.richEffects)
+		this.view.setRichEffects(this.richEffects)
+		this.publish()
+	}
+	attack = () => {
+		if (this.view.selectedId !== null) this.game.attack(this.view.selectedId)
+		this.publish()
+	}
+	release = () => {
+		this.game.disengage()
+		this.view.selectedId = null
+		this.publish()
+	}
+	goHome = () => {
+		const home = this.game.world.islands.find(i => i.owner === 'player')
+		if (home) this.game.dockAt(home.id)
+		this.publish()
+	}
+
+	// --- Comandi sul mare ---
+
+	private tap = (x: number, y: number, double: boolean) => {
+		const enemy = this.view.enemyAt(x, y)
+		if (enemy) {
+			const already = this.view.selectedId === enemy.id
+			this.view.selectedId = enemy.id
+			if (double) this.game.attack(enemy.id)
+			else if (already) this.release()
+		} else {
+			const island = this.view.islandAt(x, y)
+			const sea = this.view.seaAt(x, y)
+			if (island !== null) this.game.dockAt(island)
+			else if (sea) this.game.sailTo(sea)
+		}
+		this.publish()
+	}
+
+	// --- Ciclo ---
+
+	private tick = (now: number) => {
+		this.frame = requestAnimationFrame(this.tick)
+		const dt = Math.min(MAX_FRAME, (now - this.lastTime) / 1000 || 0)
+		this.lastTime = now
+		for (let left = dt; left > 0; left -= MAX_STEP) this.game.step(Math.min(left, MAX_STEP))
+		for (const event of this.game.world.events) {
+			this.view.handle(event)
+			if (event.type === 'pickup') this.say(`+${event.gold} oro`)
+			if (event.type === 'sunk' && event.ship.owner === 'enemy') this.say('Affondata! Raccogli i barili')
+			if (event.type === 'lostInterest') this.say('Ha smesso di inseguirti')
+			if (event.type === 'respawn') this.say('Riparti dal tuo porto')
+		}
+		this.game.world.events.length = 0
+		if (this.view.selectedId !== null && !this.game.ship(this.view.selectedId)) this.view.selectedId = null
+		this.view.render(dt)
+		this.placeLabels()
+
+		this.messageLeft -= dt
+		if (this.message && this.messageLeft <= 0) this.message = null
+		this.hudLeft -= dt
+		if (this.hudLeft <= 0) this.publish()
+		this.saveLeft -= dt
+		if (this.saveLeft <= 0) this.save()
+	}
+
+	private say(text: string) {
+		this.message = { id: (this.message?.id ?? 0) + 1, text }
+		this.messageLeft = 2.6
+		this.publish()
+	}
+
+	private publish() {
+		this.hudLeft = 0.12
+		this.hud = this.readHud()
+		for (const listener of this.listeners) listener()
+	}
+
+	private readHud(): Hud {
+		const { player, world } = this.game
+		const stats = player && statsFor(player)
+		const target = this.game.ship(this.view.selectedId)
+		const port = player?.docked ? world.islands.find(i => i.id === player.dockIsland) : undefined
+		return {
+			hp: Math.max(0, Math.ceil(player?.hp ?? 0)),
+			maxHp: stats?.maxHp ?? this.hud.maxHp,
+			gold: player?.gold ?? this.hud.gold,
+			level: player?.level ?? this.hud.level,
+			stats: stats ?? this.hud.stats,
+			target: target
+				? {
+						id: target.id,
+						name: CATEGORIES[target.category].name,
+						level: target.level,
+						hp: Math.ceil(target.hp),
+						maxHp: statsFor(target).maxHp,
+						engaged: player?.targetId === target.id,
+						inRange:
+							!!stats && Math.hypot(player.x - target.x, player.z - target.z) <= stats.range,
+					}
+				: null,
+			following: this.view.following,
+			mapOpen: this.view.mapOpen,
+			richEffects: this.richEffects,
+			port: port ? { name: port.name, friendly: port.owner === 'player' } : null,
+			sunk: !player,
+			message: this.message,
+		}
+	}
+
+	private resize = () => this.view.resize()
+
+	private save = () => {
+		this.saveLeft = 5
+		if (this.game.player) writeSave(this.game.player)
+	}
+
+	// --- Etichette sopra navi e isole ---
+
+	private placeLabels() {
+		const used = new Set<string>()
+		const map = this.view.mapProgress > 0.5
+		for (const ship of this.game.world.ships) {
+			const el = this.label(`ship-${ship.id}`, used)
+			if (!el.firstChild) {
+				el.className = `tag ship ${ship.owner}`
+				el.innerHTML = '<b></b><i><s></s></i>'
+				el.querySelector('b')!.textContent = `Liv ${ship.level}`
+			}
+			el.classList.toggle('dot', map)
+			el.classList.toggle('angry', ship.targetId !== null && ship.owner === 'enemy')
+			this.place(el, ship, map ? 0 : this.mastHeight(ship))
+			const share = Math.max(0, ship.hp / statsFor(ship).maxHp)
+			el.style.setProperty('--hp', share.toFixed(3))
+			el.classList.toggle('hurt', share < 1)
+		}
+		for (const island of this.game.world.islands) {
+			const el = this.label(`island-${island.id}`, used)
+			if (!el.textContent) {
+				el.className = `tag island ${island.owner}`
+				el.textContent = island.name
+			}
+			el.classList.toggle('visible', map)
+			this.place(el, island.center, 0)
+		}
+		for (const [key, el] of this.labels)
+			if (!used.has(key)) {
+				el.remove()
+				this.labels.delete(key)
+			}
+	}
+
+	private mastHeight(ship: Ship) {
+		return (7 + Math.min(ship.level, 10) * 0.9) * 0.72 + 3
+	}
+
+	private label(key: string, used: Set<string>) {
+		used.add(key)
+		let el = this.labels.get(key)
+		if (!el) {
+			el = document.createElement('div')
+			this.overlay.append(el)
+			this.labels.set(key, el)
+		}
+		return el
+	}
+
+	private place(el: HTMLElement, at: { x: number; z: number }, y: number) {
+		const p = this.view.toScreen(at, y)
+		el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -100%)`
+	}
+}

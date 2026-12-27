@@ -1,0 +1,529 @@
+import * as THREE from 'three'
+import { shipLength, statsFor } from '../sim/data'
+import type { Game } from '../sim/game'
+import type { GameEvent, Point, Ship } from '../sim/types'
+import { buildIsland } from './islandModel'
+import { Particles } from './particles'
+import { shipGeometry } from './shipModel'
+import { createWater } from './water'
+
+const ISO_PITCH = Math.atan(1 / Math.SQRT2)
+const ISO_YAW = Math.PI / 4
+const TOP_PITCH = Math.PI / 2 - 0.001
+const MIN_VIEW = 26
+const MAX_VIEW = 95
+const SHADOW_SPAN = 70
+const MAX_BALLS = 160
+const MAX_DASHES = 220
+
+interface ShipView {
+	group: THREE.Group
+	mesh: THREE.Mesh
+	/** Rollio dato dalla bordata, torna a zero come una molla. */
+	kick: number
+	kickSpeed: number
+	phase: number
+	wake: number
+	x: number
+	z: number
+}
+
+interface Sinking {
+	group: THREE.Group
+	age: number
+}
+
+const ease = (t: number) => t * t * (3 - 2 * t)
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+
+/** Disegna il mondo di `Game`. Non decide nulla: legge lo stato e gli eventi. */
+export class View {
+	readonly renderer: THREE.WebGLRenderer
+	readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -500, 900)
+	/** Centro della visuale e altezza di mare visibile. */
+	readonly focus = { x: 0, z: 0 }
+	viewHeight = 46
+	following = true
+	mapOpen = false
+	selectedId: number | null = null
+
+	private readonly scene = new THREE.Scene()
+	private readonly sun = new THREE.DirectionalLight(0xfff0d0, 2.4)
+	private readonly water
+	private readonly particles = new Particles()
+	private readonly balls: THREE.InstancedMesh
+	private readonly dashes: THREE.InstancedMesh
+	private readonly material = new THREE.MeshLambertMaterial({
+		vertexColors: true,
+		// Le isole non hanno facce posteriori: l'ombra nasce da quelle illuminate.
+		shadowSide: THREE.FrontSide,
+	})
+	private readonly islandMeshes: THREE.Mesh[] = []
+	private readonly ships = new Map<number, ShipView>()
+	private readonly barrels = new Map<number, THREE.Mesh>()
+	private readonly sinking: Sinking[] = []
+	private readonly ring: THREE.Mesh
+	private readonly rangeRing: THREE.LineLoop
+	private readonly barrelGeometry: THREE.BufferGeometry
+	private readonly matrix = new THREE.Matrix4()
+	private readonly raycaster = new THREE.Raycaster()
+	private mapBlend = 0
+	private time = 0
+	private shake = 0
+	private width = 1
+	private height = 1
+	private pixelRatio = Math.min(window.devicePixelRatio, 2)
+	private slowFrames = 0
+
+	constructor(
+		canvas: HTMLCanvasElement,
+		private readonly game: Game,
+		richEffects: boolean,
+	) {
+		this.renderer = new THREE.WebGLRenderer({
+			canvas,
+			antialias: true,
+			powerPreference: 'high-performance',
+		})
+		this.renderer.shadowMap.type = THREE.PCFShadowMap
+		this.scene.background = new THREE.Color(0x0a3550)
+
+		this.scene.add(new THREE.HemisphereLight(0xdcecff, 0x8a7a68, 1.6))
+		this.sun.shadow.mapSize.set(1536, 1536)
+		this.sun.shadow.bias = -0.0008
+		this.sun.shadow.normalBias = 0.12
+		const s = this.sun.shadow.camera
+		s.left = s.bottom = -SHADOW_SPAN
+		s.right = s.top = SHADOW_SPAN
+		s.near = 1
+		s.far = 320
+		this.scene.add(this.sun, this.sun.target)
+
+		const { islands, size } = game.world
+		this.water = createWater(islands, size)
+		this.scene.add(this.water.mesh, this.particles.mesh)
+
+		for (const island of islands) {
+			const { geometry, x, z } = buildIsland(island)
+			const mesh = new THREE.Mesh(geometry, this.material)
+			mesh.position.set(x, 0, z)
+			mesh.castShadow = mesh.receiveShadow = true
+			mesh.userData.islandId = island.id
+			this.scene.add(mesh)
+			this.islandMeshes.push(mesh)
+		}
+
+		this.balls = new THREE.InstancedMesh(
+			new THREE.BoxGeometry(0.55, 0.55, 0.55),
+			new THREE.MeshLambertMaterial({ color: 0x1b1c20 }),
+			MAX_BALLS,
+		)
+		this.balls.castShadow = true
+		this.dashes = new THREE.InstancedMesh(
+			new THREE.BoxGeometry(0.5, 0.12, 0.5),
+			new THREE.MeshBasicMaterial({ color: 0xfff3cf, transparent: true, opacity: 0.85 }),
+			MAX_DASHES,
+		)
+		for (const m of [this.balls, this.dashes]) {
+			m.frustumCulled = false
+			m.count = 0
+			this.scene.add(m)
+		}
+
+		this.ring = new THREE.Mesh(
+			new THREE.RingGeometry(0.93, 1, 4, 1, Math.PI / 4),
+			new THREE.MeshBasicMaterial({ color: 0xffc94a, side: THREE.DoubleSide, transparent: true }),
+		)
+		this.ring.rotation.x = -Math.PI / 2
+		this.ring.renderOrder = 2
+		this.ring.visible = false
+		const circle = Array.from({ length: 96 }, (_, i) => {
+			const a = (i / 96) * Math.PI * 2
+			return new THREE.Vector3(Math.sin(a), 0, Math.cos(a))
+		})
+		this.rangeRing = new THREE.LineLoop(
+			new THREE.BufferGeometry().setFromPoints(circle),
+			new THREE.LineBasicMaterial({ color: 0xfff3cf, transparent: true, opacity: 0.45 }),
+		)
+		this.rangeRing.visible = false
+		this.scene.add(this.ring, this.rangeRing)
+
+		this.barrelGeometry = barrelGeometry()
+		this.setRichEffects(richEffects)
+		this.resize()
+		const player = game.player
+		if (player) Object.assign(this.focus, { x: player.x, z: player.z })
+	}
+
+	setRichEffects(on: boolean) {
+		this.renderer.shadowMap.enabled = on
+		this.sun.castShadow = on
+		this.pixelRatio = Math.min(window.devicePixelRatio, on ? 2 : 1.25)
+		this.scene.traverse(o => {
+			if (o instanceof THREE.Mesh) o.material.needsUpdate = true
+		})
+		this.resize()
+	}
+
+	resize() {
+		this.width = window.innerWidth
+		this.height = window.innerHeight
+		this.renderer.setPixelRatio(this.pixelRatio)
+		this.renderer.setSize(this.width, this.height, false)
+	}
+
+	// --- Visuale ---
+
+	/** Altezza visibile in uso, tra gioco e mappa. */
+	private get span() {
+		const aspect = this.width / this.height
+		const whole = Math.max(this.game.world.size, this.game.world.size / aspect) * 1.04
+		return mix(this.viewHeight, whole, ease(this.mapBlend))
+	}
+
+	get mapProgress() {
+		return this.mapBlend
+	}
+
+	zoomBy(factor: number) {
+		this.viewHeight = Math.max(MIN_VIEW, Math.min(MAX_VIEW, this.viewHeight * factor))
+	}
+
+	panBetween(from: { x: number; y: number }, to: { x: number; y: number }) {
+		const a = this.seaAt(from.x, from.y)
+		const b = this.seaAt(to.x, to.y)
+		if (!a || !b) return
+		this.following = false
+		const limit = this.game.world.size / 2
+		this.focus.x = Math.max(-limit, Math.min(limit, this.focus.x + a.x - b.x))
+		this.focus.z = Math.max(-limit, Math.min(limit, this.focus.z + a.z - b.z))
+		this.placeCamera(0)
+	}
+
+	private aim(px: number, py: number) {
+		this.raycaster.setFromCamera(
+			new THREE.Vector2((px / this.width) * 2 - 1, 1 - (py / this.height) * 2),
+			this.camera,
+		)
+	}
+
+	seaAt(px: number, py: number): Point | null {
+		this.aim(px, py)
+		const hit = this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3())
+		return hit && { x: hit.x, z: hit.z }
+	}
+
+	islandAt(px: number, py: number): number | null {
+		this.aim(px, py)
+		const hit = this.raycaster.intersectObjects(this.islandMeshes, false)[0]
+		return hit ? (hit.object.userData.islandId as number) : null
+	}
+
+	toScreen(p: Point, y = 0) {
+		const v = new THREE.Vector3(p.x, y, p.z).project(this.camera)
+		return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height }
+	}
+
+	/** La nave nemica più vicina al dito, con un margine comodo per il touch. */
+	enemyAt(px: number, py: number): Ship | null {
+		const unit = this.height / this.span
+		let best: Ship | null = null
+		let bestDistance = Infinity
+		for (const ship of this.game.world.ships) {
+			if (ship.owner !== 'enemy') continue
+			const at = this.toScreen(ship, this.mapBlend > 0.5 ? 0 : 2.5)
+			const d = Math.hypot(at.x - px, at.y - py)
+			if (d < Math.max(30, shipLength(ship.level) * 0.62 * unit) && d < bestDistance) {
+				best = ship
+				bestDistance = d
+			}
+		}
+		return best
+	}
+
+	private placeCamera(dt: number) {
+		const target = this.mapOpen ? 1 : 0
+		const change = dt / 0.55
+		this.mapBlend += Math.max(-change, Math.min(change, target - this.mapBlend))
+		const t = ease(this.mapBlend)
+		const player = this.game.player
+		if (this.following && player) {
+			const k = 1 - Math.exp(-dt * 5)
+			this.focus.x += (player.x - this.focus.x) * k
+			this.focus.z += (player.z - this.focus.z) * k
+		}
+		const pitch = mix(ISO_PITCH, TOP_PITCH, t)
+		const yaw = mix(ISO_YAW, 0, t)
+		const jolt = this.shake * (1 - t)
+		const cx = mix(this.focus.x, 0, t) + (Math.random() - 0.5) * jolt
+		const cz = mix(this.focus.z, 0, t) + (Math.random() - 0.5) * jolt
+		const flat = Math.cos(pitch) * 200
+		this.camera.position.set(cx + Math.sin(yaw) * flat, Math.sin(pitch) * 200, cz + Math.cos(yaw) * flat)
+		this.camera.lookAt(cx, 0, cz)
+		const half = this.span / 2
+		const wide = (half * this.width) / this.height
+		Object.assign(this.camera, { left: -wide, right: wide, top: half, bottom: -half })
+		this.camera.updateProjectionMatrix()
+		this.camera.updateMatrixWorld()
+
+		// L'ombra segue la visuale a passi interi, così non trema.
+		const step = (SHADOW_SPAN * 2) / 1536
+		const sx = Math.round(cx / step) * step
+		const sz = Math.round(cz / step) * step
+		this.sun.position.set(sx + 35, 105, sz + 75)
+		this.sun.target.position.set(sx, 0, sz)
+		this.sun.shadow.intensity = 1 - t
+	}
+
+	// --- Fotogramma ---
+
+	render(dt: number) {
+		this.time += dt
+		this.shake = Math.max(0, this.shake - dt * 2.4)
+		this.placeCamera(dt)
+		this.water.uniforms.uTime.value = this.time
+		this.water.uniforms.uFar.value = ease(this.mapBlend)
+		this.syncShips(dt)
+		this.syncBarrels()
+		this.syncShots()
+		this.syncMarkers()
+		this.updateSinking(dt)
+		this.particles.update(dt)
+		this.renderer.render(this.scene, this.camera)
+		this.adaptQuality(dt)
+	}
+
+	/** Se il telefono fatica, abbassa la risoluzione invece di andare a scatti. */
+	private adaptQuality(dt: number) {
+		this.slowFrames = Math.max(0, this.slowFrames + (dt > 1 / 40 ? 1 : -0.5))
+		if (this.slowFrames < 60 || this.pixelRatio <= 1) return
+		this.slowFrames = 0
+		this.pixelRatio = Math.max(1, this.pixelRatio - 0.25)
+		this.resize()
+	}
+
+	private makeShip(ship: Ship): ShipView {
+		const mesh = new THREE.Mesh(shipGeometry(ship), this.material)
+		mesh.castShadow = mesh.receiveShadow = true
+		const group = new THREE.Group()
+		group.add(mesh)
+		group.rotation.order = 'YXZ'
+		this.scene.add(group)
+		return { group, mesh, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, wake: 0, x: ship.x, z: ship.z }
+	}
+
+	private syncShips(dt: number) {
+		const alive = new Set<number>()
+		for (const ship of this.game.world.ships) {
+			alive.add(ship.id)
+			let view = this.ships.get(ship.id)
+			if (!view) this.ships.set(ship.id, (view = this.makeShip(ship)))
+			view.kickSpeed += (-view.kick * 60 - view.kickSpeed * 5) * dt
+			view.kick += view.kickSpeed * dt
+			const swell = this.time * 1.3 + view.phase
+			view.group.position.set(ship.x, Math.sin(swell) * 0.13, ship.z)
+			view.group.rotation.set(
+				Math.sin(swell * 0.8) * 0.025,
+				ship.heading,
+				Math.sin(swell * 0.9 + 1) * 0.04 + view.kick,
+			)
+			// Sulla mappa le navi sono ingrandite, altrimenti sarebbero puntini.
+			view.group.scale.setScalar(1 + ease(this.mapBlend) * 1.1)
+			view.wake -= dt * ship.speed
+			if (view.wake <= 0 && ship.speed > 1.2) {
+				view.wake = 0.55
+				const half = shipLength(ship.level) * 0.42
+				const sin = Math.sin(ship.heading)
+				const cos = Math.cos(ship.heading)
+				this.particles.wake(ship.x - sin * half, ship.z - cos * half, ship.speed / 8)
+				for (const side of [-1, 1])
+					if (Math.random() > 0.45)
+						this.particles.wake(
+							ship.x + sin * half * 0.8 + cos * side * 0.9,
+							ship.z + cos * half * 0.8 - sin * side * 0.9,
+							0.3,
+						)
+			}
+		}
+		for (const [id, view] of this.ships)
+			if (!alive.has(id)) {
+				this.scene.remove(view.group)
+				this.ships.delete(id)
+			}
+	}
+
+	private syncBarrels() {
+		const alive = new Set<number>()
+		for (const barrel of this.game.world.barrels) {
+			alive.add(barrel.id)
+			let mesh = this.barrels.get(barrel.id)
+			if (!mesh) {
+				mesh = new THREE.Mesh(this.barrelGeometry, this.material)
+				mesh.castShadow = true
+				this.scene.add(mesh)
+				this.barrels.set(barrel.id, mesh)
+			}
+			// Negli ultimi secondi il barile va lentamente a fondo.
+			const sink = Math.max(0, 1 - barrel.life / 8) * 1.8
+			mesh.position.set(barrel.x, Math.sin(this.time * 2 + barrel.id) * 0.18 - sink, barrel.z)
+			mesh.rotation.set(Math.sin(this.time * 1.4 + barrel.id) * 0.2, barrel.id, 0)
+			mesh.scale.setScalar(1 + ease(this.mapBlend) * 1.5)
+		}
+		for (const [id, mesh] of this.barrels)
+			if (!alive.has(id)) {
+				this.scene.remove(mesh)
+				this.barrels.delete(id)
+			}
+	}
+
+	private syncShots() {
+		let n = 0
+		for (const shot of this.game.world.shots) {
+			if (shot.delay > 0 || n >= MAX_BALLS) continue
+			const t = Math.min(1, shot.time / shot.flight)
+			this.matrix.makeTranslation(
+				mix(shot.start.x, shot.end.x, t),
+				1.4 * (1 - t) + Math.sin(t * Math.PI) * (1.5 + shot.flight * 3.2) + 0.4 * t,
+				mix(shot.start.z, shot.end.z, t),
+			)
+			this.balls.setMatrixAt(n++, this.matrix)
+		}
+		this.balls.count = n
+		this.balls.instanceMatrix.needsUpdate = true
+	}
+
+	private syncMarkers() {
+		const player = this.game.player
+		const selected = this.game.ship(this.selectedId)
+		this.ring.visible = !!selected
+		if (selected) {
+			const r = shipLength(selected.level) * (0.78 + Math.sin(this.time * 5) * 0.03) * (1 + this.mapBlend)
+			this.ring.position.set(selected.x, 0.25, selected.z)
+			this.ring.scale.setScalar(r)
+			this.ring.rotation.z = selected.heading
+			const engaged = player?.targetId === selected.id
+			;(this.ring.material as THREE.MeshBasicMaterial).color.setHex(engaged ? 0xff5a3c : 0xffc94a)
+		}
+		this.rangeRing.visible = !!selected && !!player
+		if (player) {
+			this.rangeRing.position.set(player.x, 0.2, player.z)
+			this.rangeRing.scale.setScalar(statsFor(player).range)
+		}
+
+		// La rotta è una fila di trattini che scorre verso la meta.
+		let n = 0
+		if (player && player.path.length && !player.chasing) {
+			const gap = mix(1.9, 7, ease(this.mapBlend))
+			const size = mix(1, 4.5, ease(this.mapBlend))
+			let at: Point = player
+			let offset = gap - ((this.time * 2.5) % gap)
+			for (const next of player.path) {
+				const length = Math.hypot(next.x - at.x, next.z - at.z)
+				for (; offset < length && n < MAX_DASHES - 5; offset += gap) {
+					const t = offset / length
+					this.matrix.makeScale(size, 1, size)
+					this.matrix.setPosition(mix(at.x, next.x, t), 0.15, mix(at.z, next.z, t))
+					this.dashes.setMatrixAt(n++, this.matrix)
+				}
+				offset -= length
+				at = next
+			}
+			for (const [dx, dz] of [[0, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+				this.matrix.makeScale(size, 1, size)
+				this.matrix.setPosition(at.x + dx * 0.5 * size, 0.2, at.z + dz * 0.5 * size)
+				this.dashes.setMatrixAt(n++, this.matrix)
+			}
+		}
+		this.dashes.count = n
+		this.dashes.instanceMatrix.needsUpdate = true
+	}
+
+	private updateSinking(dt: number) {
+		for (let i = this.sinking.length - 1; i >= 0; i--) {
+			const s = this.sinking[i]
+			s.age += dt
+			s.group.position.y -= dt * (0.4 + s.age * 0.75)
+			s.group.rotation.x = -Math.min(0.75, s.age * 0.2)
+			s.group.rotation.z = Math.min(0.5, s.age * 0.13)
+			if (Math.random() < dt * 14)
+				this.particles.splash(
+					s.group.position.x + (Math.random() - 0.5) * 6,
+					s.group.position.z + (Math.random() - 0.5) * 6,
+				)
+			if (s.age < 6) continue
+			this.scene.remove(s.group)
+			this.sinking.splice(i, 1)
+		}
+	}
+
+	handle(event: GameEvent) {
+		if (event.type === 'fire') {
+			const { start, end } = event.shot
+			const length = Math.hypot(end.x - start.x, end.z - start.z) || 1
+			const dx = (end.x - start.x) / length
+			const dz = (end.z - start.z) / length
+			const ship = this.game.ship(event.shipId)
+			const view = this.ships.get(event.shipId)
+			if (!ship || !view) return
+			// Lo sparo esce dal fianco rivolto al bersaglio, sparso lungo lo scafo.
+			const sin = Math.sin(ship.heading)
+			const cos = Math.cos(ship.heading)
+			const side = dx * cos - dz * sin > 0 ? 1 : -1
+			const along = (Math.random() - 0.5) * shipLength(ship.level) * 0.45
+			this.particles.muzzle(
+				ship.x + cos * side * 1.2 + sin * along,
+				1.1,
+				ship.z - sin * side * 1.2 + cos * along,
+				dx,
+				dz,
+			)
+			view.kickSpeed += side * 0.5
+		}
+		if (event.type === 'hit') {
+			this.particles.impact(event.at.x, 1.6, event.at.z)
+			const view = this.ships.get(event.shipId)
+			if (view) view.kickSpeed += (Math.random() - 0.5) * 1.6
+			if (event.shipId === this.game.world.playerId) this.shake = Math.min(0.9, this.shake + 0.35)
+		}
+		if (event.type === 'splash') this.particles.splash(event.at.x, event.at.z)
+		if (event.type === 'sunk') {
+			const view = this.ships.get(event.ship.id)
+			if (!view) return
+			this.ships.delete(event.ship.id)
+			this.sinking.push({ group: view.group, age: 0 })
+			for (let i = 0; i < 4; i++)
+				this.particles.impact(event.ship.x + (Math.random() - 0.5) * 5, 2, event.ship.z + (Math.random() - 0.5) * 5)
+			this.shake = Math.max(this.shake, 0.6)
+		}
+		if (event.type === 'respawn') this.following = true
+	}
+}
+
+function barrelGeometry() {
+	const parts: THREE.BufferGeometry[] = []
+	const colors = [0x9a5f34, 0x3a3c42, 0xa86a3b, 0x3a3c42, 0x9a5f34]
+	const color = new THREE.Color()
+	colors.forEach((hex, i) => {
+		const bulge = 0.5 + (i === 2 ? 0.12 : i % 2 ? 0.08 : 0)
+		const g = new THREE.BoxGeometry(bulge * 2, 0.34, bulge * 2).toNonIndexed()
+		g.translate(0, (i - 1.6) * 0.34 + 0.1, 0)
+		const n = g.getAttribute('position').count
+		const data = new Float32Array(n * 3)
+		for (let k = 0; k < n; k++) color.setHex(hex).toArray(data, k * 3)
+		g.setAttribute('color', new THREE.BufferAttribute(data, 3))
+		parts.push(g)
+	})
+	const merged = new THREE.BufferGeometry()
+	for (const name of ['position', 'normal', 'color']) {
+		const arrays = parts.map(p => p.getAttribute(name).array as Float32Array)
+		const all = new Float32Array(arrays.reduce((sum, a) => sum + a.length, 0))
+		let at = 0
+		for (const a of arrays) {
+			all.set(a, at)
+			at += a.length
+		}
+		merged.setAttribute(name, new THREE.BufferAttribute(all, 3))
+	}
+	return merged
+}
+
