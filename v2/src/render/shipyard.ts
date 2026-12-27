@@ -28,11 +28,16 @@ export interface Finish {
 	/** Quanto è scuro un punto: serve a dare ombra agli angoli chiusi. */
 	shade?: (u: number, v: number) => number
 	kind?: number
-	/** Quanto la stoffa si muove al vento: vela e bandiera. */
+	/** Come il vento muove la stoffa: peso della vela, e distanza dall'asta di una bandiera. La vela si gonfia in avanti, con un peso negativo di lato. */
 	cloth?: (u: number, v: number) => [number, number]
+	/** Il disegno dipinto sulla stoffa: dove cade ogni punto, con il centro in 0 e il bordo a circa 1, e di che colore è. */
+	painted?: { at: (u: number, v: number) => [number, number]; ink: number }
 	/** Posto sulle assi: lungo e di traverso, in unità di mondo. Senza, vale la distanza percorsa. */
 	grain?: (u: number, v: number, p: V3) => [number, number]
 }
+
+/** Lontano da ogni disegno. */
+const NOWHERE: [number, number] = [9, 9]
 
 /** Costruisce superfici lisce, tutte in un solo modello. */
 export class Shipyard {
@@ -41,20 +46,24 @@ export class Shipyard {
 	private readonly colors: number[] = []
 	private readonly cloths: number[] = []
 	private readonly grains: number[] = []
+	private readonly emblems: number[] = []
+	private readonly inks: number[] = []
 	private readonly index: number[] = []
 	private readonly tint = new THREE.Color()
 
-	private vertex(p: V3, n: V3, hex: number, shade: number, cloth: [number, number], grain: [number, number], kind: number) {
+	private vertex(p: V3, n: V3, hex: number, shade: number, cloth: [number, number], grain: [number, number], kind: number, emblem = NOWHERE, ink = 0) {
 		this.positions.push(...p)
 		this.normals.push(...n)
 		this.tint.setHex(hex)
 		this.colors.push(this.tint.r * shade, this.tint.g * shade, this.tint.b * shade)
 		this.cloths.push(...cloth)
 		this.grains.push(...grain, kind)
+		this.emblems.push(...emblem)
+		this.inks.push((ink >> 16) & 255, (ink >> 8) & 255, ink & 255, 255)
 	}
 
 	/** Un foglio curvo. `us` e `vs` sono i punti in cui è diviso, `facing` da che parte guarda, `both` lo rende visibile da due lati. */
-	sheet(us: number[], vs: number[], at: (u: number, v: number) => V3, { color, shade = () => 1, kind = PLAIN, cloth = () => [0, 0], grain }: Finish, { facing, both = false }: { facing?: V3; both?: boolean } = {}) {
+	sheet(us: number[], vs: number[], at: (u: number, v: number) => V3, { color, shade = () => 1, kind = PLAIN, cloth = () => [0, 0], painted, grain }: Finish, { facing, both = false }: { facing?: V3; both?: boolean } = {}) {
 		const points = vs.map(v => us.map(u => at(u, v)))
 		const e = 1e-3
 		const normalAt = (u: number, v: number): V3 => {
@@ -79,7 +88,7 @@ export class Shipyard {
 			vs.forEach((v, j) =>
 				us.forEach((u, i) => {
 					const n = normalAt(u, v)
-					this.vertex(points[j][i], [n[0] * side, n[1] * side, n[2] * side], typeof color === 'function' ? color(u, v) : color, shade(u, v), cloth(u, v), grain ? grain(u, v, points[j][i]) : [run[i], rise[j]], kind)
+					this.vertex(points[j][i], [n[0] * side, n[1] * side, n[2] * side], typeof color === 'function' ? color(u, v) : color, shade(u, v), cloth(u, v), grain ? grain(u, v, points[j][i]) : [run[i], rise[j]], kind, painted?.at(u, v), painted?.ink)
 				}),
 			)
 			const w = us.length
@@ -168,6 +177,8 @@ export class Shipyard {
 		put('color', this.colors, 3)
 		put('cloth', this.cloths, 2)
 		put('aGrain', this.grains, 3)
+		put('aEmblem', this.emblems, 2)
+		geometry.setAttribute('aInk', new THREE.Uint8BufferAttribute(this.inks, 4, true))
 		geometry.setIndex(this.index)
 		geometry.computeBoundingSphere()
 		return geometry

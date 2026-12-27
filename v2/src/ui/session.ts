@@ -6,7 +6,7 @@ import { ABILITIES, shipLength, attackOf, CATEGORIES, DASH, isBeast, isWarship, 
 import { Game, type AwayReport } from '../sim/game'
 import { dayTime, type DayTime } from '../sim/monsters'
 import { SEIZE_SECONDS } from '../sim/sieges'
-import { balanceOf, isWorking, missingFor, portLevel, type Balance, outputOf, stepOf, stockUsed, storeSize, worksCost, worksLevel, type Output } from '../sim/production'
+import { balanceOf, isWorking, missingFor, portLevel, type Balance, outputOf, stepOf, stockUsed, storeSize, worksLevel, type Output } from '../sim/production'
 import {
 	cargoUsed,
 	enduranceOf,
@@ -25,6 +25,7 @@ import { beastUrl, iconUrl } from './Icon'
 import { listen } from './input'
 import { RouteHandles } from './routeHandles'
 import { FACTIONS } from '../sim/factions'
+import { suggestRoutes } from '../sim/advice'
 import { goodsIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
 import { Cloud } from './cloud'
 import { Anchored, type Box } from './anchored'
@@ -196,6 +197,8 @@ export interface Hud {
 		levels: Port['levels']
 		output: Output | null
 		/** Il passaggio successivo della filiera: cosa farebbe al livello 1 finché non è costruito. */
+		/** Si lavora a metà ritmo perché è notte. */
+		night: boolean
 		step: { built: boolean; output: Output; next: number; share: number } | null
 		quality: Port['quality']
 		/** Spazio e produzione dopo il prossimo miglioramento. */
@@ -504,6 +507,11 @@ export class Session {
 		if (portId === pick.from) return this.say(`${port.name} è già la partenza: ora tocca dove portarla`, 3)
 		if (!port.buys.includes(pick.good)) return this.say(`${port.name} non compra ${name}`, 3)
 		this.carry(pick.good, pick.from, portId)
+	}
+	/** Le rotte migliori per una merce, con il mercantile indicato. */
+	suggest(routeId: number, good: GoodId, from: number | null) {
+		const sources = this.sourcesOf(good).filter(p => from === null || p.id === from)
+		return suggestRoutes(this.game, this.routeById(routeId)!, good, sources)
 	}
 	/** Aggiunge un trasporto alla rotta aperta. */
 	carry = (good: GoodId, from: number, to: number) => {
@@ -950,6 +958,7 @@ export class Session {
 						stock: { ...port.stock },
 						storeSize: storeSize(port),
 						levels: { ...port.levels },
+						night: port.pace < 1,
 						output: outputOf(port),
 						next: {
 							storeSize: storeSize({ ...port, levels: { ...port.levels, store: port.levels.store + 1 } }),
@@ -1079,13 +1088,11 @@ export class Session {
 			missing: missingFor(port, output) ?? (step?.perMinute ? missingFor(port, step) : null),
 			garrison: { ...port.garrison, suspended: port.garrison.losses >= SETBACKS },
 			exposed: sieges.exposed(port),
-			affordable: works.some(
-				id =>
-					!(id === 'work' && !output) &&
-					!(id === 'step' && !port.step) &&
-					worksLevel(id, port) <= ship.level &&
-					ship.gold >= worksCost(id, port.levels[id]),
-			),
+			affordable: works.some(id => {
+				if ((id === 'work' && !output) || (id === 'step' && !port.step) || worksLevel(id, port) > ship.level) return false
+				const { cost, ready } = this.game.worksQuote(id, port)
+				return ready && ship.gold >= cost
+			}),
 		}
 	}
 

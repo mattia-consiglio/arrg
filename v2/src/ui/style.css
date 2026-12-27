@@ -1220,6 +1220,7 @@ ul.crew.known {
 	opacity: 0.45;
 	cursor: default;
 }
+.materials,
 .row .name .materials {
 	display: flex;
 	flex-wrap: wrap;
@@ -1229,6 +1230,9 @@ ul.crew.known {
 
 .materials span {
 	white-space: nowrap;
+}
+.materials .short {
+	color: var(--red);
 }
 .materials .got {
 	color: #2c6e3f;
@@ -1455,6 +1459,18 @@ ul.crew.known {
 	width: fit-content;
 	max-width: min(460px, 100% - 24px);
 	margin: 0 auto;
+}
+/* Con una scheda aperta l'avviso le sta davanti, o non si vedrebbe. */
+.messages:has(~ .panel) {
+	top: auto;
+	bottom: 12px;
+	font-size: 18px;
+	z-index: 4;
+	pointer-events: none;
+}
+.messages:has(~ .panel) p {
+	padding: 8px 14px;
+	background: #1d1512f2;
 }
 .diagnosis {
 	position: fixed;
@@ -1903,4 +1919,21 @@ div.node {
 		min-width: 0;
 		font-size: 15px;
 	}
+}
+
+/* Rotte suggerite: il motivo sopra, i numeri sotto. */
+.row.suggested .name .odds-line {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 12px;
+}
+.suggested .odds-line span {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.flow .lead.with-icon {
+	justify-content: flex-start;
+	margin: 0;
 }

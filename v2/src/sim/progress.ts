@@ -7,9 +7,7 @@ import {
 	PRICES,
 	isSold,
 	MEALS,
-	RECIPES,
 	SELL_SHARE,
-	type RecipeId,
 	statsFor,
 	GOODS,
 	SUPPLY_IDS,
@@ -194,8 +192,3 @@ export const refitCost = (category: 'cargo' | WarshipId, level: number) => Math.
 /** L'oro che vale un carico, ai prezzi normali. */
 export const cargoWorth = (cargo: Goods) => Math.floor(GOOD_IDS.reduce((sum, id) => sum + cargo[id] * PRICES[id] * SELL_SHARE, 0))
 
-/** Materiali per portare un oggetto dal livello indicato a quello dopo, o per una nave nuova. */
-export function materialsFor(id: RecipeId, owned = 0) {
-	const list = Object.entries(RECIPES[id]) as [GoodId, number][]
-	return list.map(([good, amount]): [GoodId, number] => [good, Math.ceil(amount * (1 + owned / 2))])
-}

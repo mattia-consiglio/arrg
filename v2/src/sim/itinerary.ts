@@ -1,4 +1,5 @@
 import { GOOD_IDS } from './data'
+import { reserveOf } from './materials'
 import { outputOf, stepOf } from './production'
 import type { GoodId, Port, Stop } from './types'
 
@@ -24,7 +25,7 @@ export const makesHere = (port: Port): GoodId[] => [outputOf(port), stepOf(port)
 /** Ciò che una nave può caricare lì: quello che il porto produce e quello che ha in magazzino da parte. */
 export const loadsAt = (port: Port): GoodId[] => {
 	const made = makesHere(port)
-	return [...made, ...GOOD_IDS.filter(id => !made.includes(id) && port.stock[id] >= 1 && !needs(port, id))]
+	return [...made, ...GOOD_IDS.filter(id => !made.includes(id) && port.stock[id] - reserveOf(port, id) >= 1 && !needs(port, id))]
 }
 
 /** Una tappa già pronta per un porto. */
