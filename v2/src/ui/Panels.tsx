@@ -303,6 +303,9 @@ function Market({ hud, session }: Omit<Props, 'close'>) {
 						<button className="max" disabled={trade[id] >= most} onClick={() => set(id, most)} aria-label={`Massimo ${name}`}>
 							Max
 						</button>
+						<button className="max" disabled={now === 0} onClick={() => set(id, -held)} aria-label={`Vendi tutto: ${name}`}>
+							Vendi tutto
+						</button>
 					</div>
 				)
 			})}

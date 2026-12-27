@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pointsFor, statsFor } from '../sim/data'
 import { Game } from '../sim/game'
-import { parseSave } from './save'
+import { parseSave, writeSave } from './save'
 
 /** Prima delle corazze l'equipaggiamento aveva tre voci. */
 const OLD_GEAR = { hull: 1, guns: 0, sails: 0 }
@@ -63,4 +63,24 @@ describe('partite salvate', () => {
 		expect(game.player!.gold).toBeGreaterThanOrEqual(70)
 		expect(game.world.routes[0].earned).toBeGreaterThanOrEqual(9)
 	})
+
+	it('i difensori affondati restano affondati ricaricando, e quelli colpiti restano colpiti', () => {
+		const memory = new Map<string, string>()
+		vi.stubGlobal('localStorage', { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => memory.set(k, v), removeItem: (k: string) => memory.delete(k) })
+		const game = new Game(5)
+		const port = game.world.ports.find(p => p.owner === 'enemy' && p.defence.towers + p.defence.ships.length > 2)!
+		const [down, hurt, ...well] = game.guardsOf(port.id)
+		game.world.ships = game.world.ships.filter(s => s !== down)
+		game.world.respawns.push({ spawn: { category: down.category, level: down.level, home: down.home, roam: 0, guards: port.id }, left: 200 })
+		hurt.hp = 20
+		writeSave(game.world, game.player!)
+		const again = new Game(1, parseSave()!.game)
+		const guards = again.guardsOf(port.id)
+		expect(guards).toHaveLength(1 + well.length)
+		expect(guards.some(g => g.hp === 20)).toBe(true)
+		for (let t = 0; t < 10; t += 0.05) again.step(0.05)
+		expect(again.guardsOf(port.id)).toHaveLength(1 + well.length)
+	})
+
+	afterEach(() => vi.unstubAllGlobals())
 })

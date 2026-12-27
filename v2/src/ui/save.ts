@@ -1,6 +1,6 @@
-import { isWarship, type WarshipId, NO_GEAR, NO_GOODS, pointsFor, STARTING_MOOD, STARTING_GOODS, WORLD_SIZE } from '../sim/data'
+import { isWarship, type WarshipId, NO_GEAR, NO_GOODS, pointsFor, STARTING_MOOD, STARTING_GOODS, statsFor, WORLD_SIZE } from '../sim/data'
 import type { Volumes } from '../audio/sound'
-import type { SavedGame, SavedPlayer, SavedPort, SavedRoute, SavedWarship } from '../sim/game'
+import type { SavedGame, SavedGuard, SavedPlayer, SavedPort, SavedRoute, SavedWarship } from '../sim/game'
 import { mapOfSea } from '../sim/seas'
 import type { Gear, GoodId, Goods, Ship, Tally, World } from '../sim/types'
 import { fogCells } from '../sim/vision'
@@ -325,7 +325,7 @@ export function sailAway(to: number) {
 }
 
 /** Falso se questa finestra non può più salvare. */
-export function writeSave({ map, generated, ports, routes, ships, explored, time, lairs, sea, beaten, tally }: World, ship: Ship) {
+export function writeSave({ map, generated, ports, routes, ships, explored, time, lairs, sea, beaten, tally, respawns }: World, ship: Ship) {
 	if (!ownsSave()) return false
 	const { x, z, heading, hp, gold, level, xp, points, gear, cargo, mood, freeRespec } = ship
 	const player: SavedPlayer = {
@@ -352,6 +352,12 @@ export function writeSave({ map, generated, ports, routes, ships, explored, time
 			ports: ports
 				.filter(i => i.owner === 'player' || i.levels.store > 1 || i.levels.work > 1 || i.levels.step > 0)
 				.map(({ id, owner, chest, stock, levels, share, truceUntil, garrison }): SavedPort => ({ id, owner, chest, stock, levels, share, truceUntil, garrison })),
+			guards: [
+				...ships
+					.filter(s => s.owner === 'enemy' && s.guards && s.hp < statsFor(s).maxHp)
+					.map(({ guards, home, hp }): SavedGuard => ({ ...home, port: guards!, hp })),
+				...respawns.filter(r => r.spawn.guards).map(({ spawn, left }): SavedGuard => ({ ...spawn.home, port: spawn.guards!, left })),
+			],
 			fleet: ships
 				.filter(s => s.owner === 'player' && isWarship(s))
 				.map(({ x, z, heading, hp, level, points, category, post }): SavedWarship => ({

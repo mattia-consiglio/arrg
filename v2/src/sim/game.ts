@@ -194,11 +194,16 @@ export interface SavedGame {
 	sea?: number
 	beaten?: boolean
 	tally?: Tally
+	/** I difensori dei porti nemici, colpiti o affondati. Chi manca dall'elenco sta bene. */
+	guards?: SavedGuard[]
 	/** Vero solo al primo avvio dopo un viaggio: la flotta al seguito compare accanto al giocatore. */
 	arriving?: boolean
 }
 
 export type SavedWarship = Pick<Ship, 'x' | 'z' | 'heading' | 'hp' | 'level' | 'points'> & { category: WarshipId; post: Post }
+
+/** Un difensore si riconosce dal suo posto. Ha `hp` se è in piedi, `left` secondi al ritorno se è affondato. */
+export type SavedGuard = Point & { port: number } & ({ hp: number } | { left: number })
 
 export interface SavedRoute {
 	stops: Stop[]
@@ -399,7 +404,7 @@ export class Game {
 			busy: () => this.inBattle || !!this.player?.docked,
 		})
 		for (const spawn of atlas.spawns) this.addShip('enemy', spawn)
-		for (const port of this.world.ports) if (port.owner === 'enemy') this.placeGuards(port)
+		for (const port of this.world.ports) if (port.owner === 'enemy') this.placeGuards(port, saved?.guards)
 		this.summonBoss()
 		this.vision.look(this.eyes(), this.landfalls())
 	}
@@ -705,12 +710,21 @@ export class Game {
 		return Array.from({ length: port.defence.towers }, (_, i) => this.offDock(port, i % 2 ? -17 : 17, 5))
 	}
 
-	private placeGuards(port: Port) {
+	private placeGuards(port: Port, known: SavedGuard[] = []) {
 		const { level, ships } = port.defence
-		for (const home of this.towerSpots(port)) this.addShip('enemy', { category: 'tower', level, home, roam: 0, guards: port.id })
-		ships.forEach((category, i) =>
-			this.addShip('enemy', { category, level, home: this.offDock(port, i % 2 ? 14 : -14, 26), roam: 16, guards: port.id }),
-		)
+		const spawns: EnemySpawn[] = [
+			...this.towerSpots(port).map(home => ({ category: 'tower' as const, level, home, roam: 0, guards: port.id })),
+			...ships.map((category, i) => ({ category, level, home: this.offDock(port, i % 2 ? 14 : -14, 26), roam: 16, guards: port.id })),
+		]
+		for (const spawn of spawns) {
+			const last = known.find(g => g.port === port.id && distance(g, spawn.home) < 1)
+			if (last && 'left' in last) {
+				this.world.respawns.push({ spawn, left: last.left })
+				continue
+			}
+			const ship = this.addShip('enemy', spawn)
+			if (last) ship.hp = Math.max(1, Math.min(ship.hp, last.hp))
+		}
 	}
 
 	// --- Negozio e crescita ---
