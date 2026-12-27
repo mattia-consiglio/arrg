@@ -1,6 +1,7 @@
 import { Sound } from '../audio/sound'
 import { View } from '../render/view'
 import { beastHeight } from '../render/beastModel'
+import { shipHeight } from '../render/shipModel'
 import { ABILITIES, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, LANDING_SECONDS, NO_GOODS, statsFor, GOODS } from '../sim/data'
 import { Game, type AwayReport } from '../sim/game'
 import { SEIZE_SECONDS } from '../sim/sieges'
@@ -764,7 +765,7 @@ export class Session {
 	private mastHeight(ship: Ship) {
 		if (ship.category === 'tower') return 10
 		if (isBeast(ship.category)) return beastHeight(ship.category, ship.level)
-		return (7 + Math.min(ship.level, 10) * 0.9) * 0.72 + 3
+		return shipHeight(ship.level) + 1.5
 	}
 
 	private label(key: string, used: Set<string>) {

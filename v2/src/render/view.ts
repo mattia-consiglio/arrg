@@ -2,16 +2,16 @@ import * as THREE from 'three'
 import { isBeast, shipLength, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
 import { darkness } from '../sim/monsters'
-import type { BeastId, GameEvent, Point, Route, Ship, ShotLook } from '../sim/types'
+import type { BeastId, GameEvent, Point, Route, Ship, Shot, ShotLook } from '../sim/types'
 import { beastGeometry, beastScale, GLOWS } from './beastModel'
 import { HullWater } from './hullWater'
 import { IslandLife, merge } from './islandLife'
 import { IslandMesh } from './islandMesh'
 import { Atmosphere, patched } from './materials'
-import { glowMesh, Night } from './night'
+import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
-import { towerGeometry } from './towerModel'
-import { shipBeam, shipGeometry, type ShipCategory } from './shipModel'
+import { towerGeometry, towerMuzzle } from './towerModel'
+import { shipBeam, muzzleOf, shipGeometry, shipLights, type ShipCategory } from './shipModel'
 import { createShipMaterials } from './shipMaterial'
 import { TapMarks } from './tapMarks'
 import { Terrain } from './terrain'
@@ -49,6 +49,8 @@ const RISKY_ROUTE = new THREE.Color(0xff7a55)
 interface ShipView {
 	group: THREE.Group
 	mesh: THREE.Mesh
+	/** Le luci della nave, null per torri e mostri. */
+	lights: THREE.Mesh | null
 	level: number
 	/** Rollio dato dalla bordata, torna a zero come una molla. */
 	kick: number
@@ -102,6 +104,10 @@ export class View {
 	private readonly wakes = new Wakes()
 	private readonly tapMarks = new TapMarks()
 	private readonly night = new Night()
+	/** Da dove è partito ogni colpo in volo. */
+	private readonly muzzles = new WeakMap<Shot, THREE.Vector3>()
+	/** Finestre e fanali di tutte le navi. */
+	private readonly lamps = lampMaterial()
 	private readonly lairZones = new THREE.Group()
 	private readonly balls: THREE.InstancedMesh
 	private readonly dashes: THREE.InstancedMesh
@@ -496,6 +502,8 @@ export class View {
 	private syncLairs(dt: number) {
 		// Sulla mappa la notte è più leggera, per leggerla bene.
 		this.night.update(darkness(this.game.world.time) * (1 - 0.6 * ease(this.mapBlend)))
+		this.lamps.opacity = darkness(this.game.world.time)
+		this.lamps.visible = this.lamps.opacity > 0.01
 		this.game.world.lairs.forEach((lair, i) => {
 			const zone = this.lairZones.children[i]
 			zone.visible = this.game.vision.knows(lair)
@@ -544,7 +552,12 @@ export class View {
 		const light = isBeast(ship.category) && GLOWS[ship.category]
 		const glow = light ? glowMesh(light, 9, ship.category === 'jelly') : null
 		if (glow) group.add(glow.mesh)
-		return { group, mesh, level: ship.level, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, heading: ship.heading, glow }
+		const lights = !isBeast(ship.category) && ship.category !== 'tower' ? new THREE.Mesh(shipLights(ship), this.lamps) : null
+		if (lights) {
+			lights.renderOrder = GLOW_ORDER
+			group.add(lights)
+		}
+		return { group, mesh, lights, level: ship.level, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, heading: ship.heading, glow }
 	}
 
 	private syncShips(dt: number) {
@@ -564,6 +577,7 @@ export class View {
 			if (view.level !== ship.level) {
 				view.level = ship.level
 				view.mesh.geometry = this.geometryOf(ship)
+				if (view.lights) view.lights.geometry = shipLights(ship)
 			}
 			view.kickSpeed += (-view.kick * 60 - view.kickSpeed * 5) * dt
 			view.kick += view.kickSpeed * dt
@@ -699,9 +713,10 @@ export class View {
 		for (const shot of this.game.world.shots) {
 			if (shot.delay > 0 || n >= MAX_BALLS || shot.look === 'bite') continue
 			const t = Math.min(1, shot.time / shot.flight)
-			const x = mix(shot.start.x, shot.end.x, t)
-			const y = 1.4 * (1 - t) + Math.sin(t * Math.PI) * (1.5 + shot.flight * 3.2) + 0.4 * t
-			const z = mix(shot.start.z, shot.end.z, t)
+			const from = this.muzzles.get(shot) ?? { ...shot.start, y: 1.4 }
+			const x = mix(from.x, shot.end.x, t)
+			const y = from.y * (1 - t) + Math.sin(t * Math.PI) * (1.5 + shot.flight * 3.2) + 0.4 * t
+			const z = mix(from.z, shot.end.z, t)
 			this.matrix.makeTranslation(x, y, z)
 			const ball = shot.look === 'ball'
 			if (!ball) this.matrix.scale(this.shotSize)
@@ -850,7 +865,16 @@ export class View {
 			const view = this.ships.get(event.shipId)
 			if (!ship || !view) return
 			const side = dx * Math.cos(ship.heading) - dz * Math.sin(ship.heading) > 0 ? 1 : -1
-			if (look === 'ball') this.particles.muzzle(start.x, 1.1, start.z, dx, dz)
+			// La palla parte dalla bocca di un cannone vero, dovunque stia sul modello mentre la nave ondeggia.
+			const from = new THREE.Vector3(start.x, 1.1, start.z)
+			if (ship.category === 'tower') view.mesh.localToWorld(from.copy(towerMuzzle(Math.atan2(dx, dz) - view.group.rotation.y)))
+			else if (!isBeast(ship.category)) {
+				const gun = muzzleOf(ship, side, event.shot.along, event.shot.id)
+				view.group.updateMatrixWorld()
+				view.mesh.localToWorld(from.set(gun.x, gun.y, gun.z))
+			}
+			this.muzzles.set(event.shot, from)
+			if (look === 'ball') this.particles.muzzle(from.x, from.y, from.z, dx, dz)
 			else this.particles.spit(start.x, start.z, dx, dz, look === 'bite' ? 0xe4f5f3 : SHOTS[look].getHex())
 			view.kickSpeed += side * 0.5
 		}

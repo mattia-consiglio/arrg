@@ -4,7 +4,7 @@ import * as THREE from 'three'
 const MOON = new THREE.Color(0.36, 0.45, 0.78)
 /** Il velo si stende dopo il mondo, le luci dopo il velo. */
 const VEIL_ORDER = 900
-const GLOW_ORDER = 910
+export const GLOW_ORDER = 910
 
 /** Un velo blu su tutto lo schermo, più scuro quando è notte. */
 export class Night {
@@ -32,6 +32,12 @@ export class Night {
 		this.mesh.visible = dark > 0.01
 	}
 }
+
+/** Per ciò che di notte fa luce da sé: si disegna sopra il velo, un filo davanti al suo modello. */
+export const lampMaterial = () =>
+	new THREE.MeshBasicMaterial({
+		color: 0xffd27a, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+	})
 
 let halo: THREE.BufferGeometry | null = null
 

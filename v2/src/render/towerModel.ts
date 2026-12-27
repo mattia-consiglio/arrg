@@ -1,4 +1,4 @@
-import type * as THREE from 'three'
+import * as THREE from 'three'
 import type { Owner } from '../sim/types'
 import { flagCloth, hash, Voxels } from './voxel'
 
@@ -51,4 +51,10 @@ export function towerGeometry(owner: Owner) {
 	const geometry = v.toGeometry(TOWER_VOXEL, { x: c + 0.5, y: 2, z: c + 0.5 })
 	cache.set(owner, geometry)
 	return geometry
+}
+
+/** Bocca del cannone rivolto più vicino a una direzione, rispetto al centro della torre. */
+export function towerMuzzle(heading: number) {
+	const angle = Math.round(heading / (Math.PI / 4)) * (Math.PI / 4)
+	return new THREE.Vector3(Math.sin(angle) * 13, 13.8, Math.cos(angle) * 13).multiplyScalar(TOWER_VOXEL)
 }
