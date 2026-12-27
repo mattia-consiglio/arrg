@@ -48,18 +48,23 @@ export function listen(canvas: HTMLCanvasElement, view: View, { tap }: Taps) {
 			return
 		}
 		if (!dragging && Math.hypot(now.x - start.x, now.y - start.y) < DRAG_START) return
-		dragging = true
-		if (!view.mapOpen) view.panBetween(before, now)
+		dragging = view.dragging = true
+		view.panBetween(before, now)
 		fingers.set(e.pointerId, now)
 	}
 	const up = (e: PointerEvent) => {
-		if (!fingers.delete(e.pointerId) || fingers.size || dragging) return
+		if (!fingers.delete(e.pointerId) || fingers.size) return
+		view.dragging = false
+		if (dragging) return
 		const near = Math.hypot(e.clientX - last.x, e.clientY - last.y) < 40
 		const double = near && e.timeStamp - last.time < DOUBLE_TAP
 		last = { time: double ? 0 : e.timeStamp, x: e.clientX, y: e.clientY }
 		tap(e.clientX, e.clientY, double)
 	}
-	const cancel = (e: PointerEvent) => fingers.delete(e.pointerId)
+	const cancel = (e: PointerEvent) => {
+		fingers.delete(e.pointerId)
+		if (!fingers.size) view.dragging = false
+	}
 	const wheel = (e: WheelEvent) => {
 		e.preventDefault()
 		view.zoomBy(Math.exp(e.deltaY * 0.0012))

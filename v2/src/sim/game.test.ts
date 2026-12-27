@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { ISLANDS, pointsFor, statsFor, totalPoints, WORLD_SIZE } from './data'
+import { ISLANDS, pointsFor, SAFE_RADIUS, statsFor, SUPPLIES, totalPoints, WORLD_SIZE } from './data'
 import { Game } from './game'
+import {
+	autoAssign,
+	cargoUsed,
+	freePoints,
+	gearCost,
+	maxPerStat,
+	respecCost,
+	spentPoints,
+	xpToNext,
+} from './progress'
 import { distance, Navigator, shoreDistance } from './path'
 import type { CategoryId } from './types'
 
@@ -24,8 +34,8 @@ describe('punti statistica', () => {
 describe('navigazione', () => {
 	it('aggira le isole senza toccare terra', () => {
 		const navigator = new Navigator(ISLANDS, WORLD_SIZE)
-		const from = { x: 45, z: -150 }
-		const path = navigator.find(from, { x: 45, z: 0 })
+		const from = { x: 112, z: -320 }
+		const path = navigator.find(from, { x: 112, z: -80 })
 		expect(path.length).toBeGreaterThan(1)
 		let at = from
 		for (const next of path) {
@@ -42,14 +52,15 @@ describe('navigazione', () => {
 
 	it('un tocco sulla terra porta al mare vicino', () => {
 		const navigator = new Navigator(ISLANDS, WORLD_SIZE)
-		expect(shoreDistance(ISLANDS, navigator.nearestSea({ x: 45, z: -92 }))).toBeGreaterThan(4)
+		expect(shoreDistance(ISLANDS, navigator.nearestSea({ x: 112, z: -220 }))).toBeGreaterThan(4)
 	})
 
 	it('ogni molo è in acqua e raggiungibile', () => {
 		const game = new Game()
 		for (const island of ISLANDS) expect(shoreDistance(ISLANDS, island.dock)).toBeGreaterThan(4)
 		game.dockAt(4)
-		run(game, 60)
+		game.player!.hp = 1e6
+		run(game, 90)
 		expect(game.player?.docked).toBe(true)
 	})
 })
@@ -84,14 +95,14 @@ describe('gioco', () => {
 		const enemy = game.world.ships.find(s => s.owner === 'enemy' && s.category === 'cargo')!
 		game.attack(enemy.id)
 		let answered = false
-		for (let t = 0; t < 90 && game.ship(enemy.id); t += 1 / 30) {
+		for (let t = 0; t < 150 && game.ship(enemy.id); t += 1 / 30) {
 			game.step(1 / 30)
 			answered ||= enemy.targetId === game.world.playerId
 		}
 		expect(answered).toBe(true)
 		expect(game.ship(enemy.id)).toBeUndefined()
 		expect(game.world.barrels.length).toBeGreaterThan(0)
-		while (game.world.barrels.length && game.world.time < 200) {
+		while (game.world.barrels.length && game.world.time < 300) {
 			game.sailTo(game.world.barrels[0])
 			run(game, 2)
 		}
@@ -113,6 +124,7 @@ describe('gioco', () => {
 		const game = new Game(4)
 		const player = game.player!
 		player.gold = 101
+		player.level = 5
 		player.hp = 1
 		const boss = game.world.ships.find(s => s.level === 9)!
 		Object.assign(player, { x: boss.x + 14, z: boss.z })
@@ -121,6 +133,136 @@ describe('gioco', () => {
 		run(game, 5)
 		expect(game.player!.gold).toBe(50)
 		expect(game.player!.hp).toBe(statsFor(player).maxHp)
+		expect(game.player!.level).toBe(3)
+		expect(game.player!.freeRespec).toBe(true)
+		expect(freePoints(player)).toBe(0)
 		expect(game.world.barrels.reduce((sum, b) => sum + b.gold, 0)).toBe(51)
+	})
+})
+
+/** Una partita con la nave già attraccata nel porto di partenza. */
+const inPort = (seed = 1) => {
+	const game = new Game(seed)
+	game.dockAt(1)
+	run(game, 5)
+	expect(game.port).toBeDefined()
+	return game
+}
+
+describe('crescita', () => {
+	it('affondare una nave dà esperienza e poi un livello con punti da assegnare', () => {
+		const game = new Game(5)
+		const player = game.player!
+		player.xp = xpToNext(1) - 1
+		const enemy = game.world.ships.find(s => s.owner === 'enemy' && s.level === 1)!
+		enemy.hp = 1
+		game.attack(enemy.id)
+		for (let t = 0; t < 90 && game.ship(enemy.id); t += 1 / 30) game.step(1 / 30)
+		expect(player.level).toBe(2)
+		expect(freePoints(player)).toBe(3)
+		const next = autoAssign('flagship', 2, player.points)
+		expect(game.assignPoints(next)).toBe(true)
+		expect(spentPoints(player.points)).toBe(totalPoints(2))
+	})
+
+	it('spostare punti già assegnati si paga e si fa solo in porto', () => {
+		const game = new Game(1)
+		const swap = { life: 2, attack: 4, hold: 3 }
+		game.player!.gold = 100
+		expect(game.pointsProblem(swap)).toBe('port')
+		game.dockAt(1)
+		run(game, 5)
+		game.player!.gold = 0
+		expect(game.pointsProblem(swap)).toBe('gold')
+		game.player!.gold = 100
+		expect(game.assignPoints(swap)).toBe(true)
+		expect(game.player!.gold).toBe(100 - respecCost(1))
+	})
+
+	it('una voce non supera il tetto e la stiva non scende sotto il carico', () => {
+		const game = inPort()
+		game.player!.gold = 1000
+		expect(game.pointsProblem({ life: maxPerStat(1) + 1, attack: 0, hold: 2 })).toBe('invalid')
+		game.buySupply('water', 20)
+		expect(game.pointsProblem({ life: 5, attack: 4, hold: 0 })).toBe('hold')
+	})
+})
+
+describe('negozio e provviste', () => {
+	it('si compra solo in un porto amico, entro oro e stiva', () => {
+		const away = new Game(1)
+		away.player!.gold = 500
+		expect(away.buySupply('food', 5)).toBe(0)
+
+		const game = inPort()
+		const player = game.player!
+		player.gold = SUPPLIES.food.price * 3
+		expect(game.buySupply('food', 5)).toBe(3)
+		expect(player.gold).toBe(0)
+		player.gold = 1000
+		game.buySupply('water', 1000)
+		expect(cargoUsed(player.supplies)).toBe(statsFor(player).hold)
+	})
+
+	it('un equipaggiamento migliora la nave e non supera il suo livello', () => {
+		const game = inPort()
+		const player = game.player!
+		player.gold = 1000
+		const before = statsFor(player).maxHp
+		expect(game.buyGear('hull')).toBe(true)
+		expect(player.gold).toBe(1000 - gearCost('hull', 0))
+		expect(statsFor(player).maxHp).toBeGreaterThan(before)
+		expect(player.hp).toBe(statsFor(player).maxHp)
+		expect(game.buyGear('hull')).toBe(false)
+	})
+
+	it("in mare le scorte finiscono e l'umore cala, in porto risale", () => {
+		const game = new Game(1)
+		const player = game.player!
+		player.supplies = { food: 0.1, water: 0.1, rum: 0 }
+		run(game, 120)
+		expect(player.supplies).toEqual({ food: 0, water: 0, rum: 0 })
+		const low = player.mood
+		expect(low).toBeLessThan(50)
+		game.dockAt(1)
+		run(game, 30)
+		expect(player.mood).toBeGreaterThan(low)
+	})
+})
+
+describe('zona sicura', () => {
+	it('chi insegue smette quando il giocatore rientra, e nessuno spara', () => {
+		const game = new Game(6)
+		const player = game.player!
+		const dock = game.world.islands[0].dock
+		const enemy = game.world.ships.find(s => s.owner === 'enemy' && s.level === 2)!
+		Object.assign(enemy, { x: dock.x + SAFE_RADIUS + 8, z: dock.z })
+		Object.assign(player, { x: dock.x + SAFE_RADIUS + 24, z: dock.z })
+		game.attack(enemy.id)
+		for (let t = 0; t < 20 && enemy.targetId === null; t += 1 / 30) game.step(1 / 30)
+		expect(enemy.targetId).toBe(player.id)
+		Object.assign(player, { x: dock.x, z: dock.z, path: [], chasing: false })
+		player.hp = 50
+		run(game, 1)
+		expect(enemy.targetId).toBeNull()
+		run(game, 10)
+		expect(player.hp).toBe(50)
+		expect(game.world.shots).toHaveLength(0)
+	})
+})
+
+describe('mappa', () => {
+	it('le isole hanno nomi propri, uguali per la stessa partita', () => {
+		const names = (seed: number) => new Game(seed).world.islands.map(i => i.name)
+		expect(new Set(names(3)).size).toBe(ISLANDS.length)
+		expect(names(3)).toEqual(names(3))
+		expect(names(3)).not.toEqual(names(4))
+	})
+
+	it('tra due isole serve almeno mezzo minuto alla nave iniziale', () => {
+		const { speed } = statsFor({ level: 1, category: 'flagship', points: pointsFor('flagship', 1) })
+		for (const a of ISLANDS)
+			for (const b of ISLANDS)
+				if (a.id !== b.id) expect(distance(a.dock, b.dock) / speed).toBeGreaterThan(30)
 	})
 })

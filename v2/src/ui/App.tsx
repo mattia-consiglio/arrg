@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { SUPPLIES, SUPPLY_IDS } from '../sim/data'
+import { Icon, type IconName } from './Icon'
+import { SettingsPanel, ShipPanel, ShopPanel, type PanelName } from './Panels'
 import { Session, type Hud } from './session'
 
 const HINT_KEY = 'arrg2.hint'
@@ -40,51 +43,111 @@ export function App() {
 
 function Panels({ session }: { session: Session }) {
 	const hud = useSyncExternalStore(session.subscribe, session.snapshot)
+	const [panel, setPanel] = useState<PanelName | null>(null)
+	const close = () => setPanel(null)
+	const toggle = (name: PanelName) => setPanel(panel === name ? null : name)
+	const canShop = !!hud.port?.friendly
+	// Salpando o affondando il pannello non ha più senso.
+	if ((panel === 'shop' && !canShop) || (panel === 'ship' && hud.sunk)) setPanel(null)
+
 	return (
 		<div className="hud">
-			<Status hud={hud} />
+			<Status hud={hud} openShip={() => toggle('ship')} />
 			<nav className="tools">
-				<button onClick={session.toggleMap} aria-pressed={hud.mapOpen}>
-					{hud.mapOpen ? 'Chiudi mappa' : 'Mappa'}
-				</button>
-				{!hud.following && !hud.mapOpen && <button onClick={session.center}>Centra</button>}
-				<button onClick={session.goHome}>Porto</button>
-				<button className="quiet" onClick={session.toggleEffects}>
-					Effetti: {hud.richEffects ? 'alti' : 'bassi'}
-				</button>
+				<Tool icon="map" label={hud.mapOpen ? 'Chiudi mappa' : 'Mappa'} on={hud.mapOpen} act={session.toggleMap} />
+				<Tool icon="ship" label="La tua nave" on={panel === 'ship'} alert={hud.freePoints > 0} act={() => toggle('ship')} />
+				<Tool icon="port" label="Torna in porto" act={session.goHome} />
+				<Tool icon="settings" label="Impostazioni" on={panel === 'settings'} act={() => toggle('settings')} />
+				{(!hud.following || hud.mapOpen) && (
+					<Tool icon="center" label="Centra sulla nave" act={session.center} />
+				)}
 			</nav>
-			<Target hud={hud} session={session} />
+			{!panel && <Target hud={hud} session={session} />}
+			{!panel && !hud.target && hud.port && (
+				<section className="target port" aria-label="Porto">
+					<div>
+						<h2>{hud.port.name}</h2>
+						<p>
+							{!hud.port.friendly
+								? 'Isola nemica'
+								: hud.hp < hud.maxHp
+									? 'Riparazione in corso'
+									: `${hud.port.kind}, zona sicura`}
+						</p>
+					</div>
+					{canShop && (
+						<button className="fire" onClick={() => setPanel('shop')}>
+							Negozio
+						</button>
+					)}
+				</section>
+			)}
 			<div className="messages" role="status">
 				{hud.message && <p key={hud.message.id}>{hud.message.text}</p>}
 				{hud.sunk && <p className="lost">La tua nave è affondata</p>}
-				{hud.port && (
-					<p>
-						{hud.port.friendly
-							? hud.hp < hud.maxHp
-								? `Porto di ${hud.port.name}: riparazione in corso`
-								: `Sei nel porto di ${hud.port.name}`
-							: `${hud.port.name} è un'isola nemica`}
-					</p>
-				)}
 			</div>
+			{panel === 'ship' && !hud.sunk && (
+				// Livello e punti confermati fanno ripartire la bozza da capo.
+				<ShipPanel key={`${hud.level} ${Object.values(hud.points)}`} hud={hud} session={session} close={close} />
+			)}
+			{panel === 'shop' && <ShopPanel hud={hud} session={session} close={close} />}
+			{panel === 'settings' && <SettingsPanel hud={hud} session={session} close={close} />}
 			<Hint />
 			<p className="rotate">Ruota il telefono in orizzontale per vedere più mare</p>
 		</div>
 	)
 }
 
-function Status({ hud }: { hud: Hud }) {
+interface ToolProps {
+	icon: IconName
+	label: string
+	on?: boolean
+	alert?: boolean
+	act: () => void
+}
+
+const Tool = ({ icon, label, on, alert, act }: ToolProps) => (
+	<button className="square" onClick={act} aria-label={label} title={label} aria-pressed={on}>
+		<Icon name={icon} />
+		{alert && <em>!</em>}
+	</button>
+)
+
+function Status({ hud, openShip }: { hud: Hud; openShip: () => void }) {
 	return (
 		<section className="status" aria-label="La tua nave">
+			<p className="level">Liv {hud.level}</p>
 			<div className="bar" style={{ '--hp': hud.hp / hud.maxHp } as React.CSSProperties}>
 				<span>
 					Vita {hud.hp}/{hud.maxHp}
 				</span>
 			</div>
-			<p className="gold">{hud.gold} oro</p>
+			<div className="bar xp" style={{ '--hp': hud.xp / hud.xpNext } as React.CSSProperties}>
+				<span>
+					XP {hud.xp}/{hud.xpNext}
+				</span>
+			</div>
 			<p className="detail">
-				Liv {hud.level} · {hud.stats.cannons} cannoni da {hud.stats.damage} · stiva {hud.stats.hold}
+				<span className="coins">
+					<Icon name="gold" size={16} /> {hud.gold} oro
+				</span>
+				<span>Attacco {hud.attack}</span>
 			</p>
+			<ul className="crew">
+				{SUPPLY_IDS.map(id => (
+					<li key={id} className={hud.supplies[id] <= 2 ? 'low' : ''} aria-label={SUPPLIES[id].name}>
+						<Icon name={id} size={16} /> {Math.ceil(hud.supplies[id])}
+					</li>
+				))}
+				<li className={hud.mood < 50 ? 'low' : ''} aria-label="Umore dell'equipaggio">
+					<Icon name="mood" size={16} /> {hud.mood}%
+				</li>
+			</ul>
+			{hud.freePoints > 0 && (
+				<button className="fire" onClick={openShip}>
+					Assegna {hud.freePoints} punti
+				</button>
+			)}
 		</section>
 	)
 }
@@ -100,7 +163,7 @@ function Target({ hud, session }: { hud: Hud; session: Session }) {
 				</h2>
 				<div className="bar enemy" style={{ '--hp': target.hp / target.maxHp } as React.CSSProperties}>
 					<span>
-						{target.engaged ? (target.inRange ? 'A tiro' : 'Fuori tiro') : 'Selezionata'}
+						{!target.engaged ? 'Selezionata' : hud.safe ? 'Sei in zona sicura' : target.inRange ? 'A tiro' : 'Fuori tiro'}
 					</span>
 				</div>
 			</div>
@@ -127,6 +190,7 @@ function Hint() {
 			<ul>
 				<li>Tocca il mare per navigare, un'isola per attraccare.</li>
 				<li>Tocca una nave per selezionarla. Doppio tocco per attaccarla.</li>
+				<li>Affonda navi per salire di livello. Spendi l'oro nel negozio del tuo porto.</li>
 				<li>Trascina per spostare la vista, due dita per lo zoom.</li>
 			</ul>
 			<button className="fire" onClick={close}>

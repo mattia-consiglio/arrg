@@ -7,6 +7,16 @@ createRoot(document.getElementById('root')!).render(<App />)
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator)
 	window.addEventListener('load', () => {
+		// Una versione nuova appena scaricata parte subito, ma solo se si è appena aperto il gioco.
+		const opened = performance.now()
+		if (navigator.serviceWorker.controller)
+			navigator.serviceWorker.addEventListener(
+				'controllerchange',
+				() => {
+					if (performance.now() - opened < 20_000) location.reload()
+				},
+				{ once: true },
+			)
 		navigator.serviceWorker.register('/v2/sw.js', { scope: '/v2/' }).catch(console.error)
 		// Chiede al browser di non cancellare la partita se manca spazio.
 		void navigator.storage?.persist?.()

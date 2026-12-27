@@ -53,6 +53,7 @@ body,
 .status,
 .target,
 .hint,
+.panel,
 .hud button {
 	background: var(--paper);
 	clip-path: polygon(
@@ -90,26 +91,196 @@ body,
 	color: #fff6e0;
 	box-shadow: inset 0 -4px 0 #8c2a1b;
 }
-.hud button.quiet {
+.hud button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+.hud button.square {
+	position: relative;
+	width: 46px;
+	padding: 0;
+	display: grid;
+	place-content: center;
+	font-size: 24px;
+}
+.square em {
+	position: absolute;
+	top: 3px;
+	right: 6px;
+	font-style: normal;
+	font-size: 20px;
+	line-height: 1;
+	color: var(--red);
+}
+
+.panel {
+	position: absolute;
+	inset: 0;
+	margin: auto;
+	width: min(640px, calc(100% - 32px));
+	height: fit-content;
+	max-height: calc(100% - 16px);
+	display: flex;
+	flex-direction: column;
+	background: var(--paper);
+	pointer-events: auto;
+	font-size: 17px;
+	z-index: 1;
+}
+.panel header {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 8px 8px 8px 16px;
+	background: var(--paper-dark);
+}
+.panel h2 {
+	flex: 1;
+	font-size: 23px;
+	font-weight: 400;
+}
+.panel h3 {
+	font-size: 19px;
+	font-weight: 400;
+}
+.panel small {
 	font-size: 14px;
+}
+.panel .body {
+	padding: 10px 16px 14px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	touch-action: pan-y;
+}
+.panel button:not(.fire) {
+	background: var(--paper-dark);
+	box-shadow: inset 0 -4px 0 #bfa670;
+}
+.panel .columns {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px 26px;
+}
+.row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 3px 0;
+	min-height: 52px;
+}
+.row .name {
+	flex: 1;
+}
+.row .name .icon {
+	vertical-align: -3px;
+}
+.row .name small {
+	display: block;
+	line-height: 1.1;
+}
+.row button {
+	min-width: 66px;
+	padding: 0 10px;
+}
+.row input {
+	width: 28px;
+	height: 28px;
+	accent-color: var(--red);
+}
+.row.stat .points {
+	width: 34px;
+	text-align: center;
+	font-size: 22px;
+}
+.row.stat .value {
+	width: 64px;
+	text-align: right;
+	font-size: 20px;
+}
+.row.stat button {
+	min-width: 46px;
+}
+.panel .wide {
+	width: 100%;
+	margin-top: 6px;
+}
+.panel .note {
+	min-height: 1.3em;
+	font-size: 15px;
+	margin: 4px 0 8px;
+}
+.actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
 }
 
 .status {
 	justify-self: start;
 	align-self: start;
 	padding: 9px 12px;
+	width: 226px;
 	display: grid;
-	grid-template-columns: 170px auto;
-	gap: 4px 14px;
+	grid-template-columns: auto 1fr;
+	gap: 4px 10px;
 	align-items: center;
 }
-.status .gold {
-	font-size: 19px;
+.status .level {
+	font-size: 21px;
+	grid-row: span 2;
+}
+.status .detail,
+.status .crew {
+	grid-column: 1 / -1;
+	display: flex;
+	justify-content: space-between;
+	font-size: 16px;
+}
+.status .crew {
+	list-style: none;
+	padding: 0;
+}
+.crew li,
+.coins {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	white-space: nowrap;
 }
-.status .detail {
+.crew .low {
+	color: #a52a17;
+}
+.icon {
+	flex: none;
+}
+.icon.food {
+	color: #a8682c;
+}
+.icon.water {
+	color: #2a6f97;
+}
+.icon.rum {
+	color: #7a3b1d;
+}
+.icon.gold {
+	color: #a87614;
+}
+.icon.mood {
+	color: #397a36;
+}
+.crew .low .icon {
+	color: inherit;
+}
+.status button {
 	grid-column: 1 / -1;
-	font-size: 14px;
+}
+.bar.xp {
+	height: 18px;
+	line-height: 18px;
+	font-size: 13px;
+}
+.bar.xp::before {
+	background: #2a6f97;
 }
 .bar {
 	position: relative;
@@ -139,8 +310,8 @@ body,
 	grid-column: 2;
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
-	align-items: stretch;
+	gap: 6px;
+	align-items: end;
 }
 .target {
 	grid-row: 3;
@@ -206,7 +377,7 @@ body,
 	.rotate {
 		display: block;
 		position: absolute;
-		top: 118px;
+		top: 190px;
 		left: 12px;
 		max-width: 190px;
 		color: #fff6e0;
@@ -215,6 +386,9 @@ body,
 	}
 	.target > div {
 		width: 120px;
+	}
+	.panel .columns {
+		grid-template-columns: 1fr;
 	}
 }
 .failure {

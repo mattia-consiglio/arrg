@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { shoreDistance } from '../sim/path'
 import type { Island } from '../sim/types'
 
-const MAP = 512
+const MAP = 768
 
 /** Distanza dalla costa in una texture: serve per l'acqua bassa e la schiuma. */
 function shoreTexture(islands: Island[], size: number) {

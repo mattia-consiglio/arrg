@@ -6,14 +6,16 @@ const CLEARANCE = 5
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 
 /** Distanza dalla costa: negativa sulla terra, positiva in mare. */
-export function shoreDistance(islands: Island[], p: Point): number {
+type Land = Pick<Island, 'land'>
+
+export function shoreDistance(islands: Land[], p: Point): number {
 	let best = Infinity
 	for (const island of islands)
 		for (const c of island.land) best = Math.min(best, distance(c, p) - c.r)
 	return best
 }
 
-function lineIsClear(islands: Island[], a: Point, b: Point, clearance: number) {
+function lineIsClear(islands: Land[], a: Point, b: Point, clearance: number) {
 	const dx = b.x - a.x
 	const dz = b.z - a.z
 	const len2 = dx * dx + dz * dz || 1
@@ -32,7 +34,7 @@ export class Navigator {
 	private readonly blocked: Uint8Array
 
 	constructor(
-		private readonly islands: Island[],
+		private readonly islands: Land[],
 		size: number,
 	) {
 		this.n = Math.floor(size / CELL)

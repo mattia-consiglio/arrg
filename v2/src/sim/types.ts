@@ -11,6 +11,13 @@ export interface StatPoints {
 	hold: number
 }
 
+export type SupplyId = 'food' | 'water' | 'rum'
+export type Supplies = Record<SupplyId, number>
+
+export type GearId = 'hull' | 'guns' | 'sails'
+/** Livello di ogni equipaggiamento, 0 se non c'è. */
+export type Gear = Record<GearId, number>
+
 export interface ShipStats {
 	maxHp: number
 	/** Danno di una singola palla di cannone. */
@@ -33,7 +40,14 @@ export interface Ship {
 	owner: Owner
 	category: CategoryId
 	level: number
+	xp: number
 	points: StatPoints
+	gear: Gear
+	supplies: Supplies
+	/** Umore dell'equipaggio da 0 a 100. A 50 non cambia nulla. */
+	mood: number
+	/** Dopo una sconfitta la prossima ridistribuzione dei punti è gratuita. */
+	freeRespec: boolean
 	hp: number
 	x: number
 	z: number
@@ -52,6 +66,8 @@ export interface Ship {
 	/** Zona di movimento dei nemici. */
 	home: Point
 	roam: number
+	/** Livello più basso con cui può tornare in mare. */
+	baseLevel: number
 	/** Secondi di inseguimento rimasti prima di perdere interesse. */
 	aggro: number
 	wait: number
@@ -86,7 +102,10 @@ export interface Circle extends Point {
 
 export interface Island {
 	id: number
+	/** Nome proprio, diverso a ogni partita. */
 	name: string
+	/** Che tipo di isola è. */
+	kind: string
 	owner: Owner
 	biome: 'farm' | 'forest' | 'mountain' | 'rock'
 	center: Point
@@ -105,11 +124,17 @@ export type GameEvent =
 	| { type: 'pickup'; at: Point; gold: number }
 	| { type: 'docked'; islandId: number }
 	| { type: 'respawn' }
+	| { type: 'xp'; amount: number }
+	| { type: 'levelUp'; level: number }
+	| { type: 'safeWater'; inside: boolean }
+	| { type: 'ranOut'; supply: SupplyId }
 	| { type: 'lostInterest'; shipId: number }
 
 export interface World {
 	time: number
 	seed: number
+	/** Seme della mappa, fisso per tutta la partita. */
+	map: number
 	nextId: number
 	size: number
 	islands: Island[]

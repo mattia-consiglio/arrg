@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { shipLength, statsFor } from '../sim/data'
+import { SAFE_RADIUS, shipLength, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
 import type { GameEvent, Point, Ship } from '../sim/types'
 import { buildIsland } from './islandModel'
@@ -12,6 +12,9 @@ const ISO_YAW = Math.PI / 4
 const TOP_PITCH = Math.PI / 2 - 0.001
 const MIN_VIEW = 26
 const MAX_VIEW = 95
+const MIN_MAP = 260
+/** Secondi senza trascinare prima che la visuale torni sulla nave. */
+const AUTO_CENTER_AFTER = 2.5
 const SHADOW_SPAN = 70
 const MAX_BALLS = 160
 const MAX_DASHES = 220
@@ -19,6 +22,7 @@ const MAX_DASHES = 220
 interface ShipView {
 	group: THREE.Group
 	mesh: THREE.Mesh
+	level: number
 	/** Rollio dato dalla bordata, torna a zero come una molla. */
 	kick: number
 	kickSpeed: number
@@ -44,7 +48,15 @@ export class View {
 	readonly focus = { x: 0, z: 0 }
 	viewHeight = 46
 	following = true
+	/** Dopo un trascinamento la visuale torna da sola sulla nave. */
+	autoCenter = true
+	/** Un dito sta trascinando: la visuale resta dov'è. */
+	dragging = false
+	private idle = 0
 	mapOpen = false
+	/** La mappa ha centro e zoom propri. */
+	private readonly mapFocus = { x: 0, z: 0 }
+	private mapHeight = 560
 	selectedId: number | null = null
 
 	private readonly scene = new THREE.Scene()
@@ -64,6 +76,7 @@ export class View {
 	private readonly sinking: Sinking[] = []
 	private readonly ring: THREE.Mesh
 	private readonly rangeRing: THREE.LineLoop
+	private readonly safeRings = new Map<number, THREE.Mesh>()
 	private readonly barrelGeometry: THREE.BufferGeometry
 	private readonly matrix = new THREE.Matrix4()
 	private readonly raycaster = new THREE.Raycaster()
@@ -148,6 +161,16 @@ export class View {
 		this.rangeRing.visible = false
 		this.scene.add(this.ring, this.rangeRing)
 
+		const safe = new THREE.RingGeometry(SAFE_RADIUS - 0.5, SAFE_RADIUS, 96)
+		const safeMaterial = new THREE.MeshBasicMaterial({ color: 0xa8f0c0, transparent: true, opacity: 0.4 })
+		for (const island of islands) {
+			const ring = new THREE.Mesh(safe, safeMaterial)
+			ring.rotation.x = -Math.PI / 2
+			ring.position.set(island.dock.x, 0.2, island.dock.z)
+			this.scene.add(ring)
+			this.safeRings.set(island.id, ring)
+		}
+
 		this.barrelGeometry = barrelGeometry()
 		this.setRichEffects(richEffects)
 		this.resize()
@@ -178,7 +201,23 @@ export class View {
 	private get span() {
 		const aspect = this.width / this.height
 		const whole = Math.max(this.game.world.size, this.game.world.size / aspect) * 1.04
-		return mix(this.viewHeight, whole, ease(this.mapBlend))
+		return mix(this.viewHeight, Math.min(whole, this.mapHeight), ease(this.mapBlend))
+	}
+
+	/** Ingrandimento degli oggetti piccoli, che sulla mappa sarebbero puntini. */
+	private onMap(share: number) {
+		return mix(1, this.mapHeight * share, ease(this.mapBlend))
+	}
+
+	toggleMap() {
+		this.mapOpen = !this.mapOpen
+		if (this.mapOpen) this.center()
+	}
+
+	center() {
+		this.following = true
+		const { player } = this.game
+		if (player) Object.assign(this.mapFocus, { x: player.x, z: player.z })
 	}
 
 	get mapProgress() {
@@ -186,6 +225,10 @@ export class View {
 	}
 
 	zoomBy(factor: number) {
+		if (this.mapOpen) {
+			this.mapHeight = Math.max(MIN_MAP, Math.min(this.game.world.size * 1.04, this.mapHeight * factor))
+			return
+		}
 		this.viewHeight = Math.max(MIN_VIEW, Math.min(MAX_VIEW, this.viewHeight * factor))
 	}
 
@@ -193,10 +236,11 @@ export class View {
 		const a = this.seaAt(from.x, from.y)
 		const b = this.seaAt(to.x, to.y)
 		if (!a || !b) return
-		this.following = false
 		const limit = this.game.world.size / 2
-		this.focus.x = Math.max(-limit, Math.min(limit, this.focus.x + a.x - b.x))
-		this.focus.z = Math.max(-limit, Math.min(limit, this.focus.z + a.z - b.z))
+		const focus = this.mapOpen ? this.mapFocus : this.focus
+		if (!this.mapOpen) this.following = false
+		focus.x = Math.max(-limit, Math.min(limit, focus.x + a.x - b.x))
+		focus.z = Math.max(-limit, Math.min(limit, focus.z + a.z - b.z))
 		this.placeCamera(0)
 	}
 
@@ -247,6 +291,8 @@ export class View {
 		this.mapBlend += Math.max(-change, Math.min(change, target - this.mapBlend))
 		const t = ease(this.mapBlend)
 		const player = this.game.player
+		this.idle = this.dragging ? 0 : this.idle + dt
+		if (this.autoCenter && this.idle > AUTO_CENTER_AFTER) this.following = true
 		if (this.following && player) {
 			const k = 1 - Math.exp(-dt * 5)
 			this.focus.x += (player.x - this.focus.x) * k
@@ -255,8 +301,8 @@ export class View {
 		const pitch = mix(ISO_PITCH, TOP_PITCH, t)
 		const yaw = mix(ISO_YAW, 0, t)
 		const jolt = this.shake * (1 - t)
-		const cx = mix(this.focus.x, 0, t) + (Math.random() - 0.5) * jolt
-		const cz = mix(this.focus.z, 0, t) + (Math.random() - 0.5) * jolt
+		const cx = mix(this.focus.x, this.mapFocus.x, t) + (Math.random() - 0.5) * jolt
+		const cz = mix(this.focus.z, this.mapFocus.z, t) + (Math.random() - 0.5) * jolt
 		const flat = Math.cos(pitch) * 200
 		this.camera.position.set(cx + Math.sin(yaw) * flat, Math.sin(pitch) * 200, cz + Math.cos(yaw) * flat)
 		this.camera.lookAt(cx, 0, cz)
@@ -309,7 +355,7 @@ export class View {
 		group.add(mesh)
 		group.rotation.order = 'YXZ'
 		this.scene.add(group)
-		return { group, mesh, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, wake: 0, x: ship.x, z: ship.z }
+		return { group, mesh, level: ship.level, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, wake: 0, x: ship.x, z: ship.z }
 	}
 
 	private syncShips(dt: number) {
@@ -318,6 +364,10 @@ export class View {
 			alive.add(ship.id)
 			let view = this.ships.get(ship.id)
 			if (!view) this.ships.set(ship.id, (view = this.makeShip(ship)))
+			if (view.level !== ship.level) {
+				view.level = ship.level
+				view.mesh.geometry = shipGeometry(ship)
+			}
 			view.kickSpeed += (-view.kick * 60 - view.kickSpeed * 5) * dt
 			view.kick += view.kickSpeed * dt
 			const swell = this.time * 1.3 + view.phase
@@ -328,7 +378,7 @@ export class View {
 				Math.sin(swell * 0.9 + 1) * 0.04 + view.kick,
 			)
 			// Sulla mappa le navi sono ingrandite, altrimenti sarebbero puntini.
-			view.group.scale.setScalar(1 + ease(this.mapBlend) * 1.1)
+			view.group.scale.setScalar(this.onMap(1 / 180))
 			view.wake -= dt * ship.speed
 			if (view.wake <= 0 && ship.speed > 1.2) {
 				view.wake = 0.55
@@ -367,7 +417,7 @@ export class View {
 			const sink = Math.max(0, 1 - barrel.life / 8) * 1.8
 			mesh.position.set(barrel.x, Math.sin(this.time * 2 + barrel.id) * 0.18 - sink, barrel.z)
 			mesh.rotation.set(Math.sin(this.time * 1.4 + barrel.id) * 0.2, barrel.id, 0)
-			mesh.scale.setScalar(1 + ease(this.mapBlend) * 1.5)
+			mesh.scale.setScalar(this.onMap(1 / 150))
 		}
 		for (const [id, mesh] of this.barrels)
 			if (!alive.has(id)) {
@@ -397,7 +447,7 @@ export class View {
 		const selected = this.game.ship(this.selectedId)
 		this.ring.visible = !!selected
 		if (selected) {
-			const r = shipLength(selected.level) * (0.78 + Math.sin(this.time * 5) * 0.03) * (1 + this.mapBlend)
+			const r = shipLength(selected.level) * (0.78 + Math.sin(this.time * 5) * 0.03) * this.onMap(1 / 190)
 			this.ring.position.set(selected.x, 0.25, selected.z)
 			this.ring.scale.setScalar(r)
 			this.ring.rotation.z = selected.heading
@@ -410,11 +460,14 @@ export class View {
 			this.rangeRing.scale.setScalar(statsFor(player).range)
 		}
 
+		for (const island of this.game.world.islands)
+			this.safeRings.get(island.id)!.visible = island.owner === 'player'
+
 		// La rotta è una fila di trattini che scorre verso la meta.
 		let n = 0
 		if (player && player.path.length && !player.chasing) {
-			const gap = mix(1.9, 7, ease(this.mapBlend))
-			const size = mix(1, 4.5, ease(this.mapBlend))
+			const gap = mix(1.9, this.mapHeight / 54, ease(this.mapBlend))
+			const size = this.onMap(1 / 84)
 			let at: Point = player
 			let offset = gap - ((this.time * 2.5) % gap)
 			for (const next of player.path) {

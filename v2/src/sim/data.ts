@@ -1,14 +1,29 @@
-import type { CategoryId, EnemySpawn, Island, ShipStats, StatPoints } from './types'
+import type {
+	CategoryId,
+	EnemySpawn,
+	Gear,
+	GearId,
+	Island,
+	ShipStats,
+	StatPoints,
+	Supplies,
+	SupplyId,
+} from './types'
 
 /**
  * Tutto ciò che si aggiunge al gioco senza scrivere nuove regole sta qui:
  * categorie, valori delle navi, isole e nemici sono righe di dati.
  */
 
-export const WORLD_SIZE = 360
+/** Da un'isola alla vicina una nave di livello 1 impiega circa mezzo minuto. */
+export const WORLD_SIZE = 900
 export const BASE_POINTS = 9
 export const POINTS_PER_LEVEL = 3
 export const MAX_LOOK_LEVEL = 10
+/** Una sola statistica non può superare questa quota dei punti. */
+export const MAX_STAT_SHARE = 0.7
+/** Attorno al molo di un'isola del giocatore nessuno combatte. */
+export const SAFE_RADIUS = 36
 
 interface Category {
 	name: string
@@ -23,6 +38,40 @@ export const CATEGORIES: Record<CategoryId, Category> = {
 	bomb: { name: 'Bombarda', split: { life: 0.2, attack: 0.7, hold: 0.1 }, speed: 0.95 },
 	ward: { name: 'Vascello', split: { life: 0.65, attack: 0.25, hold: 0.1 }, speed: 0.8 },
 }
+
+interface Supply {
+	name: string
+	price: number
+	/** Consumo rispetto al cibo. */
+	use: number
+	/** Quota di stiva riempita da "Rifornisci". */
+	share: number
+}
+
+export const SUPPLIES: Record<SupplyId, Supply> = {
+	food: { name: 'Cibo', price: 2, use: 1, share: 0.3 },
+	water: { name: 'Acqua', price: 1, use: 1, share: 0.3 },
+	rum: { name: 'Rum', price: 4, use: 0.5, share: 0.15 },
+}
+export const SUPPLY_IDS: SupplyId[] = ['food', 'water', 'rum']
+export const STARTING_SUPPLIES: Supplies = { food: 12, water: 12, rum: 6 }
+export const STARTING_MOOD = 80
+
+export const GEAR: Record<GearId, { name: string; effect: string; price: number }> = {
+	hull: { name: 'Scafo rinforzato', effect: 'vita', price: 70 },
+	guns: { name: 'Batteria navale', effect: 'attacco', price: 80 },
+	sails: { name: 'Velatura completa', effect: 'velocità', price: 60 },
+}
+export const GEAR_IDS: GearId[] = ['hull', 'guns', 'sails']
+export const NO_GEAR: Gear = { hull: 0, guns: 0, sails: 0 }
+
+/** Moltiplicatore dato dall'equipaggiamento. Le vele rallentano la crescita, fino a +40%. */
+export const gearBonus = (id: GearId, level: number) =>
+	id === 'sails' ? 1 + 0.4 * (1 - 0.88 ** level) : 1 + 0.08 * level
+
+/** Effetto dell'umore su velocità e ricarica: da -30% a +10%. */
+export const moodFactor = (mood: number) =>
+	mood < 50 ? 0.7 + mood * 0.006 : 1 + (mood - 50) * 0.002
 
 export const totalPoints = (level: number) => BASE_POINTS + POINTS_PER_LEVEL * (level - 1)
 
@@ -41,91 +90,113 @@ export function statsFor(ship: {
 	level: number
 	category: CategoryId
 	points: StatPoints
+	gear?: Gear
+	mood?: number
 }): ShipStats {
-	const { level, points, category } = ship
+	const { level, points, category, gear = NO_GEAR, mood = 50 } = ship
+	const spirit = moodFactor(mood)
 	return {
-		maxHp: 60 + points.life * 14,
-		damage: 4 + points.attack,
+		maxHp: Math.round((60 + points.life * 14) * gearBonus('hull', gear.hull)),
+		damage: (4 + points.attack) * gearBonus('guns', gear.guns),
 		cannons: 2 + Math.floor(level / 3),
 		hold: 20 + points.hold * 10,
-		speed: (9 - Math.min(level, 10) * 0.25) * CATEGORIES[category].speed,
+		speed:
+			(9 - Math.min(level, 10) * 0.25) *
+			CATEGORIES[category].speed *
+			gearBonus('sails', gear.sails) *
+			spirit,
 		range: 24 + Math.min(level, 10),
 		radius: shipLength(level) * 0.42,
-		reload: 2.6,
+		reload: 2.6 / spirit,
 	}
 }
+
+/** Danno di una bordata intera andata a segno. */
+export const attackOf = (stats: ShipStats) => Math.round(stats.damage * stats.cannons)
 
 /** Da questo livello in su le navi attaccano chi entra nella loro zona. */
 export const AGGRESSIVE_LEVEL = 9
 
 export const chaseSeconds = (level: number) => 6 + level * 3
 
-export const ISLANDS: Island[] = [
+/** Il nome proprio arriva da `names.ts` quando nasce la partita. */
+export const ISLANDS: Omit<Island, 'name'>[] = [
 	{
 		id: 1,
-		name: 'Fertile',
+		kind: 'Isola fertile',
 		owner: 'player',
 		biome: 'farm',
-		center: { x: -95, z: 80 },
+		center: { x: -237, z: 200 },
 		land: [
-			{ x: -100, z: 82, r: 24 },
-			{ x: -80, z: 72, r: 18 },
-			{ x: -112, z: 64, r: 15 },
+			{ x: -242, z: 202, r: 24 },
+			{ x: -222, z: 192, r: 18 },
+			{ x: -254, z: 184, r: 15 },
 		],
-		dock: { x: -72, z: 98 },
+		dock: { x: -214, z: 218 },
 		dockHeading: 0.75,
 	},
 	{
 		id: 2,
-		name: 'Boscosa',
+		kind: 'Isola boscosa',
 		owner: 'enemy',
 		biome: 'forest',
-		center: { x: 75, z: 100 },
+		center: { x: 187, z: 250 },
 		land: [
-			{ x: 80, z: 104, r: 27 },
-			{ x: 58, z: 92, r: 20 },
-			{ x: 98, z: 84, r: 17 },
+			{ x: 192, z: 254, r: 27 },
+			{ x: 170, z: 242, r: 20 },
+			{ x: 210, z: 234, r: 17 },
 		],
-		dock: { x: 34, z: 82 },
+		dock: { x: 146, z: 232 },
 		dockHeading: -2,
 	},
 	{
 		id: 3,
-		name: 'Grande',
+		kind: 'Isola grande',
 		owner: 'enemy',
 		biome: 'mountain',
-		center: { x: 45, z: -85 },
+		center: { x: 113, z: -213 },
 		land: [
-			{ x: 45, z: -92, r: 36 },
-			{ x: 12, z: -84, r: 23 },
-			{ x: 76, z: -72, r: 25 },
-			{ x: 50, z: -58, r: 19 },
+			{ x: 113, z: -220, r: 36 },
+			{ x: 80, z: -212, r: 23 },
+			{ x: 144, z: -200, r: 25 },
+			{ x: 118, z: -186, r: 19 },
 		],
-		dock: { x: 22, z: -54 },
+		dock: { x: 90, z: -182 },
 		dockHeading: -0.4,
 	},
 	{
 		id: 4,
-		name: 'Scoglio',
+		kind: 'Scoglio',
 		owner: 'enemy',
 		biome: 'rock',
-		center: { x: -115, z: -85 },
+		center: { x: -287, z: -213 },
 		land: [
-			{ x: -115, z: -88, r: 14 },
-			{ x: -104, z: -78, r: 9 },
+			{ x: -287, z: -216, r: 14 },
+			{ x: -276, z: -206, r: 9 },
 		],
-		dock: { x: -92, z: -68 },
+		dock: { x: -264, z: -196 },
 		dockHeading: 0.9,
 	},
 ]
 
+/** Più si è lontani dal porto di partenza, più i nemici sono forti. */
 export const ENEMY_SPAWNS: EnemySpawn[] = [
-	{ category: 'cargo', level: 1, home: { x: -28, z: 60 }, roam: 28 },
-	{ category: 'flagship', level: 1, home: { x: -50, z: 10 }, roam: 30 },
-	{ category: 'cargo', level: 2, home: { x: 20, z: 20 }, roam: 34 },
-	{ category: 'bomb', level: 2, home: { x: -10, z: 130 }, roam: 32 },
-	{ category: 'flagship', level: 3, home: { x: 110, z: 20 }, roam: 36 },
-	{ category: 'ward', level: 4, home: { x: -45, z: -60 }, roam: 32 },
-	{ category: 'flagship', level: 6, home: { x: 130, z: -30 }, roam: 34 },
-	{ category: 'flagship', level: 9, home: { x: -40, z: -150 }, roam: 36 },
+	{ category: 'cargo', level: 1, home: { x: -150, z: 170 }, roam: 45 },
+	{ category: 'flagship', level: 1, home: { x: -190, z: 110 }, roam: 45 },
+	{ category: 'cargo', level: 1, home: { x: -130, z: 250 }, roam: 45 },
+	{ category: 'cargo', level: 2, home: { x: -60, z: 200 }, roam: 45 },
+	{ category: 'bomb', level: 2, home: { x: -90, z: 90 }, roam: 45 },
+	{ category: 'flagship', level: 2, home: { x: -260, z: 60 }, roam: 45 },
+	{ category: 'flagship', level: 3, home: { x: 30, z: 180 }, roam: 45 },
+	{ category: 'ward', level: 3, home: { x: -40, z: 330 }, roam: 45 },
+	{ category: 'cargo', level: 4, home: { x: -150, z: -30 }, roam: 45 },
+	{ category: 'bomb', level: 4, home: { x: 60, z: 60 }, roam: 45 },
+	{ category: 'ward', level: 5, home: { x: -290, z: -90 }, roam: 45 },
+	{ category: 'flagship', level: 5, home: { x: 200, z: 110 }, roam: 45 },
+	{ category: 'flagship', level: 6, home: { x: 0, z: -90 }, roam: 45 },
+	{ category: 'bomb', level: 7, home: { x: 260, z: -40 }, roam: 45 },
+	{ category: 'flagship', level: 7, home: { x: -130, z: -230 }, roam: 45 },
+	{ category: 'ward', level: 8, home: { x: 60, z: -340 }, roam: 45 },
+	{ category: 'flagship', level: 9, home: { x: 250, z: -330 }, roam: 45 },
+	{ category: 'flagship', level: 9, home: { x: -250, z: -370 }, roam: 45 },
 ]

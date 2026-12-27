@@ -1,9 +1,16 @@
 import { View } from '../render/view'
-import { CATEGORIES, statsFor } from '../sim/data'
+import { attackOf, CATEGORIES, statsFor, SUPPLIES } from '../sim/data'
 import { Game } from '../sim/game'
-import type { Ship } from '../sim/types'
+import {
+	cargoUsed,
+	freePoints,
+	repairCost,
+	restockPlan,
+	xpToNext,
+} from '../sim/progress'
+import type { Gear, GearId, Ship, StatPoints, Supplies, SupplyId } from '../sim/types'
 import { listen } from './input'
-import { loadEffects, loadSave, writeEffects, writeSave } from './save'
+import { loadSave, loadSettings, writeSave, writeSettings, type Settings } from './save'
 
 const MAX_FRAME = 0.1
 const MAX_STEP = 1 / 30
@@ -13,7 +20,20 @@ export interface Hud {
 	maxHp: number
 	gold: number
 	level: number
-	stats: { damage: number; cannons: number; hold: number }
+	xp: number
+	xpNext: number
+	attack: number
+	hold: number
+	cargo: number
+	supplies: Supplies
+	mood: number
+	gear: Gear
+	points: StatPoints
+	freePoints: number
+	freeRespec: boolean
+	repairCost: number
+	restock: { cost: number; units: number }
+	safe: boolean
 	target: {
 		id: number
 		name: string
@@ -25,34 +45,36 @@ export interface Hud {
 	} | null
 	following: boolean
 	mapOpen: boolean
-	richEffects: boolean
-	port: { name: string; friendly: boolean } | null
+	settings: Settings
+	port: { name: string; kind: string; friendly: boolean } | null
 	sunk: boolean
 	message: { id: number; text: string } | null
 }
 
 /** Tiene insieme regole, grafica e comandi, e racconta a React solo ciò che mostra. */
 export class Session {
-	private readonly game: Game
+	readonly game: Game
 	private readonly view: View
 	private readonly stopInput: () => void
 	private readonly labels = new Map<string, HTMLElement>()
 	private readonly listeners = new Set<() => void>()
 	private hud: Hud
+	private lastPlayer!: Ship
 	private frame = 0
 	private lastTime = 0
 	private hudLeft = 0
 	private saveLeft = 5
 	private message: Hud['message'] = null
 	private messageLeft = 0
-	private richEffects = loadEffects()
+	private settings = loadSettings()
 
 	constructor(
 		canvas: HTMLCanvasElement,
 		private readonly overlay: HTMLElement,
 	) {
 		this.game = new Game(Date.now() | 0, loadSave())
-		this.view = new View(canvas, this.game, this.richEffects)
+		this.view = new View(canvas, this.game, this.settings.richEffects)
+		this.view.autoCenter = this.settings.autoCenter
 		this.stopInput = listen(canvas, this.view, { tap: this.tap })
 		this.hud = this.readHud()
 		window.addEventListener('resize', this.resize)
@@ -82,19 +104,31 @@ export class Session {
 	snapshot = () => this.hud
 
 	toggleMap = () => {
-		this.view.mapOpen = !this.view.mapOpen
+		this.view.toggleMap()
 		this.publish()
 	}
 	center = () => {
-		this.view.following = true
+		this.view.center()
 		this.publish()
 	}
-	toggleEffects = () => {
-		this.richEffects = !this.richEffects
-		writeEffects(this.richEffects)
-		this.view.setRichEffects(this.richEffects)
+	change = (patch: Partial<Settings>) => {
+		this.settings = { ...this.settings, ...patch }
+		writeSettings(this.settings)
+		this.view.autoCenter = this.settings.autoCenter
+		if (patch.richEffects !== undefined) this.view.setRichEffects(patch.richEffects)
 		this.publish()
 	}
+	/** Ogni acquisto o assegnazione si salva subito. */
+	private readonly settle = <T>(result: T) => {
+		this.save()
+		this.publish()
+		return result
+	}
+	buySupply = (id: SupplyId, amount: number) => this.settle(this.game.buySupply(id, amount))
+	restock = () => this.settle(this.game.restock())
+	buyGear = (id: GearId) => this.settle(this.game.buyGear(id))
+	repairNow = () => this.settle(this.game.repairNow())
+	assignPoints = (points: StatPoints) => this.settle(this.game.assignPoints(points))
 	attack = () => {
 		if (this.view.selectedId !== null) this.game.attack(this.view.selectedId)
 		this.publish()
@@ -138,7 +172,12 @@ export class Session {
 		for (const event of this.game.world.events) {
 			this.view.handle(event)
 			if (event.type === 'pickup') this.say(`+${event.gold} oro`)
-			if (event.type === 'sunk' && event.ship.owner === 'enemy') this.say('Affondata! Raccogli i barili')
+			if (event.type === 'xp') this.say(`Affondata! +${event.amount} XP. Raccogli i barili`)
+			if (event.type === 'levelUp') this.say(`Livello ${event.level}! Hai 3 punti da assegnare`, 5)
+			if (event.type === 'safeWater')
+				this.say(event.inside ? 'Zona sicura: qui nessuno ti attacca' : 'Lasci la zona sicura')
+			if (event.type === 'ranOut')
+				this.say(`${SUPPLIES[event.supply].name}: scorta finita, l'umore cala`, 4)
 			if (event.type === 'lostInterest') this.say('Ha smesso di inseguirti')
 			if (event.type === 'respawn') this.say('Riparti dal tuo porto')
 		}
@@ -155,9 +194,11 @@ export class Session {
 		if (this.saveLeft <= 0) this.save()
 	}
 
-	private say(text: string) {
+	private say(text: string, seconds = 2.6) {
+		// Un messaggio importante non viene coperto da quello dopo.
+		if (this.message && this.messageLeft > 2.6 && seconds <= 2.6) return
 		this.message = { id: (this.message?.id ?? 0) + 1, text }
-		this.messageLeft = 2.6
+		this.messageLeft = seconds
 		this.publish()
 	}
 
@@ -168,16 +209,35 @@ export class Session {
 	}
 
 	private readHud(): Hud {
-		const { player, world } = this.game
+		const { world } = this.game
+		const player = this.game.player
+		// Mentre la nave è affondata restano gli ultimi valori.
+		const ship = player ?? this.lastPlayer
+		if (player) this.lastPlayer = player
+		const shown = statsFor(ship)
 		const stats = player && statsFor(player)
+		const plan = restockPlan(ship)
 		const target = this.game.ship(this.view.selectedId)
 		const port = player?.docked ? world.islands.find(i => i.id === player.dockIsland) : undefined
 		return {
 			hp: Math.max(0, Math.ceil(player?.hp ?? 0)),
-			maxHp: stats?.maxHp ?? this.hud.maxHp,
-			gold: player?.gold ?? this.hud.gold,
-			level: player?.level ?? this.hud.level,
-			stats: stats ?? this.hud.stats,
+			maxHp: shown.maxHp,
+			gold: ship.gold,
+			level: ship.level,
+			xp: ship.xp,
+			xpNext: xpToNext(ship.level),
+			attack: attackOf(shown),
+			hold: shown.hold,
+			cargo: cargoUsed(ship.supplies),
+			supplies: { ...ship.supplies },
+			mood: Math.round(ship.mood),
+			gear: { ...ship.gear },
+			points: { ...ship.points },
+			freePoints: freePoints(ship),
+			freeRespec: ship.freeRespec,
+			repairCost: repairCost(ship),
+			restock: { cost: plan.cost, units: plan.buy.food + plan.buy.water + plan.buy.rum },
+			safe: this.game.sheltered,
 			target: target
 				? {
 						id: target.id,
@@ -192,8 +252,8 @@ export class Session {
 				: null,
 			following: this.view.following,
 			mapOpen: this.view.mapOpen,
-			richEffects: this.richEffects,
-			port: port ? { name: port.name, friendly: port.owner === 'player' } : null,
+			settings: this.settings,
+			port: port ? { name: port.name, kind: port.kind, friendly: port.owner === 'player' } : null,
 			sunk: !player,
 			message: this.message,
 		}
@@ -203,7 +263,7 @@ export class Session {
 
 	private save = () => {
 		this.saveLeft = 5
-		if (this.game.player) writeSave(this.game.player)
+		if (this.game.player) writeSave(this.game.world.map, this.game.player)
 	}
 
 	// --- Etichette sopra navi e isole ---
@@ -216,8 +276,10 @@ export class Session {
 			if (!el.firstChild) {
 				el.className = `tag ship ${ship.owner}`
 				el.innerHTML = '<b></b><i><s></s></i>'
-				el.querySelector('b')!.textContent = `Liv ${ship.level}`
 			}
+			const level = `Liv ${ship.level}`
+			const title = el.querySelector('b')!
+			if (title.textContent !== level) title.textContent = level
 			el.classList.toggle('dot', map)
 			el.classList.toggle('angry', ship.targetId !== null && ship.owner === 'enemy')
 			this.place(el, ship, map ? 0 : this.mastHeight(ship))
