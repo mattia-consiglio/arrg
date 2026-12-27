@@ -1230,7 +1230,7 @@ ul.crew.known {
 	opacity: 0.45;
 	cursor: default;
 }
-.row .name .materials {
+.materials {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -1471,6 +1471,9 @@ ul.crew.known {
 }
 /* Con una scheda aperta l'avviso le sta davanti, o non si vedrebbe. */
 .messages:has(~ .panel) {
+	top: auto;
+	bottom: 12px;
+	font-size: 18px;
 	z-index: 4;
 	pointer-events: none;
 }
@@ -1925,4 +1928,16 @@ div.node {
 		min-width: 0;
 		font-size: 15px;
 	}
+}
+
+/* Rotte suggerite: il motivo sopra, i numeri sotto. */
+.row.suggested .name .odds-line {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 12px;
+}
+.suggested .odds-line span {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 }

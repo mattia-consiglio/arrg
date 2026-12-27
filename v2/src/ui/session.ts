@@ -25,6 +25,7 @@ import { beastUrl, iconUrl } from './Icon'
 import { listen } from './input'
 import { RouteHandles } from './routeHandles'
 import { FACTIONS } from '../sim/factions'
+import { suggestRoutes } from '../sim/advice'
 import { goodsIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
 import { Cloud } from './cloud'
 import { Anchored, type Box } from './anchored'
@@ -504,6 +505,11 @@ export class Session {
 		if (portId === pick.from) return this.say(`${port.name} è già la partenza: ora tocca dove portarla`, 3)
 		if (!port.buys.includes(pick.good)) return this.say(`${port.name} non compra ${name}`, 3)
 		this.carry(pick.good, pick.from, portId)
+	}
+	/** Le rotte migliori per una merce, con il mercantile indicato. */
+	suggest(routeId: number, good: GoodId, from: number | null) {
+		const sources = this.sourcesOf(good).filter(p => from === null || p.id === from)
+		return suggestRoutes(this.game, this.routeById(routeId)!, good, sources)
 	}
 	/** Aggiunge un trasporto alla rotta aperta. */
 	carry = (good: GoodId, from: number, to: number) => {

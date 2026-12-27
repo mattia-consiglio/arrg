@@ -3,10 +3,11 @@ import { GOODS } from '../sim/data'
 import { loadsAt, madeWith, makesHere, needs, tripsOf } from '../sim/itinerary'
 import { balanceOf } from '../sim/production'
 import { sellPrice } from '../sim/progress'
+import type { Reason } from '../sim/advice'
 import { lackingOf } from '../sim/materials'
 import type { GoodId, Port, Stop } from '../sim/types'
 import { IconButton, Stepper } from './controls'
-import { decimal, listed } from './format'
+import { clock, decimal, listed } from './format'
 import { dealText } from './dealText'
 import { Icon } from './Icon'
 import { PortName } from './PortCards'
@@ -89,6 +90,7 @@ export function RouteEditor({ route, hud, session }: EditorProps) {
 	if (hud.pick)
 		return (
 			<Side title={GOODS[hud.pick.good].name} action={back(() => session.startPick(null))}>
+				<Suggested key={`${hud.pick.good} ${hud.pick.from}`} pick={hud.pick} route={route} session={session} />
 				<Picker pick={hud.pick} session={session} />
 			</Side>
 		)
@@ -177,6 +179,66 @@ function ReadyRounds({ route, hud, session }: EditorProps) {
 					<button onClick={() => session.distribute('rum', rum.id)}>Imposta</button>
 				</div>
 			)}
+		</>
+	)
+}
+
+/** Perché conviene, in poche parole. */
+function why({ kind, port, amount }: Reason, good: GoodId) {
+	const name = lower(good)
+	switch (kind) {
+		case 'stopped':
+			return `${port.name} è fermo: è senza ${name}`
+		case 'build':
+			return `Per migliorare ${port.name}: ${amount} ${name}`
+		case 'full':
+			return `Il magazzino di ${port.name} è pieno e la produzione è ferma`
+		case 'works':
+			return `${port.name} ne fa ${lower(madeWith(port, good)!)}`
+		case 'sell':
+			return `${port.name} paga ${decimal(sellPrice(good, port))} oro l'unità`
+	}
+}
+
+/** Le rotte complete che convengono di più per la merce scelta. Si calcolano una volta sola: cercare la strada costa. */
+function Suggested({ pick: { good, from }, route, session }: { pick: CargoPick; route: RouteInfo; session: Session }) {
+	const [list] = useState(() => session.suggest(route.id, good, from))
+	const portOf = (id: number) => session.game.world.ports.find(p => p.id === id)!
+	if (!list.length) return null
+	return (
+		<>
+			<h3>Rotte suggerite</h3>
+			{list.map(({ from, to, reasons, back, seconds, chance, gold, later, served }) => (
+				<div className="row suggested" key={`${from} ${to}`}>
+					<span className="name">
+						{portOf(from).name} ► {portOf(to).name}
+						{reasons.map(reason => (
+							<small key={reason.kind}>{why(reason, good)}</small>
+						))}
+						{back && (
+							<small className="with-icon">
+								Al ritorno porta <Icon name={back} size={20} /> {lower(back)}
+							</small>
+						)}
+						{served > 0 && <small>{served === 1 ? 'La porta già una nave' : `La portano già ${served} navi`}</small>}
+						<small className="odds-line">
+							<span>
+								<Icon name="clock" size={20} /> {clock(seconds)}
+							</span>
+							<span className={chance < 0.7 ? 'bad' : ''}>
+								<Icon name="danger" size={20} /> {Math.round((1 - chance) * 100)}% di rischio
+							</span>
+							<span title={later ? 'Contando ciò che il porto ne ricava lavorandola' : undefined}>
+								<Icon name="gold" size={20} /> circa {gold} a giro{later && ', dopo la lavorazione'}
+							</span>
+						</small>
+					</span>
+					<button className="fire" onClick={() => session.carry(good, from, to)} aria-label={`Imposta la rotta da ${portOf(from).name} a ${portOf(to).name}`}>
+						Imposta
+					</button>
+				</div>
+			))}
+			<h3>Oppure scegli tu</h3>
 		</>
 	)
 }

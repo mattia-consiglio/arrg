@@ -70,10 +70,15 @@ export class Fleet {
 		return this.harbour.world.ships.find(s => s.id === route.shipId)
 	}
 
+	/** Vale anche per la copia di una rotta, con cui si prova un giro prima di sceglierlo. */
+	private placeOf({ id }: Route) {
+		return this.harbour.world.routes.findIndex(r => r.id === id)
+	}
+
 	/** Ogni rotta ha un posto suo, di lato al molo che resta libero per il giocatore. */
 	berth(port: Port, route: Route): Point {
 		const { world, navigator } = this.harbour
-		const place = world.routes.indexOf(route)
+		const place = this.placeOf(route)
 		return navigator.nearestSea(traderBerth(world.islands, port, place))
 	}
 
@@ -92,7 +97,7 @@ export class Fleet {
 		const owned = this.harbour.world.ports.filter(i => i.owner === 'player').length
 		const escorts = this.harbour.escorts(route)
 		// Il carico minimo non cambia la strada.
-		const key = JSON.stringify([route.stops.map(s => ({ ...s, least: 0 })), level, ship?.points, owned, this.harbour.world.routes.indexOf(route), escorts])
+		const key = JSON.stringify([route.stops.map(s => ({ ...s, least: 0 })), level, ship?.points, owned, this.placeOf(route), escorts])
 		const known = this.plans.get(route)
 		if (known?.key === key) return known.plan
 
