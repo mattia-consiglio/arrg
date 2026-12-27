@@ -10,6 +10,7 @@ import { HullWater } from './hullWater'
 import { IslandLife, merge } from './islandLife'
 import { IslandMesh } from './islandMesh'
 import { Atmosphere, patched } from './materials'
+import { CloudBlocks } from './cloudBlocks'
 import { Clouds } from './clouds'
 import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
@@ -113,7 +114,7 @@ export class View {
 	private readonly wakes = new Wakes()
 	private readonly tapMarks = new TapMarks()
 	private readonly night = new Night()
-	private readonly clouds: Clouds
+	private readonly clouds: Clouds | CloudBlocks
 	/** La rotta nel mare mai visto, disegnata sopra le nuvole. */
 	private readonly blindDashes: THREE.InstancedMesh
 	/** Da dove è partito ogni colpo in volo. */
@@ -181,7 +182,7 @@ export class View {
 
 		const { islands, ports, size } = game.world
 		this.atmosphere = new Atmosphere(game.vision, size)
-		this.clouds = new Clouds(this.atmosphere)
+		this.clouds = this.direct3d || diagnose ? new CloudBlocks(this.atmosphere) : new Clouds(this.atmosphere)
 		this.shipMaterials = createShipMaterials(this.atmosphere)
 		this.water = createWater(islands, ports, size, this.atmosphere, game.world.sea)
 		const terrains = islands.map(island => new Terrain(island, ports))

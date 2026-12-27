@@ -334,8 +334,8 @@ export interface Settings {
 	/** Dopo un trascinamento la visuale torna sulla nave. */
 	autoCenter: boolean
 	richEffects: boolean
-	/** Nebbia a strati sul mare mai visto, invece di un velo piatto. Null finché non si sa che scheda video c'è. */
-	layeredFog: boolean | null
+	/** Nebbia a strati sul mare mai visto, invece di un velo piatto. */
+	cubeFog: boolean
 	/** Mostra gli strumenti per provare il gioco. */
 	debug: boolean
 	sound: Volumes
@@ -346,7 +346,7 @@ export function loadSettings(): Settings {
 		autoCenter: true,
 		// Chiave usata dalla prima versione del prototipo.
 		richEffects: localStorage.getItem('arrg2.effects') !== 'low',
-		layeredFog: null,
+		cubeFog: true,
 		debug: false,
 		// Si comincia in silenzio: chi vuole i suoni li accende con un tocco.
 		sound: { muted: true, music: 0.6, effects: 0.7 },
@@ -366,7 +366,7 @@ const LOST_KEY = 'arrg2.gpuLost'
 
 /** La scheda video si è interrotta: al prossimo avvio si parte leggeri, e si spiega perché. */
 export function markLost() {
-	writeSettings({ ...loadSettings(), richEffects: false, layeredFog: false })
+	writeSettings({ ...loadSettings(), richEffects: false, cubeFog: false })
 	localStorage.setItem(LOST_KEY, 'yes')
 }
 

@@ -11,6 +11,7 @@ import { SettingsPanel, ShipPanel, ShopPanel, type PanelName } from './Panels'
 import { DashButton, WarshipCard } from './FleetPanels'
 import { markLost } from './save'
 import { Victory } from './Seas'
+import { lastReport } from '../render/diagnosis'
 import { Session, type Hud } from './session'
 
 const HINT_KEY = 'arrg2.hint'
@@ -70,6 +71,8 @@ function DiagnosisCard({ read }: { read: () => string }) {
 }
 
 /** La grafica non parte: quasi sempre il browser l'ha bloccata dopo un errore della scheda video. */
+const lastDiagnosis = () => lastReport() ?? ''
+
 function Failure() {
 	return (
 		<section className="hint" role="alertdialog" aria-label="La grafica 3D non parte">
@@ -77,12 +80,13 @@ function Failure() {
 			<ul>
 				<li>La partita è al sicuro: i progressi sono salvati.</li>
 				<li>Di solito il browser ha bloccato la scheda video dopo un errore. Chiudi tutte le finestre del browser e riaprilo.</li>
-				<li>Se succede ancora, apri <a href="?diagnosi">la diagnosi</a> e copia quello che dice.</li>
+				<li>Il blocco di solito dura qualche minuto. Se succede ancora, apri <a href="?diagnosi">la diagnosi</a> e copia quello che dice.</li>
 				<li>Se non basta, controlla che nelle impostazioni del browser sia attiva l'accelerazione grafica.</li>
 			</ul>
 			<button className="fire" onClick={() => location.reload()}>
 				Riprova con la grafica leggera
 			</button>
+			{lastReport() && <DiagnosisCard read={lastDiagnosis} />}
 		</section>
 	)
 }
@@ -225,7 +229,7 @@ function Panels({ session }: { session: Session }) {
 			)}
 			{hud.victory && <Victory victory={hud.victory} session={session} openSeas={() => openFleet('seas')} />}
 			{hud.away && <AwayPanel away={hud.away} close={session.closeAway} />}
-			<Hint />
+			{!session.diagnosing && <Hint />}
 			{hud.superseded && (
 				<section className="hint" role="alertdialog" aria-label="Partita aperta altrove">
 					<h1>Partita aperta in un'altra finestra</h1>

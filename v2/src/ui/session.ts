@@ -240,11 +240,12 @@ export class Session {
 		const saved = loadSave()
 		this.game = new Game(Date.now() | 0, saved?.game)
 		if (saved) this.catchUp(saved.away)
-		if (this.diagnosing) Object.assign(this.settings, { richEffects: true, layeredFog: true })
+		if (this.diagnosing) Object.assign(this.settings, { richEffects: true, cubeFog: false })
 		this.view = new View(canvas, this.game, this.settings.richEffects, this.diagnosing)
 		this.view.autoCenter = this.settings.autoCenter
-		this.settings.layeredFog ??= !this.view.direct3d
-		this.view.setLayeredFog(this.settings.layeredFog)
+		this.view.setLayeredFog(this.settings.cubeFog)
+		// Nella diagnosi la nebbia arriva per ultima: se è lei a dare problemi, si vede.
+		if (this.diagnosing) window.setTimeout(() => this.view.setLayeredFog(true), 5000)
 		canvas.addEventListener('webglcontextlost', this.contextLost)
 		this.handles = new RouteHandles(overlay, this.view, this.game.fleet, (route, stops) =>
 			this.setStops(route.id, stops),
@@ -316,7 +317,7 @@ export class Session {
 		writeSettings(this.settings)
 		this.view.autoCenter = this.settings.autoCenter
 		if (patch.sound) this.sound.set(patch.sound)
-		if (patch.layeredFog != null) this.view.setLayeredFog(patch.layeredFog)
+		if (patch.cubeFog !== undefined) this.view.setLayeredFog(patch.cubeFog)
 		if (patch.richEffects !== undefined) this.view.setRichEffects(patch.richEffects)
 		this.publish()
 	}

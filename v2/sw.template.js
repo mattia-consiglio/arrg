@@ -15,9 +15,11 @@ self.addEventListener('activate', event => {
 	event.waitUntil(
 		caches
 			.keys()
-			.then(keys =>
-				Promise.all(keys.filter(k => k.startsWith('arrg2-') && k !== CACHE).map(k => caches.delete(k))),
-			)
+			.then(keys => {
+				// La versione prima resta: una pagina già aperta può doverne ancora caricare i file.
+				const old = keys.filter(k => k.startsWith('arrg2-') && k !== CACHE)
+				return Promise.all(old.slice(0, -1).map(k => caches.delete(k)))
+			})
 			.then(() => self.clients.claim()),
 	)
 })
@@ -25,7 +27,11 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
 	const { request } = event
 	if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return
-	const key = request.mode === 'navigate' ? '/v2/' : request
-	// Il nome dei file cambia a ogni versione, quindi l'intestazione Vary non conta.
-	event.respondWith(caches.match(key, { ignoreVary: true }).then(hit => hit ?? fetch(request)))
+	// La pagina viene sempre da questa versione. Il nome dei file cambia a ogni versione, quindi
+	// si possono cercare in tutte, e l'intestazione Vary non conta.
+	const found =
+		request.mode === 'navigate'
+			? caches.open(CACHE).then(cache => cache.match('/v2/'))
+			: caches.match(request, { ignoreVary: true })
+	event.respondWith(found.then(hit => hit ?? fetch(request)))
 })

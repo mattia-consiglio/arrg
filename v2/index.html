@@ -9,6 +9,19 @@
     <link rel="icon" href="/v2/icon-192.png" />
     <link rel="apple-touch-icon" href="/v2/icon-192.png" />
     <title>Arrg 2</title>
+    <script>
+      // I file di una versione appena sostituita non ci sono più: si ricarica una volta la pagina nuova.
+      addEventListener('error', function (e) {
+        var t = e.target
+        if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK') || Date.now() - (sessionStorage.arrgReload || 0) < 30000) return
+        sessionStorage.arrgReload = Date.now()
+        caches.keys().then(function (keys) {
+          return Promise.all(keys.filter(function (k) { return k.indexOf('arrg2-') === 0 }).map(function (k) { return caches.delete(k) }))
+        }).then(function () { return navigator.serviceWorker.getRegistration('/v2/') })
+          .then(function (r) { return r && r.unregister() })
+          .finally(function () { location.reload() })
+      }, true)
+    </script>
   </head>
   <body>
     <div id="root"></div>

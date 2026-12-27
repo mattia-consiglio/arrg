@@ -2,8 +2,9 @@ import * as THREE from 'three'
 import type { Atmosphere } from './materials'
 
 /** Altezza a cui può arrivare la nebbia, e quella delle velature più in alto. */
-const TOP = 12
-const VEILS = 5
+export const FOG_TOP = 12
+const TOP = FOG_TOP
+export const VEILS = 5
 /** Lato di un cubetto di nuvola da vicino. Sulla mappa raddoppia finché non è di nuovo leggibile. */
 const PUFF = 1.6
 /** Caselle attraversate al massimo da un raggio: quello più inclinato ne tocca meno di venti. */
@@ -38,6 +39,10 @@ function noiseTexture() {
 	return texture
 }
 
+export const fogUniforms = (atmosphere: Atmosphere) => ({ ...atmosphere.uniforms, uNoise: { value: noiseTexture() }, uPuff: { value: PUFF } })
+/** Da lontano i cubetti raddoppiano, altrimenti non si vedrebbero. */
+export const puffFor = (span: number) => PUFF * 2 ** Math.max(0, Math.round(Math.log2(span / 210)))
+
 const VERTEX = `
 uniform mat4 uFromScreen;
 uniform vec3 uDown;
@@ -49,15 +54,13 @@ void main() {
 	gl_Position = vec4(position.xy, 0.0, 1.0);
 }`
 
-const FRAGMENT = `
+/** La forma della nebbia, uguale per chi la disegna in un modo o nell'altro. */
+export const FOG_SHAPE = `
 uniform sampler2D uFog;
 uniform sampler2D uNoise;
 uniform float uFogTime;
 uniform float uFogSize;
 uniform float uPuff;
-uniform vec3 uDown;
-uniform mat4 uToScreen;
-varying vec2 vTop;
 
 // Dentro i cicli si legge sempre il primo livello della texture: con texture2D Direct3D srotola
 // tutto il ciclo, e su Windows la compilazione può bloccare la scheda video.
@@ -92,7 +95,13 @@ float veilAt(vec2 p) {
 	vec2 q = (floor(p / (uPuff * 2.0)) + 0.5) * uPuff * 2.0;
 	float n = textureLod(uNoise, q * 1.6 / uPuff * vec2(0.0042, 0.0085) + vec2(-uFogTime * 0.0045, uFogTime * 0.0012), 0.0).r;
 	return step(0.60, n) * (1.0 - smoothstep(0.05, 0.35, explored(q)));
-}
+}`
+
+const FRAGMENT = `
+uniform vec3 uDown;
+uniform mat4 uToScreen;
+varying vec2 vTop;
+${FOG_SHAPE}
 
 void main() {
 	vec2 way = uDown.xz;
@@ -152,9 +161,7 @@ export class Clouds {
 
 	constructor(private readonly atmosphere: Atmosphere) {
 		this.uniforms = {
-			...atmosphere.uniforms,
-			uNoise: { value: noiseTexture() },
-			uPuff: { value: PUFF },
+			...fogUniforms(atmosphere),
 			uDown: { value: new THREE.Vector3() },
 			uFromScreen: { value: new THREE.Matrix4() },
 			uToScreen: { value: new THREE.Matrix4() },
@@ -182,7 +189,7 @@ export class Clouds {
 		uDown.value.divideScalar(-uDown.value.y)
 		uToScreen.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
 		uFromScreen.value.copy(uToScreen.value).invert()
-		uPuff.value = PUFF * 2 ** Math.max(0, Math.round(Math.log2(span / 210)))
+		uPuff.value = puffFor(span)
 		this.pickTiles(uDown.value, span > WIDE)
 	}
 

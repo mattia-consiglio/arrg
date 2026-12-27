@@ -1,5 +1,9 @@
 import * as THREE from 'three'
 
+const REPORT_KEY = 'arrg2.diagnosis'
+/** L'ultima diagnosi fatta, anche in un'apertura precedente. */
+export const lastReport = () => localStorage.getItem(REPORT_KEY)
+
 interface Draw {
 	name: string
 	ms: number
@@ -26,6 +30,7 @@ export class Diagnosis {
 		this.about = [
 			`Scheda video: ${info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'sconosciuta'}`,
 			`Browser: ${navigator.userAgent}`,
+			`Fatta il ${new Date().toLocaleString('it-IT')}`,
 			`Finestra: ${innerWidth}x${innerHeight}, pixel per punto ${devicePixelRatio}`,
 		]
 	}
@@ -63,6 +68,8 @@ export class Diagnosis {
 		const trouble = [errors.length ? `errore ${errors.join(' ')}` : '', this.lost ? 'SCHEDA VIDEO PERSA QUI' : ''].filter(Boolean).join(', ')
 		if (name !== 'fotogramma intero' || trouble) this.draws.push({ name, ms: Math.round(now - this.last), trouble })
 		this.last = now
+		// Resta anche se la pagina si blocca del tutto.
+		localStorage.setItem(REPORT_KEY, this.report())
 	}
 
 	report() {

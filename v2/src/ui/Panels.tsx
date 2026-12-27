@@ -701,9 +701,9 @@ export function SettingsPanel({ hud, session, close }: Props) {
 			<label className="row">
 				<span className="name">
 					Nebbia a strati
-					<small>Nuvole a cubetti sul mare mai visto. Su Windows parte spenta: se accendendola il gioco si ferma, riparte da solo senza</small>
+					<small>Nuvole a cubetti sul mare mai visto. Spegnila se il gioco scatta</small>
 				</span>
-				<input type="checkbox" checked={!!settings.layeredFog} onChange={e => session.change({ layeredFog: e.target.checked })} />
+				<input type="checkbox" checked={settings.cubeFog} onChange={e => session.change({ cubeFog: e.target.checked })} />
 			</label>
 			{(['music', 'effects'] as const).map(id => {
 				const { sound } = settings
