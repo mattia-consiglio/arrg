@@ -13,7 +13,7 @@ const WALK = 2.6
 /** Altezza del terreno da cui in su si cammina all'asciutto. */
 const DRY = 0.6
 const SHIRTS = [0xd9583f, 0x3f78b5, 0xe8c25a, 0x5f9b57, 0xb06fb0, 0xf0e6d0]
-const LOAD: Record<GoodId, number> = { food: 0xe0b440, water: 0x4aa7c4, rum: 0x8a4424, cane: 0x7fae45, wood: 0xb98550, iron: 0x8d9aa6 }
+const LOAD: Partial<Record<GoodId, number>> = { food: 0xe0b440, water: 0x4aa7c4, rum: 0x8a4424, cane: 0x7fae45, wood: 0xb98550, iron: 0x8d9aa6 }
 
 /** Un gesto ripetuto: quante volte al secondo, e quanto si alza l'attrezzo. */
 interface Gesture {
@@ -155,7 +155,7 @@ export class IslandLife {
 		const lanes = [at(24, 2), at(13, 1.6), quarter.at(2, 0.6), quarter.at(-5, 0.5)]
 		if (good)
 			for (let i = 0; i < 4; i++)
-				workers.push({ gesture: null, path: lanes, load: LOAD[good], shirt: SHIRTS[(i * 2 + port.id) % 6], phase: seed + i * 7.9, needsWork: true })
+				workers.push({ gesture: null, path: lanes, load: LOAD[good] ?? 0x8a5f38, shirt: SHIRTS[(i * 2 + port.id) % 6], phase: seed + i * 7.9, needsWork: true })
 		// Chi passeggia per il paese c'è sempre.
 		for (let i = 0; i < 2; i++)
 			workers.push({

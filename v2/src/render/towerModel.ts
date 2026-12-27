@@ -1,4 +1,5 @@
 import type * as THREE from 'three'
+import type { Owner } from '../sim/types'
 import { flagCloth, hash, Voxels } from './voxel'
 
 const SIZE = 31
@@ -6,11 +7,13 @@ const TOWER_VOXEL = 0.3
 const STONE = [0xa9a39a, 0x9b958c, 0xb5afa5]
 const ROCK = [0x7b7975, 0x8d8a86, 0x6f6d6a]
 
-let geometry: THREE.BufferGeometry | null = null
+const cache = new Map<Owner, THREE.BufferGeometry>()
+const FLAG: Record<Owner, number> = { player: 0x3f9e55, enemy: 0xc8402f }
 
-/** Un fortino di pietra su uno scoglio, con cannoni e bandiera rossa. */
-export function towerGeometry() {
-	if (geometry) return geometry
+/** Un fortino di pietra su uno scoglio, con cannoni e la bandiera di chi lo tiene. */
+export function towerGeometry(owner: Owner) {
+	const known = cache.get(owner)
+	if (known) return known
 	const v = new Voxels(SIZE, 46, SIZE)
 	const c = (SIZE - 1) / 2
 	const disc = (y: number, r: number, color: (x: number, z: number) => number, hole = 0) => {
@@ -44,7 +47,8 @@ export function towerGeometry() {
 			)
 	}
 	v.box(c, 25, c, c, 44, c, 0x6a4527)
-	for (let i = 1; i <= 10; i++) v.box(c, 37, c - i, c, 43, c - i, 0xc8402f + flagCloth(i / 10))
-	geometry = v.toGeometry(TOWER_VOXEL, { x: c + 0.5, y: 2, z: c + 0.5 })
+	for (let i = 1; i <= 10; i++) v.box(c, 37, c - i, c, 43, c - i, FLAG[owner] + flagCloth(i / 10))
+	const geometry = v.toGeometry(TOWER_VOXEL, { x: c + 0.5, y: 2, z: c + 0.5 })
+	cache.set(owner, geometry)
 	return geometry
 }

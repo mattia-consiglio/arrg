@@ -36,6 +36,6 @@ export function produce(port: Yard, seconds: number) {
 	}
 }
 
-const WORKS_PRICE: Record<WorksId, number> = { store: 80, work: 120 }
+const WORKS_PRICE: Record<WorksId, number> = { store: 80, work: 120, tower: 240 }
 
 export const worksCost = (id: WorksId, level: number) => Math.round(WORKS_PRICE[id] * 1.6 ** (level - 1))

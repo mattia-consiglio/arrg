@@ -379,6 +379,27 @@ body,
 .iron {
 	--good: #8d9aa6;
 }
+.claw {
+	--good: #d9553a;
+}
+.tooth {
+	--good: #f1ead8;
+}
+.ink {
+	--good: #7d3779;
+}
+.glow {
+	--good: #67d8e6;
+}
+.lamp {
+	--good: #f5d95a;
+}
+.scale {
+	--good: #37a076;
+}
+.heart {
+	--good: #ff5a2a;
+}
 .hold-bar {
 	overflow: hidden;
 	display: flex;
@@ -478,6 +499,24 @@ body,
 }
 .messages .lost {
 	font-size: 30px;
+}
+.hud .siege {
+	position: absolute;
+	top: max(10px, env(safe-area-inset-top));
+	left: 50%;
+	transform: translateX(-50%);
+	min-height: 48px;
+	text-align: left;
+	line-height: 1;
+}
+.siege small {
+	display: block;
+	margin-top: 3px;
+	font-size: 14px;
+}
+.hud .siege.hot {
+	background: var(--red);
+	color: #fff6e0;
 }
 .level-up {
 	position: absolute;
@@ -802,6 +841,9 @@ body,
 	line-height: 0.95;
 	font-size: 16px;
 	white-space: nowrap;
+}
+.tag.port.lair {
+	color: #dcb8ff;
 }
 .tag.port small {
 	display: block;

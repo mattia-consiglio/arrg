@@ -9,6 +9,9 @@ import type {
 	Port,
 	ShipStats,
 	StatPoints,
+	BeastId,
+	RareId,
+	ShotLook,
 	Goods,
 	GoodId,
 	Prices,
@@ -34,6 +37,26 @@ interface Category {
 	/** Quota dei punti statistica, somma 1. */
 	split: StatPoints
 	speed: number
+	beast?: Beast
+}
+
+/** Ciò che distingue un mostro da una nave. */
+interface Beast {
+	/** Quando esce: di notte, di giorno, o sempre se null. */
+	night: boolean | null
+	/** Livelli a cui si trova. */
+	levels: [number, number]
+	/** Ciò che lascia. */
+	good: RareId
+	shot: ShotLook
+	shots: number
+	/** Forza di un attacco intero rispetto alla bordata di una nave dello stesso livello. */
+	might: number
+	/** Raggio d'attacco rispetto a una nave dello stesso livello. */
+	reach: number
+	/** Vita e ingombro rispetto a una nave dello stesso livello. */
+	tough: number
+	bulk: number
 }
 
 export const CATEGORIES: Record<CategoryId, Category> = {
@@ -42,10 +65,43 @@ export const CATEGORIES: Record<CategoryId, Category> = {
 	bomb: { name: 'Bombarda', split: { life: 0.2, attack: 0.7, hold: 0.1 }, speed: 0.95 },
 	ward: { name: 'Vascello', split: { life: 0.65, attack: 0.25, hold: 0.1 }, speed: 0.8 },
 	tower: { name: 'Torre', split: { life: 0.65, attack: 0.35, hold: 0 }, speed: 0 },
+	crab: {
+		name: 'Granchio gigante', split: { life: 0.6, attack: 0.4, hold: 0 }, speed: 0.4,
+		beast: { night: false, levels: [1, 5], good: 'claw', shot: 'rock', shots: 1, might: 1, reach: 0.9, tough: 1.3, bulk: 1 },
+	},
+	shark: {
+		name: 'Squalo martello', split: { life: 0.5, attack: 0.5, hold: 0 }, speed: 1.12,
+		beast: { night: false, levels: [2, 8], good: 'tooth', shot: 'bite', shots: 1, might: 0.42, reach: 0.42, tough: 0.9, bulk: 0.8 },
+	},
+	octopus: {
+		name: 'Polpo gigante', split: { life: 0.6, attack: 0.4, hold: 0 }, speed: 0.35,
+		beast: { night: false, levels: [5, 99], good: 'ink', shot: 'ink', shots: 3, might: 0.6, reach: 1, tough: 1.2, bulk: 1.1 },
+	},
+	jelly: {
+		name: 'Medusa luminosa', split: { life: 0.55, attack: 0.45, hold: 0 }, speed: 0.3,
+		beast: { night: true, levels: [1, 7], good: 'glow', shot: 'spark', shots: 4, might: 0.55, reach: 0.95, tough: 1, bulk: 0.9 },
+	},
+	angler: {
+		name: 'Rana pescatrice', split: { life: 0.5, attack: 0.5, hold: 0 }, speed: 1,
+		beast: { night: true, levels: [4, 11], good: 'lamp', shot: 'bite', shots: 1, might: 0.6, reach: 0.6, tough: 1.1, bulk: 1 },
+	},
+	serpent: {
+		name: 'Serpente marino', split: { life: 0.55, attack: 0.45, hold: 0 }, speed: 0.8,
+		beast: { night: null, levels: [8, 99], good: 'scale', shot: 'venom', shots: 2, might: 0.4, reach: 1.05, tough: 1.2, bulk: 1.1 },
+	},
+	kraken: {
+		name: 'Kraken', split: { life: 0.6, attack: 0.4, hold: 0 }, speed: 0.3,
+		beast: { night: null, levels: [100, 100], good: 'heart', shot: 'rock', shots: 6, might: 0.6, reach: 1.1, tough: 3, bulk: 2 },
+	},
 }
+
+export const KRAKEN_LEVEL = 20
+export const isBeast = (id: CategoryId): id is BeastId => !!CATEGORIES[id].beast
 
 interface Good {
 	name: string
+	/** Lasciata da un mostro: si vende ma non si compra. */
+	rare?: true
 	/** Consumo dell'equipaggio rispetto al cibo, 0 se è solo merce. */
 	use: number
 }
@@ -57,17 +113,29 @@ export const GOODS: Record<GoodId, Good> = {
 	cane: { name: 'Canna da zucchero', use: 0 },
 	wood: { name: 'Legname', use: 0 },
 	iron: { name: 'Ferro', use: 0 },
+	claw: { name: 'Chela gigante', use: 0, rare: true },
+	tooth: { name: 'Dente di squalo', use: 0, rare: true },
+	ink: { name: 'Inchiostro nero', use: 0, rare: true },
+	glow: { name: 'Gelatina lucente', use: 0, rare: true },
+	lamp: { name: 'Lanterna abissale', use: 0, rare: true },
+	scale: { name: 'Scaglia di serpente', use: 0, rare: true },
+	heart: { name: 'Cuore del Kraken', use: 0, rare: true },
 }
 /** Prezzi in un porto senza specialità. */
-export const PRICES: Prices = { food: 3, water: 2, rum: 7, cane: 2, wood: 4, iron: 8, repair: 0.4, gear: 1 }
+export const PRICES: Prices = {
+	food: 3, water: 2, rum: 7, cane: 2, wood: 4, iron: 8,
+	claw: 30, tooth: 44, glow: 36, ink: 64, lamp: 80, scale: 110, heart: 4000,
+	repair: 0.4, gear: 1,
+}
 
 /** Vendere rende questa parte del prezzo di acquisto. */
 export const SELL_SHARE = 0.5
 
 /** Ciò che l'equipaggio consuma. */
 export const SUPPLY_IDS: GoodId[] = ['food', 'water', 'rum']
-export const GOOD_IDS: GoodId[] = [...SUPPLY_IDS, 'cane', 'wood', 'iron']
-export const NO_GOODS: Goods = { food: 0, water: 0, rum: 0, cane: 0, wood: 0, iron: 0 }
+export const GOOD_IDS = Object.keys(GOODS) as GoodId[]
+export const COMMON_IDS = GOOD_IDS.filter(id => !GOODS[id].rare)
+export const NO_GOODS = Object.fromEntries(GOOD_IDS.map(id => [id, 0])) as Goods
 export const STARTING_GOODS: Goods = { ...NO_GOODS, food: 12, water: 12, rum: 6 }
 export const STARTING_MOOD = 80
 
@@ -107,6 +175,10 @@ export function pointsFor(category: CategoryId, level: number): StatPoints {
 /** Lunghezza dello scafo in unità di mondo. */
 export const shipLength = (level: number) => 7 + Math.min(level, MAX_LOOK_LEVEL) * 0.9
 
+/** Raggio di ingombro, l'unica misura che serve a ogni passo per ogni coppia di navi. */
+export const radiusOf = ({ category, level }: { category: CategoryId; level: number }) =>
+	category === 'tower' ? 4 : shipLength(level) * 0.42 * (CATEGORIES[category].beast?.bulk ?? 1)
+
 export function statsFor(ship: {
 	level: number
 	category: CategoryId
@@ -116,18 +188,21 @@ export function statsFor(ship: {
 }): ShipStats {
 	const { level, points, category, gear = NO_GEAR, mood = 50 } = ship
 	const spirit = moodFactor(mood)
+	const { beast } = CATEGORIES[category]
+	const cannons = 2 + Math.floor(level / 3)
+	const range = 22.5 + Math.min(level, 10) * 1.5
 	return {
-		maxHp: Math.round((60 + points.life * 14) * gearBonus('hull', gear.hull)),
-		damage: (4 + points.attack) * gearBonus('guns', gear.guns),
-		cannons: 2 + Math.floor(level / 3),
+		maxHp: Math.round((60 + points.life * 14) * gearBonus('hull', gear.hull) * (beast?.tough ?? 1)),
+		damage: (4 + points.attack) * gearBonus('guns', gear.guns) * (beast ? (cannons * beast.might) / beast.shots : 1),
+		cannons: beast?.shots ?? cannons,
 		hold: 20 + points.hold * 10,
 		speed:
 			(8.65 + Math.min(level, 10) * 0.1) *
 			CATEGORIES[category].speed *
 			gearBonus('sails', gear.sails) *
 			spirit,
-		range: 22.5 + Math.min(level, 10) * 1.5 + (category === 'tower' ? 6 : 0),
-		radius: category === 'tower' ? 4 : shipLength(level) * 0.42,
+		range: range * (beast?.reach ?? 1) + (category === 'tower' ? 6 : 0),
+		radius: radiusOf(ship),
 		reload: 2.6 / spirit,
 	}
 }
@@ -142,7 +217,7 @@ export const HUNT_MARGIN = 15
 export const AGGRESSIVE_LEVEL = 9
 /** Navi che assaltano i mercantili di passaggio nella loro zona. */
 export const isHunter = (ship: { category: CategoryId; level: number; guards?: number | null }) =>
-	!ship.guards && ship.level >= AGGRESSIVE_LEVEL && ship.category !== 'cargo' && ship.category !== 'tower'
+	!ship.guards && ship.level >= AGGRESSIVE_LEVEL && ship.category !== 'cargo' && ship.category !== 'tower' && !isBeast(ship.category)
 
 export const chaseSeconds = (level: number) => 6 + level * 3
 
@@ -201,13 +276,13 @@ function dockAt(islandId: number, bearing: number) {
 	return at(r)
 }
 
-type PortData = Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'dock' | 'dockHeading' | 'safeRadius' | 'vision'> &
+type PortData = Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'dock' | 'dockHeading' | 'safeRadius' | 'vision'> &
 	Partial<Pick<Port, 'safeRadius' | 'vision'>> & {
 		/** Direzione del molo vista dal centro dell'isola: 0 verso +z, cresce verso +x. */
 		bearing: number
 	}
 
-const port = ({ bearing, ...data }: PortData): Omit<Port, 'name' | 'chest' | 'stock' | 'levels'> => ({
+const port = ({ bearing, ...data }: PortData): Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil'> => ({
 	safeRadius: SAFE_RADIUS,
 	vision: 70,
 	...data,

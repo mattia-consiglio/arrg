@@ -1,12 +1,14 @@
 import * as THREE from 'three'
-import { shipLength, statsFor } from '../sim/data'
-import { DANGERS } from '../sim/fleet'
+import { isBeast, shipLength, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
-import type { GameEvent, Point, Route, Ship } from '../sim/types'
+import { darkness } from '../sim/monsters'
+import type { BeastId, GameEvent, Point, Route, Ship, ShotLook } from '../sim/types'
+import { beastGeometry, beastScale, GLOWS } from './beastModel'
 import { HullWater } from './hullWater'
 import { IslandLife, merge } from './islandLife'
 import { IslandMesh } from './islandMesh'
 import { Atmosphere, patched } from './materials'
+import { glowMesh, Night } from './night'
 import { Particles } from './particles'
 import { towerGeometry } from './towerModel'
 import { shipBeam, shipGeometry, type ShipCategory } from './shipModel'
@@ -33,6 +35,15 @@ const ATTACK_COURSE = 0xff7a55
 /** Sotto questa parte di vita una nave fuma e brucia. */
 const BURNING_BELOW = 0.35
 const SAFE_ROUTE = new THREE.Color(0xa8f0c0)
+/** Colore di ciò che lancia ogni mostro. */
+const SHOTS: Record<Exclude<ShotLook, 'bite'>, THREE.Color> = {
+	ball: new THREE.Color(0x1b1c20),
+	rock: new THREE.Color(0x9b958c),
+	ink: new THREE.Color(0x3b1a47),
+	spark: new THREE.Color(0x9ff6ff),
+	venom: new THREE.Color(0xa4e04a),
+}
+const LAIR_COLOR = 0xb26bff
 const RISKY_ROUTE = new THREE.Color(0xff7a55)
 
 interface ShipView {
@@ -48,6 +59,7 @@ interface ShipView {
 	heel: number
 	trim: number
 	heading: number
+	glow: ReturnType<typeof glowMesh> | null
 }
 
 interface Sinking {
@@ -89,6 +101,8 @@ export class View {
 	private readonly hullWater = new HullWater()
 	private readonly wakes = new Wakes()
 	private readonly tapMarks = new TapMarks()
+	private readonly night = new Night()
+	private readonly lairZones = new THREE.Group()
 	private readonly balls: THREE.InstancedMesh
 	private readonly dashes: THREE.InstancedMesh
 	private readonly dashMaterial = new THREE.MeshBasicMaterial({ color: COURSE, transparent: true, opacity: 0.85 })
@@ -108,6 +122,8 @@ export class View {
 	private readonly safeRings = new Map<number, THREE.Mesh>()
 	private readonly barrelGeometry: THREE.BufferGeometry
 	private readonly matrix = new THREE.Matrix4()
+	/** I proiettili dei mostri sono più grossi di una palla di cannone. */
+	private readonly shotSize = new THREE.Vector3(2, 2, 2)
 	private readonly raycaster = new THREE.Raycaster()
 	private mapBlend = 0
 	private time = 0
@@ -159,10 +175,11 @@ export class View {
 
 		this.balls = new THREE.InstancedMesh(
 			new THREE.BoxGeometry(0.55, 0.55, 0.55),
-			new THREE.MeshLambertMaterial({ color: 0x1b1c20 }),
+			new THREE.MeshLambertMaterial(),
 			MAX_BALLS,
 		)
 		this.balls.castShadow = true
+		this.balls.setColorAt(0, SHOTS.ball)
 		this.dashes = new THREE.InstancedMesh(
 			new THREE.BoxGeometry(0.5, 0.12, 0.5),
 			this.dashMaterial,
@@ -180,7 +197,7 @@ export class View {
 			opacity: 0.16,
 			depthWrite: false,
 		})
-		for (const danger of DANGERS) {
+		for (const danger of game.fleet.dangers) {
 			const zone = new THREE.Mesh(new THREE.CircleGeometry(danger.r, 40), zoneMaterial)
 			zone.rotation.x = -Math.PI / 2
 			zone.position.set(danger.x, 0.15, danger.z)
@@ -188,6 +205,16 @@ export class View {
 		}
 		this.dangerZones.visible = false
 		this.scene.add(this.dangerZones)
+		const lairFill = new THREE.MeshBasicMaterial({ color: LAIR_COLOR, transparent: true, opacity: 0.2, depthWrite: false })
+		const lairEdge = new THREE.MeshBasicMaterial({ color: LAIR_COLOR, transparent: true, opacity: 0.5, depthWrite: false })
+		for (const lair of game.world.lairs) {
+			const zone = new THREE.Group()
+			zone.add(new THREE.Mesh(new THREE.CircleGeometry(lair.r, 48), lairFill), new THREE.Mesh(new THREE.RingGeometry(lair.r - 0.6, lair.r, 48), lairEdge))
+			zone.rotation.x = -Math.PI / 2
+			zone.position.set(lair.x, 0.14, lair.z)
+			this.lairZones.add(zone)
+		}
+		this.scene.add(this.lairZones, this.night.mesh)
 		for (const m of [this.balls, this.dashes, this.routeDashes]) {
 			m.frustumCulled = false
 			m.count = 0
@@ -406,8 +433,13 @@ export class View {
 		if (this.autoCenter && this.idle > AUTO_CENTER_AFTER) this.following = true
 		if (this.following && subject) {
 			const k = 1 - Math.exp(-dt * 5)
-			this.focus.x += (subject.x - this.focus.x) * k
-			this.focus.z += (subject.z - this.focus.z) * k
+			// In combattimento si inquadra anche il bersaglio, che altrimenti finirebbe fuori dallo schermo.
+			const foe = watched ? undefined : this.game.ship(subject.targetId)
+			const share = foe && Math.hypot(foe.x - subject.x, foe.z - subject.z) < this.viewHeight ? 0.4 : 0
+			const x = mix(subject.x, foe?.x ?? subject.x, share)
+			const z = mix(subject.z, foe?.z ?? subject.z, share)
+			this.focus.x += (x - this.focus.x) * k
+			this.focus.z += (z - this.focus.z) * k
 		}
 		const pitch = mix(ISO_PITCH, TOP_PITCH, t)
 		const yaw = mix(ISO_YAW, 0, t)
@@ -449,6 +481,7 @@ export class View {
 		this.syncShips(dt)
 		this.syncBarrels()
 		this.syncShots()
+		this.syncLairs(dt)
 		this.syncMarkers()
 		this.updateSinking(dt)
 		this.hullWater.end()
@@ -457,6 +490,22 @@ export class View {
 		this.tapMarks.update(dt)
 		this.renderer.render(this.scene, this.camera)
 		this.adaptQuality(dt)
+	}
+
+	/** I covi si vedono dove il mare è esplorato: pieni sulla mappa, solo il bordo da vicino. */
+	private syncLairs(dt: number) {
+		// Sulla mappa la notte è più leggera, per leggerla bene.
+		this.night.update(darkness(this.game.world.time) * (1 - 0.6 * ease(this.mapBlend)))
+		this.game.world.lairs.forEach((lair, i) => {
+			const zone = this.lairZones.children[i]
+			zone.visible = this.game.vision.knows(lair)
+			zone.children[0].visible = this.mapBlend > 0.3
+			if (zone.visible && lair.shipId !== null && this.inSight(lair) && Math.random() < dt * 5) {
+				const angle = Math.random() * Math.PI * 2
+				const far = Math.sqrt(Math.random()) * lair.r
+				this.particles.bubbles(lair.x + Math.sin(angle) * far, lair.z + Math.cos(angle) * far)
+			}
+		})
 	}
 
 	/** Prepara i riquadri di isola inquadrati, uno per fotogramma, e fa muovere chi ci abita. */
@@ -479,15 +528,23 @@ export class View {
 		this.resize()
 	}
 
+	private geometryOf(ship: Ship) {
+		if (ship.category === 'tower') return towerGeometry(ship.owner)
+		return isBeast(ship.category) ? beastGeometry(ship.category) : shipGeometry(ship)
+	}
+
 	private makeShip(ship: Ship): ShipView {
-		const mesh = new THREE.Mesh(ship.category === 'tower' ? towerGeometry() : shipGeometry(ship), this.shipMaterials.solid)
+		const mesh = new THREE.Mesh(this.geometryOf(ship), this.shipMaterials.solid)
 		mesh.customDepthMaterial = this.shipMaterials.shadow
 		mesh.castShadow = mesh.receiveShadow = true
 		const group = new THREE.Group()
 		group.add(mesh)
 		group.rotation.order = 'YXZ'
 		this.scene.add(group)
-		return { group, mesh, level: ship.level, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, heading: ship.heading }
+		const light = isBeast(ship.category) && GLOWS[ship.category]
+		const glow = light ? glowMesh(light, 9, ship.category === 'jelly') : null
+		if (glow) group.add(glow.mesh)
+		return { group, mesh, level: ship.level, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, heading: ship.heading, glow }
 	}
 
 	private syncShips(dt: number) {
@@ -506,10 +563,14 @@ export class View {
 			}
 			if (view.level !== ship.level) {
 				view.level = ship.level
-				view.mesh.geometry = shipGeometry(ship)
+				view.mesh.geometry = this.geometryOf(ship)
 			}
 			view.kickSpeed += (-view.kick * 60 - view.kickSpeed * 5) * dt
 			view.kick += view.kickSpeed * dt
+			if (isBeast(ship.category)) {
+				this.syncBeast(ship, ship.category, view)
+				continue
+			}
 			const turning = dt > 0 ? Math.sin(ship.heading - view.heading) / dt : 0
 			view.heading = ship.heading
 			const settle = 1 - Math.exp(-dt * 2.5)
@@ -537,6 +598,32 @@ export class View {
 			}
 	}
 
+	/** Ogni mostro si muove a modo suo: chi nuota di traverso, chi pulsa, chi ondeggia. */
+	private syncBeast(ship: Ship, kind: BeastId, view: ShipView) {
+		const { group } = view
+		const t = this.time + view.phase
+		const size = beastScale(ship.level) * this.onMap(1 / 180)
+		const swim = kind === 'shark' || kind === 'serpent' ? Math.sin(t * (2 + ship.speed * 0.4)) * 0.16 : Math.sin(t * 0.7) * 0.05
+		group.position.set(ship.x, Math.sin(t * 1.1) * 0.35, ship.z)
+		// Ogni attacco lo fa scattare in avanti.
+		group.rotation.set(Math.sin(t * 0.8) * 0.04 + Math.abs(view.kick) * 1.6, ship.heading + swim, Math.sin(t * 0.9 + 1) * 0.05)
+		const pulse = kind === 'jelly' ? Math.sin(t * 2.4) * 0.07 : 0
+		group.scale.set(size * (1 + pulse), size * (1 - pulse), size * (1 + pulse))
+		if (view.glow) view.glow.material.opacity = darkness(this.game.world.time) * (0.11 + Math.sin(t * 3) * 0.02) * (1 - ease(this.mapBlend))
+		if (!this.inSight(ship)) return
+		this.addHullWater(ship, 1)
+		this.leaveWake(ship, view, 0)
+	}
+
+	/** Ingombro sull'acqua: un mostro è tondo, una nave è lunga. */
+	private hullOf(ship: Ship) {
+		if (isBeast(ship.category)) {
+			const { radius } = statsFor(ship)
+			return { length: radius * 1.5, beam: radius * 0.5 }
+		}
+		return { length: shipLength(ship.level), beam: shipBeam(ship.category as ShipCategory, ship.level) }
+	}
+
 	/** Vero se il punto è inquadrato, con un margine per la scia. */
 	private inSight(p: Point) {
 		const reach = this.span * Math.max(1, this.width / this.height) * 0.5 + 25
@@ -548,8 +635,7 @@ export class View {
 			x: ship.x,
 			z: ship.z,
 			heading: ship.heading,
-			length: shipLength(ship.level),
-			beam: shipBeam(ship.category as ShipCategory, ship.level),
+			...this.hullOf(ship),
 			speed: ship.speed / 8,
 			phase: (ship.id * 1.7) % 20,
 			fade: share * (1 - ease(this.mapBlend)),
@@ -558,8 +644,7 @@ export class View {
 
 	/** Segna la scia sul mare e alza gli spruzzi di prua. */
 	private leaveWake(ship: Ship, view: ShipView, dt: number) {
-		const length = shipLength(ship.level)
-		const beam = shipBeam(ship.category as ShipCategory, ship.level)
+		const { length, beam } = this.hullOf(ship)
 		this.wakes.follow(ship.id, ship.x, ship.z, ship.heading, ship.speed, length, beam, this.time)
 		view.spray -= dt * ship.speed
 		if (view.spray > 0 || ship.speed < 3.6) return
@@ -612,16 +697,20 @@ export class View {
 	private syncShots() {
 		let n = 0
 		for (const shot of this.game.world.shots) {
-			if (shot.delay > 0 || n >= MAX_BALLS) continue
+			if (shot.delay > 0 || n >= MAX_BALLS || shot.look === 'bite') continue
 			const t = Math.min(1, shot.time / shot.flight)
 			const x = mix(shot.start.x, shot.end.x, t)
 			const y = 1.4 * (1 - t) + Math.sin(t * Math.PI) * (1.5 + shot.flight * 3.2) + 0.4 * t
 			const z = mix(shot.start.z, shot.end.z, t)
 			this.matrix.makeTranslation(x, y, z)
-			if (this.mapBlend < 0.5) this.particles.trail(x, y, z)
+			const ball = shot.look === 'ball'
+			if (!ball) this.matrix.scale(this.shotSize)
+			if (this.mapBlend < 0.5) this.particles.trail(x, y, z, ball ? undefined : SHOTS[shot.look].getHex())
+			this.balls.setColorAt(n, SHOTS[shot.look])
 			this.balls.setMatrixAt(n++, this.matrix)
 		}
 		this.balls.count = n
+		this.balls.instanceColor!.needsUpdate = true
 		this.balls.instanceMatrix.needsUpdate = true
 	}
 
@@ -744,7 +833,7 @@ export class View {
 
 	handle(event: GameEvent) {
 		if (event.type === 'fire') {
-			const { start, end } = event.shot
+			const { start, end, look } = event.shot
 			const length = Math.hypot(end.x - start.x, end.z - start.z) || 1
 			const dx = (end.x - start.x) / length
 			const dz = (end.z - start.z) / length
@@ -752,23 +841,27 @@ export class View {
 			const view = this.ships.get(event.shipId)
 			if (!ship || !view) return
 			const side = dx * Math.cos(ship.heading) - dz * Math.sin(ship.heading) > 0 ? 1 : -1
-			this.particles.muzzle(start.x, 1.1, start.z, dx, dz)
+			if (look === 'ball') this.particles.muzzle(start.x, 1.1, start.z, dx, dz)
+			else this.particles.spit(start.x, start.z, dx, dz, look === 'bite' ? 0xe4f5f3 : SHOTS[look].getHex())
 			view.kickSpeed += side * 0.5
 		}
 		if (event.type === 'hit') {
-			this.particles.impact(event.at.x, 1.6, event.at.z)
+			if (event.look === 'ball' || event.look === 'rock') this.particles.impact(event.at.x, 1.6, event.at.z)
+			else this.particles.burstOf(event.at.x, 1.6, event.at.z, event.look === 'bite' ? 0xc08f58 : SHOTS[event.look].getHex())
 			const view = this.ships.get(event.shipId)
 			if (view) view.kickSpeed += (Math.random() - 0.5) * 1.6
 			if (event.shipId === this.game.world.playerId) this.shake = Math.min(0.9, this.shake + 0.35)
 		}
+		if (event.type === 'emerge' || event.type === 'dive') this.particles.upheaval(event.at.x, event.at.z)
 		if (event.type === 'splash') this.particles.splash(event.at.x, event.at.z)
 		if (event.type === 'sunk') {
 			const view = this.ships.get(event.ship.id)
 			if (!view) return
 			this.ships.delete(event.ship.id)
 			this.sinking.push({ group: view.group, ship: { ...event.ship, speed: 0 }, age: 0 })
-			const { x, z, heading, level } = event.ship
-			this.particles.wreck(x, z, Math.sin(heading), Math.cos(heading), shipLength(level))
+			const { x, z, heading, level, category } = event.ship
+			if (isBeast(category)) this.particles.upheaval(x, z)
+			else this.particles.wreck(x, z, Math.sin(heading), Math.cos(heading), shipLength(level))
 			this.shake = Math.max(this.shake, 0.6)
 		}
 		if (event.type === 'conquered') {

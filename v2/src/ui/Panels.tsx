@@ -277,18 +277,18 @@ function Market({ hud, session }: Omit<Props, 'close'>) {
 				</span>
 			</div>
 			<p className="lead">Con + compri, con − vendi quello che hai a bordo. Poi conferma.</p>
-			{GOOD_IDS.map(id => {
+			{GOOD_IDS.filter(id => !GOODS[id].rare || hud.cargo[id] > 0).map(id => {
 				const held = unitsOf(hud.cargo, id)
 				const now = held + trade[id]
 				const most = mostOf(id, player, trade, port)
-				const name = GOODS[id].name
+				const { name, rare } = GOODS[id]
 				return (
 					<div className="row goods" key={id}>
 						<Icon name={id} size={32} />
 						<span className="name">
 							{name}
 							<small className="coins">
-								<Icon name="gold" size={16} /> {prices[id]}
+								<Icon name="gold" size={16} /> {!rare && prices[id]}
 								<span className="sells">vendi a {decimal(prices[id] * SELL_SHARE)}</span>
 							</small>
 						</span>
@@ -484,6 +484,30 @@ function Shipyard({ hud, session }: Omit<Props, 'close'>) {
 	)
 }
 
+function Towers({ hud, session }: Omit<Props, 'close'>) {
+	const { towers, truce, levels } = hud.port!
+	const level = levels.tower
+	const locked = level >= hud.level
+	const risk =
+		truce === null
+			? 'Questo porto non può essere attaccato'
+			: truce
+				? `Tregua: nessun attacco per ${truce} ${truce === 1 ? 'ora' : 'ore'}`
+				: 'I nemici possono attaccare questo porto mentre giochi'
+	const state = level ? `In piedi ${towers.standing} su ${towers.most}` : `${towers.most === 1 ? 'Una torre spara' : `${towers.most} torri sparano`} a chi attacca`
+	return (
+		<Offer
+			icon="tower"
+			name={level ? `Torri di difesa, livello ${level}` : 'Costruisci le torri di difesa'}
+			detail={`${risk}. ${locked ? `Per il livello ${level + 1} serve la nave al livello ${level + 1}` : state}`}
+			cost={worksCost('tower', level)}
+			gold={hud.gold}
+			locked={locked}
+			act={() => session.upgrade('tower')}
+		/>
+	)
+}
+
 function Yard({ hud, session }: Omit<Props, 'close'>) {
 	const { port } = hud
 	if (!port) return null
@@ -493,6 +517,7 @@ function Yard({ hud, session }: Omit<Props, 'close'>) {
 				{port.specialty.name}: {port.specialty.effect.toLowerCase()}. Tasse: {port.income} oro al minuto.
 			</p>
 			{port.shipyard && <Shipyard hud={hud} session={session} />}
+			<Towers hud={hud} session={session} />
 			<div className="columns">
 				<Offer
 					icon="repair"

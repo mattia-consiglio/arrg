@@ -119,6 +119,21 @@ function Panels({ session }: { session: Session }) {
 					)}
 				</section>
 			)}
+			{hud.siege && !panel && !editing && (
+				<button className={`siege with-icon ${hud.siege.arrived ? 'hot' : ''}`} onClick={() => session.defend(hud.siege!.portId)}>
+					<Icon name="danger" size={24} />
+					<span>
+						{hud.siege.seizing > 0
+							? `Stanno prendendo ${hud.siege.name}: ${Math.round(hud.siege.seizing * 100)}%`
+							: hud.siege.arrived
+								? `${hud.siege.name} sotto attacco`
+								: `Nemici verso ${hud.siege.name}`}
+						<small>
+							Navi {hud.siege.enemies}, torri {hud.siege.towers}. Tocca per andarci
+						</small>
+					</span>
+				</button>
+			)}
 			{hud.levelUp && !panel && (
 				<LevelUp key={hud.levelUp.level} {...hud.levelUp} close={session.closeLevelUp} assign={() => setPanel('ship')} />
 			)}

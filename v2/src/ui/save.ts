@@ -1,5 +1,5 @@
 import { NO_GEAR, NO_GOODS, pointsFor, STARTING_MOOD, STARTING_GOODS, WORLD_SIZE } from '../sim/data'
-import type { SavedGame, SavedPlayer, SavedRoute } from '../sim/game'
+import type { SavedGame, SavedPlayer, SavedPort, SavedRoute } from '../sim/game'
 import type { GoodId, Goods, Ship, World } from '../sim/types'
 import { fogCells } from '../sim/vision'
 
@@ -92,7 +92,14 @@ function convert(save: { version: number; player: unknown }): SavedGame {
 	if (save.version < 4) return fromVersion4(fromVersion3(save as unknown as Parameters<typeof fromVersion3>[0]))
 	if (save.version === 4) return fromVersion4(save as unknown as Version4)
 	const { explored, ...game } = save as unknown as Omit<SavedGame, 'explored'> & { explored: string }
-	return { ...game, explored: unpack(explored) }
+	return {
+		...game,
+		explored: unpack(explored),
+		// Le merci aggiunte dopo il salvataggio partono da zero.
+		player: { ...game.player, cargo: { ...NO_GOODS, ...game.player.cargo } },
+		ports: game.ports.map(port => ({ ...port, stock: { ...NO_GOODS, ...port.stock } })),
+		routes: game.routes.map(route => ({ ...route, ship: route.ship && { ...route.ship, cargo: { ...NO_GOODS, ...route.ship.cargo } } })),
+	}
 }
 
 /** Le caselle esplorate, otto per carattere. */
@@ -113,7 +120,7 @@ function unpack(text: string) {
 
 function isValid({ map, player: p, ports, routes }: SavedGame) {
 	return (
-		ports.length > 0 &&
+		ports.some(i => i.owner !== 'enemy') &&
 		routes.every(route => route.stops.length > 0) &&
 		[
 			...ports.flatMap(i => [i.id, i.chest, ...Object.values(i.stock), ...Object.values(i.levels)]),
@@ -166,7 +173,7 @@ function parseSave(): { game: SavedGame; away: number } | undefined {
 }
 
 /** Falso se questa finestra non può più salvare. */
-export function writeSave({ map, ports, routes, ships, explored }: World, ship: Ship) {
+export function writeSave({ map, ports, routes, ships, explored, time, lairs }: World, ship: Ship) {
 	if (!ownsSave()) return false
 	const { x, z, heading, hp, gold, level, xp, points, gear, cargo, mood, freeRespec } = ship
 	const player: SavedPlayer = {
@@ -180,9 +187,13 @@ export function writeSave({ map, ports, routes, ships, explored }: World, ship: 
 			opened: OPENED,
 			at: Date.now(),
 			map,
+			time,
+			lairs: lairs.map(lair => (lair.shipId === null ? Math.max(0, lair.left) : 0)),
 			player,
 			explored: pack(explored),
-			ports: ports.filter(i => i.owner === 'player').map(({ id, chest, stock, levels }) => ({ id, chest, stock, levels })),
+			ports: ports
+				.filter(i => i.owner === 'player' || i.levels.store > 1 || i.levels.work > 1)
+				.map(({ id, owner, chest, stock, levels, truceUntil }): SavedPort => ({ id, owner, chest, stock, levels, truceUntil })),
 			routes: routes.map(({ stops, next, earned, shipId }): SavedRoute => {
 				const trader = ships.find(s => s.id === shipId)
 				if (!trader) return { stops, next, earned, ship: null }

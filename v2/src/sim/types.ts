@@ -4,7 +4,9 @@ export interface Point {
 }
 
 /** `tower` è un fortino in mare: segue le stesse regole delle navi, ma sta fermo. */
-export type CategoryId = 'flagship' | 'cargo' | 'bomb' | 'ward' | 'tower'
+export type CategoryId = 'flagship' | 'cargo' | 'bomb' | 'ward' | 'tower' | BeastId
+
+export type BeastId = 'crab' | 'shark' | 'octopus' | 'jelly' | 'angler' | 'serpent' | 'kraken'
 
 export interface StatPoints {
 	life: number
@@ -12,7 +14,9 @@ export interface StatPoints {
 	hold: number
 }
 
-export type GoodId = 'food' | 'water' | 'rum' | 'cane' | 'wood' | 'iron'
+export type GoodId = 'food' | 'water' | 'rum' | 'cane' | 'wood' | 'iron' | RareId
+/** Una per ogni mostro: non si compra, si trova. */
+export type RareId = 'claw' | 'tooth' | 'ink' | 'glow' | 'lamp' | 'scale' | 'heart'
 /** Quantità di ogni merce, a bordo o in magazzino. */
 export type Goods = Record<GoodId, number>
 
@@ -68,8 +72,10 @@ export interface Ship {
 	/** Zona di movimento dei nemici. */
 	home: Point
 	roam: number
-	/** Isola che difende, null per chi gira in mare aperto. */
+	/** Porto che difende, null per chi gira in mare aperto. */
 	guards: number | null
+	/** Porto del giocatore che sta assaltando. */
+	raids: number | null
 	/** Livello più basso con cui può tornare in mare. */
 	baseLevel: number
 	/** Secondi di inseguimento rimasti prima di perdere interesse. */
@@ -79,7 +85,11 @@ export interface Ship {
 	repathLeft: number
 }
 
+/** Cosa vola: `bite` non si vede, è un colpo da vicino. */
+export type ShotLook = 'ball' | 'rock' | 'ink' | 'spark' | 'venom' | 'bite'
+
 export interface Shot {
+	look: ShotLook
 	id: number
 	fromId: number
 	targetId: number
@@ -99,13 +109,29 @@ export interface Barrel {
 	x: number
 	z: number
 	gold: number
+	/** Bottino di un mostro, se c'è. */
+	good: { id: GoodId; amount: number } | null
 	life: number
 	/** Va da solo verso il giocatore. */
 	drawn: boolean
+	/** La stiva era piena quando il giocatore ci è passato. */
+	refused?: boolean
 }
 
 export interface Circle extends Point {
 	r: number
+}
+
+/** Un tratto di mare abitato da un mostro. */
+export interface Lair extends Circle {
+	id: number
+	level: number
+	/** Il mostro presente, null mentre il covo è vuoto. */
+	shipId: number | null
+	/** Secondi prima del prossimo, e attesa intera. */
+	left: number
+	rest: number
+	next: { category: BeastId; level: number } | null
 }
 
 export type Biome = 'farm' | 'forest' | 'mountain' | 'rock'
@@ -154,11 +180,14 @@ export interface Port {
 	/** Spazio del magazzino al livello 1, condiviso da tutte le merci. */
 	storeSize: number
 	stock: Goods
+	/** Le torri partono da 0: vanno costruite. */
 	levels: Record<WorksId, number>
+	/** Ora vera fino a cui nessuno può attaccarlo. */
+	truceUntil: number
 }
 
 /** Ciò che si può potenziare in un porto, ognuno con il suo livello. */
-export type WorksId = 'store' | 'work'
+export type WorksId = 'store' | 'work' | 'tower'
 
 export interface Stop {
 	portId: number
@@ -192,7 +221,7 @@ export interface Prices extends Record<GoodId, number> {
 
 export type GameEvent =
 	| { type: 'fire'; shipId: number; shot: Shot }
-	| { type: 'hit'; shipId: number; at: Point; damage: number }
+	| { type: 'hit'; shipId: number; at: Point; damage: number; look: ShotLook }
 	| { type: 'splash'; at: Point }
 	| { type: 'sunk'; ship: Ship }
 	| { type: 'pickup'; at: Point; gold: number }
@@ -207,6 +236,10 @@ export type GameEvent =
 	| { type: 'sold'; gold: number; at: Point }
 	| { type: 'ranOut'; supply: GoodId }
 	| { type: 'lostInterest'; shipId: number }
+	| { type: 'lair'; lairId: number }
+	| { type: 'raid' | 'repelled' | 'lost'; portId: number }
+	| { type: 'emerge' | 'dive'; at: Point }
+	| { type: 'loot'; good: GoodId; amount: number; full: boolean }
 
 export interface World {
 	time: number
@@ -223,11 +256,14 @@ export interface World {
 	shots: Shot[]
 	barrels: Barrel[]
 	routes: Route[]
+	lairs: Lair[]
 	playerId: number
 	/** Nemici affondati che torneranno in mare. */
 	respawns: { spawn: EnemySpawn; left: number }[]
 	/** Secondi prima che il giocatore torni in porto, null se è vivo. */
 	playerRespawn: number | null
+	/** Assalto in corso a un porto del giocatore. */
+	siege: { portId: number; arrived: boolean; time: number; seizing: number } | null
 	/** Secondi di sbarco già passati, null se non si sta sbarcando. */
 	landing: number | null
 	events: GameEvent[]

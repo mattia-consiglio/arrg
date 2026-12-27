@@ -1,6 +1,6 @@
 import type * as THREE from 'three'
 import { MAX_LOOK_LEVEL, shipLength } from '../sim/data'
-import type { CategoryId, Owner, Ship } from '../sim/types'
+import type { BeastId, CategoryId, Owner, Ship } from '../sim/types'
 import { flagCloth, sailCloth, Voxels } from './voxel'
 
 /** Lato di un cubetto delle navi. Piccolo apposta: l'effetto pixel resta discreto. */
@@ -17,8 +17,8 @@ interface Look {
 	flag: number
 }
 
-/** Le torri hanno un modello proprio. */
-export type ShipCategory = Exclude<CategoryId, 'tower'>
+/** Torri e mostri hanno modelli propri. */
+export type ShipCategory = Exclude<CategoryId, 'tower' | BeastId>
 
 const LOOKS: Record<Owner, Record<ShipCategory, Look>> = {
 	player: {

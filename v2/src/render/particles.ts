@@ -89,8 +89,39 @@ export class Particles {
 	}
 
 	/** Scia di fumo di una palla in volo, solo in alta definizione. */
-	trail(x: number, y: number, z: number) {
-		if (this.quality === QUALITY.high) this.add({ x, y, z, size: 0.2, grow: 0.8, life: 0.35, color: 0xd8d5cf })
+	trail(x: number, y: number, z: number, color = 0xd8d5cf) {
+		if (this.quality === QUALITY.high) this.add({ x, y, z, size: 0.2, grow: 0.8, life: 0.35, color })
+	}
+
+	/** Un mostro che colpisce: spruzzi del colore di ciò che lancia. */
+	spit(x: number, z: number, dx: number, dz: number, color: number) {
+		this.burst(16, r => ({
+			x: x + dx, y: 1.4, z: z + dz, vx: dx * (3 + Math.random() * 6) + r(), vy: 1.5 + Math.random() * 2, vz: dz * (3 + Math.random() * 6) + r(),
+			gravity: 7, drag: 1, size: 0.32, life: 0.7, color,
+		}))
+	}
+
+	/** Schizzi dove arriva il colpo di un mostro. */
+	burstOf(x: number, y: number, z: number, color: number) {
+		this.burst(24, r => ({
+			x, y, z, vx: r() * 5, vy: 2 + Math.random() * 4, vz: r() * 5, gravity: 11, size: 0.34, life: 0.9, color,
+		}))
+	}
+
+	/** Bolle che salgono dal fondo di un covo. */
+	bubbles(x: number, z: number) {
+		this.burst(4, r => ({
+			x: x + r(), y: 0.1, z: z + r(), vy: 0.5 + Math.random() * 0.4, size: 0.24, grow: 0.7, life: 0.9, delay: Math.random() * 0.6, color: 0xd9f0ee,
+		}))
+	}
+
+	/** L'acqua si apre: qualcosa di grosso emerge o si immerge. */
+	upheaval(x: number, z: number) {
+		for (let i = 0; i < 5; i++) {
+			const a = (i / 5) * Math.PI * 2
+			this.splash(x + Math.sin(a) * 3, z + Math.cos(a) * 3)
+		}
+		this.ripple(x, z, 40, 9)
 	}
 
 	/** Gocce o zolle che saltano dove si tocca. */

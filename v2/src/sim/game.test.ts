@@ -18,7 +18,8 @@ import {
 } from './progress'
 import { storeSize } from './production'
 import { distance, Navigator, shoreDistance } from './path'
-import type { CategoryId, Route } from './types'
+import { LAIR_REST, placeLairs } from './monsters'
+import type { BeastId, CategoryId, Route } from './types'
 
 const run = (game: Game, seconds: number, each?: () => void) => {
 	for (let t = 0; t < seconds; t += 1 / 30) {
@@ -420,6 +421,177 @@ describe('rotte che si incrociano', () => {
 		player.heading = Math.PI / 2
 		run(game, 4, () => (player.heading = Math.PI / 2))
 		expect(other.hp).toBeLessThan(statsFor(other).maxHp)
+	})
+})
+
+describe('attacco dal porto', () => {
+	it('la nave esce dalla zona sicura, combatte e non ci rientra', () => {
+		const game = new Game(1)
+		game.setLevel(4)
+		const player = game.player!
+		const { dock, dockHeading, safeRadius } = portOf(game, 1)
+		const at = (r: number) => ({ x: dock.x + Math.sin(dockHeading) * r, z: dock.z + Math.cos(dockHeading) * r })
+		const enemy = game.world.ships.find(s => s.owner === 'enemy' && s.category === 'flagship' && s.level === 1)!
+		game.world.ships = [player, enemy]
+		Object.assign(player, dock)
+		Object.assign(enemy, at(safeRadius + 4), { home: at(safeRadius + 4), roam: 1 })
+		game.attack(enemy.id)
+		run(game, 14)
+		let inside = 0
+		run(game, 15, () => {
+			enemy.hp = Math.max(enemy.hp, 40)
+			if (distance(player, dock) < safeRadius) inside++
+		})
+		expect(inside).toBe(0)
+		expect(enemy.hp).toBeLessThan(statsFor(enemy).maxHp)
+	})
+})
+
+describe('mostri', () => {
+	/** Il giocatore davanti a un covo con un mostro scelto. */
+	const facing = (category: BeastId, level: number, mine: number) => {
+		const game = new Game(1)
+		game.setLevel(mine)
+		const lair = game.world.lairs[2]
+		Object.assign(lair, { left: 0, next: { category, level } })
+		game.step(1 / 30)
+		const beast = game.ship(lair.shipId)!
+		const player = game.player!
+		game.world.ships = [player, beast]
+		Object.assign(player, { x: lair.x, z: lair.z + lair.r + 12, path: [] })
+		return { game, lair, beast, player }
+	}
+
+	it('i covi sono sempre gli stessi, lontani da porti e coste, più forti verso i bordi', () => {
+		for (let map = 1; map < 30; map++) {
+			const lairs = placeLairs(map)
+			expect(lairs).toEqual(placeLairs(map))
+			expect(lairs.length).toBe(10)
+			for (const lair of lairs) {
+				expect(shoreDistance(ISLANDS, lair)).toBeGreaterThan(lair.r)
+				for (const port of PORTS) expect(distance(port.dock, lair)).toBeGreaterThan(port.safeRadius + lair.r)
+			}
+			const levels = lairs.map(lair => lair.level)
+			expect(Math.min(...levels)).toBeLessThan(5)
+			expect(Math.max(...levels)).toBeGreaterThan(7)
+		}
+	})
+
+	it('un mostro attacca chi entra nel covo e lascia perdere chi si allontana', () => {
+		const { game, lair, beast, player } = facing('octopus', 6, 6)
+		run(game, 3)
+		expect(beast.targetId).toBeNull()
+		Object.assign(player, { x: lair.x, z: lair.z + 20 })
+		run(game, 1)
+		expect(beast.targetId).toBe(player.id)
+		Object.assign(player, { x: lair.x, z: lair.z + 90, path: [] })
+		run(game, 1)
+		expect(beast.targetId).toBeNull()
+		run(game, 30)
+		expect(distance(beast, lair)).toBeLessThan(lair.r)
+	})
+
+	it('ucciderlo dà la sua merce rara, poi il covo resta vuoto e a tre quinti si sa chi verrà', () => {
+		const { game, lair, beast, player } = facing('crab', 3, 5)
+		beast.hp = 1
+		game.attack(beast.id)
+		run(game, 25)
+		expect(game.ship(beast.id)).toBeUndefined()
+		expect(player.cargo.claw).toBe(2)
+		expect(game.lairs.resident(lair)).toBeNull()
+		run(game, LAIR_REST * 0.65)
+		expect(game.lairs.resident(lair)).not.toBeNull()
+		run(game, LAIR_REST * 0.4)
+		expect(lair.shipId).not.toBeNull()
+	})
+
+	it('di notte i mostri di giorno lasciano il posto a quelli notturni', () => {
+		const { game, lair } = facing('crab', 3, 1)
+		game.world.time = 310
+		run(game, 12)
+		const now = game.ship(lair.shipId)!
+		expect(['jelly', 'angler', 'serpent']).toContain(now.category)
+		expect(now.level).toBe(lair.level + 2)
+	})
+
+	it('una merce rara si vende ma non si compra', () => {
+		const game = inPort()
+		game.player!.gold = 1000
+		expect(game.trade({ ...NO_TRADE, claw: 1 })).toBe(false)
+		game.player!.cargo.claw = 2
+		expect(game.trade({ ...NO_TRADE, claw: -2 })).toBe(true)
+		expect(game.player!.gold).toBe(1030)
+	})
+})
+
+describe('difesa dei porti', () => {
+	/** Il porto 2 è del giocatore, che sta lontano. La tregua è finita. */
+	const holding = (tower: number, truceUntil = 0) => {
+		const { dockPort, ...player } = new Game(1).player!
+		const game = new Game(4, {
+			map: 1,
+			player: { ...player, dockPort },
+			ports: [ownPort(1), { ...ownPort(2), levels: { store: 3, work: 2, tower }, truceUntil }],
+			routes: [],
+		})
+		game.world.lairs = []
+		game.world.ships = game.world.ships.filter(s => s.owner === 'player')
+		return { game, port: portOf(game, 2) }
+	}
+
+	it('un porto conquistato ha dodici ore vere di tregua e quello di partenza non si perde mai', () => {
+		const { game, port } = holding(0, Date.now() + 1000)
+		expect(game.sieges.exposed(port)).toBe(false)
+		port.truceUntil = Date.now() - 1
+		expect(game.sieges.exposed(port)).toBe(true)
+		Object.assign(portOf(game, 1), { truceUntil: 0 })
+		expect(game.sieges.exposed(portOf(game, 1))).toBe(false)
+	})
+
+	it('gli assalti cominciano solo giocando, non a gioco chiuso', () => {
+		const { game } = holding(0)
+		game.away(86_400)
+		expect(game.world.siege).toBeNull()
+		run(game, 1000)
+		expect(game.world.siege !== null || portOf(game, 2).owner === 'enemy').toBe(true)
+	})
+
+	it('senza difese il nemico si riprende il porto e la rotta lo salta', () => {
+		const { game, port } = holding(0)
+		game.world.routes.push({ id: 900, shipId: 0, stops: game.fleet.between(1, 2), next: 0, waiting: null, fleeing: false, earned: 0 })
+		port.stock.rum = 50
+		game.sieges.launch(port)
+		run(game, 200)
+		expect(port.owner).toBe('enemy')
+		expect(port.stock.rum).toBe(0)
+		expect(port.levels.store).toBe(3)
+		expect(game.guardsOf(2).length).toBeGreaterThan(0)
+		expect(game.world.routes[0].stops.map(s => s.portId)).toEqual([1])
+	})
+
+	it('torri abbastanza forti respingono l\'assalto da sole', () => {
+		const { game, port } = holding(9)
+		expect(game.sieges.towersOf(port).length).toBe(port.defence.towers)
+		game.sieges.launch(port)
+		run(game, 260)
+		expect(port.owner).toBe('player')
+		expect(game.world.siege).toBeNull()
+	})
+
+	it('le torri si comprano, si potenziano e dopo un assalto si ricostruiscono', () => {
+		const { game, port } = holding(0)
+		Object.assign(game.player!, { ...port.dock, gold: 5000 })
+		game.setLevel(2)
+		game.dockAt(2)
+		run(game, 3)
+		expect(game.upgrade('tower')).toBe(true)
+		expect(game.sieges.towersOf(port).length).toBe(1)
+		expect(game.upgrade('tower')).toBe(true)
+		expect(game.sieges.towersOf(port)[0].level).toBe(2)
+		expect(game.upgrade('tower')).toBe(false)
+		game.world.ships = game.world.ships.filter(s => s.category !== 'tower')
+		run(game, 100)
+		expect(game.sieges.towersOf(port).length).toBe(1)
 	})
 })
 

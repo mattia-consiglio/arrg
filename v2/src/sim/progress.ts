@@ -99,7 +99,7 @@ export function tradeCost(trade: Trade, port: Market) {
 export function canTrade(ship: Ship, trade: Trade, port: Market) {
 	const change = GOOD_IDS.reduce((sum, id) => sum + trade[id], 0)
 	return (
-		GOOD_IDS.every(id => Number.isInteger(trade[id]) && trade[id] >= -unitsOf(ship.cargo, id)) &&
+		GOOD_IDS.every(id => !(GOODS[id].rare && trade[id] > 0) && Number.isInteger(trade[id]) && trade[id] >= -unitsOf(ship.cargo, id)) &&
 		// Una stiva già troppo piena si può sempre alleggerire.
 		(change <= 0 || cargoUsed(ship.cargo) + change <= statsFor(ship).hold) &&
 		tradeCost(trade, port) <= ship.gold
@@ -135,6 +135,9 @@ export function provisionsFor(minutes: number, ship: Ship, port: Market): Trade 
 	}
 	return { ...NO_TRADE }
 }
+
+/** Un mostro insegna più di una nave dello stesso livello. */
+export const xpForBeast = (level: number) => Math.round(xpForSinking(level) * 1.6)
 
 export const conquestXp = (level: number) => xpForSinking(level) * 3
 

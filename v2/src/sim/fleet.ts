@@ -1,4 +1,5 @@
 import { ENEMY_SPAWNS, GOOD_IDS, HUNT_MARGIN, isHunter, SELL_SHARE, statsFor } from './data'
+import { huntRate } from './monsters'
 import { distance, type Navigator } from './path'
 import { storeSpace } from './production'
 import { cargoUsed, pricesAt, unitsOf } from './progress'
@@ -19,14 +20,11 @@ export interface Danger extends Point {
 }
 
 /** Le zone di caccia, uguali per tutta la partita. */
-export const DANGERS: Danger[] = ENEMY_SPAWNS.filter(isHunter).map(({ home, roam, level }) => ({
+const HUNTERS: Danger[] = ENEMY_SPAWNS.filter(isHunter).map(({ home, roam, level }) => ({
 	...home,
 	r: roam + HUNT_MARGIN,
 	level,
 }))
-
-/** Probabilità al secondo di essere avvistati: conta il livello di entrambi. */
-export const huntRate = (hunter: number, prey: number) => (0.05 * hunter) / (hunter + prey)
 
 export interface RoutePlan {
 	/** Punti da toccare per ogni tratto, dalla tappa `i` alla successiva. */
@@ -50,7 +48,12 @@ interface Harbour {
 export class Fleet {
 	private readonly plans = new WeakMap<Route, { key: string; plan: RoutePlan }>()
 
-	constructor(private readonly harbour: Harbour) {}
+	constructor(private readonly harbour: Harbour) {
+		this.dangers = [...HUNTERS, ...harbour.world.lairs.map(({ x, z, r, level }) => ({ x, z, r, level }))]
+	}
+
+	/** Dove un mercantile rischia: vicino ai cacciatori e nei covi dei mostri. */
+	readonly dangers: Danger[]
 
 	private port(id: number): Port {
 		return this.harbour.world.ports.find(i => i.id === id)!
@@ -106,7 +109,7 @@ export class Fleet {
 					const t = (k + 0.5) / steps
 					const p = { x: at.x + (to.x - at.x) * t, z: at.z + (to.z - at.z) * t }
 					if (this.harbour.safe(p)) continue
-					for (const danger of DANGERS)
+					for (const danger of this.dangers)
 						if (distance(p, danger) < danger.r)
 							exposure += (huntRate(danger.level, level) * d) / steps / speed
 				}
@@ -125,7 +128,7 @@ export class Fleet {
 
 	/** Vero se in quel punto un mercantile può essere avvistato. */
 	risky(p: Point) {
-		return !this.harbour.safe(p) && DANGERS.some(danger => distance(p, danger) < danger.r)
+		return !this.harbour.safe(p) && this.dangers.some(danger => distance(p, danger) < danger.r)
 	}
 
 	/** Riprende la rotta dal punto di passaggio più vicino. */

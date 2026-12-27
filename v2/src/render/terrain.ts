@@ -1,5 +1,5 @@
 import { shoreDistance } from '../sim/path'
-import type { Biome, Island, Point, Port } from '../sim/types'
+import type { GoodId, Biome, Island, Point, Port } from '../sim/types'
 import { flagCloth, hash, noise, sailCloth, type Voxels } from './voxel'
 
 /** Lato di un cubetto delle isole. */
@@ -28,7 +28,9 @@ export type Work = 'cane' | 'grain' | 'distillery' | 'sawmill' | 'spring' | 'min
 
 export function workOf({ makes, turns }: Port, biome: Biome): Work {
 	if (turns) return 'distillery'
-	if (makes) return ({ cane: 'cane', food: 'grain', wood: 'sawmill', water: 'spring', iron: 'mine', rum: 'distillery' } as const)[makes.good]
+	const works: Partial<Record<GoodId, Work>> = { cane: 'cane', food: 'grain', wood: 'sawmill', water: 'spring', iron: 'mine' }
+	const own = makes && works[makes.good]
+	if (own) return own
 	return biome === 'rock' ? 'lighthouse' : 'arsenal'
 }
 

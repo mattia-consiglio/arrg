@@ -1,4 +1,4 @@
-import { GOOD_IDS, GOODS } from '../sim/data'
+import { COMMON_IDS, GOODS } from '../sim/data'
 import { cargoUsed, traderUpgradeCost } from '../sim/progress'
 import type { GoodId, Stop } from '../sim/types'
 import { Gold, HoldBar, IconButton } from './controls'
@@ -145,7 +145,7 @@ function FirstRoute({ route, owned, start }: { route: RouteInfo; owned: Hud['own
 
 const LOADS: Option<GoodId | ''>[] = [
 	{ value: '', label: 'Niente' },
-	...GOOD_IDS.map(id => ({ value: id, label: GOODS[id].name, icon: id })),
+	...COMMON_IDS.map(id => ({ value: id, label: GOODS[id].name, icon: id })),
 ]
 
 function Stops({ route, owned, change }: { route: RouteInfo; owned: Hud['owned']; change: (stops: Stop[]) => void }) {

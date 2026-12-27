@@ -277,6 +277,41 @@ const MODELS = {
 				return c >= z && c < z + 7 && a > x + slope && a < x + 10 - slope && b > y + slope && b < y + 19 - slope
 			})
 	},
+	claw: m => {
+		m.matte = true
+		m.plate(0xd6553a, any(line(7, 3, 2, 10, 8), cut(disc(14, 14, 9.6), polygon([13, 14], [26, 11], [22, 26])))).plate(0xf6e3cf, any(disc(20.6, 10.6, 1.2), disc(15.6, 21, 1.2)), 7, 6)
+	},
+	tooth: m => {
+		m.matte = true
+		m.plate(0xf1ead8, polygon([3, 23], [21, 23], [16, 10], [18, 0], [8, 7])).plate(0xb9a98a, rect(2, 19, 20, 5), 7, 6)
+	},
+	ink: m => {
+		m.fill(0x5a2a68, (x, y, z) => z < 17 && Math.hypot(x - 12, y - 12) < (z < 13 ? 10 : 10 - (z - 13) * 1.2))
+		m.fill(0x2c1733, (x, y, z) => Math.hypot(x - 12, y - 12) < 5 && z >= 16 && z < 20).fill(WOOD, (x, y, z) => Math.hypot(x - 12, y - 12) < 4 && z >= 20)
+	},
+	glow: m => {
+		m.fill(0x67d8e6, (x, y, z) => ((x - 12) / 11) ** 2 + ((y - 12) / 11) ** 2 + ((z - 8) / 15) ** 2 < 1 && z >= 8)
+		m.fill(0xf49ad2, (x, y, z) => z < 9 && Math.hypot(x - 12, y - 12) < 10.5 && Math.hypot(x - 12, y - 12) > 6 && Math.sin(Math.atan2(x - 12, y - 12) * 7) > 0.1)
+	},
+	lamp: m => {
+		m.fill(0x5d4f78, (x, y, z) => Math.hypot(x - 12, y - 12) < 3 + z * 0.3 && z < 9)
+		m.fill(0xfff0a0, (x, y, z) => Math.hypot(x - 12, y - 12, z - 15) < 9)
+	},
+	scale: m => {
+		m.matte = true
+		m.plate(0x2f8f6a, any(cut(disc(12, 13, 11.5), rect(0, 13, 24, 12)), polygon([0.5, 13], [23.5, 13], [12, 25]))).paint(0x8fd06a, any(line(2, 12, 5, 12, 21), line(2, 6, 8, 9, 17), line(2, 18, 8, 15, 17)))
+	},
+	heart: m => {
+		m.matte = true
+		m.plate(0xc92f24, heart, 6, 9).plate(0xffa64a, any(line(2, 8, 17, 13, 9), line(2, 13, 9, 12, 4), line(2, 17, 17, 13, 9)), 14, 2)
+	},
+	tower: m =>
+		m.fill(STONE, (x, y, z) => Math.hypot(x - 12, y - 12) < (z < 3 ? 10 : 8) && z < 16)
+			.fill(0xb5a88f, (x, y, z) => Math.hypot(x - 12, y - 12) < 10 && z >= 14 && z < 17)
+			.fill(STONE, (x, y, z) => Math.hypot(x - 12, y - 12) < 10 && Math.hypot(x - 12, y - 12) > 7 && z >= 17 && z < 20.5 && Math.sin(Math.atan2(y - 12, x - 12) * 6) > 0)
+			.box(INK, 9, 17, 7, 5, 6, 4)
+			.box(DARK_WOOD, 11, 11, 16, 1, 1, 8)
+			.box(GREEN, 12, 11, 19, 7, 1, 5),
 	store: m =>
 		m.box(RED, 3, 2, 0, 17, 20, 11)
 			.fill(DARK_WOOD, (x, y, z) => y > 0 && y < 24 && z >= 10 && z < 22 - Math.abs(x - 11.5) * 1.05)

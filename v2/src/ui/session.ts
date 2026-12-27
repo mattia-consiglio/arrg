@@ -1,6 +1,8 @@
 import { View } from '../render/view'
-import { ABILITIES, attackOf, CATEGORIES, LANDING_SECONDS, NO_GOODS, statsFor, GOODS } from '../sim/data'
+import { beastHeight } from '../render/beastModel'
+import { ABILITIES, attackOf, CATEGORIES, isBeast, LANDING_SECONDS, NO_GOODS, statsFor, GOODS } from '../sim/data'
 import { Game, type AwayReport } from '../sim/game'
+import { SEIZE_SECONDS } from '../sim/sieges'
 import { outputOf, storeSize } from '../sim/production'
 import {
 	cargoUsed,
@@ -98,9 +100,15 @@ export interface Hud {
 		next: { storeSize: number; perMinute: number }
 		turns: Port['turns']
 		guards: number
+		/** Quante torri ha il porto, in piedi e in tutto. */
+		towers: { standing: number; most: number }
+		/** Ore di tregua rimaste, 0 se può essere attaccato, null se nessuno può prenderlo. */
+		truce: number | null
 		/** Da 0 a 1, null se non si sta sbarcando. */
 		landing: number | null
 	} | null
+	/** Assalto in corso a un porto del giocatore. */
+	siege: { portId: number; name: string; arrived: boolean; enemies: number; towers: number; seizing: number } | null
 	sunk: boolean
 	/** La partita continua in un'altra finestra, qui è ferma. */
 	superseded: boolean
@@ -108,6 +116,8 @@ export interface Hud {
 	levelUp: { level: number; points: number; abilities: { name: string; effect: string }[] } | null
 	message: { id: number; text: string } | null
 }
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 
 /** Tiene insieme regole, grafica e comandi, e racconta a React solo ciò che mostra. */
 export class Session {
@@ -257,6 +267,12 @@ export class Session {
 		this.view.selectedId = null
 		this.publish()
 	}
+	/** Salpa verso un porto sotto assalto. */
+	defend = (portId: number) => {
+		this.game.dockAt(portId)
+		this.view.center()
+		this.publish()
+	}
 	goHome = () => {
 		this.game.dockAt(this.game.nearestPort().id)
 		this.publish()
@@ -306,9 +322,20 @@ export class Session {
 			if (event.type === 'sold') this.say(`+${event.gold} oro da una rotta`)
 			if (event.type === 'raided') this.say('Un tuo mercantile è sotto attacco!', 4)
 			if (event.type === 'sunk' && event.ship.owner === 'player' && event.ship.id !== this.game.world.playerId)
-				this.say('Un tuo mercantile è affondato', 5)
+				this.say(event.ship.category === 'tower' ? 'Una tua torre è distrutta' : 'Un tuo mercantile è affondato', 5)
 			if (event.type === 'ranOut')
 				this.say(`${GOODS[event.supply].name}: scorta finita, l'umore cala`, 4)
+			if (event.type === 'repelled') this.say(`${this.portName(event.portId)} è salvo!`, 5)
+			if (event.type === 'lost') this.say(`Hai perso ${this.portName(event.portId)}. Puoi riconquistarlo`, 7)
+			if (event.type === 'lair') {
+				const lair = this.game.world.lairs.find(l => l.id === event.lairId)!
+				const here = lair.shipId === null ? null : this.game.lairs.resident(lair)
+				this.say(here ? `Acque di mostri! ${CATEGORIES[here.category].name}, livello ${here.level}` : 'Covo vuoto: qui tornerà un mostro', 4)
+			}
+			if (event.type === 'loot') {
+				if (event.amount) this.say(`+${event.amount} ${GOODS[event.good].name}${event.full ? ', ma la stiva è piena' : ''}`, 4)
+				else this.say(`Stiva piena: ${GOODS[event.good].name} resta in mare`, 3)
+			}
 			if (event.type === 'lostInterest') this.say('Ha smesso di inseguirti')
 			if (event.type === 'respawn')
 				this.say(`Dopo la sconfitta riparti dal livello ${this.game.player?.level}`, 5)
@@ -442,13 +469,34 @@ export class Session {
 						},
 						turns: port.turns,
 						guards: this.game.guardsOf(port.id).length,
+						towers: { standing: this.game.sieges.towersOf(port).length, most: port.defence.towers },
+						truce: this.game.sieges.isHome(port) ? null : Math.max(0, Math.ceil((port.truceUntil - Date.now()) / 3_600_000)),
 						landing: world.landing === null ? null : world.landing / LANDING_SECONDS,
 					}
 				: null,
+			siege: this.readSiege(),
 			sunk: !player,
 			superseded: this.superseded,
 			levelUp: this.levelUp,
 			message: this.message,
+		}
+	}
+
+	private portName(id: number) {
+		return this.game.world.ports.find(p => p.id === id)!.name
+	}
+
+	private readSiege(): Hud['siege'] {
+		const { siege, ports, ships } = this.game.world
+		if (!siege) return null
+		const port = ports.find(p => p.id === siege.portId)!
+		return {
+			portId: port.id,
+			name: port.name,
+			arrived: siege.arrived,
+			enemies: ships.filter(s => s.raids === port.id).length,
+			towers: this.game.sieges.towersOf(port).length,
+			seizing: siege.seizing / SEIZE_SECONDS,
 		}
 	}
 
@@ -515,14 +563,15 @@ export class Session {
 		const used = new Set<string>()
 		const map = this.view.mapProgress > 0.5
 		for (const ship of this.game.world.ships) {
-			if (!this.game.sees(ship) || (map && ship.category === 'tower')) continue
+			if (!this.game.sees(ship) || (map && (ship.category === 'tower' || isBeast(ship.category)))) continue
 			const el = this.label(`ship-${ship.id}`, used)
 			if (!el.firstChild) {
 				el.className = `tag ship ${ship.owner}`
 				el.innerHTML = '<b></b><i><s></s></i>'
 			}
 			const trader = ship.owner === 'player' && ship.id !== this.game.world.playerId
-			const kind = ship.category === 'tower' ? 'Torre' : trader ? (map ? 'Mio · Liv' : 'Mio mercantile · Liv') : 'Liv'
+			const beast = isBeast(ship.category) && !map && ship.category
+			const kind = beast ? `${CATEGORIES[beast].name} · Liv` : ship.category === 'tower' ? 'Torre' : trader ? (map ? 'Mio · Liv' : 'Mio mercantile · Liv') : 'Liv'
 			const level = `${kind} ${ship.level}`
 			const title = el.querySelector('b')!
 			if (title.textContent !== level) title.textContent = level
@@ -548,6 +597,19 @@ export class Session {
 			if (detail.textContent !== state) detail.textContent = state
 			this.place(el, { x: island.center.x, z: island.center.z - island.radius }, 0)
 		}
+		for (const lair of map && this.view.mapClose ? this.game.world.lairs : []) {
+			if (!this.game.vision.knows(lair)) continue
+			const el = this.label(`lair-${lair.id}`, used)
+			if (!el.firstChild) el.innerHTML = '<b></b><small></small>'
+			el.className = 'tag port lair'
+			const who = this.game.lairs.resident(lair)
+			const title = who ? `${CATEGORIES[who.category].name} Liv ${who.level}` : 'Covo vuoto'
+			const state = lair.shipId === null && lair.left > 0 ? `tra ${clock(lair.left)}` : ''
+			const [name, detail] = el.children
+			if (name.textContent !== title) name.textContent = title
+			if (detail.textContent !== state) detail.textContent = state
+			this.place(el, lair, 0)
+		}
 		for (const port of map && this.view.mapClose ? ports : []) {
 			if (!this.game.vision.knows(port.dock)) continue
 			const el = this.label(`port-${port.id}`, used)
@@ -568,6 +630,7 @@ export class Session {
 
 	private mastHeight(ship: Ship) {
 		if (ship.category === 'tower') return 10
+		if (isBeast(ship.category)) return beastHeight(ship.category, ship.level)
 		return (7 + Math.min(ship.level, 10) * 0.9) * 0.72 + 3
 	}
 
