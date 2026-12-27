@@ -1,5 +1,5 @@
 import type { GameEvent } from '../sim/types'
-import { BATTLE, CALM, frequencyOf, harmonyOf, lengthOf, melodyOf, type Tune } from './tunes'
+import { ALARMS, another, BATTLE, CALM, frequencyOf, harmonyOf, hitsOf, lengthOf, melodyOf, pitchOf, RELIEFS, timesOf, type Bridge, type Drums, type Tune } from './tunes'
 
 export interface Volumes {
 	muted: boolean
@@ -20,19 +20,26 @@ interface Place {
 const CENTRE: Place = { gain: 1, pan: 0 }
 /** Note preparate in anticipo, così la musica non inciampa quando il gioco rallenta. */
 const AHEAD = 0.4
-/** Silenzio tra una musica e l'altra, resta il mare. */
-const REST = 7
-/** Secondi dopo l'ultimo colpo prima di tornare alla calma. */
-const CALM_AFTER = 7
+/** Secondi di calma prima che la musica di battaglia finisca: meno, e andrebbe avanti e indietro a ogni virata. */
+const CALM_AFTER = 1.2
 /** Rumori uguali più vicini di così si fondono in uno. */
 const APART = 0.045
 
+type Mood = 'calm' | 'battle'
+
+/** Un pezzo di musica già in scena: un tema oppure un ponte. */
 interface Playing {
-	tune: Tune
+	/** Che cosa sta suonando, o dove porta il ponte. */
+	mood: Mood
+	bridge: boolean
 	out: GainNode
 	start: number
-	/** Tutto ciò che c'è da suonare, in ordine. */
-	score: { at: number; play: (when: number, eighth: number) => void }[]
+	/** Quando comincia il pezzo dopo. */
+	end: number
+	/** Secondi tra due punti in cui si può interrompere senza inciampare. */
+	step: number
+	/** Tutto ciò che c'è da suonare, in ordine, in secondi dall'inizio. */
+	score: { at: number; play: (when: number) => void }[]
 	next: number
 }
 
@@ -45,11 +52,11 @@ export class Sound {
 	/** Ingresso dei colpi forti: li satura, così i bassi si sentono anche dalle casse di un telefono. */
 	private heavy!: AudioNode
 	private noise!: AudioBuffer
-	private calm: Playing | null = null
-	private battle: Playing | null = null
-	private turn = Math.floor(Math.random() * CALM.length)
+	private playing: Playing | null = null
+	/** L'ultimo tema suonato per ogni umore: quello dopo è sempre un altro. */
+	private readonly last = { calm: -1, battle: -1 }
 	private fightLeft = 0
-	private readonly last = new Map<string, number>()
+	private readonly heard = new Map<string, number>()
 
 	constructor(private volumes: Volumes) {}
 
@@ -88,7 +95,10 @@ export class Sound {
 	build(context: AudioContext) {
 		this.context = context
 		const limiter = new DynamicsCompressorNode(context, { threshold: -14, ratio: 6, attack: 0.004, release: 0.2 })
-		limiter.connect(context.destination)
+		// I colpi più secchi passano prima che il limitatore reagisca: qui si arrotondano invece di gracchiare.
+		const soften = (x: number) => Math.sign(x) * (Math.abs(x) < 0.6 ? Math.abs(x) : 0.6 + 0.36 * Math.tanh((Math.abs(x) - 0.6) / 0.36))
+		const round = new WaveShaperNode(context, { curve: Float32Array.from({ length: 4097 }, (_, i) => soften((i / 2048 - 1) * 2)) })
+		limiter.connect(new GainNode(context, { gain: 0.5 })).connect(round).connect(context.destination)
 		this.master = new GainNode(context, { gain: 1.9 })
 		this.master.connect(limiter)
 		this.music = new GainNode(context, { gain: 0 })
@@ -154,8 +164,8 @@ export class Sound {
 	/** Falso se lo stesso rumore è appena partito. */
 	private fresh(kind: string) {
 		const now = this.context!.currentTime
-		if (now - (this.last.get(kind) ?? -1) < APART) return false
-		this.last.set(kind, now)
+		if (now - (this.heard.get(kind) ?? -1) < APART) return false
+		this.heard.set(kind, now)
 		return true
 	}
 
@@ -223,7 +233,7 @@ export class Sound {
 	/** Coda bassa e lunga. In una bordata basta una ogni tanto, altrimenti copre tutto. */
 	private rumble(place: Place, volume: number) {
 		const now = this.context!.currentTime
-		if (now - (this.last.get('rumble') ?? -1) < 0.35) return
+		if (now - (this.heard.get('rumble') ?? -1) < 0.35) return
 		this.burst('rumble', place, volume, 1.9, 'lowpass', 260, 45, 0.7, 0.05)
 	}
 
@@ -279,69 +289,109 @@ export class Sound {
 		const context = this.context
 		if (!context || context.state !== 'running') return
 		this.fightLeft = fighting ? CALM_AFTER : Math.max(0, this.fightLeft - dt)
+		const wanted: Mood = this.fightLeft > 0 ? 'battle' : 'calm'
 		const now = context.currentTime
-		if (this.fightLeft > 0) {
-			this.calm = this.fade(this.calm)
-			this.battle ??= this.begin(BATTLE, now + 0.1, 0.5)
-		} else {
-			this.battle = this.fade(this.battle, 1.3)
-			this.calm ??= this.begin(CALM[this.turn++ % CALM.length], now + 2.5, 1.4)
+		let playing = (this.playing ??= this.piece(wanted, now + 0.1))
+		if (!playing.bridge && playing.mood !== wanted) {
+			// Si aggancia al primo battito utile, anche a metà del tema.
+			const beat = playing.start + Math.ceil((now + 0.06 - playing.start) / playing.step) * playing.step
+			if (beat < playing.end - 0.01) this.cut(playing, Math.max(beat, now + 0.06))
 		}
-		const playing = this.battle ?? this.calm!
-		const eighth = 60 / playing.tune.pace
+		this.perform(playing, now)
+		if (now < playing.end - AHEAD) return
+		// Il pezzo dopo attacca esattamente dove finisce questo: nessun silenzio e nessuna dissolvenza.
+		const from = Math.max(playing.end, now + 0.03)
+		const old = playing
+		window.setTimeout(() => old.out.disconnect(), 6000)
+		playing = this.playing = playing.bridge || playing.mood === wanted ? this.piece(playing.bridge ? playing.mood : wanted, from) : this.passage(wanted, from)
+		this.perform(playing, now)
+	}
+
+	/** Prepara le note che stanno per arrivare. */
+	private perform(playing: Playing, now: number) {
 		for (;;) {
 			const note = playing.score[playing.next]
-			if (!note) break
-			const when = playing.start + note.at * eighth
-			if (when > now + AHEAD) return
+			if (!note) return
+			const when = playing.start + note.at
+			if (when > now + AHEAD || when >= playing.end - 0.005) return
 			// Dopo una pausa le note vecchie si saltano, non partono tutte insieme.
-			if (when > now - 0.05) note.play(Math.max(when, now), eighth)
+			if (when > now - 0.05) note.play(Math.max(when, now))
 			playing.next++
 		}
-		const end = playing.start + lengthOf(playing.tune) * eighth
-		if (playing === this.battle) {
-			if (now > end - AHEAD) Object.assign(playing, { start: Math.max(end, now), next: playing.score.findIndex(n => n.at >= 0) })
-		} else if (now > end + REST) this.calm = this.fade(this.calm)
 	}
 
-	/** Si spegne poco per volta: `slow` sono i secondi in cui scende a un terzo. */
-	private fade(playing: Playing | null, slow = 0.8) {
-		if (playing) {
-			const now = this.context!.currentTime
-			playing.out.gain.cancelScheduledValues(now)
-			playing.out.gain.setTargetAtTime(0, now, slow)
-			setTimeout(() => playing.out.disconnect(), slow * 7000)
-		}
-		return null
+	/** Interrompe un tema su un battito: le code si smorzano sotto il primo colpo del ponte. */
+	private cut(playing: Playing, at: number) {
+		playing.end = at
+		playing.out.gain.setValueAtTime(1, at)
+		playing.out.gain.exponentialRampToValueAtTime(0.001, at + 0.16)
 	}
 
-	/** Entra poco per volta. Con il tamburo una battuta di soli colpi, sempre più forti, prepara il tema. */
-	private begin(tune: Tune, start: number, slow: number): Playing {
-		const out = new GainNode(this.context!, { gain: 0 })
-		out.gain.setTargetAtTime(1, start, slow)
+	private stage() {
+		const out = new GainNode(this.context!, { gain: 1 })
 		out.connect(this.music)
+		return out
+	}
+
+	/** Il prossimo tema, intero. */
+	private piece(mood: Mood, start: number): Playing {
+		const tunes = mood === 'battle' ? BATTLE : CALM
+		this.last[mood] = another(tunes.length, this.last[mood])
+		const tune = tunes[this.last[mood]]
+		const out = this.stage()
+		const eighth = 60 / tune.pace
 		const { pluck, bass } = harmonyOf(tune)
-		const score: Playing['score'] = [
-			...melodyOf(tune).map(n => ({ at: n.at, play: (when: number, eighth: number) => this.lead(tune.lead, n.pitch, when, n.length * eighth, out) })),
-			...pluck.map(n => ({ at: n.at, play: (when: number) => this.string(n.pitch, when, 0.16, 0.9, out) })),
-			...bass.map(n => ({ at: n.at, play: (when: number, eighth: number) => this.string(n.pitch, when, 0.26, Math.min(2.4, n.length * eighth * 1.1), out) })),
-		]
-		if (tune.drum)
-			for (let at = 0; at < lengthOf(tune); at++) {
-				const beat = tune.drum[at % tune.bar]
-				if (beat !== '.') score.push({ at, play: when => this.drum(when, beat === 'x' ? 0.5 : 0.18, out) })
-			}
+		const score: Playing['score'] = []
+		const add = (at: number, play: (when: number) => void) => score.push({ at: at * eighth, play })
+		for (const { at, pitch, length } of melodyOf(tune)) {
+			add(at, when => this.lead(tune.lead, pitch, when, length * eighth, out))
+			// In battaglia la melodia ha sotto la sua ottava grave.
+			if (mood === 'battle') add(at, when => this.lead(tune.lead, pitch - 12, when, length * eighth, out))
+		}
+		for (const { at, pitch } of pluck) add(at, when => this.string(pitch, when, mood === 'battle' ? 0.17 : 0.16, mood === 'battle' ? 0.28 : 0.9, out))
 		for (const { at, length, pitch } of bass) {
+			add(at, when => this.string(pitch, when, 0.26, Math.min(2.4, length * eighth * 1.1), out))
 			// Un violoncello tiene la nota grave sotto il pizzicato, con la sua ottava perché si senta anche in piccolo.
-			score.push({ at, play: (when, eighth) => this.bow(pitch, when, length * eighth, 0.2, out) })
-			score.push({ at, play: (when, eighth) => this.bow(pitch + 12, when, length * eighth, 0.1, out) })
-			if (!tune.drum) score.push({ at: at + length / 2, play: when => this.string(pitch + 7, when, 0.2, 1.1, out) })
+			const deep = mood === 'battle' ? 0.1 : 0.14
+			add(at, when => this.bow(pitch, when, length * eighth, deep, out))
+			add(at, when => this.bow(pitch + 12, when, length * eighth, 0.1, out))
+			if (mood === 'calm') add(at + length / 2, when => this.string(pitch + 7, when, 0.2, 1.1, out))
 		}
-		if (tune.drum) {
-			for (let at = -tune.bar; at < 0; at++) score.push({ at, play: when => this.drum(when, 0.5 + at / tune.bar / 2.6, out) })
-			start += (tune.bar * 60) / tune.pace
-		}
-		return { tune, out, start, score: score.sort((a, b) => a.at - b.at), next: 0 }
+		const loud = mood === 'battle' ? 1 : 0.5
+		for (const part of ['kick', 'tom', 'snare', 'bells', 'crash'] as const)
+			for (const { at, strong } of hitsOf(tune, part)) add(at, when => this.beat(part, when, (strong ? 1 : 0.5) * loud, out))
+		score.sort((a, b) => a.at - b.at)
+		return { mood, bridge: false, out, start, end: start + lengthOf(tune) * eighth, step: (tune.bar / 2) * eighth, score, next: 0 }
+	}
+
+	/** Il ponte tra navigazione e battaglia: poco più di un secondo che porta il passo dall'una all'altra. */
+	private passage(mood: Mood, start: number): Playing {
+		const up = mood === 'battle'
+		const bridges = up ? ALARMS : RELIEFS
+		const bridge: Bridge = bridges[Math.floor(Math.random() * bridges.length)]
+		const { times, seconds } = timesOf(bridge, up)
+		const out = this.stage()
+		const score: Playing['score'] = []
+		const [bass, lead] = [bridge.bass.split(' '), bridge.lead.split(' ')]
+		times.forEach((at, i) => {
+			const length = (times[i + 1] ?? seconds) - at
+			const near = (i + 1) / times.length
+			if (bass[i] !== '-') {
+				const pitch = pitchOf(bass[i])
+				score.push({ at, play: when => this.bow(pitch, when, length, 0.16, out) }, { at, play: when => this.string(pitch, when, 0.24, length * 1.3, out) })
+			}
+			if (lead[i] !== '-') score.push({ at, play: when => this.lead(up ? 'brass' : 'concertina', pitchOf(lead[i]), when, length, out) })
+			for (let k = 0; k < bridge.roll; k++) {
+				const hit = at + (length * k) / bridge.roll
+				if (up) score.push({ at: hit, play: when => this.beat('snare', when, 0.25 + near * 0.6, out) }, { at: hit, play: when => this.beat('tom', when, 0.3 + near * 0.6, out) })
+				else score.push({ at: hit, play: when => this.beat('tom', when, 0.9 - near * 0.6, out) })
+			}
+		})
+		score.push({ at: 0, play: when => this.beat('kick', when, 1, out) })
+		if (up) score.push({ at: 0, play: when => this.swell(when, seconds, out) })
+		else score.push({ at: 0, play: when => this.beat('crash', when, 0.7, out) })
+		score.sort((a, b) => a.at - b.at)
+		return { mood, bridge: true, out, start, end: start + seconds, step: seconds, score, next: 0 }
 	}
 
 	/** Una corda grave suonata con l'archetto: entra morbida e riempie la battuta. */
@@ -386,18 +436,24 @@ export class Sound {
 		}
 	}
 
-	/** Concertina, flauto o violoncello: cambia la forma dell'onda e quanto vibra. */
+	/** Concertina, flauto o ottoni: cambia la forma dell'onda e quanto vibra. */
 	private lead(kind: Tune['lead'], pitch: number, when: number, seconds: number, out: AudioNode) {
 		const context = this.context!
 		const frequency = frequencyOf(pitch)
 		const look = {
 			concertina: { type: 'sawtooth', detune: 9, cut: 3.2, volume: 0.075, attack: 0.05, vibrato: 0 },
 			whistle: { type: 'triangle', detune: 0, cut: 5, volume: 0.17, attack: 0.04, vibrato: 9 },
-			cello: { type: 'sawtooth', detune: 7, cut: 3.4, volume: 0.13, attack: 0.09, vibrato: 11 },
+			// Le note alte si aprono di colpo e si richiudono: è ciò che le fa sembrare di ottone.
+			brass: { type: 'sawtooth', detune: 5, cut: 4.6, volume: 0.2, attack: 0.022, vibrato: 0 },
 		}[kind]
 		const filter = new BiquadFilterNode(context, { type: 'lowpass', frequency: frequency * look.cut, Q: 0.6 })
+		if (kind === 'brass') {
+			filter.frequency.setValueAtTime(frequency * 1.5, when)
+			filter.frequency.linearRampToValueAtTime(frequency * look.cut, when + 0.05)
+			filter.frequency.exponentialRampToValueAtTime(frequency * 2.2, when + seconds)
+		}
 		const shape = new GainNode(context, { gain: 0 })
-		const end = when + seconds * 0.94
+		const end = when + seconds * (kind === 'brass' ? 0.8 : 0.94)
 		shape.gain.setValueAtTime(0, when)
 		shape.gain.linearRampToValueAtTime(look.volume, when + look.attack)
 		shape.gain.linearRampToValueAtTime(look.volume * 0.7, Math.max(when + look.attack, end - 0.06))
@@ -421,23 +477,79 @@ export class Sound {
 		}
 	}
 
-	private drum(when: number, volume: number, out: AudioNode) {
+	/** Un colpo della batteria. `volume` va da 0 a 1. */
+	private beat(part: keyof Drums, when: number, volume: number, out: AudioNode) {
+		// Due colpi identici di fila suonano finti.
+		const v = volume * (0.9 + Math.random() * 0.2)
+		if (part === 'kick') {
+			// Grancassa: un tonfo profondo, con il colpo del mazzuolo perché si senta anche dal telefono.
+			this.skin(when, v * 0.62, 118, 44, 0.34, out)
+			this.skin(when, v * 0.35, 210, 85, 0.12, out)
+			this.hiss(when, v * 0.16, 'lowpass', 500, 0.05, out)
+		}
+		if (part === 'tom') {
+			const tune = Math.random() < 0.5 ? 1 : 1.18
+			this.skin(when, v * 0.34, 165 * tune, 92 * tune, 0.24, out)
+			this.hiss(when, v * 0.1, 'bandpass', 700, 0.05, out)
+		}
+		if (part === 'snare') {
+			this.skin(when, v * 0.2, 235, 165, 0.1, out)
+			this.hiss(when, v * 0.34, 'bandpass', 2300, 0.14, out)
+			this.hiss(when, v * 0.14, 'highpass', 5200, 0.09, out)
+		}
+		if (part === 'bells') this.jingle(when, v, out)
+		if (part === 'crash') this.hiss(when, v * 0.3, 'highpass', 4200, 1.5, out)
+	}
+
+	/** Una pelle percossa: il suono scende appena colpita. */
+	private skin(when: number, volume: number, from: number, to: number, seconds: number, out: AudioNode) {
 		const context = this.context!
-		const skin = new OscillatorNode(context, { frequency: 96 })
-		skin.frequency.setValueAtTime(96, when)
-		skin.frequency.exponentialRampToValueAtTime(42, when + 0.16)
+		const tone = new OscillatorNode(context, { frequency: from })
+		tone.frequency.setValueAtTime(from, when)
+		tone.frequency.exponentialRampToValueAtTime(to, when + seconds * 0.35)
 		const shape = new GainNode(context, { gain: 0 })
 		shape.gain.setValueAtTime(volume, when)
-		shape.gain.exponentialRampToValueAtTime(0.001, when + 0.4)
-		const tap = new AudioBufferSourceNode(context, { buffer: this.noise })
-		const filter = new BiquadFilterNode(context, { type: 'bandpass', frequency: 900, Q: 0.8 })
-		const snap = new GainNode(context, { gain: 0 })
-		snap.gain.setValueAtTime(volume * 0.35, when)
-		snap.gain.exponentialRampToValueAtTime(0.001, when + 0.07)
-		skin.connect(shape).connect(out)
-		tap.connect(filter).connect(snap).connect(out)
-		skin.start(when)
-		skin.stop(when + 0.42)
-		tap.start(when, Math.random() * 3, 0.08)
+		shape.gain.exponentialRampToValueAtTime(0.001, when + seconds)
+		tone.connect(shape).connect(out)
+		tone.start(when)
+		tone.stop(when + seconds)
+	}
+
+	private hiss(when: number, volume: number, type: BiquadFilterType, frequency: number, seconds: number, out: AudioNode) {
+		const context = this.context!
+		const source = new AudioBufferSourceNode(context, { buffer: this.noise })
+		const shape = new GainNode(context, { gain: 0 })
+		shape.gain.setValueAtTime(volume, when)
+		shape.gain.exponentialRampToValueAtTime(0.001, when + seconds)
+		source.connect(new BiquadFilterNode(context, { type, frequency, Q: 0.7 })).connect(shape).connect(out)
+		source.start(when, Math.random() * 2, seconds)
+	}
+
+	/** Il tamburello: i sonagli non battono tutti nello stesso istante. */
+	private jingle(when: number, volume: number, out: AudioNode) {
+		const context = this.context!
+		this.hiss(when, volume * 0.13, 'highpass', 7000, 0.13, out)
+		for (const [i, frequency] of [5230, 6870, 8410, 9650].entries()) {
+			const at = when + i * 0.007 + Math.random() * 0.006
+			const tone = new OscillatorNode(context, { type: 'square', frequency: frequency * (0.985 + Math.random() * 0.03) })
+			const shape = new GainNode(context, { gain: 0 })
+			shape.gain.setValueAtTime(volume * 0.022, at)
+			shape.gain.exponentialRampToValueAtTime(0.0004, at + 0.16)
+			tone.connect(shape).connect(out)
+			tone.start(at)
+			tone.stop(at + 0.17)
+		}
+	}
+
+	/** Un piatto che cresce fino al primo colpo della battaglia. */
+	private swell(when: number, seconds: number, out: AudioNode) {
+		const context = this.context!
+		const source = new AudioBufferSourceNode(context, { buffer: this.noise })
+		const shape = new GainNode(context, { gain: 0 })
+		shape.gain.setValueAtTime(0.002, when)
+		shape.gain.exponentialRampToValueAtTime(0.16, when + seconds)
+		shape.gain.exponentialRampToValueAtTime(0.001, when + seconds + 0.2)
+		source.connect(new BiquadFilterNode(context, { type: 'highpass', frequency: 3600, Q: 0.4 })).connect(shape).connect(out)
+		source.start(when, 0, seconds + 0.25)
 	}
 }

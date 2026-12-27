@@ -128,6 +128,8 @@ const FREIGHT = 0.4
 const LOOKOUT = 4.5
 /** Spazio in più da lasciare tra due scafi quando ci si passa accanto. */
 const PASSING = 2.5
+/** Chi sta venendo ad attraccare si fa largo già all'imbocco del porto: lì davanti si fermano le navi in attesa. */
+const HARBOUR_MOUTH = 24
 /** Quanto in fretta gira un mostro, e quanto ci mette a cominciare: radianti al secondo. */
 const MOST_SPIN = 1
 const SPIN_UP = 1.6
@@ -471,12 +473,15 @@ export class Game {
 		const { player } = this
 		if (!player || this.isSafe(player)) return false
 		const { range } = statsFor(player)
-		return this.world.ships.some(
-			s =>
-				s.owner === 'enemy' &&
-				(s.id === player.targetId || s.targetId === player.id) &&
-				distance(s, player) <= Math.max(range, statsFor(s).range),
-		)
+		const sight = visionOf(player)
+		return this.world.ships.some(s => {
+			if (s.owner !== 'enemy') return false
+			const d = distance(s, player)
+			const reach = statsFor(s).range
+			if (d <= Math.max(range, reach)) return s.id === player.targetId || s.targetId === player.id
+			// L'ho scelto e lo vedo, oppure mi ha preso di mira lui e sono dove può arrivare.
+			return d <= sight && ((s.id === player.targetId && player.chasing) || (s.targetId === player.id && distance(player, s.home) <= s.roam + reach))
+		})
 	}
 
 	/** Le navi nemiche fuori vista restano nella nebbia, tranne quelle con cui si sta combattendo. */
@@ -1228,7 +1233,7 @@ export class Game {
 			ship.dash = Math.max(0, ship.dash - dt)
 			this.shoot(ship, dt)
 		}
-		this.separate()
+		this.separate(dt)
 		this.feedCrew(dt)
 		this.updatePorts(dt)
 		this.updateShots(dt)
@@ -1530,12 +1535,35 @@ export class Game {
 		beast.heading += beast.spin * dt
 	}
 
+	/** Nelle acque dei propri porti il giocatore non gira attorno alle navi: si fa largo. Solo lui, e solo lì. */
+	private elbows(ship: Ship, at: Point = ship) {
+		return ship.id === this.world.playerId && this.world.ports.some(port => port.owner === 'player' && distance(port.dock, at) < port.safeRadius + (ship.dockPort === port.id ? HARBOUR_MOUTH : 0))
+	}
+
+	/** Sposta un po' alla volta una nave che ingombra, senza farle attraversare il molo. */
+	private nudge(player: Ship, other: Ship, overlap: number, dt: number) {
+		const d = distance(player, other)
+		// Una accanto all'altra o esattamente sopra: in ogni caso c'è una direzione.
+		let [nx, nz] = d > 0.1 ? [(other.x - player.x) / d, (other.z - player.z) / d] : [Math.cos(player.heading), -Math.sin(player.heading)]
+		const port = this.world.ports.find(p => distance(p.dock, other) < 25)
+		if (port) {
+			const { side, forward } = fromPier(port, other)
+			const [sin, cos] = [Math.sin(port.dockHeading), Math.cos(port.dockHeading)]
+			const toPier = (nx * cos - nz * sin) * side < 0
+			if (toPier && Math.abs(side) < radiusOf(other) + 3 && forward < radiusOf(other) + 5) [nx, nz] = [sin, cos]
+		}
+		const step = Math.min(overlap, Math.min(9, 1.5 + overlap * 1.6) * dt)
+		other.x += nx * step
+		other.z += nz * step
+	}
+
 	/** Un punto di passaggio occupato da una nave ferma si sposta di lato: altrimenti le girerebbe attorno per sempre. */
 	private stepAside(ship: Ship) {
 		const [next, after] = ship.path
 		if (!after || distance(ship, next) > 25) return
+		const elbows = this.elbows(ship, next)
 		const idle = this.world.ships.find(
-			o => o !== ship && o.speed < 1 && distance(o, next) < radiusOf(ship) + radiusOf(o) + PASSING,
+			o => o !== ship && !(elbows && o.category !== 'tower') && o.speed < 1 && distance(o, next) < radiusOf(ship) + radiusOf(o) + PASSING,
 		)
 		if (!idle) return
 		const reach = radiusOf(ship) + radiusOf(idle) + PASSING + 1
@@ -1551,7 +1579,7 @@ export class Game {
 	private reached(ship: Ship, to: Point) {
 		const d = distance(ship, to)
 		if (d < ARRIVE) return true
-		if (ship.path.length > 1 || d > 20) return false
+		if (ship.path.length > 1 || d > 20 || this.elbows(ship, to)) return false
 		return this.world.ships.some(other => {
 			if (other === ship || other.speed > 1) return false
 			const gap = radiusOf(ship) + radiusOf(other)
@@ -1564,8 +1592,9 @@ export class Game {
 		const direct = headingTo(ship, next)
 		const pace = Math.max(ship.speed, speed * 0.5)
 		const time = Math.min(LOOKOUT, distance(ship, next) / pace)
+		const elbows = this.elbows(ship)
 		const near = this.world.ships
-			.filter(o => o !== ship && !(isBeast(ship.category) && o.id === ship.targetId) && distance(o, ship) < (pace + o.speed) * time + radius + LOOKOUT_ROOM)
+			.filter(o => o !== ship && !(elbows && o.category !== 'tower') && !(isBeast(ship.category) && o.id === ship.targetId) && distance(o, ship) < (pace + o.speed) * time + radius + LOOKOUT_ROOM)
 			.map(o => ({
 				x: o.x - ship.x,
 				z: o.z - ship.z,
@@ -1613,7 +1642,7 @@ export class Game {
 	private backIn(ship: Ship, port: Port, step: number) {
 		const { islands, ships } = this.world
 		const berth = berthAt(islands, port, ship)
-		if (ships.some(o => o !== ship && !o.speed && distance(o, berth) < radiusOf(o) + radiusOf(ship))) return
+		if (!this.elbows(ship) && ships.some(o => o !== ship && !o.speed && distance(o, berth) < radiusOf(o) + radiusOf(ship))) return
 		const inLine = Math.abs(fromPier(port, ship).side - fromPier(port, berth).side) < 0.3
 		const to = inLine || besidePier(port, ship) ? berth : approachTo(port, ship, openSide(islands, port))
 		const d = distance(ship, to)
@@ -1623,9 +1652,15 @@ export class Game {
 		ship.z += (to.z - ship.z) * part
 	}
 
+	/** Navi a cui il giocatore è passato addosso in porto: finiscono di scostarsi piano anche se intanto è uscito. */
+	private readonly nudged = new Set<number>()
+
 	/** Nessuna nave si sovrappone a un'altra o sale sulla terra. */
-	private separate() {
-		const { ships, islands, size } = this.world
+	private separate(dt: number) {
+		const { ships, islands, size, playerId } = this.world
+		const { player } = this
+		const elbows = !!player && this.elbows(player)
+		const touching = new Set<number>()
 		const radii = ships.map(radiusOf)
 		for (let pass = 0; pass < 2; pass++) {
 			for (let i = 0; i < ships.length; i++)
@@ -1636,6 +1671,12 @@ export class Game {
 					if (Math.abs(a.x - b.x) >= gap || Math.abs(a.z - b.z) >= gap) continue
 					const d = distance(a, b)
 					if (d >= gap) continue
+					const other = a.id === playerId ? b : b.id === playerId ? a : null
+					if (player && other && other.category !== 'tower' && (elbows || this.nudged.has(other.id))) {
+						touching.add(other.id)
+						if (!pass) this.nudge(player, other, gap - d, dt)
+						continue
+					}
 					const nx = d > 0.001 ? (b.x - a.x) / d : 1
 					const nz = d > 0.001 ? (b.z - a.z) / d : 0
 					// Cede chi si muove: una nave ferma non viene spinta via, una torre mai.
@@ -1663,6 +1704,8 @@ export class Game {
 				ship.z = Math.max(-limit, Math.min(limit, ship.z))
 			}
 		}
+		this.nudged.clear()
+		for (const id of touching) this.nudged.add(id)
 	}
 
 	/** I cannoni stanno sui fianchi: a prua e a poppa non si spara. Una torre ne ha tutto intorno, un mostro attacca di fronte. */

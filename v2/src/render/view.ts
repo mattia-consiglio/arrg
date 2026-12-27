@@ -615,7 +615,7 @@ export class View {
 		this.hullWater.end()
 		this.wakes.update(this.time, 1 - ease(this.mapBlend))
 		this.particles.update(dt)
-		this.tapMarks.update(dt)
+		this.tapMarks.update(dt, this.camera.getWorldDirection(new THREE.Vector3()))
 		this.diagnosis?.before()
 		this.renderer.render(this.scene, this.camera)
 		this.diagnosis?.after()

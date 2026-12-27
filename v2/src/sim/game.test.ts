@@ -1,6 +1,6 @@
 import { FIRST_ATLAS, generateAtlas } from './atlas'
 import { describe, expect, it } from 'vitest'
-import { CATEGORIES, isBeast, ISLANDS, NO_GOODS, PORTS, pointsFor, shipLength, statsFor, totalPoints, WORLD_SIZE } from './data'
+import { CATEGORIES, isBeast, ISLANDS, NO_GOODS, PORTS, pointsFor, shipLength, statsFor, totalPoints, visionOf, WORLD_SIZE } from './data'
 import { Game } from './game'
 import {
 	autoAssign,
@@ -1180,22 +1180,27 @@ describe('produzione e rotte', () => {
 })
 
 describe('battaglia', () => {
-	it('comincia quando si è a tiro, non quando si sceglie il bersaglio', () => {
+	it('comincia quando si va addosso a un nemico che si vede, non da lontano', () => {
 		const game = new Game(3)
 		const player = game.player!
 		const enemy = game.world.ships.find(s => s.owner === 'enemy' && s.category === 'cargo')!
 		game.world.ships = [player, enemy]
 		player.hp = enemy.hp = 1e5
 		game.attack(enemy.id)
-		const { range } = statsFor(player)
+		const sight = visionOf(player)
+		Object.assign(enemy, { path: [], wait: 1e6 })
+		const start = distance(player, enemy)
 		let far = false
 		let near = false
+		let first = 0
 		run(game, 60, () => {
 			if (!game.inBattle) return
-			if (distance(player, enemy) > range + 1) far = true
+			first ||= distance(player, enemy)
+			if (distance(player, enemy) > sight + 1) far = true
 			else near = true
 		})
 		expect([far, near]).toEqual([false, true])
+		if (start > sight) expect(first).toBeGreaterThan(statsFor(player).range + 1)
 		game.disengage()
 		enemy.targetId = null
 		expect(game.inBattle).toBe(false)
@@ -1243,6 +1248,40 @@ describe('ormeggio', () => {
 				game.sailTo(away.dock)
 				run(game, 10, watch)
 				expect(crossed, `mappa ${map}, livello ${level}`).toBe(0)
+			}
+	}, 20_000)
+
+	it('con il porto affollato si fa largo e attracca, senza scatti e senza spingere nessuno sul molo', () => {
+		for (const map of [3, 7])
+			for (const level of [1, 14, 25]) {
+				const game = new Game(map)
+				const player = game.player!
+				const port = portOf(game, 1)
+				game.setLevel(level)
+				const out = (side: number, forward: number) => {
+					const [sin, cos] = [Math.sin(port.dockHeading), Math.cos(port.dockHeading)]
+					return { x: port.dock.x + sin * forward + cos * side, z: port.dock.z + cos * forward - sin * side }
+				}
+				const berth = fromPier(port, berthAt(game.world.islands, port, player))
+				Object.assign(player, out(0, 60), { docked: false, dockPort: null })
+				// Due mercantili fermi proprio sul posto di ormeggio e sulla strada per arrivarci.
+				const model = { ...player, category: 'cargo' as const, points: pointsFor('cargo', 5), level: 5, post: null, path: [], targetId: null }
+				const others = [out(berth.side, berth.forward + 2), out(berth.side, 23), out(-berth.side - 4, 36)].map((at, i) => ({ ...structuredClone(model), id: 9000 + i, ...at, home: { ...at } }))
+				game.world.ships = [player, ...others]
+				game.dockAt(1)
+				let seconds = 0
+				run(game, 25, () => {
+					seconds += 1 / 30
+					for (const ship of others) {
+						expect(distance(ship, ship.home), 'scatto').toBeLessThan(0.4)
+						ship.home = { x: ship.x, z: ship.z }
+						const at = fromPier(port, ship)
+						expect(Math.abs(at.side) < PIER && at.forward > -12 && at.forward < 4, 'sul molo').toBe(false)
+					}
+					return player.docked && distance(player, berthAt(game.world.islands, port, player)) < 0.5
+				})
+				expect(player.docked, `mappa ${map}, livello ${level}`).toBe(true)
+				expect(seconds, `mappa ${map}, livello ${level}`).toBeLessThan(20)
 			}
 	}, 20_000)
 })
