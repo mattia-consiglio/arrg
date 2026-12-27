@@ -589,7 +589,13 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 		// Bandiera, e un pennone lungo sulle navi più grandi.
 		const long = (isMain ? 1.5 : 1) * (level >= 8 && isMain ? 2 : 1)
 		const deep = level >= 8 && isMain ? 0.3 : 0.44
-		yard.sheet(spread(0, 1, 8), [0, 1], (u, v) => [0, tip - v * deep * (level >= 8 && isMain ? 1 - u * 0.75 : 1) + 0.08, z - (tip - foot) * 0.025 - 0.03 - u * long], { color: colors.flag, kind: CANVAS, cloth: u => [0, u] }, { both: true })
+		// La bandiera gira con il vento, quindi deve stare tutta sopra la vela più alta: l'asta sale quanto serve.
+		const reach = Math.min(z + length / 2 - 0.2, length * (masts.length > 1 ? 0.3 : 0.5))
+		const over = mast.rig === 'gaff' ? Math.max(0, reach * 0.19 - (tip - foot) * 0.16) + 0.1 : mast.rig === 'lateen' ? 0.45 : -0.2
+		const top = tip + over + deep
+		const pole = z - (tip - foot) * 0.025
+		yard.tube([[0, tip, pole], [0, top + 0.08, pole]], 0.03, WOOD.mast, { sides: 5, kind: PLANKS })
+		yard.sheet(spread(0, 1, 8), [0, 1], (u, v) => [0, top - v * deep * (level >= 8 && isMain ? 1 - u * 0.75 : 1), pole - 0.03 - u * long], { color: colors.flag, kind: CANVAS, cloth: u => [0, u * long] }, { both: true })
 	}
 
 	// --- Stragli e fiocchi ---

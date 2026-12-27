@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { PITCH, seaAt, WALL } from '../sim/chart'
 import type { Circle } from '../sim/types'
 import { FOG_CELL, middleOf, type Vision } from '../sim/vision'
+import { WIND_GLSL } from './wind'
 
 export type Shader = THREE.WebGLProgramParametersWithUniforms
 type Patch = (shader: Shader) => void
@@ -24,10 +25,12 @@ float seaNoise(vec2 p) {
 	return mix(mix(seaHash(i), seaHash(i + vec2(1, 0)), f.x), mix(seaHash(i + vec2(0, 1)), seaHash(i + vec2(1, 1)), f.x), f.y);
 }`
 
-const WIND = `
+const CLOTH = `
 attribute vec2 cloth;
 uniform float uTime;
-/** Le vele si gonfiano e si sgonfiano, le bandiere sventolano. x è il peso della vela, y della bandiera. */
+/** Il vento visto dalla nave. */
+vec2 leeward() { return normalize((transpose(mat3(modelMatrix)) * vec3(${WIND_GLSL}, 0.0).xzy).xz); }
+/** Le vele si gonfiano e si sgonfiano, le bandiere sventolano. x è il peso della vela, y la distanza dall'asta di una bandiera. */
 vec3 windy(vec3 p) {
 	float phase = modelMatrix[3].x * 0.3 + modelMatrix[3].z * 0.2;
 	float breath = sin(uTime * 1.5 + phase) * 0.16 + sin(uTime * 2.7 + phase + p.y * 0.9) * 0.10;
@@ -36,8 +39,13 @@ vec3 windy(vec3 p) {
 	p.z += max(cloth.x, 0.0) * swell;
 	// Le vele di taglio hanno peso negativo e si gonfiano di lato.
 	p.x += max(-cloth.x, 0.0) * swell * 0.8;
-	p.x += cloth.y * sin(uTime * 7.0 + p.z * 3.6 + phase) * 0.34;
-	p.y += cloth.y * sin(uTime * 4.3 + p.z * 2.4 + phase) * 0.12;
+	if (cloth.y > 0.0) {
+		// Le bandiere puntano dove va il vento del mondo, comunque sia girata la nave. y è la distanza dall'asta.
+		vec2 way = leeward(), across = vec2(way.y, -way.x);
+		p.z += cloth.y;
+		p.xz += way * cloth.y * 0.96 + across * sin(uTime * 7.0 - cloth.y * 3.6 + phase) * min(cloth.y, 1.4) * 0.24;
+		p.y += sin(uTime * 4.3 - cloth.y * 2.4 + phase) * min(cloth.y, 1.4) * 0.09;
+	}
 	return p;
 }`
 
@@ -192,7 +200,8 @@ export class Atmosphere {
 	readonly wind = (shader: Shader) => {
 		shader.uniforms.uTime = this.time
 		shader.vertexShader = shader.vertexShader
-			.replace('#include <common>', `#include <common>\n${WIND}`)
+			.replace('#include <common>', `#include <common>\n${CLOTH}`)
+			.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (cloth.y > 0.0) { vec2 way = leeward(); objectNormal = vec3(-way.y, 0.0, way.x) * sign(normal.x); }')
 			.replace('#include <begin_vertex>', 'vec3 transformed = windy(position);')
 	}
 
