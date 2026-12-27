@@ -14,13 +14,15 @@ export interface StatPoints {
 	hold: number
 }
 
-export type GoodId = 'food' | 'water' | 'rum' | 'cane' | 'wood' | 'iron' | RareId
+export type GoodId = 'food' | 'water' | 'rum' | 'cane' | 'wood' | 'iron' | MadeId | RareId
+/** Nate dalle filiere: nessun porto le vende, si producono. */
+export type MadeId = 'grain' | 'flour' | 'biscuit' | 'plank' | 'ingot' | 'cannon' | 'ration'
 /** Una per ogni mostro: non si compra, si trova. */
 export type RareId = 'claw' | 'tooth' | 'ink' | 'glow' | 'lamp' | 'scale' | 'heart'
 /** Quantità di ogni merce, a bordo o in magazzino. */
 export type Goods = Record<GoodId, number>
 
-export type GearId = 'hull' | 'guns' | 'sails'
+export type GearId = 'hull' | 'guns' | 'sails' | 'armour'
 /** Livello di ogni equipaggiamento, 0 se non c'è. */
 export type Gear = Record<GearId, number>
 
@@ -187,6 +189,12 @@ export interface Port {
 	makes: { good: GoodId; perMinute: number } | null
 	/** Lavorazione: `ratio` unità di `from` diventano una di `to`. */
 	turns: { from: GoodId; to: GoodId; ratio: number; perMinute: number } | null
+	/** Passaggio successivo della filiera, più lento: si costruisce a parte e lavora sul posto. */
+	step: Step | null
+	/** Quanto lavora il passaggio successivo: 0 fermo, 1 al massimo. */
+	share: number
+	/** Quanto rende ogni merce del giocatore grazie alla qualità, uguale in tutti i porti. */
+	quality: Partial<Record<GoodId, number>>
 	/** Spazio del magazzino al livello 1, condiviso da tutte le merci. */
 	storeSize: number
 	stock: Goods
@@ -197,7 +205,14 @@ export interface Port {
 }
 
 /** Ciò che si può potenziare in un porto, ognuno con il suo livello. */
-export type WorksId = 'store' | 'work' | 'tower'
+export type WorksId = 'store' | 'work' | 'step' | 'tower'
+
+export interface Step {
+	/** Quanto serve di ogni ingrediente per una unità. */
+	from: Partial<Goods>
+	to: GoodId
+	perMinute: number
+}
 
 export interface Stop {
 	portId: number

@@ -5,7 +5,7 @@ import { shipHeight } from '../render/shipModel'
 import { ABILITIES, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, LANDING_SECONDS, NO_GOODS, statsFor, GOODS } from '../sim/data'
 import { Game, type AwayReport } from '../sim/game'
 import { SEIZE_SECONDS } from '../sim/sieges'
-import { outputOf, stockUsed, storeSize, storeSpace, worksCost } from '../sim/production'
+import { isWorking, missingFor, outputOf, stepOf, stockUsed, storeSize, worksCost, worksLevel, type Output } from '../sim/production'
 import {
 	cargoUsed,
 	enduranceOf,
@@ -99,7 +99,8 @@ export interface Hud {
 		name: string
 		island: string
 		specialty: string
-		output: ReturnType<typeof outputOf>
+		output: Output | null
+		step: Output | null
 		stored: number
 		storeSize: number
 		chest: number
@@ -132,10 +133,12 @@ export interface Hud {
 		stock: Goods
 		storeSize: number
 		levels: Port['levels']
-		output: ReturnType<typeof outputOf>
+		output: Output | null
+		/** Il passaggio successivo della filiera: cosa farebbe al livello 1 finché non è costruito. */
+		step: { built: boolean; output: Output; next: number; share: number } | null
+		quality: Port['quality']
 		/** Spazio e produzione dopo il prossimo miglioramento. */
 		next: { storeSize: number; perMinute: number }
-		turns: Port['turns']
 		guards: number
 		/** Quante torri ha il porto, in piedi e in tutto. */
 		towers: { standing: number; most: number }
@@ -199,6 +202,7 @@ export class Session {
 		window.addEventListener('pagehide', this.save)
 		window.addEventListener('pointerup', this.sound.wake)
 		window.addEventListener('keydown', this.sound.wake)
+		window.addEventListener('click', this.clicked)
 		document.addEventListener('visibilitychange', this.visibility)
 		this.frame = requestAnimationFrame(this.tick)
 	}
@@ -210,6 +214,7 @@ export class Session {
 		window.removeEventListener('pagehide', this.save)
 		window.removeEventListener('pointerup', this.sound.wake)
 		window.removeEventListener('keydown', this.sound.wake)
+		window.removeEventListener('click', this.clicked)
 		this.sound.dispose()
 		document.removeEventListener('visibilitychange', this.visibility)
 		this.handles.dispose()
@@ -244,6 +249,17 @@ export class Session {
 		if (patch.richEffects !== undefined) this.view.setRichEffects(patch.richEffects)
 		this.publish()
 	}
+	private readonly clicked = ({ target }: MouseEvent) => {
+		if (target instanceof Element && target.closest('button, label, [role=option]')) this.sound.tap()
+	}
+	/** Accende o spegne solo la musica o solo gli effetti. Spento anche l'ultimo, è tutto muto. */
+	toggleTrack = (track: 'music' | 'effects') => {
+		const { sound } = this.settings
+		const on = { music: !sound.muted && !sound.noMusic, effects: !sound.muted && !sound.noEffects }
+		on[track] = !on[track]
+		const muted = !on.music && !on.effects
+		this.change({ sound: { ...sound, muted, noMusic: !muted && !on.music, noEffects: !muted && !on.effects } })
+	}
 	toggleSound = () => this.change({ sound: { ...this.settings.sound, muted: !this.settings.sound.muted } })
 	/** Comincia una partita nuova, o torna a quella messa da parte. Quella in corso non si perde. */
 	switchGame = (fresh: boolean) => {
@@ -263,6 +279,7 @@ export class Session {
 	trade = (trade: Trade) => this.settle(this.game.trade(trade))
 	buyGear = (id: GearId) => this.settle(this.game.buyGear(id))
 	moveGoods = (id: GoodId, amount: number) => this.settle(this.game.moveGoods(id, amount))
+	setShare = (share: number) => this.settle(this.game.setShare(share))
 	upgrade = (id: WorksId) => this.settle(this.game.upgrade(id))
 	upgradeTrader = (routeId: number) => this.settle(this.game.upgradeTrader(routeId))
 	upgradeWarship = (id: number) => this.settle(this.game.upgradeWarship(id))
@@ -412,8 +429,7 @@ export class Session {
 				this.say(`Dopo la sconfitta riparti dal livello ${this.game.player?.level}`, 5)
 		}
 		this.game.world.events.length = 0
-		const { player } = this.game
-		this.sound.step(dt, !!player && (player.targetId !== null || this.game.world.ships.some(s => s.targetId === player.id)))
+		this.sound.step(dt, this.game.inBattle)
 		const selected = this.game.ship(this.view.selectedId)
 		if (!selected || !this.game.sees(selected)) this.view.selectedId = null
 		const edited = this.game.world.routes.find(r => r.id === this.editing) ?? null
@@ -547,7 +563,13 @@ export class Session {
 							storeSize: storeSize({ ...port, levels: { ...port.levels, store: port.levels.store + 1 } }),
 							perMinute: outputOf({ ...port, levels: { ...port.levels, work: port.levels.work + 1 } })?.perMinute ?? 0,
 						},
-						turns: port.turns,
+						step: port.step && {
+							built: port.levels.step > 0,
+							output: stepOf(port, Math.max(1, port.levels.step))!,
+							next: stepOf({ ...port, share: 1 }, port.levels.step + 1)!.perMinute,
+							share: port.share,
+						},
+						quality: port.quality,
 						guards: this.game.guardsOf(port.id).length,
 						towers: { standing: this.game.sieges.towersOf(port).length, most: port.defence.towers },
 						truce: this.game.sieges.isHome(port) ? null : Math.max(0, Math.ceil((port.truceUntil - Date.now()) / 3_600_000)),
@@ -608,25 +630,28 @@ export class Session {
 	private readPort(port: Port, ship: Ship): Hud['ports'][number] {
 		const { sieges, squadron, world } = this.game
 		const output = outputOf(port)
-		const works: WorksId[] = ['store', 'work', 'tower']
+		const step = stepOf(port)
+		const works: WorksId[] = ['store', 'work', 'step', 'tower']
 		return {
 			id: port.id,
 			name: port.name,
 			island: world.islands.find(i => i.id === port.islandId)!.name,
 			specialty: port.specialty.name,
 			output,
+			step,
 			stored: Math.floor(stockUsed(port)),
 			storeSize: storeSize(port),
 			chest: Math.floor(port.chest),
 			towers: sieges.towersOf(port).length,
 			warships: squadron.mates({ kind: 'guard', id: port.id }).length,
-			full: !!output && storeSpace(port) < 0.5,
-			missing: port.turns && port.stock[port.turns.from] < 0.05 ? port.turns.from : null,
+			full: !!output && !output.from.length && !isWorking(port),
+			missing: missingFor(port, output) ?? (step?.perMinute ? missingFor(port, step) : null),
 			exposed: sieges.exposed(port),
 			affordable: works.some(
 				id =>
 					!(id === 'work' && !output) &&
-					!(id === 'tower' && port.levels.tower >= ship.level) &&
+					!(id === 'step' && !port.step) &&
+					worksLevel(id, port) <= ship.level &&
 					ship.gold >= worksCost(id, port.levels[id]),
 			),
 		}

@@ -182,10 +182,36 @@ body,
 	min-width: 66px;
 	padding: 0 10px;
 }
-.row input {
-	width: 28px;
-	height: 28px;
-	accent-color: var(--red);
+/* Casella e cursori disegnati a gradini come il resto, non quelli del browser. */
+.row input[type='checkbox'] {
+	appearance: none;
+	width: 32px;
+	height: 32px;
+	margin: 0;
+	background: #5a4432;
+	box-shadow: inset 0 0 0 4px #5a4432, inset 0 0 0 20px #fff3d6;
+	cursor: pointer;
+}
+.row input[type='checkbox']:checked {
+	background:
+		conic-gradient(var(--green) 0 0) 8px 16px / 4px 4px,
+		conic-gradient(var(--green) 0 0) 12px 20px / 4px 4px,
+		conic-gradient(var(--green) 0 0) 16px 16px / 4px 4px,
+		conic-gradient(var(--green) 0 0) 20px 12px / 4px 4px,
+		conic-gradient(var(--green) 0 0) 8px 12px / 4px 4px,
+		conic-gradient(var(--green) 0 0) 12px 16px / 4px 4px,
+		conic-gradient(var(--green) 0 0) 16px 12px / 4px 4px,
+		conic-gradient(var(--green) 0 0) 20px 8px / 4px 4px,
+		#fff3d6;
+	background-repeat: no-repeat;
+	box-shadow: none;
+	border: 0;
+	outline: 4px solid #5a4432;
+	outline-offset: -4px;
+}
+.row input:focus-visible {
+	outline: 3px solid var(--red);
+	outline-offset: 2px;
 }
 .row.stat .points {
 	width: 34px;
@@ -378,6 +404,27 @@ body,
 }
 .iron {
 	--good: #8d9aa6;
+}
+.grain {
+	--good: #e0b440;
+}
+.flour {
+	--good: #efe4cb;
+}
+.biscuit {
+	--good: #e0a45a;
+}
+.plank {
+	--good: #dcae72;
+}
+.ingot {
+	--good: #cdd6dc;
+}
+.cannon {
+	--good: #4a4f58;
+}
+.ration {
+	--good: #b5763f;
 }
 .claw {
 	--good: #d9553a;
@@ -1050,7 +1097,56 @@ body,
 	right: calc(max(12px, env(safe-area-inset-right)) + 66px);
 }
 .panel input[type='range'] {
-	width: 180px;
+	--knob: linear-gradient(#fff0b8 0 4px, var(--gold) 4px 22px, #a9771f 22px);
+	appearance: none;
+	width: 210px;
 	height: 44px;
-	accent-color: var(--red);
+	margin: 0;
+	background: none;
+	cursor: pointer;
+}
+.panel input[type='range']::-webkit-slider-runnable-track {
+	height: 18px;
+	border: 4px solid #5a4432;
+	background: linear-gradient(90deg, #d9822f var(--fill), #7b6048 0);
+	box-shadow: inset 0 4px 0 rgb(255 255 255 / 0.2);
+}
+.panel input[type='range']::-moz-range-track {
+	height: 10px;
+	border: 4px solid #5a4432;
+	background: linear-gradient(90deg, #d9822f var(--fill), #7b6048 0);
+}
+.panel input[type='range']::-webkit-slider-thumb {
+	appearance: none;
+	width: 18px;
+	height: 30px;
+	margin-top: -10px;
+	border: 4px solid #5a4432;
+	border-radius: 0;
+	background: var(--knob);
+}
+.panel input[type='range']::-moz-range-thumb {
+	width: 10px;
+	height: 22px;
+	border: 4px solid #5a4432;
+	border-radius: 0;
+	background: var(--knob);
+}
+.panel input[type='range']:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+.row .name .materials {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 8px;
+}
+
+.materials span {
+	white-space: nowrap;
+}
+.materials .got {
+	color: #2c6e3f;
+	font-weight: 700;
 }

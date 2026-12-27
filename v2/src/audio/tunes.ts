@@ -16,7 +16,9 @@ export interface Tune {
 	pluck: string
 	/** Tamburo: `x` forte, `o` piano. Solo in battaglia. */
 	drum?: string
-	lead: 'concertina' | 'whistle' | 'fiddle'
+	lead: 'concertina' | 'whistle' | 'cello'
+	/** Il pizzicato resta un'ottava sotto. */
+	low?: true
 }
 
 export const CALM: Tune[] = [
@@ -58,22 +60,20 @@ export const CALM: Tune[] = [
 	},
 ]
 
+/** Tesa, non eroica: un battito basso che non si ferma e una melodia che torna sempre a mezzo tono dalla nota di casa. */
 export const BATTLE: Tune = {
-	name: 'All\'arrembaggio',
-	pace: 396,
-	bar: 12,
-	lead: 'fiddle',
-	pluck: '0.23.20.23.2',
-	drum: 'x.oo.ox.oo.o',
-	chords: 'Em | D | C | D | Em | D | C | B | G | D | Em | Bm | C | G | B | Em',
-	melody: `E5:2 B4:1 E5:2 F#5:1 G5:2 F#5:1 E5:3 | D5:2 A4:1 D5:2 E5:1 F#5:2 E5:1 D5:3 |
-		E5:2 C5:1 G4:2 C5:1 E5:3 G5:3 | F#5:2 E5:1 D5:2 C5:1 A4:3 D5:3 |
-		E5:2 B4:1 E5:2 F#5:1 G5:2 F#5:1 E5:3 | D5:2 A4:1 D5:2 E5:1 F#5:2 E5:1 D5:3 |
-		C5:2 B4:1 A4:2 G4:1 C5:2 D5:1 E5:3 | D#5:3 F#5:3 B4:5 -:1 |
-		G5:3 D5:3 B4:2 D5:1 G5:3 | F#5:3 D5:3 A4:2 D5:1 F#5:3 |
-		E5:2 F#5:1 G5:2 E5:1 B4:3 E5:3 | D5:2 C#5:1 D5:2 F#5:1 B4:6 |
-		C5:2 D5:1 E5:3 G5:2 E5:1 C5:3 | B4:2 C5:1 D5:3 G5:2 D5:1 B4:3 |
-		B4:2 D#5:1 F#5:3 A5:2 F#5:1 D#5:3 | E5:3 G5:3 E5:5 -:1`,
+	name: 'Sotto tiro',
+	pace: 304,
+	bar: 8,
+	lead: 'cello',
+	low: true,
+	pluck: '00010002',
+	drum: 'x..o..xo',
+	chords: 'Dm | Dm | D# | Dm | Dm | Gm | A# | A | Dm | D# | Dm | Cm | A# | D# | A | A',
+	melody: `D4:6 D#4:2 | D4:8 | G4:3 F4:1 D#4:4 | D4:6 -:2 |
+		D4:2 F4:2 A4:4 | A#4:6 A4:2 | G4:4 F4:4 | E4:4 C#4:4 |
+		A4:6 A#4:2 | A4:2 G4:2 D#4:4 | F4:4 E4:2 D4:2 | D#4:6 D4:2 |
+		D4:2 F4:2 A#4:4 | A#4:2 G4:2 D#4:4 | C#4:4 E4:4 | A4:6 -:2`,
 }
 
 export interface Note {
@@ -109,7 +109,7 @@ export function melodyOf({ melody }: Tune): Note[] {
 
 /** Fondamentale, terza, quinta e ottava, nel registro basso. */
 export function chordOf(name: string) {
-	const root = 48 + ((STEPS[name[0]] + 7) % 12) - 7
+	const root = 48 + ((STEPS[name[0]] + (name[1] === '#' ? 1 : 0) + 7) % 12) - 7
 	return [root, root + (name.endsWith('m') ? 3 : 4), root + 7, root + 12]
 }
 
@@ -122,7 +122,7 @@ export function harmonyOf(tune: Tune) {
 		const start = i * tune.bar
 		bass.push({ at: start, length: tune.bar, pitch: chord[0] - 12 })
 		;[...tune.pluck].forEach((step, k) => {
-			if (step !== '.') pluck.push({ at: start + k, length: 2, pitch: chord[Number(step)] + 12 })
+			if (step !== '.') pluck.push({ at: start + k, length: 2, pitch: chord[Number(step)] + (tune.low ? 0 : 12) })
 		})
 	})
 	return { pluck, bass }

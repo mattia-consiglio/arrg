@@ -81,7 +81,7 @@ function fromVersion4({ map, player: { dockIsland, ...player }, islands, routes 
 		player: { ...moved(player), dockPort: dockIsland },
 		ports: islands.map(island => ({ ...island, stock: { ...NO_GOODS, ...island.stock } })),
 		// Le deviazioni erano disegnate attorno alle isole vecchie.
-		routes: routes.map(({ stops, ship, ...route }) => ({
+		routes: routes.map(({ stops, ship, ...route }) => growGrain({
 			...route,
 			ship: ship && moved(ship),
 			stops: stops.map(({ islandId, ...stop }) => ({ ...stop, portId: islandId, via: [] })),
@@ -89,18 +89,24 @@ function fromVersion4({ map, player: { dockIsland, ...player }, islands, routes 
 	}
 }
 
+/** Prima delle filiere il porto 5 produceva direttamente cibo, ora grano. */
+const growGrain = <T extends { stops: SavedRoute['stops'] }>(route: T): T => ({
+	...route,
+	stops: route.stops.map(stop => (stop.portId === 5 && stop.load === 'food' ? { ...stop, load: 'grain' as const } : stop)),
+})
+
 function convert(save: { version: number; player: unknown }): SavedGame {
 	if (save.version === 1) return fromVersion4(fromVersion1(save.player as Parameters<typeof fromVersion1>[0]))
 	if (save.version < 4) return fromVersion4(fromVersion3(save as unknown as Parameters<typeof fromVersion3>[0]))
 	if (save.version === 4) return fromVersion4(save as unknown as Version4)
-	const { explored, ...game } = save as unknown as Omit<SavedGame, 'explored'> & { explored: string }
+	const { explored, chains, ...game } = save as unknown as Omit<SavedGame, 'explored'> & { explored: string; chains?: boolean }
 	return {
 		...game,
 		explored: unpack(explored),
 		// Le merci aggiunte dopo il salvataggio partono da zero.
-		player: { ...game.player, cargo: { ...NO_GOODS, ...game.player.cargo } },
+		player: { ...game.player, cargo: { ...NO_GOODS, ...game.player.cargo }, gear: { ...NO_GEAR, ...game.player.gear } },
 		ports: game.ports.map(port => ({ ...port, stock: { ...NO_GOODS, ...port.stock } })),
-		routes: game.routes.map(route => ({ ...route, ship: route.ship && { ...route.ship, cargo: { ...NO_GOODS, ...route.ship.cargo } } })),
+		routes: (chains ? game.routes : game.routes.map(growGrain)).map(route => ({ ...route, ship: route.ship && { ...route.ship, cargo: { ...NO_GOODS, ...route.ship.cargo } } })),
 	}
 }
 
@@ -207,6 +213,7 @@ export function writeSave({ map, generated, ports, routes, ships, explored, time
 		localStorage.setItem(KEY, JSON.stringify({
 			version: VERSION,
 			opened: OPENED,
+			chains: true,
 			at: Date.now(),
 			map,
 			generated,
@@ -215,8 +222,8 @@ export function writeSave({ map, generated, ports, routes, ships, explored, time
 			player,
 			explored: pack(explored),
 			ports: ports
-				.filter(i => i.owner === 'player' || i.levels.store > 1 || i.levels.work > 1)
-				.map(({ id, owner, chest, stock, levels, truceUntil }): SavedPort => ({ id, owner, chest, stock, levels, truceUntil })),
+				.filter(i => i.owner === 'player' || i.levels.store > 1 || i.levels.work > 1 || i.levels.step > 0)
+				.map(({ id, owner, chest, stock, levels, share, truceUntil }): SavedPort => ({ id, owner, chest, stock, levels, share, truceUntil })),
 			fleet: ships
 				.filter(s => s.owner === 'player' && isWarship(s))
 				.map(({ x, z, heading, hp, level, points, category, post }): SavedWarship => ({

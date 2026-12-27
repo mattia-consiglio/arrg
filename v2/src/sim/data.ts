@@ -37,6 +37,8 @@ interface Category {
 	/** Quota dei punti statistica, somma 1. */
 	split: StatPoints
 	speed: number
+	/** Larghezza dello scafo rispetto alla lunghezza. */
+	beam: number
 	beast?: Beast
 }
 
@@ -60,37 +62,37 @@ interface Beast {
 }
 
 export const CATEGORIES: Record<CategoryId, Category> = {
-	flagship: { name: 'Ammiraglia', split: { life: 0.35, attack: 0.35, hold: 0.3 }, speed: 1 },
-	cargo: { name: 'Fluyt', split: { life: 0.15, attack: 0.15, hold: 0.7 }, speed: 0.85 },
-	bomb: { name: 'Bombarda', split: { life: 0.2, attack: 0.7, hold: 0.1 }, speed: 0.95 },
-	ward: { name: 'Vascello', split: { life: 0.65, attack: 0.25, hold: 0.1 }, speed: 0.8 },
-	tower: { name: 'Torre', split: { life: 0.65, attack: 0.35, hold: 0 }, speed: 0 },
+	flagship: { name: 'Ammiraglia', split: { life: 0.35, attack: 0.35, hold: 0.3 }, speed: 1, beam: 0.3 },
+	cargo: { name: 'Fluyt', split: { life: 0.15, attack: 0.15, hold: 0.7 }, speed: 0.85, beam: 0.38 },
+	bomb: { name: 'Bombarda', split: { life: 0.2, attack: 0.7, hold: 0.1 }, speed: 0.95, beam: 0.28 },
+	ward: { name: 'Vascello', split: { life: 0.65, attack: 0.25, hold: 0.1 }, speed: 0.8, beam: 0.34 },
+	tower: { name: 'Torre', split: { life: 0.65, attack: 0.35, hold: 0 }, speed: 0, beam: 1 },
 	crab: {
-		name: 'Granchio gigante', split: { life: 0.6, attack: 0.4, hold: 0 }, speed: 0.4,
+		name: 'Granchio gigante', split: { life: 0.6, attack: 0.4, hold: 0 }, speed: 0.4, beam: 0.5,
 		beast: { night: false, levels: [1, 5], good: 'claw', shot: 'rock', shots: 1, might: 1, reach: 0.9, tough: 1.3, bulk: 1 },
 	},
 	shark: {
-		name: 'Squalo martello', split: { life: 0.5, attack: 0.5, hold: 0 }, speed: 1.12,
+		name: 'Squalo martello', split: { life: 0.5, attack: 0.5, hold: 0 }, speed: 1.12, beam: 0.5,
 		beast: { night: false, levels: [2, 8], good: 'tooth', shot: 'bite', shots: 1, might: 0.42, reach: 0.42, tough: 0.9, bulk: 0.8 },
 	},
 	octopus: {
-		name: 'Polpo gigante', split: { life: 0.6, attack: 0.4, hold: 0 }, speed: 0.35,
+		name: 'Polpo gigante', split: { life: 0.6, attack: 0.4, hold: 0 }, speed: 0.35, beam: 0.5,
 		beast: { night: false, levels: [5, 99], good: 'ink', shot: 'ink', shots: 3, might: 0.6, reach: 1, tough: 1.2, bulk: 1.1 },
 	},
 	jelly: {
-		name: 'Medusa luminosa', split: { life: 0.55, attack: 0.45, hold: 0 }, speed: 0.3,
+		name: 'Medusa luminosa', split: { life: 0.55, attack: 0.45, hold: 0 }, speed: 0.3, beam: 0.5,
 		beast: { night: true, levels: [1, 7], good: 'glow', shot: 'spark', shots: 4, might: 0.55, reach: 0.95, tough: 1, bulk: 0.9 },
 	},
 	angler: {
-		name: 'Rana pescatrice', split: { life: 0.5, attack: 0.5, hold: 0 }, speed: 1,
+		name: 'Rana pescatrice', split: { life: 0.5, attack: 0.5, hold: 0 }, speed: 1, beam: 0.5,
 		beast: { night: true, levels: [4, 11], good: 'lamp', shot: 'bite', shots: 1, might: 0.6, reach: 0.6, tough: 1.1, bulk: 1 },
 	},
 	serpent: {
-		name: 'Serpente marino', split: { life: 0.55, attack: 0.45, hold: 0 }, speed: 0.8,
+		name: 'Serpente marino', split: { life: 0.55, attack: 0.45, hold: 0 }, speed: 0.8, beam: 0.5,
 		beast: { night: null, levels: [8, 99], good: 'scale', shot: 'venom', shots: 2, might: 0.4, reach: 1.05, tough: 1.2, bulk: 1.1 },
 	},
 	kraken: {
-		name: 'Kraken', split: { life: 0.6, attack: 0.4, hold: 0 }, speed: 0.3,
+		name: 'Kraken', split: { life: 0.6, attack: 0.4, hold: 0 }, speed: 0.3, beam: 0.5,
 		beast: { night: null, levels: [100, 100], good: 'heart', shot: 'rock', shots: 6, might: 0.6, reach: 1.1, tough: 3, bulk: 2 },
 	},
 }
@@ -102,28 +104,42 @@ interface Good {
 	name: string
 	/** Lasciata da un mostro: si vende ma non si compra. */
 	rare?: true
+	/** Prodotta da una filiera: si vende ma non si compra. */
+	made?: true
+	/** Spazio occupato da una unità. */
+	size: number
+	/** Livello del giocatore che serve per produrla come passaggio successivo. */
+	level?: number
 	/** Consumo dell'equipaggio rispetto al cibo, 0 se è solo merce. */
 	use: number
 }
 
 export const GOODS: Record<GoodId, Good> = {
-	food: { name: 'Cibo', use: 1 },
-	water: { name: 'Acqua', use: 1 },
-	rum: { name: 'Rum', use: 0.5 },
-	cane: { name: 'Canna da zucchero', use: 0 },
-	wood: { name: 'Legname', use: 0 },
-	iron: { name: 'Ferro', use: 0 },
-	claw: { name: 'Chela gigante', use: 0, rare: true },
-	tooth: { name: 'Dente di squalo', use: 0, rare: true },
-	ink: { name: 'Inchiostro nero', use: 0, rare: true },
-	glow: { name: 'Gelatina lucente', use: 0, rare: true },
-	lamp: { name: 'Lanterna abissale', use: 0, rare: true },
-	scale: { name: 'Scaglia di serpente', use: 0, rare: true },
-	heart: { name: 'Cuore del Kraken', use: 0, rare: true },
+	food: { name: 'Cibo', use: 1, size: 1 },
+	water: { name: 'Acqua', use: 1, size: 1 },
+	rum: { name: 'Rum', use: 0.5, size: 1 },
+	cane: { name: 'Canna da zucchero', use: 0, size: 1 },
+	wood: { name: 'Legname', use: 0, size: 1 },
+	iron: { name: 'Ferro', use: 0, size: 1 },
+	grain: { name: 'Grano', use: 0, size: 1, made: true },
+	flour: { name: 'Farina', use: 0, size: 1, made: true, level: 2 },
+	biscuit: { name: 'Gallette', use: 0, size: 1, made: true, level: 2 },
+	plank: { name: 'Assi', use: 0, size: 2, made: true, level: 3 },
+	ingot: { name: 'Lingotti', use: 0, size: 1, made: true, level: 5 },
+	cannon: { name: 'Cannoni', use: 0, size: 4, made: true, level: 5 },
+	ration: { name: 'Razioni da viaggio', use: 0, size: 1, made: true, level: 4 },
+	claw: { name: 'Chela gigante', use: 0, size: 1, rare: true },
+	tooth: { name: 'Dente di squalo', use: 0, size: 1, rare: true },
+	ink: { name: 'Inchiostro nero', use: 0, size: 1, rare: true },
+	glow: { name: 'Gelatina lucente', use: 0, size: 1, rare: true },
+	lamp: { name: 'Lanterna abissale', use: 0, size: 1, rare: true },
+	scale: { name: 'Scaglia di serpente', use: 0, size: 1, rare: true },
+	heart: { name: 'Cuore del Kraken', use: 0, size: 1, rare: true },
 }
 /** Prezzi in un porto senza specialità. */
 export const PRICES: Prices = {
 	food: 3, water: 2, rum: 7, cane: 2, wood: 4, iron: 8,
+	grain: 3, flour: 9, biscuit: 14, plank: 13, ingot: 26, cannon: 130, ration: 32,
 	claw: 30, tooth: 44, glow: 36, ink: 64, lamp: 80, scale: 110, heart: 4000,
 	repair: 0.4, gear: 1,
 }
@@ -135,17 +151,35 @@ export const SELL_SHARE = 0.5
 export const SUPPLY_IDS: GoodId[] = ['food', 'water', 'rum']
 export const GOOD_IDS = Object.keys(GOODS) as GoodId[]
 export const COMMON_IDS = GOOD_IDS.filter(id => !GOODS[id].rare)
+/** Falso per le merci dei mostri e delle filiere. */
+export const isSold = (id: GoodId) => !GOODS[id].rare && !GOODS[id].made
+/** Quanto cibo vale una unità: si mangiano in quest'ordine, quando il cibo è finito. */
+export const MEALS: [GoodId, number][] = [['biscuit', 3], ['ration', 5]]
 export const NO_GOODS = Object.fromEntries(GOOD_IDS.map(id => [id, 0])) as Goods
 export const STARTING_GOODS: Goods = { ...NO_GOODS, food: 12, water: 12, rum: 6 }
 export const STARTING_MOOD = 80
 
-export const GEAR: Record<GearId, { name: string; effect: string; price: number }> = {
+export const GEAR: Record<GearId, { name: string; effect: string; price: number; /** Senza materiali non si può fare. */ crafted?: true }> = {
 	hull: { name: 'Scafo rinforzato', effect: 'vita', price: 70 },
 	guns: { name: 'Batteria navale', effect: 'attacco', price: 80 },
 	sails: { name: 'Velatura completa', effect: 'velocità', price: 60 },
+	armour: { name: 'Corazza di scaglie', effect: 'vita', price: 400, crafted: true },
 }
-export const GEAR_IDS: GearId[] = ['hull', 'guns', 'sails']
-export const NO_GEAR: Gear = { hull: 0, guns: 0, sails: 0 }
+/** Ciò che si costruisce con i prodotti delle filiere. Le quantità crescono con il livello. */
+export type RecipeId = GearId | WarshipId | 'trader'
+export const RECIPES: Record<RecipeId, Partial<Goods>> = {
+	hull: { plank: 2, ingot: 1 },
+	guns: { cannon: 0.5, plank: 1 },
+	sails: { plank: 2 },
+	armour: { scale: 1, ingot: 3 },
+	trader: { plank: 8 },
+	ward: { plank: 8, ingot: 3 },
+	bomb: { plank: 5, cannon: 1 },
+}
+/** Con i materiali si paga solo il lavoro. */
+export const LABOUR = 0.4
+export const GEAR_IDS: GearId[] = ['hull', 'guns', 'sails', 'armour']
+export const NO_GEAR: Gear = { hull: 0, guns: 0, sails: 0, armour: 0 }
 
 /** Moltiplicatore dato dall'equipaggiamento. Le vele rallentano la crescita, fino a +40%. */
 export const gearBonus = (id: GearId, level: number) =>
@@ -192,7 +226,7 @@ export function statsFor(ship: {
 	const cannons = 2 + Math.floor(level / 3)
 	const range = 22.5 + Math.min(level, 10) * 1.5
 	return {
-		maxHp: Math.round((60 + points.life * 14) * gearBonus('hull', gear.hull) * (beast?.tough ?? 1)),
+		maxHp: Math.round((60 + points.life * 14) * gearBonus('hull', gear.hull) * gearBonus('armour', gear.armour) * (beast?.tough ?? 1)),
 		damage: (4 + points.attack) * gearBonus('guns', gear.guns) * (beast ? (cannons * beast.might) / beast.shots : 1),
 		cannons: beast?.shots ?? cannons,
 		hold: 20 + points.hold * 10,
@@ -275,13 +309,13 @@ export function dockAt(isle: Omit<Island, 'name'>, bearing: number): Point {
 	return at(r)
 }
 
-type PortData = Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'dock' | 'dockHeading' | 'safeRadius' | 'vision'> &
+type PortData = Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'share' | 'quality' | 'dock' | 'dockHeading' | 'safeRadius' | 'vision'> &
 	Partial<Pick<Port, 'safeRadius' | 'vision'>> & {
 		/** Direzione del molo vista dal centro dell'isola: 0 verso +z, cresce verso +x. */
 		bearing: number
 	}
 
-const port = ({ bearing, ...data }: PortData): Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil'> => ({
+const port = ({ bearing, ...data }: PortData): Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'share' | 'quality'> => ({
 	safeRadius: SAFE_RADIUS,
 	vision: 70,
 	...data,
@@ -289,7 +323,7 @@ const port = ({ bearing, ...data }: PortData): Omit<Port, 'name' | 'chest' | 'st
 	dockHeading: bearing,
 })
 
-const NOTHING = { shipyard: false, makes: null, turns: null, prices: {} }
+const NOTHING = { shipyard: false, makes: null, turns: null, step: null, prices: {} }
 
 export const PORTS = [
 	port({
@@ -304,6 +338,7 @@ export const PORTS = [
 		income: 4,
 		chestSize: 60,
 		makes: { good: 'cane', perMinute: 12 },
+		step: { from: { cane: 2 }, to: 'rum', perMinute: 2.4 },
 		storeSize: 80,
 	}),
 	port({
@@ -313,11 +348,12 @@ export const PORTS = [
 		bearing: -1.35,
 		owner: 'enemy',
 		defence: { level: 1, towers: 1, ships: [] },
-		specialty: { name: 'Granai', effect: 'Il cibo costa pochissimo' },
+		specialty: { name: 'Granai', effect: 'Il cibo costa pochissimo, e qui cresce il grano' },
 		prices: { food: 1 },
 		income: 4,
 		chestSize: 80,
-		makes: { good: 'food', perMinute: 10 },
+		makes: { good: 'grain', perMinute: 10 },
+		step: { from: { grain: 2 }, to: 'flour', perMinute: 3 },
 		storeSize: 80,
 	}),
 	port({
@@ -333,6 +369,7 @@ export const PORTS = [
 		chestSize: 160,
 		shipyard: true,
 		turns: { from: 'cane', to: 'rum', ratio: 2, perMinute: 6 },
+		step: { from: { biscuit: 1, rum: 1 }, to: 'ration', perMinute: 2 },
 		storeSize: 120,
 	}),
 	port({
@@ -347,6 +384,7 @@ export const PORTS = [
 		income: 8,
 		chestSize: 160,
 		makes: { good: 'wood', perMinute: 8 },
+		step: { from: { wood: 2 }, to: 'plank', perMinute: 3 },
 		storeSize: 120,
 	}),
 	port({
@@ -361,6 +399,7 @@ export const PORTS = [
 		income: 9,
 		chestSize: 180,
 		makes: { good: 'water', perMinute: 14 },
+		step: { from: { flour: 1 }, to: 'biscuit', perMinute: 4 },
 		storeSize: 120,
 	}),
 	port({
@@ -370,11 +409,12 @@ export const PORTS = [
 		bearing: -0.45,
 		owner: 'enemy',
 		defence: { level: 5, towers: 2, ships: ['ward'] },
-		specialty: { name: 'Arsenale', effect: 'Equipaggiamenti scontati del 25%' },
+		specialty: { name: 'Arsenale', effect: 'Equipaggiamenti scontati del 25%, e una fonderia di cannoni' },
 		prices: { gear: 0.75 },
 		income: 20,
 		chestSize: 500,
 		shipyard: true,
+		turns: { from: 'ingot', to: 'cannon', ratio: 4, perMinute: 1 },
 		storeSize: 200,
 	}),
 	port({
@@ -389,6 +429,7 @@ export const PORTS = [
 		income: 16,
 		chestSize: 400,
 		makes: { good: 'iron', perMinute: 6 },
+		step: { from: { iron: 2 }, to: 'ingot', perMinute: 2.4 },
 		storeSize: 160,
 	}),
 	port({
@@ -417,6 +458,7 @@ export const PORTS = [
 		income: 14,
 		chestSize: 350,
 		makes: { good: 'cane', perMinute: 20 },
+		step: { from: { cane: 2 }, to: 'rum', perMinute: 4 },
 		storeSize: 200,
 	}),
 	port({

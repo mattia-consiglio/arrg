@@ -1,9 +1,10 @@
-import { GOOD_IDS, HUNT_MARGIN, isHunter, SELL_SHARE, statsFor } from './data'
+import { GOOD_IDS, HUNT_MARGIN, isHunter, GOODS, statsFor } from './data'
 import { huntRate } from './monsters'
 import { distance, type Navigator } from './path'
-import { storeSpace } from './production'
-import { cargoUsed, pricesAt, unitsOf } from './progress'
-import type { EnemySpawn, Port, Point, Route, Ship, Stop, World } from './types'
+import { roomFor, stepOf } from './production'
+import { traderBerth } from './quay'
+import { cargoUsed, sellPrice, unitsOf } from './progress'
+import type { EnemySpawn, GoodId, Port, Point, Route, Ship, Stop, World } from './types'
 
 /** Soste: il minimo per scaricare e il massimo ad aspettare che ci sia merce. */
 const MIN_STOP = 4
@@ -67,12 +68,7 @@ export class Fleet {
 	berth(port: Port, route: Route): Point {
 		const { world, navigator } = this.harbour
 		const place = world.routes.indexOf(route)
-		const side = (place % 2 ? -1 : 1) * (11 + 9 * Math.floor(place / 2))
-		const out = { x: Math.sin(port.dockHeading), z: Math.cos(port.dockHeading) }
-		return navigator.nearestSea({
-			x: port.dock.x + out.x * 4 + out.z * side,
-			z: port.dock.z + out.z * 4 - out.x * side,
-		})
+		return navigator.nearestSea(traderBerth(world.islands, port, place))
 	}
 
 	private chain(from: Point, points: Point[]) {
@@ -204,14 +200,13 @@ export class Fleet {
 
 	private deliver(route: Route, stop: Stop, ship: Ship) {
 		const port = this.port(stop.portId)
-		const prices = pricesAt(port)
 		let gold = 0
 		for (const id of GOOD_IDS) {
 			const units = unitsOf(ship.cargo, id)
 			if (!units) continue
-			const amount = stop.deliver === 'sell' ? units : Math.min(units, Math.floor(storeSpace(port)))
+			const amount = stop.deliver === 'sell' ? units : Math.min(units, Math.floor(roomFor(port, id)))
 			ship.cargo[id] -= amount
-			if (stop.deliver === 'sell') gold += amount * prices[id] * SELL_SHARE
+			if (stop.deliver === 'sell') gold += amount * sellPrice(id, port)
 			else port.stock[id] += amount
 		}
 		gold = Math.floor(gold)
@@ -224,7 +219,7 @@ export class Fleet {
 	private load(stop: Stop, ship: Ship) {
 		if (!stop.load) return
 		const { stock } = this.port(stop.portId)
-		const amount = Math.min(Math.floor(stock[stop.load]), statsFor(ship).hold - cargoUsed(ship.cargo))
+		const amount = Math.min(Math.floor(stock[stop.load]), Math.floor((statsFor(ship).hold - cargoUsed(ship.cargo)) / GOODS[stop.load].size))
 		if (amount <= 0) return
 		stock[stop.load] -= amount
 		ship.cargo[stop.load] += amount
@@ -256,10 +251,13 @@ export class Fleet {
 	between(fromId: number, toId: number): Stop[] {
 		const from = this.port(fromId)
 		const to = this.port(toId)
-		const product = (port: Port) => port.makes?.good ?? port.turns?.to ?? null
+		// Se il porto lavora già il passaggio successivo si spedisce quello, che vale di più.
+		const product = (port: Port) => stepOf(port)?.good ?? port.makes?.good ?? port.turns?.to ?? null
+		const needs = (port: Port, good: GoodId | null) =>
+			!!good && (port.turns?.from === good || !!stepOf(port)?.from.some(([id]) => id === good))
 		const stop = (port: Port, other: Port): Stop => ({
 			portId: port.id,
-			deliver: port.turns && port.turns.from === product(other) ? 'store' : 'sell',
+			deliver: needs(port, product(other)) ? 'store' : 'sell',
 			load: product(port),
 			via: [],
 		})

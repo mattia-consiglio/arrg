@@ -76,6 +76,15 @@ export class Atmosphere {
 		this.texture.needsUpdate = true
 	}
 
+	/** Vero se attorno a un punto c'è ancora nebbia, anche solo in parte. */
+	foggy(x: number, z: number) {
+		const { n } = this.vision
+		const [i, j] = [x, z].map(v => Math.floor((v / this.size + 0.5) * n))
+		for (let b = j - 1; b <= j + 1; b++)
+			for (let a = i - 1; a <= i + 1; a++) if (a < 0 || b < 0 || a >= n || b >= n || this.cells[(b * n + a) * 2] < 0.99) return true
+		return false
+	}
+
 	readonly wind = (shader: Shader) => {
 		shader.uniforms.uTime = this.time
 		shader.vertexShader = shader.vertexShader
@@ -83,11 +92,27 @@ export class Atmosphere {
 			.replace('#include <begin_vertex>', 'vec3 transformed = windy(position);')
 	}
 
-	/** Il mare mai visto è coperto di nuvole, quello che non si vede adesso è spento. */
-	readonly fog = (shader: Shader) => {
-		Object.assign(shader.uniforms, { uFog: { value: this.texture }, uFogTime: this.time, uFogSize: { value: this.vision.n * (this.size / this.vision.n) } })
+	/** Ciò che serve a ogni shader per sapere cosa è stato esplorato. */
+	get uniforms() {
+		return { uFog: { value: this.texture }, uFogTime: this.time, uFogSize: { value: this.vision.n * (this.size / this.vision.n) } }
+	}
+
+	/** Disegna solo ciò che sta nel mare mai visto: la rotta resta leggibile sopra le nuvole. */
+	readonly unknown = (shader: Shader) => {
+		Object.assign(shader.uniforms, this.uniforms)
 		shader.vertexShader = shader.vertexShader
 			.replace('#include <common>', '#include <common>\nvarying vec2 vFogAt;')
+			.replace('#include <project_vertex>', '#include <project_vertex>\nvFogAt = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xz;')
+		shader.fragmentShader = shader.fragmentShader
+			.replace('#include <common>', '#include <common>\nvarying vec2 vFogAt; uniform sampler2D uFog; uniform float uFogSize;')
+			.replace('#include <opaque_fragment>', 'if (texture2D(uFog, vFogAt / uFogSize + 0.5).r > 0.6) discard;\n#include <opaque_fragment>')
+	}
+
+	/** Il mare mai visto sbiadisce verso le nuvole, che stanno in `clouds.ts`. Quello che non si vede adesso è velato. */
+	readonly fog = (shader: Shader) => {
+		Object.assign(shader.uniforms, this.uniforms)
+		shader.vertexShader = shader.vertexShader
+			.replace('#include <common>', '#include <common>\nvarying vec2 vFogAt;\nuniform sampler2D uFog;\nuniform float uFogSize;')
 			.replace(
 				'#include <project_vertex>',
 				`#include <project_vertex>
@@ -95,7 +120,13 @@ export class Atmosphere {
 				#ifdef USE_INSTANCING
 					fogAt = instanceMatrix * fogAt;
 				#endif
-				vFogAt = (modelMatrix * fogAt).xz;`,
+				fogAt = modelMatrix * fogAt;
+				vFogAt = fogAt.xz;
+				// Una montagna mai vista non spunta dalle nuvole: sale dal mare quando la si scopre.
+				if (fogAt.y > 0.0) {
+					fogAt.y *= smoothstep(0.45, 0.85, texture2D(uFog, fogAt.xz / uFogSize + 0.5).r);
+					gl_Position = projectionMatrix * viewMatrix * fogAt;
+				}`,
 			)
 		const noise = shader.fragmentShader.includes('float seaNoise') ? '' : SEA_NOISE
 		shader.fragmentShader = shader.fragmentShader
@@ -117,8 +148,8 @@ export class Atmosphere {
 					+ seaNoise(puff * 0.14 - vec2(uFogTime * 0.07, 0.0)) * 0.35;
 				float known = smoothstep(0.38, 0.62, lit.r + (drift - 0.5) * 0.5);
 				float seen = smoothstep(0.25, 0.75, lit.g + (drift - 0.5) * 0.3);
-				vec3 dull = mix(outgoingLight, vec3(dot(outgoingLight, vec3(0.3, 0.6, 0.1))), 0.3) * 0.68 + vec3(0.015, 0.03, 0.045);
-				vec3 cloud = mix(vec3(0.13, 0.20, 0.26), vec3(0.34, 0.43, 0.49), floor(drift * 7.0) / 7.0);
+				vec3 dull = mix(outgoingLight, vec3(0.62, 0.74, 0.80), 0.20 + 0.16 * floor(drift * 6.0) / 6.0);
+				vec3 cloud = mix(vec3(0.46, 0.60, 0.70), vec3(0.74, 0.83, 0.88), floor(drift * 7.0) / 7.0);
 				outgoingLight = mix(cloud, mix(dull, outgoingLight, seen), known);
 				#include <opaque_fragment>`,
 			)

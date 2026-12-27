@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { GOOD_IDS } from '../sim/data'
+import { GOOD_IDS, GOODS } from '../sim/data'
 import { NO_TRADE, unitsOf, type Trade } from '../sim/progress'
 import type { Goods } from '../sim/types'
 import { Icon, type IconName } from './Icon'
@@ -53,12 +53,13 @@ export function HoldBar({ cargo, hold, trade = NO_TRADE }: { cargo: Goods; hold:
 	return (
 		<div className="hold-bar" aria-hidden="true">
 			{GOOD_IDS.map(id => {
+				const { size } = GOODS[id]
 				const held = unitsOf(cargo, id)
 				const kept = held + Math.min(0, trade[id])
 				return (
 					<span key={id} className={id}>
-						<i style={{ width: `${(kept / hold) * 100}%` }} />
-						<i className="new" style={{ width: `${(Math.max(0, trade[id]) / hold) * 100}%` }} />
+						<i style={{ width: `${((kept * size) / hold) * 100}%` }} />
+						<i className="new" style={{ width: `${((Math.max(0, trade[id]) * size) / hold) * 100}%` }} />
 					</span>
 				)
 			})}

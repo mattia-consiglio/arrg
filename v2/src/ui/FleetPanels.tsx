@@ -105,6 +105,7 @@ export function PortsTab({ hud, session, close }: Props) {
 								<small>
 									{port.island}. {port.specialty}
 									{port.output && `, ${GOODS[port.output.good].name.toLowerCase()} ${decimal(port.output.perMinute)} al minuto`}
+									{port.step && `, ${GOODS[port.step.good].name.toLowerCase()} ${decimal(port.step.perMinute)} al minuto`}
 								</small>
 							</span>
 							<span className="coins" title="Magazzino">

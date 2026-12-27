@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import { MAX_LOOK_LEVEL, shipLength } from '../sim/data'
+import { CATEGORIES, MAX_LOOK_LEVEL, shipLength } from '../sim/data'
 import type { BeastId, CategoryId, Owner, Ship } from '../sim/types'
 import { SHIP_LOOKS, type Look, type Mast } from './shipLooks'
 import { flagCloth, sailCloth, Voxels } from './voxel'
@@ -38,11 +38,10 @@ const COLORS: Record<Owner, Record<ShipCategory, Colors>> = {
 	},
 }
 
-const HULL_WIDTH: Record<ShipCategory, number> = { flagship: 0.3, cargo: 0.38, bomb: 0.28, ward: 0.34 }
 
 /** Metà della larghezza dello scafo in unità di mondo. */
 export const shipBeam = (category: ShipCategory, level: number) =>
-	(shipLength(level) * HULL_WIDTH[category] + SHIP_VOXEL) / 2
+	(shipLength(level) * CATEGORIES[category].beam + SHIP_VOXEL) / 2
 
 /** La bocca di un cannone rispetto al centro della nave. `side` è 1 verso +x, -1 verso -x. */
 interface Muzzle {
@@ -82,7 +81,7 @@ export function buildShipVoxels(owner: Owner, category: ShipCategory, lookLevel:
 	const look = lookOf(level)
 	const masts = mastsOf(category, look)
 	const length = cubes(level)
-	const beam = Math.round((length * HULL_WIDTH[category]) / 2) * 2 + 1
+	const beam = Math.round((length * CATEGORIES[category].beam) / 2) * 2 + 1
 	const { depth } = look
 	const mastTop = Math.round(length * Math.max(...masts.map(m => m.height)))
 	const bowsprit = Math.round(length * (level === 1 ? 0.06 : 0.2))

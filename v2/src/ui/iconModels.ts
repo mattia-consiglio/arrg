@@ -301,6 +301,61 @@ const MODELS = {
 				return c >= z && c < z + 7 && a > x + slope && a < x + 10 - slope && b > y + slope && b < y + 19 - slope
 			})
 	},
+	grain: m => {
+		// Un covone legato a metà.
+		m.fill(0xe0b440, (x, y, z) => Math.hypot(x - 12, y - 12) < 4 + Math.abs(z - 10) * (z > 10 ? 0.55 : 0.35) && z < 20)
+		m.fill(0xb98a2c, (x, y, z) => z < 14 && (x * 3 + y * 5) % 7 < 2 && Math.hypot(x - 12, y - 12) < 4 + Math.abs(z - 10) * (z > 10 ? 0.55 : 0.35))
+		m.fill(0xf6d978, (x, y, z) => z >= 17 && z < 23 && (x + y * 2) % 5 < 2 && Math.hypot(x - 12, y - 12) < 9)
+		m.fill(RED, (x, y, z) => z >= 9 && z < 12 && Math.hypot(x - 12, y - 12) < 5.2)
+	},
+	flour: m => {
+		const sack = (z: number) => (z < 15 ? 8.6 - Math.abs(z - 7) * 0.16 : z < 18 ? 4 : 6)
+		m.fill(0xe9dcc0, (x, y, z) => z < 21 && Math.hypot(x - 12, y - 12) < sack(z))
+		m.fill(DARK_WOOD, (x, y, z) => z >= 15 && z < 17 && Math.hypot(x - 12, y - 12) < 4.6)
+		m.fill(0xd9a83c, (x, y, z) => z >= 4 && z < 12 && x > y && x > 12 && Math.abs(y - 12) < 3.2 - Math.abs(z - 8) * 0.5 && Math.hypot(x - 12, y - 12) < 9)
+	},
+	biscuit: m => {
+		for (const [z, shift] of [[0, 0], [6, 2], [12, 0]]) {
+			m.box(0xd99c50, 3 + shift, 3, z, 17, 17, 4)
+			m.fill(0xf0c47e, (x, y, c) => c === z + 4 && x >= 3 + shift && x < 20 + shift && y >= 3 && y < 20)
+			m.fill(DARK_WOOD, (x, y, c) => c === z + 4 && (x - shift) % 5 === 1 && y % 5 === 1 && x > 4 + shift && x < 20 + shift && y > 4 && y < 20)
+		}
+	},
+	plank: m => {
+		for (const [z, turned] of [[0, 0], [5, 1], [10, 0], [15, 1]])
+			for (const at of [2, 9, 16])
+				if (turned) m.box(at === 9 ? 0xc9955a : 0xdcae72, 1, at, z, 22, 6, 4)
+				else m.box(at === 9 ? 0xc9955a : 0xdcae72, at, 1, z, 6, 22, 4)
+	},
+	ingot: m => {
+		for (const [x, y, z] of [[1, 3, 0], [12, 3, 0], [6.5, 3, 7]])
+			m.fill(0xdfe6ea, (a, b, c) => {
+				const slope = (c - z) * 0.28
+				return c >= z && c < z + 7 && a > x + slope && a < x + 10 - slope && b > y + slope && b < y + 19 - slope
+			})
+	},
+	cannon: m => {
+		// Due canne di ghisa appena fuse, legate su un pallet.
+		m.box(WOOD, 2, 2, 0, 20, 3, 3).box(WOOD, 2, 18, 0, 20, 3, 3)
+		for (const x of [7, 17]) {
+			m.fill(0x4a4f58, (a, b, c) => b < 23 && Math.hypot(a - x, c - 7.5) < (b < 4 ? 4.8 : b > 19 ? 4.6 : 3.9))
+			m.fill(INK, (a, b, c) => b >= 22 && b < 24 && Math.hypot(a - x, c - 7.5) < 2.4)
+		}
+		m.fill(0x4a4f58, (a, b, c) => b < 23 && Math.hypot(a - 12, c - 15) < (b < 4 ? 4.8 : b > 19 ? 4.6 : 3.9)).fill(INK, (a, b, c) => b >= 22 && b < 24 && Math.hypot(a - 12, c - 15) < 2.4)
+	},
+	ration: m => {
+		// Una cassetta aperta con gallette e una bottiglia di rum.
+		m.box(WOOD, 2, 2, 0, 20, 20, 10).box(DARK_WOOD, 4, 4, 8, 16, 16, 3)
+		m.box(0xe5b165, 5, 5, 9, 6, 14, 5).box(0xf0c47e, 6, 6, 14, 4, 12, 1)
+		m.fill(0x7a3b1d, (x, y, z) => z >= 8 && z < 16 && Math.hypot(x - 16, y - 12) < 3.6)
+		m.fill(0x7a3b1d, (x, y, z) => z >= 16 && z < 21 && Math.hypot(x - 16, y - 12) < 1.6).fill(0xd9b27c, (x, y, z) => z >= 21 && z < 23 && Math.hypot(x - 16, y - 12) < 1.6)
+		m.fill(RED, (x, y, z) => z >= 3 && z < 7 && (x === 21 || y === 21) && x > 1 && y > 1)
+	},
+	armour: m => {
+		m.plate(0x2f8f6a, shield, 7, 5)
+		for (let row = 0; row < 5; row++)
+			for (let i = 0; i < 4; i++) m.paint(row % 2 ? 0x8fd06a : 0x54b887, cut(disc(4.5 + i * 5 + (row % 2) * 2.5, 5 + row * 4, 2.4), (u, v) => !smallShield(u, v)))
+	},
 	claw: m => {
 		m.matte = true
 		m.plate(0xd6553a, any(line(7, 3, 2, 10, 8), cut(disc(14, 14, 9.6), polygon([13, 14], [26, 11], [22, 26])))).plate(0xf6e3cf, any(disc(20.6, 10.6, 1.2), disc(15.6, 21, 1.2)), 7, 6)

@@ -8,6 +8,7 @@ import { HullWater } from './hullWater'
 import { IslandLife, merge } from './islandLife'
 import { IslandMesh } from './islandMesh'
 import { Atmosphere, patched } from './materials'
+import { Clouds } from './clouds'
 import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
 import { towerGeometry, towerMuzzle } from './towerModel'
@@ -104,6 +105,9 @@ export class View {
 	private readonly wakes = new Wakes()
 	private readonly tapMarks = new TapMarks()
 	private readonly night = new Night()
+	private readonly clouds: Clouds
+	/** La rotta nel mare mai visto, disegnata sopra le nuvole. */
+	private readonly blindDashes: THREE.InstancedMesh
 	/** Da dove è partito ogni colpo in volo. */
 	private readonly muzzles = new WeakMap<Shot, THREE.Vector3>()
 	/** Finestre e fanali di tutte le navi. */
@@ -165,6 +169,7 @@ export class View {
 
 		const { islands, ports, size } = game.world
 		this.atmosphere = new Atmosphere(game.vision, size)
+		this.clouds = new Clouds(this.atmosphere)
 		this.shipMaterials = createShipMaterials(this.atmosphere)
 		this.water = createWater(islands, ports, size, this.atmosphere)
 		const terrains = islands.map(island => new Terrain(island, ports))
@@ -191,6 +196,12 @@ export class View {
 			this.dashMaterial,
 			MAX_DASHES,
 		)
+		this.blindDashes = new THREE.InstancedMesh(
+			this.dashes.geometry,
+			patched(new THREE.MeshBasicMaterial({ color: BLIND_COURSE, transparent: true, depthTest: false }), this.atmosphere.unknown),
+			MAX_DASHES,
+		)
+		this.blindDashes.instanceMatrix = this.dashes.instanceMatrix
 		this.routeDashes = new THREE.InstancedMesh(
 			new THREE.BoxGeometry(1, 0.12, 1),
 			new THREE.MeshBasicMaterial({ color: 0xffffff }),
@@ -220,8 +231,8 @@ export class View {
 			zone.position.set(lair.x, 0.14, lair.z)
 			this.lairZones.add(zone)
 		}
-		this.scene.add(this.lairZones, this.night.mesh)
-		for (const m of [this.balls, this.dashes, this.routeDashes]) {
+		this.scene.add(this.lairZones, this.night.mesh, this.clouds.mesh)
+		for (const m of [this.balls, this.dashes, this.blindDashes, this.routeDashes]) {
 			m.frustumCulled = false
 			m.count = 0
 			this.scene.add(m)
@@ -478,6 +489,7 @@ export class View {
 		this.placeCamera(dt)
 		this.water.uniforms.uTime.value = this.time
 		this.atmosphere.update(dt)
+		this.clouds.update(this.camera, this.span)
 		this.syncIslands(dt)
 		this.water.uniforms.uFar.value = ease(this.mapBlend)
 		this.game.world.ports.forEach((port, i) => {
@@ -781,7 +793,7 @@ export class View {
 				this.dashes.setMatrixAt(n++, this.matrix)
 			}
 		}
-		this.dashes.count = n
+		this.dashes.count = this.blindDashes.count = n
 		this.dashes.instanceMatrix.needsUpdate = true
 	}
 
@@ -911,6 +923,8 @@ export class View {
 
 /** Fin dove si sente un rumore. */
 const EARSHOT = 130
+/** La rotta sulle nuvole chiare deve essere scura. */
+const BLIND_COURSE = 0x2b5f7a
 
 function barrelGeometry() {
 	const parts: THREE.BufferGeometry[] = []

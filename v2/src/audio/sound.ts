@@ -3,6 +3,9 @@ import { BATTLE, CALM, frequencyOf, harmonyOf, lengthOf, melodyOf, type Tune } f
 
 export interface Volumes {
 	muted: boolean
+	/** Musica ed effetti si spengono anche uno per volta. */
+	noMusic?: boolean
+	noEffects?: boolean
 	/** Da 0 a 1. */
 	music: number
 	effects: number
@@ -39,6 +42,8 @@ export class Sound {
 	private master!: GainNode
 	private music!: GainNode
 	private effects!: GainNode
+	/** Ingresso dei colpi forti: li satura, così i bassi si sentono anche dalle casse di un telefono. */
+	private heavy!: AudioNode
 	private noise!: AudioBuffer
 	private calm: Playing | null = null
 	private battle: Playing | null = null
@@ -75,8 +80,8 @@ export class Sound {
 	private level() {
 		if (!this.context) return
 		const now = this.context.currentTime
-		this.music.gain.setTargetAtTime(this.volumes.music * 0.5, now, 0.05)
-		this.effects.gain.setTargetAtTime(this.volumes.effects * 0.9, now, 0.05)
+		this.music.gain.setTargetAtTime(this.volumes.noMusic ? 0 : this.volumes.music * 0.5, now, 0.05)
+		this.effects.gain.setTargetAtTime(this.volumes.noEffects ? 0 : this.volumes.effects * 0.9, now, 0.05)
 	}
 
 	/** Costruisce il mixer. Riceve il contesto, così le prove possono usarne uno che non suona. */
@@ -90,6 +95,9 @@ export class Sound {
 		this.effects = new GainNode(context, { gain: 0 })
 		this.music.connect(this.master)
 		this.effects.connect(this.master)
+		const drive = new WaveShaperNode(context, { curve: Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 5) * 0.62), oversample: '2x' })
+		drive.connect(new BiquadFilterNode(context, { type: 'lowpass', frequency: 1500, Q: 0.3 })).connect(this.effects)
+		this.heavy = drive
 		this.noise = new AudioBuffer({ length: context.sampleRate * 4, sampleRate: context.sampleRate })
 		const samples = this.noise.getChannelData(0)
 		for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
@@ -151,54 +159,84 @@ export class Sound {
 		return true
 	}
 
-	private out({ gain, pan }: Place, volume: number) {
+	private out({ gain, pan }: Place, volume: number, into: AudioNode = this.effects) {
 		const out = new GainNode(this.context!, { gain: gain * volume })
-		out.connect(new StereoPannerNode(this.context!, { pan })).connect(this.effects)
+		out.connect(new StereoPannerNode(this.context!, { pan })).connect(into)
 		return out
 	}
 
 	/** Un soffio di rumore il cui colore scivola da una frequenza all'altra. */
-	private burst(kind: string, place: Place, volume: number, seconds: number, type: BiquadFilterType, from: number, to: number, Q: number) {
+	private burst(kind: string, place: Place, volume: number, seconds: number, type: BiquadFilterType, from: number, to: number, Q: number, delay = 0) {
 		if (!this.fresh(kind)) return
 		const context = this.context!
-		const now = context.currentTime
+		const now = context.currentTime + delay
 		const source = new AudioBufferSourceNode(context, { buffer: this.noise })
 		const filter = new BiquadFilterNode(context, { type, frequency: from, Q })
+		filter.frequency.setValueAtTime(from, now)
 		filter.frequency.exponentialRampToValueAtTime(to, now + seconds)
 		const shape = new GainNode(context, { gain: 0 })
+		shape.gain.setValueAtTime(0, now)
 		shape.gain.linearRampToValueAtTime(1, now + 0.008)
 		shape.gain.exponentialRampToValueAtTime(0.001, now + seconds)
 		source.connect(filter).connect(shape).connect(this.out(place, volume))
 		source.start(now, Math.random() * 2, seconds)
 	}
 
-	private thump(place: Place, volume: number, from: number, to: number, seconds: number) {
+	private thump(place: Place, volume: number, from: number, to: number, seconds: number, delay = 0) {
 		const context = this.context!
-		const now = context.currentTime
+		const now = context.currentTime + delay
 		const tone = new OscillatorNode(context, { frequency: from })
+		tone.frequency.setValueAtTime(from, now)
 		tone.frequency.exponentialRampToValueAtTime(to, now + seconds * 0.7)
 		const shape = new GainNode(context, { gain: 1 })
+		shape.gain.setValueAtTime(1, now)
 		shape.gain.exponentialRampToValueAtTime(0.001, now + seconds)
-		tone.connect(shape).connect(this.out(place, volume))
+		tone.connect(shape).connect(this.out(place, volume, this.heavy))
 		tone.start(now)
 		tone.stop(now + seconds)
 	}
 
+	/** Il botto, la fiammata e il rimbombo che si spegne sul mare. */
 	private cannon(place: Place) {
 		if (!this.fresh('cannon')) return
-		this.thump(place, 0.55, 130 + Math.random() * 25, 38, 0.4)
-		this.burst('blast', place, 0.5, 0.55, 'lowpass', 2200, 110, 0.5)
+		const tune = 0.9 + Math.random() * 0.2
+		this.thump(place, 0.5, 150 * tune, 44, 0.16)
+		this.thump(place, 0.5, 96 * tune, 40, 0.8)
+		this.burst('blast', place, 1.5, 0.75, 'lowpass', 1200, 110, 0.4)
+		this.rumble(place, 0.3)
 	}
 
+	/** Una palla che sfonda una fiancata: colpo sordo, fasciame che si spezza e schegge. */
 	private crack(place: Place) {
 		if (!this.fresh('crack')) return
-		this.thump(place, 0.3, 210, 80, 0.14)
-		this.burst('wood', place, 0.42, 0.2, 'bandpass', 1500, 420, 1.6)
+		const tune = 0.9 + Math.random() * 0.2
+		this.thump(place, 0.65, 135 * tune, 46, 0.6)
+		this.thump(place, 0.45, 230 * tune, 70, 0.18)
+		this.burst('wood', place, 2.6, 0.55, 'bandpass', 780, 230, 0.7)
+		for (let i = 0; i < 4; i++) {
+			const delay = 0.05 + i * 0.07 + Math.random() * 0.05
+			this.burst(`splinter${i}`, place, 0.9 - i * 0.12, 0.09, 'bandpass', 700 + Math.random() * 900, 300, 3, delay)
+		}
+		this.rumble(place, 0.4)
+	}
+
+	/** Coda bassa e lunga. In una bordata basta una ogni tanto, altrimenti copre tutto. */
+	private rumble(place: Place, volume: number) {
+		const now = this.context!.currentTime
+		if (now - (this.last.get('rumble') ?? -1) < 0.35) return
+		this.burst('rumble', place, volume, 1.9, 'lowpass', 260, 45, 0.7, 0.05)
 	}
 
 	private wreck(place: Place) {
-		this.thump(place, 0.6, 95, 28, 1.3)
+		this.thump(place, 0.8, 95, 26, 1.6)
 		this.burst('wreck', place, 0.6, 2.2, 'lowpass', 1400, 70, 0.6)
+	}
+
+	/** Il tocco su un pulsante: un colpetto di legno. */
+	tap = () => {
+		if (this.context?.state !== 'running' || !this.fresh('tap')) return
+		this.chime(74, 0, 0.07, 0.07, 'triangle')
+		this.burst('knock', CENTRE, 0.16, 0.05, 'bandpass', 900, 500, 2)
 	}
 
 	private chime(pitch: number, delay: number, volume: number, seconds: number, type: OscillatorType = 'sine') {
@@ -244,10 +282,10 @@ export class Sound {
 		const now = context.currentTime
 		if (this.fightLeft > 0) {
 			this.calm = this.fade(this.calm)
-			this.battle ??= this.begin(BATTLE, now + 0.1)
+			this.battle ??= this.begin(BATTLE, now + 0.1, 0.5)
 		} else {
-			this.battle = this.fade(this.battle)
-			this.calm ??= this.begin(CALM[this.turn++ % CALM.length], now + 1.5)
+			this.battle = this.fade(this.battle, 1.3)
+			this.calm ??= this.begin(CALM[this.turn++ % CALM.length], now + 2.5, 1.4)
 		}
 		const playing = this.battle ?? this.calm!
 		const eighth = 60 / playing.tune.pace
@@ -262,21 +300,25 @@ export class Sound {
 		}
 		const end = playing.start + lengthOf(playing.tune) * eighth
 		if (playing === this.battle) {
-			if (now > end - AHEAD) Object.assign(playing, { start: Math.max(end, now), next: 0 })
+			if (now > end - AHEAD) Object.assign(playing, { start: Math.max(end, now), next: playing.score.findIndex(n => n.at >= 0) })
 		} else if (now > end + REST) this.calm = this.fade(this.calm)
 	}
 
-	private fade(playing: Playing | null) {
+	/** Si spegne poco per volta: `slow` sono i secondi in cui scende a un terzo. */
+	private fade(playing: Playing | null, slow = 0.8) {
 		if (playing) {
 			const now = this.context!.currentTime
-			playing.out.gain.setTargetAtTime(0, now, 0.5)
-			setTimeout(() => playing.out.disconnect(), 4000)
+			playing.out.gain.cancelScheduledValues(now)
+			playing.out.gain.setTargetAtTime(0, now, slow)
+			setTimeout(() => playing.out.disconnect(), slow * 7000)
 		}
 		return null
 	}
 
-	private begin(tune: Tune, start: number): Playing {
-		const out = new GainNode(this.context!, { gain: 1 })
+	/** Entra poco per volta. Con il tamburo una battuta di soli colpi, sempre più forti, prepara il tema. */
+	private begin(tune: Tune, start: number, slow: number): Playing {
+		const out = new GainNode(this.context!, { gain: 0 })
+		out.gain.setTargetAtTime(1, start, slow)
 		out.connect(this.music)
 		const { pluck, bass } = harmonyOf(tune)
 		const score: Playing['score'] = [
@@ -289,7 +331,36 @@ export class Sound {
 				const beat = tune.drum[at % tune.bar]
 				if (beat !== '.') score.push({ at, play: when => this.drum(when, beat === 'x' ? 0.5 : 0.18, out) })
 			}
+		for (const { at, length, pitch } of bass) {
+			// Un violoncello tiene la nota grave sotto il pizzicato, con la sua ottava perché si senta anche in piccolo.
+			score.push({ at, play: (when, eighth) => this.bow(pitch, when, length * eighth, 0.2, out) })
+			score.push({ at, play: (when, eighth) => this.bow(pitch + 12, when, length * eighth, 0.1, out) })
+			if (!tune.drum) score.push({ at: at + length / 2, play: when => this.string(pitch + 7, when, 0.2, 1.1, out) })
+		}
+		if (tune.drum) {
+			for (let at = -tune.bar; at < 0; at++) score.push({ at, play: when => this.drum(when, 0.5 + at / tune.bar / 2.6, out) })
+			start += (tune.bar * 60) / tune.pace
+		}
 		return { tune, out, start, score: score.sort((a, b) => a.at - b.at), next: 0 }
+	}
+
+	/** Una corda grave suonata con l'archetto: entra morbida e riempie la battuta. */
+	private bow(pitch: number, when: number, seconds: number, volume: number, out: AudioNode) {
+		const context = this.context!
+		const frequency = frequencyOf(pitch)
+		const filter = new BiquadFilterNode(context, { type: 'lowpass', frequency: Math.max(220, frequency * 3), Q: 0.4 })
+		const shape = new GainNode(context, { gain: 0 })
+		shape.gain.setValueAtTime(0, when)
+		shape.gain.linearRampToValueAtTime(volume, when + seconds * 0.22)
+		shape.gain.linearRampToValueAtTime(volume * 0.6, when + seconds * 0.8)
+		shape.gain.linearRampToValueAtTime(0, when + seconds * 1.08)
+		filter.connect(shape).connect(out)
+		for (const [type, detune] of [['triangle', 0], ['sawtooth', 6]] as const) {
+			const tone = new OscillatorNode(context, { type, frequency, detune })
+			tone.connect(filter)
+			tone.start(when)
+			tone.stop(when + seconds * 1.1)
+		}
 	}
 
 	/** Una corda pizzicata: attacco netto e note alte che si spengono prima. */
@@ -315,14 +386,14 @@ export class Sound {
 		}
 	}
 
-	/** Concertina, flauto o violino: cambia la forma dell'onda e quanto vibra. */
+	/** Concertina, flauto o violoncello: cambia la forma dell'onda e quanto vibra. */
 	private lead(kind: Tune['lead'], pitch: number, when: number, seconds: number, out: AudioNode) {
 		const context = this.context!
 		const frequency = frequencyOf(pitch)
 		const look = {
 			concertina: { type: 'sawtooth', detune: 9, cut: 3.2, volume: 0.075, attack: 0.05, vibrato: 0 },
 			whistle: { type: 'triangle', detune: 0, cut: 5, volume: 0.17, attack: 0.04, vibrato: 9 },
-			fiddle: { type: 'sawtooth', detune: 4, cut: 4.5, volume: 0.1, attack: 0.018, vibrato: 7 },
+			cello: { type: 'sawtooth', detune: 7, cut: 3.4, volume: 0.13, attack: 0.09, vibrato: 11 },
 		}[kind]
 		const filter = new BiquadFilterNode(context, { type: 'lowpass', frequency: frequency * look.cut, Q: 0.6 })
 		const shape = new GainNode(context, { gain: 0 })
@@ -352,21 +423,21 @@ export class Sound {
 
 	private drum(when: number, volume: number, out: AudioNode) {
 		const context = this.context!
-		const skin = new OscillatorNode(context, { frequency: 120 })
-		skin.frequency.setValueAtTime(120, when)
-		skin.frequency.exponentialRampToValueAtTime(55, when + 0.12)
+		const skin = new OscillatorNode(context, { frequency: 96 })
+		skin.frequency.setValueAtTime(96, when)
+		skin.frequency.exponentialRampToValueAtTime(42, when + 0.16)
 		const shape = new GainNode(context, { gain: 0 })
 		shape.gain.setValueAtTime(volume, when)
-		shape.gain.exponentialRampToValueAtTime(0.001, when + 0.22)
+		shape.gain.exponentialRampToValueAtTime(0.001, when + 0.4)
 		const tap = new AudioBufferSourceNode(context, { buffer: this.noise })
-		const filter = new BiquadFilterNode(context, { type: 'bandpass', frequency: 1700, Q: 0.8 })
+		const filter = new BiquadFilterNode(context, { type: 'bandpass', frequency: 900, Q: 0.8 })
 		const snap = new GainNode(context, { gain: 0 })
 		snap.gain.setValueAtTime(volume * 0.35, when)
 		snap.gain.exponentialRampToValueAtTime(0.001, when + 0.07)
 		skin.connect(shape).connect(out)
 		tap.connect(filter).connect(snap).connect(out)
 		skin.start(when)
-		skin.stop(when + 0.24)
+		skin.stop(when + 0.42)
 		tap.start(when, Math.random() * 3, 0.08)
 	}
 }

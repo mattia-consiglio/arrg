@@ -13,7 +13,7 @@ const WALK = 2.6
 /** Altezza del terreno da cui in su si cammina all'asciutto. */
 const DRY = 0.6
 const SHIRTS = [0xd9583f, 0x3f78b5, 0xe8c25a, 0x5f9b57, 0xb06fb0, 0xf0e6d0]
-const LOAD: Partial<Record<GoodId, number>> = { food: 0xe0b440, water: 0x4aa7c4, rum: 0x8a4424, cane: 0x7fae45, wood: 0xb98550, iron: 0x8d9aa6 }
+const LOAD: Partial<Record<GoodId, number>> = { food: 0xe0b440, water: 0x4aa7c4, rum: 0x8a4424, cane: 0x7fae45, wood: 0xb98550, iron: 0x8d9aa6, grain: 0xe0b440, flour: 0xf3ead6, biscuit: 0xd79a4e, plank: 0xc99a5c, ingot: 0xc4cdd4, cannon: 0x3a3d44, ration: 0xb5763f }
 
 /** Un gesto ripetuto: quante volte al secondo, e quanto si alza l'attrezzo. */
 interface Gesture {

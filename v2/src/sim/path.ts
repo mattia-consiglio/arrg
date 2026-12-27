@@ -6,7 +6,7 @@ const CLEARANCE = 5
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 
 /** Distanza dalla costa: negativa sulla terra, positiva in mare. */
-type Land = Pick<Island, 'land' | 'center' | 'radius'>
+export type Land = Pick<Island, 'land' | 'center' | 'radius'>
 
 export function shoreDistance(islands: Land[], p: Point): number {
 	let best = Infinity

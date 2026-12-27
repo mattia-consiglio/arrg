@@ -1,26 +1,31 @@
 import { FIRST_ATLAS, generateAtlas } from './atlas'
 import { describe, expect, it } from 'vitest'
-import { ISLANDS, PORTS, pointsFor, statsFor, totalPoints, WORLD_SIZE } from './data'
+import { CATEGORIES, ISLANDS, PORTS, pointsFor, shipLength, statsFor, totalPoints, WORLD_SIZE } from './data'
 import { Game } from './game'
 import {
 	autoAssign,
 	canTrade,
 	cargoUsed,
+	eat,
+	foodOf,
 	freePoints,
 	gearCost,
 	maxPerStat,
+	moodGoal,
 	mostOf,
 	NO_TRADE,
 	pricesAt,
 	provisionsFor,
 	respecCost,
+	sellPrice,
 	spentPoints,
 	xpToNext,
 } from './progress'
-import { storeSize } from './production'
+import { produce, roomFor, stockUsed, storeSize } from './production'
+import { berthAt, fromPier } from './quay'
 import { distance, Navigator, shoreDistance } from './path'
 import { LAIR_REST, placeLairs } from './monsters'
-import type { Point, BeastId, CategoryId, Route } from './types'
+import type { Point, BeastId, CategoryId, GoodId, Route } from './types'
 
 const run = (game: Game, seconds: number, each?: () => void) => {
 	for (let t = 0; t < seconds; t += 1 / 30) {
@@ -105,6 +110,8 @@ describe('gioco', () => {
 	it('una nave attaccata risponde, affonda e lascia barili da raccogliere', () => {
 		const game = new Game(5)
 		const enemy = game.world.ships.find(s => s.owner === 'enemy' && s.category === 'cargo')!
+		// Lungo l'inseguimento può esserci un mostro.
+		game.player!.hp = 1e4
 		game.attack(enemy.id)
 		let answered = false
 		for (let t = 0; t < 150 && game.ship(enemy.id); t += 1 / 30) {
@@ -474,8 +481,9 @@ describe('mostri', () => {
 	it('i covi sono sempre gli stessi, lontani da porti e coste, più forti verso i bordi', () => {
 		for (let map = 1; map < 30; map++) {
 			const atlas = map % 2 ? FIRST_ATLAS : generateAtlas(map)
-			const lairs = placeLairs(map, atlas)
-			expect(lairs).toEqual(placeLairs(map, atlas))
+			const navigator = new Navigator(atlas.islands, WORLD_SIZE)
+			const lairs = placeLairs(map, atlas, navigator)
+			expect(lairs).toEqual(placeLairs(map, atlas, navigator))
 			expect(lairs.length).toBe(10)
 			for (const lair of lairs) {
 				expect(shoreDistance(atlas.islands, lair)).toBeGreaterThan(lair.r)
@@ -1125,5 +1133,190 @@ describe('produzione e rotte', () => {
 		expect(game.player!.cargo.rum).toBeCloseTo(before + 9)
 		expect(game.moveGoods('rum', -4)).toBe(-4)
 		expect(stock.rum).toBeCloseTo(4)
+	})
+})
+
+describe('battaglia', () => {
+	it('comincia quando si è a tiro, non quando si sceglie il bersaglio', () => {
+		const game = new Game(3)
+		const player = game.player!
+		const enemy = game.world.ships.find(s => s.owner === 'enemy' && s.category === 'cargo')!
+		game.world.ships = [player, enemy]
+		player.hp = enemy.hp = 1e5
+		game.attack(enemy.id)
+		const { range } = statsFor(player)
+		let far = false
+		let near = false
+		run(game, 60, () => {
+			if (!game.inBattle) return
+			if (distance(player, enemy) > range + 1) far = true
+			else near = true
+		})
+		expect([far, near]).toEqual([false, true])
+		game.disengage()
+		enemy.targetId = null
+		expect(game.inBattle).toBe(false)
+	})
+})
+
+describe('ormeggio', () => {
+	const PIER = 1.6
+	/** Quanto lo scafo entra nel pontile, campionando il suo contorno. */
+	const overlap = (game: Game) => {
+		const player = game.player!
+		const half = shipLength(player.level) / 2
+		const beam = half * CATEGORIES.flagship.beam
+		const [sin, cos] = [Math.sin(player.heading), Math.cos(player.heading)]
+		return game.world.ports.filter(port => distance(port.dock, player) < 25).some(port =>
+			Array.from({ length: 21 }, (_, i) => (i / 10 - 1) * half).some(along =>
+				[-beam, 0, beam].some(across => {
+					const p = fromPier(port, { x: player.x + sin * along + cos * across, z: player.z + cos * along - sin * across })
+					return Math.abs(p.side) < PIER && p.forward > -12 && p.forward < 4
+				}),
+			),
+		)
+	}
+
+	it('la nave si ferma accanto al molo e riparte senza mai attraversarlo', () => {
+		for (const map of [1, 2, 3])
+			for (const level of [1, 5, 10]) {
+				const game = new Game(map)
+				const { player } = game
+				game.setLevel(level)
+				player!.hp = 1e6
+				const port = portOf(game, 1)
+				const away = game.world.ports.find(p => p.id === 2)!
+				game.sailTo(away.dock)
+				run(game, 6)
+				let crossed = 0
+				const watch = () => {
+					if (overlap(game)) crossed++
+				}
+				game.dockAt(1)
+				run(game, 30, watch)
+				expect(player!.docked).toBe(true)
+				expect(distance(player!, berthAt(game.world.islands, port, player!))).toBeLessThan(0.5)
+				expect(shoreDistance(game.world.islands, player!)).toBeGreaterThan(2.5)
+				game.sailTo(away.dock)
+				run(game, 10, watch)
+				expect(crossed, `mappa ${map}, livello ${level}`).toBe(0)
+			}
+	}, 20_000)
+})
+
+describe('filiere', () => {
+	const yard = (id: number, stock: Partial<Record<GoodId, number>>, levels = {}) => {
+		const port = PORTS.find(p => p.id === id)!
+		return { ...port, share: 1, stock: { ...NO_TRADE, ...stock }, levels: { store: 1, work: 1, step: 1, tower: 0, ...levels } }
+	}
+	const total = (port: ReturnType<typeof yard>) => stockUsed(port)
+
+	it('il passaggio successivo lavora solo se costruito, e si può fermare', () => {
+		const idle = yard(5, { grain: 20 }, { step: 0 })
+		produce(idle, 60)
+		expect(idle.stock.flour).toBe(0)
+		const mill = yard(5, { grain: 20 })
+		produce(mill, 60)
+		expect(mill.stock.flour).toBeCloseTo(3)
+		expect(mill.stock.grain).toBeCloseTo(24)
+		mill.share = 0
+		produce(mill, 60)
+		expect(mill.stock.flour).toBeCloseTo(3)
+	})
+
+	it('una ricetta aspetta tutti gli ingredienti', () => {
+		const port = yard(2, { biscuit: 10 })
+		produce(port, 60)
+		expect(port.stock.ration).toBe(0)
+		port.stock.rum = 5
+		produce(port, 60)
+		expect(port.stock.ration).toBeCloseTo(2)
+		expect(port.stock.biscuit).toBeCloseTo(8)
+	})
+
+	it('il magazzino non trabocca e non si blocca da solo', () => {
+		for (const { id } of PORTS) {
+			const port = yard(id, {})
+			const inputs = [port.turns?.from, ...Object.keys(port.step?.from ?? {})].filter(g => g && g !== port.makes?.good && g !== port.turns?.to) as GoodId[]
+			for (let i = 0; i < 400; i++) {
+				produce(port, 30)
+				for (const good of inputs) port.stock[good] += Math.floor(roomFor(port, good))
+				expect(total(port)).toBeLessThanOrEqual(storeSize(port) + 0.01)
+			}
+			// Anche a magazzino pieno, chi trasforma ha ancora di che lavorare.
+			for (const good of inputs) expect(port.stock[good] + port.stock[(port.step?.to ?? port.turns?.to)!], `porto ${id}`).toBeGreaterThan(1)
+		}
+	})
+
+	it('i materiali fanno pagare solo il lavoro, e si consumano', () => {
+		const game = new Game(3)
+		const player = game.player!
+		game.dockAt(1)
+		run(game, 20)
+		Object.assign(player, { gold: 5000, level: 3 })
+		const full = game.quote('hull').cost
+		player.cargo.plank = 1
+		portOf(game, 1).stock.plank = 1
+		portOf(game, 1).stock.ingot = 1
+		expect(game.quote('hull').cost).toBeLessThan(full / 2)
+		expect(game.buyGear('hull')).toBe(true)
+		expect(player.cargo.plank + portOf(game, 1).stock.plank + portOf(game, 1).stock.ingot).toBe(0)
+		// La corazza non si compra: servono le scaglie.
+		expect(game.buyGear('armour')).toBe(false)
+		player.cargo.scale = 1
+		player.cargo.ingot = 3
+		const before = statsFor(player).maxHp
+		expect(game.buyGear('armour')).toBe(true)
+		expect(statsFor(player).maxHp).toBeGreaterThan(before)
+	})
+
+	it('le merci ingombranti occupano il loro spazio, e nessun porto vende i prodotti lavorati', () => {
+		const game = new Game(3)
+		const player = game.player!
+		game.dockAt(1)
+		run(game, 20)
+		Object.assign(player, { gold: 5000, cargo: { ...NO_TRADE, cannon: 2 } })
+		expect(cargoUsed(player.cargo)).toBe(8)
+		expect(canTrade(player, { ...NO_TRADE, cannon: 1 }, game.port)).toBe(false)
+		expect(canTrade(player, { ...NO_TRADE, cannon: -1 }, game.port)).toBe(true)
+		portOf(game, 1).stock.plank = 100
+		game.moveGoods('plank', 100)
+		expect(cargoUsed(player.cargo)).toBeLessThanOrEqual(statsFor(player).hold)
+	})
+
+	it("finito il cibo l'equipaggio mangia gallette e razioni", () => {
+		const cargo = { ...NO_TRADE, food: 1, water: 5, biscuit: 1, ration: 1 }
+		expect(foodOf(cargo)).toBe(9)
+		eat(cargo, 2.5)
+		expect(cargo.food).toBe(0)
+		expect(cargo.biscuit).toBeCloseTo(0.5)
+		expect(moodGoal(cargo)).toBe(100)
+		eat(cargo, 100)
+		expect(foodOf(cargo)).toBe(0)
+	})
+
+	it('con la qualità la merce si vende meglio ovunque', () => {
+		const { dockPort, ...player } = new Game(1).player!
+		const at = (work: number) =>
+			new Game(3, { map: 1, player: { ...player, dockPort }, ports: [{ ...ownPort(1), levels: { store: 1, work } }, ownPort(2)], routes: [] })
+		const price = (work: number) => sellPrice('cane', portOf(at(work), 2))
+		expect(price(2)).toBe(price(1))
+		expect(price(3)).toBeCloseTo(price(1) * 1.25)
+		expect(price(20)).toBeCloseTo(price(1) * 1.5)
+	})
+})
+
+describe('isola conquistata per intero', () => {
+	it('toglie la nebbia tutto intorno, anche riaprendo la partita', () => {
+		const { dockPort, ...player } = new Game(1).player!
+		const open = (ids: number[]) => {
+			const game = new Game(3, { map: 1, player: { ...player, dockPort }, ports: ids.map(ownPort), routes: [] })
+			const { center, radius } = game.world.islands[0]
+			return Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2).filter(a =>
+				game.vision.knows({ x: center.x + Math.sin(a) * (radius + 30), z: center.z + Math.cos(a) * (radius + 30) }),
+			).length
+		}
+		expect(open([1])).toBeLessThan(12)
+		expect(open([1, 5])).toBe(12)
 	})
 })
