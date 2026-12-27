@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { isBeast, shipLength, statsFor } from '../sim/data'
+import { isBeast, knowsHow, shipLength, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
 import { darkness } from '../sim/monsters'
 import type { BeastId, GameEvent, Point, Route, Ship, Shot, ShotLook } from '../sim/types'
@@ -38,6 +38,7 @@ const COURSE = 0xfff3cf
 const ATTACK_COURSE = 0xff7a55
 /** Sotto questa parte di vita una nave fuma e brucia. */
 const BURNING_BELOW = 0.35
+const SPIED_COURSE = new THREE.Color(0xff9a5c)
 const SAFE_ROUTE = new THREE.Color(0xa8f0c0)
 /** Colore di ciò che lancia ogni mostro. */
 const SHOTS: Record<Exclude<ShotLook, 'bite'>, THREE.Color> = {
@@ -902,6 +903,21 @@ export class View {
 					offset -= length
 					at = next
 				}
+			}
+		}
+		// Chi è abbastanza esperto indovina la rotta del nemico che ha toccato.
+		const spied = this.game.ship(this.selectedId)
+		if (spied?.owner === 'enemy' && this.game.player && knowsHow(this.game.player, 'course')) {
+			let at: Point = spied
+			for (const next of spied.path) {
+				const length = Math.hypot(next.x - at.x, next.z - at.z)
+				for (let d = gap; d < length && n < MAX_ROUTE_DASHES; d += gap) {
+					this.matrix.makeScale(size, 1, size)
+					this.matrix.setPosition(mix(at.x, next.x, d / length), map ? 0.3 : 0.1, mix(at.z, next.z, d / length))
+					this.routeDashes.setMatrixAt(n, this.matrix)
+					this.routeDashes.setColorAt(n++, SPIED_COURSE)
+				}
+				at = next
 			}
 		}
 		this.routeDashes.count = n

@@ -499,7 +499,7 @@ export const ENEMY_SPAWNS: EnemySpawn[] = [
 	{ category: 'flagship', level: 9, home: { x: -300, z: -440 }, roam: 45 },
 ]
 
-export type AbilityId = 'salvage' | 'dash'
+export type AbilityId = 'salvage' | 'health' | 'dash' | 'arms' | 'freight' | 'course'
 /** Abilità della nave del giocatore, dal livello indicato in poi. */
 export const ABILITIES: Record<AbilityId, { name: string; level: number; effect: string }> = {
 	salvage: {
@@ -507,12 +507,35 @@ export const ABILITIES: Record<AbilityId, { name: string; level: number; effect:
 		level: 3,
 		effect: 'I barili delle navi che affondi arrivano da soli',
 	},
+	health: {
+		name: 'Occhio attento',
+		level: 3,
+		effect: 'Vedi la vita di ogni nave nemica, anche se non ci stai combattendo',
+	},
 	dash: {
 		name: 'Scatto',
 		level: 4,
 		effect: 'Con il pulsante delle vele vai molto più veloce per 5 secondi',
 	},
+	arms: {
+		name: 'Conta dei cannoni',
+		level: 5,
+		effect: "Toccando un nemico vedi l'attacco e i punti che ha speso",
+	},
+	freight: {
+		name: 'Fiuto da mercante',
+		level: 7,
+		effect: 'Toccando un nemico vedi oro e merci che porta',
+	},
+	course: {
+		name: 'Rotte rubate',
+		level: 9,
+		effect: 'Toccando un nemico vedi dove sta andando',
+	},
 }
+/** Vero se la nave è abbastanza esperta. */
+export const knowsHow = (ship: { level: number }, id: AbilityId) => ship.level >= ABILITIES[id].level
+
 /** Lo scatto: secondi di durata e di attesa, e quanto si va più veloci. */
 export const DASH = { lasts: 5, rest: 60, boost: 1.5 }
 

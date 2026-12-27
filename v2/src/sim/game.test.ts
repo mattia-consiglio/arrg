@@ -1,6 +1,6 @@
 import { FIRST_ATLAS, generateAtlas } from './atlas'
 import { describe, expect, it } from 'vitest'
-import { CATEGORIES, ISLANDS, PORTS, pointsFor, shipLength, statsFor, totalPoints, WORLD_SIZE } from './data'
+import { CATEGORIES, ISLANDS, NO_GOODS, PORTS, pointsFor, shipLength, statsFor, totalPoints, WORLD_SIZE } from './data'
 import { Game } from './game'
 import {
 	autoAssign,
@@ -1445,5 +1445,32 @@ describe('movimento dei mostri', () => {
 		expect(game.bears(beast, at(0.3))).toBe(true)
 		expect(game.bears(beast, at(Math.PI / 2))).toBe(false)
 		expect(game.bears(beast, at(Math.PI))).toBe(false)
+	})
+})
+
+describe('merce dei mercantili nemici', () => {
+	it('viene dal porto più vicino e metà resta a galla', () => {
+		const game = new Game(1)
+		const prey = game.world.ships.find(s => s.owner === 'enemy' && s.category === 'cargo' && s.guards === null)!
+		const [good, amount] = Object.entries(prey.cargo).find(([, n]) => n > 0)!
+		expect(amount).toBeGreaterThanOrEqual(2)
+		const player = game.player!
+		player.level = 3
+		prey.hp = 1
+		game['damage'](prey, { damage: 5, fromId: player.id, end: prey, look: 'ball' } as unknown as Shot)
+		const barrel = game.world.barrels.find(b => b.good?.id === good)!
+		expect(barrel.good!.amount).toBe(Math.floor(amount / 2))
+		expect(barrel.drawn).toBe(true)
+	})
+
+	it('la merce ingombrante non supera la stiva', () => {
+		const game = new Game(1)
+		const player = game.player!
+		player.cargo = { ...NO_GOODS }
+		const amount = 9999
+		game.world.barrels = [{ id: 1, x: player.x, z: player.z, gold: 0, good: { id: 'cannon', amount }, life: 50, drawn: false }]
+		run(game, 0.1)
+		expect(player.cargo.cannon).toBeGreaterThan(0)
+		expect(cargoUsed(player.cargo)).toBeLessThanOrEqual(statsFor(player).hold)
 	})
 })

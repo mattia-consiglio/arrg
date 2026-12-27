@@ -523,7 +523,18 @@ body,
 	padding: 9px 12px;
 }
 .target > div {
-	width: 170px;
+	min-width: 170px;
+}
+.bar.enemy.unknown::before {
+	background: #7a6a55;
+}
+ul.crew.known {
+	padding: 0;
+	list-style: none;
+	display: flex;
+	gap: 9px;
+	margin-top: 4px;
+	white-space: nowrap;
 }
 .target h2 {
 	font-size: 18px;
@@ -668,7 +679,7 @@ body,
 		text-shadow: 1px 1px 0 var(--ink);
 	}
 	.target > div {
-		width: 120px;
+		min-width: 120px;
 	}
 	.panel .columns {
 		grid-template-columns: 1fr;

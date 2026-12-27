@@ -2,7 +2,7 @@ import { Sound } from '../audio/sound'
 import { View } from '../render/view'
 import { beastHeight } from '../render/beastModel'
 import { shipHeight } from '../render/shipModel'
-import { ABILITIES, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, LANDING_SECONDS, NO_GOODS, statsFor, GOODS } from '../sim/data'
+import { ABILITIES, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, LANDING_SECONDS, NO_GOODS, statsFor, GOODS, GOOD_IDS, knowsHow } from '../sim/data'
 import { Game, type AwayReport } from '../sim/game'
 import { dayTime, type DayTime } from '../sim/monsters'
 import { SEIZE_SECONDS } from '../sim/sieges'
@@ -55,6 +55,10 @@ export interface Hud {
 		level: number
 		hp: number
 		maxHp: number
+		/** Quello che si sa dipende dal livello del giocatore: null se non basta ancora. */
+		healthKnown: boolean
+		arms: { attack: number; points: StatPoints } | null
+		freight: { gold: number; goods: { id: GoodId; amount: number }[] } | null
 		engaged: boolean
 		inRange: boolean
 		/** Il bersaglio è di fianco, dove ci sono i cannoni. */
@@ -611,6 +615,12 @@ export class Session {
 						level: target.level,
 						hp: Math.ceil(target.hp),
 						maxHp: statsFor(target).maxHp,
+						healthKnown: this.knowsHealth(target),
+						arms: knowsHow(ship, 'arms') ? { attack: attackOf(statsFor(target)), points: { ...target.points } } : null,
+						freight:
+							knowsHow(ship, 'freight') && !isBeast(target.category) && target.category !== 'tower'
+								? { gold: target.gold, goods: GOOD_IDS.filter(id => target.cargo[id] > 0).map(id => ({ id, amount: target.cargo[id] })) }
+								: null,
 						engaged: player?.targetId === target.id,
 						inRange:
 							!!stats && Math.hypot(player.x - target.x, player.z - target.z) <= stats.range,
@@ -631,7 +641,7 @@ export class Session {
 			...this.readFleet(),
 			warship: selected && isWarship(selected) && selected.owner === 'player' ? selected.id : null,
 			dash:
-				ship.level >= ABILITIES.dash.level
+				knowsHow(ship, 'dash')
 					? { active: ship.dash > DASH.rest - DASH.lasts, left: Math.ceil(ship.dash) }
 					: null,
 			ports: world.ports.filter(p => p.owner === 'player').map(p => this.readPort(p, ship)),
@@ -820,6 +830,12 @@ export class Session {
 
 	// --- Etichette sopra navi e isole ---
 
+	/** Finché non si è esperti si vede la vita solo di chi sta combattendo con noi. */
+	private knowsHealth(ship: Ship) {
+		const player = this.game.player ?? this.lastPlayer
+		return ship.owner === 'player' || knowsHow(player, 'health') || player.targetId === ship.id || ship.targetId === player.id
+	}
+
 	private placeLabels() {
 		const used = new Set<string>()
 		const map = this.view.mapProgress > 0.5
@@ -842,7 +858,7 @@ export class Session {
 			this.place(el, ship, map ? 0 : this.mastHeight(ship))
 			const share = Math.max(0, ship.hp / statsFor(ship).maxHp)
 			el.style.setProperty('--hp', share.toFixed(3))
-			el.classList.toggle('hurt', share < 1)
+			el.classList.toggle('hurt', share < 1 && this.knowsHealth(ship))
 		}
 		const { islands, ports } = this.game.world
 		const written: Box[] = []

@@ -351,6 +351,8 @@ function LevelUp({ level, points, abilities, close, assign }: LevelUpProps) {
 	)
 }
 
+const POINT_NAMES = { life: 'vita', attack: 'attacco', hold: 'stiva' }
+
 function Target({ hud, session }: { hud: Hud; session: Session }) {
 	const { target } = hud
 	if (!target) return null
@@ -360,10 +362,12 @@ function Target({ hud, session }: { hud: Hud; session: Session }) {
 				<h2>
 					{target.name} <small>Liv {target.level}</small>
 				</h2>
-				<div className="bar enemy" style={{ '--hp': target.hp / target.maxHp } as React.CSSProperties}>
+				<div className={`bar enemy ${target.healthKnown ? '' : 'unknown'}`} style={{ '--hp': target.healthKnown ? target.hp / target.maxHp : 1 } as React.CSSProperties}>
 					<span>
 						{!target.engaged
-							? 'Selezionata'
+							? target.healthKnown
+								? `${target.hp}/${target.maxHp}`
+								: 'Vita: ?'
 							: hud.safe
 								? 'Sei in zona sicura'
 								: !target.inRange
@@ -373,6 +377,30 @@ function Target({ hud, session }: { hud: Hud; session: Session }) {
 										: 'Mostra il fianco'}
 					</span>
 				</div>
+				{target.arms && (
+					<ul className="crew known">
+						<li aria-label="Attacco">
+							<Icon name="attack" size={18} /> {target.arms.attack}
+						</li>
+						{(['life', 'attack', 'hold'] as const).map(id => (
+							<li key={id} aria-label={`Punti in ${POINT_NAMES[id]}`} title={`Punti in ${POINT_NAMES[id]}`}>
+								<Icon name={id} size={14} /> +{target.arms!.points[id]}
+							</li>
+						))}
+					</ul>
+				)}
+				{target.freight && (target.freight.gold > 0 || target.freight.goods.length > 0) && (
+					<ul className="crew known">
+						<li aria-label="Oro a bordo">
+							<Icon name="gold" size={18} /> {target.freight.gold}
+						</li>
+						{target.freight.goods.map(({ id, amount }) => (
+							<li key={id} aria-label={GOODS[id].name}>
+								<Icon name={id} size={18} /> {amount} {GOODS[id].name}
+							</li>
+						))}
+					</ul>
+				)}
 			</div>
 			{!target.engaged && (
 				<IconButton icon="attack" label="Attacca" fire act={session.attack} />

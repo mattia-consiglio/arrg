@@ -23,7 +23,7 @@ import {
 	statsFor,
 	SUPPLY_IDS,
 	WORLD_SIZE,
-	ABILITIES,
+	knowsHow,
 	DASH,
 	followLimit,
 	WARSHIPS,
@@ -108,6 +108,8 @@ const DOCK_REPAIR = 0.02
 const MOOD_AT_SEA = 0.4
 const MOOD_IN_PORT = 2
 const ARRIVE = 2.5
+/** Quanta stiva riempie un mercantile nemico. */
+const FREIGHT = 0.4
 /** Secondi di navigazione che una nave guarda davanti a sé per non urtare le altre. */
 const LOOKOUT = 4.5
 /** Spazio in più da lasciare tra due scafi quando ci si passa accanto. */
@@ -839,7 +841,7 @@ export class Game {
 	}
 
 	private startDash(ship: Ship) {
-		if (ship.level < ABILITIES.dash.level || ship.dash > 0) return false
+		if (!knowsHow(ship, 'dash') || ship.dash > 0) return false
 		ship.dash = DASH.rest
 		this.world.events.push({ type: 'dash', shipId: ship.id })
 		return true
@@ -1077,6 +1079,7 @@ export class Game {
 			spin: 0,
 		}
 		ship.hp = statsFor(ship).maxHp
+		if (owner === 'enemy' && ship.category === 'cargo') this.stow(ship)
 		this.world.ships.push(ship)
 		return ship
 	}
@@ -1135,6 +1138,12 @@ export class Game {
 		})
 	}
 
+	/** Un mercantile nemico porta la merce del porto da cui viene. */
+	private stow(ship: Ship, port = this.world.ports.reduce((a, b) => (distance(b.dock, ship) < distance(a.dock, ship) ? b : a))) {
+		const good = port.turns?.to ?? port.makes?.good ?? 'food'
+		ship.cargo = { ...NO_GOODS, [good]: Math.max(2, Math.floor((statsFor(ship).hold * FREIGHT) / GOODS[good].size)) }
+	}
+
 	/** I mercantili nemici fanno la spola tra i due porti nemici più vicini a casa loro. */
 	private ferry(ship: Ship) {
 		const ports = this.world.ports
@@ -1142,7 +1151,9 @@ export class Game {
 			.sort((a, b) => distance(a.dock, ship.home) - distance(b.dock, ship.home))
 			.slice(0, 2)
 		if (ports.length < 2) return false
-		const { dock, dockHeading } = distance(ports[0].dock, ship) > distance(ports[1].dock, ship) ? ports[0] : ports[1]
+		const [from, to] = distance(ports[0].dock, ship) > distance(ports[1].dock, ship) ? [ports[1], ports[0]] : ports
+		this.stow(ship, from)
+		const { dock, dockHeading } = to
 		// Un po' a caso davanti al molo, così due navi non si contendono lo stesso posto.
 		const out = 24 + this.random() * 10
 		const side = (this.random() - 0.5) * 30
@@ -1517,7 +1528,7 @@ export class Game {
 		// Chi segue il giocatore combatte per lui: esperienza e barili sono suoi.
 		const own = fromId === this.world.playerId || (this.ship(fromId)?.post && this.ship(fromId)!.post!.kind !== 'guard')
 		const winner = own ? this.player : undefined
-		this.sink(ship, !!winner && winner.level >= ABILITIES.salvage.level)
+		this.sink(ship, !!winner && knowsHow(winner, 'salvage'))
 		if (winner) this.gainXp(winner, (isBeast(ship.category) ? xpForBeast : xpForSinking)(ship.level))
 	}
 
@@ -1542,6 +1553,18 @@ export class Game {
 				drawn,
 			})
 		}
+		// Metà della merce di un nemico resta a galla.
+		if (ship.owner === 'enemy')
+			for (const id of GOOD_IDS)
+				if (ship.cargo[id] >= 2)
+					world.barrels.push({
+						id: world.nextId++,
+						...this.navigator.nearestSea({ x: ship.x + (this.random() - 0.5) * 6, z: ship.z + (this.random() - 0.5) * 6 }),
+						gold: 0,
+						good: { id, amount: Math.floor(ship.cargo[id] / 2) },
+						life: BARREL_LIFE,
+						drawn,
+					})
 		const beast = CATEGORIES[ship.category].beast
 		if (beast) {
 			// Il covo sceglie da solo chi verrà dopo.
@@ -1611,10 +1634,10 @@ export class Game {
 		})
 	}
 
-	/** Il bottino di un mostro va in stiva. Vero se ne resta in mare perché non c'è posto. */
+	/** La merce ripescata va in stiva. Vero se ne resta in mare perché non c'è posto. */
 	private takeLoot(player: Ship, barrel: Barrel) {
 		const { id, amount } = barrel.good!
-		const taken = Math.min(amount, statsFor(player).hold - cargoUsed(player.cargo))
+		const taken = Math.min(amount, Math.floor((statsFor(player).hold - cargoUsed(player.cargo)) / GOODS[id].size))
 		player.cargo[id] += Math.max(0, taken)
 		const full = taken < amount
 		// Mentre si resta sopra il barile l'avviso di stiva piena compare una volta sola.
