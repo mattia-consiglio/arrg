@@ -1,7 +1,7 @@
 import { CATEGORIES, MAX_LOOK_LEVEL, shipLength } from '../sim/data'
 import type { BeastId, CategoryId, FactionId, Owner, Ship } from '../sim/types'
 import { SHIP_LOOKS, type Look, type Mast } from './shipLooks'
-import { add, CANVAS, clamp, GLASS, IRON, mix, PLAIN, PLANKS, Shipyard, smooth, spread, unit, type V3 } from './shipyard'
+import { add, CANVAS, clamp, GLASS, IRON, mix, PLAIN, PLANKS, Shipyard, smooth, spread, unit, type Finish, type V3 } from './shipyard'
 
 /** Unità in cui sono misurati i fianchi in `shipLooks`. */
 const STEP = 0.17
@@ -76,6 +76,14 @@ function mastsOf(category: ShipCategory, look: Look): Mast[] {
 
 /** Altezza del ponte sull'acqua, in unità di mondo. */
 export const deckHeight = (level: number) => (lookOf(level).depth - 3) * STEP
+
+/** Quanto il castello di poppa sta sopra il ponte. */
+export const castleHeight = (level: number) => lookOf(level).stern * STOREY
+
+/** Da quale punto della vita rimasta una nave si vede danneggiata, e poi in fiamme. */
+const WORN = [0.66, 0.33]
+/** 0 intatta, 1 danneggiata, 2 in fiamme. */
+export const wearOf = (hp: number, maxHp: number) => WORN.filter(limit => hp <= maxHp * limit).length
 
 /** Altezza della punta dell'albero più alto sull'acqua. */
 export const shipHeight = (level: number) => deckHeight(level) + Math.max(...lookOf(level).masts.map(m => m.height)) * shipLength(level)
@@ -258,12 +266,18 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 	}
 	if (level === 1) {
 		// La barca più piccola è aperta: si vedono il fondo, le ordinate e le panche.
-		yard.sheet(stations.filter(t => t < 0.97), spread(-1, 1, 8), (t, u) => {
-			const y = mix(0.1, deck + sheer(t), Math.abs(u) ** 2.2)
+		yard.sheet(stations.filter(t => t < 0.995), spread(-1, 1, 8), (t, u) => {
+			// Il fondo sta sopra il pelo dell'acqua, e sale verso poppa e prua: lì il beccheggio lo abbassa di più.
+			const y = mix(0.36 + 0.2 * (2 * t - 1) ** 2, deck + sheer(t), Math.abs(u) ** 2.6)
 			return [u * Math.max(0.01, wide(t, y) - 0.1), y, (t - 0.5) * length + rake(t, y)]
 		}, { color: WOOD.deck, kind: PLANKS, shade: (_, u) => mix(0.55, 0.85, Math.abs(u)), grain: (t, u) => [t * length, u * beam] }, { facing: [0, 1, 0] })
 		for (const t of [0.16, 0.34, 0.72]) yard.box([0, deck - 0.03, (t - 0.5) * length], [wide(t, deck) * 1.86, 0.07, 0.34], 0xb98a55)
-		yard.lathe([0.4, 0.16, -length * 0.1], [0, 1, 0], [[0.13, 0], [0.17, 0.15], [0.13, 0.3]], 0x8a5a34, { kind: PLANKS })
+		// Lo specchio di poppa visto da dentro.
+		yard.sheet(spread(-1, 1, 6), spread(0.3, deck + sheer(0) + 0.08, 2), (u, y) => {
+			const [x, , z] = hull(0, y, 1)
+			return [u * x, y, z + 0.22]
+		}, { color: plank, kind: PLANKS, shade: (_, y) => mix(0.55, 0.9, smooth(0.3, deck, y)), grain: (u, y) => [u * beam, y] }, { facing: [0, 0, 1] })
+		yard.lathe([0.4, 0.36, -length * 0.1], [0, 1, 0], [[0.13, 0], [0.17, 0.15], [0.13, 0.3]], 0x8a5a34, { kind: PLANKS })
 	}
 
 	// --- Specchio di poppa ---
@@ -276,7 +290,7 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 	const seams = [...new Set([...heights, ...spread(deck, roof, Math.max(1, look.stern))])].sort((a, b) => a - b)
 	seams.slice(1).forEach((high, j) => {
 		const low = seams[j]
-		yard.sheet(spread(-1, 1, 6), [low, high], (u, y) => aft(u, y), { color: high > deck ? wood : paint((low + high) / 2), kind: PLANKS, shade: (_, y) => below(y) }, { facing: [0, 0, -1] })
+		yard.sheet(spread(-1, 1, 6), [low, high], (u, y) => aft(u, y), { color: high > deck ? wood : paint((low + high) / 2), kind: PLANKS, shade: (_, y) => below(y) }, { facing: [0, 0, -1], both: true })
 	})
 	yard.sheet(spread(-1, 1, 14), [0, 1], (u, v) => aft(u, roof + v * (0.05 + crown * (1 - u * u) ** 0.8), 0), { color: level >= 7 ? band : trim, kind: PLANKS }, { facing: [0, 0, -1], both: true })
 	yard.tube(spread(-1, 1, 14).map(u => aft(u, roof + 0.05 + crown * (1 - u * u) ** 0.8, 0.01)), 0.05, trim, { sides: 5 })
@@ -457,7 +471,9 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 		return colors.sail
 	}
 	/** Una vela fatta di ferzi cuciti: così strisce e bordi restano netti. */
-	const canvas = (at: (x: number, y: number) => V3, belly: (x: number, y: number) => number, n: number, tall: number, facing: V3) => {
+	const canvas = (at: (x: number, y: number) => V3, belly: (x: number, y: number) => number, n: number, tall: number, facing: V3, painted?: Finish['painted']) => {
+		// Le vele di taglio si gonfiano di lato, quelle quadre in avanti.
+		const way = facing[0] ? -1 : 1
 		const edges = [...new Set([...spread(-1, 1, n), ...(look.pattern === 'bordered' ? [-0.84, 0.84] : []), ...(look.pattern === 'patched' ? [-0.7, -0.35, 0.2, 0.55] : [])])].sort((a, b) => a - b)
 		const levels = [0, 0.1, 0.3, 0.55, 0.8, 1]
 		edges.slice(1).forEach((right, i) => {
@@ -467,29 +483,11 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 				const low = levels[j]
 				const color = cloth((left + right) / 2, (low + high) / 2, n)
 				yard.sheet(right - left > 0.2 ? [left, (left + right) / 2, right] : [left, right], high - low > 0.15 ? [low, (low + high) / 2, high] : [low, high], at, {
-					color, kind: CANVAS, cloth: (x, y) => [belly(x, y), 0], shade: (x, y) => 1 - 0.16 * smooth(0.86, 1, y) - 0.1 * smooth(0.86, 1, Math.abs(x)), grain: (x, y) => [x * n * 0.5, y * tall],
+					color, kind: CANVAS, cloth: (x, y) => [belly(x, y) * way, 0], painted, shade: (x, y) => 1 - 0.16 * smooth(0.86, 1, y) - 0.1 * smooth(0.86, 1, Math.abs(x)), grain: (x, y) => [x * n * 0.5, y * tall],
 				}, { facing, both: true })
 			})
 		})
 	}
-	/** Il teschio dipinto sulla vela maestra, sui due lati. */
-	const emblem = (at: (x: number, y: number) => V3, size: number, ratio: number) => {
-		const put = (cx: number, cy: number, rx: number, ry: number, off: number, color: number, turn = 0) => {
-			for (const face of [-1, 1])
-				yard.sheet(spread(0, 1, 12), [0, 1], (a, v) => {
-					const [px, py] = [Math.cos(a * Math.PI * 2) * rx * v, Math.sin(a * Math.PI * 2) * ry * v]
-					const [x, y] = [cx + px * Math.cos(turn) - py * Math.sin(turn), cy + px * Math.sin(turn) + py * Math.cos(turn)]
-					return add(at(x * size * ratio, 0.5 + y * size), [0, 0, face], off)
-				}, { color, kind: CANVAS, cloth: () => [0.85, 0] }, { facing: [0, 0, face] })
-		}
-		for (const s of [-1, 1]) put(0, -0.34, 1.05, 0.15, 0.02, colors.flag, s * 0.5)
-		put(0, 0.2, 0.56, 0.52, 0.028, colors.flag)
-		put(0, -0.3, 0.32, 0.26, 0.028, colors.flag)
-		for (const s of [-1, 1]) put(s * 0.22, 0.14, 0.15, 0.16, 0.036, colors.sail)
-		put(0, -0.1, 0.06, 0.09, 0.036, colors.sail)
-		for (const x of [-0.12, 0, 0.12]) put(x, -0.38, 0.025, 0.12, 0.036, colors.sail)
-	}
-
 	const main = masts.reduce((a, b) => (b.height > a.height ? b : a))
 	const tops: V3[] = []
 	for (const mast of masts) {
@@ -522,8 +520,10 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 					return [x * mix(below2, above, y) * (1 - 0.05 * Math.sin(y * Math.PI)), mix(low, high, y) + arch, ahead + deep * swell(x, y)]
 				}
 				yard.tube([-1, -0.5, 0, 0.5, 1].map(x => [x * (above + 0.16), high + 0.05, ahead - 0.03]), t => mix(0.055, 0.028, Math.abs(t - 0.5) * 2) * (big ? 1.15 : 0.9), WOOD.mast, { sides: 6, kind: PLANKS })
-				canvas(cloth2, swell, Math.max(6, Math.round(above / 0.28)), tall, [0, 0, 1])
-				if (isMain && s === Math.min(1, mast.sails - 1) && above > 0.8) emblem(cloth2, Math.min(0.46, (0.5 * above) / tall), tall / above)
+				// Il teschio è colore sulla tela della maestra, non un pezzo a parte: si muove con lei e non può staccarsene.
+				const skull = isMain && s === Math.min(1, mast.sails - 1) && above > 0.8
+				const size = Math.min(0.46, (0.5 * above) / tall)
+				canvas(cloth2, swell, Math.max(6, Math.round(above / 0.28)), tall, [0, 0, 1], skull ? { at: (x, y) => [(x * above) / (size * tall), (y - 0.56) / size], ink: colors.flag } : undefined)
 				for (const e of [-1, 1]) {
 					rope([e * above, high + 0.05, ahead], at(Math.min(tip, high + 0.55)))
 					if (s === 0) rope(cloth2(e, 0), [e * (wide(mast.at, deck) - 0.05), foot + rail, z - 0.6])

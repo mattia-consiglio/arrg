@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { shipLength } from '../sim/data'
 import type { BeastId } from '../sim/types'
-import { restingArms, TENTACLES, UNIT, type Chain } from './beastRig'
+import { restingArms, suppleness, TENTACLES, UNIT, type Chain } from './beastRig'
 import { blend, clamp, cloud, dim, mix, path, rgb, Sculpture, smooth, type P, type Rgb } from './sculpt'
 import { hash, Voxels } from './voxel'
 
@@ -81,6 +81,9 @@ function claw(s: Sculpture, k: number, { red, dark, cream }: Record<'red' | 'dar
 		for (let i = 0; i < 5; i++) s.spike([k * 2.4, 3.2, i * 2], [k * 4, 5.2, i * 2.1], 0.75, dark, { tip: rgb(0xd98a5c) })
 	})
 }
+
+/** Un busto molle si piega dalla vita in su, le braccia restano dove sono. */
+const BENDS = ([, y]: P): [number, number, number] => [0, 0, suppleness(y)]
 
 const MODELS: Record<BeastId, (s: Sculpture) => void> = {
 	crab: s => {
@@ -166,25 +169,27 @@ const MODELS: Record<BeastId, (s: Sculpture) => void> = {
 	octopus: s => {
 		const [violet, deep, rose] = [rgb(0x8c3f84), rgb(0x5b2563), rgb(0xf0b3c4)]
 		const flesh = pelt(violet, rgb(0xa8558f), rgb(0xc987ab), -1, 7)
-		s.mass([-19, -5, -29], [19, 35, 15], 0.75, m => {
-			m.egg([0, 1, 0], [13, 5, 12.5], flesh)
-			m.egg([0, 8, 1], [9.6, 8.4, 9], flesh, 4)
-			// Il sacco pende all'indietro.
-			m.tube(path([[0, 12, -2], [0, 22, -7], [0, 24, -15], [0, 20, -19]]), t => 9 + Math.sin(t * 2.6) * 3.6 - t * 3, flesh, 4, 10)
-			for (const k of SIDES) {
-				m.egg([k * 7, 13.5, 6], [4.6, 4.8, 4.6], flesh, 2.4)
-				m.egg([k * 7.6, 17.6, 6.8], [4.4, 1.7, 3.8], deep, 1.2)
-				m.egg([k * 9.6, 5, -3], [2.6, 2.6, 4], flesh, 1.6)
-			}
-			for (let i = 0; i < 22; i++) {
-				const [a, h] = [hash(i, 7) * TAU, 15 + hash(i, 8) * 15]
-				const r = 9.5 + hash(i, 9) * 2.6
-				m.egg([Math.sin(a) * r, h, -9 + Math.cos(a) * r * 0.8], [1.3, 1.3, 1.3], rgb(0xb8689f), 1.4)
-			}
-		}, { gloss: 1.2 })
-		for (const k of SIDES) s.eye([k * 8.6, 13.4, 8.4], 3.1, [k * 0.65, 0.25, 1], 0xf2b632, { slit: 0.28, white: 0xd9b7a6 })
-		// Il sifone da cui soffia l'acqua.
-		s.limb(path([[7, 5, 6], [11, 6, 9], [13, 8.5, 11]]), t => 2.3 - Math.sin(t * 3) * 0.6, t => blend(violet, rose, t * 0.6), { side: [0, 1, 0], sides: 10, steps: 10, gloss: 1.1 })
+		s.jointed(BENDS, () => {
+			s.mass([-19, -5, -29], [19, 35, 15], 0.75, m => {
+				m.egg([0, 1, 0], [13, 5, 12.5], flesh)
+				m.egg([0, 8, 1], [9.6, 8.4, 9], flesh, 4)
+				// Il sacco pende all'indietro.
+				m.tube(path([[0, 12, -2], [0, 22, -7], [0, 24, -15], [0, 20, -19]]), t => 9 + Math.sin(t * 2.6) * 3.6 - t * 3, flesh, 4, 10)
+				for (const k of SIDES) {
+					m.egg([k * 7, 13.5, 6], [4.6, 4.8, 4.6], flesh, 2.4)
+					m.egg([k * 7.6, 17.6, 6.8], [4.4, 1.7, 3.8], deep, 1.2)
+					m.egg([k * 9.6, 5, -3], [2.6, 2.6, 4], flesh, 1.6)
+				}
+				for (let i = 0; i < 22; i++) {
+					const [a, h] = [hash(i, 7) * TAU, 15 + hash(i, 8) * 15]
+					const r = 9.5 + hash(i, 9) * 2.6
+					m.egg([Math.sin(a) * r, h, -9 + Math.cos(a) * r * 0.8], [1.3, 1.3, 1.3], rgb(0xb8689f), 1.4)
+				}
+			}, { gloss: 1.2 })
+			for (const k of SIDES) s.eye([k * 8.6, 13.4, 8.4], 3.1, [k * 0.65, 0.25, 1], 0xf2b632, { slit: 0.28, white: 0xd9b7a6 })
+			// Il sifone da cui soffia l'acqua.
+			s.limb(path([[7, 5, 6], [11, 6, 9], [13, 8.5, 11]]), t => 2.3 - Math.sin(t * 3) * 0.6, t => blend(violet, rose, t * 0.6), { side: [0, 1, 0], sides: 10, steps: 10, gloss: 1.1 })
+		})
 		tentacles(s, 'octopus', { pale: rose, suckers: 24, skin: (t, back) => blend(blend(violet, deep, smooth(0.2, 0.9, t) * 0.7), rgb(0xc27ab0), smooth(0.75, 1, back) * 0.25) })
 	},
 
@@ -357,41 +362,43 @@ const MODELS: Record<BeastId, (s: Sculpture) => void> = {
 	kraken: s => {
 		const [blood, black, sand] = [rgb(0x8c2528), rgb(0x3f0d14), rgb(0xe8b48c)]
 		const flesh = pelt(blood, rgb(0xa8402f), rgb(0xb86a55), -1, 10)
-		s.mass([-27, -6, -42], [27, 59, 23], 1, m => {
-			m.egg([0, 2, 0], [20, 7, 19], flesh)
-			m.egg([0, 12, 2], [14.5, 12, 13], flesh, 6)
-			// Il mantello, alto e inclinato, con una cresta nel mezzo.
-			m.tube(path([[0, 18, -2], [0, 33, -9], [0, 45, -20], [0, 52, -33]]), t => 15.5 + Math.sin(t * 2.9) * 3 - t * 13, flesh, 6, 12)
-			m.tube(path([[0, 32, 6], [0, 48, -4], [0, 56, -19]]), t => 2.4 - t, black, 3, 10)
+		s.jointed(BENDS, () => {
+			s.mass([-27, -6, -42], [27, 59, 23], 1, m => {
+				m.egg([0, 2, 0], [20, 7, 19], flesh)
+				m.egg([0, 12, 2], [14.5, 12, 13], flesh, 6)
+				// Il mantello, alto e inclinato, con una cresta nel mezzo.
+				m.tube(path([[0, 18, -2], [0, 33, -9], [0, 45, -20], [0, 52, -33]]), t => 15.5 + Math.sin(t * 2.9) * 3 - t * 13, flesh, 6, 12)
+				m.tube(path([[0, 32, 6], [0, 48, -4], [0, 56, -19]]), t => 2.4 - t, black, 3, 10)
+				for (const k of SIDES) {
+					m.egg([k * 10.5, 18, 10], [6.4, 6.4, 6], flesh, 3)
+					// Sopracciglia pesanti: lo sguardo è cattivo.
+					m.tube(path([[k * 17, 25.5, 7], [k * 11, 24.6, 15.4], [k * 4, 20.4, 16.6]]), t => 2.9 - Math.abs(t - 0.45) * 2.4, black, 1.5, 10)
+					m.tube(path([[k * 13, 28, -2], [k * 13.5, 39, -11], [k * 7, 49, -24]]), t => 2.6 - t * 1.4, p => blend(blood, black, 0.5 + 0.3 * Math.sin(p[1])), 2.4, 10)
+					m.egg([k * 15, 9, -2], [4, 5, 6], flesh, 3)
+				}
+				for (let i = 0; i < 46; i++) {
+					const [a, h] = [hash(i, 7) * TAU, hash(i, 8)]
+					const r = 15.5 - h * 7
+					const z = -5 - h * 20 + Math.cos(a) * r
+					const size = 1.1 + hash(i, 6) * 1.5
+					m.egg([Math.sin(a) * r * 1.08, 22 + h * 24, z], [size, size, size], rgb(0xb4523c), 1.6)
+				}
+				// Vecchie ferite di arpione.
+				m.tube(path([[15.5, 34, -2], [14, 38, 0.4], [10, 41, 1.4]]), () => 0.7, sand, 0.8, 8, true)
+				m.tube(path([[16.5, 31, -4], [15.4, 35, -0.6], [12, 38.6, 1.6]]), () => 0.6, sand, 0.8, 8, true)
+			}, { gloss: 1.1 })
 			for (const k of SIDES) {
-				m.egg([k * 10.5, 18, 10], [6.4, 6.4, 6], flesh, 3)
-				// Sopracciglia pesanti: lo sguardo è cattivo.
-				m.tube(path([[k * 17, 25.5, 7], [k * 11, 24.6, 15.4], [k * 4, 20.4, 16.6]]), t => 2.9 - Math.abs(t - 0.45) * 2.4, black, 1.5, 10)
-				m.tube(path([[k * 13, 28, -2], [k * 13.5, 39, -11], [k * 7, 49, -24]]), t => 2.6 - t * 1.4, p => blend(blood, black, 0.5 + 0.3 * Math.sin(p[1])), 2.4, 10)
-				m.egg([k * 15, 9, -2], [4, 5, 6], flesh, 3)
+				s.eye([k * 12, 17.6, 13.6], 4.7, [k * 0.55, 0.15, 1], 0xff9a1f, { slit: 0.82, white: 0x6d1a12, light: 0.45 })
+				// Le ali in cima al mantello.
+				s.fin(t => [k * (8.5 - t * 5), 38 + t * 14, -14 - t * 18], path([[k * 13, 36, -14], [k * 24, 43, -23], [k * 25, 51, -32], [k * 14, 55, -38], [k * 3, 54, -36]]), 1.3, (_, out) => blend(blood, black, out * 0.8), { rays: 8, steps: 60, wave: 0.5, normal: [0, 0.7, 0.7], sway: (_, out) => [out * 1.8, k * 1.4, out * 0.6] })
+				for (let i = 0; i < 4; i++) s.spike([k * (13 - i * 1.6), 29 + i * 6.2, -3.5 - i * 5], [k * (18 - i * 1.6), 34.5 + i * 6, -4 - i * 5.4], 1.7, black, { tip: sand, bend: [k * 1.4, -0.4, 0] })
 			}
-			for (let i = 0; i < 46; i++) {
-				const [a, h] = [hash(i, 7) * TAU, hash(i, 8)]
-				const r = 15.5 - h * 7
-				const z = -5 - h * 20 + Math.cos(a) * r
-				const size = 1.1 + hash(i, 6) * 1.5
-				m.egg([Math.sin(a) * r * 1.08, 22 + h * 24, z], [size, size, size], rgb(0xb4523c), 1.6)
-			}
-			// Vecchie ferite di arpione.
-			m.tube(path([[15.5, 34, -2], [14, 38, 0.4], [10, 41, 1.4]]), () => 0.7, sand, 0.8, 8, true)
-			m.tube(path([[16.5, 31, -4], [15.4, 35, -0.6], [12, 38.6, 1.6]]), () => 0.6, sand, 0.8, 8, true)
-		}, { gloss: 1.1 })
-		for (const k of SIDES) {
-			s.eye([k * 12, 17.6, 13.6], 4.7, [k * 0.55, 0.15, 1], 0xff9a1f, { slit: 0.82, white: 0x6d1a12, light: 0.45 })
-			// Le ali in cima al mantello.
-			s.fin(t => [k * (8.5 - t * 5), 38 + t * 14, -14 - t * 18], path([[k * 13, 36, -14], [k * 24, 43, -23], [k * 25, 51, -32], [k * 14, 55, -38], [k * 3, 54, -36]]), 1.3, (_, out) => blend(blood, black, out * 0.8), { rays: 8, steps: 60, wave: 0.5, normal: [0, 0.7, 0.7], sway: (_, out) => [out * 1.8, k * 1.4, out * 0.6] })
-			for (let i = 0; i < 4; i++) s.spike([k * (13 - i * 1.6), 29 + i * 6.2, -3.5 - i * 5], [k * (18 - i * 1.6), 34.5 + i * 6, -4 - i * 5.4], 1.7, black, { tip: sand, bend: [k * 1.4, -0.4, 0] })
-		}
+			barnacles(s, Array.from({ length: 16 }, (_, i) => {
+				const [a, h] = [(hash(i, 1) - 0.5) * 2.6, hash(i, 2)]
+				return { at: [Math.sin(a) * 15.6, 28 + h * 12, -5 - h * 9 + Math.cos(a) * 14.6] as P, out: [Math.sin(a), 0.35, Math.cos(a)] as P }
+			}))
+		})
 		tentacles(s, 'kraken', { pale: sand, suckers: 30, skin: (t, back) => blend(blend(blood, black, smooth(0.15, 0.95, t) * 0.75), rgb(0xc25a40), smooth(0.75, 1, back) * 0.3) })
-		barnacles(s, Array.from({ length: 16 }, (_, i) => {
-			const [a, h] = [(hash(i, 1) - 0.5) * 2.6, hash(i, 2)]
-			return { at: [Math.sin(a) * 15.6, 28 + h * 12, -5 - h * 9 + Math.cos(a) * 14.6] as P, out: [Math.sin(a), 0.35, Math.cos(a)] as P }
-		}))
 	},
 }
 
