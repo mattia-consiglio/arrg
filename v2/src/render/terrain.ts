@@ -17,6 +17,8 @@ const ROCK = rgb(0x837e76)
 const SOIL = rgb(0x9a7b57)
 /** Altezza delle colline, in unità di mondo. */
 const HEIGHT: Record<Biome, number> = { farm: 3.2, forest: 5.2, mountain: 20, rock: 5.6 }
+/** In quanto spazio attorno ai paesi le colline arrivano alla loro altezza. */
+const FOOTHILLS: Record<Biome, number> = { farm: 16, forest: 24, mountain: 38, rock: 20 }
 /** Alberi per unità quadrata, e quanto è probabile una costa di roccia. */
 const TREES: Record<Biome, number> = { farm: 0.0075, forest: 0.047, mountain: 0.019, rock: 0.0075 }
 const CLIFFS: Record<Biome, number> = { farm: 0.5, forest: 0.56, mountain: 0.68, rock: 0.7 }
@@ -27,18 +29,22 @@ const PLOT = 1.6
 export const DECK = 1.2
 
 /** Cosa si fa in un porto: decide edifici, attrezzi e movimenti di chi ci lavora. */
-export type Work = 'cane' | 'grain' | 'distillery' | 'sawmill' | 'spring' | 'mine' | 'arsenal' | 'lighthouse'
+/** `craft` è una lavorazione: l'edificio dipende dalla merce che ne esce. */
+export type Work = flora.CropId | 'lumber' | 'spring' | 'mine' | 'craft' | 'lighthouse'
+const isField = (work: Work): work is flora.CropId => work === 'cane' || work === 'grain' || work === 'cotton'
 
 export function workOf({ makes, turns }: Port, biome: Biome): Work {
-	if (turns) return turns.to === 'rum' ? 'distillery' : turns.to === 'flour' ? 'lighthouse' : 'arsenal'
-	const works: Partial<Record<GoodId, Work>> = { cane: 'cane', grain: 'grain', wood: 'sawmill', water: 'spring', iron: 'mine', nugget: 'mine', cotton: 'grain' }
+	const works: Partial<Record<GoodId, Work>> = { cane: 'cane', grain: 'grain', wood: 'lumber', water: 'spring', iron: 'mine', nugget: 'mine', cotton: 'cotton' }
 	const own = makes && works[makes.good]
 	if (own) return own
-	return biome === 'rock' ? 'lighthouse' : 'arsenal'
+	return turns ? (turns.to === 'flour' ? 'lighthouse' : 'craft') : biome === 'rock' ? 'lighthouse' : 'craft'
 }
 
-/** Dove sta il mulino a vento rispetto al molo: verso l'interno e di lato. */
-export const MILL_AT: Record<'grain' | 'lighthouse', [number, number]> = { grain: [33, 17], lighthouse: [20, -11] }
+/** Dove sta il mulino a vento del faro rispetto al molo: verso l'interno e di lato. */
+export const MILL_AT: [number, number] = [20, -11]
+/** Dove può stare la seconda lavorazione, dal posto migliore al peggiore. */
+const ANNEXES: [number, number][] = [[29, 19], [29, -27], [22, 21], [42, 17], [44, -21], [50, 4], [20, -24]]
+const ANNEX_ROOM = 6.5
 
 /** Lo scalo del cantiere sta di lato al molo. */
 export const SLIP_SIDE = -19
@@ -50,8 +56,12 @@ export interface Quarter {
 	at: (inland: number, side: number) => Point
 	/** Centro del terreno spianato dove si lavora. */
 	site: Point
+	/** Dove guardano le botteghe. */
+	yaw: number
 	/** Quanto entra nell'isola lo scalo del cantiere: abbastanza da stare all'asciutto. */
 	slip: number
+	/** L'edificio della seconda lavorazione, che lavora sul posto ciò che si raccoglie. Null se il porto non può averla. */
+	annex: { good: GoodId; spot: Point; inland: number; side: number } | null
 }
 
 /** Com'è il terreno in un punto: quota, sabbia, terra battuta e scogliera, da 0 a 1. */
@@ -63,6 +73,19 @@ export interface Surface {
 	/** Quanto è dentro la costa: negativo in mare. */
 	inland: number
 }
+
+/** Da dove guarda la camera, che non gira mai. */
+const VIEWER = Math.PI / 4
+/** Le botteghe danno verso il molo, ma mai le spalle a chi guarda: altrimenti non si capirebbe cosa fanno. */
+function showing(heading: number) {
+	const off = Math.atan2(Math.sin(heading - VIEWER), Math.cos(heading - VIEWER))
+	return VIEWER + clamp(off, -0.85, 0.85)
+}
+/** Un punto davanti a un edificio girato di `yaw`: `x` di lato, `z` verso la facciata. */
+export const facing = ({ x, z }: Point, yaw: number, dx: number, dz: number): Point => ({
+	x: x + Math.cos(yaw) * dx + Math.sin(yaw) * dz,
+	z: z - Math.sin(yaw) * dx + Math.cos(yaw) * dz,
+})
 
 interface Decor extends Point {
 	y: number
@@ -100,7 +123,8 @@ const DRY: Surface = { y: -2, sand: 1, soil: 0, cliff: 0, inland: -9 }
 /** La forma di un'isola e ciò che ci sta sopra, da cui nascono i modelli da vicino e da lontano. */
 export class Terrain {
 	readonly quarters: Quarter[]
-	private readonly flats: { x: number; z: number; r: number; y: number }[] = []
+	/** Dove si costruisce il terreno è dolce. Con `site` ci si lavora, e non crescono alberi. */
+	private readonly flats: { x: number; z: number; r: number; site: boolean; port: Port }[] = []
 	private readonly lanes: Lane[] = []
 	private readonly fields: Field[] = []
 	private readonly decor: Decor[] = []
@@ -113,6 +137,7 @@ export class Terrain {
 		this.only = [island]
 		this.quarters = ports.filter(p => p.islandId === island.id).map(port => this.quarter(port))
 		for (const quarter of this.quarters) while (quarter.port.shipyard && quarter.slip < 18 && this.ground(quarter.at(quarter.slip - 4, SLIP_SIDE)) < 0.5) quarter.slip++
+		for (const quarter of this.quarters) this.annex(quarter)
 		for (const quarter of this.quarters) this.pave(quarter)
 		for (const quarter of this.quarters) this.settle(quarter)
 		this.plantTrees()
@@ -127,9 +152,28 @@ export class Terrain {
 		})
 		const work = workOf(port, this.island.biome)
 		const site = work === 'lighthouse' ? at(15, 0) : at(33, 0)
-		this.flats.push({ ...at(14, 0), r: 9, y: 1.55 })
-		this.flats.push({ ...site, r: work === 'lighthouse' ? 7 : work === 'cane' || work === 'grain' ? 21 : 13, y: 2 })
-		return { port, work, at, site, slip: 5 }
+		this.flats.push({ ...at(14, 0), r: 11, site: false, port })
+		this.flats.push({ ...site, r: work === 'lighthouse' ? 7 : isField(work) ? 19 : 12, site: true, port })
+		return { port, work, at, site, yaw: showing(port.dockHeading), slip: 5, annex: null }
+	}
+
+	/** Sceglie il posto della seconda lavorazione: all'asciutto e lontano dagli altri paesi. */
+	private annex(quarter: Quarter) {
+		const { step } = quarter.port
+		if (!step) return
+		const free = ([inland, side]: [number, number]) => {
+			const p = quarter.at(inland, side)
+			return this.coast(p.x, p.z).inland - ANNEX_ROOM - 1.5 - this.flats.reduce((worst, f) => (f.port === quarter.port ? worst : Math.max(worst, f.r + ANNEX_ROOM - away(f, p))), 0)
+		}
+		const [inland, side] = ANNEXES.find(spot => free(spot) > 0) ?? ANNEXES.reduce((a, b) => (free(b) > free(a) ? b : a))
+		const spot = quarter.at(inland, side)
+		quarter.annex = { good: step.to, spot, inland, side }
+		this.flats.push({ ...spot, r: ANNEX_ROOM, site: true, port: quarter.port })
+	}
+
+	/** Cambia quando un edificio nuovo va disegnato. */
+	get built() {
+		return this.quarters.map(({ port }) => (port.levels.step > 0 ? 1 : 0)).join('')
 	}
 
 	/** Le case, con la porta verso la strada che va dal molo al posto di lavoro. */
@@ -140,12 +184,18 @@ export class Terrain {
 
 	/** I sentieri: la strada, un vialetto per ogni casa e lo spiazzo del lavoro. */
 	private pave(quarter: Quarter) {
-		const { at, work, site } = quarter
-		const field = work === 'cane' || work === 'grain'
+		const { at, work, site, annex } = quarter
+		const field = isField(work)
 		const end = work === 'lighthouse' ? at(12.5, 0) : field ? at(24, 1) : at(28, 1)
 		this.lanes.push({ a: at(3, 0.3), b: at(13, 1), wide: 1.5 }, { a: at(13, 1), b: end, wide: 1.4 })
 		if (field) this.lanes.push({ a: at(24, 1), b: at(27, -4), wide: 1 }, { a: at(27, -4), b: at(37, -4), wide: 0.9 })
-		else if (work !== 'lighthouse' && work !== 'spring') this.lanes.push({ a: site, b: at(25, 2), wide: 6 })
+		else if (work !== 'lighthouse' && work !== 'spring') this.lanes.push({ a: site, b: at(25, 2), wide: 5 }, { a: site, b: facing(site, quarter.yaw, 0, 6), wide: 5 })
+		if (annex) {
+			// Dal lato della strada, passando davanti ai campi e non in mezzo.
+			const door = at(annex.inland - 6, annex.side)
+			const bend = at(21, Math.sign(annex.side) * 13)
+			this.lanes.push({ a: at(18.6, 1), b: bend, wide: 0.9 }, { a: bend, b: door, wide: 0.9 }, { a: door, b: annex.spot, wide: 2 }, { a: annex.spot, b: facing(annex.spot, quarter.yaw, 0, 5), wide: 3.4 })
+		}
 		for (const { inland, side } of this.homes(quarter)) this.lanes.push({ a: at(inland, side - Math.sign(side) * 1.6), b: at(inland - 0.6, 0.8), wide: 0.65 })
 	}
 
@@ -175,14 +225,22 @@ export class Terrain {
 		let hills = noise(x * 0.055 + 40, z * 0.055) * 0.72 + noise(x * 0.14, z * 0.14 + 20) * 0.2 + noise(x * 0.36, z * 0.36) * 0.08
 		// Le montagne hanno creste, non cupole.
 		if (biome === 'mountain') hills = mix(hills, 1 - Math.abs(noise(x * 0.062 + 40, z * 0.062) * 2 - 1), 0.42 * rise)
-		let y = beach + step + rise * HEIGHT[biome] * (0.2 + hills * 0.95)
+		// I paesi stanno ai piedi delle colline, che cominciano a salire piano solo più in là:
+		// un pianoro ritagliato in mezzo a un pendio sembrerebbe una cava.
+		let calm = 1
+		for (const flat of this.flats) calm = Math.min(calm, 0.1 + 0.9 * smooth(0, 1, (away(flat, p) - flat.r * 0.8) / FOOTHILLS[biome]))
+		let y = beach + step * calm + rise * HEIGHT[biome] * (0.2 + hills * 0.95) * calm
 		let level = 0
 		for (const flat of this.flats) {
 			const d = away(flat, p)
-			if (d >= flat.r + 9) continue
-			const t = Math.max(0, (d - flat.r) / 9)
+			if (d >= flat.r + 12) continue
+			const t = Math.max(0, (d - flat.r) / 12)
 			level = Math.max(level, 1 - t)
-			y = mix(Math.min(flat.y, beach + 0.9 * smooth(0.5, 6, inland)), y, t * t * (3 - 2 * t))
+			// Il paese sale appena, dal molo verso l'interno.
+			const { dock, dockHeading } = flat.port
+			const back = (dock.x - x) * Math.sin(dockHeading) + (dock.z - z) * Math.cos(dockHeading) - 9
+			const lawn = 1.5 + 0.045 * Math.max(0, back - 8)
+			y = mix(Math.min(lawn, beach + 0.9 * smooth(0.5, 6, inland)), y, t * t * (3 - 2 * t))
 		}
 		// Dove la roccia affiora il profilo si spezza.
 		const crag = Math.max(cliff * smooth(0.2, 1.5, inland), smooth(8, 13, y)) * (1 - level)
@@ -228,7 +286,9 @@ export class Terrain {
 		const { center, radius, biome } = this.island
 		const homes = this.quarters.flatMap(q => this.homes(q))
 		const busy = (p: Point) =>
-			this.flats.some(f => f.y === 2 && away(p, f) < f.r + 2) ||
+			this.flats.some(f => f.site && away(p, f) < f.r + 2) ||
+			// Davanti alle botteghe niente chiome: devono vedersi.
+			this.quarters.some(({ annex, site }) => [annex?.spot, site].some(spot => spot && away(p, facing(spot, VIEWER, 0, 9)) < 7.5)) ||
 			homes.some(h => away(p, h) < 4.4) ||
 			this.lanes.some(lane => toLane(lane, p) < lane.wide + 1.2) ||
 			this.quarters.some(({ at, port, slip }) => away(p, port.dock) < 18 || away(p, at(6, 13)) < 4 || (port.shipyard && away(p, at(slip, SLIP_SIDE)) < 8))
@@ -261,7 +321,7 @@ export class Terrain {
 
 	/** Molo, case, torre con la bandiera e gli edifici del mestiere. */
 	private settle(quarter: Quarter) {
-		const { port, work, at, site } = quarter
+		const { port, at } = quarter
 		const heading = port.dockHeading
 		const start = at(5, 0)
 		this.decor.push({
@@ -277,12 +337,19 @@ export class Terrain {
 		// Le bandiere seguono tutte lo stesso vento, comunque sia girata la torre.
 		this.add(mast, 0, { r: 0, k: 0 }, b => buildings.ensign(b, [0, 7.7, 0.05], 3.7, 2.1, port.owner))
 		if (port.shipyard) this.add(at(quarter.slip, SLIP_SIDE), heading, { r: 4, k: 0.35 }, b => buildings.slipway(b))
-		this.build(work, site, at, heading)
+		this.build(quarter)
+		const { annex } = quarter
+		if (!annex) return
+		this.add(annex.spot, quarter.yaw, { r: 5.4, k: 0.35 }, b => {
+			if (port.levels.step > 0) buildings.CRAFTS[annex.good]?.draw(b)
+			else if (port.owner === 'player') buildings.plot(b)
+		})
 	}
 
-	private build(work: Work, site: Point, at: Quarter['at'], heading: number) {
+	private build({ port, work, site, at, yaw }: Quarter) {
+		const heading = port.dockHeading
 		const [sin, cos] = [Math.sin(heading), Math.cos(heading)]
-		if (work === 'cane' || work === 'grain') {
+		if (isField(work)) {
 			for (const [inland, side] of [[30, -13], [30, 5], [43, -4]]) {
 				const middle = at(inland, side)
 				const base = this.ground(middle)
@@ -303,14 +370,14 @@ export class Terrain {
 					for (let i = 0; i < 3; i++) if (Math.max(...[edge[i][1], edge[i + 1][1], middleOf(i)].map(Math.abs)) < 0.9) buildings.fence(b, edge[i], edge[i + 1])
 				})
 			}
-			if (work === 'grain') this.add(at(...MILL_AT.grain), 0, { r: 3.4, k: 0.5 }, b => buildings.mill(b))
 		}
-		if (work === 'distillery') {
-			this.add(site, heading, { r: 5.6, k: 0.45 }, b => buildings.distillery(b))
-			this.add(at(27, 9), heading, { r: 2, k: 0.3 }, b => buildings.barrels(b))
+		if (work === 'craft') {
+			const good = port.turns?.to ?? 'cannon'
+			this.add(site, yaw, { r: 5.6, k: 0.45 }, b => buildings.CRAFTS[good]?.draw(b))
+			if (good === 'rum') this.add(facing(site, yaw, 7.5, 5), yaw, { r: 2, k: 0.3 }, b => buildings.barrels(b))
 		}
-		if (work === 'sawmill') {
-			this.add(site, heading, { r: 5, k: 0.4 }, b => buildings.sawmill(b))
+		if (work === 'lumber') {
+			this.add(site, yaw, { r: 5, k: 0.3 }, b => buildings.lumberyard(b))
 			for (let i = 0; i < 16; i++) {
 				const angle = i * 2.4
 				const r = 9 + hash(i, 3) * 6
@@ -318,12 +385,11 @@ export class Terrain {
 				this.add(p, 0, { r: 0.7, k: 0.3 }, b => flora.stump(b, 0, 0, 0, hash(i, 8)), { small: true })
 			}
 		}
-		if (work === 'spring') this.add(site, heading, { r: 6, k: 0.12 }, b => buildings.spring(b))
-		if (work === 'mine') this.add(site, heading, { r: 7, k: 0.45 }, b => buildings.mine(b))
-		if (work === 'arsenal') this.add(site, heading, { r: 5.6, k: 0.45 }, b => buildings.arsenal(b))
+		if (work === 'spring') this.add(site, yaw, { r: 6, k: 0.12 }, b => buildings.spring(b))
+		if (work === 'mine') this.add(site, yaw, { r: 7, k: 0.45 }, b => buildings.mine(b, port.makes?.good === 'nugget'))
 		if (work === 'lighthouse') {
 			this.add(site, heading, { r: 3.6, k: 0.5 }, b => buildings.lighthouse(b))
-			this.add(at(...MILL_AT.lighthouse), 0, { r: 3.4, k: 0.5 }, b => buildings.mill(b))
+			this.add(at(...MILL_AT), 0, { r: 3.4, k: 0.5 }, b => buildings.mill(b))
 		}
 	}
 }

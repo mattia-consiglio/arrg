@@ -25,6 +25,7 @@ import { createShipMaterials, Fading } from './shipMaterial'
 import { Surf } from './surf'
 import { TapMarks } from './tapMarks'
 import { Terrain } from './terrain'
+import { Splashes } from './splashes'
 import { Wakes } from './wakes'
 import { createWater } from './water'
 
@@ -108,6 +109,9 @@ interface Sinking {
 const ease = (t: number) => t * t * (3 - 2 * t)
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
+/** Quanto è grande la palla d'acido di un drago. */
+const ballSize = (level: number) => 0.72 * Math.sqrt(beastScale(level))
+
 /** Disegna il mondo di `Game`. Non decide nulla: legge lo stato e gli eventi. */
 export class View {
 	readonly renderer: THREE.WebGLRenderer
@@ -138,6 +142,7 @@ export class View {
 	private readonly particles = new Particles()
 	private readonly hullWater = new HullWater()
 	private readonly wakes = new Wakes()
+	private readonly splashes = new Splashes()
 	private readonly tapMarks = new TapMarks()
 	private readonly bolts = new Bolts()
 	private readonly acid = new Acid()
@@ -221,7 +226,7 @@ export class View {
 		this.islandMaterials = createIslandMaterials(this.atmosphere)
 		this.islands = terrains.map(terrain => new IslandMesh(terrain, this.islandMaterials, this.lamps))
 		this.life = new IslandLife(terrains, this.islandMaterials, this.particles)
-		this.scene.add(this.water.mesh, this.surf.mesh, this.wakes.mesh, this.hullWater.mesh, this.particles.mesh, this.tapMarks.mesh, this.life.group, this.bolts.mesh, this.acid.mesh)
+		this.scene.add(this.water.mesh, this.surf.mesh, this.wakes.mesh, this.hullWater.mesh, this.splashes.mesh, this.particles.mesh, this.tapMarks.mesh, this.life.group, this.bolts.mesh, this.acid.mesh)
 		for (const { group } of this.islands) this.scene.add(group)
 
 		this.balls = new THREE.InstancedMesh(
@@ -624,6 +629,8 @@ export class View {
 		this.hullWater.begin(this.time)
 		this.camera.getWorldDirection(this.facing)
 		this.bolts.clear()
+		this.acid.begin(this.time)
+		this.splashes.update(this.time)
 		this.syncShips(dt)
 		this.syncBarrels()
 		this.bolts.flush()
@@ -832,6 +839,19 @@ export class View {
 		const prey = target && !isBeast(target.category) && target.category !== 'tower' ? { ship: target, deck: deckHeight(target.level) * this.shipScale, top: shipHeight(target.level) * this.shipScale, beam: shipBeam(target.category, target.level) * this.shipScale } : null
 		view.rig?.update(dt, t, ship, prey, group)
 		if (prey && view.rig?.tips.length) this.discharge(ship, prey.ship, view.rig.tips)
+		if (this.mapBlend < 0.5)
+			for (const { at, power } of view.rig?.splashes ?? []) {
+				this.splashes.add(at.x, at.z, power)
+				this.particles.crash(at.x, at.z, power)
+			}
+		const brew = view.rig?.brewing(ship) ?? 0
+		if (brew > 0 && this.mapBlend < 0.5) {
+			// Prima ribolle piccola, poi si gonfia e trema finché non parte.
+			const wide = ballSize(ship.level) * (0.12 + 0.88 * brew ** 1.5) * (1 + 0.06 * Math.sin(this.time * 37) * brew)
+			const at = view.rig!.mouth(group, new THREE.Vector3())
+			this.acid.add(-ship.id, at.x, at.y, at.z, wide, null)
+			if (brew < 0.92) this.particles.gather(at.x, at.y, at.z, wide)
+		}
 		if (phase === 'charge' && this.inSight(ship)) {
 			const reach = 5 * size
 			for (const k of [-1, 1]) this.particles.spray(ship.x + Math.sin(ship.heading) * reach + Math.cos(ship.heading) * k, ship.z + Math.cos(ship.heading) * reach - Math.sin(ship.heading) * k, Math.cos(ship.heading) * k * 1.6, -Math.sin(ship.heading) * k * 1.6)
@@ -842,7 +862,7 @@ export class View {
 			view.glow.mesh.scale.setScalar(GLOW_REACH * size)
 		}
 		if (view.glow) view.glow.material.opacity = darkness(skyTime(this.game.world)) * (0.42 + Math.sin(t * 3) * 0.07) * (1 - ease(this.mapBlend)) * view.fading.share
-		if (this.inSight(ship)) this.leaveWake(ship, view, 0)
+		if (this.inSight(ship)) this.leaveWake(ship, view, 0, kind === 'jelly' || kind === 'octopus' || kind === 'kraken' ? 0.45 : 1)
 	}
 
 	/** Le punte dei tentacoli scaricano sulla nave e tra di loro. */
@@ -854,7 +874,14 @@ export class View {
 		const beat = since < 0 ? 0.25 : 1 - 0.7 * ((since / apart) % 1)
 		const [sin, cos] = [Math.sin(ship.heading), Math.cos(ship.heading)]
 		const goal = new THREE.Vector3()
+		const heart = new THREE.Vector3()
 		tips.forEach((tip, i) => {
+			// La corrente nasce nella campana e corre fino alle punte.
+			if (Math.random() < beat * 0.6) {
+				const [dx, dz] = [tip.x - beast.x, tip.z - beast.z]
+				const rim = (3.4 * beastScale(beast.level) * this.shipScale) / (Math.hypot(dx, dz) || 1)
+				this.bolts.add(heart.set(beast.x + dx * rim, 1.4 * beastScale(beast.level) * this.shipScale, beast.z + dz * rim), tip, this.facing, beat * 0.8)
+			}
 			if (Math.random() < beat) {
 				const at = (Math.random() - 0.5) * shipLength(ship.level) * 0.7
 				goal.set(ship.x + sin * at, deckHeight(ship.level) + Math.random() * (since < 0 ? 0.5 : shipHeight(ship.level) * 0.5), ship.z + cos * at)
@@ -893,9 +920,9 @@ export class View {
 	}
 
 	/** Segna la scia sul mare e alza gli spruzzi di prua. */
-	private leaveWake(ship: Ship, view: ShipView, dt: number) {
+	private leaveWake(ship: Ship, view: ShipView, dt: number, share = 1) {
 		const { length, beam } = this.hullOf(ship)
-		this.wakes.follow(ship.id, ship.x, ship.z, ship.heading, Math.max(0, ship.speed), length, beam, this.time, view.fading.share)
+		this.wakes.follow(ship.id, ship.x, ship.z, ship.heading, Math.max(0, ship.speed) * share, length, beam, this.time, view.fading.share)
 		view.spray -= dt * ship.speed
 		if (view.spray > 0 || ship.speed < 3.6) return
 		// Quando la prua cade nell'onda ne alza di più.
@@ -950,7 +977,6 @@ export class View {
 
 	private syncShots() {
 		let n = 0
-		this.acid.begin(this.time)
 		for (const shot of this.game.world.shots) {
 			if (shot.delay > 0 || n >= MAX_BALLS) continue
 			const t = Math.min(1, shot.time / shot.flight)
@@ -961,8 +987,7 @@ export class View {
 			this.matrix.makeTranslation(x, y, z)
 			if (shot.look === 'venom') {
 				const beast = this.game.ship(shot.fromId)
-				// Cresce uscendo dalla bocca.
-				if (this.mapBlend < 0.5) this.acid.add(shot.id, x, y, z, 0.72 * Math.sqrt(beastScale(beast?.level ?? 8)) * Math.min(1, 0.35 + shot.time * 5), this.particles)
+				if (this.mapBlend < 0.5) this.acid.add(shot.id, x, y, z, ballSize(beast?.level ?? 8), this.particles)
 				continue
 			}
 			if (this.mapBlend < 0.5) this.particles.trail(x, y, z)

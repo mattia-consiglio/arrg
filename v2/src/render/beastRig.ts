@@ -39,26 +39,39 @@ export const TENTACLES: Partial<Record<BeastId, Tentacle[]>> = {
 	jelly: ring(8, i => ({ from: 9, length: 38 + (i % 3) * 5, thick: 0.95 })),
 }
 
+/** Un tentacolo descritto dalle sue piegature: così, comunque si muova, resta lungo uguale. */
+interface Bend {
+	yaw: number[]
+	pitch: number[]
+}
+
+const rootOf = ({ angle, from }: Tentacle, trailing: boolean): P => [Math.sin(angle) * from, trailing ? 1 : -0.5, Math.cos(angle) * from]
+
+/** Stende un tentacolo dalla base alla punta, un tratto dopo l'altro, tutti della stessa misura. */
+function unroll(arm: Tentacle, { yaw, pitch }: Bend, trailing: boolean): Chain {
+	const step = arm.length / LAST
+	const points = [rootOf(arm, trailing)]
+	for (let i = 0; i < LAST; i++) {
+		const [x, y, z] = points[i]
+		points.push([x + Math.sin(yaw[i]) * Math.cos(pitch[i]) * step, y + Math.sin(pitch[i]) * step, z + Math.cos(yaw[i]) * Math.cos(pitch[i]) * step])
+	}
+	return { points, sides: yaw.map((a): P => [Math.cos(a), 0, -Math.sin(a)]) }
+}
+
 /** Come sta un tentacolo quando nessuno lo comanda: si alza, si stende, si arriccia, ognuno per conto suo. */
-function idle({ angle, from, length, curl, phase }: Tentacle, time: number, trailing: boolean): Chain {
-	const step = length / LAST
-	const lifted = 0.5 + 0.5 * Math.sin(time * 0.5 + phase)
-	const points: P[] = [[Math.sin(angle) * from, trailing ? 1 : -0.5, Math.cos(angle) * from]]
-	const sides: P[] = []
+function idle({ angle, curl, phase }: Tentacle, time: number, trailing: boolean): Bend {
+	const lifted = 0.5 + 0.5 * Math.sin(time * 0.62 + phase)
+	const bend: Bend = { yaw: [], pitch: [] }
 	for (let i = 0; i <= LAST; i++) {
 		const t = i / LAST
-		const wave = Math.sin(time * 1.5 + phase - t * 4.6) * t
-		const yaw = angle + curl * (0.45 * Math.sin(time * 0.37 + phase * 1.3) * t + 1.5 * smooth(0.45, 1, t) * (1 - lifted)) + wave * 0.4
+		const wave = Math.sin(time * 1.7 + phase - t * 4.6) * t
+		bend.yaw.push(angle + curl * (0.5 * Math.sin(time * 0.43 + phase * 1.3) * t + 1.5 * smooth(0.45, 1, t) * (1 - lifted)) + wave * 0.5)
 		// Disteso sull'acqua con la punta che gira di lato, oppure alto con la punta avvolta su sé stessa.
 		const low = 0.62 * Math.cos(t * 3.1) - 0.1
 		const high = 0.35 + 0.85 * smooth(0, 0.35, t) + 3.6 * smooth(0.5, 1.05, t) ** 1.4
-		const pitch = trailing ? -0.55 * Math.cos(t * 2.7) + wave * 0.35 : mix(low, high, lifted) + wave * 0.45
-		sides.push([Math.cos(yaw), 0, -Math.sin(yaw)])
-		if (i === LAST) break
-		const [x, y, z] = points[i]
-		points.push([x + Math.sin(yaw) * Math.cos(pitch) * step, y + Math.sin(pitch) * step, z + Math.cos(yaw) * Math.cos(pitch) * step])
+		bend.pitch.push(trailing ? -0.55 * Math.cos(t * 2.7) + wave * 0.35 : mix(low, high, lifted) + wave * 0.5)
 	}
-	return { points, sides }
+	return bend
 }
 
 /** Il braccio di un granchio, dalla spalla alla chela che guarda avanti. */
@@ -114,10 +127,46 @@ export function frameAt({ points, sides }: Chain, t: number) {
 	return { at, ahead, side, back }
 }
 
+/** Un punto spostato di lato rispetto a chi guarda da `from`: così le punte non finiscono tutte insieme. */
+const aside = (p: Point, from: Point, by: number): Point => {
+	const d = Math.hypot(p.x - from.x, p.z - from.z) || 1
+	return { x: p.x + ((p.z - from.z) / d) * by, z: p.z - ((p.x - from.x) / d) * by }
+}
+const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
+
+/**
+ * Come si posa un tentacolo che colpisce: un arco dalla base fino al bordo della nave, lontano `far` e alto
+ * `high`, poi steso sul ponte per `across` e la punta che ricade. Trova da sé quanto partire in alto.
+ */
+function landing(arm: Tentacle, base: number, far: number, high: number, across: number, hover: boolean) {
+	const step = arm.length / LAST
+	const lie = (start: number) => {
+		const pitch: number[] = []
+		let [x, y] = [0, base]
+		let over = -Infinity
+		for (let i = 0; i <= LAST; i++) {
+			const arch = mix(start, hover ? -0.3 : -0.55, smooth(0, 1, x / Math.max(1, far)))
+			const a = x < far ? arch : x < far + across ? (y > high + arm.thick * 0.4 ? -0.5 : 0) : hover ? 1.35 : -0.8
+			pitch.push(a)
+			const [nx, ny] = [x + Math.cos(a) * step, y + Math.sin(a) * step]
+			if (x < far && nx >= far) over = mix(y, ny, (far - x) / (nx - x))
+			;[x, y] = [nx, ny]
+		}
+		return { pitch, over: over === -Infinity ? y : over }
+	}
+	let [low, top] = [-0.1, 1.45]
+	for (let i = 0; i < 9; i++) {
+		const middle = (low + top) / 2
+		if (lie(middle).over < high + arm.thick * 0.35) low = middle
+		else top = middle
+	}
+	return lie(top).pitch
+}
+
 /** Le braccia di un mostro a riposo, in unità di modello. */
 export function restingArms(kind: BeastId, time = 0): Chain[] {
 	if (kind === 'crab') return [1, -1].map(k => armOfCrab(k, time))
-	return (TENTACLES[kind] ?? []).map(arm => idle(arm, time, kind === 'jelly'))
+	return (TENTACLES[kind] ?? []).map(arm => unroll(arm, idle(arm, time, kind === 'jelly'), kind === 'jelly'))
 }
 
 /** Le ossa: 0 piega il tronco, le altre aprono bocca e chele. */
@@ -128,7 +177,7 @@ const HINGES: Partial<Record<BeastId, { trunk?: P; jaws: P[] }>> = {
 	crab: { jaws: [[0, 1.6, 6.4], [0, -1.6, 6.4], [0, 1.6, 6.4], [0, -1.6, 6.4]] },
 }
 /** Dove nasce l'acido, in unità di modello. */
-const MOUTH: P = [0, 24.6, 28]
+const MOUTH: P = [0, 22.3, 28.5]
 
 /** Ciò che serve sapere della nave sotto attacco. */
 export interface Prey {
@@ -146,6 +195,11 @@ export class BeastRig {
 	readonly bones = Array.from({ length: BONES }, () => new THREE.Matrix4())
 	/** Punte che stanno scaricando, nel mondo: da lì partono le scosse. */
 	readonly tips: THREE.Vector3[] = []
+	/** Dove i tentacoli hanno appena colpito l'acqua, nel mondo, e quanto forte. */
+	readonly splashes: { at: THREE.Vector3; power: number }[] = []
+	/** Il tempo di chi combatte corre di più: tutte le braccia si agitano. */
+	private clock = Math.random() * 60
+	private before = 0
 	private readonly data: Float32Array
 	private readonly shown: Float32Array
 	private readonly inverse = new THREE.Matrix4()
@@ -170,15 +224,17 @@ export class BeastRig {
 	update(dt: number, time: number, ship: Ship, prey: Prey | null, group: THREE.Object3D) {
 		group.updateMatrixWorld()
 		this.inverse.copy(group.matrixWorld).invert()
-		this.tips.length = 0
+		this.tips.length = this.splashes.length = 0
 		this.bend(dt, time, ship, prey)
-		const chains = restingArms(this.kind, time)
+		this.clock += dt * (ship.assault ? 2.1 : prey ? 1.5 : 1)
+		const chains = restingArms(this.kind, TENTACLES[this.kind] ? this.clock : time)
 		if (!chains.length) return
 		const { assault } = ship
 		if (assault?.phase === 'strike' && prey) {
 			if (this.kind === 'crab') this.grapple(chains, ship, prey, assault.age, assault.aims[0])
-			else this.reach(chains, ship, prey, time, group)
+			else this.lash(chains, ship, prey, group)
 		}
+		this.before = assault?.age ?? 0
 		const follow = this.fresh ? 1 : 1 - Math.exp(-dt * 24)
 		this.fresh = false
 		const put = (row: number, i: number, [x, y, z]: P) => {
@@ -208,60 +264,59 @@ export class BeastRig {
 		return TENTACLES[this.kind]!.map((arm, i) => ({ i, off: off(arm.angle) })).sort((a, b) => a.off - b.off).map(a => a.i)
 	}
 
-	/** I tentacoli si immergono, corrono sott'acqua fino alla nave, si alzano accanto al fianco e colpiscono. */
-	private reach(chains: Chain[], ship: Ship, { deck, top, beam }: Prey, time: number, group: THREE.Object3D) {
+	/**
+	 * I tentacoli più vicini si alzano dal corpo, si caricano all'indietro e frustano. Restano sempre fuori
+	 * dall'acqua e lunghi uguali: se la nave è troppo lontana, semplicemente non ci arrivano.
+	 */
+	private lash(chains: Chain[], ship: Ship, { deck, beam }: Prey, group: THREE.Object3D) {
 		const { age, aims } = ship.assault!
 		const shock = this.kind === 'jelly'
-		const tempo = TEMPO[shock ? 'shock' : 'slap']
+		const { first, apart } = TEMPO[shock ? 'shock' : 'slap']
 		const size = group.scale.y * UNIT
+		const arms = TENTACLES[this.kind]!
 		const order = this.nearest(this.local(aims[0], 0))
-		aims.forEach((aim, n) => {
-			const arm = TENTACLES[this.kind]![order[n]]
-			const chain = chains[order[n]]
-			const blow = tempo.first + (shock ? 0 : n * tempo.apart)
-			const leave = shock ? tempo.first + aims.length * tempo.apart + 0.1 : blow + 0.6
-			const share = smooth(blow - 1.5, blow - 0.95, age) * (1 - smooth(leave, leave + 0.6, age))
-			if (share <= 0) return
-			const rise = smooth(blow - 1.05, blow - 0.35, age)
-			const goal = this.local(aim, 0)
-			const base = chain.points[0]
-			// Uno accanto all'altro anche quando la nave mostra solo la poppa.
-			const beside = (n - (aims.length - 1) / 2) * (shock ? 4.5 : arm.thick * 0.9)
-			const away = Math.hypot(goal[0], goal[2]) || 1
-			;[goal[0], goal[2]] = [goal[0] + (goal[2] / away) * beside, goal[2] - (goal[0] / away) * beside]
-			const d = Math.hypot(goal[0] - base[0], goal[2] - base[2]) || 1
-			const [dx, dz] = [(goal[0] - base[0]) / d, (goal[2] - base[2]) / d]
-			const clear = arm.thick * 0.75 + 1.4 / size
-			// Quanto ne esce accanto alla nave: abbastanza da scavalcare il ponte e coprirlo tutto.
-			// Schiaccia vele e sartie, poi la punta ricade oltre l'altro fianco.
-			const over = (deck + 0.8 + (shock ? 0 : (top - deck) * 0.22)) / size
-			const out = Math.max(arm.length * (shock ? 0.55 : 0.92), over + (beam * 2) / size + clear + 5)
-			const door: P = [goal[0] - dx * clear, -5, goal[2] - dz * clear]
-			const pitch = (u: number) => {
-				const up = 1.57 + (shock ? -0.75 * smooth(0.35, 1, u) : 0.5 * u + 1.7 * smooth(0.5, 1, u)) + Math.sin(time * 5 + n * 2 - u * 3) * 0.1 * u
-				if (shock) return up
-				// La frustata parte dalla base e arriva alla punta un attimo dopo.
-				const slam = clamp((age - (blow - 0.2) - u * 0.06) / 0.16) ** 2
-				return mix(up, mix(1.5, -0.1, smooth(over / out - 0.1, over / out + 0.14, u)) - 0.95 * smooth(0.72, 1, u), slam)
+		// Oltre a quelli che colpiscono la nave, altrettanti schiaffeggiano l'acqua lì accanto.
+		const blows = shock ? aims.map((aim, n) => ({ aim: aside(aim, ship, (n - (aims.length - 1) / 2) * 1.5), n, wet: false })) : aims.flatMap((aim, n) => [{ aim, n, wet: false }, { aim, n, wet: true }])
+		for (const { aim, n, wet } of blows) {
+			const index = order[wet ? aims.length + n : n]
+			const arm = arms[index]
+			const blow = first + (shock ? 0 : n * apart) + (wet ? 0.16 : 0)
+			const leave = shock ? first + aims.length * apart + 0.15 : blow + 0.5
+			const share = smooth(blow - 1.3, blow - 0.75, age) * (1 - smooth(leave, leave + 0.65, age))
+			if (share <= 0) continue
+			const base = rootOf(arm, shock)
+			const goal = this.local(aim, deck + 0.35)
+			const [gx, gz] = [goal[0] - base[0], goal[2] - base[2]]
+			// Chi colpisce l'acqua cade di fianco alla nave, dalla parte in cui già si trova.
+			const yaw = wet ? arm.angle + angleTo(arm.angle, Math.atan2(gx, gz)) * 0.45 : Math.atan2(gx, gz)
+			const far = wet ? arm.length * 0.8 : Math.hypot(gx, gz)
+			const strike = landing(arm, base[1], shock ? far - 3 : far, wet ? this.local(aim, 0)[1] : goal[1], wet ? 0 : (beam * 2) / size, shock)
+			const rest = idle(arm, this.clock, shock)
+			const bend: Bend = { yaw: [], pitch: [] }
+			for (let i = 0; i <= LAST; i++) {
+				const u = i / LAST
+				const shiver = Math.sin(this.clock * 3 - u * 5 + n * 2) * 0.12 * u
+				// Caricato: su dritto, con la punta rovesciata indietro. La frustata parte dalla base e arriva alla punta un attimo dopo.
+				const cocked = (shock ? 0.95 + 0.35 * Math.sin(u * 4 - this.clock * 2 + n) * u : 1.25 + 1.25 * u ** 1.3 * smooth(blow - 1.1, blow - 0.35, age)) + shiver
+				const whip = shock ? smooth(blow - 0.7, blow - 0.1, age) : clamp((age - (blow - 0.24) - u * 0.08) / 0.16) ** 1.8
+				const bounce = shock ? shiver * 1.6 : Math.exp(-Math.max(0, age - blow) * 7) * Math.sin(Math.max(0, age - blow) * 26) * 0.16 * u
+				bend.pitch.push(mix(rest.pitch[i], mix(cocked, strike[i] + bounce, whip), share))
+				bend.yaw.push(rest.yaw[i] + angleTo(rest.yaw[i], yaw + (shock ? shiver * 1.4 : 0)) * share)
 			}
-			const under = 5
-			const rows: P[] = []
-			for (let i = 0; i <= under; i++) {
-				const t = i / under
-				rows.push([mix(base[0], door[0], t), i ? -5 - Math.sin(t * Math.PI) * 1.5 : base[1], mix(base[2], door[2], t)])
+			const chain = (chains[index] = unroll(arm, bend, shock))
+			const at = (i: number) => new THREE.Vector3(...chain.points[i]).multiplyScalar(UNIT).applyMatrix4(group.matrixWorld)
+			if (shock) {
+				if (age > blow - 0.3 && age < leave) this.tips.push(at(LAST))
+			} else if (this.before < blow && age >= blow) {
+				const power = Math.min(2, group.scale.y * 0.55 + (this.kind === 'kraken' ? 0.5 : 0))
+				// L'acqua salta lungo tutto il tentacolo che la colpisce, e ai due lati della nave.
+				if (wet) for (const i of [6, 8, 10, 12]) this.splashes.push({ at: at(i), power: power * (i === 10 ? 1 : 0.55) })
+				else {
+					const [sin, cos] = [Math.sin(yaw + group.rotation.y), Math.cos(yaw + group.rotation.y)]
+					for (const k of [-0.7, beam * 2 + 0.9]) this.splashes.push({ at: new THREE.Vector3(aim.x + sin * k, 0, aim.z + cos * k), power: power * (k < 0 ? 0.9 : 0.65) })
+				}
 			}
-			const step = (out * Math.max(0.04, rise)) / (LAST - under)
-			for (let i = under; i < LAST; i++) {
-				const [x, y, z] = rows[i]
-				const a = pitch((i - under) / (LAST - under))
-				rows.push([x + dx * Math.cos(a) * step, y + Math.sin(a) * step, z + dz * Math.cos(a) * step])
-			}
-			for (let i = 0; i < LINKS; i++) {
-				chain.points[i] = chain.points[i].map((v, k) => mix(v, rows[i][k], share)) as P
-				chain.sides[i] = chain.sides[i].map((v, k) => mix(v, [dz, 0, -dx][k], share)) as P
-			}
-			if (shock && age > blow - 0.25 && age < leave) this.tips.push(new THREE.Vector3(...rows[LAST]).multiplyScalar(UNIT).applyMatrix4(group.matrixWorld))
-		})
+		}
 	}
 
 	/** La chela si carica, parte come un rampino, stringe la fiancata e torna indietro. */
@@ -314,8 +369,9 @@ export class BeastRig {
 				const n = Math.round(clamp((assault.age - first) / apart, 0, assault.aims.length - 1))
 				const off = assault.age - (first + n * apart)
 				// Prima si inarca indietro e apre, poi scatta in avanti sputando.
-				pitch = off < -0.2 ? -0.5 * smooth(-0.6, -0.35, off) : 0.36 * (1 - smooth(0.12, 0.5, off))
-				jaw = 0.72 * smooth(-0.42, -0.12, off) * (1 - smooth(0.12, 0.4, off))
+				pitch = off < -0.05 ? -0.46 * smooth(-0.9, -0.3, off) + Math.sin(time * 31) * 0.02 * smooth(-0.6, -0.15, off) : 0.4 * (1 - smooth(0.15, 0.5, off))
+				// La bocca si apre man mano che l'acido le cresce dentro.
+				jaw = (0.3 * smooth(-0.95, -0.7, off) + 0.5 * smooth(-0.75, -0.1, off)) * (1 - smooth(0.14, 0.42, off))
 			}
 			const goal = prey && this.local(prey.ship, 0)
 			this.neck.pitch = soft(this.neck.pitch, pitch, 20)
@@ -341,6 +397,15 @@ export class BeastRig {
 				turn(2 + arm * 2, hinges.jaws[1], this.claws[arm])
 			}
 		}
+	}
+
+	/** Quanto è cresciuta la palla d'acido che il drago ha in bocca: 0 niente, 1 pronta a partire. */
+	brewing(ship: Ship) {
+		const { assault } = ship
+		if (this.kind !== 'serpent' || assault?.phase !== 'strike') return 0
+		const { first, apart } = TEMPO.spit
+		const n = assault.aims.findIndex((_, i) => first + i * apart > assault.age)
+		return n < 0 ? 0 : clamp((assault.age - (first + n * apart - 0.8)) / 0.74)
 	}
 
 	/** La bocca nel mondo, adesso. */

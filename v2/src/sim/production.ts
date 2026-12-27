@@ -74,6 +74,12 @@ export function isWorking(port: Yard) {
 	return !output || isRunning(port, output)
 }
 
+/** Lo stesso per il passaggio successivo: falso anche se non è costruito. */
+export function isStepWorking(port: Yard) {
+	const output = stepOf(port)
+	return !!output && isRunning(port, output)
+}
+
 /** L'ingrediente che tiene ferma una lavorazione. */
 export const missingFor = (port: Pick<Yard, 'stock'>, output: Output | null) =>
 	output?.from.find(([id, ratio]) => port.stock[id] / ratio < 0.02)?.[0] ?? null

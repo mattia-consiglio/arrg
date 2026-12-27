@@ -289,7 +289,7 @@ const MODELS: Record<BeastId, (s: Sculpture) => void> = {
 		}
 	},
 
-	serpent: s => s.jointed(([, y, z]) => [1, 0, z > 5 ? smooth(6, 19, y) : 0], () => {
+	serpent: s => s.jointed(([, y, z]) => [1, 0, smooth(6, 19, y) * Math.max(smooth(3, 6, z), smooth(15, 19, y))], () => {
 		const [jade, deep, gold, flame] = [rgb(0x1f8a68), rgb(0x0f4f49), rgb(0xe3d08a), rgb(0xe8893a)]
 		// Un corpo solo: il collo dritto, poi le spire che entrano ed escono dall'acqua.
 		const spine = path([

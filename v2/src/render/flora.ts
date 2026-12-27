@@ -196,10 +196,27 @@ export const tuft = scatter(TUFT, 0.8, 1.5)
 export const flotsam = scatter(FLOTSAM, 0.7, 1.2)
 export const stump = scatter([STUMP], 0.9, 1.3)
 
-/** Una pianta di canna da zucchero o una spiga di grano. */
-const CROPS = (['cane', 'grain'] as const).map(kind =>
+export type CropId = 'cane' | 'grain' | 'cotton'
+
+/** Una piantina bassa con i batuffoli bianchi aperti. */
+function cotton(b: Builder, seed: number) {
+	for (let i = 0; i < 7; i++) {
+		const a = (i / 7) * TAU + seed
+		const [s, c] = [Math.sin(a), Math.cos(a)]
+		const [out, high] = [0.2 + hash(i, seed) * 0.14, 0.3 + hash(i, seed, 2) * 0.35]
+		b.leaf([[0, 0.05, 0], [s * out - c * 0.11, high, c * out + s * 0.11], [s * out * 1.5, high * 0.9, c * out * 1.5], [s * out + c * 0.11, high, c * out - s * 0.11]], [s * 0.4, 1, c * 0.4], 'plain', [0x5f8a3c, 0x6f9a44][i % 2], [0, 0.04, 0.05, 0.04], [0.5, 0.9, 1.1, 0.9])
+	}
+	for (let i = 0; i < 4; i++) {
+		const a = i * 1.7 + seed
+		b.blob([Math.sin(a) * 0.2, 0.55 + hash(i, seed, 3) * 0.2, Math.cos(a) * 0.2], [0.12, 0.11, 0.12], 0, 0.2, i, { skin: 'plain', color: 0xf7f4ea, foot: 0.8 })
+	}
+}
+
+/** Una pianta di canna da zucchero, una spiga di grano o una pianta di cotone. */
+const CROPS = (['cane', 'grain', 'cotton'] as const).map(kind =>
 	Array.from({ length: 3 }, (_, seed) =>
 		model(b => {
+			if (kind === 'cotton') return cotton(b, seed)
 			const cane = kind === 'cane'
 			const stalks = cane ? 3 : 5
 			for (let i = 0; i < stalks; i++) {
@@ -229,13 +246,16 @@ const CROPS = (['cane', 'grain'] as const).map(kind =>
 	),
 )
 
+/** Colore delle file viste dalla mappa, in cima e sul fianco in ombra. */
+const ROWS: Record<CropId, [number, number]> = { cane: [0x8db03f, 0x6d9335], grain: [0xdcaa44, 0xb98a34], cotton: [0xe9e6d8, 0x6f8f48] }
+
 /** Metà larghezza e metà profondità di un campo. */
 export const FIELD = { x: 7.2, z: 5.4 }
 const FURROW = 0.9
 
 /** Un campo a solchi. `lift` è la quota del terreno rispetto al centro: sul bordo del mare non si semina. */
-export function field(b: Builder, kind: 'cane' | 'grain', seed: number, lift: (x: number, z: number) => number, detailed: boolean) {
-	const crops = CROPS[kind === 'cane' ? 0 : 1]
+export function field(b: Builder, kind: CropId, seed: number, lift: (x: number, z: number) => number, detailed: boolean) {
+	const crops = CROPS[['cane', 'grain', 'cotton'].indexOf(kind)]
 	const rows = Math.floor((FIELD.z * 2) / FURROW)
 	const pieces = detailed ? 12 : 3
 	const good = (x: number, z: number) => [-0.5, 0, 0.5].every(side => Math.abs(lift(x, z + side * FURROW)) < 0.9)
@@ -247,15 +267,15 @@ export function field(b: Builder, kind: 'cane' | 'grain', seed: number, lift: (x
 			const y = (x: number, dz: number) => lift(x, z + dz)
 			const h = detailed ? 0.24 : 0.7
 			const earth: Paint = { skin: 'soil', color: 0x77512f }
-			const crop: Paint = detailed ? earth : { skin: 'plain', color: kind === 'cane' ? 0x8db03f : 0xdcaa44 }
+			const crop: Paint = detailed ? earth : { skin: 'plain', color: ROWS[kind][0] }
 			// Un dosso di terra, che da lontano è già la fila delle piante.
 			const [a, c] = [FURROW * 0.5, FURROW * 0.16]
 			b.poly([[x0, y(x0, a) - 0.02, z + a], [x1, y(x1, a) - 0.02, z + a], [x1, y(x1, c) + h, z + c], [x0, y(x0, c) + h, z + c]], detailed ? { ...earth, foot: 0.45 } : { ...earth, color: 0x5d4a26 })
 			b.poly([[x0, y(x0, c) + h, z + c], [x1, y(x1, c) + h, z + c], [x1, y(x1, -c) + h, z - c], [x0, y(x0, -c) + h, z - c]], crop)
-			b.poly([[x0, y(x0, -c) + h, z - c], [x1, y(x1, -c) + h, z - c], [x1, y(x1, -a) - 0.02, z - a], [x0, y(x0, -a) - 0.02, z - a]], detailed ? { ...earth, foot: 0.6 } : { ...crop, color: kind === 'cane' ? 0x6d9335 : 0xb98a34 })
+			b.poly([[x0, y(x0, -c) + h, z - c], [x1, y(x1, -c) + h, z - c], [x1, y(x1, -a) - 0.02, z - a], [x0, y(x0, -a) - 0.02, z - a]], detailed ? { ...earth, foot: 0.6 } : { ...crop, color: ROWS[kind][1] })
 		}
 		if (!detailed) continue
-		const step = kind === 'cane' ? 0.52 : 0.4
+		const step = { cane: 0.52, grain: 0.4, cotton: 0.7 }[kind]
 		for (let x = -FIELD.x + 0.25; x < FIELD.x; x += step) {
 			const s = hash(Math.round(x * 9), r, Math.round(seed * 1e4))
 			// Qualche pianta manca: passano i contadini.

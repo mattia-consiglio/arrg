@@ -319,6 +319,7 @@ export class Game {
 			miss: at => this.world.events.push({ type: 'splash', at }),
 			spit: (beast, target, delay) => this.launch(beast, target, 'venom', delay),
 			isSafe: ship => this.inSafeWater(ship),
+			now: () => this.world.tally.seconds,
 			reaches: (beast, target) => distance(beast, target) <= statsFor(beast).range && this.bears(beast, target),
 			random: () => this.random(),
 			started: beast => this.world.events.push({ type: 'assault', shipId: beast.id, style: CATEGORIES[beast.category].beast!.style, at: { x: beast.x, z: beast.z } }),
