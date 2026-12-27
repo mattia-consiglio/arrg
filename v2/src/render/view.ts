@@ -743,7 +743,7 @@ export class View {
 		const detailed = this.mapBlend < 0.5
 		const knows = (p: Point) => this.game.vision.knows(p)
 		let budget = 1
-		for (const sea of this.seas) budget -= sea.update(dt, this.time, this.focus, detailed, this.lamps.opacity, this.frustum, budget, this.game.world.ships, knows)
+		for (const sea of this.seas) budget -= sea.update(dt, this.time, this.focus, detailed, this.lamps.opacity, this.game.world.time, this.frustum, budget, this.game.world.ships, knows)
 		this.walls.update(dt, detailed, Math.max(1, Math.min(4, this.span / 420)), knows, at => this.particles.bubbles(at.x, at.z))
 	}
 

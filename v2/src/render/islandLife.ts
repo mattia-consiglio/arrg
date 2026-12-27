@@ -1,17 +1,20 @@
 import * as THREE from 'three'
 import { isStepWorking, isWorking } from '../sim/production'
 import type { GoodId, Point } from '../sim/types'
-import { CRAFTS, LAMP_HEIGHT, MILL, millArms } from './buildings'
+import { cart, casting, climb, CRAFTS, hearth, LAMP_HEIGHT, MILL, millArms, MOLDS, ore, pour, RAILS } from './buildings'
 import { Builder } from './builder'
 import type { IslandMaterials } from './islandSkin'
 import { LAMPLIGHT, type Lights } from './lights'
 import { GLOW_ORDER } from './night'
 import type { Particles } from './particles'
-import type { P } from './sculpt'
+import { smooth, type P } from './sculpt'
 import { DECK, facing, MILL_AT, SLIP_SIDE, type Quarter, type Terrain, type Work } from './terrain'
+import { hash } from './voxel'
+import { DOWNWIND } from './wind'
 
 const MAX = 260
 const MAX_GULLS = 40
+const MAX_SHOPS = 12
 /** Oltre questa distanza dalla visuale un porto non si anima. */
 const NEAR = 110
 const WALK = 2.6
@@ -97,12 +100,21 @@ interface Worker {
 	job: 'work' | 'step' | null
 }
 
+/** L'ora, e se adesso si dorme. */
+export interface Shift {
+	hour: number
+	rest: boolean
+}
+
 interface Settlement {
 	quarter: Quarter
 	terrain: Terrain
 	workers: Worker[]
-	chimneys: { at: THREE.Vector3; job: 'work' | 'step' }[]
-	smoke: number
+	/** I camini delle botteghe, poi quelli delle case. */
+	chimneys: { at: THREE.Vector3; job: 'work' | 'step' | null; wait: number }[]
+	/** Le officine con qualcosa che si muove, e a che punto è ognuna. */
+	mine: { at: THREE.Matrix4; ore: number } | null
+	forge: { at: THREE.Matrix4; metal: THREE.Mesh; job: 'work' | 'step' } | null
 }
 
 /** Chi lavora sul posto, per mestiere. Nei campi i punti sono rispetto al molo (verso l'interno, di lato), altrove rispetto alla facciata (in avanti, di lato). */
@@ -161,6 +173,9 @@ const BODY = {
 		b.lathe([0, 0.11, 0.58], [[0.035, 0], [0.01, 0.02]], 5, { skin: 'plain', color: 0xe8a13a })
 		b.leaf([[-0.05, 0.03, -0.42], [0.05, 0.03, -0.42], [0.17, 0.02, -0.74], [-0.17, 0.02, -0.74]], [0, 1, 0], 'plain', 0xe6e6e2, [0, 0, 0, 0])
 	},
+	cart,
+	ore,
+	casting,
 	wing: (b: Builder) => {
 		const flat = (points: P[], color: number) => b.leaf(points, [0, 1, 0], 'plain', color, points.map(() => 0))
 		flat([[0.04, 0.05, 0.2], [0.62, 0.17, 0.26], [0.62, 0.15, -0.06], [0.04, 0.05, -0.16]], 0xdfe3e6)
@@ -169,6 +184,15 @@ const BODY = {
 	},
 }
 type Part = keyof typeof BODY
+
+/** Dalla miniera il carrello esce pieno, si svuota in fondo ai binari e torna dentro: secondi per ogni parte. */
+const TRIP = { inside: 3, out: 7, empty: 3.5, back: 6 }
+/** Ogni quanti secondi si riempie una forma, e in quanto si raffredda. */
+const CAST = 5
+const HOT = new THREE.Color(0xffa838)
+const COLD = new THREE.Color(0xaab4bc)
+/** Le ore in cui si cucina: a pranzo e a cena. */
+const MEALS = [[11.5, 13.5], [18, 20]]
 
 export function merge(parts: THREE.BufferGeometry[]) {
 	const merged = new THREE.BufferGeometry()
@@ -195,8 +219,9 @@ export class IslandLife {
 	private readonly place = new THREE.Vector3()
 	private readonly one = new THREE.Vector3(1, 1, 1)
 	private readonly color = new THREE.Color()
+	private readonly shade = new THREE.Color()
 	private readonly up = new THREE.Vector3(0, 1, 0)
-	private readonly count: Record<Part, number> = { torso: 0, head: 0, leg: 0, arm: 0, tool: 0, load: 0, basket: 0, gull: 0, wing: 0 }
+	private readonly count: Record<Part, number> = { torso: 0, head: 0, leg: 0, arm: 0, tool: 0, load: 0, basket: 0, gull: 0, wing: 0, cart: 0, ore: 0, casting: 0 }
 	private readonly mirror = new THREE.Matrix4().makeScale(-1, 1, 1)
 
 	constructor(
@@ -216,6 +241,7 @@ export class IslandLife {
 		this.people = {
 			torso: crowd('torso', MAX), head: crowd('head', MAX), leg: crowd('leg', MAX * 2), arm: crowd('arm', MAX * 2),
 			tool: crowd('tool', MAX), load: crowd('load', MAX), basket: crowd('basket', MAX), gull: crowd('gull', MAX_GULLS), wing: crowd('wing', MAX_GULLS * 2),
+			cart: crowd('cart', MAX_SHOPS), ore: crowd('ore', MAX_SHOPS), casting: crowd('casting', MAX_SHOPS * MOLDS.length),
 		}
 		for (const terrain of terrains) {
 			for (const quarter of terrain.quarters) this.settle(terrain, quarter, solid)
@@ -290,15 +316,30 @@ export class IslandLife {
 		const chimneys: Settlement['chimneys'] = []
 		const vent = (made: GoodId, spot: Point, job: 'work' | 'step') => {
 			const smoke = CRAFTS[made]?.smoke
-			if (smoke) chimneys.push({ job, at: new THREE.Vector3(...smoke).applyAxisAngle(this.up, yaw).add({ x: spot.x, y: terrain.ground(spot), z: spot.z }) })
+			if (smoke) chimneys.push({ job, wait: 0, at: new THREE.Vector3(...smoke).applyAxisAngle(this.up, yaw).add({ x: spot.x, y: terrain.ground(spot), z: spot.z }) })
 		}
 		if (work === 'craft') vent(port.turns?.to ?? 'cannon', site, 'work')
 		if (annex) vent(annex.good, annex.spot, 'step')
-		const settlement: Settlement = { quarter, terrain, workers, chimneys, smoke: 0 }
+		for (const home of terrain.homes(quarter)) {
+			const y = terrain.ground(home)
+			if (y >= 0.35) chimneys.push({ job: null, wait: hash(home.seed, 4), at: new THREE.Vector3(...hearth(home.seed)).applyAxisAngle(this.up, home.yaw).add({ x: home.x, y, z: home.z }) })
+		}
+		const shop = (spot: Point) => new THREE.Matrix4().makeRotationY(yaw).setPosition(spot.x, terrain.ground(spot), spot.z)
+		const forge = (spot: Point, job: 'work' | 'step') => {
+			const metal = new THREE.Mesh(made(pour), material)
+			metal.applyMatrix4(shop(spot))
+			this.group.add(metal)
+			return { at: shop(spot), metal, job }
+		}
+		const settlement: Settlement = {
+			quarter, terrain, workers, chimneys,
+			mine: work === 'mine' ? { at: shop(site), ore: port.makes?.good === 'nugget' ? 0xe6b840 : 0x8f7a68 } : null,
+			forge: work === 'craft' && port.turns?.to === 'ingot' ? forge(site, 'work') : annex?.good === 'ingot' ? forge(annex.spot, 'step') : null,
+		}
 		this.settlements.push(settlement)
 
-		const wind = (mill: Point, yaw: number, job: 'work' | 'step') => {
-			yaw += MILL.yaw
+		const wind = (mill: Point, job: 'work' | 'step') => {
+			const yaw = DOWNWIND
 			const mesh = new THREE.Mesh(made(millArms), material)
 			mesh.position.set(mill.x + Math.sin(yaw) * MILL.out, terrain.ground(mill) + MILL.hub, mill.z + Math.cos(yaw) * MILL.out)
 			mesh.rotation.y = yaw
@@ -307,8 +348,8 @@ export class IslandLife {
 			this.group.add(mesh)
 			this.blades.push({ mesh, settlement, job })
 		}
-		if (work === 'lighthouse') wind(quarter.at(...MILL_AT), 0, 'work')
-		if (annex?.good === 'flour') wind(annex.spot, yaw, 'step')
+		if (work === 'lighthouse') wind(quarter.at(...MILL_AT), 'work')
+		if (annex?.good === 'flour') wind(annex.spot, 'step')
 		if (work === 'lighthouse') {
 			const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 1, 1, 1).translate(0, 0.5, 0), this.beam)
 			mesh.frustumCulled = false
@@ -320,32 +361,39 @@ export class IslandLife {
 	}
 
 	/** `dark` è quanto è notte. `knows` dice se un punto è già stato esplorato: nella nebbia non si vede nessuno. */
-	update(time: number, dt: number, focus: Point, visible: boolean, dark: number, knows: (p: Point) => boolean) {
+	update(time: number, dt: number, focus: Point, visible: boolean, dark: number, { hour, rest }: Shift, knows: (p: Point) => boolean) {
 		this.group.visible = visible
 		if (!visible) return
 		for (const part of Object.keys(this.count) as Part[]) this.count[part] = 0
 		for (const settlement of this.settlements) {
-			const { quarter, workers, chimneys } = settlement
+			const { quarter, workers, chimneys, forge } = settlement
+			if (forge) forge.metal.visible = false
 			if (Math.hypot(quarter.site.x - focus.x, quarter.site.z - focus.z) > NEAR || !knows(quarter.site)) continue
 			// Nei porti nemici si lavora sempre: del loro magazzino non si sa nulla.
 			const { port } = quarter
-			const working = { work: port.owner === 'enemy' || isWorking(port), step: isStepWorking(port) }
+			// Di notte si riposa: si spengono i forni e il carrello resta dentro.
+			const awake = !rest
+			const working = { work: awake && (port.owner === 'enemy' || isWorking(port)), step: awake && isStepWorking(port) }
 			for (const worker of workers) if (worker.job !== 'step' || port.levels.step) this.drawWorker(worker, settlement, time, dt, !worker.job || working[worker.job])
-			settlement.smoke -= dt
-			if (settlement.smoke > 0) continue
-			settlement.smoke = 0.11
-			for (const { at: chimney, job } of chimneys) {
-				if (!working[job]) continue
-				this.particles.add({
-					x: chimney.x + (Math.random() - 0.5) * 0.5, y: chimney.y, z: chimney.z + (Math.random() - 0.5) * 0.5, vx: 0.5 + Math.random() * 0.5, vy: 1.6, vz: (Math.random() - 0.5) * 0.4,
-					size: 0.2 + Math.random() * 0.14, grow: 2.2, life: 3, drag: 0.4, color: 0xb9b4ae, to: 0xe4e2de,
-				})
+			if (settlement.mine) this.drawCart(settlement.mine, quarter.port.id, time, working.work)
+			if (forge && (forge.job === 'work' || port.levels.step)) this.drawForge(forge, time, dt, working[forge.job])
+			// In casa il fuoco è acceso tutta la notte, e di giorno solo per cucinare.
+			const cooking = !awake || MEALS.some(([from, to]) => hour > from && hour < to)
+			for (const chimney of chimneys) {
+				chimney.wait -= dt
+				const { at: { x, y, z }, job } = chimney
+				if (chimney.wait > 0 || !(job ? working[job] : cooking)) continue
+				chimney.wait = job ? 0.3 : 0.4 + Math.random() * 0.25
+				if (job) this.particles.chimney(x, y, z, 1.7, 0x6d6762, 0.62)
+				else this.particles.chimney(x, y, z, 0.8, 0x98948e, 0.22)
 			}
 		}
 		for (const { mesh, settlement, job } of this.blades) {
 			const { port } = settlement.quarter
 			mesh.visible = job === 'work' || port.levels.step > 0
-			if (job === 'work' ? isWorking(port) : isStepWorking(port)) mesh.rotation.z -= dt * 0.9
+			// Il vento non si ferma mai. Senza grano, o di notte, le pale girano a vuoto più piano.
+			const busy = !rest && (job === 'work' ? isWorking(port) : isStepWorking(port))
+			mesh.rotation.z -= dt * (busy ? 0.9 : 0.35) * (1 + 0.18 * Math.sin(time * 0.55 + mesh.position.x * 0.05))
 		}
 		this.beam.uniforms.uPower.value = dark * 1.15
 		this.beam.uniforms.uTime.value = time
@@ -387,6 +435,48 @@ export class IslandLife {
 		const n = this.count[part]++
 		this.people[part].setMatrixAt(n, matrix)
 		this.people[part].setColorAt(n, this.color.setHex(hex))
+	}
+
+	/** Il carrello della miniera: di notte, o se non si scava, aspetta dentro al buio. */
+	private drawCart({ at, ore }: NonNullable<Settlement['mine']>, seed: number, time: number, working: boolean) {
+		const { inside, out, empty, back } = TRIP
+		let t = working ? (time + seed * 3.7) % (inside + out + empty + back) : 0
+		const long = RAILS.out - 1.3 - RAILS.in
+		let [gone, full, tip] = [0, 1, 0]
+		if ((t -= inside) > 0) gone = smooth(0, 1, t / out)
+		if ((t -= out) > 0) {
+			// Si ribalta di lato, e il minerale rotola giù.
+			tip = smooth(0, 0.25, t / empty) * (1 - smooth(0.7, 1, t / empty))
+			full = 1 - smooth(0.2, 0.5, t / empty)
+		}
+		if ((t -= empty) > 0) gone = 1 - smooth(0, 1, t / back)
+		const z = RAILS.in + long * gone
+		// Ogni giunto dei binari è un sobbalzo.
+		const jolt = gone > 0 && gone < 1 ? Math.abs(Math.sin(z * 4.4)) * 0.025 : 0
+		this.matrix.makeRotationZ(tip * 0.75).setPosition(tip * -0.35, 0.16 + climb(z) + jolt + tip * 0.3, z).premultiply(at)
+		// Nella galleria la luce cala.
+		const light = smooth(-1.6, 1.9, z)
+		this.put('cart', this.matrix, this.shade.setScalar(light).getHex())
+		if (full > 0.02) this.put('ore', this.local.makeScale(1, full, 1).setPosition(0, (1 - full) * 0.4, 0).premultiply(this.matrix), this.shade.setHex(ore).multiplyScalar(light).getHex())
+	}
+
+	/** La colata: il metallo riempie una forma alla volta, che poi si raffredda da arancione a grigia. */
+	private drawForge({ at, metal }: NonNullable<Settlement['forge']>, time: number, dt: number, working: boolean) {
+		metal.visible = working
+		const round = CAST * MOLDS.length
+		MOLDS.forEach((x, i) => {
+			const age = working ? (time - i * CAST + round * 9) % round : round
+			const fill = smooth(0, 0.6, age / CAST)
+			this.matrix.makeScale(1, 0.15 + 0.85 * fill, 1).setPosition(x, 0.02, 5.45).premultiply(at)
+			this.put('casting', this.matrix, this.shade.copy(HOT).lerp(COLD, smooth(0.3, 0.85, age / round)).getHex())
+			if (age < CAST * 0.6 && Math.random() < dt * 7) {
+				const { x: sx, y, z } = this.place.set(x, 0.25, 4.8).applyMatrix4(at)
+				this.particles.sparks(sx, y, z)
+			}
+		})
+		if (!working) return
+		const { x, y, z } = this.place.set(-2, 0.8, 2.4).applyMatrix4(at)
+		if (Math.random() < dt * 5) this.particles.sparks(x, y, z)
 	}
 
 	/** Dove si poggiano i piedi: il ponte del molo, oppure il terreno. */

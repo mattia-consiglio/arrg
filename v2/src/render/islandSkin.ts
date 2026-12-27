@@ -2,12 +2,13 @@ import * as THREE from 'three'
 import { fold } from './beastMaterial'
 import { patched, SEA_NOISE, type Atmosphere, type Shader } from './materials'
 import { SURF } from './surfShader'
+import { WIND_GLSL } from './wind'
 
 /** Di che cosa è fatta una superficie: ogni materia ha il suo rilievo, tutti nella stessa texture a strati. */
-export const SKIN = { plain: 0, grass: 1, sand: 2, rock: 3, soil: 4, plank: 5, stone: 6, tile: 7, leaf: 8, plaster: 9, bark: 10 } as const
+export const SKIN = { plain: 0, grass: 1, sand: 2, rock: 3, soil: 4, plank: 5, stone: 6, tile: 7, leaf: 8, plaster: 9, bark: 10, molten: 11 } as const
 export type SkinId = keyof typeof SKIN
 /** Quante unità di mondo copre il disegno prima di ripetersi. */
-export const SPAN: Record<SkinId, number> = { plain: 8, grass: 13, sand: 15, rock: 11, soil: 9, plank: 3.6, stone: 4.2, tile: 3.4, leaf: 3.4, plaster: 6, bark: 2.4 }
+export const SPAN: Record<SkinId, number> = { plain: 8, grass: 13, sand: 15, rock: 9, soil: 9, plank: 3.6, stone: 4.2, tile: 3.4, leaf: 3.4, plaster: 6, bark: 2.4, molten: 2.6 }
 
 const SIZE = 256
 const TAU = Math.PI * 2
@@ -67,6 +68,27 @@ function cells(n: number): Relief {
 	}
 }
 
+/** Pareti spaccate: ogni pezzo è un piano con la sua pendenza, e vince quello che sporge di più. */
+function facets(n: number): Relief {
+	const all = Array.from({ length: n * n }, () => ({ x: Math.random(), y: Math.random(), high: 0.5 + Math.random() * 0.5, turn: Math.random() * TAU }))
+	return (u, v) => {
+		const [i, j] = [Math.floor(u * n), Math.floor(v * n)]
+		let [top, next] = [-9, -9]
+		for (let b = -1; b <= 1; b++)
+			for (let a = -1; a <= 1; a++) {
+				const { x, y, high, turn } = all[fold(j + b, n) * n + fold(i + a, n)]
+				const [dx, dy] = [u * n - i - a - x, v * n - j - b - y]
+				// Scende piano da un lato e di colpo dall'altro, come una lastra che affiora.
+				const along = dx * Math.cos(turn) + dy * Math.sin(turn)
+				const here = high - Math.max(along * 0.5, -along * 1.6, Math.abs(dy * Math.cos(turn) - dx * Math.sin(turn)) * 0.9 - 0.15) * 0.75
+				if (here > top) [top, next] = [here, top]
+				else if (here > next) next = here
+			}
+		// Dove due lastre si incontrano resta una crepa sottile.
+		return clamp(top - 0.22 * Math.max(0, 1 - (top - next) * 16))
+	}
+}
+
 /** Tante foglioline o fili d'erba girati a caso, uno sopra l'altro. */
 function dabs(n: number, long: number, wide: number): Relief {
 	const all = Array.from({ length: n * n }, () => ({ x: Math.random(), y: Math.random(), turn: Math.random() * TAU, high: 0.35 + Math.random() * 0.65 }))
@@ -100,10 +122,12 @@ const RELIEFS: Record<SkinId, () => Relief> = {
 		return (u, v) => 0.5 + 0.13 * Math.sin((v * 17 + bend(u, v) * 3.2) * TAU) * dunes(u, v) + (grain(u, v) - 0.5) * 0.22 + (dunes(u, v) - 0.5) * 0.5
 	},
 	rock: () => {
-		const [blocks, chips, rough] = [cells(5), cells(14), layered(8)]
+		// Scaglie spaccate una sull'altra, con le crepe dove si incontrano, ruvide da vicino.
+		const [slabs, flakes, rough, grit] = [facets(5), facets(13), layered(8), layered(32)]
 		return (u, v) => {
-			const shift = (rough(u, v) - 0.5) * 0.1
-			return clamp(Math.min(1, blocks(fold(u + shift, 1), fold(v - shift, 1)) * 5) * 0.34 + Math.min(1, chips(fold(u - shift, 1), v) * 3) * 0.2 + rough(u, v) * 0.62 - 0.08)
+			const shift = (rough(u, v) - 0.5) * 0.05
+			const [x, y] = [fold(u + shift, 1), fold(v - shift, 1)]
+			return clamp(slabs(x, y) * 0.55 + flakes(x, y) * 0.3 + (rough(u, v) - 0.5) * 0.3 + (grit(u, v) - 0.5) * 0.34 + 0.05)
 		}
 	},
 	soil: () => {
@@ -163,6 +187,10 @@ const RELIEFS: Record<SkinId, () => Relief> = {
 		const [rough, cracks] = [layered(8), cells(4)]
 		return (u, v) => 0.62 + (rough(u, v) - 0.5) * 0.55 - (cracks(u, v) < 0.018 ? 0.22 : 0)
 	},
+	molten: () => {
+		const [flow, crust] = [layered(4), layered(8)]
+		return (u, v) => clamp(0.62 + (flow(u, v) - 0.5) * 0.9 - (Math.abs(crust(u, v) - 0.5) < 0.05 ? 0.3 : 0))
+	},
 	bark: () => {
 		const [rough, long] = [layered(8), layered(8)]
 		return (u, v) => 0.5 + 0.28 * Math.sin((u * 9 + long(u, fold(v * 2, 1)) * 1.6) * TAU) + (rough(u, v) - 0.5) * 0.5
@@ -202,7 +230,7 @@ function reliefTexture() {
 	return known
 }
 
-/** Le piante si piegano a folate, le bandiere sventolano. `aWind.x` è quanto si piega, `y` quanto sventola. */
+/** Le piante si piegano a folate. Le bandiere nascono arrotolate sull'asta: `aWind.y` è quanto un punto ne dista una volta spiegate, sempre sottovento. */
 const BREEZE = `
 attribute vec2 aWind;
 uniform float uTime;
@@ -210,11 +238,15 @@ vec3 breezy(vec3 p) {
 	vec3 root = (modelMatrix * vec4(p, 1.0)).xyz;
 	float gust = 0.55 + 0.45 * sin(uTime * 0.55 + root.x * 0.05 + root.z * 0.035);
 	float bend = sin(uTime * 1.6 + root.x * 0.45 + root.z * 0.3) + 0.5 * sin(uTime * 3.7 + root.x * 1.3 - root.z * 0.9);
-	p.x += aWind.x * gust * (0.5 + bend * 0.6);
-	p.z += aWind.x * gust * bend * 0.4;
+	// Il vento è del mondo: chi è girato lo sente dalla parte giusta.
+	vec3 blow = vec3(${WIND_GLSL}, 0.0).xzy * mat3(modelMatrix);
+	vec3 aside = vec3(-blow.z, 0.0, blow.x);
+	p += (blow * (0.5 + bend * 0.6) + aside * bend * 0.4) * aWind.x * gust;
 	p.y -= aWind.x * gust * abs(bend) * 0.12;
-	p.x += aWind.y * sin(uTime * 6.5 - aWind.y * 7.0) * 0.4;
-	p.y += aWind.y * sin(uTime * 4.1 - aWind.y * 5.0) * 0.1;
+	float loose = aWind.y / 3.4;
+	p += blow * aWind.y * (1.0 - loose * 0.06);
+	p += aside * loose * sin(uTime * 6.5 - loose * 7.0 + root.x * 0.7) * 0.4;
+	p.y += loose * sin(uTime * 4.1 - loose * 5.0 + root.z * 0.7) * 0.1;
 	return p;
 }`
 
@@ -324,13 +356,13 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 				}
 				diffuseColor.rgb *= vGround.w;`,
 			)
-			.replace('#include <specularmap_fragment>', 'float specularStrength = (0.05 + wet * 0.9 + snowy * 0.1 + rocky * 0.22 * cliff.b) * (1.0 - froth);')
+			.replace('#include <specularmap_fragment>', 'float specularStrength = ((0.05 + snowy * 0.1) * (1.0 - rocky * 0.8) + wet * 0.9) * (1.0 - froth);')
 			.replace(
 				'#include <normal_fragment_maps>',
 				`vec2 flatSlope = (meadow.xy - 0.5) * 1.5 * (1.0 - sandy) + (beach.xy - 0.5) * 1.1 * sandy;
 				flatSlope = mix(flatSlope, (earth.xy - 0.5) * 1.8, bare * (1.0 - sandy)) * (1.0 - snowy * 0.8);
 				vec3 rough = vec3(flatSlope.x, 0.0, flatSlope.y) * (1.0 - rocky);
-				rough += crag * 3.2 * rocky;
+				rough += crag * 4.2 * rocky;
 				normal = normalize(normal - normalMatrix * rough);`,
 			)
 	}
@@ -347,16 +379,26 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 			.replace('#include <common>', '#include <common>\nattribute vec3 aSkin;\nvarying vec3 vSkin;')
 			.replace('vec3 transformed = breezy(position);', 'vec3 transformed = breezy(position);\nvSkin = aSkin;')
 		shader.fragmentShader = shader.fragmentShader
-			.replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nvarying vec3 vSkin;\nuniform sampler2DArray uRelief;')
+			.replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nvarying vec3 vSkin;\nuniform float uTime;\nuniform sampler2DArray uRelief;')
 			.replace(
 				'#include <color_fragment>',
 				`#include <color_fragment>
-				vec4 relief = texture(uRelief, vec3(vSkin.xy, floor(vSkin.z + 0.5)));
-				diffuseColor.rgb *= (0.36 + relief.b * 1.08) * (0.86 + relief.a * 0.28);`,
+				float layer = floor(vSkin.z + 0.5);
+				float molten = step(${SKIN.molten - 0.5}, layer), rocky = step(abs(layer - ${SKIN.rock.toFixed(1)}), 0.5);
+				vec4 relief = texture(uRelief, vec3(vSkin.x, vSkin.y - molten * uTime * 0.35, layer));
+				diffuseColor.rgb *= (0.36 + relief.b * 1.08) * (0.86 + relief.a * 0.28);
+				// La pietra non è mai di un colore solo: chiara dove sporge, bruna e umida nelle fessure.
+				diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.62, 0.55, 0.48), vec3(1.22, 1.18, 1.10), smoothstep(0.25, 0.75, relief.b + (relief.a - 0.5) * 0.6)), rocky);`,
 			)
-			.replace('#include <specularmap_fragment>', 'float specularStrength = 0.03 + relief.b * relief.b * 0.34;')
+			.replace('#include <specularmap_fragment>', 'float specularStrength = (0.03 + relief.b * relief.b * 0.34) * (1.0 - rocky * 0.93) * (1.0 - molten);')
 			// Le foglie sono piatte ma prendono la luce come la chioma intera: la normale non si gira mai.
-			.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;')
+			.replace('#include <normal_fragment_begin>', `vec3 normal = normalize(vNormal);
+				#ifdef USE_SHADOWMAP
+				// Le rocce hanno spigoli: la luce segue la faccia vera, non quella arrotondata.
+				vec3 face = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+				normal = normalize(mix(normal, face, rocky * 0.7));
+				#endif
+				vec3 nonPerturbedNormal = normal;`)
 			.replace(
 				'#include <normal_fragment_maps>',
 				`#ifdef USE_SHADOWMAP
@@ -365,9 +407,10 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 				vec3 sideA = cross(down, normal), sideB = cross(normal, across);
 				vec3 tangent = sideA * du.x + sideB * dv.x, bitangent = sideA * du.y + sideB * dv.y;
 				float longest = max(dot(tangent, tangent), dot(bitangent, bitangent));
-				if (longest > 0.0) normal = normalize(normal - (tangent * (relief.x - 0.5) + bitangent * (relief.y - 0.5)) * inversesqrt(longest) * 2.0);
+				if (longest > 0.0) normal = normalize(normal - (tangent * (relief.x - 0.5) + bitangent * (relief.y - 0.5)) * inversesqrt(longest) * (2.0 + rocky * 1.2));
 				#endif`,
 			)
+			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += molten * diffuseColor.rgb * 0.9;')
 	}
 	const phong = (name: string, side: THREE.Side) => new THREE.MeshPhongMaterial({ name, vertexColors: true, side, shadowSide: side, ...LUMINOUS })
 	return {

@@ -5,6 +5,7 @@ import type { Builder } from './builder'
 import * as flora from './flora'
 import { blend, clamp, mix, rgb, smooth, type Rgb } from './sculpt'
 import { hash, noise } from './voxel'
+import { DOWNWIND } from './wind'
 
 const GRASS: Record<Biome, [Rgb, Rgb]> = {
 	farm: [rgb(0x7f9f3f), rgb(0x92aa4a)],
@@ -177,9 +178,11 @@ export class Terrain {
 	}
 
 	/** Le case, con la porta verso la strada che va dal molo al posto di lavoro. */
-	private homes({ port, work, at }: Quarter) {
+	homes({ port, work, at }: Quarter) {
 		const spots = [[9, -8], [9, 7], [15.4, -9], [15.4, 8], [21.8, -8], [21.8, 8], [15.4, -17]]
-		return spots.slice(0, work === 'lighthouse' ? 2 : port.shipyard ? 6 : 7).map(([inland, side], i) => ({ ...at(inland, side), inland, side, seed: i }))
+		return spots.slice(0, work === 'lighthouse' ? 2 : port.shipyard ? 6 : 7).map(([inland, side], i) => ({
+			...at(inland, side), inland, side, seed: port.id * 5 + i, yaw: port.dockHeading - (Math.sign(side) * Math.PI) / 2 + (hash(port.id, i) - 0.5) * 0.3,
+		}))
 	}
 
 	/** I sentieri: la strada, un vialetto per ogni casa e lo spiazzo del lavoro. */
@@ -329,18 +332,17 @@ export class Terrain {
 			draw: b => b.at(start.x, 0, start.z, heading, () => buildings.pier(b, DECK)),
 		})
 		for (const home of this.homes(quarter)) {
-			const turn = heading - (Math.sign(home.side) * Math.PI) / 2 + (hash(port.id, home.seed) - 0.5) * 0.3
-			this.add(home, turn, { r: 3.4, k: 0.5 }, b => buildings.house(b, port.id * 5 + home.seed, port.owner))
+			this.add(home, home.yaw, { r: 3.4, k: 0.5 }, b => buildings.house(b, home.seed, port.owner))
 		}
 		this.add(at(6, 13), heading, { r: 2.6, k: 0.5 }, b => buildings.watchtower(b))
 		const mast = at(6, 13)
-		// Le bandiere seguono tutte lo stesso vento, comunque sia girata la torre.
 		this.add(mast, 0, { r: 0, k: 0 }, b => buildings.ensign(b, [0, 7.7, 0.05], 3.7, 2.1, port.owner))
 		if (port.shipyard) this.add(at(quarter.slip, SLIP_SIDE), heading, { r: 4, k: 0.35 }, b => buildings.slipway(b))
 		this.build(quarter)
 		const { annex } = quarter
 		if (!annex) return
-		this.add(annex.spot, quarter.yaw, { r: 5.4, k: 0.35 }, b => {
+		// Le pale di un mulino stanno sempre sottovento.
+		this.add(annex.spot, annex.good === 'flour' ? DOWNWIND : quarter.yaw, { r: 5.4, k: 0.35 }, b => {
 			if (port.levels.step > 0) buildings.CRAFTS[annex.good]?.draw(b)
 			else if (port.owner === 'player') buildings.plot(b)
 		})
@@ -389,7 +391,7 @@ export class Terrain {
 		if (work === 'mine') this.add(site, yaw, { r: 7, k: 0.45 }, b => buildings.mine(b, port.makes?.good === 'nugget'))
 		if (work === 'lighthouse') {
 			this.add(site, heading, { r: 3.6, k: 0.5 }, b => buildings.lighthouse(b))
-			this.add(at(...MILL_AT), 0, { r: 3.4, k: 0.5 }, b => buildings.mill(b))
+			this.add(at(...MILL_AT), DOWNWIND, { r: 3.4, k: 0.5 }, b => buildings.mill(b))
 		}
 	}
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { foam } from './foam'
 import { GLOW_ORDER } from './night'
+import { DRIFT, WIND_GLSL } from './wind'
 
 export const SMOKE = 0
 export const FLAME = 1
@@ -49,7 +50,7 @@ void main() {
 	float k = max(aVel.w, 0.01);
 	vec3 p = aFrom.xyz + aVel.xyz * (1.0 - exp(-k * t)) / k;
 	p.y += aSize.w * t;
-	if (aKind.x < 0.5) p.xz += vec2(0.55, 0.32) * t * smoothstep(0.0, 1.0, t);
+	if (aKind.x < 0.5) p.xz += ${WIND_GLSL} * ${DRIFT.toFixed(2)} * t * smoothstep(0.0, 1.0, t);
 	float size = mix(aSize.x, aSize.y, aKind.x < 0.5 ? 1.0 - (1.0 - age) * (1.0 - age) : age);
 	vec2 q = position.xy;
 	if (aKind.x > 0.5 && aKind.x < 1.5) q = vec2(q.x, q.y * 1.7 + 0.8);

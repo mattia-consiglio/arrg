@@ -38,7 +38,7 @@ const draped = (x: number, y: number, z: number, span: number) => [((x - z) * 0.
 const SPAN_OF = Object.fromEntries(Object.entries(SKIN).map(([name, layer]) => [layer, SPAN[name as SkinId]])) as Record<number, number>
 
 /** La palla da cui nascono chiome e massi, divisa in triangoli tutti simili. */
-const balls = [0, 1, 2, 4].map(detail => {
+const balls = [0, 1, 2, 4, 7].map(detail => {
 	const g = new THREE.IcosahedronGeometry(1, detail)
 	const at = g.getAttribute('position')
 	const points: P[] = []
@@ -188,16 +188,20 @@ export class Builder {
 	blob([x, y, z]: P, [rx, ry, rz]: P, detail: number, lumps: number, seed: number, paint: Paint) {
 		const { points, index } = balls[detail]
 		const [layer, span, c] = [SKIN[paint.skin], SPAN[paint.skin], rgbOf(paint.color)]
-		// La roccia si rompe lungo piani: ciò che sporge oltre ognuno è tagliato via.
-		const cuts = paint.skin === 'rock' ? Array.from({ length: 11 }, (_, i) => ({ n: unit([hash(i, seed * 91, 1) - 0.5, hash(i, seed * 91, 2) - 0.35, hash(i, seed * 91, 3) - 0.5]), d: 0.56 + hash(i, seed * 91, 4) * 0.3 })) : []
+		// La roccia si rompe lungo piani: ciò che sporge oltre ognuno è tagliato via. I massi grandi hanno più facce.
+		const stony = paint.skin === 'rock'
+		const cuts = stony ? Array.from({ length: detail > 2 ? 34 : 13 }, (_, i) => ({ n: unit([hash(i, seed * 91, 1) - 0.5, hash(i, seed * 91, 2) - 0.35, hash(i, seed * 91, 3) - 0.5]), d: 0.62 + hash(i, seed * 91, 4) * 0.28 })) : []
 		const shape = points.map((p): P => {
-			p = [p[0], p[1], p[2]]
+			const k = 1 + (cloud(p[0] * 1.7 + seed * 7.1, p[1] * 1.7 + seed * 3.3, p[2] * 1.7) - 0.5) * 2 * lumps
+			p = stony ? [p[0] * k, p[1] * k, p[2] * k] : [p[0], p[1], p[2]]
 			for (const { n, d } of cuts) {
 				const over = dot(p, n) - d
 				if (over > 0) for (let k = 0; k < 3; k++) p[k] -= n[k] * over
 			}
-			const k = 1 + (cloud(p[0] * 1.7 + seed * 7.1, p[1] * 1.7 + seed * 3.3, p[2] * 1.7) - 0.5) * 2 * lumps
-			return [p[0] * rx * k, p[1] * ry * k, p[2] * rz * k]
+			// Le rocce sono fatte a strati inclinati, che sporgono uno sull'altro.
+			const bed = (p[1] * 2.6 + p[0] * 0.55 + p[2] * 0.3 + seed + cloud(p[0] * 2.3 + seed, p[1] * 2.3, p[2] * 2.3) * 1.3) % 1
+			const swell = stony ? 0.93 + 0.13 * Math.abs(bed) ** 3 + (cloud(p[0] * 5 + seed, p[1] * 5, p[2] * 5) - 0.5) * 0.13 : k
+			return [p[0] * rx * swell, p[1] * ry * swell, p[2] * rz * swell]
 		})
 		const normals = points.map((): P => [0, 0, 0])
 		for (let i = 0; i < index.length; i += 3) {
@@ -212,6 +216,33 @@ export class Builder {
 			this.vertex(q, unit(normals[i]), c, foot + (1 - foot) * (points[i][1] * 0.5 + 0.5), q[0] / span, q[1] / span, layer, paint.sway?.(q))
 		})
 		for (const i of index) this.index.push(base + i)
+	}
+
+	/** Disegna qualcosa e poi ci scava una galleria alta `top` e larga il doppio di `half`, da `deep` in avanti lungo `z`. */
+	tunnel(half: number, top: number, deep: number, draw: () => void) {
+		const [first, start] = [this.positions.length / 3, this.index.length]
+		draw()
+		const [frame, back] = [this.frame ?? new THREE.Matrix4(), (this.frame ?? new THREE.Matrix4()).clone().invert()]
+		/** Da che parte è stato spinto ogni punto che stava nel vuoto: 0 se non si è mosso. */
+		const pushed = new Map<number, number>()
+		for (let i = first; i < this.positions.length / 3; i++) {
+			const p = this.p.fromArray(this.positions, i * 3).applyMatrix4(back)
+			if (Math.abs(p.x) >= half || p.y >= top || p.z <= deep) continue
+			const side = Math.sign(p.x) || 1
+			const up = top - p.y < half - Math.abs(p.x)
+			pushed.set(i, up ? 2 : side)
+			if (up) p.y = top
+			else p.x = side * half
+			p.applyMatrix4(frame).toArray(this.positions, i * 3)
+		}
+		// Un triangolo tirato da due parti chiuderebbe il passaggio.
+		const kept: number[] = []
+		for (let i = start; i < this.index.length; i += 3) {
+			const three = this.index.slice(i, i + 3)
+			if (new Set(three.map(v => pushed.get(v)).filter(Boolean)).size < 2) kept.push(...three)
+		}
+		this.index.length = start
+		for (const v of kept) this.index.push(v)
 	}
 
 	/** Una foglia o un filo d'erba: triangoli sottili che prendono la luce da `normal`. `sway` vale per ogni punto. */
@@ -234,7 +265,7 @@ export class Builder {
 				const base = this.positions.length / 3
 				for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
 					const [u, v] = [(i + a) / cols, (j + b) / rows]
-					this.vertex([x, y + v * high - u * u * 0.18, z + u * long], [0.94, 0.33, 0.1], c, 0.8 + 0.2 * Math.sin(u * 9), u, v, SKIN.plain, 0, u)
+					this.vertex([x, y + v * high - u * u * 0.18, z], [0.2, 0.9, 0.4], c, 0.8 + 0.2 * Math.sin(u * 9), u, v, SKIN.plain, 0, u * long)
 				}
 				this.index.push(base, base + 1, base + 2, base, base + 2, base + 3)
 			}

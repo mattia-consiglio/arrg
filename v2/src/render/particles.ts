@@ -295,6 +295,16 @@ export class Particles {
 		this.puffs.add({ x: x + r() * 0.3, y, z: z + r() * 0.3, vx: r() * 0.3, vy: 0.6, vz: r() * 0.3, drag: 1, rise: black ? 1.5 : 1, from: 0.3 * size, to: (black ? 1.5 : 0.9) * size, life: (black ? 3 : 2.2) + Math.random(), color: black ? pick(SOOT) : 0x8f8a84, thick: black ? 0.72 : 0.36 })
 	}
 
+	/** Il fumo di un camino: esce denso, sale e si allarga portato dal vento. */
+	chimney(x: number, y: number, z: number, size: number, color: number, thick = 0.5) {
+		this.smoke(1, r => ({ x: x + r() * 0.12 * size, y, z: z + r() * 0.12 * size, vx: r() * 0.12, vy: 0.7, vz: r() * 0.12, drag: 0.9, rise: 0.75 + Math.random() * 0.25, from: 0.22 * size, to: (0.95 + Math.random() * 0.5) * size, life: 3.6 + Math.random() * 1.6, color, thick }))
+	}
+
+	/** Gocce di metallo fuso che schizzano e si spengono. */
+	sparks(x: number, y: number, z: number) {
+		this.burst(3, r => ({ x: x + r() * 0.2, y, z: z + r() * 0.2, vx: r() * 1.6, vy: 1.4 + Math.random() * 2.2, vz: r() * 1.6, gravity: 8, size: 0.05 + Math.random() * 0.04, life: 0.55, color: 0xffe08a, to: 0xe2501e, glow: 2.4 }))
+	}
+
 	/** Spruzzi alzati dalla prua. `dx` e `dz` puntano verso l'esterno. */
 	spray(x: number, z: number, dx: number, dz: number, force = 1) {
 		this.burst(Math.round(2 + force * 3), r => {
