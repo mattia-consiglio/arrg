@@ -112,6 +112,23 @@ function grainTexture() {
 	return texture
 }
 
+/** Il teschio con le ossa, in ellissi. Restituisce quanto colore c'è e quanto è chiaro. */
+const JOLLY = `
+float blot(vec2 p, vec2 c, vec2 r, float turn, float soft) {
+	p -= c;
+	float s = sin(turn), k = cos(turn);
+	p = vec2(p.x * k + p.y * s, p.y * k - p.x * s) / r;
+	return 1.0 - smoothstep(-soft, soft, (length(p) - 1.0) * min(r.x, r.y));
+}
+vec2 jollyRoger(vec2 p, float soft) {
+	float ink = max(blot(p, vec2(0.0, -0.34), vec2(1.05, 0.15), 0.5, soft), blot(p, vec2(0.0, -0.34), vec2(1.05, 0.15), -0.5, soft));
+	ink = max(ink, max(blot(p, vec2(0.0, 0.20), vec2(0.56, 0.52), 0.0, soft), blot(p, vec2(0.0, -0.30), vec2(0.32, 0.26), 0.0, soft)));
+	vec2 q = vec2(abs(p.x), p.y);
+	float holes = max(blot(q, vec2(0.22, 0.14), vec2(0.15, 0.16), 0.0, soft), blot(p, vec2(0.0, -0.10), vec2(0.06, 0.09), 0.0, soft));
+	holes = max(holes, max(blot(q, vec2(0.12, -0.38), vec2(0.025, 0.12), 0.0, soft), blot(p, vec2(0.0, -0.38), vec2(0.025, 0.12), 0.0, soft)));
+	return vec2(ink, holes);
+}`
+
 /** Legno, tela, ferro e vetro: un solo materiale, `aGrain.z` dice quale. */
 const grained = (time: { value: number }) => {
 	const grain = { value: grainTexture() }
@@ -119,10 +136,10 @@ const grained = (time: { value: number }) => {
 		shader.uniforms.uGrain = grain
 		shader.uniforms.uSeaTime = time
 		shader.vertexShader = shader.vertexShader
-			.replace('#include <common>', '#include <common>\nattribute vec3 aGrain;\nvarying vec3 vGrain;\nvarying float vHigh;')
-			.replace('#include <project_vertex>', '#include <project_vertex>\nvGrain = aGrain;\nvHigh = (modelMatrix * vec4(transformed, 1.0)).y;')
+			.replace('#include <common>', '#include <common>\nattribute vec3 aGrain;\nattribute vec2 aEmblem;\nattribute vec4 aInk;\nvarying vec2 vEmblem;\nvarying vec3 vInk;\nvarying vec3 vGrain;\nvarying float vHigh;')
+			.replace('#include <project_vertex>', '#include <project_vertex>\nvGrain = aGrain;\nvEmblem = aEmblem;\nvInk = pow(aInk.rgb, vec3(2.2));\nvHigh = (modelMatrix * vec4(transformed, 1.0)).y;')
 		shader.fragmentShader = shader.fragmentShader
-			.replace('#include <common>', '#include <common>\nuniform sampler2D uGrain;\nuniform float uSeaTime;\nvarying vec3 vGrain;\nvarying float vHigh;')
+			.replace('#include <common>', `#include <common>\nuniform sampler2D uGrain;\nuniform float uSeaTime;\nvarying vec3 vGrain;\nvarying float vHigh;\nvarying vec2 vEmblem;\nvarying vec3 vInk;\n${JOLLY}`)
 			.replace(
 				'#include <color_fragment>',
 				`#include <color_fragment>
@@ -134,6 +151,10 @@ const grained = (time: { value: number }) => {
 				vec4 board = texture2D(uGrain, boardAt);
 				vec4 stain = texture2D(uGrain, vGrain.xy * 0.21 + 0.37);
 				diffuseColor.rgb *= mix(1.0, (0.30 + board.b * 1.12) * (0.80 + stain.a * 0.40), isWood);
+				// Il disegno sta sotto cuciture e macchie, come tinta nella tela. I buchi sono chiari, o scuri se il teschio è chiaro.
+				vec2 paint = jollyRoger(vEmblem, max(0.004, 0.45 * length(fwidth(vEmblem))));
+				vec3 holes = dot(vInk, vec3(0.33)) < 0.25 ? vec3(0.90, 0.82, 0.65) : vec3(0.02);
+				diffuseColor.rgb = mix(diffuseColor.rgb, mix(vInk, holes, paint.y), paint.x * isCloth);
 				// La tela: ferzi cuciti, trama e macchie di sole e di sale.
 				float seam = abs(fract(vGrain.x) - 0.5) * 2.0;
 				diffuseColor.rgb *= mix(1.0, (1.0 - 0.20 * smoothstep(0.90, 0.97, seam)) * (0.84 + stain.a * 0.30), isCloth);

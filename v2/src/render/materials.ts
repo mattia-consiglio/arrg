@@ -31,7 +31,10 @@ vec3 windy(vec3 p) {
 	float phase = modelMatrix[3].x * 0.3 + modelMatrix[3].z * 0.2;
 	float breath = sin(uTime * 1.5 + phase) * 0.16 + sin(uTime * 2.7 + phase + p.y * 0.9) * 0.10;
 	float flutter = sin(uTime * 6.0 + p.x * 2.2 + p.y * 1.4 + phase) * 0.045;
-	p.z += cloth.x * (0.10 + breath + flutter);
+	float swell = 0.10 + breath + flutter;
+	p.z += max(cloth.x, 0.0) * swell;
+	// Le vele di taglio hanno peso negativo e si gonfiano di lato.
+	p.x += max(-cloth.x, 0.0) * swell * 0.8;
 	p.x += cloth.y * sin(uTime * 7.0 + p.z * 3.6 + phase) * 0.34;
 	p.y += cloth.y * sin(uTime * 4.3 + p.z * 2.4 + phase) * 0.12;
 	return p;

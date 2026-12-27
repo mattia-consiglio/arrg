@@ -1,7 +1,7 @@
 import { CATEGORIES, MAX_LOOK_LEVEL, shipLength } from '../sim/data'
 import type { BeastId, CategoryId, FactionId, Owner, Ship } from '../sim/types'
 import { SHIP_LOOKS, type Look, type Mast } from './shipLooks'
-import { add, CANVAS, clamp, GLASS, IRON, mix, PLAIN, PLANKS, Shipyard, smooth, spread, unit, type V3 } from './shipyard'
+import { add, CANVAS, clamp, GLASS, IRON, mix, PLAIN, PLANKS, Shipyard, smooth, spread, unit, type Finish, type V3 } from './shipyard'
 
 /** Unità in cui sono misurati i fianchi in `shipLooks`. */
 const STEP = 0.17
@@ -466,7 +466,9 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 		return colors.sail
 	}
 	/** Una vela fatta di ferzi cuciti: così strisce e bordi restano netti. */
-	const canvas = (at: (x: number, y: number) => V3, belly: (x: number, y: number) => number, n: number, tall: number, facing: V3) => {
+	const canvas = (at: (x: number, y: number) => V3, belly: (x: number, y: number) => number, n: number, tall: number, facing: V3, painted?: Finish['painted']) => {
+		// Le vele di taglio si gonfiano di lato, quelle quadre in avanti.
+		const way = facing[0] ? -1 : 1
 		const edges = [...new Set([...spread(-1, 1, n), ...(look.pattern === 'bordered' ? [-0.84, 0.84] : []), ...(look.pattern === 'patched' ? [-0.7, -0.35, 0.2, 0.55] : [])])].sort((a, b) => a - b)
 		const levels = [0, 0.1, 0.3, 0.55, 0.8, 1]
 		edges.slice(1).forEach((right, i) => {
@@ -476,29 +478,11 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 				const low = levels[j]
 				const color = cloth((left + right) / 2, (low + high) / 2, n)
 				yard.sheet(right - left > 0.2 ? [left, (left + right) / 2, right] : [left, right], high - low > 0.15 ? [low, (low + high) / 2, high] : [low, high], at, {
-					color, kind: CANVAS, cloth: (x, y) => [belly(x, y), 0], shade: (x, y) => 1 - 0.16 * smooth(0.86, 1, y) - 0.1 * smooth(0.86, 1, Math.abs(x)), grain: (x, y) => [x * n * 0.5, y * tall],
+					color, kind: CANVAS, cloth: (x, y) => [belly(x, y) * way, 0], painted, shade: (x, y) => 1 - 0.16 * smooth(0.86, 1, y) - 0.1 * smooth(0.86, 1, Math.abs(x)), grain: (x, y) => [x * n * 0.5, y * tall],
 				}, { facing, both: true })
 			})
 		})
 	}
-	/** Il teschio dipinto sulla vela maestra, sui due lati. */
-	const emblem = (at: (x: number, y: number) => V3, size: number, ratio: number) => {
-		const put = (cx: number, cy: number, rx: number, ry: number, off: number, color: number, turn = 0) => {
-			for (const face of [-1, 1])
-				yard.sheet(spread(0, 1, 12), [0, 1], (a, v) => {
-					const [px, py] = [Math.cos(a * Math.PI * 2) * rx * v, Math.sin(a * Math.PI * 2) * ry * v]
-					const [x, y] = [cx + px * Math.cos(turn) - py * Math.sin(turn), cy + px * Math.sin(turn) + py * Math.cos(turn)]
-					return add(at(x * size * ratio, 0.5 + y * size), [0, 0, face], off)
-				}, { color, kind: CANVAS, cloth: () => [0.85, 0] }, { facing: [0, 0, face] })
-		}
-		for (const s of [-1, 1]) put(0, -0.34, 1.05, 0.15, 0.02, colors.flag, s * 0.5)
-		put(0, 0.2, 0.56, 0.52, 0.028, colors.flag)
-		put(0, -0.3, 0.32, 0.26, 0.028, colors.flag)
-		for (const s of [-1, 1]) put(s * 0.22, 0.14, 0.15, 0.16, 0.036, colors.sail)
-		put(0, -0.1, 0.06, 0.09, 0.036, colors.sail)
-		for (const x of [-0.12, 0, 0.12]) put(x, -0.38, 0.025, 0.12, 0.036, colors.sail)
-	}
-
 	const main = masts.reduce((a, b) => (b.height > a.height ? b : a))
 	const tops: V3[] = []
 	for (const mast of masts) {
@@ -531,8 +515,10 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 					return [x * mix(below2, above, y) * (1 - 0.05 * Math.sin(y * Math.PI)), mix(low, high, y) + arch, ahead + deep * swell(x, y)]
 				}
 				yard.tube([-1, -0.5, 0, 0.5, 1].map(x => [x * (above + 0.16), high + 0.05, ahead - 0.03]), t => mix(0.055, 0.028, Math.abs(t - 0.5) * 2) * (big ? 1.15 : 0.9), WOOD.mast, { sides: 6, kind: PLANKS })
-				canvas(cloth2, swell, Math.max(6, Math.round(above / 0.28)), tall, [0, 0, 1])
-				if (isMain && s === Math.min(1, mast.sails - 1) && above > 0.8) emblem(cloth2, Math.min(0.46, (0.5 * above) / tall), tall / above)
+				// Il teschio è colore sulla tela della maestra, non un pezzo a parte: si muove con lei e non può staccarsene.
+				const skull = isMain && s === Math.min(1, mast.sails - 1) && above > 0.8
+				const size = Math.min(0.46, (0.5 * above) / tall)
+				canvas(cloth2, swell, Math.max(6, Math.round(above / 0.28)), tall, [0, 0, 1], skull ? { at: (x, y) => [(x * above) / (size * tall), (y - 0.56) / size], ink: colors.flag } : undefined)
 				for (const e of [-1, 1]) {
 					rope([e * above, high + 0.05, ahead], at(Math.min(tip, high + 0.55)))
 					if (s === 0) rope(cloth2(e, 0), [e * (wide(mast.at, deck) - 0.05), foot + rail, z - 0.6])
