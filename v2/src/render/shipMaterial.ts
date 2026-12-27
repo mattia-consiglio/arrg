@@ -164,10 +164,8 @@ const grained = (time: { value: number }) => {
 	}
 }
 
-/** Materiali di navi e torri, con la stoffa mossa dal vento anche nell'ombra. */
+/** Materiali delle navi, con la stoffa mossa dal vento anche nell'ombra. */
 export const createShipMaterials = ({ wind, time }: Atmosphere) => ({
 	...skins('navi', () => new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 38, specular: 0x9aa4a8 }), wind, grained(time)),
-	/** Una torre scoperta non svanisce: fa parte dell'isola. */
-	tower: patched(new THREE.MeshLambertMaterial({ name: 'torri', vertexColors: true, shadowSide: THREE.FrontSide }), wind),
 	shadow: patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.FrontSide }), wind),
 })
