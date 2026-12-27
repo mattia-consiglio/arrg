@@ -2,12 +2,13 @@ import {
 	CATEGORIES,
 	GEAR,
 	MAX_STAT_SHARE,
+	PRICES,
 	statsFor,
 	SUPPLIES,
 	SUPPLY_IDS,
 	totalPoints,
 } from './data'
-import type { CategoryId, GearId, Ship, StatPoints, Supplies } from './types'
+import type { CategoryId, GearId, Island, Prices, Ship, StatPoints, Supplies } from './types'
 
 /** Conti su esperienza, punti, provviste e prezzi. Nessuno di questi cambia lo stato. */
 
@@ -55,14 +56,20 @@ export function moodGoal(supplies: Supplies) {
 	)
 }
 
-export const gearCost = (id: GearId, owned: number) => Math.round(GEAR[id].price * 1.45 ** owned)
+type Port = Pick<Island, 'prices'> | undefined
 
-export const repairCost = (ship: Ship) =>
-	Math.ceil(Math.max(0, statsFor(ship).maxHp - ship.hp) * 0.4)
+export const pricesAt = (port: Port): Prices => ({ ...PRICES, ...port?.prices })
+
+export const gearCost = (id: GearId, owned: number, port?: Port) =>
+	Math.round(GEAR[id].price * 1.45 ** owned * pricesAt(port).gear)
+
+export const repairCost = (ship: Ship, port?: Port) =>
+	Math.ceil(Math.max(0, statsFor(ship).maxHp - ship.hp) * pricesAt(port).repair)
 
 /** Quanto manca per una scorta equilibrata che lascia libera parte della stiva. */
-export function restockPlan(ship: Ship) {
+export function restockPlan(ship: Ship, port?: Port) {
 	const { hold } = statsFor(ship)
+	const prices = pricesAt(port)
 	const buy: Supplies = { food: 0, water: 0, rum: 0 }
 	let space = hold - cargoUsed(ship.supplies)
 	let cost = 0
@@ -70,7 +77,9 @@ export function restockPlan(ship: Ship) {
 		const wanted = Math.floor(hold * SUPPLIES[id].share)
 		buy[id] = Math.max(0, Math.min(space, wanted - Math.ceil(ship.supplies[id])))
 		space -= buy[id]
-		cost += buy[id] * SUPPLIES[id].price
+		cost += buy[id] * prices[id]
 	}
 	return { buy, cost }
 }
+
+export const conquestXp = (level: number) => xpForSinking(level) * 3

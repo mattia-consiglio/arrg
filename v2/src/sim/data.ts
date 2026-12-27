@@ -8,6 +8,7 @@ import type {
 	StatPoints,
 	Supplies,
 	SupplyId,
+	Prices,
 } from './types'
 
 /**
@@ -22,8 +23,9 @@ export const POINTS_PER_LEVEL = 3
 export const MAX_LOOK_LEVEL = 10
 /** Una sola statistica non può superare questa quota dei punti. */
 export const MAX_STAT_SHARE = 0.7
-/** Attorno al molo di un'isola del giocatore nessuno combatte. */
-export const SAFE_RADIUS = 36
+const SAFE_RADIUS = 36
+/** Secondi di sbarco per conquistare un'isola rimasta senza difensori. */
+export const LANDING_SECONDS = 8
 
 interface Category {
 	name: string
@@ -37,11 +39,11 @@ export const CATEGORIES: Record<CategoryId, Category> = {
 	cargo: { name: 'Fluyt', split: { life: 0.15, attack: 0.15, hold: 0.7 }, speed: 0.85 },
 	bomb: { name: 'Bombarda', split: { life: 0.2, attack: 0.7, hold: 0.1 }, speed: 0.95 },
 	ward: { name: 'Vascello', split: { life: 0.65, attack: 0.25, hold: 0.1 }, speed: 0.8 },
+	tower: { name: 'Torre', split: { life: 0.65, attack: 0.35, hold: 0 }, speed: 0 },
 }
 
 interface Supply {
 	name: string
-	price: number
 	/** Consumo rispetto al cibo. */
 	use: number
 	/** Quota di stiva riempita da "Rifornisci". */
@@ -49,10 +51,13 @@ interface Supply {
 }
 
 export const SUPPLIES: Record<SupplyId, Supply> = {
-	food: { name: 'Cibo', price: 2, use: 1, share: 0.3 },
-	water: { name: 'Acqua', price: 1, use: 1, share: 0.3 },
-	rum: { name: 'Rum', price: 4, use: 0.5, share: 0.15 },
+	food: { name: 'Cibo', use: 1, share: 0.3 },
+	water: { name: 'Acqua', use: 1, share: 0.3 },
+	rum: { name: 'Rum', use: 0.5, share: 0.15 },
 }
+/** Prezzi in un porto senza specialità. */
+export const PRICES: Prices = { food: 3, water: 2, rum: 5, repair: 0.4, gear: 1 }
+
 export const SUPPLY_IDS: SupplyId[] = ['food', 'water', 'rum']
 export const STARTING_SUPPLIES: Supplies = { food: 12, water: 12, rum: 6 }
 export const STARTING_MOOD = 80
@@ -105,8 +110,8 @@ export function statsFor(ship: {
 			CATEGORIES[category].speed *
 			gearBonus('sails', gear.sails) *
 			spirit,
-		range: 24 + Math.min(level, 10),
-		radius: shipLength(level) * 0.42,
+		range: 24 + Math.min(level, 10) + (category === 'tower' ? 6 : 0),
+		radius: category === 'tower' ? 4 : shipLength(level) * 0.42,
 		reload: 2.6 / spirit,
 	}
 }
@@ -120,7 +125,7 @@ export const AGGRESSIVE_LEVEL = 9
 export const chaseSeconds = (level: number) => 6 + level * 3
 
 /** Il nome proprio arriva da `names.ts` quando nasce la partita. */
-export const ISLANDS: Omit<Island, 'name'>[] = [
+export const ISLANDS: Omit<Island, 'name' | 'chest'>[] = [
 	{
 		id: 1,
 		kind: 'Isola fertile',
@@ -134,6 +139,12 @@ export const ISLANDS: Omit<Island, 'name'>[] = [
 		],
 		dock: { x: -214, z: 218 },
 		dockHeading: 0.75,
+		safeRadius: SAFE_RADIUS,
+		defence: { level: 1, towers: 1, ships: [] },
+		specialty: { name: 'Viveri', effect: 'Cibo e acqua costano meno' },
+		prices: { food: 2, water: 1 },
+		income: 4,
+		chestSize: 60,
 	},
 	{
 		id: 2,
@@ -148,6 +159,12 @@ export const ISLANDS: Omit<Island, 'name'>[] = [
 		],
 		dock: { x: 146, z: 232 },
 		dockHeading: -2,
+		safeRadius: SAFE_RADIUS,
+		defence: { level: 2, towers: 1, ships: ['ward'] },
+		specialty: { name: 'Bacino e distilleria', effect: 'Riparazioni e rum costano meno' },
+		prices: { repair: 0.2, rum: 3 },
+		income: 8,
+		chestSize: 160,
 	},
 	{
 		id: 3,
@@ -163,6 +180,12 @@ export const ISLANDS: Omit<Island, 'name'>[] = [
 		],
 		dock: { x: 90, z: -182 },
 		dockHeading: -0.4,
+		safeRadius: SAFE_RADIUS,
+		defence: { level: 6, towers: 2, ships: ['ward'] },
+		specialty: { name: 'Arsenale', effect: 'Equipaggiamenti scontati del 25%' },
+		prices: { gear: 0.75 },
+		income: 20,
+		chestSize: 500,
 	},
 	{
 		id: 4,
@@ -176,6 +199,12 @@ export const ISLANDS: Omit<Island, 'name'>[] = [
 		],
 		dock: { x: -264, z: -196 },
 		dockHeading: 0.9,
+		safeRadius: 72,
+		defence: { level: 5, towers: 1, ships: ['bomb'] },
+		specialty: { name: 'Faro', effect: 'Zona sicura molto più grande' },
+		prices: {},
+		income: 10,
+		chestSize: 200,
 	},
 ]
 

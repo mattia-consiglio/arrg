@@ -1,9 +1,10 @@
 import * as THREE from 'three'
-import { SAFE_RADIUS, shipLength, statsFor } from '../sim/data'
+import { shipLength, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
 import type { GameEvent, Point, Ship } from '../sim/types'
 import { buildIsland } from './islandModel'
 import { Particles } from './particles'
+import { towerGeometry } from './towerModel'
 import { shipGeometry } from './shipModel'
 import { createWater } from './water'
 
@@ -161,9 +162,9 @@ export class View {
 		this.rangeRing.visible = false
 		this.scene.add(this.ring, this.rangeRing)
 
-		const safe = new THREE.RingGeometry(SAFE_RADIUS - 0.5, SAFE_RADIUS, 96)
 		const safeMaterial = new THREE.MeshBasicMaterial({ color: 0xa8f0c0, transparent: true, opacity: 0.4 })
 		for (const island of islands) {
+			const safe = new THREE.RingGeometry(island.safeRadius - 0.5, island.safeRadius, 96)
 			const ring = new THREE.Mesh(safe, safeMaterial)
 			ring.rotation.x = -Math.PI / 2
 			ring.position.set(island.dock.x, 0.2, island.dock.z)
@@ -349,7 +350,7 @@ export class View {
 	}
 
 	private makeShip(ship: Ship): ShipView {
-		const mesh = new THREE.Mesh(shipGeometry(ship), this.material)
+		const mesh = new THREE.Mesh(ship.category === 'tower' ? towerGeometry() : shipGeometry(ship), this.material)
 		mesh.castShadow = mesh.receiveShadow = true
 		const group = new THREE.Group()
 		group.add(mesh)
@@ -364,6 +365,12 @@ export class View {
 			alive.add(ship.id)
 			let view = this.ships.get(ship.id)
 			if (!view) this.ships.set(ship.id, (view = this.makeShip(ship)))
+			if (ship.category === 'tower') {
+				view.group.position.set(ship.x, 0, ship.z)
+				view.group.rotation.y = this.game.world.islands.find(i => i.id === ship.guards)?.dockHeading ?? 0
+				view.group.scale.setScalar(this.onMap(1 / 260))
+				continue
+			}
 			if (view.level !== ship.level) {
 				view.level = ship.level
 				view.mesh.geometry = shipGeometry(ship)
@@ -547,6 +554,14 @@ export class View {
 			for (let i = 0; i < 4; i++)
 				this.particles.impact(event.ship.x + (Math.random() - 0.5) * 5, 2, event.ship.z + (Math.random() - 0.5) * 5)
 			this.shake = Math.max(this.shake, 0.6)
+		}
+		if (event.type === 'conquered') {
+			// Bandiera e tetti cambiano colore: il modello si ricostruisce.
+			const mesh = this.islandMeshes.find(m => m.userData.islandId === event.island.id)
+			if (mesh) {
+				mesh.geometry.dispose()
+				mesh.geometry = buildIsland(event.island).geometry
+			}
 		}
 		if (event.type === 'respawn') this.following = true
 	}

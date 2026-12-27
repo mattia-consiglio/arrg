@@ -73,8 +73,8 @@ export function buildIsland(island: Island): { geometry: THREE.BufferGeometry; x
 
 	if (island.biome === 'farm') {
 		// Campi di grano e canna da zucchero a strisce.
-		for (const [ox, oz, kind] of [[-104, 88, 0], [-84, 72, 1], [-110, 66, 0]] as const) {
-			const c = cell(ox, oz)
+		for (const [ox, oz, kind] of [[-9, 8, 0], [11, -8, 1], [-15, -14, 0]] as const) {
+			const c = cell(island.center.x + ox, island.center.z + oz)
 			for (let z = -13; z <= 13; z++)
 				for (let x = -16; x <= 16; x++) {
 					const h = heights[(c.z + z) * w + c.x + x]

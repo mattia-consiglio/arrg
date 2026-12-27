@@ -17,7 +17,10 @@ interface Look {
 	flag: number
 }
 
-const LOOKS: Record<Owner, Record<CategoryId, Look>> = {
+/** Le torri hanno un modello proprio. */
+type ShipCategory = Exclude<CategoryId, 'tower'>
+
+const LOOKS: Record<Owner, Record<ShipCategory, Look>> = {
 	player: {
 		flagship: { sail: 0xf4ead2, sailShade: 0xdccfb0, stripe: 0xc8452f, flag: 0x1c1d22 },
 		cargo: { sail: 0xf4ead2, sailShade: 0xdccfb0, stripe: 0x3f8f6b, flag: 0x1c1d22 },
@@ -32,13 +35,13 @@ const LOOKS: Record<Owner, Record<CategoryId, Look>> = {
 	},
 }
 
-const HULL_WIDTH: Record<CategoryId, number> = { flagship: 0.3, cargo: 0.38, bomb: 0.28, ward: 0.34 }
+const HULL_WIDTH: Record<ShipCategory, number> = { flagship: 0.3, cargo: 0.38, bomb: 0.28, ward: 0.34 }
 
 /**
  * Costruisce la nave dai suoi dati: ogni livello la allunga e aggiunge ponti,
  * alberi, vele e portelli dei cannoni. La prua guarda verso +z.
  */
-export function buildShipVoxels(owner: Owner, category: CategoryId, lookLevel: number) {
+export function buildShipVoxels(owner: Owner, category: ShipCategory, lookLevel: number) {
 	const look = LOOKS[owner][category]
 	const level = Math.min(lookLevel, MAX_LOOK_LEVEL)
 	const length = Math.round(shipLength(level) / SHIP_VOXEL)
@@ -170,7 +173,7 @@ export function shipGeometry(ship: Ship) {
 	const key = `${ship.owner}-${ship.category}-${level}`
 	let geometry = cache.get(key)
 	if (!geometry) {
-		const { v, center } = buildShipVoxels(ship.owner, ship.category, level)
+		const { v, center } = buildShipVoxels(ship.owner, ship.category as ShipCategory, level)
 		geometry = v.toGeometry(SHIP_VOXEL, center)
 		cache.set(key, geometry)
 	}

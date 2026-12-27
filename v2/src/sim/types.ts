@@ -3,7 +3,8 @@ export interface Point {
 	z: number
 }
 
-export type CategoryId = 'flagship' | 'cargo' | 'bomb' | 'ward'
+/** `tower` è un fortino in mare: segue le stesse regole delle navi, ma sta fermo. */
+export type CategoryId = 'flagship' | 'cargo' | 'bomb' | 'ward' | 'tower'
 
 export interface StatPoints {
 	life: number
@@ -66,6 +67,8 @@ export interface Ship {
 	/** Zona di movimento dei nemici. */
 	home: Point
 	roam: number
+	/** Isola che difende, null per chi gira in mare aperto. */
+	guards: number | null
 	/** Livello più basso con cui può tornare in mare. */
 	baseLevel: number
 	/** Secondi di inseguimento rimasti prima di perdere interesse. */
@@ -114,6 +117,24 @@ export interface Island {
 	dock: Point
 	/** Direzione dal molo verso il mare. */
 	dockHeading: number
+	/** Attorno al molo, se l'isola è del giocatore, nessuno combatte. */
+	safeRadius: number
+	/** Chi la difende finché è nemica. */
+	defence: { level: number; towers: number; ships: CategoryId[] }
+	specialty: { name: string; effect: string }
+	/** Prezzi migliori di quelli normali. */
+	prices: Partial<Prices>
+	/** Oro guadagnato ogni minuto dalle tasse, fino a riempire la cassa. */
+	income: number
+	chestSize: number
+	chest: number
+}
+
+export interface Prices extends Record<SupplyId, number> {
+	/** Oro per ogni punto vita. */
+	repair: number
+	/** Moltiplicatore sugli equipaggiamenti. */
+	gear: number
 }
 
 export type GameEvent =
@@ -122,6 +143,8 @@ export type GameEvent =
 	| { type: 'splash'; at: Point }
 	| { type: 'sunk'; ship: Ship }
 	| { type: 'pickup'; at: Point; gold: number }
+	| { type: 'collected'; gold: number }
+	| { type: 'conquered'; island: Island }
 	| { type: 'docked'; islandId: number }
 	| { type: 'respawn' }
 	| { type: 'xp'; amount: number }
@@ -146,6 +169,8 @@ export interface World {
 	respawns: { spawn: EnemySpawn; left: number }[]
 	/** Secondi prima che il giocatore torni in porto, null se è vivo. */
 	playerRespawn: number | null
+	/** Secondi di sbarco già passati, null se non si sta sbarcando. */
+	landing: number | null
 	events: GameEvent[]
 }
 
@@ -154,4 +179,5 @@ export interface EnemySpawn {
 	level: number
 	home: Point
 	roam: number
+	guards?: number | null
 }

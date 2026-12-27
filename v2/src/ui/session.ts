@@ -1,5 +1,5 @@
 import { View } from '../render/view'
-import { attackOf, CATEGORIES, statsFor, SUPPLIES } from '../sim/data'
+import { attackOf, CATEGORIES, LANDING_SECONDS, statsFor, SUPPLIES } from '../sim/data'
 import { Game } from '../sim/game'
 import {
 	cargoUsed,
@@ -8,7 +8,7 @@ import {
 	restockPlan,
 	xpToNext,
 } from '../sim/progress'
-import type { Gear, GearId, Ship, StatPoints, Supplies, SupplyId } from '../sim/types'
+import type { Gear, GearId, Island, Ship, StatPoints, Supplies, SupplyId } from '../sim/types'
 import { listen } from './input'
 import { loadSave, loadSettings, writeSave, writeSettings, type Settings } from './save'
 
@@ -46,7 +46,17 @@ export interface Hud {
 	following: boolean
 	mapOpen: boolean
 	settings: Settings
-	port: { name: string; kind: string; friendly: boolean } | null
+	port: {
+		name: string
+		kind: string
+		friendly: boolean
+		specialty: Island['specialty']
+		prices: Island['prices']
+		income: number
+		guards: number
+		/** Da 0 a 1, null se non si sta sbarcando. */
+		landing: number | null
+	} | null
 	sunk: boolean
 	message: { id: number; text: string } | null
 }
@@ -127,6 +137,7 @@ export class Session {
 	buySupply = (id: SupplyId, amount: number) => this.settle(this.game.buySupply(id, amount))
 	restock = () => this.settle(this.game.restock())
 	buyGear = (id: GearId) => this.settle(this.game.buyGear(id))
+	land = () => this.settle(this.game.land())
 	repairNow = () => this.settle(this.game.repairNow())
 	assignPoints = (points: StatPoints) => this.settle(this.game.assignPoints(points))
 	attack = () => {
@@ -139,8 +150,7 @@ export class Session {
 		this.publish()
 	}
 	goHome = () => {
-		const home = this.game.world.islands.find(i => i.owner === 'player')
-		if (home) this.game.dockAt(home.id)
+		this.game.dockAt(this.game.nearestPort().id)
 		this.publish()
 	}
 
@@ -172,10 +182,15 @@ export class Session {
 		for (const event of this.game.world.events) {
 			this.view.handle(event)
 			if (event.type === 'pickup') this.say(`+${event.gold} oro`)
-			if (event.type === 'xp') this.say(`Affondata! +${event.amount} XP. Raccogli i barili`)
+			if (event.type === 'xp') this.say(`+${event.amount} XP`)
 			if (event.type === 'levelUp') this.say(`Livello ${event.level}! Hai 3 punti da assegnare`, 5)
 			if (event.type === 'safeWater')
 				this.say(event.inside ? 'Zona sicura: qui nessuno ti attacca' : 'Lasci la zona sicura')
+			if (event.type === 'collected') this.say(`+${event.gold} oro dalla cassa del porto`)
+			if (event.type === 'conquered') {
+				this.say(`${event.island.name} è tua!`, 5)
+				this.save()
+			}
 			if (event.type === 'ranOut')
 				this.say(`${SUPPLIES[event.supply].name}: scorta finita, l'umore cala`, 4)
 			if (event.type === 'lostInterest') this.say('Ha smesso di inseguirti')
@@ -216,9 +231,9 @@ export class Session {
 		if (player) this.lastPlayer = player
 		const shown = statsFor(ship)
 		const stats = player && statsFor(player)
-		const plan = restockPlan(ship)
-		const target = this.game.ship(this.view.selectedId)
 		const port = player?.docked ? world.islands.find(i => i.id === player.dockIsland) : undefined
+		const plan = restockPlan(ship, port)
+		const target = this.game.ship(this.view.selectedId)
 		return {
 			hp: Math.max(0, Math.ceil(player?.hp ?? 0)),
 			maxHp: shown.maxHp,
@@ -235,7 +250,7 @@ export class Session {
 			points: { ...ship.points },
 			freePoints: freePoints(ship),
 			freeRespec: ship.freeRespec,
-			repairCost: repairCost(ship),
+			repairCost: repairCost(ship, port),
 			restock: { cost: plan.cost, units: plan.buy.food + plan.buy.water + plan.buy.rum },
 			safe: this.game.sheltered,
 			target: target
@@ -253,7 +268,18 @@ export class Session {
 			following: this.view.following,
 			mapOpen: this.view.mapOpen,
 			settings: this.settings,
-			port: port ? { name: port.name, kind: port.kind, friendly: port.owner === 'player' } : null,
+			port: port
+				? {
+						name: port.name,
+						kind: port.kind,
+						friendly: port.owner === 'player',
+						specialty: port.specialty,
+						prices: port.prices,
+						income: port.income,
+						guards: this.game.guardsOf(port.id).length,
+						landing: world.landing === null ? null : world.landing / LANDING_SECONDS,
+					}
+				: null,
 			sunk: !player,
 			message: this.message,
 		}
@@ -263,7 +289,7 @@ export class Session {
 
 	private save = () => {
 		this.saveLeft = 5
-		if (this.game.player) writeSave(this.game.world.map, this.game.player)
+		if (this.game.player) writeSave(this.game.world, this.game.player)
 	}
 
 	// --- Etichette sopra navi e isole ---
@@ -277,7 +303,7 @@ export class Session {
 				el.className = `tag ship ${ship.owner}`
 				el.innerHTML = '<b></b><i><s></s></i>'
 			}
-			const level = `Liv ${ship.level}`
+			const level = ship.category === 'tower' ? `Torre ${ship.level}` : `Liv ${ship.level}`
 			const title = el.querySelector('b')!
 			if (title.textContent !== level) title.textContent = level
 			el.classList.toggle('dot', map)
@@ -289,9 +315,11 @@ export class Session {
 		}
 		for (const island of this.game.world.islands) {
 			const el = this.label(`island-${island.id}`, used)
-			if (!el.textContent) {
+			const text =
+				island.owner === 'player' ? island.name : `${island.name} · difesa ${island.defence.level}`
+			if (el.textContent !== text) {
 				el.className = `tag island ${island.owner}`
-				el.textContent = island.name
+				el.textContent = text
 			}
 			el.classList.toggle('visible', map)
 			this.place(el, island.center, 0)
@@ -304,6 +332,7 @@ export class Session {
 	}
 
 	private mastHeight(ship: Ship) {
+		if (ship.category === 'tower') return 10
 		return (7 + Math.min(ship.level, 10) * 0.9) * 0.72 + 3
 	}
 

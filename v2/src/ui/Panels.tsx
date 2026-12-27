@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { attackOf, gearBonus, GEAR, GEAR_IDS, statsFor, SUPPLIES, SUPPLY_IDS } from '../sim/data'
-import { autoAssign, gearCost, maxPerStat, respecCost, spentPoints, STATS } from '../sim/progress'
+import { autoAssign, gearCost, maxPerStat, pricesAt, respecCost, spentPoints, STATS } from '../sim/progress'
 import type { StatPoints } from '../sim/types'
 import { Icon } from './Icon'
 import type { Hud, Session } from './session'
@@ -116,9 +116,13 @@ export function ShopPanel({ hud, session, close }: Props) {
 	const { port } = hud
 	if (!port) return null
 	const space = hud.hold - hud.cargo
+	const prices = pricesAt(port)
 	const restockable = hud.restock.units > 0
 	return (
 		<Panel title={`Negozio · ${port.name}`} side={<Gold value={hud.gold} />} close={close}>
+			<p className="lead">
+				{port.specialty.name}: {port.specialty.effect.toLowerCase()}. Le tasse rendono {port.income} oro al minuto.
+			</p>
 			<div className="columns">
 				<div>
 					<h3>
@@ -129,11 +133,11 @@ export function ShopPanel({ hud, session, close }: Props) {
 							<span className="name">
 								<Icon name={id} size={18} /> {SUPPLIES[id].name}
 								<small>
-									{Math.ceil(hud.supplies[id])} a bordo, {SUPPLIES[id].price} oro l'uno
+									{Math.ceil(hud.supplies[id])} a bordo, {prices[id]} oro l'uno
 								</small>
 							</span>
 							<button
-								disabled={space <= 0 || hud.gold < SUPPLIES[id].price}
+								disabled={space <= 0 || hud.gold < prices[id]}
 								onClick={() => session.buySupply(id, 5)}
 							>
 								+5
@@ -159,7 +163,7 @@ export function ShopPanel({ hud, session, close }: Props) {
 					</div>
 					{GEAR_IDS.map(id => {
 						const level = hud.gear[id]
-						const cost = gearCost(id, level)
+						const cost = gearCost(id, level, port)
 						const capped = level >= hud.level
 						const gain = Math.round((gearBonus(id, level + 1) - 1) * 100)
 						return (

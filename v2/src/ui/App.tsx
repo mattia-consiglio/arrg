@@ -68,13 +68,22 @@ function Panels({ session }: { session: Session }) {
 					<div>
 						<h2>{hud.port.name}</h2>
 						<p>
-							{!hud.port.friendly
-								? 'Isola nemica'
-								: hud.hp < hud.maxHp
+							{hud.port.friendly
+								? hud.hp < hud.maxHp
 									? 'Riparazione in corso'
-									: `${hud.port.kind}, zona sicura`}
+									: `${hud.port.kind}, zona sicura`
+								: hud.port.guards
+									? `Isola nemica, difensori: ${hud.port.guards}`
+									: hud.port.landing === null
+										? 'Senza difensori: puoi sbarcare'
+										: 'Sbarco in corso, resta al molo'}
 						</p>
 					</div>
+					{!hud.port.friendly && !hud.port.guards && (
+						<button className="fire" disabled={hud.port.landing !== null} onClick={session.land}>
+							{hud.port.landing === null ? 'Sbarca' : `${Math.round(hud.port.landing * 100)}%`}
+						</button>
+					)}
 					{canShop && (
 						<button className="fire" onClick={() => setPanel('shop')}>
 							Negozio
@@ -191,6 +200,7 @@ function Hint() {
 				<li>Tocca il mare per navigare, un'isola per attraccare.</li>
 				<li>Tocca una nave per selezionarla. Doppio tocco per attaccarla.</li>
 				<li>Affonda navi per salire di livello. Spendi l'oro nel negozio del tuo porto.</li>
+				<li>Per conquistare un'isola batti torri e difensori, poi attracca e sbarca.</li>
 				<li>Trascina per spostare la vista, due dita per lo zoom.</li>
 			</ul>
 			<button className="fire" onClick={close}>

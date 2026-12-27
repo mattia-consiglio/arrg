@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ISLANDS, pointsFor, SAFE_RADIUS, statsFor, SUPPLIES, totalPoints, WORLD_SIZE } from './data'
+import { ISLANDS, pointsFor, statsFor, totalPoints, WORLD_SIZE } from './data'
 import { Game } from './game'
 import {
 	autoAssign,
@@ -7,6 +7,7 @@ import {
 	freePoints,
 	gearCost,
 	maxPerStat,
+	pricesAt,
 	respecCost,
 	spentPoints,
 	xpToNext,
@@ -196,7 +197,7 @@ describe('negozio e provviste', () => {
 
 		const game = inPort()
 		const player = game.player!
-		player.gold = SUPPLIES.food.price * 3
+		player.gold = pricesAt(game.port).food * 3
 		expect(game.buySupply('food', 5)).toBe(3)
 		expect(player.gold).toBe(0)
 		player.gold = 1000
@@ -210,7 +211,7 @@ describe('negozio e provviste', () => {
 		player.gold = 1000
 		const before = statsFor(player).maxHp
 		expect(game.buyGear('hull')).toBe(true)
-		expect(player.gold).toBe(1000 - gearCost('hull', 0))
+		expect(player.gold).toBe(1000 - gearCost('hull', 0, game.port))
 		expect(statsFor(player).maxHp).toBeGreaterThan(before)
 		expect(player.hp).toBe(statsFor(player).maxHp)
 		expect(game.buyGear('hull')).toBe(false)
@@ -234,10 +235,10 @@ describe('zona sicura', () => {
 	it('chi insegue smette quando il giocatore rientra, e nessuno spara', () => {
 		const game = new Game(6)
 		const player = game.player!
-		const dock = game.world.islands[0].dock
+		const { dock, safeRadius } = game.world.islands[0]
 		const enemy = game.world.ships.find(s => s.owner === 'enemy' && s.level === 2)!
-		Object.assign(enemy, { x: dock.x + SAFE_RADIUS + 8, z: dock.z })
-		Object.assign(player, { x: dock.x + SAFE_RADIUS + 24, z: dock.z })
+		Object.assign(enemy, { x: dock.x + safeRadius + 8, z: dock.z })
+		Object.assign(player, { x: dock.x + safeRadius + 24, z: dock.z })
 		game.attack(enemy.id)
 		for (let t = 0; t < 20 && enemy.targetId === null; t += 1 / 30) game.step(1 / 30)
 		expect(enemy.targetId).toBe(player.id)
@@ -264,5 +265,70 @@ describe('mappa', () => {
 		for (const a of ISLANDS)
 			for (const b of ISLANDS)
 				if (a.id !== b.id) expect(distance(a.dock, b.dock) / speed).toBeGreaterThan(30)
+	})
+})
+
+describe('conquista', () => {
+	const toBoscosa = () => {
+		const game = new Game(2)
+		const island = game.world.islands[1]
+		Object.assign(game.player!, { x: island.dock.x, z: island.dock.z })
+		game.dockAt(island.id)
+		run(game, 5)
+		return { game, island, player: game.player! }
+	}
+
+	it('si sbarca solo dopo aver battuto i difensori', () => {
+		const { game, island, player } = toBoscosa()
+		expect(player.docked).toBe(true)
+		expect(game.land()).toBe(false)
+		game.world.ships = game.world.ships.filter(s => s.guards !== island.id)
+		expect(game.land()).toBe(true)
+		run(game, 9)
+		expect(island.owner).toBe('player')
+		expect(game.port).toBe(island)
+		expect(player.gold).toBeGreaterThan(0)
+		expect(player.level).toBeGreaterThan(1)
+	})
+
+	it('andarsene interrompe lo sbarco', () => {
+		const { game, island } = toBoscosa()
+		game.world.ships = game.world.ships.filter(s => s.guards !== island.id)
+		game.land()
+		run(game, 3)
+		game.sailTo({ x: 0, z: 200 })
+		run(game, 10)
+		expect(island.owner).toBe('enemy')
+		expect(game.world.landing).toBeNull()
+	})
+
+	it('chi attacca una torre ha contro tutti i difensori, e la torre non si muove', () => {
+		const { game, island, player } = toBoscosa()
+		player.hp = 1e6
+		const guards = game.guardsOf(island.id)
+		const tower = guards.find(g => g.category === 'tower')!
+		const at = { x: tower.x, z: tower.z }
+		game.attack(tower.id)
+		run(game, 10)
+		expect(guards.every(g => g.targetId === player.id)).toBe(true)
+		expect({ x: tower.x, z: tower.z }).toEqual(at)
+		game.disengage()
+		Object.assign(player, { x: island.dock.x - 150, z: island.dock.z })
+		run(game, 1)
+		expect(tower.targetId).toBeNull()
+	})
+
+	it('le isole conquistate restano tra una partita e l\'altra e incassano oro', () => {
+		const { dockIsland, ...player } = new Game(1).player!
+		const game = new Game(9, {
+			map: 1,
+			player: { ...player, dockIsland },
+			islands: [{ id: 1, chest: 0 }, { id: 2, chest: 10 }],
+		})
+		expect(game.world.islands[1].owner).toBe('player')
+		expect(game.guardsOf(2)).toHaveLength(0)
+		run(game, 60)
+		expect(game.world.islands[1].chest).toBeGreaterThan(17)
+		expect(game.world.islands[2].chest).toBe(0)
 	})
 })
