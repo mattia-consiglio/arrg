@@ -63,6 +63,8 @@ const SHOTS: Record<Exclude<ShotLook, 'bite'>, THREE.Color> = {
 	venom: new THREE.Color(0xa4e04a),
 }
 const LAIR_COLOR = 0xb26bff
+/** Fin dove arriva la luce di un mostro di livello 1. */
+const GLOW_REACH = 10
 const RISKY_ROUTE = new THREE.Color(0xff7a55)
 
 interface ShipView {
@@ -381,6 +383,14 @@ export class View {
 		this.recenter()
 	}
 
+	/** La nave è già altrove: ci va anche la visuale, senza attraversare il mare. */
+	leap() {
+		const { player } = this.game
+		if (player) Object.assign(this.focus, { x: player.x, z: player.z })
+		this.mapOpen = false
+		this.center()
+	}
+
 	watch(id: number) {
 		this.watchedId = id
 		this.following = true
@@ -681,8 +691,8 @@ export class View {
 			group.add(sunken)
 		}
 		const light = isBeast(ship.category) && GLOWS[ship.category]
-		const glow = light ? glowMesh(light, 10, ship.category === 'jelly') : null
-		if (glow) group.add(glow.mesh)
+		const glow = light ? glowMesh(light, GLOW_REACH, ship.category === 'jelly') : null
+		if (glow) this.scene.add(glow.mesh)
 		const lure = glow && isBeast(ship.category) && LURE[ship.category]
 		const lureLight = lure ? glow.material.clone() : null
 		if (lure && lureLight) {
@@ -710,6 +720,7 @@ export class View {
 			let view = this.ships.get(ship.id)
 			if (!view) this.ships.set(ship.id, (view = this.makeShip(ship)))
 			view.group.visible = this.game.sees(ship) || (ship.category === 'tower' && this.game.vision.knows(ship))
+			if (view.glow) view.glow.mesh.visible = view.group.visible
 			if (!view.group.visible) continue
 			if (ship.category === 'tower') {
 				view.group.position.set(ship.x, 0, ship.z)
@@ -752,6 +763,7 @@ export class View {
 		for (const [id, view] of this.ships)
 			if (!alive.has(id)) {
 				this.scene.remove(view.group)
+				if (view.glow) this.scene.remove(view.glow.mesh)
 				view.fading.dispose()
 				view.hide?.solid.dispose()
 				view.hide?.hollow.dispose()
@@ -799,6 +811,10 @@ export class View {
 		const pulse = kind === 'jelly' ? Math.sin(t * 2.4) * 0.07 : 0
 		group.scale.set(size * (1 + pulse), size * (1 - pulse), size * (1 + pulse))
 		if (view.lure && view.glow) view.lure.opacity = Math.min(1, view.glow.material.opacity * 2.4)
+		if (view.glow) {
+			view.glow.mesh.position.set(ship.x, 0.5, ship.z)
+			view.glow.mesh.scale.setScalar(GLOW_REACH * size)
+		}
 		if (view.glow) view.glow.material.opacity = darkness(skyTime(this.game.world)) * (0.42 + Math.sin(t * 3) * 0.07) * (1 - ease(this.mapBlend)) * view.fading.share
 		if (this.inSight(ship)) this.leaveWake(ship, view, 0)
 	}
@@ -1082,6 +1098,7 @@ export class View {
 			const view = this.ships.get(event.ship.id)
 			if (!view) return
 			this.ships.delete(event.ship.id)
+			if (view.glow) this.scene.remove(view.glow.mesh)
 			this.sinking.push({ group: view.group, ship: { ...event.ship, speed: 0 }, age: 0 })
 			const { x, z, heading, level, category } = event.ship
 			if (isBeast(category)) this.particles.upheaval(x, z)

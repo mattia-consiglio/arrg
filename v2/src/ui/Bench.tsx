@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import type { Trials } from '../sim/types'
+import { CATEGORIES, isBeast } from '../sim/data'
+import type { CategoryId, Trials } from '../sim/types'
 import { IconButton, Stepper } from './controls'
-import { Icon } from './Icon'
+import { beastUrl, Icon } from './Icon'
 import type { Hud, Session } from './session'
 
 const HELPS: [keyof Trials, string, string][] = [
@@ -13,6 +14,7 @@ const TOP_LEVEL = 30
 /** Le ore in cui cambia qualcosa: alba, mezzogiorno, tramonto, notte fonda. */
 const HOURS = [6, 12, 20, 0]
 const HOME_PORT = 1
+const BEASTS = (Object.keys(CATEGORIES) as CategoryId[]).filter(isBeast)
 
 /** Gli strumenti di prova: una finestra piccola sulla destra, che resta aperta mentre si gioca. */
 export function Bench({ hud, session }: { hud: Hud; session: Session }) {
@@ -28,6 +30,21 @@ export function Bench({ hud, session }: { hud: Hud; session: Session }) {
 				<h2>Prove</h2>
 				<IconButton icon="close" label="Chiudi" act={() => session.change({ bench: false })} />
 			</header>
+			<button className={`with-icon ${hud.leaping ? 'fire' : ''}`} aria-pressed={hud.leaping} onClick={session.leap}>
+				<Icon name="center" size={22} /> {hud.leaping ? 'Tocca il mare o la mappa' : 'Teletrasporto'}
+			</button>
+			<h3>Fai comparire un mostro</h3>
+			{hud.lair === null ? (
+				<small>Entra in una zona viola: con il teletrasporto e la mappa ci arrivi subito.</small>
+			) : (
+				<div className="beasts">
+					{BEASTS.map(kind => (
+						<button key={kind} aria-label={CATEGORIES[kind].name} title={CATEGORIES[kind].name} onClick={() => session.call(kind)}>
+							<img src={beastUrl(kind)} width={44} height={44} alt="" draggable={false} />
+						</button>
+					))}
+				</div>
+			)}
 			<div className="hours">
 				<span>
 					<Icon name="clock" size={20} /> {endless ? 'Qui è sempre notte' : `Ora: ${Math.floor(hour)}:${String(Math.floor((hour % 1) * 60)).padStart(2, '0')}`}

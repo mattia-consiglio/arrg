@@ -18,7 +18,7 @@ import {
 import { loadsAt, madeWith, productOf, tripsOf, withTrip } from '../sim/itinerary'
 import { dealers, enemyShips, lairs, type FoundLair, type FoundShip } from '../sim/finder'
 import { SETBACKS, type YardState } from '../sim/yard'
-import type { Garrison, Gear, GearId, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId, Tally } from '../sim/types'
+import type { BeastId, Garrison, Gear, GearId, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId, Tally } from '../sim/types'
 import { clock, upper } from './format'
 import { beastUrl, iconUrl } from './Icon'
 import { listen } from './input'
@@ -203,6 +203,10 @@ export interface Hud {
 	victory: { sea: SeaInfo; next: SeaInfo; finale: boolean; tally: Tally } | null
 	/** Che ore sono nel mondo di gioco. */
 	day: DayTime
+	/** Livello del covo in cui si trova la nave, se ce n'è uno. */
+	lair: number | null
+	/** Il prossimo tocco teletrasporta la nave. */
+	leaping: boolean
 	sunk: boolean
 	/** La partita continua in un'altra finestra, qui è ferma. */
 	superseded: boolean
@@ -603,6 +607,13 @@ export class Session {
 		this.game.setHour(hour)
 		this.publish()
 	}
+	/** Il prossimo tocco sul mare o sulla mappa porta subito lì la nave. */
+	private leaping = false
+	leap = () => {
+		this.leaping = !this.leaping
+		this.publish()
+	}
+	call = (kind: BeastId) => this.settle(this.game.call(kind))
 	surrender = (portId: number) => this.settle(this.game.surrender(portId))
 	assignPoints = (points: StatPoints) => this.settle(this.game.assignPoints(points))
 	attack = () => {
@@ -653,6 +664,15 @@ export class Session {
 		}
 		if (this.search) {
 			this.choosePort(this.view.stopAt(x, y))
+			return
+		}
+		if (this.leaping) {
+			const sea = this.view.seaAt(x, y)
+			if (!sea) return
+			this.leaping = false
+			this.view.selectedId = null
+			if (this.game.teleport(sea)) this.view.leap()
+			this.publish()
 			return
 		}
 		const ship = this.view.shipAt(x, y)
@@ -921,6 +941,8 @@ export class Session {
 			canLeave: !!player?.docked && port?.owner === 'player' && !world.siege,
 			victory: this.victory,
 			day: dayTime(skyTime(world), world.sea.rule === 'night'),
+			lair: (player && this.game.lairs.around(player)?.level) ?? null,
+			leaping: this.leaping,
 			sunk: !player,
 			superseded: this.superseded,
 			levelUp: this.levelUp,

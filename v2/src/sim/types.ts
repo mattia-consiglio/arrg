@@ -170,6 +170,8 @@ export interface Lair extends Circle {
 	left: number
 	rest: number
 	next: { category: BeastId; level: number } | null
+	/** Per le prove: il mostro è stato chiamato a mano, e resta a qualunque ora. */
+	called?: boolean
 }
 
 export type Biome = 'farm' | 'forest' | 'mountain' | 'rock'

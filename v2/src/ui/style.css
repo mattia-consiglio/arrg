@@ -1760,6 +1760,16 @@ ul.crew.known {
 .bench > * {
 	min-width: 0;
 }
+.bench .beasts {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 4px;
+}
+.bench .beasts button {
+	display: grid;
+	place-items: center;
+	padding: 2px;
+}
 .bench input[type='checkbox'] {
 	flex: none;
 	margin-right: 4px;

@@ -149,9 +149,27 @@ export class Lairs {
 	}
 
 	private rest(lair: Lair, seconds: number) {
+		lair.called = false
 		lair.shipId = null
 		lair.left = lair.rest = seconds
 		lair.next = this.pick(lair, nightIn(this.sea.world, seconds))
+	}
+
+	/** Il covo in cui si trova un punto. */
+	around(p: Point) {
+		return this.sea.world.lairs.find(lair => distance(lair, p) < lair.r)
+	}
+
+	/** Per le prove: fa emergere un mostro a scelta al posto di quello che c'è. */
+	call(lair: Lair, category: BeastId) {
+		const { world, spawn } = this.sea
+		const [low, high] = CATEGORIES[category].beast!.levels
+		const level = Math.max(low, Math.min(high, lair.level))
+		world.ships = world.ships.filter(s => s.id !== lair.shipId)
+		lair.shipId = spawn({ category, level, home: { x: lair.x, z: lair.z }, roam: 15 }).id
+		lair.next = null
+		lair.called = true
+		world.events.push({ type: 'emerge', at: { x: lair.x, z: lair.z } })
 	}
 
 	step(dt: number) {
@@ -161,7 +179,7 @@ export class Lairs {
 			const beast = ship(lair.shipId)
 			if (beast) {
 				const when = CATEGORIES[beast.category].beast!.night
-				if (when === null || when === night || beast.targetId !== null) continue
+				if (lair.called || when === null || when === night || beast.targetId !== null) continue
 				world.ships = world.ships.filter(s => s !== beast)
 				world.events.push({ type: 'dive', at: { x: beast.x, z: beast.z } })
 				this.rest(lair, CHANGE_OVER)
@@ -177,7 +195,7 @@ export class Lairs {
 			world.events.push({ type: 'emerge', at: { x: lair.x, z: lair.z } })
 		}
 		const player = ship(world.playerId)
-		const inside = (player && world.lairs.find(lair => distance(lair, player) < lair.r)) ?? null
+		const inside = (player && this.around(player)) ?? null
 		if (inside && inside !== this.inside) world.events.push({ type: 'lair', lairId: inside.id })
 		this.inside = inside
 	}

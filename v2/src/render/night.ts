@@ -42,7 +42,10 @@ export const lampMaterial = () =>
 
 let halo: THREE.BufferGeometry | null = null
 
-/** Un alone di luce sull'acqua, che sfuma piano verso il bordo. `through` illumina anche il corpo. */
+/**
+ * Un alone di luce sull'acqua, che sfuma piano verso il bordo. `through` illumina anche il corpo.
+ * Va steso in piano: inclinato con il mostro entrerebbe nel mare, e la luce finirebbe di netto lungo una riga.
+ */
 export function glowMesh(color: number, radius: number, through: boolean) {
 	if (!halo) {
 		halo = new THREE.RingGeometry(0.001, 1, 48, 12).rotateX(-Math.PI / 2)
@@ -55,7 +58,6 @@ export function glowMesh(color: number, radius: number, through: boolean) {
 	})
 	const mesh = new THREE.Mesh(halo, material)
 	mesh.scale.setScalar(radius)
-	mesh.position.y = 0.5
 	mesh.renderOrder = GLOW_ORDER
 	return { mesh, material }
 }

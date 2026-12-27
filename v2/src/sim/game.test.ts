@@ -530,6 +530,32 @@ describe('mostri', () => {
 		expect(lair.shipId).not.toBeNull()
 	})
 
+	it('per le prove si chiama un mostro a scelta, che resta anche all\'ora sbagliata', () => {
+		const { game, lair, player } = facing('crab', 3, 9)
+		expect(game.call('kraken')).toBe(false)
+		expect(game.teleport({ x: lair.x + 20, z: lair.z })).toBe(true)
+		expect(distance(player, lair)).toBeLessThan(lair.r)
+		for (const kind of ['jelly', 'kraken'] as const) {
+			expect(game.call(kind)).toBe(true)
+			run(game, 0.2)
+			const beasts = game.world.ships.filter(s => isBeast(s.category) && distance(s, lair) < lair.r)
+			expect(beasts.map(b => b.category)).toEqual([kind])
+		}
+	})
+
+	it('il teletrasporto non finisce a terra né addosso a un\'altra nave', () => {
+		const game = new Game(3)
+		const player = game.player!
+		for (const island of game.world.islands) {
+			game.teleport(island.center)
+			expect(shoreDistance(game.world.islands, player)).toBeGreaterThan(2)
+		}
+		const other = game.world.ships.find(s => s.owner === 'enemy' && s.category !== 'tower')!
+		game.teleport(other)
+		expect(distance(other, player)).toBeGreaterThan(statsFor(other).radius + statsFor(player).radius)
+		expect(distance(other, player)).toBeLessThan(40)
+	})
+
 	it('di notte i mostri di giorno lasciano il posto a quelli notturni', () => {
 		const { game, lair } = facing('crab', 3, 1)
 		game.world.time = 310

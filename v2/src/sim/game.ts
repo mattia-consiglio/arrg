@@ -77,6 +77,7 @@ import { fogCells, Vision } from './vision'
 import { Yard } from './yard'
 import type {
 	Barrel,
+	BeastId,
 	CategoryId,
 	Tally,
 	Circle,
@@ -1128,6 +1129,35 @@ export class Game {
 	/** Per le prove: sposta il sole. Mostri e luci seguono da soli. */
 	setHour(hour: number) {
 		this.world.time = atHour(this.world.time, hour)
+	}
+
+	/** Per le prove: chiama un mostro nel covo in cui si trova il giocatore. */
+	call(category: BeastId) {
+		const lair = this.player && this.lairs.around(this.player)
+		if (!lair) return false
+		this.lairs.call(lair, category)
+		return true
+	}
+
+	/** Per le prove: porta subito il giocatore, con chi lo segue, nel mare libero più vicino a un punto. */
+	teleport(to: Point) {
+		const { player } = this
+		if (!player) return false
+		const party = [player, ...this.world.ships.filter(s => s.post?.kind === 'follow')]
+		this.escorting = null
+		const placed: Ship[] = []
+		for (const ship of party) {
+			const others = [...this.world.ships.filter(s => !party.includes(s)), ...placed]
+			const free = (p: Point) => others.every(o => distance(o, p) > radiusOf(o) + radiusOf(ship) + 1)
+			// Si cerca attorno, sempre più largo, finché c'è posto.
+			let at = this.navigator.nearestSea(to)
+			for (let i = 1; !free(at) && i < 200; i++)
+				at = this.navigator.nearestSea({ x: to.x + Math.sin(i * 2.4) * Math.sqrt(i) * 4, z: to.z + Math.cos(i * 2.4) * Math.sqrt(i) * 4 })
+			Object.assign(ship, at, { path: [], speed: 0, targetId: null, chasing: false, dockPort: null, docked: false })
+			placed.push(ship)
+		}
+		for (const ship of this.world.ships) if (ship.targetId === player.id && distance(ship, player) > statsFor(ship).range * 2) Object.assign(ship, { targetId: null, chasing: false })
+		return true
 	}
 
 	/** Per le prove: il nemico si riprende subito un porto. Quello di partenza non si può perdere. */
