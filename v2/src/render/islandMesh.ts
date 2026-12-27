@@ -1,144 +1,202 @@
 import * as THREE from 'three'
-import { CUBE, SEA_LEVEL, type Terrain } from './terrain'
-import { hash, Voxels } from './voxel'
+import { Builder } from './builder'
+import { flotsam, boulder, tuft } from './flora'
+import type { IslandMaterials } from './islandSkin'
+import { GLOW_ORDER } from './night'
+import { smooth } from './sculpt'
+import type { Terrain } from './terrain'
+import { hash } from './voxel'
 
-/** Un'isola è divisa in riquadri di questi cubetti: da vicino si costruiscono solo quelli inquadrati. */
-const CHUNK = 64
-/** Da lontano un cubetto ne vale quattro. */
-const COARSE = 4
-const TALL = 92
-/** Raggio di un riquadro con gli alberi che sporgono. */
+/** Un'isola è divisa in riquadri: da vicino si costruiscono solo quelli inquadrati. */
+const CHUNK = 25.6
+/** Quanti passi di terreno ha un riquadro da vicino e sulla mappa. */
+const FINE = 32
+const COARSE = 14
+/** Raggio di un riquadro con ciò che sporge. */
 const REACH = 30
+/** Ciò che sta più sotto lo copre il mare. */
+const DROWNED = -0.55
+
+interface Model {
+	group: THREE.Group
+	/** Ciò che si può toccare. */
+	solids: THREE.Mesh[]
+	lamps: THREE.Mesh | null
+}
 
 interface Chunk {
 	x: number
 	z: number
 	bounds: THREE.Sphere
-	far: THREE.Mesh
-	near: THREE.Mesh | null
+	far: Model
+	near: Model | null
 }
 
-/** Disegna un'isola con pochi cubetti grossi sulla mappa e con quelli piccoli nel gioco. */
+/** Disegna un'isola: semplice sulla mappa, con ogni filo d'erba nel gioco. */
 export class IslandMesh {
 	readonly group = new THREE.Group()
 	private readonly chunks: Chunk[] = []
 
 	constructor(
 		readonly terrain: Terrain,
-		private readonly material: THREE.Material,
+		private readonly materials: IslandMaterials,
+		private readonly lamps: THREE.Material,
 	) {
 		const { center, radius } = terrain.island
-		const from = (v: number) => Math.floor((v - radius - 8) / CUBE / CHUNK)
-		const to = (v: number) => Math.floor((v + radius + 8) / CUBE / CHUNK)
+		const from = (v: number) => Math.floor((v - radius - 8) / CHUNK)
+		const to = (v: number) => Math.floor((v + radius + 8) / CHUNK)
 		for (let z = from(center.z); z <= to(center.z); z++)
 			for (let x = from(center.x); x <= to(center.x); x++) {
-				const geometry = this.coarse(x * CHUNK, z * CHUNK)
-				if (!geometry) continue
-				const middle = new THREE.Vector3((x + 0.5) * CHUNK * CUBE, 6, (z + 0.5) * CHUNK * CUBE)
-				this.chunks.push({ x, z, bounds: new THREE.Sphere(middle, REACH), far: this.place(geometry, x, z), near: null })
+				const far = this.build(x * CHUNK, z * CHUNK, false)
+				if (!far) continue
+				const middle = new THREE.Vector3((x + 0.5) * CHUNK, 6, (z + 0.5) * CHUNK)
+				this.chunks.push({ x, z, bounds: new THREE.Sphere(middle, REACH), far, near: null })
 			}
-	}
-
-	private place(geometry: THREE.BufferGeometry, x: number, z: number) {
-		const mesh = new THREE.Mesh(geometry, this.material)
-		mesh.position.set(x * CHUNK * CUBE, 0, z * CHUNK * CUBE)
-		mesh.castShadow = mesh.receiveShadow = true
-		mesh.updateMatrixWorld()
-		mesh.userData.islandId = this.terrain.island.id
-		this.group.add(mesh)
-		return mesh
 	}
 
 	/** I modelli da toccare: quello preciso se c'è già. */
 	get targets() {
-		return this.chunks.map(({ near, far }) => (near?.visible ? near : far))
+		return this.chunks.flatMap(({ near, far }) => (near?.group.visible ? near : far).solids)
 	}
 
 	/** Ricostruisce tutto, per esempio quando un porto cambia bandiera. */
 	refresh() {
 		for (const chunk of this.chunks) {
-			this.drop(chunk)
-			chunk.far.geometry.dispose()
-			chunk.far.geometry = this.coarse(chunk.x * CHUNK, chunk.z * CHUNK)!
+			if (chunk.near) this.drop(chunk.near)
+			chunk.near = null
+			this.drop(chunk.far)
+			chunk.far = this.build(chunk.x * CHUNK, chunk.z * CHUNK, false)!
 		}
 	}
 
-	private drop(chunk: Chunk) {
-		if (!chunk.near) return
-		this.group.remove(chunk.near)
-		chunk.near.geometry.dispose()
-		chunk.near = null
+	private drop({ group, solids, lamps }: Model) {
+		this.group.remove(group)
+		for (const mesh of [...solids, lamps]) mesh?.geometry.dispose()
 	}
 
-	/** Costruisce al massimo `budget` riquadri tra quelli inquadrati e restituisce quanti ne ha fatti. */
-	update(frustum: THREE.Frustum, focus: THREE.Vector3, detailed: boolean, budget: number) {
+	/** Costruisce al massimo `budget` riquadri tra quelli inquadrati e restituisce quanti ne ha fatti. `knows` dice dove si è già stati. */
+	update(frustum: THREE.Frustum, focus: THREE.Vector3, detailed: boolean, budget: number, knows: (p: THREE.Vector3) => boolean) {
 		let built = 0
 		const waiting: Chunk[] = []
 		for (const chunk of this.chunks) {
 			const seen = detailed && frustum.intersectsSphere(chunk.bounds)
 			if (seen && !chunk.near) waiting.push(chunk)
 			// Quelli lontani si buttano: la memoria di un telefono è poca.
-			if (chunk.near && chunk.bounds.center.distanceTo(focus) > 260) this.drop(chunk)
+			if (chunk.near && chunk.bounds.center.distanceTo(focus) > 260) {
+				this.drop(chunk.near)
+				chunk.near = null
+			}
 		}
 		waiting.sort((a, b) => a.bounds.center.distanceTo(focus) - b.bounds.center.distanceTo(focus))
 		for (const chunk of waiting.slice(0, budget)) {
-			chunk.near = this.place(this.fine(chunk.x * CHUNK, chunk.z * CHUNK), chunk.x, chunk.z)
+			chunk.near = this.build(chunk.x * CHUNK, chunk.z * CHUNK, true)
 			built++
 		}
-		for (const { far, near } of this.chunks) {
-			far.visible = !detailed || !near
-			if (near) near.visible = detailed
+		for (const { far, near, bounds } of this.chunks) {
+			far.group.visible = !detailed || !near
+			if (!near) continue
+			near.group.visible = detailed
+			// Le finestre accese non devono tradire un'isola mai vista.
+			if (near.lamps) near.lamps.visible = this.lamps.visible && knows(bounds.center)
 		}
 		return built
 	}
 
-	private fine(x0: number, z0: number) {
-		const side = CHUNK + 2
-		const v = new Voxels(side, TALL, side)
-		const columns = Array.from({ length: side * side }, (_, i) =>
-			this.terrain.column(x0 - 1 + (i % side), z0 - 1 + Math.floor(i / side)),
-		)
-		const top = (x: number, z: number) =>
-			x < 0 || z < 0 || x >= side || z >= side ? 0 : columns[z * side + x].top
-		for (let z = 0; z < side; z++)
-			for (let x = 0; x < side; x++) {
-				const column = columns[z * side + x]
-				if (!column.top) continue
-				// Sotto il vicino più basso i cubetti sarebbero nascosti.
-				const from = Math.min(column.top - 1, top(x + 1, z), top(x, z + 1), top(x - 1, z), top(x, z - 1))
-				for (let y = Math.max(0, from); y <= column.top; y++) v.set(x, y, z, layer(y, column.top, column.color))
-			}
-		for (const d of this.terrain.decorIn(x0 - 1, z0 - 1, x0 + CHUNK, z0 + CHUNK))
-			d.draw(v, d.x - x0 + 1, d.h, d.z - z0 + 1, hash(d.x, d.z, 3))
-		return v.toGeometry(CUBE, { x: 1, y: SEA_LEVEL, z: 1 }, { jitter: 0.035, fixed: true, margin: 1 })
+	/** null se nel riquadro c'è solo mare. */
+	private build(x0: number, z0: number, detailed: boolean): Model | null {
+		const things = new Builder()
+		for (const d of this.terrain.decorIn(x0, z0, x0 + CHUNK, z0 + CHUNK)) if (detailed || !d.small) d.draw(things, detailed)
+		const ground = this.ground(x0, z0, detailed ? FINE : COARSE, detailed ? things : null)
+		if (!ground && !things.index.length) return null
+
+		const group = new THREE.Group()
+		const solids: THREE.Mesh[] = []
+		const place = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
+			const mesh = new THREE.Mesh(geometry, material)
+			mesh.castShadow = mesh.receiveShadow = true
+			mesh.userData.islandId = this.terrain.island.id
+			solids.push(mesh)
+			group.add(mesh)
+			return mesh
+		}
+		// Il terreno si disegna dopo: sotto case e alberi non si calcola nemmeno.
+		if (ground) place(ground, this.materials.ground).renderOrder = 1
+		if (things.index.length) place(things.geometry(), this.materials.solid).customDepthMaterial = this.materials.shadow
+		const lights = detailed ? things.lampGeometry() : null
+		const lamps = lights && new THREE.Mesh(lights, this.lamps)
+		if (lamps) {
+			lamps.renderOrder = GLOW_ORDER
+			group.add(lamps)
+		}
+		group.updateMatrixWorld()
+		this.group.add(group)
+		return { group, solids, lamps }
 	}
 
-	/** null se nel riquadro c'è solo mare. */
-	private coarse(x0: number, z0: number) {
-		const n = CHUNK / COARSE
-		const side = n + 2
-		const v = new Voxels(side, Math.ceil(TALL / COARSE), side)
-		let land = false
-		for (let z = 0; z < side; z++)
-			for (let x = 0; x < side; x++) {
-				const { top, color } = this.terrain.column(x0 + (x - 0.5) * COARSE, z0 + (z - 0.5) * COARSE)
-				if (!top) continue
-				land = true
-				for (let y = 0; y <= Math.round(top / COARSE); y++) v.set(x, y, z, color)
+	/** La pelle del terreno, e se c'è `litter` anche l'erba, i sassi e ciò che porta il mare. */
+	private ground(x0: number, z0: number, steps: number, litter: Builder | null) {
+		const { terrain } = this
+		const cell = CHUNK / steps
+		// Un giro di punti in più, per pendenze che combaciano con il riquadro accanto.
+		const side = steps + 3
+		const points = Array.from({ length: side * side }, (_, i) => terrain.surface(x0 + ((i % side) - 1) * cell, z0 + (Math.floor(i / side) - 1) * cell))
+		if (points.every(p => p.y < DROWNED)) return null
+		const shades = [...terrain.decorIn(x0, z0, x0 + CHUNK, z0 + CHUNK, 8)].filter(d => d.shade.r)
+		const wide = steps + 1
+		const positions = new Float32Array(wide * wide * 3)
+		const normals = new Float32Array(wide * wide * 3)
+		const colors = new Float32Array(wide * wide * 3)
+		const kinds = new Float32Array(wide * wide * 4)
+		const normal = new THREE.Vector3()
+		for (let j = 0; j < wide; j++)
+			for (let i = 0; i < wide; i++) {
+				const at = (j + 1) * side + i + 1
+				const here = points[at]
+				const n = j * wide + i
+				const [x, z] = [x0 + i * cell, z0 + j * cell]
+				normal.set(points[at - 1].y - points[at + 1].y, cell * 2, points[at - side].y - points[at + side].y).normalize()
+				const rock = here.y < 0 ? here.cliff : Math.max(here.cliff * smooth(0.98, 0.8, normal.y), smooth(0.86, 0.68, normal.y))
+				let light = 1
+				let covered = false
+				for (const d of shades) {
+					const away = Math.hypot(d.x - x, d.z - z) / d.shade.r
+					covered ||= away < 0.85
+					if (away < 1.35) light *= 1 - d.shade.k * smooth(1.35, 0.5, away)
+				}
+				// Nelle conche arriva meno luce.
+				light *= 1 - Math.max(0, Math.min(0.35, ((points[at - 1].y + points[at + 1].y + points[at - side].y + points[at + side].y) / 4 - here.y) * 0.5 / cell))
+				positions.set([x, here.y, z], n * 3)
+				normals.set([normal.x, normal.y, normal.z], n * 3)
+				colors.set(terrain.tint(x, z, here, rock), n * 3)
+				kinds.set([here.sand, rock, here.soil, light], n * 4)
+				if (!litter || covered || i === steps || j === steps) continue
+				const luck = hash(Math.round(x / cell), Math.round(z / cell), 21)
+				const seed = hash(Math.round(x / cell), Math.round(z / cell), 22)
+				const [lx, lz] = [x + (seed - 0.5) * cell * 0.9, z + (hash(Math.round(x / cell), Math.round(z / cell), 23) - 0.5) * cell * 0.9]
+				const ly = () => terrain.surface(lx, lz).y
+				if (here.sand < 0.3 && here.soil < 0.3 && rock < 0.3 && here.y < 12 && here.y > 0.6) {
+					if (luck < 0.26) tuft(litter, lx, ly(), lz, seed)
+				} else if (here.sand > 0.8 && here.y > 0.35 && luck < 0.045) flotsam(litter, lx, ly(), lz, seed)
+				else if (here.cliff > 0.45 && Math.abs(here.inland - 0.3) < 1.6 && luck < 0.2) boulder(litter, lx, ly() - 0.15, lz, seed, 1.3)
 			}
-		for (const { x, z, h, reach, far } of this.terrain.decorIn(x0 - COARSE, z0 - COARSE, x0 + CHUNK + COARSE, z0 + CHUNK + COARSE)) {
-			land ||= reach > 0 && x >= x0 && z >= z0 && x < x0 + CHUNK && z < z0 + CHUNK
-			const at = (value: number) => Math.floor(value / COARSE) + 1
-			const base = Math.round(h / COARSE)
-			const roof = base + Math.max(1, Math.round(far.tall / COARSE))
-			for (let cz = at(z - z0 - far.half); cz <= at(z - z0 + far.half); cz++)
-				for (let cx = at(x - x0 - far.half); cx <= at(x - x0 + far.half); cx++)
-					for (let y = base; y <= roof; y++) v.set(cx, y, cz, y === roof ? far.top : far.color)
-		}
-		return land ? v.toGeometry(CUBE * COARSE, { x: 1, y: SEA_LEVEL / COARSE, z: 1 }, { fixed: true, margin: 1 }) : null
+		const index: number[] = []
+		for (let j = 0; j < steps; j++)
+			for (let i = 0; i < steps; i++) {
+				const a = j * wide + i
+				const corners = [a, a + 1, a + wide, a + wide + 1]
+				if (corners.every(c => positions[c * 3 + 1] < DROWNED)) continue
+				// La diagonale segue la piega più dolce, così le creste non fanno i denti.
+				if (Math.abs(positions[a * 3 + 1] - positions[(a + wide + 1) * 3 + 1]) < Math.abs(positions[(a + 1) * 3 + 1] - positions[(a + wide) * 3 + 1])) index.push(a, a + wide, a + wide + 1, a, a + wide + 1, a + 1)
+				else index.push(a, a + wide, a + 1, a + 1, a + wide, a + wide + 1)
+			}
+		if (!index.length) return null
+		const geometry = new THREE.BufferGeometry()
+		geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+		geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+		geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+		geometry.setAttribute('aGround', new THREE.BufferAttribute(kinds, 4))
+		geometry.setIndex(index)
+		geometry.computeBoundingSphere()
+		return geometry
 	}
 }
-
-/** Sotto l'erba c'è terra a strati. */
-const layer = (y: number, top: number, color: number) =>
-	y === top || top <= 5 || y === top - 1 ? color : y % 4 ? 0x9a7a52 : 0x8a6c47
