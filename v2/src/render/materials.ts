@@ -57,7 +57,7 @@ float hazeAt(vec2 p) {
 	vec2 uv = p / uFogSize + 0.5;
 	float beyond = length(max(abs(uv - 0.5) - 0.5, 0.0)) * uFogSize / ${FADE.toFixed(1)};
 	vec4 field = texture2D(uFog, uv);
-	return clamp(max(1.0 - field.r, (1.0 - field.b) * ${VEILED.toFixed(2)}) + beyond, 0.0, 1.0);
+	return clamp(max(1.0 - field.r, (1.0 - field.g) * ${VEILED.toFixed(2)}) + beyond, 0.0, 1.0);
 }`
 
 /** Ogni quanto si ridisegna la nebbia, e quanto ci mette ad aprirsi. */
@@ -82,9 +82,9 @@ export class Atmosphere {
 		islands: Circle[],
 	) {
 		const { n } = vision
-		this.cells = new Float32Array(n * n * 4)
-		this.pixels = new Uint8Array(n * n * 4)
-		this.texture = new THREE.DataTexture(this.pixels, n, n, THREE.RGBAFormat)
+		this.cells = new Float32Array(n * n * 2)
+		this.pixels = new Uint8Array(n * n * 2)
+		this.texture = new THREE.DataTexture(this.pixels, n, n, THREE.RGFormat)
 		this.texture.magFilter = this.texture.minFilter = THREE.LinearFilter
 		const at = (i: number) => (i + 0.5) * FOG_CELL - size / 2
 		/** 1 sulle isole, poi sempre meno in mare: `wide` è fin dove resta pieno, `fade` in quanto finisce. */
@@ -134,7 +134,7 @@ export class Atmosphere {
 		this.spread()
 		const { cells, pixels, clear, coasts, vision } = this
 		for (let i = 0; i < vision.explored.length; i++)
-			for (const [k, on] of [[i * 4, clear[i]], [i * 4 + 1, vision.watched[i]], [i * 4 + 2, Math.max(vision.watched[i], coasts[i])]]) {
+			for (const [k, on] of [[i * 2, clear[i]], [i * 2 + 1, Math.max(vision.watched[i], coasts[i])]]) {
 				cells[k] += (on - cells[k]) * share
 				pixels[k] = cells[k] * 255
 			}
@@ -151,7 +151,7 @@ export class Atmosphere {
 	}
 
 	private misty(i: number) {
-		return this.cells[i * 4] < 0.99 || this.cells[i * 4 + 2] < 0.99
+		return this.cells[i * 2] < 0.99 || this.cells[i * 2 + 1] < 0.99
 	}
 
 	readonly wind = (shader: Shader) => {
@@ -175,22 +175,6 @@ export class Atmosphere {
 		shader.fragmentShader = shader.fragmentShader
 			.replace('#include <common>', '#include <common>\nvarying vec2 vFogAt; uniform sampler2D uFog; uniform float uFogSize;')
 			.replace('#include <opaque_fragment>', 'if (texture2D(uFog, vFogAt / uFogSize + 0.5).r > 0.8) discard;\n#include <opaque_fragment>')
-	}
-
-	/** Le navi sfumano dove finisce la vista, invece di comparire dal nulla. */
-	readonly fading = (shader: Shader) => {
-		Object.assign(shader.uniforms, this.uniforms)
-		shader.vertexShader = shader.vertexShader
-			.replace('#include <common>', '#include <common>\nvarying vec2 vFogAt;')
-			.replace('#include <project_vertex>', '#include <project_vertex>\nvFogAt = (modelMatrix * vec4(transformed, 1.0)).xz;')
-		shader.fragmentShader = shader.fragmentShader
-			.replace('#include <common>', '#include <common>\nvarying vec2 vFogAt; uniform sampler2D uFog; uniform float uFogSize;')
-			.replace(
-				'#include <clipping_planes_fragment>',
-				`#include <clipping_planes_fragment>
-				float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-				if (grain > 0.08 + 1.4 * texture2D(uFog, vFogAt / uFogSize + 0.5).g) discard;`,
-			)
 	}
 
 	/** Il mare mai visto sbiadisce verso le nuvole, che stanno in `clouds.ts`. */

@@ -15,7 +15,6 @@ import {
 	NO_GEAR,
 	NO_GOODS,
 	pointsFor,
-	LANDING_SECONDS,
 	STARTING_MOOD,
 	STARTING_GOODS,
 	radiusOf,
@@ -289,7 +288,6 @@ export class Game {
 			respawns: [],
 			playerRespawn: null,
 			siege: null,
-			landing: null,
 			events: [],
 		}
 		this.gradeGoods()
@@ -587,13 +585,14 @@ export class Game {
 		return own.reduce((a, b) => (distance(b.dock, from) < distance(a.dock, from) ? b : a))
 	}
 
-	/** Comincia lo sbarco: serve essere attraccati e aver battuto i difensori. */
-	land() {
-		const player = this.player
-		const port = this.world.ports.find(i => i.id === player?.dockPort)
-		if (!player?.docked || port?.owner !== 'enemy' || this.guardsOf(port.id).length) return false
-		this.world.landing ??= 0
-		return true
+	/** Il porto nemico rimasto senza difensori in cui si trova il giocatore: basta un tocco per prenderlo. */
+	get prize(): Port | undefined {
+		const { player } = this
+		return player && this.world.ports.find(port => this.isPrize(port) && distance(player, port.dock) <= port.safeRadius)
+	}
+
+	isPrize(port: Port) {
+		return port.owner === 'enemy' && !this.guardsOf(port.id).length
 	}
 
 	/** I porti del giocatore dal più vicino, con la strada da fare e il tempo che serve. */
@@ -649,31 +648,26 @@ export class Game {
 			this.player.gold += gold
 			world.events.push({ type: 'collected', gold })
 		}
-
-		if (world.landing === null) return
-		if (!this.land()) {
-			world.landing = null
-			return
-		}
-		world.landing += dt
-		if (world.landing >= LANDING_SECONDS) this.conquer()
 	}
 
-	private conquer() {
+	conquer() {
 		const { world } = this
 		const player = this.player!
-		const port = world.ports.find(i => i.id === player.dockPort)!
-		world.landing = null
+		const port = this.prize
+		if (!port) return false
 		port.owner = 'player'
 		this.gradeGoods()
 		port.truceUntil = truceFrom(Date.now())
 		// La cassa del nemico è il bottino, si ritira subito.
-		port.chest = port.chestSize / 2
+		const gold = Math.floor(port.chestSize / 2)
+		port.chest = 0
+		player.gold += gold
 		world.respawns = world.respawns.filter(r => r.spawn.guards !== port.id)
-		world.events.push({ type: 'conquered', port })
+		world.events.push({ type: 'conquered', port }, { type: 'collected', gold })
 		world.tally.conquered++
 		this.summonBoss()
 		this.gainXp(player, conquestXp(port.defence.level))
+		return true
 	}
 
 	/** Il nemico si riprende un porto: magazzino saccheggiato, i livelli restano. */

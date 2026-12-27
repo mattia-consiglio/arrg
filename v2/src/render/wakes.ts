@@ -16,6 +16,8 @@ interface Mark {
 	cos: number
 	speed: number
 	time: number
+	/** Quanto si vedeva allora la nave: nella nebbia la scia è più tenue. */
+	share: number
 }
 
 interface Trail {
@@ -26,10 +28,13 @@ interface Trail {
 
 const VERTEX = `
 attribute vec4 aWake;
+attribute float aShare;
+varying float vShare;
 varying vec2 vSea;
 varying vec4 vWake;
 void main() {
 	vWake = aWake;
+	vShare = aShare;
 	vSea = position.xz;
 	gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
 }`
@@ -40,6 +45,7 @@ uniform float uFade;
 varying vec2 vSea;
 /** Posizione attraverso il nastro, età, forza e 1 se è un'onda di prua. */
 varying vec4 vWake;
+varying float vShare;
 ${SEA_NOISE}
 void main() {
 	// Riporta i valori al centro del quadretto di mare, così anche i bordi sono a quadretti.
@@ -58,7 +64,7 @@ void main() {
 	if (edge < fine * 0.55 || foam < limit) discard;
 	bool crest = foam > limit + 0.2;
 	vec4 color = crest ? vec4(0.840, 0.940, 0.920, 0.95) : vec4(0.420, 0.720, 0.740, 0.75);
-	gl_FragColor = vec4(color.rgb, color.a * uFade);
+	gl_FragColor = vec4(color.rgb, color.a * uFade * vShare);
 	#include <colorspace_fragment>
 }`
 
@@ -69,15 +75,17 @@ export class Wakes {
 	private readonly geometry = new THREE.BufferGeometry()
 	private readonly positions = new THREE.BufferAttribute(new Float32Array(MAX_VERTICES * 3), 3)
 	private readonly wake = new THREE.BufferAttribute(new Float32Array(MAX_VERTICES * 4), 4)
+	private readonly share = new THREE.BufferAttribute(new Float32Array(MAX_VERTICES), 1)
 	private readonly index = new THREE.BufferAttribute(new Uint16Array(MAX_VERTICES * 3), 1)
 	private readonly uniforms = { uTime: { value: 0 }, uFade: { value: 1 } }
 	private vertices = 0
 	private indices = 0
 
 	constructor() {
-		for (const attribute of [this.positions, this.wake, this.index]) attribute.setUsage(THREE.DynamicDrawUsage)
+		for (const attribute of [this.positions, this.wake, this.share, this.index]) attribute.setUsage(THREE.DynamicDrawUsage)
 		this.geometry.setAttribute('position', this.positions)
 		this.geometry.setAttribute('aWake', this.wake)
+		this.geometry.setAttribute('aShare', this.share)
 		this.geometry.setIndex(this.index)
 		this.mesh = new THREE.Mesh(
 			this.geometry,
@@ -95,12 +103,12 @@ export class Wakes {
 	}
 
 	/** Segna dove si trova una nave in questo momento. */
-	follow(id: number, x: number, z: number, heading: number, speed: number, length: number, beam: number, time: number) {
+	follow(id: number, x: number, z: number, heading: number, speed: number, length: number, beam: number, time: number, share: number) {
 		let trail = this.trails.get(id)
 		if (!trail) this.trails.set(id, (trail = { length, beam, marks: [] }))
 		Object.assign(trail, { length, beam })
 		const { marks } = trail
-		const mark = { x, z, sin: Math.sin(heading), cos: Math.cos(heading), speed, time }
+		const mark = { x, z, sin: Math.sin(heading), cos: Math.cos(heading), speed, time, share }
 		const settled = marks.at(-2)
 		const last = marks.at(-1)
 		// Dopo una sconfitta la nave ricompare altrove: la scia non la insegue.
@@ -120,7 +128,7 @@ export class Wakes {
 			else if (fade > 0) for (const side of [-1, 0, 1]) this.ribbon(trail, side, time)
 		}
 		this.geometry.setDrawRange(0, this.indices)
-		this.positions.needsUpdate = this.wake.needsUpdate = this.index.needsUpdate = true
+		this.positions.needsUpdate = this.wake.needsUpdate = this.share.needsUpdate = this.index.needsUpdate = true
 		this.mesh.visible = this.indices > 0
 	}
 
@@ -139,6 +147,7 @@ export class Wakes {
 			const strength = Math.min(1, Math.max(0, (speed - 1) / 6))
 			for (const across of [-1, 1]) {
 				this.positions.setXYZ(this.vertices, x + cos * across * half, 0.045, z - sin * across * half)
+				this.share.setX(this.vertices, mark.share)
 				this.wake.setXYZW(this.vertices++, across, age / LIFE, strength, side ? 1 : 0)
 			}
 			if (!i) return

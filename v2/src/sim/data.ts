@@ -29,8 +29,6 @@ export const MAX_LOOK_LEVEL = 10
 /** Una sola statistica non può superare questa quota dei punti. */
 export const MAX_STAT_SHARE = 0.7
 const SAFE_RADIUS = 36
-/** Secondi di sbarco per conquistare un porto rimasto senza difensori. */
-export const LANDING_SECONDS = 8
 
 interface Category {
 	name: string

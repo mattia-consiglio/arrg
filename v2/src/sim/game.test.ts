@@ -935,28 +935,26 @@ describe('conquista', () => {
 		return { game, port, player: game.player! }
 	}
 
-	it('si sbarca solo dopo aver battuto i difensori', () => {
-		const { game, port, player } = toBoscosa()
-		expect(player.docked).toBe(true)
-		expect(game.land()).toBe(false)
+	it('battuti i difensori si conquista con un tocco nell\'area del porto, senza attraccare', () => {
+		const game = new Game(2)
+		const port = portOf(game, 2)
+		const player = game.player!
+		const near = (far: number) =>
+			Object.assign(player, { x: port.dock.x + Math.sin(port.dockHeading) * far, z: port.dock.z + Math.cos(port.dockHeading) * far, dockPort: null, docked: false })
+		near(20)
+		expect(game.prize).toBeUndefined()
+		expect(game.conquer()).toBe(false)
 		game.world.ships = game.world.ships.filter(s => s.guards !== port.id)
-		expect(game.land()).toBe(true)
-		run(game, 9)
+		near(port.safeRadius + 10)
+		expect(game.conquer()).toBe(false)
+		near(20)
+		expect(game.prize).toBe(port)
+		expect(game.conquer()).toBe(true)
 		expect(port.owner).toBe('player')
-		expect(game.port).toBe(port)
+		expect(player.docked).toBe(false)
 		expect(player.gold).toBeGreaterThan(0)
 		expect(player.level).toBeGreaterThan(1)
-	})
-
-	it('andarsene interrompe lo sbarco', () => {
-		const { game, port } = toBoscosa()
-		game.world.ships = game.world.ships.filter(s => s.guards !== port.id)
-		game.land()
-		run(game, 3)
-		game.sailTo({ x: 0, z: 200 })
-		run(game, 10)
-		expect(port.owner).toBe('enemy')
-		expect(game.world.landing).toBeNull()
+		expect(game.conquer()).toBe(false)
 	})
 
 	it('chi attacca una torre ha contro tutti i difensori, e la torre non si muove', () => {

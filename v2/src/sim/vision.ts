@@ -7,6 +7,9 @@ const EVERY = 0.2
 /** Parte del raggio in cui la vista va calando. */
 const DIMMING = 0.35
 
+/** Quanto bene si vede a una certa distanza: tutto da vicino, poi sempre meno fino al limite. */
+const sharpness = (d: number, r: number) => Math.max(0, Math.min(1, (1 - d / r) / DIMMING))
+
 export const fogCells = (size: number) => Math.ceil(size / FOG_CELL)
 
 /** Cosa si vede adesso e cosa si è già visto. */
@@ -45,7 +48,7 @@ export class Vision {
 		for (const eye of eyes)
 			this.within(eye, (i, d) => {
 				this.explored[i] = 1
-				this.watched[i] = Math.max(this.watched[i], Math.min(1, (1 - d / eye.r) / DIMMING))
+				this.watched[i] = Math.max(this.watched[i], sharpness(d, eye.r))
 			})
 		for (const zone of found) this.within(zone, i => (this.explored[i] = 1))
 		this.version++
@@ -65,6 +68,11 @@ export class Vision {
 	/** Qualcuno di amico lo vede adesso. */
 	sees(p: Point) {
 		return this.eyes.some(eye => distance(eye, p) <= eye.r)
+	}
+
+	/** Quanto si vede bene adesso, da 0 a 1. */
+	clarity(p: Point) {
+		return Math.max(0, ...this.eyes.map(eye => sharpness(distance(eye, p), eye.r)))
 	}
 
 	/** È già stato visto almeno una volta. */

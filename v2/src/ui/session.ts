@@ -2,7 +2,7 @@ import { Sound } from '../audio/sound'
 import { View } from '../render/view'
 import { beastHeight } from '../render/beastModel'
 import { shipHeight } from '../render/shipModel'
-import { ABILITIES, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, LANDING_SECONDS, NO_GOODS, statsFor, GOODS, GOOD_IDS, knowsHow } from '../sim/data'
+import { ABILITIES, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, NO_GOODS, statsFor, GOODS, GOOD_IDS, knowsHow } from '../sim/data'
 import { Game, type AwayReport } from '../sim/game'
 import { dayTime, type DayTime } from '../sim/monsters'
 import { SEIZE_SECONDS } from '../sim/sieges'
@@ -170,9 +170,9 @@ export interface Hud {
 		towers: { standing: number; most: number }
 		/** Ore di tregua rimaste, 0 se può essere attaccato, null se nessuno può prenderlo. */
 		truce: number | null
-		/** Da 0 a 1, null se non si sta sbarcando. */
-		landing: number | null
 	} | null
+	/** Il porto che si può conquistare adesso, con un tocco. */
+	prize: string | null
 	/** Assalto in corso a un porto del giocatore. */
 	siege: { portId: number; name: string; arrived: boolean; enemies: number; towers: number; seizing: number } | null
 	sea: SeaInfo
@@ -462,7 +462,7 @@ export class Session {
 		this.awayReport = null
 		this.publish()
 	}
-	land = () => this.settle(this.game.land())
+	conquer = () => this.settle(this.game.conquer())
 	repairNow = () => this.settle(this.game.repairNow())
 	setLevel = (level: number) => {
 		if (this.settle(this.game.setLevel(level))) this.say(`Ora sei al livello ${level}`)
@@ -754,9 +754,9 @@ export class Session {
 						guards: this.game.guardsOf(port.id).length,
 						towers: { standing: this.game.sieges.towersOf(port).length, most: port.defence.towers },
 						truce: this.game.sieges.isHome(port) ? null : Math.max(0, Math.ceil((port.truceUntil - Date.now()) / 3_600_000)),
-						landing: world.landing === null ? null : world.landing / LANDING_SECONDS,
 					}
 				: null,
+			prize: this.game.prize?.name ?? null,
 			siege: this.readSiege(),
 			sea: world.sea,
 			seas: this.readSeas(),
@@ -957,6 +957,7 @@ export class Session {
 			el.classList.toggle('trader', trader)
 			el.classList.toggle('angry', ship.targetId !== null && ship.owner === 'enemy')
 			this.place(el, ship, map ? 0 : this.mastHeight(ship))
+			el.style.opacity = this.view.shareOf(ship.id).toFixed(2)
 			const { maxHp } = statsFor(ship)
 			const share = Math.max(0, ship.hp / maxHp)
 			const life = map ? '' : `${Math.max(0, Math.ceil(ship.hp))}/${maxHp}`

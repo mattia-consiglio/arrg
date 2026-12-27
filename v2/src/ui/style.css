@@ -1107,6 +1107,34 @@ ul.crew.known {
 	display: block;
 	padding: 2px 0 4px 44px;
 }
+.hud .conquer {
+	position: absolute;
+	bottom: max(12px, env(safe-area-inset-bottom));
+	left: 0;
+	right: 0;
+	width: fit-content;
+	min-width: 220px;
+	min-height: 72px;
+	margin: 0 auto;
+	padding: 8px 26px 12px;
+	font-size: 28px;
+	line-height: 1;
+	text-align: left;
+	animation: beckon 1.4s ease-in-out infinite;
+}
+.hud .conquer.raised {
+	bottom: max(96px, calc(env(safe-area-inset-bottom) + 86px));
+}
+.conquer small {
+	display: block;
+	margin-top: 3px;
+	font-size: 16px;
+}
+@keyframes beckon {
+	50% {
+		transform: scale(1.05);
+	}
+}
 .hud .dash {
 	position: absolute;
 	left: max(12px, env(safe-area-inset-left));

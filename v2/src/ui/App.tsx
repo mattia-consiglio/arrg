@@ -137,6 +137,15 @@ function Panels({ session }: { session: Session }) {
 				)}
 			</nav>
 			{editing && <RouteEditor route={editing} hud={hud} session={session} />}
+			{!panel && !editing && !hud.mapOpen && !hud.sunk && hud.prize && (
+				<button className={`fire with-icon conquer ${hud.target || hud.port || trader || warship ? 'raised' : ''}`} onClick={session.conquer}>
+					<Icon name="land" size={44} />
+					<span>
+						Conquista
+						<small>{hud.prize}</small>
+					</span>
+				</button>
+			)}
 			{!panel && !editing && <Target hud={hud} session={session} />}
 			{!panel && !editing && trader && (
 				<TraderCard route={trader} trader={hud.trader!} session={session} openRoutes={() => session.editRoute(trader.id)} />
@@ -158,16 +167,9 @@ function Panels({ session }: { session: Session }) {
 									: 'Equipaggio a terra, provviste ferme'
 								: hud.port.guards
 									? `Porto nemico, difensori: ${hud.port.guards}`
-									: hud.port.landing === null
-										? 'Senza difensori: puoi sbarcare'
-										: 'Sbarco in corso, resta al molo'}
+									: 'Senza difensori: puoi conquistarlo'}
 						</p>
 					</div>
-					{!hud.port.friendly && !hud.port.guards && (
-						<IconButton icon="land" label="Sbarca" fire disabled={hud.port.landing !== null} act={session.land}>
-							{hud.port.landing !== null && `${Math.round(hud.port.landing * 100)}%`}
-						</IconButton>
-					)}
 					{canShop && hud.repairCost > 0 && (
 						<IconButton
 							icon="repair"
@@ -425,7 +427,7 @@ function Hint() {
 				<li>Tocca il mare per navigare, un porto per attraccare.</li>
 				<li>Tocca una nave per selezionarla. Doppio tocco: attacca un nemico, segue un tuo mercantile.</li>
 				<li>Affonda navi per salire di livello. Spendi l'oro nel negozio del tuo porto.</li>
-				<li>Per conquistare un porto batti torri e difensori, poi attracca e sbarca.</li>
+				<li>Per conquistare un porto batti torri e difensori, poi tocca Conquista.</li>
 				<li>Trascina per spostare la vista, due dita per lo zoom.</li>
 			</ul>
 			<button className="fire" onClick={close}>

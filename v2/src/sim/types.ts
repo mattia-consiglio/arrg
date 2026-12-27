@@ -343,8 +343,6 @@ export interface World {
 	playerRespawn: number | null
 	/** Assalto in corso a un porto del giocatore. */
 	siege: { portId: number; arrived: boolean; time: number; seizing: number } | null
-	/** Secondi di sbarco già passati, null se non si sta sbarcando. */
-	landing: number | null
 	events: GameEvent[]
 }
 

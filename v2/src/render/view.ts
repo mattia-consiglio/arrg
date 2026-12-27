@@ -15,7 +15,7 @@ import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
 import { towerGeometry, towerMuzzle } from './towerModel'
 import { shipBeam, muzzleOf, shipGeometry, shipLights, type ShipCategory } from './shipModel'
-import { createShipMaterials, createSwimMaterials } from './shipMaterial'
+import { createShipMaterials, createSwimMaterials, Fading } from './shipMaterial'
 import { TapMarks } from './tapMarks'
 import { Terrain } from './terrain'
 import { Wakes } from './wakes'
@@ -26,6 +26,8 @@ const ISO_YAW = Math.PI / 4
 const TOP_PITCH = Math.PI / 2 - 0.001
 const MIN_VIEW = 26
 const MAX_VIEW = 95
+/** Quanto si vede almeno un nemico con cui si combatte, o appena entrato nella vista. */
+const FIGHTING_SHARE = 0.12
 const BEAST_ON_MAP = 1.5
 const MIN_MAP = 260
 /** Quanto bisogna insistere oltre il limite prima che si apra la mappa. */
@@ -74,6 +76,7 @@ interface ShipView {
 	/** Bracciate di un mostro e materiali che lo piegano, null per chi non nuota così. */
 	stroke: number
 	swim: ReturnType<typeof createSwimMaterials> | null
+	fading: Fading
 }
 
 interface Sinking {
@@ -629,9 +632,9 @@ export class View {
 	private makeShip(ship: Ship): ShipView {
 		const style = isBeast(ship.category) && SWIMMERS[ship.category]
 		const swim = style ? createSwimMaterials(this.atmosphere, style) : null
-		const { solid, shadow } = swim ?? this.shipMaterials
-		const mesh = new THREE.Mesh(this.geometryOf(ship), ship.category === 'tower' ? this.shipMaterials.tower : solid)
-		mesh.customDepthMaterial = shadow
+		const skin = swim ?? this.shipMaterials
+		const mesh = new THREE.Mesh(this.geometryOf(ship), ship.category === 'tower' ? this.shipMaterials.tower : skin.solid)
+		mesh.customDepthMaterial = skin.shadow
 		mesh.castShadow = mesh.receiveShadow = true
 		const group = new THREE.Group()
 		group.add(mesh)
@@ -645,7 +648,7 @@ export class View {
 			lights.renderOrder = GLOW_ORDER
 			group.add(lights)
 		}
-		return { group, mesh, lights, level: ship.level, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, heading: ship.heading, glow, stroke: ship.id * 1.7, swim }
+		return { group, mesh, lights, level: ship.level, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, heading: ship.heading, glow, stroke: ship.id * 1.7, swim, fading: new Fading(mesh, skin) }
 	}
 
 	private syncShips(dt: number) {
@@ -667,6 +670,7 @@ export class View {
 				view.mesh.geometry = this.geometryOf(ship)
 				if (view.lights) view.lights.geometry = shipLights(ship)
 			}
+			this.fade(ship, view, dt)
 			view.kickSpeed += (-view.kick * 60 - view.kickSpeed * 5) * dt
 			view.kick += view.kickSpeed * dt
 			if (isBeast(ship.category)) {
@@ -688,18 +692,34 @@ export class View {
 			// Sulla mappa le navi sono ingrandite, altrimenti sarebbero puntini.
 			view.group.scale.setScalar(this.onMap(1 / 180))
 			if (!this.inSight(ship)) continue
-			this.addHullWater(ship, 1)
+			this.addHullWater(ship, view.fading.share)
 			this.leaveWake(ship, view, dt)
-			if (ship.hp < statsFor(ship).maxHp * BURNING_BELOW && Math.random() < dt * 14)
+			if (ship.hp < statsFor(ship).maxHp * BURNING_BELOW && view.fading.share > 0.4 && Math.random() < dt * 14)
 				this.particles.burning(ship.x, 1.6, ship.z)
 		}
 		for (const [id, view] of this.ships)
 			if (!alive.has(id)) {
 				this.scene.remove(view.group)
+				view.fading.dispose()
 				view.swim?.solid.dispose()
+				view.swim?.hollow.dispose()
 				view.swim?.shadow.dispose()
 				this.ships.delete(id)
 			}
+	}
+
+	/** Chi si allontana nella nebbia sfuma a poco a poco, chi combatte con noi non sparisce mai del tutto. */
+	private fade(ship: Ship, { fading, lights }: ShipView, dt: number) {
+		const clear = ship.owner === 'player' ? 1 : Math.max(FIGHTING_SHARE, this.game.vision.clarity(ship))
+		const share = ship.owner === 'player' ? 1 : fading.share + (clear - fading.share) * (1 - Math.exp(-dt * 5))
+		fading.set(share)
+		if (lights) lights.visible = share > 0.6
+	}
+
+	/** Quanto si vede una nave, per sfumare anche la sua scritta. */
+	shareOf(id: number) {
+		const view = this.ships.get(id)
+		return view && view.mesh.material !== this.shipMaterials.tower ? view.fading.share : 1
 	}
 
 	/** Ogni mostro si muove a modo suo: chi nuota di traverso, chi pulsa, chi ondeggia. */
@@ -723,9 +743,9 @@ export class View {
 		group.rotation.set(Math.sin(t * 0.8) * 0.04 + Math.abs(view.kick) * 1.6, ship.heading + sway, Math.sin(t * 0.9 + 1) * 0.05)
 		const pulse = kind === 'jelly' ? Math.sin(t * 2.4) * 0.07 : 0
 		group.scale.set(size * (1 + pulse), size * (1 - pulse), size * (1 + pulse))
-		if (view.glow) view.glow.material.opacity = darkness(skyTime(this.game.world)) * (0.11 + Math.sin(t * 3) * 0.02) * (1 - ease(this.mapBlend))
+		if (view.glow) view.glow.material.opacity = darkness(skyTime(this.game.world)) * (0.11 + Math.sin(t * 3) * 0.02) * (1 - ease(this.mapBlend)) * view.fading.share
 		if (!this.inSight(ship)) return
-		this.addHullWater(ship, 1)
+		this.addHullWater(ship, view.fading.share)
 		this.leaveWake(ship, view, 0)
 	}
 
@@ -759,7 +779,7 @@ export class View {
 	/** Segna la scia sul mare e alza gli spruzzi di prua. */
 	private leaveWake(ship: Ship, view: ShipView, dt: number) {
 		const { length, beam } = this.hullOf(ship)
-		this.wakes.follow(ship.id, ship.x, ship.z, ship.heading, ship.speed, length, beam, this.time)
+		this.wakes.follow(ship.id, ship.x, ship.z, ship.heading, ship.speed, length, beam, this.time, view.fading.share)
 		view.spray -= dt * ship.speed
 		if (view.spray > 0 || ship.speed < 3.6) return
 		view.spray = 0.55
@@ -849,7 +869,8 @@ export class View {
 		}
 
 		for (const port of this.game.world.ports)
-			this.safeRings.get(port.id)!.visible = port.owner === 'player'
+			// Un porto nemico senza più difensori mostra fin dove bisogna arrivare per prenderlo.
+			this.safeRings.get(port.id)!.visible = port.owner === 'player' || (this.game.isPrize(port) && this.game.vision.knows(port.dock))
 
 		this.syncRoutes()
 
