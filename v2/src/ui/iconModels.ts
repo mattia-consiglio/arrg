@@ -356,6 +356,54 @@ const MODELS = {
 		for (let row = 0; row < 5; row++)
 			for (let i = 0; i < 4; i++) m.paint(row % 2 ? 0x8fd06a : 0x54b887, cut(disc(4.5 + i * 5 + (row % 2) * 2.5, 5 + row * 4, 2.4), (u, v) => !smallShield(u, v)))
 	},
+	cotton: m => {
+		m.fill(DARK_WOOD, (x, y, z) => z < 9 && Math.hypot(x - 12, y - 12) < 1.6 + (z > 5 ? (z - 5) * 1.6 : 0))
+		for (const [x, y, z] of [[7, 12, 13], [16, 9, 13], [14, 17, 13], [12, 12, 18]]) m.fill(0xfaf7ee, (a, b, c) => Math.hypot(a - x, b - y, c - z) < 5.4)
+	},
+	cloth: m => {
+		// Una pezza arrotolata, con il lembo che scende.
+		m.fill(0xf0e4c6, (x, y, z) => x >= 1 && x < 23 && Math.hypot(y - 10, z - 8) < 7.6)
+		m.fill(0xc9b88f, (x, y, z) => (x < 2 || x > 21) && Math.hypot(y - 10, z - 8) < 3)
+		m.box(0xe2d3ae, 3, 16, 0, 18, 7, 2).box(0x3f8f6b, 3, 20, 0, 18, 1, 3)
+	},
+	nugget: m => {
+		for (const [x, y, z, r2] of [[8, 9, 5, 7], [17, 14, 4, 5.5], [11, 18, 4, 5], [12, 11, 12, 5.5]])
+			m.fill(0x8d8471, (a, b, c) => Math.hypot(a - x, b - y, c - z) < r2 && (a * 3 + b * 5 + c * 7) % 11 < 4).fill(0xf0b52e, (a, b, c) => Math.hypot(a - x, b - y, c - z) < r2 && (a * 3 + b * 5 + c * 7) % 11 >= 4)
+	},
+	bullion: m => {
+		for (const [x, y, z] of [[1, 3, 0], [12, 3, 0], [6.5, 3, 7]])
+			m.fill(0xffc933, (a, b, c) => {
+				const slope = (c - z) * 0.28
+				return c >= z && c < z + 7 && a > x + slope && a < x + 10 - slope && b > y + slope && b < y + 19 - slope
+			})
+	},
+	jewel: m => {
+		m.fill(0xffc933, (x, y, z) => z < 7 && Math.hypot(x - 12, y - 12) < 9.5 && Math.hypot(x - 12, y - 12) > 6.4)
+		m.fill(0xd2335c, (x, y, z) => z >= 5 && z < 21 && Math.abs(x - 12) + Math.abs(y - 12) < (z < 13 ? (z - 4) * 1.15 : z < 16 ? 10.4 : (22 - z) * 1.7))
+	},
+	moon: m => {
+		m.fill(0xdfe9ff, (x, y, z) => Math.hypot(x - 12, y - 12, z - 12) < 9.5).fill(0xb4c6f2, (x, y, z) => Math.hypot(x - 12, y - 12, z - 12) < 9.6 && (x + y * 2 + z * 3) % 13 < 3)
+		m.fill(0x5d6a94, (x, y, z) => z < 4 && Math.hypot(x - 12, y - 12) < 8)
+	},
+	salt: m => {
+		for (const [x, y, w, h] of [[4, 5, 8, 17], [12, 10, 9, 12], [5, 14, 7, 9]]) m.box(0xf3a9b4, x, y, 0, w, w, h).box(0xffd3d8, x + 1, y + 1, h, w - 2, w - 2, 2)
+	},
+	bone: m => {
+		m.fill(0xf0e8d2, (x, y, z) => x > 5 && x < 19 && Math.hypot(y - 12, z - 7) < 3.6)
+		for (const x of [4, 20]) for (const y of [8, 16]) m.fill(0xfaf4e2, (a, b, c) => Math.hypot(a - x, b - y, c - 7) < 4.8)
+	},
+	crown: m => {
+		m.fill(0xffc933, (x, y, z) => {
+			const far = Math.hypot(x - 12, y - 12)
+			return far < 10.5 && far > 7.6 && (z < 9 || z < 9 + 8 * Math.max(0, Math.cos(Math.atan2(x - 12, y - 12) * 6)))
+		})
+		m.fill(0xc8323a, (x, y, z) => z >= 3 && z < 6 && Math.hypot(x - 12, y - 12) > 9.6 && Math.hypot(x - 12, y - 12) < 10.6)
+	},
+	sea: m => {
+		m.slab(DEEP_BLUE, rect(0, 0, 24, 24), 0, 3)
+		m.fill(BLUE, (x, y, z) => z >= 3 && z < 7 + Math.sin(x * 0.55 + y * 0.3) * 3)
+		m.fill(SAIL, (x, y, z) => z >= 7 && z < 7 + Math.sin(x * 0.55 + y * 0.3) * 3 && Math.sin(x * 0.55 + y * 0.3) > 0.72)
+	},
 	claw: m => {
 		m.matte = true
 		m.plate(0xd6553a, any(line(7, 3, 2, 10, 8), cut(disc(14, 14, 9.6), polygon([13, 14], [26, 11], [22, 26])))).plate(0xf6e3cf, any(disc(20.6, 10.6, 1.2), disc(15.6, 21, 1.2)), 7, 6)

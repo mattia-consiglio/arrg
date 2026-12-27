@@ -10,6 +10,7 @@ import { RouteEditor } from './RouteEditor'
 import { SettingsPanel, ShipPanel, ShopPanel, type PanelName } from './Panels'
 import { DashButton, WarshipCard } from './FleetPanels'
 import { markLost } from './save'
+import { Victory } from './Seas'
 import { Session, type Hud } from './session'
 
 const HINT_KEY = 'arrg2.hint'
@@ -222,6 +223,7 @@ function Panels({ session }: { session: Session }) {
 					}}
 				/>
 			)}
+			{hud.victory && <Victory victory={hud.victory} session={session} openSeas={() => openFleet('seas')} />}
 			{hud.away && <AwayPanel away={hud.away} close={session.closeAway} />}
 			<Hint />
 			{hud.superseded && (
@@ -239,7 +241,7 @@ function Panels({ session }: { session: Session }) {
 }
 
 /** Orologio di un giorno intero: la parte scura è la notte, la lancetta l'ora. In mezzo il sole diventa luna. */
-function DayClock({ day: { hour, night, dark } }: Pick<Hud, 'day'>) {
+function DayClock({ day: { hour, night, dark, endless } }: Pick<Hud, 'day'>) {
 	const minutes = Math.floor((hour % 1) * 6) * 10
 	return (
 		<p className="day" title="Di notte i mostri sono più forti">
@@ -249,7 +251,7 @@ function DayClock({ day: { hour, night, dark } }: Pick<Hud, 'day'>) {
 			</i>
 			<span>
 				{Math.floor(hour)}:{String(minutes).padStart(2, '0')}
-				<small>{night ? `alba alle ${DAWN_HOUR}` : `notte alle ${DUSK_HOUR}`}</small>
+				<small>{endless ? 'notte senza fine' : night ? `alba alle ${DAWN_HOUR}` : `notte alle ${DUSK_HOUR}`}</small>
 			</span>
 		</p>
 	)

@@ -3,12 +3,15 @@ import { CATEGORIES, HUNT_MARGIN, isBeast, KRAKEN_LEVEL, WORLD_SIZE } from './da
 import { traderBerth } from './quay'
 import { distance, shoreDistance, type Navigator } from './path'
 import { nextRandom } from './random'
+import { nightIn, type SeaInfo } from './seas'
 import type { BeastId, EnemySpawn, Lair, Point, Ship, World } from './types'
 
 /** Un giorno dura otto minuti, di cui tre di notte. */
-const DAY = 480
+export const DAY = 480
 const DUSK = 300 / DAY
 const LAIRS = 10
+/** Quanti in più nel mare dei mostri. */
+const MORE_LAIRS = 6
 /** Attorno al porto di partenza non ci sono covi, così chi comincia non ci finisce per caso. */
 const QUIET_START = 190
 const LAIR_RADIUS = 34
@@ -42,8 +45,11 @@ export interface DayTime {
 	night: boolean
 	/** Quanto è già buio, da 0 a 1. */
 	dark: number
+	/** Qui il sole non sorge mai. */
+	endless: boolean
 }
-export const dayTime = (time: number): DayTime => ({
+export const dayTime = (time: number, endless = false): DayTime => ({
+	endless,
 	hour: (((time % DAY) / DAY) * 24 + DAWN_HOUR) % 24,
 	night: isNight(time),
 	dark: darkness(time),
@@ -60,17 +66,18 @@ function nearRoute(p: Point, route: Point[]) {
 }
 
 /** I covi sono fissi per tutta la partita: deboli verso il centro del mare, forti ai bordi. */
-export function placeLairs(map: number, { islands, ports }: Atlas, navigator: Navigator): Lair[] {
+export function placeLairs(map: number, { islands, ports }: Atlas, navigator: Navigator, { rise, rule }: Pick<SeaInfo, 'rise' | 'rule'> = { rise: 0, rule: null }): Lair[] {
+	const wanted = LAIRS + (rule === 'beasts' ? MORE_LAIRS : 0)
 	const [first, second] = [1, 2].map(id => traderBerth(islands, ports.find(port => port.id === id)!, 0))
 	const route = [first, ...navigator.find(first, second), ...navigator.find(second, first)]
 	const state = { seed: map * 7919 + 13 }
 	const lairs: Lair[] = []
 	const most = WORLD_SIZE / 2 - LAIR_RADIUS - 10
 	let stuck = 0
-	for (let tries = 0; lairs.length < LAIRS && tries < 20_000; tries++) {
+	for (let tries = 0; lairs.length < wanted && tries < 20_000; tries++) {
 		// Uno per anello. Dove le isole non lasciano posto si cerca sempre più lontano dal proprio anello.
 		const drift = (nextRandom(state) - 0.5) * (stuck++ / 40)
-		const out = most * Math.max(0, Math.min(1, (lairs.length + nextRandom(state) + drift) / LAIRS))
+		const out = most * Math.max(0, Math.min(1, (lairs.length + nextRandom(state) + drift) / wanted))
 		const angle = nextRandom(state) * Math.PI * 2
 		const at = { x: Math.sin(angle) * out, z: Math.cos(angle) * out }
 		if (
@@ -86,7 +93,7 @@ export function placeLairs(map: number, { islands, ports }: Atlas, navigator: Na
 			...at,
 			id: lairs.length + 1,
 			r: LAIR_RADIUS,
-			level: Math.max(1, Math.round(1 + (9 * out) / most + nextRandom(state) - 0.5)),
+			level: rise + Math.max(1, Math.round(1 + (9 * out) / most + nextRandom(state) - 0.5)),
 			shipId: null,
 			left: 0,
 			rest: 0,
@@ -138,12 +145,12 @@ export class Lairs {
 	private rest(lair: Lair, seconds: number) {
 		lair.shipId = null
 		lair.left = lair.rest = seconds
-		lair.next = this.pick(lair, isNight(this.sea.world.time + seconds))
+		lair.next = this.pick(lair, nightIn(this.sea.world, seconds))
 	}
 
 	step(dt: number) {
 		const { world, ship } = this.sea
-		const night = isNight(world.time)
+		const night = nightIn(world)
 		for (const lair of world.lairs) {
 			const beast = ship(lair.shipId)
 			if (beast) {

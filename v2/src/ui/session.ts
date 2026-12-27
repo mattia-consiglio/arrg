@@ -17,12 +17,13 @@ import {
 } from '../sim/progress'
 import { productOf, stopAt } from '../sim/itinerary'
 import { SETBACKS, type YardState } from '../sim/yard'
-import type { Garrison, Gear, GearId, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId } from '../sim/types'
-import { clock } from './format'
+import type { Garrison, Gear, GearId, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId, Tally } from '../sim/types'
+import { clock, upper } from './format'
 import { beastUrl, iconUrl } from './Icon'
 import { listen } from './input'
 import { RouteHandles } from './routeHandles'
-import { adoptSave, loadSave, loadSettings, markLost, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
+import { goodsIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
+import { sailAway, seasElsewhere, adoptSave, loadSave, loadSettings, markLost, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
 
 const MAX_FRAME = 0.1
 const MAX_STEP = 1 / 30
@@ -166,6 +167,12 @@ export interface Hud {
 	} | null
 	/** Assalto in corso a un porto del giocatore. */
 	siege: { portId: number; name: string; arrived: boolean; enemies: number; towers: number; seizing: number } | null
+	sea: SeaInfo
+	seas: SeaCard[]
+	/** Vero se si può partire adesso per un altro mare. */
+	canLeave: boolean
+	/** Appena battuto l'ammiraglio di questo mare. */
+	victory: { sea: SeaInfo; next: SeaInfo; finale: boolean; tally: Tally } | null
 	/** Che ore sono nel mondo di gioco. */
 	day: DayTime
 	sunk: boolean
@@ -174,6 +181,15 @@ export interface Hud {
 	/** Appena salito di livello: la festa resta qualche secondo. */
 	levelUp: { level: number; points: number; abilities: { name: string; effect: string }[] } | null
 	message: { id: number; text: string } | null
+}
+
+export interface SeaCard extends SeaInfo {
+	here: boolean
+	beaten: boolean
+	/** Quanti porti ha qui il giocatore, null se non c'è mai stato. */
+	owned: number | null
+	open: boolean
+	followers: number
 }
 
 /** Posto occupato da una scritta, in pixel. */
@@ -198,6 +214,7 @@ export class Session {
 	private awayReport: Hud['away'] = null
 	private hiddenAt = 0
 	private superseded = false
+	private victory: Hud['victory'] = null
 	private levelUp: Hud['levelUp'] = null
 	private levelUpLeft = 0
 	private frame = 0
@@ -524,6 +541,13 @@ export class Session {
 				if (event.amount) this.say(`+${event.amount} ${GOODS[event.good].name}${event.full ? ', ma la stiva è piena' : ''}`, 4)
 				else this.say(`Stiva piena: ${GOODS[event.good].name} resta in mare`, 3)
 			}
+			if (event.type === 'boss') this.say(`${upper(this.game.world.sea.admiral)} è in mare! Cerca la corona sulla mappa`, 9)
+			if (event.type === 'bossBeaten') {
+				const { sea, tally } = this.game.world
+				this.victory = { sea, next: seaOf(sea.number + 1), finale: sea.number === CAMPAIGN, tally: { ...tally } }
+				this.view.celebrate()
+				this.save()
+			}
 			if (event.type === 'lostInterest') this.say('Ha smesso di inseguirti')
 			if (event.type === 'respawn')
 				this.say(`Dopo la sconfitta riparti dal livello ${this.game.player?.level}`, 5)
@@ -611,7 +635,7 @@ export class Session {
 			target: target
 				? {
 						id: target.id,
-						name: CATEGORIES[target.category].name,
+						name: target.category === 'boss' ? upper(world.sea.admiral) : CATEGORIES[target.category].name,
 						level: target.level,
 						hp: Math.ceil(target.hp),
 						maxHp: statsFor(target).maxHp,
@@ -684,12 +708,45 @@ export class Session {
 					}
 				: null,
 			siege: this.readSiege(),
-			day: dayTime(world.time),
+			sea: world.sea,
+			seas: this.readSeas(),
+			canLeave: !!player?.docked && port?.owner === 'player' && !world.siege,
+			victory: this.victory,
+			day: dayTime(skyTime(world), world.sea.rule === 'night'),
 			sunk: !player,
 			superseded: this.superseded,
 			levelUp: this.levelUp,
 			message: this.message,
 		}
+	}
+
+	/** I mari visitati, quello di adesso e il primo ancora da aprire. */
+	private readSeas(): SeaCard[] {
+		const { world, squadron } = this.game
+		const visited = [
+			...seasElsewhere(),
+			{ sea: world.sea.number, beaten: world.beaten, ports: world.ports.filter(p => p.owner === 'player').length },
+		].sort((a, b) => a.sea - b.sea)
+		const last = visited[visited.length - 1]
+		const followers = squadron.mates({ kind: 'follow', id: 0 }).length
+		return [
+			...visited.map(({ sea, beaten, ports }) => ({ ...seaOf(sea), here: sea === world.sea.number, beaten, owned: ports, open: true, followers })),
+			{ ...seaOf(last.sea + 1), here: false, beaten: false, owned: null, open: last.beaten, followers },
+		]
+	}
+
+	/** Le merci che esistono in questo mare. */
+	get goods() {
+		return goodsIn(this.game.world)
+	}
+
+	sailToSea = (number: number) => {
+		if (!this.hud.canLeave || !this.hud.seas.some(s => s.number === number && s.open && !s.here)) return
+		this.changeGame(() => sailAway(number))
+	}
+	closeVictory = () => {
+		this.victory = null
+		this.publish()
 	}
 
 	private portName(id: number) {
@@ -848,7 +905,7 @@ export class Session {
 			}
 			const trader = ship.owner === 'player' && ship.id !== this.game.world.playerId
 			const beast = isBeast(ship.category) && !map && ship.category
-			const kind = beast ? `${CATEGORIES[beast].name} · Liv` : ship.category === 'tower' ? 'Torre' : trader ? (map ? 'Mio · Liv' : ship.category === 'cargo' ? 'Mio mercantile · Liv' : `${CATEGORIES[ship.category].name} · Liv`) : 'Liv'
+			const kind = beast ? `${CATEGORIES[beast].name} · Liv` : ship.category === 'boss' ? `${upper(this.game.world.sea.admiral)} · Liv` : ship.category === 'tower' ? 'Torre' : trader ? (map ? 'Mio · Liv' : ship.category === 'cargo' ? 'Mio mercantile · Liv' : `${CATEGORIES[ship.category].name} · Liv`) : 'Liv'
 			const level = `${kind} ${ship.level}`
 			const title = el.querySelector('b')!
 			if (title.textContent !== level) title.textContent = level
@@ -878,6 +935,17 @@ export class Session {
 			const { x, y } = this.view.toScreen(top)
 			const half = island.name.length * 5.5
 			written.push({ left: x - half, right: x + half, top: y - 40, bottom: y })
+		}
+		const { boss, world } = this.game
+		if (map && boss && !this.editing) {
+			const el = this.label('boss', used)
+			if (!el.firstChild) {
+				el.innerHTML = '<img alt=""><b></b>'
+				el.querySelector('img')!.src = iconUrl('crown')
+				el.querySelector('b')!.textContent = upper(world.sea.admiral)
+			}
+			el.className = 'tag port enemy boss'
+			this.place(el, boss.home, 0)
 		}
 		for (const lair of this.game.world.lairs) {
 			if (!this.game.vision.knows(lair) || (map && !this.view.mapClose)) continue

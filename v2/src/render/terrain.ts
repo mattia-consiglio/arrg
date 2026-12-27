@@ -28,7 +28,7 @@ export type Work = 'cane' | 'grain' | 'distillery' | 'sawmill' | 'spring' | 'min
 
 export function workOf({ makes, turns }: Port, biome: Biome): Work {
 	if (turns) return turns.to === 'rum' ? 'distillery' : 'arsenal'
-	const works: Partial<Record<GoodId, Work>> = { cane: 'cane', grain: 'grain', wood: 'sawmill', water: 'spring', iron: 'mine' }
+	const works: Partial<Record<GoodId, Work>> = { cane: 'cane', grain: 'grain', wood: 'sawmill', water: 'spring', iron: 'mine', nugget: 'mine', cotton: 'grain' }
 	const own = makes && works[makes.good]
 	if (own) return own
 	return biome === 'rock' ? 'lighthouse' : 'arsenal'

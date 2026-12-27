@@ -5,6 +5,7 @@ import { clock } from './format'
 import { Icon, type IconName } from './Icon'
 import { Panel, type Props } from './Panels'
 import { Summary } from './RouteEditor'
+import { SeasTab } from './Seas'
 import type { Hud, Session } from './session'
 
 type RouteInfo = Hud['routes'][number]
@@ -39,11 +40,12 @@ export const Odds = ({ route }: { route: RouteInfo }) => (
 	</>
 )
 
-export type FleetTabId = 'routes' | 'fleet' | 'ports'
+export type FleetTabId = 'routes' | 'fleet' | 'ports' | 'seas'
 const TABS: Record<FleetTabId, { label: string; icon: IconName }> = {
 	routes: { label: 'Mercantili', icon: 'ship' },
 	fleet: { label: 'Navi da guerra', icon: 'ward' },
 	ports: { label: 'Porti', icon: 'port' },
+	seas: { label: 'Mari', icon: 'sea' },
 }
 
 type CompanyProps = Props & { edit: (id: number) => void; tab: FleetTabId; setTab: (tab: FleetTabId) => void }
@@ -64,6 +66,7 @@ export function CompanyPanel({ hud, session, close, edit, tab, setTab }: Company
 			{tab === 'routes' && <RoutesTab hud={hud} session={session} close={close} edit={edit} />}
 			{tab === 'fleet' && <FleetTab hud={hud} session={session} close={close} />}
 			{tab === 'ports' && <PortsTab hud={hud} session={session} close={close} />}
+			{tab === 'seas' && <SeasTab hud={hud} session={session} />}
 		</Panel>
 	)
 }

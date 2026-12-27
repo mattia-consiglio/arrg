@@ -27,6 +27,7 @@ import { distance, Navigator, shoreDistance } from './path'
 import { LAIR_REST, placeLairs } from './monsters'
 import { stopAt, tripsOf } from './itinerary'
 import { BUILD_SECONDS } from './yard'
+import { goodsIn, inSuite, nightIn } from './seas'
 import type { Point, BeastId, CategoryId, GoodId, Route, Shot } from './types'
 
 const run = (game: Game, seconds: number, each?: () => unknown) => {
@@ -1472,5 +1473,76 @@ describe('merce dei mercantili nemici', () => {
 		run(game, 0.1)
 		expect(player.cargo.cannon).toBeGreaterThan(0)
 		expect(cargoUsed(player.cargo)).toBeLessThanOrEqual(statsFor(player).hold)
+	})
+})
+
+describe('ammiraglio e mari', () => {
+	const ruler = (sea = 1) => {
+		const game = new Game(3)
+		const saved = { map: 3, generated: true, sea, player: { ...game.player!, dockPort: null }, routes: [], ports: [1, 2, 3, 5, 6, 7, 8, 9].map(id => ({ id, owner: 'player' as const, chest: 0, stock: { ...NO_GOODS }, levels: { store: 1, work: 1 } })) }
+		return new Game(3, saved)
+	}
+
+	it('con otto porti arriva, con la scorta, lontano da coste e porti', () => {
+		expect(new Game(3).boss).toBeUndefined()
+		for (const map of [1, 2, 3, 4, 5]) {
+			const game = new Game(map)
+			for (const port of game.world.ports.slice(0, 8)) port.owner = 'player'
+			game['summonBoss']()
+			const boss = game.boss!
+			expect(boss.fierce).toBe(true)
+			expect(shoreDistance(game.world.islands, boss)).toBeGreaterThan(20)
+			expect(Math.min(...game.world.ports.map(p => distance(p.dock, boss)))).toBeGreaterThan(80)
+			expect(game.world.ships.filter(s => inSuite(s, boss))).toHaveLength(3)
+			game['summonBoss']()
+			expect(game.world.ships.filter(s => s.category === 'boss')).toHaveLength(1)
+		}
+	})
+
+	it('chi tocca la scorta li ha contro tutti, e affondarlo apre il mare dopo', () => {
+		const game = ruler()
+		const boss = game.boss!
+		const mate = game.world.ships.find(s => s !== boss && inSuite(s, boss))!
+		const shot = (end: Point) => ({ damage: 1, fromId: game.player!.id, end, look: 'ball' }) as unknown as Shot
+		game['damage'](mate, shot(mate))
+		expect(boss.targetId).toBe(game.player!.id)
+		boss.hp = 1
+		game['damage'](boss, shot(boss))
+		expect(game.world.beaten).toBe(true)
+		expect(game.world.tally.sunk).toBe(1)
+		expect(game.world.events.some(e => e.type === 'bossBeaten')).toBe(true)
+		game['summonBoss']()
+		expect(game.boss).toBeUndefined()
+	})
+
+	it('nei mari dopo tutto è più forte, ma solo i cacciatori attaccano per primi', () => {
+		const near = new Game(3)
+		const far = ruler(2)
+		const fierce = (g: Game) => g.world.ships.filter(s => s.fierce && s !== g.boss && !(g.boss && inSuite(s, g.boss))).length
+		expect(fierce(far)).toBe(fierce(near))
+		expect(far.world.ports[3].defence.level).toBe(near.world.ports[3].defence.level + 5)
+		expect(far.world.lairs[0].level).toBe(near.world.lairs[0].level + 5)
+		expect(goodsIn(near.world)).not.toContain('cloth')
+		expect(goodsIn(far.world)).toContain('cloth')
+	})
+
+	it('ogni regola cambia il suo mare', () => {
+		const [night, dry, beasts] = [4, 5, 6].map(ruler)
+		for (const time of [0, 100, 200, 400]) expect(nightIn({ ...night.world, time })).toBe(true)
+		expect(Math.min(...dry.world.ports.map(p => p.prices.water ?? 0))).toBeGreaterThan(2)
+		expect(beasts.world.lairs.length).toBeGreaterThan(night.world.lairs.length)
+		run(night, 5)
+		expect(night.world.lairs.some(l => l.shipId !== null)).toBe(true)
+	})
+
+	it('chi segue arriva accanto al giocatore', () => {
+		const base = ruler()
+		base.player!.gold = 9999
+		base.setLevel(8)
+		const old = { ...base.player!, dockPort: 1 }
+		const mate = { x: 0, z: 0, heading: 0, hp: 50, level: 2, points: pointsFor('ward', 2), category: 'ward' as const, post: { kind: 'follow' as const, id: 0 } }
+		const game = new Game(9, { map: 9, generated: true, sea: 2, arriving: true, player: old, routes: [], fleet: [mate, mate], ports: [{ id: 1, owner: 'player', chest: 0, stock: { ...NO_GOODS }, levels: { store: 1, work: 1 } }] })
+		expect(game.player!.docked).toBe(true)
+		for (const ship of game.squadron.ships) expect(distance(ship, game.player!)).toBeLessThan(70)
 	})
 })

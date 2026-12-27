@@ -65,12 +65,14 @@ import {
 import { approachTo, berthAt, besidePier, fromPier, openSide, pierLand } from './quay'
 import { produce, qualities, storeSpace, worksCost, worksLevel } from './production'
 import { nextRandom } from './random'
+import { BOSS_PORTS, inSuite, portInSea, seaOf } from './seas'
 import { Sieges, truceFrom } from './sieges'
 import { Squadron } from './squadron'
 import { fogCells, Vision } from './vision'
 import { Yard } from './yard'
 import type {
 	Barrel,
+	Tally,
 	Circle,
 	EnemySpawn,
 	Garrison,
@@ -108,6 +110,9 @@ const DOCK_REPAIR = 0.02
 const MOOD_AT_SEA = 0.4
 const MOOD_IN_PORT = 2
 const ARRIVE = 2.5
+/** Livello dell'ammiraglio nel primo mare. */
+const BOSS_LEVEL = 10
+const NO_TALLY: Tally = { seconds: 0, sunk: 0, beasts: 0, conquered: 0, lost: 0 }
 /** Quanta stiva riempie un mercantile nemico. */
 const FREIGHT = 0.4
 /** Secondi di navigazione che una nave guarda davanti a sé per non urtare le altre. */
@@ -180,6 +185,12 @@ export interface SavedGame {
 	lairs?: number[]
 	/** Navi da guerra. Per chi scorta, l'ordine porta il posto della rotta nell'elenco invece del suo numero. */
 	fleet?: SavedWarship[]
+	/** Il mare, da 1. Manca nelle partite di quando ce n'era uno solo. */
+	sea?: number
+	beaten?: boolean
+	tally?: Tally
+	/** Vero solo al primo avvio dopo un viaggio: la flotta al seguito compare accanto al giocatore. */
+	arriving?: boolean
 }
 
 export type SavedWarship = Pick<Ship, 'x' | 'z' | 'heading' | 'hp' | 'level' | 'points'> & { category: WarshipId; post: Post }
@@ -222,7 +233,13 @@ export class Game {
 		const map = saved?.map ?? seed
 		// Una partita salvata senza `generated` è di quando la mappa era una sola.
 		const generated = saved ? !!saved.generated : true
-		const atlas = generated ? generateAtlas(map) : FIRST_ATLAS
+		const sea = seaOf(saved?.sea ?? 1)
+		const chart = generated ? generateAtlas(map) : FIRST_ATLAS
+		const atlas = {
+			islands: chart.islands,
+			ports: chart.ports.map(port => portInSea(port, sea)),
+			spawns: chart.spawns.map(spawn => ({ ...spawn, level: spawn.level + sea.rise, fierce: spawn.level >= AGGRESSIVE_LEVEL })),
+		}
 		const lands = islandNames(map, atlas.islands.length)
 		const harbours = portNames(map, atlas.ports.length)
 		const fog = fogCells(WORLD_SIZE) ** 2
@@ -256,8 +273,12 @@ export class Game {
 			shots: [],
 			barrels: [],
 			routes: [],
-			lairs: placeLairs(map, atlas, this.navigator).map((lair, i) => ({ ...lair, left: saved?.lairs?.[i] ?? 0, rest: LAIR_REST })),
+			lairs: placeLairs(map, atlas, this.navigator, sea).map((lair, i) => ({ ...lair, left: saved?.lairs?.[i] ?? 0, rest: LAIR_REST })),
 			playerId: 0,
+			sea,
+			bossId: null,
+			beaten: saved?.beaten ?? false,
+			tally: { ...NO_TALLY, ...saved?.tally },
 			respawns: [],
 			playerRespawn: null,
 			siege: null,
@@ -331,6 +352,8 @@ export class Game {
 			const route = this.world.routes[post.id]
 			const warship = this.addWarship(category, ship)
 			Object.assign(warship, ship, this.navigator.nearestSea(ship))
+			// Chi arriva da un altro mare con il giocatore compare accanto a lui.
+			if (saved?.arriving && post.kind === 'follow') Object.assign(warship, this.offDock(this.world.ports.find(p => p.id === saved.player.dockPort) ?? home, 16 * (this.squadron.ships.length % 2 ? 1 : -1), 16 + 10 * this.squadron.ships.length))
 			warship.post = post.kind !== 'escort' ? post : route ? { kind: 'escort', id: route.id } : null
 		}
 		this.yard = new Yard({
@@ -358,7 +381,39 @@ export class Game {
 		})
 		for (const spawn of atlas.spawns) this.addShip('enemy', spawn)
 		for (const port of this.world.ports) if (port.owner === 'enemy') this.placeGuards(port)
+		this.summonBoss()
 		this.vision.look(this.eyes())
+	}
+
+	get boss() {
+		return this.ship(this.world.bossId)
+	}
+
+	/** Con quasi tutti i porti in mano al giocatore arriva l'ammiraglio, nell'angolo di mare più lontano. */
+	private summonBoss() {
+		const { world } = this
+		if (world.beaten || world.bossId !== null || world.ports.filter(p => p.owner === 'player').length < BOSS_PORTS) return
+		const edge = world.size / 2 - 70
+		const start = world.ports[0].dock
+		let home: Point = { x: edge, z: edge }
+		let farthest = 0
+		for (let i = 0; i < 20; i++)
+			for (let j = 0; j < 20; j++) {
+				const at = { x: -edge + (i * 2 * edge) / 19, z: -edge + (j * 2 * edge) / 19 }
+				const far = distance(at, start)
+				if (far <= farthest || shoreDistance(world.islands, at) < 45) continue
+				if (world.lairs.some(l => distance(l, at) < l.r + 45) || world.ports.some(p => distance(p.dock, at) < 110)) continue
+				if (world.ships.some(s => s.owner === 'enemy' && distance(s.home, at) < 60)) continue
+				home = at
+				farthest = far
+			}
+		const level = world.sea.rise + BOSS_LEVEL
+		const boss = this.addShip('enemy', { category: 'boss', level, home, roam: 22, fierce: true })
+		boss.gold = 400 + level * 60
+		world.bossId = boss.id
+		for (const [i, category] of (['ward', 'bomb'] as const).entries())
+			this.addShip('enemy', { category, level: level - 3, home: { x: home.x + (i ? 18 : -18), z: home.z + 10 }, roam: 22, fierce: true })
+		world.events.push({ type: 'boss' })
 	}
 
 	/** Chi guarda il mare per il giocatore: porti, mercantili e la sua nave. */
@@ -587,6 +642,8 @@ export class Game {
 		port.chest = port.chestSize / 2
 		world.respawns = world.respawns.filter(r => r.spawn.guards !== port.id)
 		world.events.push({ type: 'conquered', port })
+		world.tally.conquered++
+		this.summonBoss()
 		this.gainXp(player, conquestXp(port.defence.level))
 	}
 
@@ -1006,6 +1063,7 @@ export class Game {
 	step(dt: number) {
 		const { world } = this
 		world.time += dt
+		world.tally.seconds += dt
 		this.fleet.step(dt)
 		this.lairs.step(dt)
 		this.sieges.step(dt)
@@ -1072,6 +1130,7 @@ export class Game {
 			post: null,
 			dash: 0,
 			baseLevel,
+			fierce: spawn.fierce ?? false,
 			aggro: 0,
 			wait: this.random() * 3,
 			gold: owner === 'enemy' ? 20 + points.hold * 6 + spawn.level * 10 : 0,
@@ -1100,7 +1159,7 @@ export class Game {
 		if (
 			player &&
 			!this.inSafeWater(player) &&
-			ship.level >= AGGRESSIVE_LEVEL &&
+			ship.fierce &&
 			ship.targetId === null &&
 			distance(player, ship.home) < ship.roam + statsFor(ship).range
 		) {
@@ -1167,7 +1226,10 @@ export class Game {
 
 	/** Chi attacca un difensore se li ritrova tutti contro. */
 	private alarm(ship: Ship, targetId: number) {
-		if (ship.guards === null) this.provoke(ship, targetId)
+		const { boss } = this
+		// Toccare l'ammiraglio o la sua scorta vuol dire averli contro tutti.
+		if (boss && inSuite(ship, boss)) for (const mate of this.world.ships.filter(s => inSuite(s, boss))) this.provoke(mate, targetId)
+		else if (ship.guards === null) this.provoke(ship, targetId)
 		else for (const guard of this.guardsOf(ship.guards)) this.provoke(guard, targetId)
 	}
 
@@ -1529,6 +1591,7 @@ export class Game {
 		const own = fromId === this.world.playerId || (this.ship(fromId)?.post && this.ship(fromId)!.post!.kind !== 'guard')
 		const winner = own ? this.player : undefined
 		this.sink(ship, !!winner && knowsHow(winner, 'salvage'))
+		if (winner) this.world.tally[isBeast(ship.category) ? 'beasts' : 'sunk']++
 		if (winner) this.gainXp(winner, (isBeast(ship.category) ? xpForBeast : xpForSinking)(ship.level))
 	}
 
@@ -1577,9 +1640,19 @@ export class Game {
 				life: BARREL_LIFE * 2,
 				drawn,
 			})
+			// Nei mari ignoti c'è anche ciò che altrove non esiste.
+			if (world.sea.rare)
+				world.barrels.push({ id: world.nextId++, x: ship.x + 3, z: ship.z + 3, gold: 0, good: { id: world.sea.rare, amount: 1 + Math.floor(ship.level / 8) }, life: BARREL_LIFE * 2, drawn })
+			return
+		}
+		if (ship.id === world.bossId) {
+			world.bossId = null
+			world.beaten = true
+			world.events.push({ type: 'bossBeaten' })
 			return
 		}
 		if (isPlayer) {
+			world.tally.lost++
 			ship.gold -= lost
 			this.setBack(ship)
 			this.fallen = ship
@@ -1590,9 +1663,9 @@ export class Game {
 			}
 			world.playerRespawn = PLAYER_RESPAWN
 		} else if (ship.owner === 'enemy' && ship.raids === null) {
-			const { category, baseLevel, home, roam, guards } = ship
+			const { category, baseLevel, home, roam, guards, fierce } = ship
 			world.respawns.push({
-				spawn: { category, level: baseLevel, home, roam, guards },
+				spawn: { category, level: baseLevel, home, roam, guards, fierce },
 				left: guards === null ? ENEMY_RESPAWN : GUARD_RESPAWN,
 			})
 		}

@@ -1,10 +1,12 @@
+import type { SeaInfo } from './seas'
+
 export interface Point {
 	x: number
 	z: number
 }
 
 /** `tower` è un fortino in mare: segue le stesse regole delle navi, ma sta fermo. */
-export type CategoryId = 'flagship' | 'cargo' | 'bomb' | 'ward' | 'tower' | BeastId
+export type CategoryId = 'boss' | 'flagship' | 'cargo' | 'bomb' | 'ward' | 'tower' | BeastId
 
 export type BeastId = 'crab' | 'shark' | 'octopus' | 'jelly' | 'angler' | 'serpent' | 'kraken'
 
@@ -16,9 +18,9 @@ export interface StatPoints {
 
 export type GoodId = 'food' | 'water' | 'rum' | 'cane' | 'wood' | 'iron' | MadeId | RareId
 /** Nate dalle filiere: nessun porto le vende, si producono. */
-export type MadeId = 'grain' | 'flour' | 'biscuit' | 'plank' | 'ingot' | 'cannon' | 'ration'
+export type MadeId = 'cotton' | 'cloth' | 'nugget' | 'bullion' | 'jewel' | 'grain' | 'flour' | 'biscuit' | 'plank' | 'ingot' | 'cannon' | 'ration'
 /** Una per ogni mostro: non si compra, si trova. */
-export type RareId = 'claw' | 'tooth' | 'ink' | 'glow' | 'lamp' | 'scale' | 'heart'
+export type RareId = 'moon' | 'salt' | 'bone' | 'claw' | 'tooth' | 'ink' | 'glow' | 'lamp' | 'scale' | 'heart'
 /** Quantità di ogni merce, a bordo o in magazzino. */
 export type Goods = Record<GoodId, number>
 
@@ -84,6 +86,8 @@ export interface Ship {
 	dash: number
 	/** Livello più basso con cui può tornare in mare. */
 	baseLevel: number
+	/** Attacca per primo chi entra nella sua zona. */
+	fierce: boolean
 	/** Secondi di inseguimento rimasti prima di perdere interesse. */
 	aggro: number
 	wait: number
@@ -287,7 +291,18 @@ export type GameEvent =
 	| { type: 'lair'; lairId: number }
 	| { type: 'raid' | 'repelled' | 'lost'; portId: number }
 	| { type: 'emerge' | 'dive'; at: Point }
+	| { type: 'boss' }
+	| { type: 'bossBeaten' }
 	| { type: 'loot'; good: GoodId; amount: number; full: boolean }
+
+/** Quello che il giocatore ha fatto in tutti i mari. */
+export interface Tally {
+	seconds: number
+	sunk: number
+	beasts: number
+	conquered: number
+	lost: number
+}
 
 export interface World {
 	time: number
@@ -308,6 +323,12 @@ export interface World {
 	routes: Route[]
 	lairs: Lair[]
 	playerId: number
+	/** In quale mare si gioca, con le sue regole. */
+	sea: SeaInfo
+	/** L'ammiraglio di questo mare, null finché non arriva o dopo che è affondato. */
+	bossId: number | null
+	beaten: boolean
+	tally: Tally
 	/** Nemici affondati che torneranno in mare. */
 	respawns: { spawn: EnemySpawn; left: number }[]
 	/** Secondi prima che il giocatore torni in porto, null se è vivo. */
@@ -325,4 +346,6 @@ export interface EnemySpawn {
 	home: Point
 	roam: number
 	guards?: number | null
+	/** Se manca dipende dal livello. */
+	fierce?: boolean
 }

@@ -1,0 +1,116 @@
+import { COMMON_IDS, WATER_PRICE } from './data'
+import { DAY, isNight } from './monsters'
+import { nextRandom } from './random'
+import type { GoodId, Port, RareId, Ship, World } from './types'
+
+/** La regola speciale di un mare: `night` è sempre notte, `dry` non ha quasi acqua dolce, `beasts` è pieno di mostri. */
+export type SeaRule = 'night' | 'dry' | 'beasts'
+
+export interface SeaInfo {
+	number: number
+	name: string
+	/** Quanti livelli in più hanno nemici, difese e mostri rispetto al primo mare. */
+	rise: number
+	rule: SeaRule | null
+	/** Cosa si trova di diverso, a parole. */
+	about: string
+	/** Merce che lasciano i mostri solo in questo mare. */
+	rare: RareId | null
+	/** Chi comanda. Batterlo apre il mare successivo. */
+	admiral: string
+}
+
+/** I mari della campagna: battuto l'ultimo ammiraglio la storia finisce, e si aprono i mari ignoti. */
+export const CAMPAIGN = 3
+const RISE = 5
+/** Oltre la campagna si sale più piano. */
+const RISE_BEYOND = 3
+/** Porti da possedere perché l'ammiraglio si faccia vedere. */
+export const BOSS_PORTS = 8
+
+const STORY: Pick<SeaInfo, 'name' | 'about' | 'admiral'>[] = [
+	{ name: 'Mare di Casa', about: 'Da qui comincia tutto', admiral: 'Capitan Malora' },
+	{ name: 'Mare dei Corsari', about: 'Nemici più forti. Qui crescono il cotone e si scava oro grezzo', admiral: 'la Vedova Scarlatta' },
+	{ name: "Mare dell'Ammiraglio", about: "L'ultimo della campagna: chi lo prende comanda i sette mari", admiral: "l'Ammiraglio Teschio d'Oro" },
+]
+const RULES: Record<SeaRule, { names: string[]; about: string; rare: RareId }> = {
+	night: { names: ['Mare senza Alba', 'Mare della Luna Ferma', 'Acque Nere'], about: 'È sempre notte: i mostri più forti non dormono mai', rare: 'moon' },
+	dry: { names: ['Mare di Sale', 'Mare della Sete', 'Acque Amare'], about: "L'acqua dolce è rara e cara: parti con la stiva piena", rare: 'salt' },
+	beasts: { names: ['Mare dei Leviatani', 'Fossa dei Mostri', 'Acque Affamate'], about: 'Covi di mostri ovunque: le rotte vanno scortate', rare: 'bone' },
+}
+const RULE_ORDER: SeaRule[] = ['night', 'dry', 'beasts']
+const ADMIRALS = ['Ossa di Corallo', 'la Dama di Nebbia', 'Capitan Senzavento', 'il Gemello Affogato', 'Madre Tempesta', 'Barba di Sale']
+
+export function seaOf(number: number): SeaInfo {
+	const story = STORY[number - 1]
+	if (story) return { number, ...story, rise: (number - 1) * RISE, rule: null, rare: null }
+	const beyond = number - CAMPAIGN - 1
+	const rule = RULE_ORDER[beyond % RULE_ORDER.length]
+	const { names, about, rare } = RULES[rule]
+	const lap = Math.floor(beyond / RULE_ORDER.length)
+	return {
+		number,
+		name: lap < names.length ? names[lap] : `${names[lap % names.length]} ${lap + 1}`,
+		rise: (CAMPAIGN - 1) * RISE + (beyond + 1) * RISE_BEYOND,
+		rule,
+		about,
+		rare,
+		admiral: ADMIRALS[beyond % ADMIRALS.length],
+	}
+}
+
+/** La mappa di un mare nasce da quella del mare da cui si parte. */
+export const mapOfSea = (from: number, number: number) => Math.floor(nextRandom({ seed: from * 31 + number * 7919 }) * 2 ** 31) | 0
+
+/** L'ora che si vede in cielo: dove è sempre notte il tempo passa ma il sole non sorge. */
+export const skyTime = ({ time, sea }: Pick<World, 'time' | 'sea'>) => (sea.rule === 'night' ? DAY * 0.82 : time)
+export const nightIn = (world: Pick<World, 'time' | 'sea'>, seconds = 0) => isNight(skyTime(world) + (world.sea.rule === 'night' ? 0 : seconds))
+
+type PortPlan = Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality'>
+
+/** Dal secondo mare in poi alcuni porti lavorano cotone e oro invece della canna da zucchero. */
+const FAR_PORTS: Record<number, Partial<PortPlan>> = {
+	10: {
+		specialty: { name: 'Cotonificio', effect: 'Campi di cotone, da tessere in tela sul posto' },
+		prices: {},
+		makes: { good: 'cotton', perMinute: 14 },
+		step: { from: { cotton: 2 }, to: 'cloth', perMinute: 3.5 },
+	},
+	4: {
+		specialty: { name: "Faro e miniera d'oro", effect: "Zona sicura più grande, e un filone d'oro grezzo" },
+		makes: { good: 'nugget', perMinute: 4 },
+		step: { from: { nugget: 2 }, to: 'bullion', perMinute: 1.6 },
+		storeSize: 120,
+	},
+	9: {
+		specialty: { name: 'Gioielleria', effect: "I lingotti d'oro diventano gioielli, che valgono una fortuna" },
+		prices: {},
+		turns: { from: 'bullion', to: 'jewel', ratio: 2, perMinute: 1.2 },
+	},
+}
+
+/** Un porto come si presenta in un certo mare. */
+export function portInSea(port: PortPlan, { number, rise, rule }: SeaInfo): PortPlan {
+	const plan = { ...port, ...(number > 1 ? FAR_PORTS[port.id] : {}) }
+	if (rule === 'dry') {
+		const spring = plan.makes?.good === 'water'
+		plan.prices = { ...plan.prices, water: WATER_PRICE * (spring ? 3 : 6) }
+		if (spring) {
+			plan.makes = { good: 'water', perMinute: 3 }
+			plan.specialty = { name: 'Ultima sorgente', effect: "L'unica acqua dolce di questo mare, e ne esce poca" }
+		}
+	}
+	return {
+		...plan,
+		defence: { ...plan.defence, level: plan.defence.level + rise },
+		income: Math.round(plan.income * (1 + rise / 10)),
+		chestSize: Math.round(plan.chestSize * (1 + rise / 10)),
+	}
+}
+
+/** Le merci che si possono comprare o produrre in un mare. */
+export const goodsIn = (world: World): GoodId[] =>
+	COMMON_IDS.filter(id => world.sea.number > 1 || !['cotton', 'cloth', 'nugget', 'bullion', 'jewel'].includes(id))
+
+/** Le navi al servizio dell'ammiraglio stanno attorno a lui. */
+export const inSuite = (ship: Ship, boss: Ship) => ship.owner === 'enemy' && ship.guards === null && Math.hypot(ship.home.x - boss.home.x, ship.home.z - boss.home.z) < 40

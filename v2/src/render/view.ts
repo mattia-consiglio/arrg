@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { isBeast, knowsHow, shipLength, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
 import { darkness } from '../sim/monsters'
+import { skyTime } from '../sim/seas'
 import type { BeastId, GameEvent, Point, Route, Ship, Shot, ShotLook } from '../sim/types'
 import { beastGeometry, beastScale, GLOWS, SWIMMERS } from './beastModel'
 import { Diagnosis } from './diagnosis'
@@ -182,7 +183,7 @@ export class View {
 		this.atmosphere = new Atmosphere(game.vision, size)
 		this.clouds = new Clouds(this.atmosphere)
 		this.shipMaterials = createShipMaterials(this.atmosphere)
-		this.water = createWater(islands, ports, size, this.atmosphere)
+		this.water = createWater(islands, ports, size, this.atmosphere, game.world.sea)
 		const terrains = islands.map(island => new Terrain(island, ports))
 		const ground = patched(
 			// Le isole non hanno facce posteriori: l'ombra nasce da quelle illuminate.
@@ -576,8 +577,8 @@ export class View {
 	/** I covi si vedono dove il mare è esplorato: pieni sulla mappa, solo il bordo da vicino. */
 	private syncLairs(dt: number) {
 		// Sulla mappa la notte è più leggera, per leggerla bene.
-		this.night.update(darkness(this.game.world.time) * (1 - 0.6 * ease(this.mapBlend)))
-		this.lamps.opacity = darkness(this.game.world.time)
+		this.night.update(darkness(skyTime(this.game.world)) * (1 - 0.6 * ease(this.mapBlend)))
+		this.lamps.opacity = darkness(skyTime(this.game.world))
 		this.lamps.visible = this.lamps.opacity > 0.01
 		this.game.world.lairs.forEach((lair, i) => {
 			const zone = this.lairZones.children[i]
@@ -712,7 +713,7 @@ export class View {
 		group.rotation.set(Math.sin(t * 0.8) * 0.04 + Math.abs(view.kick) * 1.6, ship.heading + sway, Math.sin(t * 0.9 + 1) * 0.05)
 		const pulse = kind === 'jelly' ? Math.sin(t * 2.4) * 0.07 : 0
 		group.scale.set(size * (1 + pulse), size * (1 - pulse), size * (1 + pulse))
-		if (view.glow) view.glow.material.opacity = darkness(this.game.world.time) * (0.11 + Math.sin(t * 3) * 0.02) * (1 - ease(this.mapBlend))
+		if (view.glow) view.glow.material.opacity = darkness(skyTime(this.game.world)) * (0.11 + Math.sin(t * 3) * 0.02) * (1 - ease(this.mapBlend))
 		if (!this.inSight(ship)) return
 		this.addHullWater(ship, 1)
 		this.leaveWake(ship, view, 0)

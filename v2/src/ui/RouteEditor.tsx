@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { COMMON_IDS, GOODS } from '../sim/data'
+import { GOODS } from '../sim/data'
 import { needs, tripsOf } from '../sim/itinerary'
 import { stepOf } from '../sim/production'
 import type { GoodId, Port, Stop } from '../sim/types'
@@ -144,7 +144,7 @@ export function RouteEditor({ route, hud, session }: EditorProps) {
 									<div className="choices">
 										<label>
 											Cosa carica
-											<Select label="Merce da caricare" value={stop.load ?? ''} options={loadsFor(port)} change={id => patch(i, { load: id || null })} />
+											<Select label="Merce da caricare" value={stop.load ?? ''} options={loadsFor(port, session.goods)} change={id => patch(i, { load: id || null })} />
 										</label>
 										<label>
 											Quando arriva
@@ -191,8 +191,8 @@ export function RouteEditor({ route, hud, session }: EditorProps) {
 }
 
 /** Prima ciò che il porto fa, poi tutto il resto. */
-function loadsFor(port: Hud['ports'][number]): Option<GoodId | ''>[] {
+function loadsFor(port: Hud['ports'][number], goods: GoodId[]): Option<GoodId | ''>[] {
 	const own = [port.step?.good, port.output?.good].filter(id => !!id) as GoodId[]
 	const option = (id: GoodId) => ({ value: id, label: `${GOODS[id].name}${own.includes(id) ? ', fatto qui' : ''}`, icon: id })
-	return [...own.map(option), { value: '', label: 'Niente' }, ...COMMON_IDS.filter(id => !own.includes(id)).map(option)]
+	return [...own.map(option), { value: '', label: 'Niente' }, ...goods.filter(id => !own.includes(id)).map(option)]
 }

@@ -1380,3 +1380,14 @@ ul.crew.known {
 .warning {
 	color: #a83222;
 }
+.victory .row {
+	margin-top: 12px;
+	justify-content: flex-end;
+}
+.victory h1 .icon {
+	vertical-align: -6px;
+}
+.tag.port.boss img {
+	width: 40px;
+	height: 40px;
+}

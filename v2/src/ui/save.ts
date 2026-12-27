@@ -1,7 +1,8 @@
 import { isWarship, type WarshipId, NO_GEAR, NO_GOODS, pointsFor, STARTING_MOOD, STARTING_GOODS, WORLD_SIZE } from '../sim/data'
 import type { Volumes } from '../audio/sound'
 import type { SavedGame, SavedPlayer, SavedPort, SavedRoute, SavedWarship } from '../sim/game'
-import type { GoodId, Goods, Ship, World } from '../sim/types'
+import { mapOfSea } from '../sim/seas'
+import type { GoodId, Goods, Ship, Tally, World } from '../sim/types'
 import { fogCells } from '../sim/vision'
 
 const KEY = 'arrg2.save'
@@ -158,6 +159,7 @@ function ownsSave() {
 /** La partita salvata e i secondi passati da allora. Da qui in poi è questa finestra a salvare. */
 export function loadSave(): { game: SavedGame; away: number } | undefined {
 	const saved = parseSave()
+	if (saved) distant = read().others ?? []
 	try {
 		const text = localStorage.getItem(KEY)
 		if (saved) localStorage.setItem(KEY, JSON.stringify({ ...read(), opened: OPENED }))
@@ -239,8 +241,49 @@ function parseSave(from?: ReturnType<typeof read>): { game: SavedGame; away: num
 	}
 }
 
+/** Un mare lasciato: tutto ciò che c'è, tranne il giocatore che è altrove. Si converte solo quando ci si torna. */
+type DistantSea = Record<string, unknown> & { sea: number; map: number; at: number; beaten: boolean; ports: SavedPort[] }
+
+/** I mari da cui si è passati, così come erano alla partenza. */
+let distant: DistantSea[] = []
+
+export const seasElsewhere = () => distant.map(({ sea, beaten, ports, at }) => ({ sea, beaten, at, ports: ports.filter(p => p.owner !== 'enemy').length }))
+
+/** Porta il giocatore e la flotta che lo segue in un altro mare. Il mare di prima resta com'è, e continua a produrre. */
+export function sailAway(to: number) {
+	const { player, tally, fleet = [], ...here } = read()
+	delete here.others
+	delete here.arriving
+	const followers = fleet.filter((s: SavedWarship) => s.post.kind === 'follow')
+	const left: DistantSea = { sea: 1, beaten: false, ...here, fleet: fleet.filter((s: SavedWarship) => s.post.kind !== 'follow') }
+	const target = distant.find(s => s.sea === to) ?? {
+		sea: to,
+		version: VERSION,
+		chains: true,
+		generated: true,
+		map: mapOfSea(here.map, to),
+		at: Date.now(),
+		time: 0,
+		beaten: false,
+		lairs: [],
+		explored: '',
+		ports: [{ ...withStore(HOME), owner: 'player' }],
+		routes: [],
+	}
+	const landing = target.ports.find(p => p.owner !== 'enemy')!.id
+	localStorage.setItem(KEY, JSON.stringify({
+		...target,
+		player: { ...player, dockPort: landing },
+		fleet: [...((target as { fleet?: SavedWarship[] }).fleet ?? []), ...followers],
+		tally: tally as Tally,
+		others: [...distant.filter(s => s.sea !== to), left],
+		arriving: true,
+		opened: 0,
+	}))
+}
+
 /** Falso se questa finestra non può più salvare. */
-export function writeSave({ map, generated, ports, routes, ships, explored, time, lairs }: World, ship: Ship) {
+export function writeSave({ map, generated, ports, routes, ships, explored, time, lairs, sea, beaten, tally }: World, ship: Ship) {
 	if (!ownsSave()) return false
 	const { x, z, heading, hp, gold, level, xp, points, gear, cargo, mood, freeRespec } = ship
 	const player: SavedPlayer = {
@@ -257,6 +300,10 @@ export function writeSave({ map, generated, ports, routes, ships, explored, time
 			map,
 			generated,
 			time,
+			sea: sea.number,
+			beaten,
+			tally,
+			others: distant,
 			lairs: lairs.map(lair => (lair.shipId === null ? Math.max(0, lair.left) : 0)),
 			player,
 			explored: pack(explored),

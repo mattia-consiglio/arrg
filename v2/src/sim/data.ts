@@ -39,6 +39,8 @@ interface Category {
 	speed: number
 	/** Larghezza dello scafo rispetto alla lunghezza. */
 	beam: number
+	/** Vita rispetto a una nave dello stesso livello. */
+	tough?: number
 	beast?: Beast
 }
 
@@ -62,6 +64,7 @@ interface Beast {
 }
 
 export const CATEGORIES: Record<CategoryId, Category> = {
+	boss: { name: 'Ammiraglio nemico', split: { life: 0.6, attack: 0.25, hold: 0.15 }, speed: 0.95, beam: 0.34, tough: 1.8 },
 	flagship: { name: 'Ammiraglia', split: { life: 0.35, attack: 0.35, hold: 0.3 }, speed: 1, beam: 0.3 },
 	cargo: { name: 'Fluyt', split: { life: 0.15, attack: 0.15, hold: 0.7 }, speed: 0.85, beam: 0.38 },
 	bomb: { name: 'Bombarda', split: { life: 0.2, attack: 0.7, hold: 0.1 }, speed: 0.95, beam: 0.28 },
@@ -128,6 +131,11 @@ export const GOODS: Record<GoodId, Good> = {
 	ingot: { name: 'Lingotti', use: 0, size: 1, made: true, level: 5 },
 	cannon: { name: 'Cannoni', use: 0, size: 4, made: true, level: 5 },
 	ration: { name: 'Razioni da viaggio', use: 0, size: 1, made: true, level: 4 },
+	cotton: { name: 'Cotone', use: 0, size: 1, made: true },
+	cloth: { name: 'Tela', use: 0, size: 1, made: true, level: 6 },
+	nugget: { name: 'Oro grezzo', use: 0, size: 1, made: true },
+	bullion: { name: "Lingotti d'oro", use: 0, size: 1, made: true, level: 8 },
+	jewel: { name: 'Gioielli', use: 0, size: 1, made: true, level: 8 },
 	claw: { name: 'Chela gigante', use: 0, size: 1, rare: true },
 	tooth: { name: 'Dente di squalo', use: 0, size: 1, rare: true },
 	ink: { name: 'Inchiostro nero', use: 0, size: 1, rare: true },
@@ -135,12 +143,17 @@ export const GOODS: Record<GoodId, Good> = {
 	lamp: { name: 'Lanterna abissale', use: 0, size: 1, rare: true },
 	scale: { name: 'Scaglia di serpente', use: 0, size: 1, rare: true },
 	heart: { name: 'Cuore del Kraken', use: 0, size: 1, rare: true },
+	moon: { name: 'Perla di luna', use: 0, size: 1, rare: true },
+	salt: { name: 'Sale rosa', use: 0, size: 1, rare: true },
+	bone: { name: 'Osso di leviatano', use: 0, size: 1, rare: true },
 }
 /** Prezzi in un porto senza specialità. */
+export const WATER_PRICE = 2
 export const PRICES: Prices = {
-	food: 3, water: 2, rum: 7, cane: 2, wood: 4, iron: 8,
+	food: 3, water: WATER_PRICE, rum: 7, cane: 2, wood: 4, iron: 8,
 	grain: 3, flour: 9, biscuit: 14, plank: 13, ingot: 26, cannon: 130, ration: 32,
 	claw: 30, tooth: 44, glow: 36, ink: 64, lamp: 80, scale: 110, heart: 4000,
+	cotton: 6, cloth: 26, nugget: 16, bullion: 60, jewel: 190, moon: 260, salt: 220, bone: 240,
 	repair: 0.4, gear: 1,
 }
 
@@ -226,7 +239,7 @@ export function statsFor(ship: {
 	const cannons = 2 + Math.floor(level / 3)
 	const range = 22.5 + Math.min(level, 10) * 1.5
 	return {
-		maxHp: Math.round((60 + points.life * 14) * gearBonus('hull', gear.hull) * gearBonus('armour', gear.armour) * (beast?.tough ?? 1)),
+		maxHp: Math.round((60 + points.life * 14) * gearBonus('hull', gear.hull) * gearBonus('armour', gear.armour) * (beast?.tough ?? CATEGORIES[category].tough ?? 1)),
 		damage: (4 + points.attack) * gearBonus('guns', gear.guns) * (beast ? (cannons * beast.might) / beast.shots : 1),
 		cannons: beast?.shots ?? cannons,
 		hold: 20 + points.hold * 10,
@@ -247,11 +260,11 @@ export const attackOf = (stats: ShipStats) => Math.round(stats.damage * stats.ca
 /** Quanto oltre la propria zona un cacciatore avvista un mercantile. */
 export const HUNT_MARGIN = 15
 
-/** Da questo livello in su le navi attaccano chi entra nella loro zona. */
+/** Da questo livello in su, contato dal primo mare, le navi attaccano chi entra nella loro zona. */
 export const AGGRESSIVE_LEVEL = 9
 /** Navi che assaltano i mercantili di passaggio nella loro zona. */
-export const isHunter = (ship: { category: CategoryId; level: number; guards?: number | null }) =>
-	!ship.guards && ship.level >= AGGRESSIVE_LEVEL && ship.category !== 'cargo' && ship.category !== 'tower' && !isBeast(ship.category)
+export const isHunter = (ship: { category: CategoryId; fierce?: boolean; guards?: number | null }) =>
+	!ship.guards && !!ship.fierce && ship.category !== 'cargo' && ship.category !== 'tower' && !isBeast(ship.category)
 
 export const chaseSeconds = (level: number) => 6 + level * 3
 

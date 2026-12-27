@@ -25,12 +25,14 @@ export type ShipCategory = Exclude<CategoryId, 'tower' | BeastId>
 
 const COLORS: Record<Owner, Record<ShipCategory, Colors>> = {
 	player: {
+		boss: { sail: 0x26242c, sailShade: 0x1b1a20, stripe: 0xd9a63f, flag: 0xa3262f },
 		flagship: { sail: 0xf4ead2, sailShade: 0xdccfb0, stripe: 0xc8452f, flag: 0x1c1d22 },
 		cargo: { sail: 0xcfe6c4, sailShade: 0xa9cc9c, stripe: 0x3f8f6b, flag: 0x2f7d4a },
 		bomb: { sail: 0xf4ead2, sailShade: 0xdccfb0, stripe: 0x3a3c44, flag: 0x2f7d4a },
 		ward: { sail: 0xf4ead2, sailShade: 0xdccfb0, stripe: 0x2f5fa8, flag: 0x2f7d4a },
 	},
 	enemy: {
+		boss: { sail: 0x26242c, sailShade: 0x1b1a20, stripe: 0xd9a63f, flag: 0xa3262f },
 		flagship: { sail: 0xb7473c, sailShade: 0x963830, stripe: 0xe2c48b, flag: 0xe8dcc0 },
 		cargo: { sail: 0xd8b26a, sailShade: 0xbb9550, stripe: 0x4d7f5c, flag: 0xe8dcc0 },
 		bomb: { sail: 0x55586a, sailShade: 0x444656, stripe: 0xd06a2c, flag: 0xe8dcc0 },
