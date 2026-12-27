@@ -21,7 +21,8 @@ const HARBOUR: [number, number][] = [[-25, 20], [25, 20], [0, 33]]
 
 interface Realm {
 	world: World
-	nearestSea: (p: Point) => Point
+	/** Il punto navigabile più vicino, dalla stessa parte delle mura di `mate`. */
+	nearestSea: (p: Point, mate: Point) => Point
 	travel: (ship: Ship, to: Point) => void
 	offDock: (port: Port, side: number, forward: number) => Point
 	isSafe: (p: Point) => boolean
@@ -151,7 +152,7 @@ export class Squadron {
 		const cos = Math.cos(lead.heading)
 		// Si punta a dove sarà quel posto tra poco, altrimenti si resta sempre indietro.
 		const forward = ahead + lead.speed * 1.2
-		const place = nearestSea({ x: lead.x + sin * forward + cos * side, z: lead.z + cos * forward - sin * side })
+		const place = nearestSea({ x: lead.x + sin * forward + cos * side, z: lead.z + cos * forward - sin * side }, lead)
 		if (lead.speed < 1 && distance(ship, place) < SETTLED * 2) ship.path = []
 		else travel(ship, place)
 	}

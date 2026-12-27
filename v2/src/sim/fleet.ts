@@ -5,7 +5,7 @@ import { distance, type Navigator } from './path'
 import { roomFor } from './production'
 import { traderBerth } from './quay'
 import { cargoUsed, sellPrice, unitsOf } from './progress'
-import type { EnemySpawn, GoodId, Port, Point, Route, Ship, Stop, World } from './types'
+import type { EnemySpawn, GoodId, Lair, Port, Point, Route, Ship, Stop, World } from './types'
 
 /** Soste: il minimo per scaricare e il massimo ad aspettare che ci sia merce. */
 const MIN_STOP = 4
@@ -41,8 +41,6 @@ export interface RoutePlan {
 interface Harbour {
 	world: World
 	navigator: Navigator
-	/** I nemici della mappa: conta dove cacciano, uguale per tutta la partita. */
-	hunters: EnemySpawn[]
 	safe: (p: Point) => boolean
 	earn: (gold: number) => void
 	/** Navi da guerra che accompagnano una rotta. */
@@ -54,12 +52,18 @@ interface Harbour {
 export class Fleet {
 	private readonly plans = new WeakMap<Route, { key: string; plan: RoutePlan }>()
 
-	constructor(private readonly harbour: Harbour) {
-		this.dangers = [...harbour.hunters.filter(isHunter).map(({ home, roam, level }) => ({ ...home, r: roam + HUNT_MARGIN, level, lair: false })), ...harbour.world.lairs.map(({ x, z, r, level }) => ({ x, z, r, level, lair: true }))]
+	constructor(private readonly harbour: Harbour) {}
+
+	/** I nemici e i covi di un mare appena aperto: conta dove cacciano, uguale per tutta la partita. */
+	learn(hunters: EnemySpawn[], lairs: Lair[]) {
+		this.dangers.push(
+			...hunters.filter(isHunter).map(({ home, roam, level }) => ({ ...home, r: roam + HUNT_MARGIN, level, lair: false })),
+			...lairs.map(({ x, z, r, level }) => ({ x, z, r, level, lair: true })),
+		)
 	}
 
 	/** Dove un mercantile rischia: vicino ai cacciatori e nei covi dei mostri. */
-	readonly dangers: Danger[]
+	readonly dangers: Danger[] = []
 
 	private port(id: number): Port {
 		return this.harbour.world.ports.find(i => i.id === id)!
@@ -276,8 +280,8 @@ export class Fleet {
 	 * Le rotte senza pericoli lavorano anche a gioco chiuso, senza muovere le navi
 	 * sulla mappa. Le altre restano ferme: nessuno perde una nave mentre non gioca.
 	 */
-	awayStep(dt: number, timers: Map<Route, number>) {
-		for (const route of this.harbour.world.routes) {
+	awayStep(dt: number, timers: Map<Route, number>, routes = this.harbour.world.routes) {
+		for (const route of routes) {
 			const ship = this.shipOf(route)
 			if (!ship || route.stops.length < 2 || !this.plan(route).quiet) continue
 			const { legs, seconds } = this.plan(route)
