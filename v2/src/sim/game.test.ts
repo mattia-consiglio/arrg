@@ -70,16 +70,20 @@ describe('gioco', () => {
 	it('le navi non si sovrappongono e non salgono sulla terra', () => {
 		const game = new Game(7)
 		game.attack(game.world.ships[2].id)
+		// Si tiene il caso peggiore: un controllo per ogni coppia e ogni istante sarebbe lentissimo.
+		let shore = Infinity
+		let gap = Infinity
 		run(game, 60, () => {
 			const { ships } = game.world
+			const radius = ships.map(s => statsFor(s).radius)
 			for (let i = 0; i < ships.length; i++) {
-				expect(shoreDistance(ISLANDS, ships[i])).toBeGreaterThan(1)
+				shore = Math.min(shore, shoreDistance(ISLANDS, ships[i]))
 				for (let j = i + 1; j < ships.length; j++)
-					expect(distance(ships[i], ships[j])).toBeGreaterThan(
-						(statsFor(ships[i]).radius + statsFor(ships[j]).radius) * 0.9,
-					)
+					gap = Math.min(gap, distance(ships[i], ships[j]) / (radius[i] + radius[j]))
 			}
 		})
+		expect(shore).toBeGreaterThan(1)
+		expect(gap).toBeGreaterThan(0.9)
 	})
 
 	it('chi non viene attaccato resta pacifico', () => {
