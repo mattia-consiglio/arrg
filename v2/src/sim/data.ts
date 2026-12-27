@@ -159,7 +159,7 @@ export const WORKSHOPS: Partial<Record<GoodId, string>> = {
 	rum: 'Distilleria',
 	flour: 'Mulino',
 	biscuit: 'Forno',
-	ration: 'Dispensa',
+	ration: 'Affumicatoio',
 	plank: 'Segheria',
 	ingot: 'Fonderia',
 	cannon: 'Fonderia di cannoni',
