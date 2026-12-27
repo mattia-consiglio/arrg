@@ -37,7 +37,7 @@ import {
 	type Trade,
 } from '../sim/progress'
 import type { StatPoints, GoodId } from '../sim/types'
-import { Gold, HoldBar, IconButton, Stepper, Tabs } from './controls'
+import { Gold, HoldBar, IconButton, Stepper } from './controls'
 import { capacity, decimal, listed } from './format'
 import { Icon, type IconName } from './Icon'
 import { Select } from './Select'
@@ -53,9 +53,19 @@ export interface Props {
 	close: () => void
 }
 
-export function Panel({ title, side, close, children }: { title: string; side?: ReactNode; close: () => void; children: ReactNode }) {
+interface PanelProps {
+	title: ReactNode
+	/** Il titolo a parole, se non è solo testo. */
+	name?: string
+	side?: ReactNode
+	wide?: boolean
+	close: () => void
+	children: ReactNode
+}
+
+export function Panel({ title, name, side, wide, close, children }: PanelProps) {
 	return (
-		<section className="panel" role="dialog" aria-label={title}>
+		<section className={wide ? 'panel roomy' : 'panel'} role="dialog" aria-label={name ?? String(title)}>
 			<header>
 				<h2>{title}</h2>
 				{side}
@@ -215,39 +225,10 @@ export function ShipPanel({ hud, session, close }: Props) {
 // --- Negozio ---
 
 type Port = NonNullable<Hud['port']>
-type Tab = 'goods' | 'store' | 'yard'
-const TABS: Record<Tab, { label: string; icon: IconName }> = {
-	goods: { label: 'Negozio', icon: 'shop' },
-	store: { label: 'Magazzino', icon: 'store' },
-	yard: { label: 'Cantiere', icon: 'repair' },
-}
-
 const VOYAGES = [10, 20, 30]
 
-export function ShopPanel({ hud, session, close }: Props) {
-	const [tab, setTab] = useState<Tab>('goods')
-	const { port } = hud
-	if (!port) return null
-	return (
-		<Panel
-			title={port.name}
-			side={
-				<>
-					<Tabs tabs={TABS} value={tab} change={setTab} />
-					<Gold value={hud.gold} />
-				</>
-			}
-			close={close}
-		>
-			{tab === 'goods' && <Market hud={hud} session={session} />}
-			{tab === 'store' && <Store hud={hud} session={session} />}
-			{tab === 'yard' && <Yard hud={hud} session={session} />}
-		</Panel>
-	)
-}
-
 /** Si prepara lo scambio e si conferma una volta sola: cambiare una merce non tocca le altre. */
-function Market({ hud, session }: Omit<Props, 'close'>) {
+export function Market({ hud, session }: Omit<Props, 'close'>) {
 	const [trade, setTrade] = useState<Trade>(NO_TRADE)
 	const { port } = hud
 	const player = session.game.player
@@ -435,8 +416,10 @@ function NextStep({ hud, session }: Omit<Props, 'close'>) {
 	)
 }
 
+export const IMPROVE_ID = 'improve'
+
 /** La merce del porto è già del giocatore: si carica e si scarica gratis, senza conferma. */
-function Store({ hud, session }: Omit<Props, 'close'>) {
+export function Store({ hud, session }: Omit<Props, 'close'>) {
 	const { port } = hud
 	if (!port) return null
 	const { output, step, stock, next } = port
@@ -508,7 +491,7 @@ function Store({ hud, session }: Omit<Props, 'close'>) {
 					</div>
 				)
 			})}
-			<h3>Migliora il porto</h3>
+			<h3 id={IMPROVE_ID}>Migliora il porto</h3>
 			<NextStep hud={hud} session={session} />
 			<div className="columns">
 				<Offer
@@ -605,7 +588,7 @@ function Towers({ hud, session }: Omit<Props, 'close'>) {
 	)
 }
 
-function Yard({ hud, session }: Omit<Props, 'close'>) {
+export function Yard({ hud, session }: Omit<Props, 'close'>) {
 	const { port } = hud
 	if (!port) return null
 	return (

@@ -4,6 +4,7 @@ import type { GoodId } from '../sim/types'
 import { IconButton } from './controls'
 import { dealText } from './dealText'
 import { Icon } from './Icon'
+import { PortLink } from './PortPage'
 import type { Session } from './session'
 
 const lower = (id: GoodId) => GOODS[id].name.toLowerCase()
@@ -16,9 +17,10 @@ interface SheetProps {
 	show?: (at: { x: number; z: number }) => void
 	/** Chiude il pannello che la contiene, quando si passa alla mappa. */
 	leave?: () => void
+	openPort?: (portId: number) => void
 }
 
-export function GoodSheet({ good, session, show, leave }: SheetProps) {
+export function GoodSheet({ good, session, show, leave, openPort }: SheetProps) {
 	const all = session.dealers(good)
 	const { routes } = session.game.world
 	const carried = routes.filter(r => r.stops.some(s => s.load === good)).length
@@ -51,7 +53,7 @@ export function GoodSheet({ good, session, show, leave }: SheetProps) {
 							{list.map(dealer => (
 								<div className="row" key={dealer.port.id}>
 									<span className="name">
-										{dealer.port.name} {dealer.port.owner === 'enemy' && <small className="inline bad">nemico</small>}
+										<PortLink port={dealer.port} open={openPort} /> {dealer.port.owner === 'enemy' && <small className="inline bad">nemico</small>}
 										<small>{dealText(dealer, good)}</small>
 									</span>
 									{show && (

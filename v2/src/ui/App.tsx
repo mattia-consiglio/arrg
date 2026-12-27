@@ -2,16 +2,18 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { GOODS, SUPPLY_IDS } from '../sim/data'
 import { DAWN_HOUR, DUSK_HOUR } from '../sim/monsters'
 import { unitsOf } from '../sim/progress'
+import type { GoodId } from '../sim/types'
 import { Gold, HoldBar, IconButton } from './controls'
 import { Icon, type IconName } from './Icon'
 import { AwayPanel, CompanyPanel, TraderCard, type FleetTabId } from './RoutePanels'
 import { HarbourPanel } from './PortCards'
 import { RouteEditor } from './RouteEditor'
 import { SearchPanel } from './Search'
-import { SettingsPanel, ShipPanel, ShopPanel, type PanelName } from './Panels'
+import { PortPanel, type Links } from './PortPage'
+import { SettingsPanel, ShipPanel, type PanelName } from './Panels'
 import { DashButton, WarshipCard } from './FleetPanels'
 import { Bench } from './Bench'
-import { capacity } from './format'
+import { capacity, decimal } from './format'
 import { markLost } from './save'
 import { Victory } from './Seas'
 import { lastReport } from '../render/diagnosis'
@@ -98,18 +100,35 @@ function Panels({ session }: { session: Session }) {
 	const hud = useSyncExternalStore(session.subscribe, session.snapshot)
 	const [panel, setPanel] = useState<PanelName | null>(null)
 	const [tab, setTab] = useState<FleetTabId>('routes')
-	const openFleet = (tab: FleetTabId) => {
+	/** Il porto di cui si guarda la scheda, null per quello in cui si è. */
+	const [place, setPlace] = useState<number | null>(null)
+	const [good, setGood] = useState<GoodId | null>(null)
+	const openFleet = (tab: FleetTabId, good: GoodId | null = null) => {
 		setTab(tab)
+		setGood(good)
 		setPanel('routes')
 	}
 	const close = () => setPanel(null)
+	const links: Links = {
+		edit: id => {
+			close()
+			session.editRoute(id)
+		},
+		openPort: id => {
+			setPlace(id)
+			setPanel('shop')
+		},
+		openGood: good => openFleet('flow', good),
+	}
 	const toggle = (name: PanelName) => setPanel(panel === name ? null : name)
 	const editing = hud.routes.find(r => r.id === hud.editing)
 	const trader = hud.trader && hud.routes.find(r => r.id === hud.trader!.routeId)
 	const warship = hud.fleet.find(s => s.id === hud.warship)
 	const canShop = !!hud.port?.friendly
+	const docked = canShop ? hud.ports.find(p => p.id === hud.port!.id) : undefined
 	// Salpando o affondando il pannello non ha più senso.
-	if ((panel === 'shop' && !canShop) || (panel === 'ship' && hud.sunk)) setPanel(null)
+	const portId = place ?? (canShop ? hud.port!.id : null)
+	if ((panel === 'shop' && !hud.ports.some(p => p.id === portId)) || (panel === 'ship' && hud.sunk)) setPanel(null)
 
 	return (
 		<div className="hud">
@@ -183,7 +202,7 @@ function Panels({ session }: { session: Session }) {
 				<section className="target port" aria-label="Porto">
 					<div>
 						<h2>
-							{hud.port.name} <small>{hud.port.island}</small>
+							{hud.port.name} <small>{docked ? `Liv ${docked.level} · ` : ''}{hud.port.island}</small>
 						</h2>
 						<p>
 							{hud.port.friendly
@@ -194,6 +213,17 @@ function Panels({ session }: { session: Session }) {
 									? `Porto nemico, difensori: ${hud.port.guards}`
 									: 'Senza difensori: puoi conquistarlo'}
 						</p>
+						{!!docked?.balance.some(b => b.made) && (
+							<ul className="crew known">
+								{docked.balance
+									.filter(b => b.made)
+									.map(({ good, made }) => (
+										<li key={good}>
+											<Icon name={good} size={20} /> {GOODS[good].name} {decimal(made)} al min
+										</li>
+									))}
+							</ul>
+						)}
 					</div>
 					{canShop && hud.repairCost > 0 && (
 						<IconButton
@@ -206,7 +236,7 @@ function Panels({ session }: { session: Session }) {
 						</IconButton>
 					)}
 					{canShop && (
-						<IconButton icon="shop" label="Entra in porto: negozio, magazzino e cantiere" fire act={() => setPanel('shop')}>
+						<IconButton icon="shop" label="Entra in porto: lavorazioni, navi, negozio, magazzino e cantiere" fire act={() => links.openPort(hud.port!.id)}>
 							Entra
 						</IconButton>
 					)}
@@ -238,7 +268,7 @@ function Panels({ session }: { session: Session }) {
 				// Livello e punti confermati fanno ripartire la bozza da capo.
 				<ShipPanel key={`${hud.level} ${Object.values(hud.points)}`} hud={hud} session={session} close={close} />
 			)}
-			{panel === 'shop' && <ShopPanel hud={hud} session={session} close={close} />}
+			{panel === 'shop' && portId !== null && <PortPanel key={portId} portId={portId} hud={hud} session={session} close={close} {...links} />}
 			{panel === 'harbours' && <HarbourPanel hud={hud} session={session} close={close} />}
 			{panel === 'settings' && <SettingsPanel hud={hud} session={session} close={close} />}
 			{panel === 'routes' && (
@@ -248,10 +278,8 @@ function Panels({ session }: { session: Session }) {
 					hud={hud}
 					session={session}
 					close={close}
-					edit={id => {
-						close()
-						session.editRoute(id)
-					}}
+					good={good}
+					{...links}
 				/>
 			)}
 			{hud.victory && <Victory victory={hud.victory} session={session} openSeas={() => openFleet('seas')} />}

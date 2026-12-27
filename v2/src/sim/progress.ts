@@ -184,8 +184,11 @@ const paidFor = (category: 'cargo' | WarshipId, level: number) => {
 	for (let l = 1; l < level; l++) paid += (category === 'cargo' ? traderUpgradeCost : warshipUpgradeCost)(l)
 	return paid
 }
-/** Vendendo una nave torna metà di ciò che è costata. */
-export const shipWorth = (category: 'cargo' | WarshipId, level: number) => Math.round(paidFor(category, level) * SELL_SHARE)
+/** Vendendo una nave torna il prezzo di acquisto, più metà di ogni miglioramento. */
+export function shipWorth(category: 'cargo' | WarshipId, level: number) {
+	const price = paidFor(category, 1)
+	return Math.round(price + (paidFor(category, level) - price) * SELL_SHARE)
+}
 /** Cambiare tipo tiene il livello e costa un terzo della nave nuova. */
 export const refitCost = (category: 'cargo' | WarshipId, level: number) => Math.round(paidFor(category, level) / 3)
 /** L'oro che vale un carico, ai prezzi normali. */

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { cargoUsed, traderUpgradeCost } from '../sim/progress'
 import { Gold, HoldBar, IconButton, Tabs } from './controls'
 import { FleetTab, PortsTab, YardLine } from './FleetPanels'
@@ -5,21 +6,15 @@ import { clock } from './format'
 import { Icon, type IconName } from './Icon'
 import { Panel, type Props } from './Panels'
 import { FlowTab } from './Flow'
+import { callersOf, PortLink, stateOf, type Links } from './PortPage'
 import { Summary } from './RouteEditor'
+import { Select } from './Select'
 import { ShipDeals } from './ShipDeals'
 import { SeasTab } from './Seas'
+import type { GoodId } from '../sim/types'
 import type { Hud, Session } from './session'
 
 type RouteInfo = Hud['routes'][number]
-
-const stateOf = ({ state, place }: RouteInfo) =>
-	({
-		lost: "Nave affondata: comprane un'altra al cantiere",
-		fleeing: 'In fuga da un nemico',
-		idle: `Fermo a ${place}, senza rotta`,
-		docked: `In porto: ${place}`,
-		sailing: `Verso ${place}`,
-	})[state]
 
 /** Durata di un giro e probabilità che fili liscio. */
 export const Odds = ({ route }: { route: RouteInfo }) => (
@@ -51,12 +46,14 @@ const TABS: Record<FleetTabId, { label: string; icon: IconName }> = {
 	seas: { label: 'Mari', icon: 'sea' },
 }
 
-type CompanyProps = Props & { edit: (id: number) => void; tab: FleetTabId; setTab: (tab: FleetTabId) => void }
+type CompanyProps = Props & Links & { tab: FleetTabId; setTab: (tab: FleetTabId) => void; good: GoodId | null }
 
 /** Tutto ciò che lavora per il giocatore: mercantili, navi da guerra e porti. */
-export function CompanyPanel({ hud, session, close, edit, tab, setTab }: CompanyProps) {
+export function CompanyPanel({ hud, session, close, tab, setTab, good, ...links }: CompanyProps) {
 	return (
 		<Panel
+			key={tab}
+			wide
 			title="Flotta"
 			side={
 				<>
@@ -66,16 +63,20 @@ export function CompanyPanel({ hud, session, close, edit, tab, setTab }: Company
 			}
 			close={close}
 		>
-			{tab === 'routes' && <RoutesTab hud={hud} session={session} close={close} edit={edit} />}
-			{tab === 'flow' && <FlowTab hud={hud} session={session} close={close} />}
+			{tab === 'routes' && <RoutesTab hud={hud} session={session} close={close} {...links} />}
+			{tab === 'flow' && <FlowTab key={good} first={good} hud={hud} session={session} close={close} openPort={links.openPort} />}
 			{tab === 'fleet' && <FleetTab hud={hud} session={session} close={close} />}
-			{tab === 'ports' && <PortsTab hud={hud} session={session} close={close} />}
+			{tab === 'ports' && <PortsTab hud={hud} session={session} close={close} openPort={links.openPort} />}
 			{tab === 'seas' && <SeasTab hud={hud} session={session} />}
 		</Panel>
 	)
 }
 
-function RoutesTab({ hud, session, close, edit }: Props & { edit: (id: number) => void }) {
+/** Tutti i mercantili, o solo quelli che toccano un porto. Stando in un porto si comincia dai suoi. */
+function RoutesTab({ hud, session, close, edit, openPort }: Props & Links) {
+	const [portId, setPortId] = useState(hud.port?.friendly ? hud.port.id : 0)
+	const place = hud.ports.find(p => p.id === portId)
+	const shown = place ? callersOf(hud, place.id) : hud.routes
 	return (
 		<>
 			<YardLine yard={hud.yard} />
@@ -86,75 +87,112 @@ function RoutesTab({ hud, session, close, edit }: Props & { edit: (id: number) =
 						: `Compra un mercantile al cantiere: ce l'hanno ${hud.shipyards.join(' e ')}. Poi scegli cosa trasporta e dove portarlo.`}
 				</p>
 			)}
-			{hud.routes.map(route => (
-				<article className="route" key={route.id}>
-					<div className="row">
-						<Icon name="ship" size={32} />
-						<span className="name">
-							{route.state === 'lost' ? 'Mercantile' : `Mercantile Liv ${route.level}`}
-							<small>{stateOf(route)}</small>
-						</span>
-						{route.state !== 'lost' && (
-							<span className="coins">
-								<Icon name="life" size={22} /> {route.hp}/{route.maxHp}
-							</span>
-						)}
-						{route.stops.length > 1 && <Odds route={route} />}
-						<span className="coins" title="Guadagno totale">
-							<Icon name="gold" size={22} />
-							<span>
-								+{route.earned} <small>finora</small>
-							</span>
-						</span>
-					</div>
-					{route.stops.length > 1 && <Summary stops={route.stops} session={session} />}
-					<div className="row">
-						<IconButton icon="map" label="Scegli porti, carichi e percorso sulla mappa" fire={route.stops.length < 2} act={() => edit(route.id)}>
-							{route.stops.length > 1 ? 'Modifica rotta' : 'Scegli la rotta'}
-						</IconButton>
-						{route.state !== 'lost' && (
-							<IconButton
-								icon="center"
-								label="Mostra il mercantile e seguilo con la telecamera"
-								act={() => {
-									session.watch(route.shipId)
-									close()
-								}}
-							>
-								Mostra
-							</IconButton>
-						)}
-						{route.state !== 'lost' && (
-							<Upgrade route={route} hud={hud} act={() => session.upgradeTrader(route.id)} />
-						)}
-						{route.state === 'lost' && (
-							<IconButton icon="close" label="Elimina questa rotta" act={() => session.dropRoute(route.id)}>
-								Elimina rotta
-							</IconButton>
-						)}
-					</div>
-					{route.gold > 0 && (
-						<p className="lead with-icon">
-							<Icon name="gold" size={22} /> A bordo: {route.gold} oro, tuo all'arrivo a {hud.owned.find(p => p.id === route.stops[0].portId)?.name}
-						</p>
+			{hud.routes.length > 0 && hud.ports.length > 1 && (
+				<div className="row">
+					<Select
+						label="Mercantili da mostrare"
+						value={place?.id ?? 0}
+						options={[
+							{ value: 0, label: `Tutti i mercantili (${hud.routes.length})` },
+							...hud.ports.map(p => ({ value: p.id, label: `Passano da ${p.name} (${callersOf(hud, p.id).length})` })),
+						]}
+						change={setPortId}
+					/>
+					{place && (
+						<button onClick={() => setPortId(0)}>
+							Mostra tutti
+						</button>
 					)}
-					{route.state !== 'lost' && <ShipDeals shipId={route.shipId} session={session} />}
-					{route.stops.length > 1 && (
-						<label className="row">
-							<span className="name">
-								Rimpiazza se affonda
-								<small>
-									{route.suspended
-										? 'Sospeso: due navi perse di fila. Spegni e riaccendi per riprovare'
-										: 'Il cantiere ne costruisce un\'altra dello stesso livello, a tue spese, e la manda sulla rotta'}
-								</small>
-							</span>
-							<input type="checkbox" checked={route.renew} onChange={e => session.renew(route.id, e.target.checked)} />
-						</label>
-					)}
-				</article>
+				</div>
+			)}
+			{place && hud.routes.length > 0 && !shown.length && <p className="lead">Nessun mercantile passa da {place.name}.</p>}
+			{shown.map(route => (
+				<RouteCard key={route.id} route={route} hud={hud} session={session} close={close} edit={edit} openPort={openPort} />
 			))}
 		</>
+	)
+}
+
+/** Un mercantile: dove va, cosa porta e tutto ciò che si può farne. */
+export function RouteCard({ route, hud, session, close, edit, openPort }: Props & Omit<Links, 'openGood'> & { route: RouteInfo }) {
+	const { ports } = session.game.world
+	return (
+		<article className="route">
+			<div className="row">
+				<Icon name="ship" size={32} />
+				<span className="name">
+					{route.state === 'lost' ? 'Mercantile' : `Mercantile Liv ${route.level}`}
+					<small>{stateOf(route)}</small>
+				</span>
+				{route.state !== 'lost' && (
+					<span className="coins">
+						<Icon name="life" size={22} /> {route.hp}/{route.maxHp}
+					</span>
+				)}
+				{route.stops.length > 1 && <Odds route={route} />}
+				<span className="coins" title="Guadagno totale">
+					<Icon name="gold" size={22} />
+					<span>
+						+{route.earned} <small>finora</small>
+					</span>
+				</span>
+			</div>
+			{route.stops.length > 1 && (
+				<p className="stops">
+					{route.stops.map(({ portId }, i) => (
+						<span key={i}>
+							{i > 0 && ' ► '}
+							<PortLink port={ports.find(p => p.id === portId)!} open={openPort} />
+						</span>
+					))}
+				</p>
+			)}
+			{route.stops.length > 1 && <Summary stops={route.stops} session={session} />}
+			<div className="row">
+				{!route.selling && (
+					<IconButton icon="map" label="Scegli porti, carichi e percorso sulla mappa" fire={route.stops.length < 2} act={() => edit(route.id)}>
+						{route.stops.length > 1 ? 'Modifica rotta' : 'Scegli la rotta'}
+					</IconButton>
+				)}
+				{route.state !== 'lost' && (
+					<IconButton
+						icon="center"
+						label="Mostra il mercantile e seguilo con la telecamera"
+						act={() => {
+							session.watch(route.shipId)
+							close()
+						}}
+					>
+						Mostra
+					</IconButton>
+				)}
+				{route.state !== 'lost' && !route.selling && <Upgrade route={route} hud={hud} act={() => session.upgradeTrader(route.id)} />}
+				{route.state === 'lost' && (
+					<IconButton icon="close" label="Elimina questa rotta" act={() => session.dropRoute(route.id)}>
+						Elimina rotta
+					</IconButton>
+				)}
+			</div>
+			{route.gold > 0 && (
+				<p className="lead with-icon">
+					<Icon name="gold" size={22} /> A bordo: {route.gold} oro, tuo all'arrivo a {hud.owned.find(p => p.id === route.stops[0].portId)?.name}
+				</p>
+			)}
+			{route.state !== 'lost' && <ShipDeals shipId={route.shipId} session={session} />}
+			{route.stops.length > 1 && (
+				<label className="row">
+					<span className="name">
+						Rimpiazza se affonda
+						<small>
+							{route.suspended
+								? 'Sospeso: due navi perse di fila. Spegni e riaccendi per riprovare'
+								: 'Il cantiere ne costruisce un\'altra dello stesso livello, a tue spese, e la manda sulla rotta'}
+						</small>
+					</span>
+					<input type="checkbox" checked={route.renew} onChange={e => session.renew(route.id, e.target.checked)} />
+				</label>
+			)}
+		</article>
 	)
 }
 

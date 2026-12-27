@@ -125,6 +125,7 @@ function mend(game: SavedGame): SavedGame {
 		ports: game.ports.map(port => ({ ...port, chest: orElse(port.chest, 0), stock: goods(port.stock) })),
 		routes: game.routes.map(route => ({
 			...route,
+			stops: route.stops.map(stop => (stop.least === undefined ? stop : { ...stop, least: orElse(stop.least, 0) })),
 			earned: orElse(route.earned, 0),
 			ship: route.ship && { ...route.ship, hp: orElse(route.ship.hp, FULL), gold: orElse(route.ship.gold, 0), gear: whole(route.ship.gear), cargo: goods(route.ship.cargo) },
 		})),
@@ -365,11 +366,11 @@ export function writeSave({ map, generated, ports, routes, ships, explored, time
 					category: category as WarshipId,
 					post: post?.kind === 'escort' ? { ...post, id: routes.findIndex(r => r.id === post.id) } : (post ?? { kind: 'follow', id: 0 }),
 				})),
-			routes: routes.map(({ stops, next, earned, shipId, renew, losses, level: last }): SavedRoute => {
+			routes: routes.map(({ stops, next, earned, shipId, renew, losses, selling, level: last }): SavedRoute => {
 				const trader = ships.find(s => s.id === shipId)
 				if (!trader) return { stops, next, earned, renew, losses, level: last, ship: null }
 				const { x, z, heading, hp, level, points, gear, cargo, gold } = trader
-				return { stops, next, earned, renew, losses, level: last, ship: { x, z, heading, hp, level, points, gear, cargo, gold } }
+				return { stops, next, earned, renew, losses, selling, level: last, ship: { x, z, heading, hp, level, points, gear, cargo, gold } }
 			}),
 		}))
 	} catch {

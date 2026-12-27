@@ -147,6 +147,26 @@ export const GOODS: Record<GoodId, Good> = {
 	salt: { name: 'Sale rosa', use: 0, size: 1, rare: true },
 	bone: { name: 'Osso di leviatano', use: 0, size: 1, rare: true },
 }
+/** L'edificio in cui nasce ogni merce. */
+export const WORKSHOPS: Partial<Record<GoodId, string>> = {
+	water: 'Sorgente',
+	cane: 'Piantagione',
+	grain: 'Campi di grano',
+	wood: 'Boscaioli',
+	iron: 'Miniera',
+	cotton: 'Campi di cotone',
+	nugget: "Miniera d'oro",
+	rum: 'Distilleria',
+	flour: 'Mulino',
+	biscuit: 'Forno',
+	ration: 'Dispensa',
+	plank: 'Segheria',
+	ingot: 'Fonderia',
+	cannon: 'Fonderia di cannoni',
+	cloth: 'Tessitura',
+	bullion: 'Zecca',
+	jewel: 'Oreficeria',
+}
 /** Prezzi in un porto senza specialità. */
 export const WATER_PRICE = 2
 export const PRICES: Prices = {

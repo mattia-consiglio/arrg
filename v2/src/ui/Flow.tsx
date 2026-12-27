@@ -32,6 +32,8 @@ function nodeOf(good: GoodId, own: Port[], session: Session) {
 		.reduce((sum, o) => sum + (o?.good === good ? o.perMinute : 0), 0)
 	const stock = own.reduce((sum, p) => sum + Math.floor(p.stock[good]), 0)
 	const makers = session.dealers(good).filter(d => d.makes)
+	const at = own.filter(p => makesHere(p).includes(good)).map(p => p.name)
+	const where = at.length > 1 ? `in ${at.length} porti` : at.length ? `a ${at[0]}` : ''
 	const text = rate
 		? `${decimal(rate)} al minuto`
 		: makers.some(d => d.port.owner === 'player')
@@ -39,12 +41,12 @@ function nodeOf(good: GoodId, own: Port[], session: Session) {
 			: makers.length
 				? 'in mano nemica'
 				: 'da scoprire'
-	return { rate, stock, text }
+	return { rate, stock, text, where }
 }
 
 /** Le filiere, dalla materia prima al prodotto finito: cosa funziona e dove manca un passaggio. */
-export function FlowTab({ hud, session, close }: Props) {
-	const [good, setGood] = useState<GoodId | null>(null)
+export function FlowTab({ hud, session, close, first, openPort }: Props & { first: GoodId | null; openPort: (portId: number) => void }) {
+	const [good, setGood] = useState<GoodId | null>(first)
 	const own = session.game.world.ports.filter(p => p.owner === 'player')
 	const chains = CHAINS.filter(chain => session.goods.includes(chain[0]))
 	return (
@@ -63,14 +65,14 @@ export function FlowTab({ hud, session, close }: Props) {
 						</IconButton>
 						<IconButton icon="close" label="Chiudi la scheda della merce" act={() => setGood(null)} />
 					</div>
-					<GoodSheet good={good} session={session} leave={close} />
+					<GoodSheet good={good} session={session} leave={close} openPort={openPort} />
 				</article>
 			)}
 			<div className="flow">
 				{chains.map(chain => (
 					<div className="chain" key={chain[0]}>
 						{chain.map((id, i) => {
-							const { rate, stock, text } = nodeOf(id, own, session)
+							const { rate, stock, text, where } = nodeOf(id, own, session)
 							const link = i > 0 && linkOf(chain[i - 1], id, own, session)
 							return (
 								<span className="step" key={id}>
@@ -85,6 +87,7 @@ export function FlowTab({ hud, session, close }: Props) {
 										<span>
 											{GOODS[id].name}
 											<small>{text}</small>
+											{where && <small>{where}</small>}
 											{stock > 0 && <small>{stock} da parte</small>}
 										</span>
 									</button>

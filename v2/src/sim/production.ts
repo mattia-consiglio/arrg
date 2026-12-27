@@ -96,6 +96,48 @@ export const worksCost = (id: WorksId, level: number) =>
 export const worksLevel = (id: WorksId, { levels, step }: Pick<Yard, 'levels' | 'step'>) =>
 	id === 'tower' ? levels.tower + 1 : id === 'step' && step && !levels.step ? (GOODS[step.to].level ?? 1) : 0
 
+/** Cosa succede a una merce in un porto, in unità al minuto. */
+export interface Balance {
+	good: GoodId
+	made: number
+	/** Ciò che le lavorazioni del porto consumano. */
+	used: number
+	/** Ciò che avanza, da spedire o vendere. */
+	left: number
+}
+
+/** Produzione e consumo del porto a pieno ritmo: gli ingredienti che arrivano dal mare si contano presenti. */
+export function balanceOf(port: Yard): Balance[] {
+	const [main, step] = [outputOf(port), stepOf(port)]
+	const list = new Map<GoodId, Balance>()
+	const at = (good: GoodId) => {
+		const entry = list.get(good) ?? { good, made: 0, used: 0, left: 0 }
+		list.set(good, entry)
+		return entry
+	}
+	const run = ({ good, perMinute, from }: Output) => {
+		at(good).made += perMinute
+		for (const [id, ratio] of from) at(id).used += perMinute * ratio
+	}
+	if (main) run(main)
+	if (step) {
+		// Il passaggio successivo non può lavorare più di quanto il porto gli dà.
+		const local = step.from.find(([id]) => id === main?.good)
+		run({ ...step, perMinute: Math.min(step.perMinute, local ? main!.perMinute / local[1] : Infinity) })
+	}
+	for (const entry of list.values()) entry.left = Math.max(0, entry.made - entry.used)
+	return [...list.values()]
+}
+
+/** Miglioramenti che servono per ogni livello del porto. */
+export const WORKS_PER_LEVEL = 4
+/** Quanti miglioramenti ha avuto un porto. Magazzino e produzione partono dal livello 1. */
+const worksDone = ({ store, work, step, tower }: Port['levels']) => store - 1 + (work - 1) + step + tower
+/** Il livello del porto riassume tutti i suoi miglioramenti: ne sale uno ogni quattro. */
+export const portLevel = ({ levels }: Pick<Port, 'levels'>) => 1 + Math.floor(worksDone(levels) / WORKS_PER_LEVEL)
+/** Miglioramenti già fatti verso il prossimo livello. */
+export const towardsNext = ({ levels }: Pick<Port, 'levels'>) => worksDone(levels) % WORKS_PER_LEVEL
+
 export const QUALITIES = ['comune', 'pregiata', 'rara']
 /** Ogni 3 livelli di produzione la merce migliora, e si vende più cara. */
 export const qualityAt = (level: number) => Math.min(QUALITIES.length - 1, Math.floor(level / 3))

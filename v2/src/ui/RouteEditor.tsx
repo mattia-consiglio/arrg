@@ -1,13 +1,16 @@
 import { useState, type ReactNode } from 'react'
 import { GOODS } from '../sim/data'
 import { loadsAt, madeWith, makesHere, needs, tripsOf } from '../sim/itinerary'
+import { balanceOf } from '../sim/production'
 import { sellPrice } from '../sim/progress'
 import type { GoodId, Port, Stop } from '../sim/types'
-import { IconButton } from './controls'
+import { IconButton, Stepper } from './controls'
 import { decimal, listed } from './format'
 import { dealText } from './dealText'
 import { Icon } from './Icon'
 import { PortName } from './PortCards'
+import { Callers, Outlets, Wants, Works } from './PortPage'
+import { ShipDeals } from './ShipDeals'
 import { GoodGrid } from './Search'
 import { Odds } from './RoutePanels'
 import { Select, type Option } from './Select'
@@ -28,7 +31,8 @@ function storyOf(stops: Stop[], portOf: (id: number) => Port) {
 		})
 		const sold = mine.filter(t => t.fate === 'sell').map(t => at(t.to).name)
 		if (sold.length) ends.push(`a ${listed(sold)}, dove si vende${sold.length > 1 ? ' in parti uguali' : ''}`)
-		return [`Porta ${lower(load)} da ${at(from).name} ${listed(ends.filter(e => !!e) as string[])}.`]
+		const { least } = stops[from]
+		return [`Porta ${lower(load)} da ${at(from).name} ${listed(ends.filter(e => !!e) as string[])}.${least ? ` Parte solo con almeno ${least} a bordo.` : ''}`]
 	})
 	const chests = stops.filter((s, i) => s.collect && i > 0).map(s => portOf(s.portId).name)
 	if (chests.length)
@@ -129,6 +133,7 @@ function FirstCargo({ route, hud, session }: EditorProps) {
 			</p>
 			<CargoGrid session={session} />
 			<ReadyRounds route={route} hud={hud} session={session} />
+			<ShipDeals shipId={route.shipId} session={session} />
 		</>
 	)
 }
@@ -259,11 +264,59 @@ export function PortSheet({ portId, hud, session }: { portId: number; hud: Hud; 
 					/>
 				</>
 			)}
-			<p className="lead">
-				Compra: {listed(tradable.map(lower))}.
-				{!info && makesHere(port).length > 0 && ` Produce: ${listed(makesHere(port).map(lower))}.`}
-			</p>
+			<h3>Cosa si lavora qui</h3>
+			<Works port={port} />
+			{!editing && info && (
+				<>
+					<h3>A chi vendere</h3>
+					<Outlets port={port} session={session} />
+				</>
+			)}
+			{!editing && (
+				<>
+					<h3>Cosa compra</h3>
+					<Wants port={port} session={session} />
+				</>
+			)}
+			{editing && <p className="lead">Compra: {listed(tradable.map(lower))}.</p>}
+			{info && (
+				<>
+					<h3>Navi che passano di qui</h3>
+					<Callers port={port} hud={hud} session={session} />
+				</>
+			)}
 		</>
+	)
+}
+
+/** Quanta merce aspettare prima di ripartire: così ogni viaggio porta abbastanza da lavorare. */
+function Least({ route, place, port, session }: { route: RouteInfo; place: number; port: Port; session: Session }) {
+	const { load, least = 0 } = route.stops[place]
+	if (!load) return null
+	const most = Math.floor(route.hold / GOODS[load].size)
+	const now = Math.min(least, most)
+	const set = (amount: number) => session.setLeast(route.id, place, Math.max(0, Math.min(most, amount)))
+	const made = balanceOf(port).find(b => b.good === load)
+	const wait = made?.left ? Math.ceil(now / made.left) : null
+	return (
+		<div className="duty least">
+			<span>Parte</span>
+			<p>
+				<span>{now ? `con almeno ${now} di ${most}` : 'subito, anche con poco'}</span>
+				{now > 0 && <small>{wait ? `il porto li fa in circa ${wait} min` : made?.made ? 'il porto li lavora tutti: non ne avanza' : 'qui non si produce: conta solo la scorta'}</small>}
+			</p>
+			<span className="count">
+				<Stepper label="Aspetta meno merce" disabled={now === 0} act={step => set(now - step * 5)}>
+					−
+				</Stepper>
+				<Stepper label="Aspetta più merce" disabled={now >= most} act={step => set(now + step * 5)}>
+					+
+				</Stepper>
+				<button disabled={now >= most} onClick={() => set(most)}>
+					Pieno
+				</button>
+			</span>
+		</div>
 	)
 }
 
@@ -349,6 +402,7 @@ function Round({ route, hud, session }: EditorProps) {
 									Cambia
 								</button>
 							</div>
+							{loads && <Least route={route} place={i} port={here} session={session} />}
 							{open === i && (
 								<div className="choices">
 									<label>
@@ -360,7 +414,7 @@ function Round({ route, hud, session }: EditorProps) {
 												{ value: '', label: 'Niente' },
 												...choices.map(id => ({ value: id, label: `${GOODS[id].name}${makesHere(here).includes(id) ? ', fatto qui' : ', in magazzino'}`, icon: id })),
 											]}
-											change={id => patch(i, { load: (id || null) as GoodId | null })}
+											change={id => patch(i, { load: (id || null) as GoodId | null, least: 0 })}
 										/>
 									</label>
 									<label>
@@ -395,6 +449,7 @@ function Round({ route, hud, session }: EditorProps) {
 			{more && <CargoGrid session={session} />}
 			<p className="lead">Tocca un porto sulla mappa per aggiungerlo. Trascina un + per deviare il percorso, tocca un punto per toglierlo.</p>
 			<ReadyRounds route={route} hud={hud} session={session} />
+			{route.state !== 'lost' && <ShipDeals shipId={route.shipId} session={session} />}
 		</>
 	)
 }
