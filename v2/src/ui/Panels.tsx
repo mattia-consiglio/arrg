@@ -364,7 +364,7 @@ const recipe = ({ from, good }: Output) => `${from.map(([id, n]) => `${n} ${lowe
 function works(port: Port, output: Output | null) {
 	if (!output) return 'Questo porto non produce merci, ma può conservarle.'
 	const missing = missingFor(port, output)
-	const state = missing ? `ferma, manca ${lower(missing)}` : `${decimal(output.perMinute)} al minuto`
+	const state = missing ? `ferma, manca ${lower(missing)}` : `${decimal(output.perMinute)} al minuto${port.night ? ', a metà ritmo perché è notte' : ''}`
 	if (output.from.length) return `${GOODS[output.good].name}: ${state} (${recipe(output)}).`
 	const full = stockUsed(port) >= port.storeSize - 0.01
 	return `${GOODS[output.good].name}: ${full ? 'produzione ferma, il magazzino è pieno' : state}.`

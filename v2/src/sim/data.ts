@@ -387,13 +387,13 @@ export function dockAt(isle: Omit<Island, 'name'>, bearing: number): Point {
 	return at(r)
 }
 
-type PortData = Omit<Port, 'far' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality' | 'dock' | 'dockHeading' | 'safeRadius' | 'vision' | 'buys' | 'sells'> &
+type PortData = Omit<Port, 'far' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'pace' | 'quality' | 'dock' | 'dockHeading' | 'safeRadius' | 'vision' | 'buys' | 'sells'> &
 	Partial<Pick<Port, 'safeRadius' | 'vision'>> & {
 		/** Direzione del molo vista dal centro dell'isola: 0 verso +z, cresce verso +x. */
 		bearing: number
 	}
 
-const port = ({ bearing, ...data }: PortData): Omit<Port, 'far' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality' | 'buys' | 'sells'> => ({
+const port = ({ bearing, ...data }: PortData): Omit<Port, 'far' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'pace' | 'quality' | 'buys' | 'sells'> => ({
 	safeRadius: SAFE_RADIUS,
 	vision: 80,
 	...data,

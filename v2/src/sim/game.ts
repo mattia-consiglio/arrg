@@ -71,7 +71,7 @@ import { approachTo, berthAt, besidePier, fromPier, openSide, pierLand } from '.
 import { lackingOf, materialsFor, shipBill, worksGold, worksMaterials, type Material } from './materials'
 import { produce, qualities, storeSpace, worksLevel } from './production'
 import { nextRandom } from './random'
-import { BOSS_PORTS, inSuite, portInSea, seaOf } from './seas'
+import { BOSS_PORTS, inSuite, paceIn, portInSea, seaOf } from './seas'
 import { Sieges, truceFrom } from './sieges'
 import { Squadron } from './squadron'
 import { fogCells, Vision } from './vision'
@@ -295,6 +295,7 @@ export class Game {
 					stock: { ...(owned?.stock ?? NO_GOODS) },
 					levels: { store: 1, work: 1, step: 0, tower: 0, ...owned?.levels },
 					share: owned?.share ?? 1,
+					pace: 1,
 					quality: {},
 					truceUntil: owned?.truceUntil ?? truceFrom(Date.now()),
 					garrison: { ward: 0, bomb: 0, level: 1, losses: 0, ...owned?.garrison },
@@ -660,7 +661,9 @@ export class Game {
 			.sort((a, b) => a.length - b.length)
 	}
 
-	private runPort(port: Port, seconds: number) {
+	/** `ahead`: secondi già passati a gioco chiuso, quando l'orologio del mondo è fermo. */
+	private runPort(port: Port, seconds: number, ahead = 0) {
+		port.pace = paceIn(this.world, ahead)
 		port.chest = Math.min(port.chestSize, port.chest + (port.income * seconds) / 60)
 		produce(port, seconds)
 	}
@@ -672,9 +675,10 @@ export class Game {
 		const timers = new Map<Route, number>()
 		const dt = 5
 		for (let t = 0; t + dt <= total; t += dt) {
-			for (const port of this.world.ports) if (port.owner === 'player') this.runPort(port, dt)
+			for (const port of this.world.ports) if (port.owner === 'player') this.runPort(port, dt, t)
 			this.fleet.awayStep(dt, timers)
 		}
+		for (const port of this.world.ports) port.pace = paceIn(this.world)
 		this.world.events.length = 0
 		return { seconds: total, sold: (this.player?.gold ?? 0) - before }
 	}

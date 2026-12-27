@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { GOODS, SUPPLY_IDS, WORKSHOPS } from '../sim/data'
 import { madeWith, makesHere, tripsOf } from '../sim/itinerary'
+import { DAWN_HOUR } from '../sim/monsters'
 import { lackingOf } from '../sim/materials'
 import { balanceOf, missingFor, outputOf, portLevel, stepOf, stockUsed, storeSize, towardsNext, WORKS_PER_LEVEL, worksLevel, type Output } from '../sim/production'
 import { sellPrice } from '../sim/progress'
@@ -242,6 +243,13 @@ const Arrow = ({ text, on }: { text: string; on: boolean }) => (
 	</span>
 )
 
+/** Perché adesso i numeri sono più bassi. */
+export const NightNote = () => (
+	<p className="lead with-icon">
+		<Icon name="moon" size={22} /> Di notte la gente riposa: si lavora a metà ritmo. Alle {DAWN_HOUR} torna quello pieno.
+	</p>
+)
+
 /** Ogni riga va da ciò che entra a ciò che esce, con il nome dell'edificio che lo fa. */
 export function Works({ port, level, openGood }: { port: Port; /** Il livello del giocatore. */ level: number; openGood?: (good: GoodId) => void }) {
 	const main = outputOf(port)
@@ -253,7 +261,7 @@ export function Works({ port, level, openGood }: { port: Port; /** Il livello de
 	if (!main && !step) return <p className="lead">Qui non si produce niente: il porto può conservare merci e comprarle.</p>
 	const balance = balanceOf(port)
 	const full = own && stockUsed(port) >= storeSize(port) - 0.01
-	const makes = ({ good, perMinute }: Output) => `${decimal(balance.find(b => b.good === good)?.made || perMinute)} al minuto`
+	const makes = ({ good, perMinute }: Output) => `${decimal(balance.find(b => b.good === good)?.made || perMinute)} al minuto${port.pace < 1 ? ', è notte' : ''}`
 	/** Le merci che entrano in una lavorazione e non nascono in questa riga. */
 	const inputs = (output: Output, skip?: GoodId) =>
 		output.from
@@ -291,6 +299,7 @@ export function Works({ port, level, openGood }: { port: Port; /** Il livello de
 	)
 	return (
 		<div className="flow">
+			{port.pace < 1 && <NightNote />}
 			{main && (
 				<div className="chain">
 					{inputs(main)}

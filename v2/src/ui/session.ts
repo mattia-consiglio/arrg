@@ -197,6 +197,8 @@ export interface Hud {
 		levels: Port['levels']
 		output: Output | null
 		/** Il passaggio successivo della filiera: cosa farebbe al livello 1 finché non è costruito. */
+		/** Si lavora a metà ritmo perché è notte. */
+		night: boolean
 		step: { built: boolean; output: Output; next: number; share: number } | null
 		quality: Port['quality']
 		/** Spazio e produzione dopo il prossimo miglioramento. */
@@ -956,6 +958,7 @@ export class Session {
 						stock: { ...port.stock },
 						storeSize: storeSize(port),
 						levels: { ...port.levels },
+						night: port.pace < 1,
 						output: outputOf(port),
 						next: {
 							storeSize: storeSize({ ...port, levels: { ...port.levels, store: port.levels.store + 1 } }),

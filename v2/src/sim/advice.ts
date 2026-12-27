@@ -3,7 +3,8 @@ import type { Game } from './game'
 import { madeWith, makesHere, tripsOf, withTrip, type Trip } from './itinerary'
 import { lackingOf, reserveOf } from './materials'
 import { distance } from './path'
-import { balanceOf, isWorking, missingFor, outputOf, stepOf } from './production'
+import { NIGHT_SHARE } from './monsters'
+import { balanceOf, isWorking, missingFor, NIGHT_PACE, outputOf, stepOf } from './production'
 import { sellPrice } from './progress'
 import type { GoodId, Port, Route, Stop } from './types'
 
@@ -34,16 +35,21 @@ export interface Suggestion {
 	served: number
 }
 
+/** Ritmo medio tra giorno e notte: la stima non deve cambiare con l'ora. */
+const AVERAGE = 1 - NIGHT_SHARE * (1 - NIGHT_PACE)
 const MOST = 4
 /** Quanto pesa ogni motivo: far ripartire un porto viene prima di tutto. */
 const URGENCY: Record<Reason['kind'], number> = { stopped: 4, build: 3, full: 2, works: 0, sell: 0 }
 
+/** Ciò che è già pronto da spedire. */
+const spareOf = (port: Port, good: GoodId) => Math.max(0, port.stock[good] - reserveOf(port, good))
+
 /** Unità che un porto può dare a ogni giro: ciò che avanza mentre la nave è via, o la scorta se non la produce. */
 function supply(port: Port, good: GoodId, seconds: number) {
 	const output = [outputOf(port), stepOf(port)].find(o => o?.good === good)
-	const spare = Math.max(0, port.stock[good] - reserveOf(port, good))
+	const spare = spareOf(port, good)
 	if (!output || missingFor(port, output)) return spare
-	const left = balanceOf(port).find(b => b.good === good)?.left ?? 0
+	const left = balanceOf({ ...port, pace: AVERAGE }).find(b => b.good === good)?.left ?? 0
 	return left > 0 ? (left * seconds) / 60 : spare
 }
 
@@ -101,7 +107,7 @@ export function suggestRoutes(game: Game, route: Route, good: GoodId, sources: P
 				const stops = withTrip(route.stops, good, from.id, to.id, portOf)
 				if (!carries(stops, from.id, to.id)) return []
 				const about = (2 * distance(from.dock, to.dock)) / speed
-				if (supply(from, good, about) < 1) return []
+				if (Math.max(spareOf(from, good), supply(from, good, about)) < 1) return []
 				const served = routes.filter(r => r.id !== route.id && game.fleet.shipOf(r) && carries(r.stops, from.id, to.id)).length
 				const reasons = reasonsFor(from, to, good)
 				return [{ from, to, stops, reasons, served, rate: earned(stops, about).gold / about }]

@@ -1230,7 +1230,8 @@ ul.crew.known {
 	opacity: 0.45;
 	cursor: default;
 }
-.materials {
+.materials,
+.row .name .materials {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -1940,4 +1941,9 @@ div.node {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
+}
+
+.flow .lead.with-icon {
+	justify-content: flex-start;
+	margin: 0;
 }

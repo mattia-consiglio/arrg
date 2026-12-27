@@ -3,7 +3,7 @@ import { FAR_GOODS, GOODS, NO_GOODS, PORTS, RECIPES, SHIP_NEEDS } from './data'
 import { Game } from './game'
 import { lackingOf, materialsFor, reserveOf, worksGold, worksMaterials } from './materials'
 import { storeSize, worksCost } from './production'
-import { portInSea, seaOf } from './seas'
+import { paceIn, portInSea, seaOf } from './seas'
 import type { GoodId, WorksId } from './types'
 
 const WORKS: WorksId[] = ['store', 'work', 'step', 'tower']
@@ -117,5 +117,45 @@ describe('materiali per crescere', () => {
 		expect(home.stock.plank).toBe(need)
 		expect(mill.stock.plank).toBe(keep)
 		expect(ship.cargo.plank).toBe(0)
+	})
+})
+
+describe('produzione di notte', () => {
+	const NIGHT = 400
+	it('di notte si lavora a metà ritmo, e all\'alba si riprende', () => {
+		const { game, port } = docked()
+		const made = (time: number) => {
+			game.world.time = time
+			port.stock = { ...NO_GOODS }
+			for (let i = 0; i < 30 * 30; i++) game.step(1 / 30)
+			return port.stock.cane
+		}
+		const day = made(10)
+		expect(made(NIGHT) / day).toBeCloseTo(0.5, 1)
+		expect(port.pace).toBe(0.5)
+		expect(made(490) / day).toBeCloseTo(1, 1)
+	})
+
+	it('vale anche a gioco chiuso, senza togliere ciò che c\'era', () => {
+		const { game, port } = docked({ store: 9 })
+		const made = (time: number) => {
+			game.world.time = time
+			port.stock = { ...NO_GOODS, cane: 7, rum: 3 }
+			game.away(60)
+			expect(port.stock.rum).toBe(3)
+			return port.stock.cane - 7
+		}
+		expect(made(10)).toBeCloseTo(12)
+		expect(made(NIGHT)).toBeCloseTo(6)
+		// Un giorno intero passa per il giorno e per la notte.
+		game.world.time = 0
+		port.stock = { ...NO_GOODS }
+		game.away(480)
+		expect(port.stock.cane).toBeCloseTo((12 * (300 + 180 / 2)) / 60, 0)
+	})
+
+	it('dove è sempre notte il ritmo non cala', () => {
+		expect(paceIn({ time: NIGHT, sea: seaOf(4) })).toBe(1)
+		expect(paceIn({ time: NIGHT, sea: seaOf(1) })).toBe(0.5)
 	})
 })

@@ -1,6 +1,7 @@
 import { COMMON_IDS, FAR_GOODS, GOOD_IDS, GOODS, isSold, SUPPLY_IDS, WATER_PRICE } from './data'
 import { buildsWith } from './materials'
 import { DAY, isNight } from './monsters'
+import { NIGHT_PACE } from './production'
 import { nextRandom } from './random'
 import type { GoodId, Port, RareId, Ship, World } from './types'
 
@@ -67,7 +68,10 @@ export const mapOfSea = (from: number, number: number) => Math.floor(nextRandom(
 export const skyTime = ({ time, sea }: Pick<World, 'time' | 'sea'>) => (sea.rule === 'night' ? DAY * 0.82 : time)
 export const nightIn = (world: Pick<World, 'time' | 'sea'>, seconds = 0) => isNight(skyTime(world) + (world.sea.rule === 'night' ? 0 : seconds))
 
-type PortPlan = Omit<Port, 'far' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality' | 'buys' | 'sells'>
+/** Quanto si lavora tra `seconds` secondi. Dove il sole non sorge mai si fanno i turni, e il ritmo non cala. */
+export const paceIn = (world: Pick<World, 'time' | 'sea'>, seconds = 0) => (world.sea.rule !== 'night' && nightIn(world, seconds) ? NIGHT_PACE : 1)
+
+type PortPlan = Omit<Port, 'far' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'pace' | 'quality' | 'buys' | 'sells'>
 
 /** Dal secondo mare in poi alcuni porti lavorano cotone e oro invece della canna da zucchero. */
 const FAR_PORTS: Record<number, Partial<PortPlan>> = {

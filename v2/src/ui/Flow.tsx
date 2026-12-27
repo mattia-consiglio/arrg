@@ -9,6 +9,7 @@ import { decimal } from './format'
 import { GoodSheet } from './GoodSheet'
 import { Icon } from './Icon'
 import type { Props } from './Panels'
+import { NightNote } from './PortPage'
 import type { Session } from './session'
 
 type LinkState = 'on' | 'todo' | 'off'
@@ -54,6 +55,7 @@ export function FlowTab({ hud, session, close, first, openPort }: Props & { firs
 			<p className="lead">
 				Ogni riga va dalla materia prima al prodotto finito, che vale di più. Tocca una merce per sapere chi la produce, chi la lavora e chi la compra.
 			</p>
+			{own.some(p => p.pace < 1) && <NightNote />}
 			{good && (
 				<article className="route sheet">
 					<div className="actions">

@@ -248,6 +248,8 @@ export interface Port {
 	step: Step | null
 	/** Quanto lavora il passaggio successivo: 0 fermo, 1 al massimo. */
 	share: number
+	/** Ritmo di lavoro in questo momento: 1 di giorno, meno di notte. */
+	pace: number
 	/** Quanto rende ogni merce del giocatore grazie alla qualità, uguale in tutti i porti. */
 	quality: Partial<Record<GoodId, number>>
 	/** Spazio del magazzino al livello 1, condiviso da tutte le merci. */
