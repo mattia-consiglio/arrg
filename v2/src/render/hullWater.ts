@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { FOAM_FIELD, foam } from './foam'
 import { SEA_NOISE } from './materials'
 
 const MAX = 64
@@ -18,28 +19,73 @@ export interface Floating {
 	fade: number
 }
 
+/** Quanto mare attorno allo scafo si muove con lui, e in quante parti è diviso. */
+const MARGIN = 4.2
+const [ACROSS, ALONG] = [30, 56]
+
+/**
+ * L'acqua spostata dalla nave: un'onda che si gonfia a prua e si apre lungo i fianchi, un cavo a
+ * metà scafo, un dosso dietro la poppa. È una simulazione finta, ma ogni pezzo cresce con la velocità.
+ */
+const FIELD = `
+/** Distanza dal bordo dello scafo, con la stessa sagoma del modello. Dentro è negativa. */
+float hullDistance(vec2 p, float len, float beam) {
+	float t = p.y / len + 0.5;
+	float k = clamp(t, 0.0, 1.0);
+	float bow = k > 0.5 ? pow(max(0.0, 1.0 - pow((k - 0.5) / 0.5, 2.1)), 0.72) : 1.0;
+	float side = abs(p.x) - beam * 0.88 * bow * mix(0.72, 1.0, smoothstep(0.0, 0.2, k));
+	float end = max(-t, t - 1.0) * len;
+	return end > 0.0 ? length(vec2(max(0.0, side), end)) : side;
+}
+/** Dove passa la cresta di prua: si allontana dal fianco andando verso poppa. */
+float crestAt(float s, float speed) { return 0.12 + max(0.0, s) * (0.34 - speed * 0.10); }
+float crestHigh(float s, float len, float beam, float speed) {
+	return speed * speed * (0.42 + beam * 0.20) * exp(-max(0.0, s) / (len * 0.42)) * smoothstep(-0.9, 0.5, s);
+}
+float waterHigh(vec2 p, float d, float len, float beam, float speed, float time) {
+	float out2 = max(0.0, d);
+	float s = len * 0.5 - p.y;
+	float w = 0.34 + max(0.0, s) * 0.045;
+	float off = (out2 - crestAt(s, speed)) / w;
+	// Ripida verso fuori, dolce verso lo scafo.
+	float high = crestHigh(s, len, beam, speed) * exp(-off * off * (off > 0.0 ? 1.5 : 0.8));
+	float mid = (p.y + len * 0.05) / (len * 0.35);
+	high -= speed * 0.22 * exp(-mid * mid) * exp(-out2 * 0.9);
+	vec2 aft = vec2(p.x / (beam * 0.9 + 0.3), (p.y + len * 0.5 + 0.9 + speed * 0.9) / 1.0);
+	high += speed * (0.20 + beam * 0.10) * exp(-dot(aft, aft));
+	// Ferma, la nave dondola e manda cerchi leggeri tutto attorno.
+	high += (0.055 - speed * 0.03) * sin(out2 * 3.6 - time * 2.4 + sin(p.y * 0.7 + time * 0.6)) * exp(-out2 * 0.75);
+	return high * (1.0 - smoothstep(${(MARGIN - 1.6).toFixed(1)}, ${MARGIN.toFixed(1)}, max(out2, 0.0)));
+}`
+
 const VERTEX = `
 attribute vec4 aPlace;
 attribute vec4 aHull;
+uniform float uTime;
 varying vec2 vSea;
+varying vec2 vAt;
 varying vec4 vPlace;
 varying vec4 vHull;
+${FIELD}
 void main() {
 	vPlace = aPlace;
 	vHull = aHull;
-	float side = position.x * (aHull.y + 3.0);
-	float along = position.y * (aHull.x * 0.5 + 3.0);
+	vAt = vec2(position.x * (aHull.y + ${MARGIN.toFixed(1)}), position.y * (aHull.x * 0.5 + ${MARGIN.toFixed(1)}));
 	float s = sin(aPlace.z), c = cos(aPlace.z);
-	vSea = aPlace.xy + vec2(s, c) * along + vec2(c, -s) * side;
-	gl_Position = projectionMatrix * viewMatrix * vec4(vSea.x, 0.05, vSea.y, 1.0);
+	vSea = aPlace.xy + vec2(s, c) * vAt.y + vec2(c, -s) * vAt.x;
+	float d = hullDistance(vAt, aHull.x, aHull.y);
+	float high = d > -0.3 ? waterHigh(vAt, d, aHull.x, aHull.y, aHull.z, uTime + aHull.w) : 0.0;
+	gl_Position = projectionMatrix * viewMatrix * vec4(vSea.x, 0.05 + max(0.0, high) * aPlace.w, vSea.y, 1.0);
 }`
 
 const FRAGMENT = `
-uniform float uTime;
 varying vec2 vSea;
+varying vec2 vAt;
 varying vec4 vPlace;
 varying vec4 vHull;
 ${SEA_NOISE}
+${FOAM_FIELD}
+${FIELD}
 
 /** Punto del mare visto dalla nave: x di lato, y in avanti. */
 vec2 toShip(vec2 sea) {
@@ -48,56 +94,54 @@ vec2 toShip(vec2 sea) {
 	return vec2(dot(d, vec2(c, -s)), dot(d, vec2(s, c)));
 }
 
-/** Distanza dal bordo dello scafo, con la stessa sagoma del modello. */
-float hullDistance(vec2 p) {
-	float t = p.y / vHull.x + 0.5;
-	float k = clamp(t, 0.0, 1.0);
-	float bow = k > 0.6 ? sqrt(max(0.0, 1.0 - pow((k - 0.6) / 0.4, 2.0))) : 1.0;
-	float stern = k < 0.15 ? 0.78 + k / 0.15 * 0.22 : 1.0;
-	float side = max(0.0, abs(p.x) - vHull.y * 0.9 * bow * stern);
-	return length(vec2(side, max(max(-t, t - 1.0), 0.0) * vHull.x));
-}
-
 void main() {
-	vec2 tile = (floor(vSea / 0.25) + 0.5) * 0.25;
-	vec2 p = toShip(tile);
 	float len = vHull.x, beam = vHull.y, speed = vHull.z, time = uTime + vHull.w;
-	float away = hullDistance(p);
-	// L'acqua scorre verso poppa quando la nave avanza.
-	float churn = seaNoise(vec2(p.x * 1.7, p.y * 1.1 + time * (0.4 + speed * 5.0)));
-	float fine = seaNoise(vec2(p.x * 3.4 - time * 0.5, p.y * 2.6 + time * speed * 7.0));
-	float bowSide = smoothstep(0.05, 0.5, p.y / len);
+	// L'acqua smossa increspa ogni contorno.
+	vec2 rough = vec2(seaNoise(vSea * 1.7 + time * 0.7), seaNoise(vSea * 1.7 + 9.0 - time * 0.6)) - 0.5;
+	vec2 p = vAt + rough * (0.18 + speed * 0.35);
+	float d = hullDistance(p, len, beam);
+	float away = max(0.0, d);
+	float s = len * 0.5 - p.y;
+	float high = waterHigh(p, d, len, beam, speed, time) + rough.x * 0.10 * speed * exp(-away * 0.8);
 
 	// Acqua scura a contatto con lo scafo.
-	vec4 color = vec4(0.008, 0.070, 0.130, 0.62 * (1.0 - smoothstep(0.0, 1.5, away)));
+	vec4 color = vec4(0.006, 0.055, 0.110, 0.60 * exp(-away * 1.3));
 
 	// Riflesso: lo scafo capovolto verso chi guarda, spezzato dalle increspature.
-	float wobble = (seaNoise(vec2(tile.x - tile.y, (tile.x + tile.y) * 2.2 - time * 1.4)) - 0.5) * 0.9;
 	float mirror = 0.0;
 	for (int i = 1; i <= 5; i++) {
-		float reach = float(i) * 0.2 * (beam * 0.5 + 1.5);
-		vec2 from = tile - vec2(0.7071) * reach + vec2(0.7071, -0.7071) * wobble * reach * 0.5;
-		if (hullDistance(toShip(from)) <= 0.0) mirror = max(mirror, 1.0 - float(i) * 0.12);
+		float reach = float(i) * 0.2 * (beam * 0.6 + 1.6);
+		vec2 from = vSea - vec2(0.7071) * reach + vec2(0.7071, -0.7071) * rough.y * reach * 0.8;
+		if (hullDistance(toShip(from), len, beam) <= 0.0) mirror = max(mirror, 1.0 - float(i) * 0.14);
 	}
-	color = mix(color, vec4(0.090, 0.060, 0.045, 0.62), mirror * step(0.2, churn));
+	color = mix(color, vec4(0.070, 0.050, 0.040, 0.58), mirror * (1.0 - speed * 0.45));
 
-	// Cerchi di increspature che si allontanano.
-	float rings = step(0.8, sin(away * 4.2 - time * 2.2 + churn * 2.0)) * step(away, 2.4) * step(0.42, fine) * (1.0 - speed * 0.7);
-	color = mix(color, vec4(0.160, 0.470, 0.560, 0.7), rings);
+	// L'onda prende la luce, e dov'è sottile la lascia passare.
+	color = over(color, vec4(0.020, 0.300, 0.350, clamp(high * 0.9, 0.0, 0.6)));
+	color = over(color, lightOf(slopeOf(high, vSea)));
 
-	// Schiuma lungo tutto il bordo: respira da ferma, monta a prua in velocità.
-	float lap = 0.42 + 0.16 * sin(time * 1.7 + p.y * 0.9) + speed * (0.35 + 0.9 * bowSide);
-	float edge = step(away + churn * 0.75, lap + 0.18);
-	float froth = step(away + fine * 1.5, lap + 0.45);
+	// Schiuma: sulla cresta di prua, lungo il fianco e nel ribollire dietro la poppa.
+	float top = crestHigh(s, len, beam, speed);
+	float off = (away - crestAt(s, speed)) / (0.30 + max(0.0, s) * 0.05);
+	float crest = smoothstep(0.05, 0.45, top) * exp(-off * off * 1.3) * smoothstep(-0.4, 0.3, s) * (1.0 - smoothstep(len * 0.45, len, s) * 0.6);
+	// Tra la cresta e lo scafo l'acqua che ricade lascia un velo di bolle.
+	float inside = step(away, crestAt(s, speed)) * smoothstep(0.0, 1.0, s) * speed * 0.45;
+	float lap = (0.62 + 0.12 * sin(time * 1.7 + p.y * 0.9)) * exp(-away * (4.2 - speed * 1.6)) + speed * 0.30 * exp(-away * 1.9);
+	vec2 aft = vec2(p.x / (beam * 0.95 + 0.2), (p.y + len * 0.5 + 0.9) / 1.9);
+	float boil = speed * 1.05 * exp(-dot(aft, aft) * 1.1) * step(p.y, -len * 0.5 + 0.6);
+	float amount = max(max(crest * 1.05, inside), max(lap, boil));
+	float bubbles = lace(vSea, amount);
+	color = over(color, vec4(0.150, 0.500, 0.530, clamp(amount * 0.55 - 0.05, 0.0, 0.5)));
+	color = over(color, vec4(vec3(0.800, 0.910, 0.900) * (0.84 + 0.3 * clamp(high, 0.0, 0.7)), bubbles * 0.94));
 
-	color = mix(color, vec4(0.420, 0.720, 0.740, 0.8), froth);
-	color = mix(color, vec4(0.840, 0.940, 0.920, 0.95), edge);
-
-	gl_FragColor = vec4(color.rgb, color.a * vPlace.w);
+	float shape = smoothstep(-0.55, -0.25, d);
+	vec2 rim = abs(vAt) / vec2(beam + ${MARGIN.toFixed(1)}, len * 0.5 + ${MARGIN.toFixed(1)});
+	shape *= 1.0 - smoothstep(0.86, 1.0, max(rim.x, rim.y));
+	gl_FragColor = vec4(color.rgb, color.a * vPlace.w * shape);
 	#include <colorspace_fragment>
 }`
 
-/** L'acqua intorno agli scafi: schiuma, increspature e riflesso, tutto in un'unica chiamata di disegno. */
+/** L'acqua intorno agli scafi: onde, schiuma e riflesso, tutto in un'unica chiamata di disegno. */
 export class HullWater {
 	readonly mesh: THREE.Mesh
 	private readonly geometry = new THREE.InstancedBufferGeometry()
@@ -107,16 +151,16 @@ export class HullWater {
 	private count = 0
 
 	constructor() {
-		const quad = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0])
-		this.geometry.setAttribute('position', new THREE.BufferAttribute(quad, 3))
-		this.geometry.setIndex([0, 1, 2, 0, 2, 3])
+		const grid = new THREE.PlaneGeometry(2, 2, ACROSS, ALONG)
+		this.geometry.setAttribute('position', grid.getAttribute('position'))
+		this.geometry.setIndex(grid.getIndex())
 		this.geometry.setAttribute('aPlace', this.place.setUsage(THREE.DynamicDrawUsage))
 		this.geometry.setAttribute('aHull', this.hull.setUsage(THREE.DynamicDrawUsage))
 		const material = new THREE.ShaderMaterial({
 			name: 'acqua attorno agli scafi',
 			vertexShader: VERTEX,
 			fragmentShader: FRAGMENT,
-			uniforms: { uTime: this.time },
+			uniforms: { uTime: this.time, uFoam: { value: foam() } },
 			transparent: true,
 			depthWrite: false,
 			side: THREE.DoubleSide,

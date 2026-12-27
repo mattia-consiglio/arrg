@@ -1,27 +1,30 @@
 import { shoreDistance } from '../sim/path'
 import type { GoodId, Biome, Island, Point, Port } from '../sim/types'
-import { flagCloth, hash, noise, sailCloth, type Voxels } from './voxel'
+import * as buildings from './buildings'
+import type { Builder } from './builder'
+import * as flora from './flora'
+import { blend, clamp, mix, rgb, smooth, type Rgb } from './sculpt'
+import { hash, noise } from './voxel'
 
-/** Lato di un cubetto delle isole. */
-export const CUBE = 0.4
-/** Cubetti sotto il livello del mare. */
-export const SEA_LEVEL = 2
-
-const SAND = 0xecd59a
-const WET_SAND = 0xcdb27a
-const ROCK = [0x8d8a86, 0x7b7975, 0x9b9892]
-const SNOW = 0xf2f4f5
-const WOOD = 0x6a4527
-const PLANK = 0xb98550
-const GRASS: Record<Biome, number[]> = {
-	farm: [0x8fbf4d, 0x83b445, 0x9ac956],
-	forest: [0x4f8f45, 0x468340, 0x5a9b4c],
-	mountain: [0x74a552, 0x6a9a4a, 0x80b05b],
-	rock: [0x7f9a62, 0x758f5a, 0x8aa56b],
+const GRASS: Record<Biome, [Rgb, Rgb]> = {
+	farm: [rgb(0x7f9f3f), rgb(0x92aa4a)],
+	forest: [rgb(0x55803a), rgb(0x688c40)],
+	mountain: [rgb(0x688a42), rgb(0x7c954c)],
+	rock: [rgb(0x7a8c50), rgb(0x8b945a)],
 }
-const HEIGHT: Record<Biome, number> = { farm: 8, forest: 13, mountain: 50, rock: 14 }
-const TREES: Record<Biome, number> = { farm: 0.0012, forest: 0.0075, mountain: 0.003, rock: 0.0012 }
+const SAND = rgb(0xe6cd9a)
+const ROCK = rgb(0x837e76)
+const SOIL = rgb(0x9a7b57)
+/** Altezza delle colline, in unità di mondo. */
+const HEIGHT: Record<Biome, number> = { farm: 3.2, forest: 5.2, mountain: 20, rock: 5.6 }
+/** Alberi per unità quadrata, e quanto è probabile una costa di roccia. */
+const TREES: Record<Biome, number> = { farm: 0.0075, forest: 0.047, mountain: 0.019, rock: 0.0075 }
+const CLIFFS: Record<Biome, number> = { farm: 0.5, forest: 0.56, mountain: 0.68, rock: 0.7 }
 const BEACH = 4.5
+/** Lato di una casella in cui può crescere un albero. */
+const PLOT = 1.6
+/** Quota del ponte dei moli. */
+export const DECK = 1.2
 
 /** Cosa si fa in un porto: decide edifici, attrezzi e movimenti di chi ci lavora. */
 export type Work = 'cane' | 'grain' | 'distillery' | 'sawmill' | 'spring' | 'mine' | 'arsenal' | 'lighthouse'
@@ -34,6 +37,12 @@ export function workOf({ makes, turns }: Port, biome: Biome): Work {
 	return biome === 'rock' ? 'lighthouse' : 'arsenal'
 }
 
+/** Dove sta il mulino a vento rispetto al molo: verso l'interno e di lato. */
+export const MILL_AT: Record<'grain' | 'lighthouse', [number, number]> = { grain: [33, 17], lighthouse: [20, -11] }
+
+/** Lo scalo del cantiere sta di lato al molo. */
+export const SLIP_SIDE = -19
+
 /** Coordinate dal molo: quanto si entra nell'isola e quanto ci si sposta di lato. */
 export interface Quarter {
 	port: Port
@@ -41,26 +50,60 @@ export interface Quarter {
 	at: (inland: number, side: number) => Point
 	/** Centro del terreno spianato dove si lavora. */
 	site: Point
+	/** Quanto entra nell'isola lo scalo del cantiere: abbastanza da stare all'asciutto. */
+	slip: number
 }
 
-interface Decor {
-	x: number
-	z: number
-	/** Fin dove arriva dal suo centro, in cubetti. */
-	reach: number
-	/** `seed` è lo stesso in ogni riquadro, così un albero a cavallo di due non si spezza. */
-	draw: (v: Voxels, x: number, h: number, z: number, seed: number) => void
-	/** Da lontano è solo un blocco: metà lato, altezza e due colori. */
-	far: { half: number; tall: number; color: number; top: number }
+/** Com'è il terreno in un punto: quota, sabbia, terra battuta e scogliera, da 0 a 1. */
+export interface Surface {
+	y: number
+	sand: number
+	soil: number
+	cliff: number
+	/** Quanto è dentro la costa: negativo in mare. */
+	inland: number
 }
 
-const cube = (v: number) => Math.floor(v / CUBE)
+interface Decor extends Point {
+	y: number
+	/** Quanto terreno resta in ombra attorno, e quanto. */
+	shade: { r: number; k: number }
+	draw: (b: Builder, detailed: boolean) => void
+	/** Sulla mappa non si vede: si salta. */
+	small: boolean
+}
+
+/** Un tratto di sentiero battuto. */
+interface Lane {
+	a: Point
+	b: Point
+	wide: number
+}
+
+const away = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
+const toLane = ({ a, b }: Lane, p: Point) => {
+	const [dx, dz] = [b.x - a.x, b.z - a.z]
+	const t = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1))
+	return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t)
+}
+interface Field {
+	middle: Point
+	sin: number
+	cos: number
+}
+const inField = ({ middle, sin, cos }: Field, p: Point) => {
+	const [dx, dz] = [p.x - middle.x, p.z - middle.z]
+	return Math.abs(dx * cos - dz * sin) < flora.FIELD.x + 1.1 && Math.abs(dx * sin + dz * cos) < flora.FIELD.z + 1.1
+}
+const DRY: Surface = { y: -2, sand: 1, soil: 0, cliff: 0, inland: -9 }
 
 /** La forma di un'isola e ciò che ci sta sopra, da cui nascono i modelli da vicino e da lontano. */
 export class Terrain {
 	readonly quarters: Quarter[]
-	private readonly flats: { x: number; z: number; r: number }[] = []
-	private readonly decor: (Decor & { h: number })[] = []
+	private readonly flats: { x: number; z: number; r: number; y: number }[] = []
+	private readonly lanes: Lane[] = []
+	private readonly fields: Field[] = []
+	private readonly decor: Decor[] = []
 	private readonly only: Island[]
 
 	constructor(
@@ -69,6 +112,8 @@ export class Terrain {
 	) {
 		this.only = [island]
 		this.quarters = ports.filter(p => p.islandId === island.id).map(port => this.quarter(port))
+		for (const quarter of this.quarters) while (quarter.port.shipyard && quarter.slip < 18 && this.ground(quarter.at(quarter.slip - 4, SLIP_SIDE)) < 0.5) quarter.slip++
+		for (const quarter of this.quarters) this.pave(quarter)
 		for (const quarter of this.quarters) this.settle(quarter)
 		this.plantTrees()
 	}
@@ -82,340 +127,203 @@ export class Terrain {
 		})
 		const work = workOf(port, this.island.biome)
 		const site = work === 'lighthouse' ? at(15, 0) : at(33, 0)
-		this.flats.push({ ...site, r: work === 'lighthouse' ? 7 : work === 'cane' || work === 'grain' ? 21 : 13 })
-		return { port, work, at, site }
+		this.flats.push({ ...at(14, 0), r: 9, y: 1.55 })
+		this.flats.push({ ...site, r: work === 'lighthouse' ? 7 : work === 'cane' || work === 'grain' ? 21 : 13, y: 2 })
+		return { port, work, at, site, slip: 5 }
 	}
 
-	/** Altezza in cubetti e colore della superficie, 0 dove c'è il mare. Coordinate in cubetti. */
-	column(cx: number, cz: number): { top: number; color: number } {
-		const p = { x: (cx + 0.5) * CUBE, z: (cz + 0.5) * CUBE }
+	/** Le case, con la porta verso la strada che va dal molo al posto di lavoro. */
+	private homes({ port, work, at }: Quarter) {
+		const spots = [[9, -8], [9, 7], [15.4, -9], [15.4, 8], [21.8, -8], [21.8, 8], [15.4, -17]]
+		return spots.slice(0, work === 'lighthouse' ? 2 : port.shipyard ? 6 : 7).map(([inland, side], i) => ({ ...at(inland, side), inland, side, seed: i }))
+	}
+
+	/** I sentieri: la strada, un vialetto per ogni casa e lo spiazzo del lavoro. */
+	private pave(quarter: Quarter) {
+		const { at, work, site } = quarter
+		const field = work === 'cane' || work === 'grain'
+		const end = work === 'lighthouse' ? at(12.5, 0) : field ? at(24, 1) : at(28, 1)
+		this.lanes.push({ a: at(3, 0.3), b: at(13, 1), wide: 1.5 }, { a: at(13, 1), b: end, wide: 1.4 })
+		if (field) this.lanes.push({ a: at(24, 1), b: at(27, -4), wide: 1 }, { a: at(27, -4), b: at(37, -4), wide: 0.9 })
+		else if (work !== 'lighthouse' && work !== 'spring') this.lanes.push({ a: site, b: at(25, 2), wide: 6 })
+		for (const { inland, side } of this.homes(quarter)) this.lanes.push({ a: at(inland, side - Math.sign(side) * 1.6), b: at(inland - 0.6, 0.8), wide: 0.65 })
+	}
+
+	/** Dove passa la costa vera: quanto si è dentro la terra, negativo in mare, e quanto è di roccia. */
+	coast(x: number, z: number, shore = shoreDistance(this.only, { x, z })) {
+		const inland = -shore + (noise(x * 0.16, z * 0.16) - 0.5) * 5 + (noise(x * 0.6 + 9, z * 0.6) - 0.5) * 0.9 - 0.5
+		// Vicino ai moli la costa è sempre di sabbia.
+		const harbour = Math.min(...this.quarters.map(q => away(q.port.dock, { x, z })))
+		const cliff = smooth(0, 0.09, noise(x * 0.034 + 80, z * 0.034) - 1 + CLIFFS[this.island.biome]) * smooth(24, 34, harbour)
+		return { inland, cliff, harbour }
+	}
+
+	/** Il terreno in un punto del mondo. */
+	surface(x: number, z: number): Surface {
+		const p = { x, z }
 		const shore = shoreDistance(this.only, p)
-		if (shore > 2.5) return { top: 0, color: 0 }
+		if (shore > 6) return DRY
 		const { biome } = this.island
-		const inland = -shore + (noise(p.x * 0.16, p.z * 0.16) - 0.5) * 5 - 0.5
-		if (inland < 0) return { top: 0, color: 0 }
-		if (inland <= BEACH) return { top: Math.round(2 + inland / BEACH), color: inland < 1 ? WET_SAND : SAND }
-		const rise = Math.min(1, (inland - BEACH) / (biome === 'mountain' ? 34 : 18))
-		let h = 4 + rise * HEIGHT[biome] * (0.25 + noise(p.x * 0.055 + 40, p.z * 0.055) * 0.95)
+		const { inland, cliff, harbour } = this.coast(x, z, shore)
+		if (inland < 0) return { y: Math.max(-2, inland * mix(0.42, 1.5, cliff)), sand: 1 - cliff, soil: 0, cliff, inland }
+
+		const wide = BEACH * mix(0.75 + noise(x * 0.05, z * 0.05 + 30) * 0.8, 0.25, cliff)
+		// La sabbia sale piano, poi un gradino di duna dove comincia l'erba.
+		const beach = 0.24 * Math.min(inland, wide) + 0.45 * smooth(0, 2.2, inland - wide)
+		const step = cliff * (1.3 + noise(x * 0.12, z * 0.12) * 2) * smooth(0, 1.6, inland)
+		const rise = clamp((inland - wide) / (biome === 'mountain' ? 34 : 18))
+		let hills = noise(x * 0.055 + 40, z * 0.055) * 0.72 + noise(x * 0.14, z * 0.14 + 20) * 0.2 + noise(x * 0.36, z * 0.36) * 0.08
+		// Le montagne hanno creste, non cupole.
+		if (biome === 'mountain') hills = mix(hills, 1 - Math.abs(noise(x * 0.062 + 40, z * 0.062) * 2 - 1), 0.42 * rise)
+		let y = beach + step + rise * HEIGHT[biome] * (0.2 + hills * 0.95)
+		let level = 0
 		for (const flat of this.flats) {
-			const d = Math.hypot(p.x - flat.x, p.z - flat.z)
+			const d = away(flat, p)
 			if (d >= flat.r + 9) continue
 			const t = Math.max(0, (d - flat.r) / 9)
-			h = 6 + (h - 6) * t * t
+			level = Math.max(level, 1 - t)
+			y = mix(Math.min(flat.y, beach + 0.9 * smooth(0.5, 6, inland)), y, t * t * (3 - 2 * t))
 		}
-		if (biome === 'farm' || biome === 'forest') h = 4 + Math.round((h - 4) / 2) * 2
-		const pick = Math.floor(hash(cx >> 1, cz >> 1) * 3)
-		const bare = h > 23 || (biome === 'rock' && h > 12)
-		return { top: Math.round(h), color: h > 40 ? SNOW : bare ? ROCK[pick] : GRASS[biome][pick] }
+		// Dove la roccia affiora il profilo si spezza.
+		const crag = Math.max(cliff * smooth(0.2, 1.5, inland), smooth(8, 13, y)) * (1 - level)
+		if (crag > 0) y += crag * ((Math.abs(noise(x * 0.42, z * 0.42) * 2 - 1) - 0.4) * 1.7 + (noise(x * 1.1, z * 1.1) - 0.5) * 0.7)
+
+		let soil = 0
+		if (harbour < 60)
+			for (const lane of this.lanes) {
+				const d = toLane(lane, p)
+				if (d < lane.wide + 1.5) soil = Math.max(soil, 1 - smooth(lane.wide * 0.55, lane.wide + 0.9, d + (noise(x * 0.8, z * 0.8) - 0.5) * 1.4))
+			}
+		return { y, sand: (1 - smooth(wide - 0.7, wide + 1, inland)) * (1 - cliff), soil, cliff: cliff * (1 - smooth(5, 9, inland)), inland }
+	}
+
+	/** Colore del terreno visto da lontano. Il rilievo e i bordi netti li aggiunge il materiale. */
+	tint(x: number, z: number, { sand, soil }: Surface, rock: number): Rgb {
+		const [low, high] = GRASS[this.island.biome]
+		return blend(blend(blend(blend(low, high, noise(x * 0.09, z * 0.09)), SAND, sand), SOIL, soil), ROCK, rock)
 	}
 
 	/** Quota del terreno nel mondo, dove poggiano i piedi. */
-	ground(p: Point) {
-		return (this.column(cube(p.x), cube(p.z)).top + 1 - SEA_LEVEL) * CUBE
+	ground({ x, z }: Point) {
+		return this.surface(x, z).y
 	}
 
-	/** Ciò che tocca un riquadro, in cubetti. */
-	*decorIn(x0: number, z0: number, x1: number, z1: number) {
-		for (const d of this.decor)
-			if (d.x + d.reach >= x0 && d.x - d.reach <= x1 && d.z + d.reach >= z0 && d.z - d.reach <= z1) yield d
+	/** Quanto è ripido, da 0 in piano. */
+	private steep(x: number, z: number, y: number) {
+		return Math.hypot(this.surface(x + 0.8, z).y - y, this.surface(x, z + 0.8).y - y) / 0.8
 	}
 
-	private add(at: Point, reach: number, draw: Decor['draw'], far: Decor['far'], minHeight = 2) {
-		const x = cube(at.x)
-		const z = cube(at.z)
-		const h = this.column(x, z).top
-		if (h >= minHeight) this.decor.push({ x, z, h, reach, draw, far })
+	/** Ciò che nasce dentro un riquadro, più quello che lo sfiora se `reach` è maggiore di zero. */
+	*decorIn(x0: number, z0: number, x1: number, z1: number, reach = 0) {
+		for (const d of this.decor) if (d.x >= x0 - reach && d.x < x1 + reach && d.z >= z0 - reach && d.z < z1 + reach) yield d
+	}
+
+	/** Mette qualcosa sul terreno. `draw` disegna attorno all'origine, già girato di `yaw`. */
+	private add(at: Point, yaw: number, shade: Decor['shade'], draw: Decor['draw'], { dry = 0.35, small = false } = {}) {
+		const y = this.ground(at)
+		if (y >= dry) this.decor.push({ ...at, y, shade, small, draw: (b, detailed) => b.at(at.x, y, at.z, yaw, () => draw(b, detailed)) })
 	}
 
 	private plantTrees() {
 		const { center, radius, biome } = this.island
-		const near = (p: Point) =>
-			this.flats.some(f => Math.hypot(p.x - f.x, p.z - f.z) < f.r + 2) ||
-			this.quarters.some(({ at, port }) => {
-				const town = at(10, 0)
-				return Math.hypot(p.x - town.x, p.z - town.z) < 17 || Math.hypot(p.x - port.dock.x, p.z - port.dock.z) < 18
-			})
-		for (let z = cube(center.z - radius); z <= cube(center.z + radius); z++)
-			for (let x = cube(center.x - radius); x <= cube(center.x + radius); x++) {
-				if (hash(x, z, 9) > TREES[biome]) continue
-				const at = { x: (x + 0.5) * CUBE, z: (z + 0.5) * CUBE }
-				if (near(at)) continue
-				const { top } = this.column(x, z)
-				if (top < 3 || top > 27) continue
-				const isPalm = top <= 4 || biome === 'farm'
-				this.add(at, 6, isPalm ? palm : pine, { half: 2, tall: 11, color: isPalm ? 0x3f8d40 : 0x2f6b3a, top: 0x4a9150 })
+		const homes = this.quarters.flatMap(q => this.homes(q))
+		const busy = (p: Point) =>
+			this.flats.some(f => f.y === 2 && away(p, f) < f.r + 2) ||
+			homes.some(h => away(p, h) < 4.4) ||
+			this.lanes.some(lane => toLane(lane, p) < lane.wide + 1.2) ||
+			this.quarters.some(({ at, port, slip }) => away(p, port.dock) < 18 || away(p, at(6, 13)) < 4 || (port.shipyard && away(p, at(slip, SLIP_SIDE)) < 8))
+		const n = Math.ceil(radius / PLOT)
+		for (let j = -n; j <= n; j++)
+			for (let i = -n; i <= n; i++) {
+				const [cx, cz] = [Math.round(center.x / PLOT) + i, Math.round(center.z / PLOT) + j]
+				const luck = hash(cx, cz, 9)
+				// I boschi hanno radure e macchie fitte.
+				const wood = 0.25 + 1.5 * smooth(0.3, 0.65, noise(cx * 0.11, cz * 0.11 + 60))
+				const chance = TREES[biome] * PLOT * PLOT
+				const [tree, shrub] = [chance * wood, chance * wood + 0.02]
+				if (luck > shrub + 0.012) continue
+				const p = { x: (cx + hash(cx, cz, 1)) * PLOT, z: (cz + hash(cx, cz, 2)) * PLOT }
+				if (busy(p)) continue
+				const { x, z } = p
+				const s = this.surface(x, z)
+				if (s.y < 0.7 || s.y > 11.5) continue
+				const slope = this.steep(x, z, s.y)
+				const seed = hash(cx, cz, 3)
+				const put = (r: number, k: number, small: boolean, draw: (b: Builder, detailed: boolean) => void) => this.decor.push({ x, z, y: s.y, shade: { r, k }, small, draw })
+				if (luck < tree && slope < 0.75) {
+					const coast = s.inland < 9
+					const kind = coast || (biome === 'farm' && seed < 0.35) || (biome === 'rock' && seed < 0.6) ? 'palm' : biome === 'mountain' || (biome === 'forest' && noise(cx * 0.07, cz * 0.07) > 0.5) ? 'pine' : 'broad'
+					put(kind === 'palm' ? 1.5 : 2.3, kind === 'palm' ? 0.3 : 0.5, false, (b, detailed) => flora.tree(b, kind, x, s.y, z, seed, detailed))
+				} else if (luck >= tree && luck < shrub && slope < 0.8 && s.sand < 0.4) put(0.9, 0.4, true, b => flora.bush(b, x, s.y, z, seed))
+				else if (luck >= shrub) put(1.1, 0.4, true, b => flora.boulder(b, x, s.y, z, seed))
 			}
 	}
 
 	/** Molo, case, torre con la bandiera e gli edifici del mestiere. */
-	private settle({ port, work, at, site }: Quarter) {
-		const roof = () => (port.owner === 'player' ? 0x2f7f86 : 0xb0402f)
-		const steps = Array.from({ length: 11 }, (_, i) => at(4 - i * 1.6, 0))
-		const [sin, cos] = [Math.sin(port.dockHeading), Math.cos(port.dockHeading)]
-		steps.forEach((step, i) => {
-			const post = i % 2 === 0
-			this.add(step, 6, (v, x, _h, z) => {
-				for (let a = -2.2; a <= 2.2; a += 0.5)
-					for (let b = -4; b <= 4; b += 0.5) {
-						const [px, pz] = [Math.round(x + sin * a + cos * b), Math.round(z + cos * a - sin * b)]
-						v.set(px, 4, pz, hash(Math.round(a * 2), i) > 0.5 ? PLANK : 0xa67443)
-						if (post && Math.abs(b) === 4 && Math.abs(a) < 0.5) v.box(px, 0, pz, px, 6, pz, WOOD)
-					}
-			}, { half: 2, tall: 4, color: PLANK, top: PLANK }, 0)
+	private settle(quarter: Quarter) {
+		const { port, work, at, site } = quarter
+		const heading = port.dockHeading
+		const start = at(5, 0)
+		this.decor.push({
+			...start, y: 0, shade: { r: 0, k: 0 }, small: false,
+			draw: b => b.at(start.x, 0, start.z, heading, () => buildings.pier(b, DECK)),
 		})
-
-		const walls = [0xf0e2c4, 0xe3cfa6, 0xd9c39a]
-		// Al centro resta libera la strada che va dal molo al posto di lavoro.
-		const homes = [[9, -8], [9, 7], [15, -10], [15, 8], [21, -8], [21, 8], [15, -18]]
-		homes.slice(0, work === 'lighthouse' ? 2 : 7).forEach(([inland, side], i) => {
-			const wall = walls[i % 3]
-			this.add(at(inland, side), 16, (v, x, h, z) => house(v, x, h, z, 5 + (i % 2), 4, 6 + (i % 3), wall, roof()), {
-				half: 5, tall: 11, color: wall, get top() { return roof() },
-			})
-		})
-		this.add(at(6, 13), 14, (v, x, h, z) => flagTower(v, x, h, z, port.owner === 'player'), {
-			half: 3, tall: 24, color: 0xa9a39a, get top() { return port.owner === 'player' ? 0x1c1d22 : 0xc8402f },
-		})
-		if (port.shipyard)
-			this.add(at(5, -19), 18, (v, x, h, z) => slipway(v, x, h, z), { half: 7, tall: 6, color: PLANK, top: WOOD })
-		this.build(work, site, at)
+		for (const home of this.homes(quarter)) {
+			const turn = heading - (Math.sign(home.side) * Math.PI) / 2 + (hash(port.id, home.seed) - 0.5) * 0.3
+			this.add(home, turn, { r: 3.4, k: 0.5 }, b => buildings.house(b, port.id * 5 + home.seed, port.owner))
+		}
+		this.add(at(6, 13), heading, { r: 2.6, k: 0.5 }, b => buildings.watchtower(b))
+		const mast = at(6, 13)
+		// Le bandiere seguono tutte lo stesso vento, comunque sia girata la torre.
+		this.add(mast, 0, { r: 0, k: 0 }, b => buildings.ensign(b, [0, 7.7, 0.05], 3.7, 2.1, port.owner))
+		if (port.shipyard) this.add(at(quarter.slip, SLIP_SIDE), heading, { r: 4, k: 0.35 }, b => buildings.slipway(b))
+		this.build(work, site, at, heading)
 	}
 
-	private build(work: Work, site: Point, at: Quarter['at']) {
+	private build(work: Work, site: Point, at: Quarter['at'], heading: number) {
+		const [sin, cos] = [Math.sin(heading), Math.cos(heading)]
 		if (work === 'cane' || work === 'grain') {
 			for (const [inland, side] of [[30, -13], [30, 5], [43, -4]]) {
-				const kind = work === 'cane' ? 1 : 0
-				this.add(at(inland, side), 22, (v, x, h, z) => field(v, x, h, z, kind), {
-					half: 15, tall: 2, color: 0x8b6236, top: kind ? 0x86b94a : 0xe0b440,
+				const middle = at(inland, side)
+				const base = this.ground(middle)
+				const taken = this.fields.slice()
+				this.fields.push({ middle, sin, cos })
+				// Dove c'è già il campo di un altro porto non si semina.
+				const lift = (x: number, z: number) => {
+					const p = { x: middle.x + x * cos + z * sin, z: middle.z + z * cos - x * sin }
+					return taken.some(f => inField(f, p)) ? Infinity : this.ground(p) - base
+				}
+				this.add(middle, heading, { r: 6.5, k: 0.1 }, (b, detailed) => {
+					flora.field(b, work, hash(inland, side), lift, detailed)
+					if (!detailed) return
+					const { x, z } = flora.FIELD
+					const corner = (cx: number, cz: number): [number, number, number] => [cx, lift(cx, cz), cz]
+					const edge = [corner(-x - 0.6, z + 0.6), corner(-x - 0.6, -z - 0.6), corner(x + 0.6, -z - 0.6), corner(x + 0.6, z + 0.6)]
+					const middleOf = (i: number) => lift((edge[i][0] + edge[i + 1][0]) / 2, (edge[i][2] + edge[i + 1][2]) / 2)
+					for (let i = 0; i < 3; i++) if (Math.max(...[edge[i][1], edge[i + 1][1], middleOf(i)].map(Math.abs)) < 0.9) buildings.fence(b, edge[i], edge[i + 1])
 				})
 			}
-			if (work === 'grain')
-				this.add(at(...MILL_AT.grain), 9, mill, { half: 4, tall: 22, color: 0xe8dcc0, top: 0x8a4a2f })
+			if (work === 'grain') this.add(at(...MILL_AT.grain), 0, { r: 3.4, k: 0.5 }, b => buildings.mill(b))
 		}
 		if (work === 'distillery') {
-			this.add(site, 18, distillery, { half: 9, tall: 14, color: 0xb0694a, top: 0x5f4636 })
-			this.add(at(27, 9), 8, barrels, { half: 3, tall: 4, color: 0x9a5f34, top: 0x9a5f34 })
+			this.add(site, heading, { r: 5.6, k: 0.45 }, b => buildings.distillery(b))
+			this.add(at(27, 9), heading, { r: 2, k: 0.3 }, b => buildings.barrels(b))
 		}
 		if (work === 'sawmill') {
-			this.add(site, 18, sawmill, { half: 8, tall: 9, color: WOOD, top: 0x8f6a3c })
+			this.add(site, heading, { r: 5, k: 0.4 }, b => buildings.sawmill(b))
 			for (let i = 0; i < 16; i++) {
 				const angle = i * 2.4
 				const r = 9 + hash(i, 3) * 6
-				this.add({ x: site.x + Math.sin(angle) * r, z: site.z + Math.cos(angle) * r }, 2, stump, { half: 1, tall: 1, color: WOOD, top: 0xd9b27c })
+				const p = { x: site.x + Math.sin(angle) * r, z: site.z + Math.cos(angle) * r }
+				this.add(p, 0, { r: 0.7, k: 0.3 }, b => flora.stump(b, 0, 0, 0, hash(i, 8)), { small: true })
 			}
 		}
-		if (work === 'spring') this.add(site, 20, spring, { half: 9, tall: 1, color: 0x4aa7c4, top: 0x4aa7c4 })
-		if (work === 'mine') this.add(site, 22, mine, { half: 9, tall: 12, color: ROCK[1], top: ROCK[0] })
-		if (work === 'arsenal') this.add(site, 20, arsenal, { half: 9, tall: 12, color: 0x8f8981, top: 0x4c4a4d })
+		if (work === 'spring') this.add(site, heading, { r: 6, k: 0.12 }, b => buildings.spring(b))
+		if (work === 'mine') this.add(site, heading, { r: 7, k: 0.45 }, b => buildings.mine(b))
+		if (work === 'arsenal') this.add(site, heading, { r: 5.6, k: 0.45 }, b => buildings.arsenal(b))
 		if (work === 'lighthouse') {
-			this.add(site, 10, lighthouse, { half: 5, tall: 44, color: 0xf2ece0, top: 0xc8402f })
-			this.add(at(...MILL_AT.lighthouse), 9, mill, { half: 4, tall: 22, color: 0xe8dcc0, top: 0x8a4a2f })
+			this.add(site, heading, { r: 3.6, k: 0.5 }, b => buildings.lighthouse(b))
+			this.add(at(...MILL_AT.lighthouse), 0, { r: 3.4, k: 0.5 }, b => buildings.mill(b))
 		}
 	}
-}
-
-// --- Modelli ---
-
-function palm(v: Voxels, x: number, h: number, z: number, seed: number) {
-	const tall = 7 + Math.floor(seed * 4)
-	for (let y = 1; y <= tall; y++) v.set(x + (y > tall * 0.6 ? 1 : 0), h + y, z, y % 2 ? 0x9a6b3c : 0x855a30)
-	for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]])
-		for (let i = 0; i <= 4; i++)
-			v.set(x + 1 + dx * i, h + tall + (i < 2 ? 1 : i < 4 ? 0 : -1), z + dz * i, (i % 2 ? 0x4fa04a : 0x3f8d40) + sailCloth(i / 5))
-	v.set(x + 1, h + tall, z + 1, 0x7a4a22)
-}
-
-function pine(v: Voxels, x: number, h: number, z: number, seed: number) {
-	const tall = 9 + Math.floor(seed * 6)
-	v.box(x, h + 1, z, x, h + 3, z, WOOD)
-	for (let y = 3; y <= tall; y++) {
-		const r = (1 - (y - 3) / (tall - 2)) * 3.4 * (y % 3 === 0 ? 1.15 : 0.8)
-		for (let dz = -4; dz <= 4; dz++)
-			for (let dx = -4; dx <= 4; dx++)
-				if (Math.hypot(dx, dz) <= r)
-					v.set(x + dx, h + y, z + dz, (y % 3 === 0 ? 0x2f6b3a : 0x3a7d45) + sailCloth((y / tall) * 0.35))
-	}
-}
-
-const darker = (c: number) =>
-	(((c >> 16) * 0.86) << 16) | ((((c >> 8) & 255) * 0.86) << 8) | ((c & 255) * 0.86)
-
-function house(v: Voxels, x: number, h: number, z: number, hw: number, hd: number, tall: number, wall: number, roof: number) {
-	v.box(x - hw, Math.max(0, h - 3), z - hd, x + hw, h + tall, z + hd, wall)
-	for (let i = 0; i <= hd + 1; i++)
-		v.box(x - hw - 1, h + tall + 1 + i, z - hd - 1 + i, x + hw + 1, h + tall + 1 + i, z + hd + 1 - i, i % 2 ? roof : darker(roof))
-	for (const s of [-1, 1]) {
-		v.box(x - 1, h + 1, z + s * hd, x, h + 3, z + s * hd, 0x5e3a20)
-		v.box(x + hw * s, h + 3, z - 1, x + hw * s, h + 4, z, 0x7ec3d6)
-	}
-}
-
-/** La bandiera si vede da lontano: dice di chi è il porto. */
-function flagTower(v: Voxels, x: number, h: number, z: number, mine: boolean) {
-	v.box(x - 3, 0, z - 3, x + 3, h + 12, z + 3, 0xa9a39a)
-	v.box(x - 4, h + 12, z - 4, x + 4, h + 13, z + 4, 0x8f8981)
-	for (let a = -4; a <= 4; a += 2)
-		for (const b of [-4, 4]) {
-			v.set(x + a, h + 14, z + b, 0xa9a39a)
-			v.set(x + b, h + 14, z + a, 0xa9a39a)
-		}
-	v.box(x, h + 14, z, x, h + 25, z, WOOD)
-	for (let i = 1; i <= 9; i++) {
-		const cloth = flagCloth(i / 9)
-		v.box(x, h + 20, z + i, x, h + 25, z + i, (mine ? 0x1c1d22 : 0xc8402f) + cloth)
-		if (mine && i > 3 && i < 7) v.box(x, h + 22, z + i, x, h + 24, z + i, 0xf4ead2 + cloth)
-	}
-}
-
-/** Uno scafo in costruzione: chiglia, costole e puntelli. */
-function slipway(v: Voxels, x: number, h: number, z: number) {
-	for (let i = -13; i <= 13; i++) {
-		if (i % 3 === 0) v.box(x - 7, h + 1, z + i, x + 7, h + 1, z + i, 0x8a5f38)
-		v.set(x, h + 2, z + i, WOOD)
-		const beam = Math.round(5.4 * Math.sqrt(Math.max(0, 1 - (i / 14) ** 2)))
-		if (i % 3) continue
-		for (const s of [-1, 1]) {
-			for (let a = 0; a <= beam; a++) v.set(x + s * a, h + 2 + Math.floor((a / 5.4) ** 2 * 2), z + i, PLANK)
-			v.box(x + s * beam, h + 3, z + i, x + s * beam, h + 8, z + i, PLANK)
-		}
-	}
-	// Il fasciame arriva a metà: la nave è ancora da finire.
-	for (let i = -13; i <= 0; i++) {
-		const beam = Math.round(5.4 * Math.sqrt(Math.max(0, 1 - (i / 14) ** 2)))
-		for (const s of [-1, 1]) v.box(x + s * beam, h + 3, z + i, x + s * beam, h + 6, z + i, 0xa67443)
-	}
-}
-
-/** Terra arata a strisce, con canna da zucchero o grano che ondeggia. */
-function field(v: Voxels, x: number, h: number, z: number, kind: number) {
-	const tall = kind ? 4 : 2
-	for (let dz = -13; dz <= 13; dz++)
-		for (let dx = -18; dx <= 18; dx++) {
-			v.set(x + dx, h, z + dz, dz % 4 === 0 ? 0x7a5530 : 0x8b6236)
-			if (dz % 4 === 0 || hash(dx, dz, 2) > 0.86) continue
-			for (let y = 1; y <= tall; y++)
-				v.set(x + dx, h + y, z + dz, (kind ? (y > 2 ? 0x9ccc55 : 0x5f9b3a) : y === 2 ? 0xf0c54a : 0xcf9f35) + sailCloth((y / tall) * 0.5))
-		}
-}
-
-/** Il mulino. Le pale girano, quindi le disegna `IslandLife`. */
-/** Dove sta il mulino a vento rispetto al molo: verso l'interno e di lato. */
-export const MILL_AT: Record<'grain' | 'lighthouse', [number, number]> = { grain: [33, 17], lighthouse: [20, -11] }
-export const MILL_HEIGHT = 17
-function mill(v: Voxels, x: number, h: number, z: number) {
-	for (let y = 1; y <= 18; y++) {
-		const r = 5.4 - y * 0.12
-		for (let dz = -6; dz <= 6; dz++) for (let dx = -6; dx <= 6; dx++) if (Math.hypot(dx, dz) <= r) v.set(x + dx, h + y, z + dz, 0xe8dcc0)
-	}
-	for (let y = 0; y <= 5; y++) {
-		const r = 5 - y
-		for (let dz = -6; dz <= 6; dz++) for (let dx = -6; dx <= 6; dx++) if (Math.hypot(dx, dz) <= r) v.set(x + dx, h + 19 + y, z + dz, 0x8a4a2f)
-	}
-	v.box(x - 1, h + 1, z + 5, x + 1, h + 4, z + 5, 0x5e3a20)
-}
-
-/** Bocca dei camini rispetto al centro dell'edificio, in cubetti: da lì esce il fumo. */
-export const CHIMNEY = { x: -7, y: 26, z: -4 }
-function chimney(v: Voxels, x: number, h: number, z: number, color: number) {
-	const { x: dx, y: dy, z: dz } = CHIMNEY
-	v.box(x + dx - 2, h + 1, z + dz - 2, x + dx + 2, h + dy - 2, z + dz + 2, color)
-	v.box(x + dx - 3, h + dy - 3, z + dz - 3, x + dx + 3, h + dy - 2, z + dz + 3, darker(color))
-	v.box(x + dx - 1, h + dy - 2, z + dz - 1, x + dx + 1, h + dy - 2, z + dz + 1, 0x26272c)
-}
-
-function distillery(v: Voxels, x: number, h: number, z: number) {
-	house(v, x, h, z, 10, 6, 9, 0xb0694a, 0x5f4636)
-	chimney(v, x, h, z, 0x9b5238)
-	// Alambicchi di rame accanto alla porta.
-	for (const dx of [4, 9])
-		for (let y = 1; y <= 7; y++)
-			for (let a = -3; a <= 3; a++)
-				for (let b = -3; b <= 3; b++)
-					if (Math.hypot(a, b) <= (y < 5 ? 2.6 : 7.4 - y)) v.set(x + dx + a, h + y, z + 11 + b, y === 5 ? 0xe7a066 : 0xc97b45)
-}
-
-function barrels(v: Voxels, x: number, h: number, z: number) {
-	for (const [dx, y, dz] of [[-5, 1, 0], [0, 1, 0], [5, 1, 0], [-5, 1, 5], [0, 1, 5], [-2, 5, 0]]) {
-		v.box(x + dx - 1, h + y, z + dz - 1, x + dx + 1, h + y + 3, z + dz + 1, 0x9a5f34)
-		v.box(x + dx - 1, h + y + 1, z + dz - 1, x + dx + 1, h + y + 1, z + dz + 1, 0x3a3c42)
-	}
-}
-
-function log(v: Voxels, x: number, y: number, z: number, half: number) {
-	v.box(x - half, y, z, x + half, y + 1, z + 1, 0x7a5230)
-	v.box(x + half, y, z, x + half, y + 1, z + 1, 0xe3bd82)
-}
-
-function sawmill(v: Voxels, x: number, h: number, z: number) {
-	for (const dx of [-9, 0, 9]) for (const dz of [-6, 6]) v.box(x + dx, h + 1, z + dz, x + dx, h + 8, z + dz, WOOD)
-	for (let i = 0; i <= 7; i++) v.box(x - 11, h + 9 + (i >> 1), z - 8 + i, x + 11, h + 9 + (i >> 1), z + 8 - i, i % 2 ? 0x8f6a3c : 0x7f5d34)
-	// Il banco con la sega e il tronco da tagliare.
-	v.box(x - 6, h + 1, z + 8, x + 6, h + 2, z + 10, 0x8a5f38)
-	log(v, x, h + 3, z + 8, 5)
-	for (const [dz, y] of [[13, 1], [16, 1], [19, 1], [14, 3], [17, 3], [16, 5]]) log(v, x - 2, h + y, z + dz, 6)
-}
-
-function stump(v: Voxels, x: number, h: number, z: number) {
-	v.box(x, h + 1, z, x + 1, h + 2, z + 1, WOOD)
-	v.box(x, h + 2, z, x + 1, h + 2, z + 1, 0xd9b27c)
-}
-
-/** Una pozza di acqua dolce con il pozzo e la ruota per tirarla su. */
-function spring(v: Voxels, x: number, h: number, z: number) {
-	for (let dz = -14; dz <= 14; dz++)
-		for (let dx = -16; dx <= 16; dx++) {
-			const d = Math.hypot(dx * 0.85, dz) + (noise(dx * 0.3 + 9, dz * 0.3) - 0.5) * 3
-			if (d > 13) continue
-			v.set(x + dx, h, z + dz, d > 11 ? 0xa9a39a : d > 7 ? 0x63bfd0 : 0x3f9fc0)
-		}
-	v.box(x + 11, h + 1, z + 5, x + 17, h + 3, z + 11, 0xa9a39a)
-	v.box(x + 13, h + 3, z + 7, x + 15, h + 3, z + 9, 0x3f9fc0)
-	for (const dx of [11, 17]) v.box(x + dx, h + 4, z + 8, x + dx, h + 9, z + 8, WOOD)
-	v.box(x + 10, h + 10, z + 5, x + 18, h + 10, z + 11, 0x8a4a2f)
-	v.box(x + 12, h + 11, z + 6, x + 16, h + 11, z + 10, 0x9c5a3a)
-}
-
-/** Un'altura con la galleria, i binari e i mucchi di minerale. */
-function mine(v: Voxels, x: number, h: number, z: number) {
-	for (let dz = -16; dz <= 4; dz++)
-		for (let dx = -16; dx <= 16; dx++) {
-			const tall = Math.round((1 - Math.hypot(dx / 16, (dz + 6) / 11) + (noise(dx * 0.25, dz * 0.25) - 0.5) * 0.4) * 22)
-			for (let y = 1; y <= tall; y++) v.set(x + dx, h + y, z + dz, ROCK[Math.floor(hash(dx >> 1, y >> 1, dz >> 1) * 3)])
-		}
-	v.box(x - 4, h + 1, z - 2, x + 4, h + 9, z + 5, 0)
-	v.box(x - 4, h + 1, z - 2, x + 4, h + 9, z - 1, 0x1f1d1c)
-	for (const dx of [-5, 5]) v.box(x + dx, h + 1, z, x + dx, h + 10, z + 5, WOOD)
-	v.box(x - 5, h + 10, z, x + 5, h + 11, z + 5, 0x7a5230)
-	for (let dz = 0; dz <= 20; dz++) {
-		if (dz % 3 === 0) v.box(x - 2, h, z + dz, x + 2, h, z + dz, WOOD)
-		for (const dx of [-1, 1]) v.set(x + dx, h + 1, z + dz, 0x9fb0ba)
-	}
-	for (const [dx, dz] of [[9, 11], [-10, 13]])
-		for (let y = 1; y <= 4; y++)
-			for (let a = -5; a <= 5; a++)
-				for (let b = -5; b <= 5; b++)
-					if (Math.hypot(a, b) <= 5.5 - y) v.set(x + dx + a, h + y, z + dz + b, hash(a, b, y) > 0.6 ? 0xb9c6cf : 0x6d7780)
-}
-
-/** Fonderia con una fila di cannoni pronti. */
-function arsenal(v: Voxels, x: number, h: number, z: number) {
-	house(v, x, h, z, 10, 6, 8, 0x9b958c, 0x4c4a4d)
-	chimney(v, x, h, z, 0x7b7975)
-	v.box(x - 2, h + 1, z + 6, x + 2, h + 4, z + 6, 0xff8a2a)
-	for (const dx of [-10, -4, 4, 10]) {
-		v.box(x + dx - 1, h + 1, z + 12, x + dx + 1, h + 2, z + 14, WOOD)
-		v.box(x + dx, h + 3, z + 11, x + dx, h + 3, z + 17, 0x26272c)
-	}
-	for (const [dx, y, dz] of [[14, 1, 4], [15, 1, 4], [14, 1, 5], [15, 1, 5], [14, 2, 4]]) v.set(x + dx, h + y, z + dz, 0x26272c)
-}
-
-export const LAMP_HEIGHT = 38
-function lighthouse(v: Voxels, x: number, h: number, z: number) {
-	for (let y = -2; y <= 42; y++) {
-		const lamp = y >= 36 && y < 40
-		const r = y > 39 ? 43 - y : lamp ? 2.2 : y === 35 ? 5 : 5 - y * 0.055
-		const color = y > 39 ? 0xc8402f : lamp ? 0xffe9a0 : y === 35 ? 0x8f8981 : Math.floor((y + 2) / 7) % 2 ? 0xc8402f : 0xf2ece0
-		for (let dz = -5; dz <= 5; dz++) for (let dx = -5; dx <= 5; dx++) if (Math.hypot(dx, dz) <= r) v.set(x + dx, h + y, z + dz, color)
-	}
-	v.box(x - 1, h + 1, z + 4, x + 1, h + 4, z + 5, 0x5e3a20)
 }

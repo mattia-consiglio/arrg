@@ -14,6 +14,7 @@ import { Diagnosis } from './diagnosis'
 import { HullWater } from './hullWater'
 import { IslandLife, merge } from './islandLife'
 import { IslandMesh } from './islandMesh'
+import { createIslandMaterials, type IslandMaterials } from './islandSkin'
 import { Atmosphere, patched } from './materials'
 import { Clouds } from './clouds'
 import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
@@ -21,6 +22,7 @@ import { Particles } from './particles'
 import { towerGeometry, towerMuzzle } from './towerModel'
 import { deckHeight, shipBeam, shipHeight, muzzleOf, shipGeometry, shipLights, type ShipCategory } from './shipModel'
 import { createShipMaterials, Fading } from './shipMaterial'
+import { Surf } from './surf'
 import { TapMarks } from './tapMarks'
 import { Terrain } from './terrain'
 import { Wakes } from './wakes'
@@ -155,8 +157,10 @@ export class View {
 	private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true })
 	private readonly atmosphere: Atmosphere
 	private readonly shipMaterials: ReturnType<typeof createShipMaterials>
+	private readonly islandMaterials: IslandMaterials
 	private readonly islands: IslandMesh[]
 	private readonly life: IslandLife
+	private readonly surf: Surf
 	private readonly frustum = new THREE.Frustum()
 	private readonly ships = new Map<number, ShipView>()
 	private readonly barrels = new Map<number, THREE.Mesh>()
@@ -211,17 +215,13 @@ export class View {
 		this.atmosphere = new Atmosphere(game.vision, size, islands.map(({ center, radius }) => ({ ...center, r: radius })))
 		this.clouds = new Clouds(this.atmosphere)
 		this.shipMaterials = createShipMaterials(this.atmosphere)
-		this.water = createWater(islands, ports, size, this.atmosphere, game.world.sea)
 		const terrains = islands.map(island => new Terrain(island, ports))
-		const ground = patched(
-			// Le isole non hanno facce posteriori: l'ombra nasce da quelle illuminate.
-			new THREE.MeshLambertMaterial({ vertexColors: true, shadowSide: THREE.FrontSide }),
-			this.atmosphere.wind,
-			this.atmosphere.fog,
-		)
-		this.islands = terrains.map(terrain => new IslandMesh(terrain, ground))
-		this.life = new IslandLife(terrains, this.atmosphere, this.particles)
-		this.scene.add(this.water.mesh, this.wakes.mesh, this.hullWater.mesh, this.particles.mesh, this.tapMarks.mesh, this.life.group, this.bolts.mesh, this.acid.mesh)
+		this.water = createWater(islands, terrains, ports, size, this.atmosphere, game.world.sea)
+		this.surf = new Surf(terrains, ports, this.atmosphere, this.particles)
+		this.islandMaterials = createIslandMaterials(this.atmosphere)
+		this.islands = terrains.map(terrain => new IslandMesh(terrain, this.islandMaterials, this.lamps))
+		this.life = new IslandLife(terrains, this.islandMaterials, this.particles)
+		this.scene.add(this.water.mesh, this.surf.mesh, this.wakes.mesh, this.hullWater.mesh, this.particles.mesh, this.tapMarks.mesh, this.life.group, this.bolts.mesh, this.acid.mesh)
 		for (const { group } of this.islands) this.scene.add(group)
 
 		this.balls = new THREE.InstancedMesh(
@@ -312,14 +312,13 @@ export class View {
 			this.safeRings.set(port.id, ring)
 		}
 
-		this.buoys = new Buoys(ports, this.game.world.islands, this.material, this.lamps)
+		this.buoys = new Buoys(ports, this.game.world.islands, this.islandMaterials.tower, this.lamps)
 		this.scene.add(this.buoys.group)
 
 		this.barrelGeometry = barrelGeometry()
 		sculptAll(prepareSkin)
 		this.water.mesh.material.name = 'mare'
 		this.water.mesh.renderOrder = SEA_ORDER
-		ground.name = 'isole'
 		this.setRichEffects(richEffects)
 		if (diagnose) this.diagnosis = new Diagnosis(this.renderer, this.scene)
 		this.resize()
@@ -666,9 +665,11 @@ export class View {
 		this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
 		const focus = new THREE.Vector3(this.focus.x, 0, this.focus.z)
 		const detailed = this.mapBlend < 0.5
+		const knows = (p: Point) => this.game.vision.knows(p)
 		let budget = 1
-		for (const island of this.islands) budget -= island.update(this.frustum, focus, detailed, budget)
-		this.life.update(this.time, dt, this.focus, detailed, p => this.game.vision.knows(p))
+		for (const island of this.islands) budget -= island.update(this.frustum, focus, detailed, budget, knows)
+		this.life.update(this.time, dt, this.focus, detailed, this.lamps.opacity, knows)
+		this.surf.update(this.time, this.focus, detailed, this.game.world.ships.filter(s => s.category === 'tower'), knows)
 	}
 
 	/** Se il telefono fatica, abbassa la risoluzione invece di andare a scatti. */
@@ -689,8 +690,8 @@ export class View {
 		const rig = isBeast(ship.category) ? new BeastRig(ship.category) : null
 		const hide = rig && isBeast(ship.category) ? createBeastMaterials(this.atmosphere, ship.category, ship.id * 1.7, rig) : null
 		const skin = hide ?? this.shipMaterials
-		const mesh = new THREE.Mesh(this.geometryOf(ship), ship.category === 'tower' ? this.shipMaterials.tower : skin.solid)
-		mesh.customDepthMaterial = skin.shadow
+		const mesh = new THREE.Mesh(this.geometryOf(ship), ship.category === 'tower' ? this.islandMaterials.tower : skin.solid)
+		mesh.customDepthMaterial = ship.category === 'tower' ? this.islandMaterials.shadow : skin.shadow
 		mesh.castShadow = mesh.receiveShadow = true
 		const group = new THREE.Group()
 		group.add(mesh)
@@ -798,7 +799,7 @@ export class View {
 	/** Quanto si vede una nave, per sfumare anche la sua scritta. */
 	shareOf(id: number) {
 		const view = this.ships.get(id)
-		return view && view.mesh.material !== this.shipMaterials.tower ? view.fading.share : 1
+		return view && view.mesh.material !== this.islandMaterials.tower ? view.fading.share : 1
 	}
 
 	/** Ogni mostro si muove a modo suo: chi nuota di traverso, chi pulsa, chi ondeggia. */
@@ -897,7 +898,10 @@ export class View {
 		this.wakes.follow(ship.id, ship.x, ship.z, ship.heading, Math.max(0, ship.speed), length, beam, this.time, view.fading.share)
 		view.spray -= dt * ship.speed
 		if (view.spray > 0 || ship.speed < 3.6) return
-		view.spray = 0.55
+		// Quando la prua cade nell'onda ne alza di più.
+		const plunge = Math.max(0, Math.sin((this.time * 1.3 + view.phase) * 0.8 + 0.6))
+		view.spray = 0.75 - plunge * 0.4
+		const force = Math.min(1.8, (ship.speed / 8) * (0.6 + beam * 0.18) * (0.6 + plunge))
 		const sin = Math.sin(ship.heading)
 		const cos = Math.cos(ship.heading)
 		for (const side of [-1, 1])
@@ -906,6 +910,7 @@ export class View {
 				ship.z + cos * length * 0.42 - sin * side * beam * 0.5,
 				cos * side,
 				-sin * side,
+				force,
 			)
 	}
 

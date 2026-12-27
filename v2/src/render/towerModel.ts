@@ -1,60 +1,65 @@
 import * as THREE from 'three'
 import type { Owner } from '../sim/types'
-import { flagCloth, hash, Voxels } from './voxel'
+import { Builder, type Paint } from './builder'
+import { ensign } from './buildings'
+import type { P } from './sculpt'
+import { hash } from './voxel'
 
-const SIZE = 31
-const TOWER_VOXEL = 0.3
-const STONE = [0xa9a39a, 0x9b958c, 0xb5afa5]
-const ROCK = [0x7b7975, 0x8d8a86, 0x6f6d6a]
+const TAU = Math.PI * 2
+const GUNS = 8
+/** Quota dei cannoni e quanto sporge la bocca. */
+const MUZZLE = { y: 4.14, out: 3.9 }
+const STONE: Paint = { skin: 'stone', color: 0xa69f93 }
+const IRON: Paint = { skin: 'plain', color: 0x33353a }
+const WOOD: Paint = { skin: 'bark', color: 0x5f4530 }
 
 const cache = new Map<Owner, THREE.BufferGeometry>()
-const FLAG: Record<Owner, number> = { player: 0x3f9e55, enemy: 0xc8402f }
 
 /** Un fortino di pietra su uno scoglio, con cannoni e la bandiera di chi lo tiene. */
 export function towerGeometry(owner: Owner) {
 	const known = cache.get(owner)
 	if (known) return known
-	const v = new Voxels(SIZE, 46, SIZE)
-	const c = (SIZE - 1) / 2
-	const disc = (y: number, r: number, color: (x: number, z: number) => number, hole = 0) => {
-		for (let z = 0; z < SIZE; z++)
-			for (let x = 0; x < SIZE; x++) {
-				const d = Math.hypot(x - c, z - c)
-				if (d <= r && d >= hole) v.set(x, y, z, color(x, z))
-			}
+	const b = new Builder()
+	// Lo scoglio: massi ammucchiati, più larghi in basso.
+	b.blob([0, -0.35, 0], [4, 1.7, 4], 2, 0.4, 3, { skin: 'rock', color: 0x7d7871, foot: 0.4 })
+	for (let i = 0; i < 13; i++) {
+		const [a, s] = [(i / 13) * TAU + hash(i, 1) * 0.3, 0.75 + hash(i, 2) * 0.65]
+		b.blob([Math.sin(a) * 3.5, hash(i, 3) * 0.45 - 0.2, Math.cos(a) * 3.5], [s, s * 0.85, s], 1, 0.7, i, { skin: 'rock', color: i % 3 ? 0x86817a : 0x6f6c68, foot: 0.4 })
 	}
-	for (let y = 0; y < 6; y++)
-		disc(y, 14 - y * 0.6, (x, z) => ROCK[Math.floor(hash(x >> 1, z >> 1, y >> 1) * 3)])
-	for (let y = 6; y < 23; y++)
-		disc(y, y < 8 ? 10 : 9, (x, z) => STONE[Math.floor(hash((x + (y >> 1)) >> 1, z >> 1, y >> 1) * 3)])
-	disc(23, 11, () => 0x8f8981)
-	disc(24, 11, () => 0x8f8981)
-	for (let y = 25; y < 28; y++)
-		for (let a = 0; a < 12; a++) {
-			const angle = (a / 12) * Math.PI * 2
-			const x = Math.round(c + Math.sin(angle) * 10)
-			const z = Math.round(c + Math.cos(angle) * 10)
-			v.box(x - 1, y, z - 1, x + 1, y, z + 1, STONE[a % 3])
-		}
+	b.lathe([0, 0.7, 0], [[3.15, 0], [2.95, 0.9], [2.72, 1], [2.55, 5.1], [3.1, 5.8], [3.1, 6.3]], 20, { ...STONE, foot: 0.55 })
+	b.lathe([0, 3.15, 0], [[2.72, 0], [2.78, 0.1], [2.7, 0.22]], 20, { ...STONE, color: 0x8d867b }, false)
+	b.lathe([0, 7, 0], [[2.6, 0], [2.6, 0.04]], 16, { skin: 'plank', color: 0x8d6d4a })
+	for (let i = 0; i < 12; i++) {
+		const a = (i / 12) * TAU
+		b.at(Math.sin(a) * 2.84, 7, Math.cos(a) * 2.84, a, () => b.box([0, 0, 0], [0.86, 0.85, 0.48], { ...STONE, foot: 0.8 }))
+	}
 	// Bocche dei cannoni a metà altezza, su tutti i lati.
-	for (let a = 0; a < 8; a++) {
-		const angle = (a / 8) * Math.PI * 2
-		for (let d = 8; d <= 12; d++)
-			v.box(
-				Math.round(c + Math.sin(angle) * d), 15, Math.round(c + Math.cos(angle) * d),
-				Math.round(c + Math.sin(angle) * d), 16, Math.round(c + Math.cos(angle) * d),
-				0x26272c,
-			)
+	for (let i = 0; i < GUNS; i++) {
+		const a = (i / GUNS) * TAU
+		b.at(0, 0, 0, a, () => {
+			b.box([0, MUZZLE.y - 0.5, 2.6], [1, 1, 0.22], WOOD)
+			b.box([0, MUZZLE.y - 0.36, 2.66], [0.74, 0.74, 0.2], { skin: 'plain', color: 0x141416 })
+			b.at(0, MUZZLE.y, 2.3, 0, () => b.lathe([0, 0, 0], [[0.27, 0], [0.21, 1.25], [0.28, 1.32], [0.27, 1.6], [0.14, 1.6], [0.13, 1.3]], 10, IRON), [Math.PI / 2, 0])
+		})
 	}
-	v.box(c, 25, c, c, 44, c, 0x6a4527)
-	for (let i = 1; i <= 10; i++) v.box(c, 37, c - i, c, 43, c - i, FLAG[owner] + flagCloth(i / 10))
-	const geometry = v.toGeometry(TOWER_VOXEL, { x: c + 0.5, y: 2, z: c + 0.5 })
+	for (let i = 0; i < 4; i++) {
+		const a = (i / 4) * TAU + 0.39
+		b.at(Math.sin(a) * 2.62, 5, Math.cos(a) * 2.62, a, () => b.box([0, 0, 0], [0.24, 0.72, 0.12], { skin: 'plain', color: 0x17181a }, 'y'))
+	}
+	b.at(0, 1.5, 2.84, 0, () => {
+		b.box([0, 0, 0], [1.05, 1.7, 0.16], { skin: 'plank', color: 0x6b4a2e }, 'y')
+		for (const y of [0.3, 1.2]) b.box([0, y, 0.08], [0.95, 0.08, 0.04], IRON)
+	})
+	b.lathe([0, 7, 0], [[0.13, 0], [0.08, 6.2]], 8, WOOD)
+	const pole: P = [0, 11, 0.05]
+	ensign(b, pole, 3.4, 2, owner)
+	const geometry = b.geometry()
 	cache.set(owner, geometry)
 	return geometry
 }
 
 /** Bocca del cannone rivolto più vicino a una direzione, rispetto al centro della torre. */
 export function towerMuzzle(heading: number) {
-	const angle = Math.round(heading / (Math.PI / 4)) * (Math.PI / 4)
-	return new THREE.Vector3(Math.sin(angle) * 13, 13.8, Math.cos(angle) * 13).multiplyScalar(TOWER_VOXEL)
+	const angle = Math.round(heading / (TAU / GUNS)) * (TAU / GUNS)
+	return new THREE.Vector3(Math.sin(angle) * MUZZLE.out, MUZZLE.y, Math.cos(angle) * MUZZLE.out)
 }

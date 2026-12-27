@@ -252,11 +252,14 @@ export class Particles {
 	}
 
 	/** Spruzzi alzati dalla prua. `dx` e `dz` puntano verso l'esterno. */
-	spray(x: number, z: number, dx: number, dz: number) {
-		this.burst(2, r => ({
-			x, y: 0.2, z, vx: dx * 2 + r() * 0.6, vy: 1.6 + Math.random() * 1.6, vz: dz * 2 + r() * 0.6,
-			gravity: 9, size: 0.17, life: 0.5, color: 0xe4f5f3,
-		}))
+	spray(x: number, z: number, dx: number, dz: number, force = 1) {
+		this.burst(Math.round(2 + force * 3), r => {
+			const haste = 0.7 + Math.random() * 0.7
+			return {
+				x: x + r() * 0.3, y: 0.25, z: z + r() * 0.3, vx: (dx * 2.2 * force + r() * 0.7) * haste, vy: (1.3 + Math.random() * 1.7) * force ** 0.6, vz: (dz * 2.2 * force + r() * 0.7) * haste,
+				gravity: 9, size: 0.06 + Math.random() * 0.1, life: 0.45 + force * 0.12, color: 0xe4f5f3,
+			}
+		})
 	}
 
 	update(dt: number) {
