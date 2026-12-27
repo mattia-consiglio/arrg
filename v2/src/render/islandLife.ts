@@ -1,13 +1,13 @@
 import * as THREE from 'three'
-import { isWorking } from '../sim/production'
+import { isStepWorking, isWorking } from '../sim/production'
 import type { GoodId, Point } from '../sim/types'
-import { CHIMNEY, LAMP_HEIGHT, MILL, millArms } from './buildings'
+import { CRAFTS, LAMP_HEIGHT, MILL, millArms } from './buildings'
 import { Builder } from './builder'
 import type { IslandMaterials } from './islandSkin'
 import { GLOW_ORDER } from './night'
 import type { Particles } from './particles'
 import type { P } from './sculpt'
-import { DECK, MILL_AT, SLIP_SIDE, type Quarter, type Terrain, type Work } from './terrain'
+import { DECK, facing, MILL_AT, SLIP_SIDE, type Quarter, type Terrain, type Work } from './terrain'
 
 const MAX = 260
 const MAX_GULLS = 40
@@ -44,26 +44,26 @@ interface Worker {
 	load: number
 	shirt: number
 	phase: number
-	/** Lavora solo se la produzione va. */
-	needsWork: boolean
+	/** Per chi lavora: si ferma quando si ferma quella produzione. Null per chi passeggia. */
+	job: 'work' | 'step' | null
 }
 
 interface Settlement {
 	quarter: Quarter
 	terrain: Terrain
 	workers: Worker[]
-	chimney: THREE.Vector3 | null
+	chimneys: { at: THREE.Vector3; job: 'work' | 'step' }[]
 	smoke: number
 }
 
-/** Chi lavora sul posto, per mestiere: attrezzo e punti rispetto al molo (verso l'interno, di lato). */
+/** Chi lavora sul posto, per mestiere. Nei campi i punti sono rispetto al molo (verso l'interno, di lato), altrove rispetto alla facciata (in avanti, di lato). */
 const CREWS: Partial<Record<Work, { gesture: Gesture; spots: [number, number][] }>> = {
 	cane: { gesture: HOE, spots: [[26, -17], [30, -9], [27, 2], [32, 8], [41, -8], [44, 0]] },
 	grain: { gesture: HOE, spots: [[26, -17], [30, -9], [27, 2], [32, 8], [41, -8], [44, 0]] },
-	distillery: { gesture: HAMMER, spots: [[26, 7], [27, 12]] },
-	sawmill: { gesture: AXE, spots: [[24, 7], [41, -7], [44, 4], [30, -11], [36, 11]] },
-	mine: { gesture: PICK, spots: [[24, 5], [25, -6], [29, 9], [22, 0]] },
-	arsenal: { gesture: HAMMER, spots: [[26, 5], [27, -4], [25, 0]] },
+	cotton: { gesture: HOE, spots: [[26, -17], [30, -9], [27, 2], [32, 8], [41, -8], [44, 0]] },
+	craft: { gesture: HAMMER, spots: [[6.6, 5], [6.4, -4], [7.4, 0]] },
+	lumber: { gesture: AXE, spots: [[7, 7], [-8, -7], [-11, 4], [3, -11], [5.6, -1.2]] },
+	mine: { gesture: PICK, spots: [[9, 3.6], [8, -4.6], [5.5, 8.6], [10.6, 0]] },
 }
 
 const made = (draw: (b: Builder) => void) => {
@@ -136,7 +136,7 @@ export class IslandLife {
 	private readonly settlements: Settlement[] = []
 	private readonly people: Record<Part, THREE.InstancedMesh>
 	private readonly flocks: { center: Point; radius: number }[] = []
-	private readonly blades: { mesh: THREE.Mesh; settlement: Settlement }[] = []
+	private readonly blades: { mesh: THREE.Mesh; settlement: Settlement; job: 'work' | 'step' }[] = []
 	/** Il fascio del faro: di giorno si intuisce, di notte taglia il buio. */
 	private readonly beam = new THREE.MeshBasicMaterial({ name: 'faro', color: 0xffe6a0, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
 	private readonly beams: { mesh: THREE.Mesh; dock: Point }[] = []
@@ -175,7 +175,7 @@ export class IslandLife {
 	}
 
 	private settle(terrain: Terrain, quarter: Quarter, material: THREE.Material) {
-		const { port, work, site } = quarter
+		const { port, work, site, yaw, annex } = quarter
 		/** Dove la costa rientra il posto finirebbe in mare: si va verso l'interno finché c'è terra. */
 		const at = (inland: number, side: number) => {
 			let spot = quarter.at(inland, side)
@@ -184,24 +184,49 @@ export class IslandLife {
 		}
 		const seed = port.id * 7.3
 		const crew = CREWS[work]
+		const field = work === 'cane' || work === 'grain' || work === 'cotton'
+		const spot = (ahead: number, side: number) => (field ? at(ahead, side) : facing(site, yaw, side, ahead))
 		const workers: Worker[] = (crew?.spots ?? []).map(([inland, side], i) => ({
 			gesture: crew!.gesture,
 			// Ogni tanto si sposta di qualche passo.
-			path: [at(inland, side), at(inland + 2.5, side + 1.5), at(inland + 1, side - 2)],
+			path: [spot(inland, side), spot(inland + 1.6, side + 1.2), spot(inland + 0.6, side - 1.2)],
 			load: 0,
 			shirt: SHIRTS[(i + port.id) % SHIRTS.length],
 			phase: seed + i * 2.17,
-			needsWork: true,
+			job: 'work',
 		}))
 		if (port.shipyard)
 			for (const [i, [inland, side]] of [[-2, 3], [2, -3], [4, 2]].entries())
-				workers.push({ gesture: HAMMER, path: [at(quarter.slip + inland, SLIP_SIDE + side)], load: 0, shirt: SHIRTS[(i + 3) % 6], phase: seed + i * 1.3, needsWork: false })
+				workers.push({ gesture: HAMMER, path: [at(quarter.slip + inland, SLIP_SIDE + side)], load: 0, shirt: SHIRTS[(i + 3) % 6], phase: seed + i * 1.3, job: null })
 		// I portatori vanno dal posto di lavoro alla punta del molo, e tornano a mani vuote.
 		const good = port.makes?.good ?? port.turns?.to
-		const lanes = [at(24, 2), at(13, 1.6), quarter.at(2, 0.6), quarter.at(-5, 0.5)]
+		const street = at(22, 2)
+		// Se la bottega non guarda il molo si gira attorno, dal lato più vicino alla strada.
+		const [left, right] = [-9.5, 9.5].map(x => facing(site, yaw, x, 0))
+		const corner = Math.hypot(left.x - street.x, left.z - street.z) < Math.hypot(right.x - street.x, right.z - street.z) ? left : right
+		const front = facing(site, yaw, 0, 8)
+		const turned = Math.cos(yaw - port.dockHeading) < 0.3
+		const start = field || work === 'lighthouse' ? [at(24, 2)] : turned ? [front, corner, street] : [front, street]
+		const lanes = [...start, at(13, 1.6), quarter.at(2, 0.6), quarter.at(-5, 0.5)]
 		if (good)
 			for (let i = 0; i < 4; i++)
-				workers.push({ gesture: null, path: lanes, load: LOAD[good] ?? 0x8a5f38, shirt: SHIRTS[(i * 2 + port.id) % 6], phase: seed + i * 7.9, needsWork: true })
+				workers.push({ gesture: null, path: lanes, load: LOAD[good] ?? 0x8a5f38, shirt: SHIRTS[(i * 2 + port.id) % 6], phase: seed + i * 7.9, job: 'work' })
+		if (annex && port.step) {
+			// La materia prima va dal posto di lavoro alla seconda lavorazione, e da lì il prodotto va al molo.
+			const s = Math.sign(annex.side)
+			const door = at(annex.inland - 6, annex.side - s)
+			const bend = at(21, s * 13)
+			const raw = Object.keys(port.step.from)[0] as GoodId
+			const own = raw === good ? street : quarter.at(-4, -0.6)
+			const paths: [Point[], GoodId][] = [
+				[raw === good ? [own, bend, door] : [own, quarter.at(2, -0.6), at(13, 1), bend, door], raw],
+				[[door, bend, at(13, 1.6), quarter.at(2, 0.6), quarter.at(-5, 0.5)], annex.good],
+			]
+			for (const [k, [path, cargo]] of paths.entries())
+				for (let i = 0; i < 2; i++) workers.push({ gesture: null, path, load: LOAD[cargo] ?? 0x8a5f38, shirt: SHIRTS[(i + k * 3 + port.id) % 6], phase: seed + 3 + k * 5.3 + i * 8.7, job: 'step' })
+			for (const [i, side] of [-3, 3].entries())
+				workers.push({ gesture: HAMMER, path: [facing(annex.spot, yaw, side, 6.4)], load: 0, shirt: SHIRTS[(i + 2 + port.id) % 6], phase: seed + i * 3.1, job: 'step' })
+		}
 		// Chi passeggia per il paese c'è sempre.
 		for (let i = 0; i < 2; i++)
 			workers.push({
@@ -210,26 +235,31 @@ export class IslandLife {
 				load: 0,
 				shirt: SHIRTS[(i + 1 + port.id) % 6],
 				phase: seed + i * 11,
-				needsWork: false,
+				job: null,
 			})
 		const base = terrain.ground(site)
-		const chimney =
-			work === 'distillery' || work === 'arsenal'
-				? new THREE.Vector3(CHIMNEY.x, base + CHIMNEY.y, CHIMNEY.z).applyAxisAngle(this.up, port.dockHeading).add({ x: site.x, y: 0, z: site.z })
-				: null
-		const settlement: Settlement = { quarter, terrain, workers, chimney, smoke: 0 }
+		const chimneys: Settlement['chimneys'] = []
+		const vent = (made: GoodId, spot: Point, job: 'work' | 'step') => {
+			const smoke = CRAFTS[made]?.smoke
+			if (smoke) chimneys.push({ job, at: new THREE.Vector3(...smoke).applyAxisAngle(this.up, yaw).add({ x: spot.x, y: terrain.ground(spot), z: spot.z }) })
+		}
+		if (work === 'craft') vent(port.turns?.to ?? 'cannon', site, 'work')
+		if (annex) vent(annex.good, annex.spot, 'step')
+		const settlement: Settlement = { quarter, terrain, workers, chimneys, smoke: 0 }
 		this.settlements.push(settlement)
 
-		if (work === 'grain' || work === 'lighthouse') {
-			const mill = quarter.at(...MILL_AT[work])
+		const wind = (mill: Point, yaw: number, job: 'work' | 'step') => {
+			yaw += MILL.yaw
 			const mesh = new THREE.Mesh(made(millArms), material)
-			mesh.position.set(mill.x + Math.sin(MILL.yaw) * MILL.out, terrain.ground(mill) + MILL.hub, mill.z + Math.cos(MILL.yaw) * MILL.out)
-			mesh.rotation.y = MILL.yaw
+			mesh.position.set(mill.x + Math.sin(yaw) * MILL.out, terrain.ground(mill) + MILL.hub, mill.z + Math.cos(yaw) * MILL.out)
+			mesh.rotation.y = yaw
 			mesh.receiveShadow = true
 			mesh.castShadow = true
 			this.group.add(mesh)
-			this.blades.push({ mesh, settlement })
+			this.blades.push({ mesh, settlement, job })
 		}
+		if (work === 'lighthouse') wind(quarter.at(...MILL_AT), 0, 'work')
+		if (annex?.good === 'flour') wind(annex.spot, yaw, 'step')
 		if (work === 'lighthouse') {
 			const cone = new THREE.CylinderGeometry(5.2, 0.4, 42, 24, 8, true).translate(0, 21, 0).rotateX(Math.PI / 2)
 			// La luce si perde nell'aria: verso il fondo il cono sparisce.
@@ -249,21 +279,28 @@ export class IslandLife {
 		if (!visible) return
 		for (const part of Object.keys(this.count) as Part[]) this.count[part] = 0
 		for (const settlement of this.settlements) {
-			const { quarter, workers, chimney } = settlement
+			const { quarter, workers, chimneys } = settlement
 			if (Math.hypot(quarter.site.x - focus.x, quarter.site.z - focus.z) > NEAR || !knows(quarter.site)) continue
 			// Nei porti nemici si lavora sempre: del loro magazzino non si sa nulla.
-			const working = quarter.port.owner === 'enemy' || isWorking(quarter.port)
-			for (const worker of workers) this.drawWorker(worker, settlement, time, dt, working || !worker.needsWork)
+			const { port } = quarter
+			const working = { work: port.owner === 'enemy' || isWorking(port), step: isStepWorking(port) }
+			for (const worker of workers) if (worker.job !== 'step' || port.levels.step) this.drawWorker(worker, settlement, time, dt, !worker.job || working[worker.job])
 			settlement.smoke -= dt
-			if (chimney && working && settlement.smoke <= 0) {
-				settlement.smoke = 0.11
+			if (settlement.smoke > 0) continue
+			settlement.smoke = 0.11
+			for (const { at: chimney, job } of chimneys) {
+				if (!working[job]) continue
 				this.particles.add({
 					x: chimney.x + (Math.random() - 0.5) * 0.5, y: chimney.y, z: chimney.z + (Math.random() - 0.5) * 0.5, vx: 0.5 + Math.random() * 0.5, vy: 1.6, vz: (Math.random() - 0.5) * 0.4,
 					size: 0.2 + Math.random() * 0.14, grow: 2.2, life: 3, drag: 0.4, color: 0xb9b4ae, to: 0xe4e2de,
 				})
 			}
 		}
-		for (const { mesh, settlement } of this.blades) if (isWorking(settlement.quarter.port)) mesh.rotation.z -= dt * 0.9
+		for (const { mesh, settlement, job } of this.blades) {
+			const { port } = settlement.quarter
+			mesh.visible = job === 'work' || port.levels.step > 0
+			if (job === 'work' ? isWorking(port) : isStepWorking(port)) mesh.rotation.z -= dt * 0.9
+		}
 		this.beam.opacity = 0.05 + dark * 0.3
 		for (const { mesh, dock } of this.beams) {
 			mesh.visible = knows(dock)

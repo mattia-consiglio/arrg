@@ -36,12 +36,14 @@ interface Chunk {
 export class IslandMesh {
 	readonly group = new THREE.Group()
 	private readonly chunks: Chunk[] = []
+	private built: string
 
 	constructor(
 		readonly terrain: Terrain,
 		private readonly materials: IslandMaterials,
 		private readonly lamps: THREE.Material,
 	) {
+		this.built = terrain.built
 		const { center, radius } = terrain.island
 		const from = (v: number) => Math.floor((v - radius - 8) / CHUNK)
 		const to = (v: number) => Math.floor((v + radius + 8) / CHUNK)
@@ -61,6 +63,7 @@ export class IslandMesh {
 
 	/** Ricostruisce tutto, per esempio quando un porto cambia bandiera. */
 	refresh() {
+		this.built = this.terrain.built
 		for (const chunk of this.chunks) {
 			if (chunk.near) this.drop(chunk.near)
 			chunk.near = null
@@ -76,6 +79,8 @@ export class IslandMesh {
 
 	/** Costruisce al massimo `budget` riquadri tra quelli inquadrati e restituisce quanti ne ha fatti. `knows` dice dove si è già stati. */
 	update(frustum: THREE.Frustum, focus: THREE.Vector3, detailed: boolean, budget: number, knows: (p: THREE.Vector3) => boolean) {
+		// Una lavorazione appena costruita prende il posto del lotto vuoto.
+		if (this.built !== this.terrain.built) this.refresh()
 		let built = 0
 		const waiting: Chunk[] = []
 		for (const chunk of this.chunks) {
