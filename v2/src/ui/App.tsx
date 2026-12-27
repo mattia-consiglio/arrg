@@ -362,7 +362,7 @@ function Target({ hud, session }: { hud: Hud; session: Session }) {
 		<section className="target" aria-label="Nave selezionata">
 			<div>
 				<h2>
-					{target.name} <small>Liv {target.level}</small>
+					{target.name} <small>{target.flag ? `${target.flag} · ` : ''}Liv {target.level}</small>
 				</h2>
 				<div className={`bar enemy ${target.healthKnown ? '' : 'unknown'}`} style={{ '--hp': target.healthKnown ? target.hp / target.maxHp : 1 } as React.CSSProperties}>
 					<span>

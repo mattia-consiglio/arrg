@@ -1546,3 +1546,52 @@ describe('ammiraglio e mari', () => {
 		for (const ship of game.squadron.ships) expect(distance(ship, game.player!)).toBeLessThan(70)
 	})
 })
+
+describe('fazioni', () => {
+	const brawl = (level = 6) => {
+		const game = new Game(3)
+		game.setLevel(level)
+		const player = game.player!
+		Object.assign(player, { docked: false, dockPort: null })
+		for (let i = 0; i < 40 && !game.world.ships.some(s => s.brawler); i++) {
+			Object.assign(player, game['navigator'].nearestSea({ x: -400 + i * 20, z: 400 - i * 13 }))
+			game['vision'].look(game['eyes']())
+			game.factions.launch(player)
+		}
+		return game
+	}
+	const fighters = (game: Game) => game.world.ships.filter(s => s.brawler)
+
+	it('due contro due si combattono tra loro e chi affonda lascia barili', () => {
+		const game = brawl()
+		expect(fighters(game)).toHaveLength(4)
+		run(game, 100, () => {
+			for (const ship of fighters(game)) if (ship.targetId !== null) expect(game.ship(ship.targetId)?.faction).not.toBe(ship.faction)
+			return fighters(game).length < 4
+		})
+		expect(fighters(game).length).toBeLessThan(4)
+		expect(game.world.barrels.length).toBeGreaterThan(0)
+		expect(game.world.respawns).toHaveLength(0)
+	})
+
+	it('chi si mette in mezzo a volte li ritrova alleati', () => {
+		let united = 0
+		for (let seed = 1; seed <= 40; seed++) {
+			const game = brawl()
+			game.world.seed = seed * 991
+			const [victim] = fighters(game)
+			game['damage'](victim, { damage: 1, fromId: game.player!.id, end: victim, look: 'ball' } as unknown as Shot)
+			expect(victim.targetId).toBe(game.player!.id)
+			if (fighters(game).every(s => s.targetId === game.player!.id)) united++
+		}
+		expect(united).toBeGreaterThan(6)
+		expect(united).toBeLessThan(28)
+	})
+
+	it('finita la battaglia i superstiti se ne vanno', () => {
+		const game = brawl()
+		Object.assign(game.player!, game['navigator'].nearestSea({ x: 480, z: -480 }))
+		run(game, 260, () => fighters(game).length === 0)
+		expect(fighters(game)).toHaveLength(0)
+	})
+})

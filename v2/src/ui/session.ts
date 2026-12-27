@@ -22,9 +22,12 @@ import { clock, upper } from './format'
 import { beastUrl, iconUrl } from './Icon'
 import { listen } from './input'
 import { RouteHandles } from './routeHandles'
+import { FACTIONS } from '../sim/factions'
 import { goodsIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
 import { sailAway, seasElsewhere, adoptSave, loadSave, loadSettings, markLost, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
 
+/** Da nord in senso orario: sullo schermo il nord è in alto. */
+const COMPASS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest']
 const MAX_FRAME = 0.1
 const MAX_STEP = 1 / 30
 
@@ -53,6 +56,8 @@ export interface Hud {
 	target: {
 		id: number
 		name: string
+		/** La fazione, null per chi non ne ha. */
+		flag: string | null
 		level: number
 		hp: number
 		maxHp: number
@@ -541,6 +546,11 @@ export class Session {
 				if (event.amount) this.say(`+${event.amount} ${GOODS[event.good].name}${event.full ? ', ma la stiva è piena' : ''}`, 4)
 				else this.say(`Stiva piena: ${GOODS[event.good].name} resta in mare`, 3)
 			}
+			if (event.type === 'brawl') {
+				const { player } = this.game
+				if (player) this.say(`Cannonate a ${COMPASS[Math.round(Math.atan2(event.at.x - player.x, player.z - event.at.z) / (Math.PI / 4) + 8) % 8]}: Marina e Bucanieri si danno battaglia`, 6)
+			}
+			if (event.type === 'united') this.say('Marina e Bucanieri si alleano contro di te!', 5)
 			if (event.type === 'boss') this.say(`${upper(this.game.world.sea.admiral)} è in mare! Cerca la corona sulla mappa`, 9)
 			if (event.type === 'bossBeaten') {
 				const { sea, tally } = this.game.world
@@ -636,6 +646,7 @@ export class Session {
 				? {
 						id: target.id,
 						name: target.category === 'boss' ? upper(world.sea.admiral) : CATEGORIES[target.category].name,
+						flag: target.faction && FACTIONS[target.faction].name,
 						level: target.level,
 						hp: Math.ceil(target.hp),
 						maxHp: statsFor(target).maxHp,
@@ -905,7 +916,7 @@ export class Session {
 			}
 			const trader = ship.owner === 'player' && ship.id !== this.game.world.playerId
 			const beast = isBeast(ship.category) && !map && ship.category
-			const kind = beast ? `${CATEGORIES[beast].name} · Liv` : ship.category === 'boss' ? `${upper(this.game.world.sea.admiral)} · Liv` : ship.category === 'tower' ? 'Torre' : trader ? (map ? 'Mio · Liv' : ship.category === 'cargo' ? 'Mio mercantile · Liv' : `${CATEGORIES[ship.category].name} · Liv`) : 'Liv'
+			const kind = beast ? `${CATEGORIES[beast].name} · Liv` : ship.category === 'boss' ? `${upper(this.game.world.sea.admiral)} · Liv` : ship.category === 'tower' ? 'Torre' : trader ? (map ? 'Mio · Liv' : ship.category === 'cargo' ? 'Mio mercantile · Liv' : `${CATEGORIES[ship.category].name} · Liv`) : ship.faction && !map ? `${FACTIONS[ship.faction].name} · Liv` : 'Liv'
 			const level = `${kind} ${ship.level}`
 			const title = el.querySelector('b')!
 			if (title.textContent !== level) title.textContent = level

@@ -1,6 +1,6 @@
 import type * as THREE from 'three'
 import { CATEGORIES, MAX_LOOK_LEVEL, shipLength } from '../sim/data'
-import type { BeastId, CategoryId, Owner, Ship } from '../sim/types'
+import type { BeastId, CategoryId, FactionId, Owner, Ship } from '../sim/types'
 import { SHIP_LOOKS, type Look, type Mast } from './shipLooks'
 import { flagCloth, sailCloth, Voxels } from './voxel'
 
@@ -23,7 +23,12 @@ interface Colors {
 /** Torri e mostri hanno modelli propri. */
 export type ShipCategory = Exclude<CategoryId, 'tower' | BeastId>
 
-const COLORS: Record<Owner, Record<ShipCategory, Colors>> = {
+const NAVY = { sail: 0xe8eef4, sailShade: 0xc6d2de, stripe: 0x2f5fa8, flag: 0x2f5fa8 }
+const BUCCANEERS = { sail: 0x8a3a5a, sailShade: 0x6e2c47, stripe: 0xe2c48b, flag: 0x1c1d22 }
+
+const COLORS: Record<Owner | FactionId, Record<ShipCategory, Colors>> = {
+	navy: { boss: NAVY, flagship: NAVY, cargo: NAVY, bomb: { ...NAVY, stripe: 0x46505e }, ward: { ...NAVY, stripe: 0xd9a63f } },
+	bucs: { boss: BUCCANEERS, flagship: BUCCANEERS, cargo: BUCCANEERS, bomb: { ...BUCCANEERS, stripe: 0xd06a2c }, ward: { ...BUCCANEERS, stripe: 0x4d7f5c } },
 	player: {
 		boss: { sail: 0x26242c, sailShade: 0x1b1a20, stripe: 0xd9a63f, flag: 0xa3262f },
 		flagship: { sail: 0xf4ead2, sailShade: 0xdccfb0, stripe: 0xc8452f, flag: 0x1c1d22 },
@@ -77,7 +82,7 @@ export function shipHeight(level: number) {
  * Costruisce la nave dai suoi dati: ogni livello ha il suo aspetto, con ponti,
  * castelli, alberi, vele e finestre propri. La prua guarda verso +z.
  */
-export function buildShipVoxels(owner: Owner, category: ShipCategory, lookLevel: number) {
+export function buildShipVoxels(owner: Owner | FactionId, category: ShipCategory, lookLevel: number) {
 	const colors = COLORS[owner][category]
 	const level = Math.max(1, Math.min(lookLevel, MAX_LOOK_LEVEL))
 	const look = lookOf(level)
@@ -391,12 +396,13 @@ function isEmblem(x: number, y: number, tall: number, wide: number) {
 
 const cache = new Map<string, { body: THREE.BufferGeometry; lights: THREE.BufferGeometry; muzzles: Muzzle[] }>()
 
-function modelOf(ship: Pick<Ship, 'owner' | 'category' | 'level'>) {
+function modelOf(ship: Pick<Ship, 'owner' | 'category' | 'level'> & { faction?: FactionId | null }) {
+	const side = ship.faction ?? ship.owner
 	const level = Math.min(ship.level, MAX_LOOK_LEVEL)
-	const key = `${ship.owner}-${ship.category}-${level}`
+	const key = `${side}-${ship.category}-${level}`
 	let model = cache.get(key)
 	if (!model) {
-		const { v, center, muzzles } = buildShipVoxels(ship.owner, ship.category as ShipCategory, level)
+		const { v, center, muzzles } = buildShipVoxels(side, ship.category as ShipCategory, level)
 		model = {
 			muzzles,
 			body: v.toGeometry(SHIP_VOXEL, center),

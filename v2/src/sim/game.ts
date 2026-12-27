@@ -30,6 +30,7 @@ import {
 	type WarshipId,
 	CATEGORIES,
 } from './data'
+import { Factions, FLAG_LEVEL } from './factions'
 import { ESCORTED, Fleet, LURE } from './fleet'
 import { huntRate, LAIR_REST, Lairs, placeLairs } from './monsters'
 import { islandNames, portNames } from './names'
@@ -72,6 +73,7 @@ import { fogCells, Vision } from './vision'
 import { Yard } from './yard'
 import type {
 	Barrel,
+	CategoryId,
 	Tally,
 	Circle,
 	EnemySpawn,
@@ -113,6 +115,8 @@ const ARRIVE = 2.5
 /** Livello dell'ammiraglio nel primo mare. */
 const BOSS_LEVEL = 10
 const NO_TALLY: Tally = { seconds: 0, sunk: 0, beasts: 0, conquered: 0, lost: 0 }
+/** Le navi che portano la bandiera di una fazione. */
+const isWarring = (category: CategoryId) => category === 'flagship' || category === 'bomb' || category === 'ward'
 /** Quanta stiva riempie un mercantile nemico. */
 const FREIGHT = 0.4
 /** Secondi di navigazione che una nave guarda davanti a sé per non urtare le altre. */
@@ -227,6 +231,7 @@ export class Game {
 	readonly lairs: Lairs
 	readonly sieges: Sieges
 	readonly yard: Yard
+	readonly factions: Factions
 	readonly vision: Vision
 
 	constructor(seed = 1, saved?: SavedGame) {
@@ -378,6 +383,20 @@ export class Game {
 			provoke: (ship, targetId) => this.provoke(ship, targetId),
 			seen: p => this.vision.sees(p),
 			fall: port => this.losePort(port),
+		})
+		this.factions = new Factions({
+			world: this.world,
+			navigator: this.navigator,
+			random: () => this.random(),
+			spawn: spawn => this.addShip('enemy', spawn),
+			provoke: (ship, targetId) => this.provoke(ship, targetId),
+			open: p =>
+				Math.max(Math.abs(p.x), Math.abs(p.z)) < WORLD_SIZE / 2 - 40 &&
+				shoreDistance(this.world.islands, p) > 32 &&
+				this.world.lairs.every(l => distance(l, p) > l.r + 30) &&
+				this.world.ports.every(port => distance(port.dock, p) > port.safeRadius + 45),
+			seen: p => this.vision.sees(p),
+			busy: () => this.inBattle || !!this.player?.docked,
 		})
 		for (const spawn of atlas.spawns) this.addShip('enemy', spawn)
 		for (const port of this.world.ports) if (port.owner === 'enemy') this.placeGuards(port)
@@ -1067,6 +1086,7 @@ export class Game {
 		this.fleet.step(dt)
 		this.lairs.step(dt)
 		this.sieges.step(dt)
+		this.factions.step(dt)
 		this.squadron.step(dt)
 		this.yard.step(dt)
 		this.followLead(dt)
@@ -1131,6 +1151,8 @@ export class Game {
 			dash: 0,
 			baseLevel,
 			fierce: spawn.fierce ?? false,
+			faction: owner === 'enemy' && !spawn.guards && isWarring(spawn.category) && spawn.level - this.world.sea.rise >= FLAG_LEVEL ? (this.world.nextId % 2 ? 'navy' : 'bucs') : null,
+			brawler: false,
 			aggro: 0,
 			wait: this.random() * 3,
 			gold: owner === 'enemy' ? 20 + points.hold * 6 + spawn.level * 10 : 0,
@@ -1226,6 +1248,7 @@ export class Game {
 
 	/** Chi attacca un difensore se li ritrova tutti contro. */
 	private alarm(ship: Ship, targetId: number) {
+		if (targetId === this.world.playerId || this.ship(targetId)?.owner === 'player') this.factions.meddle(ship, targetId)
 		const { boss } = this
 		// Toccare l'ammiraglio o la sua scorta vuol dire averli contro tutti.
 		if (boss && inSuite(ship, boss)) for (const mate of this.world.ships.filter(s => inSuite(s, boss))) this.provoke(mate, targetId)
@@ -1662,7 +1685,7 @@ export class Game {
 				world.events.push({ type: 'sunk', ship: mate })
 			}
 			world.playerRespawn = PLAYER_RESPAWN
-		} else if (ship.owner === 'enemy' && ship.raids === null) {
+		} else if (ship.owner === 'enemy' && ship.raids === null && !ship.brawler) {
 			const { category, baseLevel, home, roam, guards, fierce } = ship
 			world.respawns.push({
 				spawn: { category, level: baseLevel, home, roam, guards, fierce },

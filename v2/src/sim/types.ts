@@ -8,6 +8,8 @@ export interface Point {
 /** `tower` è un fortino in mare: segue le stesse regole delle navi, ma sta fermo. */
 export type CategoryId = 'boss' | 'flagship' | 'cargo' | 'bomb' | 'ward' | 'tower' | BeastId
 
+export type FactionId = 'navy' | 'bucs'
+
 export type BeastId = 'crab' | 'shark' | 'octopus' | 'jelly' | 'angler' | 'serpent' | 'kraken'
 
 export interface StatPoints {
@@ -88,6 +90,10 @@ export interface Ship {
 	baseLevel: number
 	/** Attacca per primo chi entra nella sua zona. */
 	fierce: boolean
+	/** Bandiera di una nave nemica in mare aperto. */
+	faction: FactionId | null
+	/** Sta combattendo una battaglia tra fazioni: non torna in mare se affonda. */
+	brawler: boolean
 	/** Secondi di inseguimento rimasti prima di perdere interesse. */
 	aggro: number
 	wait: number
@@ -291,6 +297,8 @@ export type GameEvent =
 	| { type: 'lair'; lairId: number }
 	| { type: 'raid' | 'repelled' | 'lost'; portId: number }
 	| { type: 'emerge' | 'dive'; at: Point }
+	| { type: 'brawl'; at: Point }
+	| { type: 'united' }
 	| { type: 'boss' }
 	| { type: 'bossBeaten' }
 	| { type: 'loot'; good: GoodId; amount: number; full: boolean }
