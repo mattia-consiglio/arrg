@@ -1,12 +1,12 @@
 import * as THREE from 'three'
 
-const DURATION = 0.55
+const DURATION = 0.5
 const LINES = 4
-const CUBES = 9
+const CUBES = 10
 const MAX = 4
 
 const WATER = [0xf2fbf8, 0xbfe6e6, 0x7cc6cf].map(hex => new THREE.Color(hex))
-/** Quanto si schiarisce o scurisce il colore toccato, dalla punta alla coda. */
+/** Quanto si schiarisce o scurisce il colore toccato, dalla parte larga alla punta. */
 const TINTS = [1.4, 1, 0.65]
 
 interface Mark {
@@ -16,7 +16,7 @@ interface Mark {
 	colors: THREE.Color[]
 }
 
-/** Quattro linee che scendono lungo un imbuto verso il punto toccato, assottigliandosi. */
+/** Quattro gocce raso terra, larghe fuori e con la punta verso il punto toccato: si stringono fino a sparirci dentro. */
 export class TapMarks {
 	readonly mesh: THREE.InstancedMesh
 	private marks: Mark[] = []
@@ -48,12 +48,12 @@ export class TapMarks {
 				const angle = (line / LINES) * Math.PI * 2
 				for (let i = 0; i < CUBES; i++) {
 					const t = Math.min(1, age / DURATION)
-					// La testa corre verso la punta dell'imbuto e la coda la segue, accorciandosi.
-					const along = 1 - t + (i / CUBES) * 0.55 * (1 - t * 0.6)
-					const reach = 4.6 * along ** 1.25
-					// La parete è quasi dritta vicino alla punta e si apre in alto.
-					const height = 4.2 * along ** 0.8
-					const thick = (0.85 - (i / CUBES) * 0.55) * (1 - t * 0.7) * size
+					// La goccia arriva al punto e lì si accorcia: la punta è già al centro, la parte larga la raggiunge.
+					const left = 1 - t * t * (3 - 2 * t)
+					const wide = 1 - i / (CUBES - 1)
+					const reach = (0.35 + wide * 2.1) * left
+					const height = 0.2 + wide * wide * 0.7 * left
+					const thick = (0.14 + 0.72 * wide ** 1.3) * left * size
 					this.matrix.makeScale(thick, thick, thick)
 					this.matrix.setPosition(
 						at.x + Math.sin(angle) * reach * size,

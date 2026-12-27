@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import type { Vision } from '../sim/vision'
+import type { Circle } from '../sim/types'
+import { FOG_CELL, type Vision } from '../sim/vision'
 
 export type Shader = THREE.WebGLProgramParametersWithUniforms
 type Patch = (shader: Shader) => void
@@ -8,7 +9,9 @@ type Patch = (shader: Shader) => void
 export function patched<T extends THREE.Material>(material: T, ...patches: Patch[]): T {
 	material.onBeforeCompile = shader => patches.forEach(patch => patch(shader))
 	// Senza una chiave three crederebbe uguali due materiali modificati in modo diverso.
-	material.customProgramCacheKey = () => patches.map(patch => patch.name).join()
+	// Il testo, non il nome: i campi di una classe, una volta compilati, possono restare senza.
+	const key = patches.map(String).join()
+	material.customProgramCacheKey = () => key
 	return material
 }
 
@@ -34,6 +37,22 @@ vec3 windy(vec3 p) {
 	return p;
 }`
 
+/** In quanto mare la nebbia, lontano da ciò che si è visto, diventa piena. */
+const FADE = 96
+/** Le isole mai viste restano una sagoma nella foschia: si capisce dove andare. */
+const OUTLINE = 0.62
+const OUTLINE_FADE = 50
+
+/** Quanta foschia c'è in un punto: 0 sul mare già visto, 1 dove non è mai arrivato nessuno. */
+export const FOG_FIELD = `
+uniform sampler2D uFog;
+uniform float uFogSize;
+float hazeAt(vec2 p) {
+	vec2 uv = p / uFogSize + 0.5;
+	float beyond = length(max(abs(uv - 0.5) - 0.5, 0.0)) * uFogSize / ${FADE.toFixed(1)};
+	return clamp(1.0 - texture2D(uFog, uv).r + beyond, 0.0, 1.0);
+}`
+
 /** Ogni quanto si ridisegna la nebbia, e quanto ci mette ad aprirsi. */
 const REDRAW = 0.06
 const OPENING = 0.5
@@ -45,17 +64,50 @@ export class Atmosphere {
 	private readonly pixels: Uint8Array
 	private readonly texture: THREE.DataTexture
 	private left = 0
+	private readonly outlines: Float32Array
+	private readonly clear: Float32Array
+	private known = -1
 
 	constructor(
 		private readonly vision: Vision,
 		private readonly size: number,
+		islands: Circle[],
 	) {
 		const { n } = vision
 		this.cells = new Float32Array(n * n * 2)
 		this.pixels = new Uint8Array(n * n * 2)
 		this.texture = new THREE.DataTexture(this.pixels, n, n, THREE.RGFormat)
 		this.texture.magFilter = this.texture.minFilter = THREE.LinearFilter
+		const at = (i: number) => (i + 0.5) * FOG_CELL - size / 2
+		this.outlines = Float32Array.from({ length: n * n }, (_, i) =>
+			Math.max(0, ...islands.map(o => OUTLINE * Math.min(1, 1 - (Math.hypot(at(i % n) - o.x, at(Math.floor(i / n)) - o.z) - o.r) / OUTLINE_FADE))),
+		)
+		this.clear = new Float32Array(n * n)
 		this.draw(1)
+	}
+
+	/** Quanto è limpido ogni punto: tutto ciò che si è visto, poi sempre meno allontanandosi. */
+	private spread() {
+		const { clear, outlines, vision } = this
+		const { n, explored } = vision
+		const known = explored.reduce((sum, on) => sum + on, 0)
+		if (known === this.known) return
+		this.known = known
+		for (let i = 0; i < clear.length; i++) clear[i] = explored[i] ? 1 : outlines[i]
+		const near = FOG_CELL / FADE
+		const from = (i: number, x: number, z: number, loss: number) => {
+			if (x >= 0 && z >= 0 && x < n && z < n) clear[i] = Math.max(clear[i], clear[z * n + x] - loss)
+		}
+		// Due passate, una per verso, bastano a portare la distanza dappertutto.
+		for (const step of [1, -1])
+			for (let k = 0; k < clear.length; k++) {
+				const i = step > 0 ? k : clear.length - 1 - k
+				const [x, z] = [i % n, Math.floor(i / n)]
+				from(i, x - step, z, near)
+				from(i, x, z - step, near)
+				from(i, x - step, z - step, near * Math.SQRT2)
+				from(i, x + step, z - step, near * Math.SQRT2)
+			}
 	}
 
 	update(dt: number) {
@@ -67,9 +119,10 @@ export class Atmosphere {
 	}
 
 	private draw(share: number) {
-		const { cells, pixels, vision } = this
+		this.spread()
+		const { cells, pixels, clear, vision } = this
 		for (let i = 0; i < vision.explored.length; i++)
-			for (const [k, on] of [[i * 2, vision.explored[i]], [i * 2 + 1, vision.watched[i]]]) {
+			for (const [k, on] of [[i * 2, clear[i]], [i * 2 + 1, vision.watched[i]]]) {
 				cells[k] += (on - cells[k]) * share
 				pixels[k] = cells[k] * 255
 			}
@@ -94,7 +147,7 @@ export class Atmosphere {
 
 	/** Ciò che serve a ogni shader per sapere cosa è stato esplorato. */
 	get uniforms() {
-		return { uFog: { value: this.texture }, uFogTime: this.time, uFogSize: { value: this.vision.n * (this.size / this.vision.n) } }
+		return { uFog: { value: this.texture }, uFogTime: this.time, uFogSize: { value: this.vision.n * FOG_CELL } }
 	}
 
 	/** Disegna solo ciò che sta nel mare mai visto: la rotta resta leggibile sopra le nuvole. */
@@ -105,14 +158,30 @@ export class Atmosphere {
 			.replace('#include <project_vertex>', '#include <project_vertex>\nvFogAt = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xz;')
 		shader.fragmentShader = shader.fragmentShader
 			.replace('#include <common>', '#include <common>\nvarying vec2 vFogAt; uniform sampler2D uFog; uniform float uFogSize;')
-			.replace('#include <opaque_fragment>', 'if (texture2D(uFog, vFogAt / uFogSize + 0.5).r > 0.6) discard;\n#include <opaque_fragment>')
+			.replace('#include <opaque_fragment>', 'if (texture2D(uFog, vFogAt / uFogSize + 0.5).r > 0.8) discard;\n#include <opaque_fragment>')
 	}
 
-	/** Il mare mai visto sbiadisce verso le nuvole, che stanno in `clouds.ts`. Quello che non si vede adesso è velato. */
+	/** Le navi sfumano dove finisce la vista, invece di comparire dal nulla. */
+	readonly fading = (shader: Shader) => {
+		Object.assign(shader.uniforms, this.uniforms)
+		shader.vertexShader = shader.vertexShader
+			.replace('#include <common>', '#include <common>\nvarying vec2 vFogAt;')
+			.replace('#include <project_vertex>', '#include <project_vertex>\nvFogAt = (modelMatrix * vec4(transformed, 1.0)).xz;')
+		shader.fragmentShader = shader.fragmentShader
+			.replace('#include <common>', '#include <common>\nvarying vec2 vFogAt; uniform sampler2D uFog; uniform float uFogSize;')
+			.replace(
+				'#include <clipping_planes_fragment>',
+				`#include <clipping_planes_fragment>
+				float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+				if (grain > 0.2 + 1.2 * texture2D(uFog, vFogAt / uFogSize + 0.5).g) discard;`,
+			)
+	}
+
+	/** Il mare mai visto sbiadisce verso le nuvole, che stanno in `clouds.ts`. */
 	readonly fog = (shader: Shader) => {
 		Object.assign(shader.uniforms, this.uniforms)
 		shader.vertexShader = shader.vertexShader
-			.replace('#include <common>', '#include <common>\nvarying vec2 vFogAt;\nuniform sampler2D uFog;\nuniform float uFogSize;')
+			.replace('#include <common>', '#include <common>\nvarying vec2 vFogAt;')
 			.replace(
 				'#include <project_vertex>',
 				`#include <project_vertex>
@@ -121,12 +190,7 @@ export class Atmosphere {
 					fogAt = instanceMatrix * fogAt;
 				#endif
 				fogAt = modelMatrix * fogAt;
-				vFogAt = fogAt.xz;
-				// Una montagna mai vista non spunta dalle nuvole: sale dal mare quando la si scopre.
-				if (fogAt.y > 0.0) {
-					fogAt.y *= smoothstep(0.45, 0.85, texture2D(uFog, fogAt.xz / uFogSize + 0.5).r);
-					gl_Position = projectionMatrix * viewMatrix * fogAt;
-				}`,
+				vFogAt = fogAt.xz;`,
 			)
 		const noise = shader.fragmentShader.includes('float seaNoise') ? '' : SEA_NOISE
 		shader.fragmentShader = shader.fragmentShader
@@ -134,23 +198,19 @@ export class Atmosphere {
 				'#include <common>',
 				`#include <common>
 				varying vec2 vFogAt;
-				uniform sampler2D uFog;
 				uniform float uFogTime;
-				uniform float uFogSize;
+				${FOG_FIELD}
 				${noise}`,
 			)
 			.replace(
 				'#include <opaque_fragment>',
-				`vec2 puff = floor(vFogAt / 1.6) * 1.6;
-				vec2 fogUv = puff / uFogSize + 0.5;
-				vec2 lit = texture2D(uFog, fogUv).rg * step(0.0, fogUv.x) * step(fogUv.x, 1.0) * step(0.0, fogUv.y) * step(fogUv.y, 1.0);
-				float drift = seaNoise(puff * 0.045 + vec2(uFogTime * 0.05, uFogTime * 0.03)) * 0.65
-					+ seaNoise(puff * 0.14 - vec2(uFogTime * 0.07, 0.0)) * 0.35;
-				float known = smoothstep(0.38, 0.62, lit.r + (drift - 0.5) * 0.5);
-				float seen = smoothstep(0.25, 0.75, lit.g + (drift - 0.5) * 0.3);
-				vec3 dull = mix(outgoingLight, vec3(0.62, 0.74, 0.80), 0.20 + 0.16 * floor(drift * 6.0) / 6.0);
-				vec3 cloud = mix(vec3(0.46, 0.60, 0.70), vec3(0.74, 0.83, 0.88), floor(drift * 7.0) / 7.0);
-				outgoingLight = mix(cloud, mix(dull, outgoingLight, seen), known);
+				`float haze = hazeAt(vFogAt);
+				if (haze > 0.0) {
+					float drift = seaNoise(vFogAt * 0.03 + vec2(uFogTime * 0.05, uFogTime * 0.03)) * 0.6
+						+ seaNoise(vFogAt * 0.09 - vec2(uFogTime * 0.07, 0.0)) * 0.4;
+					float dim = smoothstep(0.0, 0.8, haze + (drift - 0.5) * 0.5 * smoothstep(0.0, 0.3, haze));
+					outgoingLight = mix(outgoingLight, mix(vec3(0.36, 0.52, 0.64), vec3(0.62, 0.74, 0.82), drift), dim * 0.96);
+				}
 				#include <opaque_fragment>`,
 			)
 	}

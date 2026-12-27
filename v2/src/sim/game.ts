@@ -133,6 +133,8 @@ const BEAST_ROOM = 22
 const MOORING = 4
 /** Mare visibile oltre la costa di un'isola tutta del giocatore. */
 const ISLAND_VIEW = 90
+/** Da quanto lontano dalla costa si scopre un'isola tutta intera. */
+const LANDFALL = 50
 const LOOKOUT_ROOM = 30
 /** Virate provate per evitare un ostacolo, dalla più piccola. A parità si va sempre dalla stessa parte. */
 const DODGES = [0.25, 0.5, 0.75, 1, 1.3, 1.6].flatMap(turn => [turn, -turn])
@@ -401,7 +403,7 @@ export class Game {
 		for (const spawn of atlas.spawns) this.addShip('enemy', spawn)
 		for (const port of this.world.ports) if (port.owner === 'enemy') this.placeGuards(port)
 		this.summonBoss()
-		this.vision.look(this.eyes())
+		this.vision.look(this.eyes(), this.landfalls())
 	}
 
 	get boss() {
@@ -445,6 +447,14 @@ export class Game {
 		for (const ship of this.world.ships)
 			if (ship.owner === 'player' && ship.category !== 'tower') eyes.push({ x: ship.x, z: ship.z, r: visionOf(ship) })
 		return eyes
+	}
+
+	/** Le isole a cui una nave propria è arrivata vicino: la nebbia se ne va per sempre, con la costa intorno. */
+	private landfalls(): Circle[] {
+		const fleet = this.world.ships.filter(s => s.owner === 'player' && s.category !== 'tower')
+		return this.world.islands
+			.filter(({ center, radius }) => fleet.some(ship => distance(ship, center) < radius + LANDFALL))
+			.map(({ center, radius }) => ({ ...center, r: radius + LANDFALL }))
 	}
 
 	/** Vero se il giocatore e un nemico ingaggiato, da lui o contro di lui, sono a tiro almeno in un senso. */
@@ -1108,7 +1118,7 @@ export class Game {
 		this.updateShots(dt)
 		this.updateBarrels(dt)
 		this.updateRespawns(dt)
-		this.vision.step(dt, () => this.eyes())
+		this.vision.step(dt, () => this.eyes(), () => this.landfalls())
 	}
 
 	private random() {

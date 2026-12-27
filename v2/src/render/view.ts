@@ -10,7 +10,6 @@ import { HullWater } from './hullWater'
 import { IslandLife, merge } from './islandLife'
 import { IslandMesh } from './islandMesh'
 import { Atmosphere, patched } from './materials'
-import { CloudBlocks } from './cloudBlocks'
 import { Clouds } from './clouds'
 import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
@@ -28,6 +27,8 @@ const TOP_PITCH = Math.PI / 2 - 0.001
 const MIN_VIEW = 26
 const MAX_VIEW = 95
 const MIN_MAP = 260
+/** Quanto bisogna insistere oltre il limite prima che si apra la mappa. */
+const PULL = 1.12
 /** Punti disegnati a ogni fotogramma, al massimo. */
 const MOST_PIXELS = 3_400_000
 /** Secondi senza trascinare prima che la visuale torni sulla nave. */
@@ -99,6 +100,7 @@ export class View {
 	dragging = false
 	private idle = 0
 	mapOpen = false
+	private pull = 1
 	/** La mappa ha centro e zoom propri. */
 	private readonly mapFocus = { x: 0, z: 0 }
 	private mapHeight = 560
@@ -114,7 +116,7 @@ export class View {
 	private readonly wakes = new Wakes()
 	private readonly tapMarks = new TapMarks()
 	private readonly night = new Night()
-	private readonly clouds: Clouds | CloudBlocks
+	private readonly clouds: Clouds
 	/** La rotta nel mare mai visto, disegnata sopra le nuvole. */
 	private readonly blindDashes: THREE.InstancedMesh
 	/** Da dove è partito ogni colpo in volo. */
@@ -181,8 +183,8 @@ export class View {
 		this.scene.add(this.sun, this.sun.target)
 
 		const { islands, ports, size } = game.world
-		this.atmosphere = new Atmosphere(game.vision, size)
-		this.clouds = this.direct3d || diagnose ? new CloudBlocks(this.atmosphere) : new Clouds(this.atmosphere)
+		this.atmosphere = new Atmosphere(game.vision, size, islands.map(({ center, radius }) => ({ ...center, r: radius })))
+		this.clouds = new Clouds(this.atmosphere)
 		this.shipMaterials = createShipMaterials(this.atmosphere)
 		this.water = createWater(islands, ports, size, this.atmosphere, game.world.sea)
 		const terrains = islands.map(island => new Terrain(island, ports))
@@ -214,6 +216,7 @@ export class View {
 			patched(new THREE.MeshBasicMaterial({ color: BLIND_COURSE, transparent: true, depthTest: false }), this.atmosphere.unknown),
 			MAX_DASHES,
 		)
+		this.blindDashes.renderOrder = 3
 		this.blindDashes.instanceMatrix = this.dashes.instanceMatrix
 		this.routeDashes = new THREE.InstancedMesh(
 			new THREE.BoxGeometry(1, 0.12, 1),
@@ -294,13 +297,6 @@ export class View {
 		if (player) Object.assign(this.focus, { x: player.x, z: player.z })
 	}
 
-	/** Su Windows il browser traduce gli shader per Direct3D, che con i cicli lunghi può bloccarsi. */
-	get direct3d() {
-		const gl = this.renderer.getContext()
-		const info = gl.getExtension('WEBGL_debug_renderer_info')
-		return !!info && /direct3d/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)))
-	}
-
 	setLayeredFog(on: boolean) {
 		this.clouds.enabled = on
 	}
@@ -366,6 +362,14 @@ export class View {
 		if (player) Object.assign(this.mapFocus, { x: player.x, z: player.z })
 	}
 
+	/** Dal gioco alla mappa, restando sul punto che si stava guardando. */
+	private climb() {
+		this.pull = 1
+		this.mapOpen = true
+		this.mapHeight = MIN_MAP * 1.2
+		Object.assign(this.mapFocus, { x: this.focus.x, z: this.focus.z })
+	}
+
 	private dive() {
 		const { player } = this.game
 		const { x, z } = this.mapFocus
@@ -420,6 +424,9 @@ export class View {
 			else this.mapHeight = Math.max(MIN_MAP, Math.min(this.game.world.size * 1.04, wanted))
 			return
 		}
+		// Allontanando ancora, oltre il limite, si apre la mappa.
+		this.pull = this.viewHeight >= MAX_VIEW && factor > 1 ? this.pull * factor : 1
+		if (this.pull > PULL) return this.climb()
 		this.viewHeight = Math.max(MIN_VIEW, Math.min(MAX_VIEW, this.viewHeight * factor))
 	}
 

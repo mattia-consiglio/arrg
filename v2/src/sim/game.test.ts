@@ -840,7 +840,9 @@ describe('porti e nebbia', () => {
 	it('si vede solo intorno alle proprie navi e ai propri porti, ma il mare visto resta conosciuto', () => {
 		const game = new Game(1)
 		const player = game.player!
-		const far = { x: 0, z: 0 }
+		const [near] = game.world.ports
+		// Il mare aperto dalla parte opposta della mappa.
+		const far = { x: -Math.sign(near.dock.x) * 420, z: -Math.sign(near.dock.z) * 420 }
 		expect(game.vision.sees(player)).toBe(true)
 		expect(game.vision.knows(far)).toBe(false)
 		Object.assign(player, far)
@@ -850,6 +852,20 @@ describe('porti e nebbia', () => {
 		run(game, 0.5)
 		expect(game.vision.sees(far)).toBe(false)
 		expect(game.vision.knows(far)).toBe(true)
+	})
+
+	it('arrivando vicino a un\'isola la si scopre tutta, e resta scoperta', () => {
+		const game = new Game(1)
+		const player = game.player!
+		const isle = game.world.islands.find(i => !game.vision.knows(i.center))!
+		const { center, radius } = isle
+		const coast = Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2).map(a => ({ x: center.x + Math.sin(a) * radius, z: center.z + Math.cos(a) * radius }))
+		Object.assign(player, { x: center.x, z: center.z + radius + 40 })
+		run(game, 0.5)
+		expect(coast.every(p => game.vision.knows(p))).toBe(true)
+		Object.assign(player, game.world.ports[0].dock)
+		run(game, 0.5)
+		expect(coast.every(p => game.vision.knows(p))).toBe(true)
 	})
 
 	it('una nave nemica nella nebbia non si vede, finché non combatte con il giocatore', () => {

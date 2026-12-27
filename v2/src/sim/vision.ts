@@ -4,6 +4,8 @@ import type { Circle, Point } from './types'
 /** Lato di una casella di nebbia. */
 export const FOG_CELL = 12
 const EVERY = 0.2
+/** Parte del raggio in cui la vista va calando. */
+const DIMMING = 0.12
 
 export const fogCells = (size: number) => Math.ceil(size / FOG_CELL)
 
@@ -12,8 +14,8 @@ export class Vision {
 	readonly n: number
 	/** Cambia quando la nebbia va ridisegnata. */
 	version = 0
-	/** Caselle che qualcuno sta guardando adesso, 1 o 0. */
-	readonly watched: Uint8Array
+	/** Quanto bene si vede adesso ogni casella: 1 vicino a chi guarda, poi sempre meno fino a 0. */
+	readonly watched: Float32Array
 	private eyes: Circle[] = []
 	private left = 0
 
@@ -22,34 +24,42 @@ export class Vision {
 		readonly explored: Uint8Array,
 	) {
 		this.n = fogCells(size)
-		this.watched = new Uint8Array(this.n * this.n)
+		this.watched = new Float32Array(this.n * this.n)
 	}
 
 	private cell(v: number) {
 		return Math.floor((v + this.size / 2) / FOG_CELL)
 	}
 
-	step(dt: number, eyes: () => Circle[]) {
+	step(dt: number, eyes: () => Circle[], found: () => Circle[]) {
 		this.left -= dt
 		if (this.left > 0) return
 		this.left = EVERY
-		this.look(eyes())
+		this.look(eyes(), found())
 	}
 
-	look(eyes: Circle[]) {
+	/** `found` sono le zone scoperte per intero, anche dove adesso non guarda nessuno. */
+	look(eyes: Circle[], found: Circle[] = []) {
 		this.eyes = eyes
 		this.watched.fill(0)
-		const { n } = this
 		for (const eye of eyes)
-			for (let z = Math.max(0, this.cell(eye.z - eye.r)); z <= Math.min(n - 1, this.cell(eye.z + eye.r)); z++)
-				for (let x = Math.max(0, this.cell(eye.x - eye.r)); x <= Math.min(n - 1, this.cell(eye.x + eye.r)); x++) {
-					const middle = {
-						x: (x + 0.5) * FOG_CELL - this.size / 2,
-						z: (z + 0.5) * FOG_CELL - this.size / 2,
-					}
-					if (distance(middle, eye) <= eye.r) this.watched[z * n + x] = this.explored[z * n + x] = 1
-				}
+			this.within(eye, (i, d) => {
+				this.explored[i] = 1
+				this.watched[i] = Math.max(this.watched[i], Math.min(1, (1 - d / eye.r) / DIMMING))
+			})
+		for (const zone of found) this.within(zone, i => (this.explored[i] = 1))
 		this.version++
+	}
+
+	/** Le caselle con il centro dentro un cerchio. */
+	private within(eye: Circle, visit: (i: number, distance: number) => void) {
+		const { n } = this
+		for (let z = Math.max(0, this.cell(eye.z - eye.r)); z <= Math.min(n - 1, this.cell(eye.z + eye.r)); z++)
+			for (let x = Math.max(0, this.cell(eye.x - eye.r)); x <= Math.min(n - 1, this.cell(eye.x + eye.r)); x++) {
+				const middle = { x: (x + 0.5) * FOG_CELL - this.size / 2, z: (z + 0.5) * FOG_CELL - this.size / 2 }
+				const d = distance(middle, eye)
+				if (d <= eye.r) visit(z * n + x, d)
+			}
 	}
 
 	/** Qualcuno di amico lo vede adesso. */

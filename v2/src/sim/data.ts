@@ -270,7 +270,7 @@ export const chaseSeconds = (level: number) => 6 + level * 3
 
 /** Fin dove una nave vede attraverso la nebbia. */
 export const visionOf = (ship: { level: number; category: CategoryId }) =>
-	(44 + 4 * Math.min(ship.level, 12)) * (ship.category === 'cargo' ? 0.8 : 1)
+	(85 + 5 * Math.min(ship.level, 12)) * (ship.category === 'cargo' ? 0.8 : 1)
 
 type IslandData = Omit<Island, 'name' | 'radius' | 'land'> & {
 	/** Cerchi di terra rispetto al centro: x, z, raggio. */
@@ -330,7 +330,7 @@ type PortData = Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' 
 
 const port = ({ bearing, ...data }: PortData): Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality'> => ({
 	safeRadius: SAFE_RADIUS,
-	vision: 70,
+	vision: 110,
 	...data,
 	dock: dockAt(ISLANDS.find(i => i.id === data.islandId)!, bearing),
 	dockHeading: bearing,

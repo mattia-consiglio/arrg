@@ -1012,22 +1012,26 @@ export class Session {
 		// Prima le tappe, poi i porti propri: se manca posto sono gli altri a restare solo un'icona.
 		const rank = (port: Port) => (stops.some(s => s.portId === port.id) ? 0 : port.owner === 'player' ? 1 : 2)
 		for (const port of map && (this.view.mapClose || stops.length) ? [...ports].sort((a, b) => rank(a) - rank(b)) : []) {
-			if (!this.game.vision.knows(port.dock)) continue
+			const known = this.game.vision.knows(port.dock)
 			const el = this.label(`port-${port.id}`, used)
 			if (!el.firstChild) {
 				el.innerHTML = '<b></b><small></small><img alt="">'
-				el.querySelector('img')!.src = iconUrl(productOf(port) ?? 'port')
+			}
+			const icon = (known && productOf(port)) || 'port'
+			if (el.dataset.icon !== icon) {
+				el.dataset.icon = icon
+				el.querySelector('img')!.src = iconUrl(icon)
 			}
 			const place = stops.findIndex(s => s.portId === port.id)
 			const { x, y } = this.view.toScreen(port.dock)
-			const half = 6 + Math.max(port.name.length, port.specialty.name.length) * 3.6
+			const half = 6 + (known ? Math.max(port.name.length, port.specialty.name.length) : 14) * 3.6
 			const box = { left: x - half, right: x + half, top: y - 58, bottom: y }
 			const crowded = written.some(o => o.left < box.right && box.left < o.right && o.top < box.bottom && box.top < o.bottom)
 			written.push(crowded ? { left: x - 14, right: x + 14, top: y - 26, bottom: y } : box)
 			el.className = `tag port ${port.owner} ${place >= 0 ? 'stop' : ''} ${crowded ? 'crowded' : ''}`
 			const [name, detail] = el.children
-			const state = port.owner === 'player' ? port.specialty.name : `${port.specialty.name} · nemico, difesa ${port.defence.level}`
-			const title = place >= 0 ? `${place + 1}. ${port.name}` : port.name
+			const state = !known ? 'da esplorare' : port.owner === 'player' ? port.specialty.name : `${port.specialty.name} · nemico, difesa ${port.defence.level}`
+			const title = !known ? 'Porto ignoto' : place >= 0 ? `${place + 1}. ${port.name}` : port.name
 			if (name.textContent !== title) name.textContent = title
 			if (detail.textContent !== state) detail.textContent = state
 			this.place(el, port.dock, 0)

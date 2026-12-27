@@ -39,7 +39,7 @@ import { Gold, HoldBar, IconButton, Stepper, Tabs } from './controls'
 import { decimal } from './format'
 import { Icon, type IconName } from './Icon'
 import { Select } from './Select'
-import { cloudReady, type SyncResult } from './cloud'
+import type { SyncResult } from './cloud'
 import { openSave, shelved, type FoundSave } from './save'
 import type { Hud, Session } from './session'
 
@@ -702,7 +702,7 @@ export function SettingsPanel({ hud, session, close }: Props) {
 			<label className="row">
 				<span className="name">
 					Nebbia a strati
-					<small>Nuvole a cubetti sul mare mai visto. Spegnila se il gioco scatta</small>
+					<small>Nuvole con spessore sul mare mai visto. Spegnila se il gioco scatta</small>
 				</span>
 				<input type="checkbox" checked={settings.cubeFog} onChange={e => session.change({ cubeFog: e.target.checked })} />
 			</label>
@@ -744,7 +744,7 @@ export function SettingsPanel({ hud, session, close }: Props) {
 			</label>
 			<Games session={session} />
 			<GameFile session={session} />
-			{cloudReady && <CloudCopy session={session} />}
+			<CloudCopy session={session} />
 			{settings.debug && <LevelChooser level={hud.level} session={session} />}
 		</Panel>
 	)

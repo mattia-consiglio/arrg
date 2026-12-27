@@ -1,7 +1,7 @@
 import { openSave, saveText, type FoundSave } from './save'
 
-/** Numero pubblico dell'app su Google: non è un segreto, vale solo per gli indirizzi autorizzati. Vuoto finché non c'è. */
-const CLIENT_ID: string = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? ''
+/** Numero pubblico dell'app su Google: non è un segreto, vale solo per gli indirizzi autorizzati nella console. */
+const CLIENT_ID = '109698217816-qd5jl8p5rtjofu01k9lsj4m5gmrgacsb.apps.googleusercontent.com'
 /** Solo la cartella nascosta dell'app: il gioco non può vedere gli altri file di Drive. */
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata'
 const FILE = 'arrg2-partita.json'
@@ -24,8 +24,6 @@ interface GoogleAuth {
 		}
 	}
 }
-
-export const cloudReady = CLIENT_ID !== ''
 
 /** `clash`: su Drive c'è una partita scritta da un altro dispositivo, e deve scegliere il giocatore. */
 export type SyncResult = { type: 'saved' } | { type: 'clash'; found: FoundSave; mark: string } | { type: 'failed'; why: string }
