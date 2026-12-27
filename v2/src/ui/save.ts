@@ -188,9 +188,48 @@ export function swapSave(fresh: boolean) {
 	else localStorage.removeItem(KEY)
 }
 
-function parseSave(): { game: SavedGame; away: number } | undefined {
+const FILE_KIND = 'arrg2'
+
+/** La partita salvata come file, da riaprire su un altro dispositivo. */
+export function saveFile() {
+	const save = read()
+	const day = new Date(save.at).toLocaleDateString('sv')
+	return new File([JSON.stringify({ kind: FILE_KIND, save })], `arrg-livello-${save.player.level}-${day}.json`, { type: 'application/json' })
+}
+
+export interface FoundSave {
+	level: number
+	ports: number
+	at: number
+	/** Il testo da passare a `adoptSave`. */
+	text: string
+}
+
+/** Legge un file di partita, oppure dice perché non va bene. */
+export function openSave(text: string): FoundSave | string {
 	try {
-		const save = read()
+		const { kind, save } = JSON.parse(text)
+		if (kind !== FILE_KIND || !save) return 'Questo file non è una partita di Arrg'
+		if (save.version > VERSION) return 'Questa partita viene da una versione più recente: chiudi e riapri il gioco per aggiornarlo'
+		const game = parseSave(save)?.game
+		if (!game) return 'Il file della partita è rovinato'
+		const ports = game.ports.filter(p => p.owner !== 'enemy').length
+		return { level: game.player.level, ports, at: save.at, text: JSON.stringify({ ...save, opened: 0 }) }
+	} catch {
+		return 'Questo file non è una partita di Arrg'
+	}
+}
+
+/** La partita del file diventa quella in corso, e quella in corso si mette da parte. */
+export function adoptSave({ text }: FoundSave) {
+	const current = localStorage.getItem(KEY)
+	if (current) localStorage.setItem(SHELF_KEY, current)
+	localStorage.setItem(KEY, text)
+}
+
+function parseSave(from?: ReturnType<typeof read>): { game: SavedGame; away: number } | undefined {
+	try {
+		const save = from ?? read()
 		if (!save || ![1, 2, 3, 4, VERSION].includes(save.version)) return undefined
 		const game = convert(save)
 		if (!isValid(game)) return undefined

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import {
 	CATEGORIES,
 	WARSHIP_IDS,
@@ -39,7 +39,7 @@ import { Gold, HoldBar, IconButton, Stepper, Tabs } from './controls'
 import { decimal } from './format'
 import { Icon, type IconName } from './Icon'
 import { Select } from './Select'
-import { shelved } from './save'
+import { openSave, shelved, type FoundSave } from './save'
 import type { Hud, Session } from './session'
 
 export type PanelName = 'ship' | 'shop' | 'routes' | 'settings' | 'harbours'
@@ -742,8 +742,62 @@ export function SettingsPanel({ hud, session, close }: Props) {
 				/>
 			</label>
 			<Games session={session} />
+			<GameFile session={session} />
 			{settings.debug && <LevelChooser level={hud.level} session={session} />}
 		</Panel>
+	)
+}
+
+const canShare = (file: File) => !!navigator.canShare?.({ files: [file] })
+
+/** La partita in un file, per continuarla su un altro dispositivo. */
+function GameFile({ session }: Pick<Props, 'session'>) {
+	const [found, setFound] = useState<FoundSave | string | null>(null)
+	const [sharing] = useState(() => canShare(new File(['{}'], 'arrg.json', { type: 'application/json' })))
+	const picker = useRef<HTMLInputElement>(null)
+	const download = () => {
+		const file = session.gameFile()
+		const link = document.createElement('a')
+		link.href = URL.createObjectURL(file)
+		link.download = file.name
+		link.click()
+		window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
+	}
+	const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+		const file = e.target.files?.[0]
+		e.target.value = ''
+		if (file) setFound(openSave(await file.text()))
+	}
+	return (
+		<>
+			<div className="row">
+				<span className="name">
+					Partita su file
+					<small>Salvala qui e aprila su un altro dispositivo. Dopo, i due vanno avanti separati</small>
+				</span>
+				{/* Chi chiude la finestra di condivisione senza scegliere non ha sbagliato nulla. */}
+				{sharing && <button onClick={() => navigator.share({ files: [session.gameFile()] }).catch(() => {})}>Condividi</button>}
+				<button onClick={download}>Salva file</button>
+				<button onClick={() => picker.current?.click()}>Apri file</button>
+				<input ref={picker} type="file" accept=".json,application/json" hidden onChange={pick} aria-label="File della partita" />
+			</div>
+			{typeof found === 'string' && <p className="warning" role="alert">{found}</p>}
+			{found && typeof found !== 'string' && (
+				<div className="row">
+					<span className="name">
+						Aprire la partita di livello {found.level}?
+						<small>
+							Porti: {found.ports}, salvata il {new Date(found.at).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}. Quella in corso si
+							mette da parte, al posto di un'eventuale altra già da parte
+						</small>
+					</span>
+					<button onClick={() => setFound(null)}>Annulla</button>
+					<button className="fire" onClick={() => session.openGame(found)}>
+						Apri
+					</button>
+				</div>
+			)}
+		</>
 	)
 }
 

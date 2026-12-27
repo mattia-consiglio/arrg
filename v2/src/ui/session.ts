@@ -22,7 +22,7 @@ import { clock } from './format'
 import { beastUrl, iconUrl } from './Icon'
 import { listen } from './input'
 import { RouteHandles } from './routeHandles'
-import { loadSave, loadSettings, markLost, swapSave, wasLost, writeSave, writeSettings, type Settings } from './save'
+import { adoptSave, loadSave, loadSettings, markLost, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
 
 const MAX_FRAME = 0.1
 const MAX_STEP = 1 / 30
@@ -307,10 +307,18 @@ export class Session {
 	}
 	toggleSound = () => this.change({ sound: { ...this.settings.sound, muted: !this.settings.sound.muted } })
 	/** Comincia una partita nuova, o torna a quella messa da parte. Quella in corso non si perde. */
-	switchGame = (fresh: boolean) => {
+	switchGame = (fresh: boolean) => this.changeGame(() => swapSave(fresh))
+	/** Riparte dalla partita di un file. */
+	openGame = (found: FoundSave) => this.changeGame(() => adoptSave(found))
+	/** La partita com'è adesso, in un file. */
+	gameFile = () => {
+		this.save()
+		return saveFile()
+	}
+	private changeGame(change: () => void) {
 		this.save()
 		if (this.superseded) return
-		swapSave(fresh)
+		change()
 		// Da qui in poi questa finestra non salva più: scriverebbe sopra all'altra partita.
 		this.superseded = true
 		location.reload()
