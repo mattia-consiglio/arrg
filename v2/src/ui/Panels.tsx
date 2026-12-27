@@ -706,6 +706,13 @@ export function SettingsPanel({ hud, session, close }: Props) {
 				</span>
 				<input type="checkbox" checked={settings.cubeFog} onChange={e => session.change({ cubeFog: e.target.checked })} />
 			</label>
+			<label className="row">
+				<span className="name">
+					Danni in numeri
+					<small>A ogni colpo: in oro quelli che fai, in rosso quelli che ricevi</small>
+				</span>
+				<input type="checkbox" checked={settings.damageNumbers} onChange={e => session.change({ damageNumbers: e.target.checked })} />
+			</label>
 			{(['music', 'effects'] as const).map(id => {
 				const { sound } = settings
 				const on = !sound.muted && !(id === 'music' ? sound.noMusic : sound.noEffects)

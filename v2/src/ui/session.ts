@@ -25,6 +25,7 @@ import { RouteHandles } from './routeHandles'
 import { FACTIONS } from '../sim/factions'
 import { goodsIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
 import { Cloud } from './cloud'
+import { DamageNumbers } from './damageNumbers'
 import { sailAway, seasElsewhere, adoptSave, loadSave, loadSettings, markLost, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
 
 /** Da nord in senso orario: sullo schermo il nord è in alto. */
@@ -65,7 +66,6 @@ export interface Hud {
 		hp: number
 		maxHp: number
 		/** Quello che si sa dipende dal livello del giocatore: null se non basta ancora. */
-		healthKnown: boolean
 		arms: { attack: number; points: StatPoints } | null
 		freight: { gold: number; goods: { id: GoodId; amount: number }[] } | null
 		engaged: boolean
@@ -233,6 +233,7 @@ export class Session {
 	private messageLeft = 0
 	private settings = loadSettings()
 	/** Con `?diagnosi` nell'indirizzo si accende tutta la grafica e si annota cosa la mette in difficoltà. */
+	private readonly damages: DamageNumbers
 	readonly diagnosing = new URLSearchParams(location.search).has('diagnosi')
 	private readonly sound = new Sound(this.settings.sound)
 
@@ -254,6 +255,10 @@ export class Session {
 			this.setStops(route.id, stops),
 		)
 		this.stopInput = listen(canvas, this.view, { tap: this.tap })
+		this.damages = new DamageNumbers(overlay, (el, ship, lift, shift) => {
+			const p = this.view.toScreen(ship, this.mastHeight(ship) * 0.6)
+			el.style.transform = `translate3d(${(p.x + shift).toFixed(1)}px, ${(p.y - lift).toFixed(1)}px, 0) translate(-50%, -100%)`
+		})
 		this.hud = this.readHud()
 		window.addEventListener('resize', this.resize)
 		window.addEventListener('pagehide', this.save)
@@ -535,6 +540,11 @@ export class Session {
 		for (const event of this.game.world.events) {
 			this.view.handle(event)
 			this.sound.handle(event, this.view.earshot)
+			if (event.type === 'hit' && this.settings.damageNumbers && this.view.mapProgress < 0.5) {
+				// Dopo l'ultimo colpo la nave non è più tra quelle in mare.
+				const ship = this.game.ship(event.shipId) ?? this.game.world.events.flatMap(e => (e.type === 'sunk' && e.ship.id === event.shipId ? e.ship : []))[0]
+				if (ship && this.game.sees(ship)) this.damages.add(ship, event.damage, this.game.ship(event.fromId)?.owner === 'player')
+			}
 			if (event.type === 'pickup') this.say(`+${event.gold} oro`)
 			if (event.type === 'xp') this.say(`+${event.amount} XP`)
 			if (event.type === 'levelUp') this.celebrate(event.level)
@@ -598,6 +608,8 @@ export class Session {
 		this.view.render(dt)
 		this.handles.sync(edited)
 		this.placeLabels()
+		if (this.view.mapProgress < 0.5) this.damages.update(dt)
+		else this.damages.clear()
 
 		this.levelUpLeft -= dt
 		if (this.levelUp && this.levelUpLeft <= 0) this.levelUp = null
@@ -678,7 +690,6 @@ export class Session {
 						level: target.level,
 						hp: Math.ceil(target.hp),
 						maxHp: statsFor(target).maxHp,
-						healthKnown: this.knowsHealth(target),
 						arms: knowsHow(ship, 'arms') ? { attack: attackOf(statsFor(target)), points: { ...target.points } } : null,
 						freight:
 							knowsHow(ship, 'freight') && !isBeast(target.category) && target.category !== 'tower'
@@ -926,12 +937,6 @@ export class Session {
 
 	// --- Etichette sopra navi e isole ---
 
-	/** Finché non si è esperti si vede la vita solo di chi sta combattendo con noi. */
-	private knowsHealth(ship: Ship) {
-		const player = this.game.player ?? this.lastPlayer
-		return ship.owner === 'player' || knowsHow(player, 'health') || player.targetId === ship.id || ship.targetId === player.id
-	}
-
 	private placeLabels() {
 		const used = new Set<string>()
 		const map = this.view.mapProgress > 0.5
@@ -940,7 +945,7 @@ export class Session {
 			const el = this.label(`ship-${ship.id}`, used)
 			if (!el.firstChild) {
 				el.className = `tag ship ${ship.owner}`
-				el.innerHTML = '<b></b><i><s></s></i>'
+				el.innerHTML = '<b></b><i><s></s></i><small></small>'
 			}
 			const trader = ship.owner === 'player' && ship.id !== this.game.world.playerId
 			const beast = isBeast(ship.category) && !map && ship.category
@@ -952,9 +957,12 @@ export class Session {
 			el.classList.toggle('trader', trader)
 			el.classList.toggle('angry', ship.targetId !== null && ship.owner === 'enemy')
 			this.place(el, ship, map ? 0 : this.mastHeight(ship))
-			const share = Math.max(0, ship.hp / statsFor(ship).maxHp)
+			const { maxHp } = statsFor(ship)
+			const share = Math.max(0, ship.hp / maxHp)
+			const life = map ? '' : `${Math.max(0, Math.ceil(ship.hp))}/${maxHp}`
+			const count = el.querySelector('small')!
+			if (count.textContent !== life) count.textContent = life
 			el.style.setProperty('--hp', share.toFixed(3))
-			el.classList.toggle('hurt', share < 1 && this.knowsHealth(ship))
 		}
 		const { islands, ports } = this.game.world
 		const written: Box[] = []

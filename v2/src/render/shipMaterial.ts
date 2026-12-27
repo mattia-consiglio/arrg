@@ -4,6 +4,8 @@ import { patched, type Atmosphere, type Shader } from './materials'
 /** Materiali di navi e torri, con la stoffa mossa dal vento anche nell'ombra. */
 export const createShipMaterials = ({ wind, fading }: Atmosphere) => ({
 	solid: patched(new THREE.MeshLambertMaterial({ name: 'navi', vertexColors: true, shadowSide: THREE.FrontSide }), wind, fading),
+	/** Una torre scoperta non svanisce: fa parte dell'isola. */
+	tower: patched(new THREE.MeshLambertMaterial({ name: 'torri', vertexColors: true, shadowSide: THREE.FrontSide }), wind),
 	shadow: patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.FrontSide }), wind),
 })
 

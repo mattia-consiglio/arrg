@@ -525,9 +525,6 @@ body,
 .target > div {
 	min-width: 170px;
 }
-.bar.enemy.unknown::before {
-	background: #7a6a55;
-}
 ul.crew.known {
 	padding: 0;
 	list-style: none;
@@ -710,15 +707,50 @@ ul.crew.known {
 	display: block;
 }
 .tag i {
-	display: none;
+	display: block;
 	width: 46px;
 	height: 7px;
 	margin: 1px auto 0;
 	padding: 2px;
 	background: var(--ink);
 }
-.tag.hurt i {
+.tag.ship small {
 	display: block;
+	font-size: 12px;
+	line-height: 1.1;
+}
+.tag.dot small {
+	display: none;
+}
+.damage {
+	position: absolute;
+	left: 0;
+	top: 0;
+	pointer-events: none;
+	will-change: transform;
+	font-size: 16px;
+	color: #fff6e0;
+	text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink);
+}
+.damage b {
+	display: block;
+	font-weight: 400;
+	animation: struck 0.18s ease-out;
+}
+.damage.dealt,
+.damage.taken {
+	font-size: 24px;
+}
+.damage.dealt {
+	color: #ffd45c;
+}
+.damage.taken {
+	color: #ff7a5e;
+}
+@keyframes struck {
+	from {
+		transform: scale(1.7);
+	}
 }
 .tag s {
 	display: block;

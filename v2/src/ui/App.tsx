@@ -368,19 +368,10 @@ function Target({ hud, session }: { hud: Hud; session: Session }) {
 				<h2>
 					{target.name} <small>{target.flag ? `${target.flag} · ` : ''}Liv {target.level}</small>
 				</h2>
-				<div className={`bar enemy ${target.healthKnown ? '' : 'unknown'}`} style={{ '--hp': target.healthKnown ? target.hp / target.maxHp : 1 } as React.CSSProperties}>
+				<div className="bar enemy" style={{ '--hp': target.hp / target.maxHp } as React.CSSProperties}>
 					<span>
-						{!target.engaged
-							? target.healthKnown
-								? `${target.hp}/${target.maxHp}`
-								: 'Vita: ?'
-							: hud.safe
-								? 'Sei in zona sicura'
-								: !target.inRange
-									? 'Fuori tiro'
-									: target.abeam
-										? 'A tiro'
-										: 'Mostra il fianco'}
+						{target.hp}/{target.maxHp}
+						{target.engaged && ` · ${hud.safe ? 'Sei in zona sicura' : !target.inRange ? 'Fuori tiro' : target.abeam ? 'A tiro' : 'Mostra il fianco'}`}
 					</span>
 				</div>
 				{target.arms && (

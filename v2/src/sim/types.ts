@@ -276,7 +276,7 @@ export interface Prices extends Record<GoodId, number> {
 
 export type GameEvent =
 	| { type: 'fire'; shipId: number; shot: Shot }
-	| { type: 'hit'; shipId: number; at: Point; damage: number; look: ShotLook }
+	| { type: 'hit'; shipId: number; fromId: number; at: Point; damage: number; look: ShotLook }
 	| { type: 'splash'; at: Point }
 	| { type: 'sunk'; ship: Ship }
 	| { type: 'pickup'; at: Point; gold: number }

@@ -630,7 +630,7 @@ export class View {
 		const style = isBeast(ship.category) && SWIMMERS[ship.category]
 		const swim = style ? createSwimMaterials(this.atmosphere, style) : null
 		const { solid, shadow } = swim ?? this.shipMaterials
-		const mesh = new THREE.Mesh(this.geometryOf(ship), solid)
+		const mesh = new THREE.Mesh(this.geometryOf(ship), ship.category === 'tower' ? this.shipMaterials.tower : solid)
 		mesh.customDepthMaterial = shadow
 		mesh.castShadow = mesh.receiveShadow = true
 		const group = new THREE.Group()
@@ -654,7 +654,7 @@ export class View {
 			alive.add(ship.id)
 			let view = this.ships.get(ship.id)
 			if (!view) this.ships.set(ship.id, (view = this.makeShip(ship)))
-			view.group.visible = this.game.sees(ship)
+			view.group.visible = this.game.sees(ship) || (ship.category === 'tower' && this.game.vision.knows(ship))
 			if (!view.group.visible) continue
 			if (ship.category === 'tower') {
 				view.group.position.set(ship.x, 0, ship.z)

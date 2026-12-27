@@ -1617,7 +1617,7 @@ export class Game {
 
 	private damage(ship: Ship, { damage: amount, fromId, end: at, look }: Shot) {
 		ship.hp -= amount
-		this.world.events.push({ type: 'hit', shipId: ship.id, at, damage: amount, look })
+		this.world.events.push({ type: 'hit', shipId: ship.id, fromId, at, damage: amount, look })
 		if (ship.owner === 'enemy' && this.ship(fromId)) this.alarm(ship, fromId)
 		if (ship.hp > 0) return
 		// Chi segue il giocatore combatte per lui: esperienza e barili sono suoi.

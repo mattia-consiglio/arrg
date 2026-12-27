@@ -511,18 +511,13 @@ export const ENEMY_SPAWNS: EnemySpawn[] = [
 	{ category: 'flagship', level: 9, home: { x: -300, z: -440 }, roam: 45 },
 ]
 
-export type AbilityId = 'salvage' | 'health' | 'dash' | 'arms' | 'freight' | 'course'
+export type AbilityId = 'salvage' | 'dash' | 'arms' | 'freight' | 'course'
 /** Abilità della nave del giocatore, dal livello indicato in poi. */
 export const ABILITIES: Record<AbilityId, { name: string; level: number; effect: string }> = {
 	salvage: {
 		name: 'Recupero',
 		level: 3,
 		effect: 'I barili delle navi che affondi arrivano da soli',
-	},
-	health: {
-		name: 'Occhio attento',
-		level: 3,
-		effect: 'Vedi la vita di ogni nave nemica, anche se non ci stai combattendo',
 	},
 	dash: {
 		name: 'Scatto',

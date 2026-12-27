@@ -338,6 +338,8 @@ export interface Settings {
 	richEffects: boolean
 	/** Nebbia a strati sul mare mai visto, invece di un velo piatto. */
 	cubeFog: boolean
+	/** I danni fatti e ricevuti, in numeri sopra le navi. */
+	damageNumbers: boolean
 	/** Mostra gli strumenti per provare il gioco. */
 	debug: boolean
 	sound: Volumes
@@ -349,6 +351,7 @@ export function loadSettings(): Settings {
 		// Chiave usata dalla prima versione del prototipo.
 		richEffects: localStorage.getItem('arrg2.effects') !== 'low',
 		cubeFog: true,
+		damageNumbers: true,
 		debug: false,
 		// Si comincia in silenzio: chi vuole i suoni li accende con un tocco.
 		sound: { muted: true, music: 0.6, effects: 0.7 },
