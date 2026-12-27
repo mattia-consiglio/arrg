@@ -831,6 +831,15 @@ export class View {
 		if (player) this.particles.celebrate(player.x, player.z, shipLength(player.level))
 	}
 
+	/** Da dove si sente un rumore rispetto a ciò che si guarda, null se è troppo lontano. */
+	earshot = (at: { x: number; z: number }) => {
+		const d = Math.hypot(at.x - this.focus.x, at.z - this.focus.z)
+		if (d > EARSHOT) return null
+		// La visuale è girata di 45 gradi: la destra dello schermo è verso +x e -z.
+		const right = (at.x - this.focus.x - (at.z - this.focus.z)) * Math.SQRT1_2
+		return { gain: (1 - d / EARSHOT) ** 1.5, pan: Math.max(-0.8, Math.min(0.8, right / 60)) }
+	}
+
 	handle(event: GameEvent) {
 		if (event.type === 'fire') {
 			const { start, end, look } = event.shot
@@ -868,9 +877,16 @@ export class View {
 			// Bandiera e tetti cambiano colore: il modello si ricostruisce.
 			this.islands.find(i => i.terrain.island.id === event.port.islandId)?.refresh()
 		}
+		if (event.type === 'lost') {
+			const { islandId } = this.game.world.ports.find(p => p.id === event.portId)!
+			this.islands.find(i => i.terrain.island.id === islandId)?.refresh()
+		}
 		if (event.type === 'respawn') this.following = true
 	}
 }
+
+/** Fin dove si sente un rumore. */
+const EARSHOT = 130
 
 function barrelGeometry() {
 	const parts: THREE.BufferGeometry[] = []

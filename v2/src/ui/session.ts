@@ -1,3 +1,4 @@
+import { Sound } from '../audio/sound'
 import { View } from '../render/view'
 import { beastHeight } from '../render/beastModel'
 import { ABILITIES, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, LANDING_SECONDS, NO_GOODS, statsFor, GOODS } from '../sim/data'
@@ -177,6 +178,7 @@ export class Session {
 	private message: Hud['message'] = null
 	private messageLeft = 0
 	private settings = loadSettings()
+	private readonly sound = new Sound(this.settings.sound)
 
 	constructor(
 		canvas: HTMLCanvasElement,
@@ -194,6 +196,8 @@ export class Session {
 		this.hud = this.readHud()
 		window.addEventListener('resize', this.resize)
 		window.addEventListener('pagehide', this.save)
+		window.addEventListener('pointerup', this.sound.wake)
+		window.addEventListener('keydown', this.sound.wake)
 		document.addEventListener('visibilitychange', this.visibility)
 		this.frame = requestAnimationFrame(this.tick)
 	}
@@ -203,6 +207,9 @@ export class Session {
 		this.stopInput()
 		window.removeEventListener('resize', this.resize)
 		window.removeEventListener('pagehide', this.save)
+		window.removeEventListener('pointerup', this.sound.wake)
+		window.removeEventListener('keydown', this.sound.wake)
+		this.sound.dispose()
 		document.removeEventListener('visibilitychange', this.visibility)
 		this.handles.dispose()
 		this.overlay.replaceChildren()
@@ -232,9 +239,11 @@ export class Session {
 		this.settings = { ...this.settings, ...patch }
 		writeSettings(this.settings)
 		this.view.autoCenter = this.settings.autoCenter
+		if (patch.sound) this.sound.set(patch.sound)
 		if (patch.richEffects !== undefined) this.view.setRichEffects(patch.richEffects)
 		this.publish()
 	}
+	toggleSound = () => this.change({ sound: { ...this.settings.sound, muted: !this.settings.sound.muted } })
 	/** Ogni acquisto o assegnazione si salva subito. */
 	private readonly settle = <T>(result: T) => {
 		this.save()
@@ -353,6 +362,7 @@ export class Session {
 		for (let left = this.superseded ? 0 : dt; left > 0; left -= MAX_STEP) this.game.step(Math.min(left, MAX_STEP))
 		for (const event of this.game.world.events) {
 			this.view.handle(event)
+			this.sound.handle(event, this.view.earshot)
 			if (event.type === 'pickup') this.say(`+${event.gold} oro`)
 			if (event.type === 'xp') this.say(`+${event.amount} XP`)
 			if (event.type === 'levelUp') this.celebrate(event.level)
@@ -392,6 +402,8 @@ export class Session {
 				this.say(`Dopo la sconfitta riparti dal livello ${this.game.player?.level}`, 5)
 		}
 		this.game.world.events.length = 0
+		const { player } = this.game
+		this.sound.step(dt, !!player && (player.targetId !== null || this.game.world.ships.some(s => s.targetId === player.id)))
 		const selected = this.game.ship(this.view.selectedId)
 		if (!selected || !this.game.sees(selected)) this.view.selectedId = null
 		const edited = this.game.world.routes.find(r => r.id === this.editing) ?? null
@@ -648,12 +660,14 @@ export class Session {
 	private visibility = () => {
 		if (document.hidden) {
 			this.save()
+			this.sound.sleep()
 			this.hiddenAt = Date.now()
 		} else if (this.superseded) {
 			location.reload()
 		} else if (this.hiddenAt) {
 			this.catchUp((Date.now() - this.hiddenAt) / 1000)
 			this.hiddenAt = 0
+			this.sound.wake()
 			this.publish()
 		}
 	}

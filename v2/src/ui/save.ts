@@ -1,4 +1,5 @@
 import { isWarship, type WarshipId, NO_GEAR, NO_GOODS, pointsFor, STARTING_MOOD, STARTING_GOODS, WORLD_SIZE } from '../sim/data'
+import type { Volumes } from '../audio/sound'
 import type { SavedGame, SavedPlayer, SavedPort, SavedRoute, SavedWarship } from '../sim/game'
 import type { GoodId, Goods, Ship, World } from '../sim/types'
 import { fogCells } from '../sim/vision'
@@ -221,6 +222,7 @@ export interface Settings {
 	richEffects: boolean
 	/** Mostra gli strumenti per provare il gioco. */
 	debug: boolean
+	sound: Volumes
 }
 
 export function loadSettings(): Settings {
@@ -229,6 +231,8 @@ export function loadSettings(): Settings {
 		// Chiave usata dalla prima versione del prototipo.
 		richEffects: localStorage.getItem('arrg2.effects') !== 'low',
 		debug: false,
+		// Si comincia in silenzio: chi vuole i suoni li accende con un tocco.
+		sound: { muted: true, music: 0.6, effects: 0.7 },
 	}
 	try {
 		return { ...defaults, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') }

@@ -127,6 +127,11 @@ const hull = (m: Model) =>
 		.box(WOOD, 0, 9, 6, 5, 7, 2)
 		.box(DARK_WOOD, 11, 11, 6, 2, 2, 18)
 
+const speaker = (m: Model) =>
+	m.plate(STEEL, any(rect(1.5, 8.5, 5, 7), (u, v) => u >= 6 && u < 12.5 && Math.abs(v - 12) < 3.4 + (u - 6) * 0.95), 8, 5)
+/** Un arco di suono davanti all'altoparlante. */
+const wave = (radius: number): Shape => (u, v) => Math.abs(Math.hypot(u - 12, v - 12) - radius) < 1.3 && u - 12 > Math.abs(v - 12) * 0.9
+
 const fold = (x: number) => (x < 8 ? 12 - x * 0.6 : x < 16 ? 7.2 + (x - 8) * 0.6 : 12 - (x - 16) * 0.6)
 
 const MODELS = {
@@ -140,6 +145,8 @@ const MODELS = {
 		mark(DARK_WOOD, any(rect(2, 8, 2, 2), rect(5, 5, 2, 2), rect(9, 5, 3, 2), rect(13, 8, 3, 2), rect(17, 10, 2, 2)))
 		mark(RED, any(line(2, 18, 13, 22.5, 19), line(2, 22.5, 13, 18, 19)))
 	},
+	sound: m => speaker(m).plate(GOLD, any(wave(6.5), wave(10.5)), 9, 4),
+	mute: m => speaker(m).plate(RED, any(line(3, 14.5, 8, 21.5, 16), line(3, 14.5, 16, 21.5, 8)), 9, 4),
 	center: m =>
 		m.plate(RED, any(cut(any(disc(12, 12, 9.5), rect(10.4, 0, 3.2, 24), rect(0, 10.4, 24, 3.2)), disc(12, 12, 6.6)), disc(12, 12, 2.8)), 8, 2),
 	port: m =>

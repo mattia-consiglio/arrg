@@ -1043,3 +1043,14 @@ body,
 	background: var(--gold);
 	opacity: 1;
 }
+
+.hud button.sound {
+	position: absolute;
+	top: max(10px, env(safe-area-inset-top));
+	right: calc(max(12px, env(safe-area-inset-right)) + 66px);
+}
+.panel input[type='range'] {
+	width: 180px;
+	height: 44px;
+	accent-color: var(--red);
+}

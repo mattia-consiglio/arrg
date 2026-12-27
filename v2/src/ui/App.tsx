@@ -65,6 +65,14 @@ function Panels({ session }: { session: Session }) {
 	return (
 		<div className="hud">
 			<Status hud={hud} openShip={() => toggle('ship')} repair={session.repairNow} />
+			<button
+				className="square sound"
+				onClick={session.toggleSound}
+				aria-label={hud.settings.sound.muted ? 'Accendi i suoni' : 'Togli i suoni'}
+				aria-pressed={!hud.settings.sound.muted}
+			>
+				<Icon name={hud.settings.sound.muted ? 'mute' : 'sound'} />
+			</button>
 			<nav className="tools">
 				<Tool icon="map" label={hud.mapOpen ? 'Chiudi mappa' : 'Mappa'} on={hud.mapOpen} act={session.toggleMap} />
 				<Tool icon="ship" label="La tua nave" on={panel === 'ship'} alert={hud.freePoints > 0} act={() => toggle('ship')} />

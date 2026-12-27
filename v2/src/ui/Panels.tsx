@@ -611,6 +611,27 @@ export function SettingsPanel({ hud, session, close }: Props) {
 			</label>
 			<label className="row">
 				<span className="name">
+					Suoni
+					<small>Mare, effetti e musica. Si accendono e spengono anche dal pulsante in alto</small>
+				</span>
+				<input type="checkbox" checked={!settings.sound.muted} onChange={session.toggleSound} />
+			</label>
+			{!settings.sound.muted &&
+				(['music', 'effects'] as const).map(id => (
+					<label className="row" key={id}>
+						<span className="name">{id === 'music' ? 'Volume della musica' : 'Volume di mare ed effetti'}</span>
+						<input
+							type="range"
+							min={0}
+							max={1}
+							step={0.05}
+							value={settings.sound[id]}
+							onChange={e => session.change({ sound: { ...settings.sound, [id]: Number(e.target.value) } })}
+						/>
+					</label>
+				))}
+			<label className="row">
+				<span className="name">
 					Modalità debug
 					<small>Strumenti per provare il gioco</small>
 				</span>
