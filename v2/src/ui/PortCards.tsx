@@ -24,7 +24,7 @@ export const PortName = ({ port, place }: { port: PortInfo; place?: number }) =>
 	<>
 		<Icon name={port.step?.good ?? port.output?.good ?? 'port'} size={36} />
 		<span className="name">
-			{place !== undefined && <b className="number">{place}</b>} {port.name} <small className="inline">{port.island}</small>
+			{place !== undefined && <b className="number">{place}</b>} {port.name} <small className="inline">Liv {port.level} · {port.island}</small>
 			<small>
 				<b>{port.specialty.name}</b>: {port.specialty.effect.toLowerCase()}
 			</small>

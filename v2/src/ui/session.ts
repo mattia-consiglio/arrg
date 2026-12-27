@@ -6,7 +6,7 @@ import { ABILITIES, shipLength, attackOf, CATEGORIES, DASH, isBeast, isWarship, 
 import { Game, type AwayReport } from '../sim/game'
 import { dayTime, type DayTime } from '../sim/monsters'
 import { SEIZE_SECONDS } from '../sim/sieges'
-import { isWorking, missingFor, outputOf, stepOf, stockUsed, storeSize, worksCost, worksLevel, type Output } from '../sim/production'
+import { balanceOf, isWorking, missingFor, portLevel, type Balance, outputOf, stepOf, stockUsed, storeSize, worksCost, worksLevel, type Output } from '../sim/production'
 import {
 	cargoUsed,
 	enduranceOf,
@@ -15,11 +15,12 @@ import {
 	xpToNext,
 	type Trade,
 } from '../sim/progress'
-import { loadsAt, madeWith, productOf, tripsOf, withTrip } from '../sim/itinerary'
+import { loadsAt, madeWith, makesHere, tripsOf, withTrip } from '../sim/itinerary'
 import { dealers, enemyShips, lairs, type FoundLair, type FoundShip } from '../sim/finder'
+import { openSide } from '../sim/quay'
 import { SETBACKS, type YardState } from '../sim/yard'
 import type { BeastId, Garrison, Gear, GearId, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId, Tally } from '../sim/types'
-import { clock, upper } from './format'
+import { clock, decimal, upper } from './format'
 import { beastUrl, iconUrl } from './Icon'
 import { listen } from './input'
 import { RouteHandles } from './routeHandles'
@@ -33,6 +34,11 @@ import { sailAway, seasElsewhere, adoptSave, loadSave, loadSettings, markLost, N
 /** Da nord in senso orario: sullo schermo il nord è in alto. */
 /** Quanto dentro la terra, dal molo, sta il pulsante per conquistare. */
 const INLAND = 12
+/** Dove sta il cartello di un porto: quanto dentro la terra, dal molo, e quanto in alto. */
+const VILLAGE = 15
+const SIGN_HEIGHT = 3
+/** Quanto si scosta dal lato in cui si ormeggia. */
+const ASIDE = 9
 /** Sotto questa lunghezza in pixel una nave sulla mappa si riconosce solo da una freccetta. */
 const TINY = 30
 /** Quanto restano a schermo le righe del bottino, e quante al massimo. */
@@ -95,6 +101,10 @@ export interface Hud {
 		renew: boolean
 		/** Troppe navi perse di fila: il cantiere aspetta un nuovo ordine. */
 		suspended: boolean
+		/** Il carico minimo che sta aspettando in porto. */
+		awaits: { good: GoodId; aboard: number; need: number } | null
+		/** Va in porto per essere venduto. */
+		selling: boolean
 		/** Il giro non porta niente a nessuno. */
 		useless: boolean
 		/** Oro raccolto dalle casse che sta portando. */
@@ -131,6 +141,10 @@ export interface Hud {
 	ports: {
 		id: number
 		name: string
+		level: number
+		/** Le merci del porto: quanta se ne fa e quanta ne avanza. */
+		balance: Balance[]
+		stock: { good: GoodId; amount: number }[]
 		island: string
 		specialty: Port['specialty']
 		output: Output | null
@@ -166,6 +180,7 @@ export interface Hud {
 	mapOpen: boolean
 	settings: Settings
 	port: {
+		id: number
 		name: string
 		/** L'isola su cui si trova. */
 		island: string
@@ -516,15 +531,16 @@ export class Session {
 		this.chosen = portId
 		this.publish()
 	}
-	/** Una rotta per una merce, con il primo mercantile che non ha niente da fare. */
-	routeFor = (good: GoodId) => {
-		const idle = this.game.world.routes.find(r => r.stops.length < 2 && this.game.fleet.shipOf(r))
+	/** Una rotta per una merce, con il primo mercantile che non ha niente da fare. Se si sa già da dove a dove, nasce completa. */
+	routeFor = (good: GoodId, from: number | null = null, to: number | null = null) => {
+		const idle = this.game.world.routes.find(r => r.stops.length < 2 && !r.selling && this.game.fleet.shipOf(r))
 		if (!idle) {
-			this.say('Nessun mercantile libero: comprane uno al cantiere, o cambia una rotta', 5)
+			this.say('Nessun mercantile libero: comprane uno al cantiere, o togline uno dalla sua rotta', 5)
 			return false
 		}
 		this.editRoute(idle.id)
-		this.startPick(good)
+		if (from !== null && to !== null) this.carry(good, from, to)
+		else this.startPick(good, from)
 		return true
 	}
 	/** Apre la ricerca accanto alla mappa, o la chiude. */
@@ -549,8 +565,23 @@ export class Session {
 	}
 	dropRoute = (id: number) => this.settle(this.game.dropRoute(id))
 	sellShip = (id: number) => {
-		if (this.settle(this.game.sellShip(id))) this.say('Nave venduta')
-		else this.say('Sta combattendo: aspetta che sia al sicuro', 4)
+		if (this.settle(this.game.sellShip(id))) return
+		const route = this.game.world.routes.find(r => r.shipId === id)
+		const port = route && this.settle(this.game.putOnSale(route.id))
+		if (port) this.say(`Il mercantile va a ${port.name}: si vende appena attracca`, 5)
+		else this.say('Una nave da guerra si vende in un tuo porto, lontano da un combattimento', 4)
+	}
+	/** Toglie un mercantile dalla rotta, o dalla vendita: resta in porto ad aspettare ordini. */
+	retire = (routeId: number) => {
+		const route = this.routeById(routeId)
+		if (route) route.selling = false
+		const port = this.settle(this.game.retire(routeId))
+		if (port) this.say(`Il mercantile è libero: aspetta ordini a ${port.name}`, 4)
+	}
+	/** Quanta merce aspettare a una tappa prima di ripartire, 0 per non aspettare. */
+	setLeast = (routeId: number, place: number, least: number) => {
+		const stop = this.routeById(routeId)?.stops[place]
+		if (stop) this.settle(Object.assign(stop, { least }))
 	}
 	refit = (id: number, category: 'cargo' | WarshipId) => {
 		if (this.settle(this.game.refit(id, category)))
@@ -722,6 +753,7 @@ export class Session {
 				this.say(`Il cantiere ha varato ${event.category === 'cargo' ? 'un mercantile' : CATEGORIES[event.category].name.toLowerCase()} per ${this.portName(event.portId)}`, 4)
 			if (event.type === 'suspended')
 				this.say(`Due navi perse di fila: ordine del cantiere sospeso ${event.what === 'route' ? 'per una rotta' : `per ${this.portName(event.portId)}`}`, 7)
+			if (event.type === 'shipSold') this.say(`Nave venduta a ${this.portName(event.portId)}: +${event.gold} oro`, 5)
 			if (event.type === 'raided') this.say('Un tuo mercantile è sotto attacco!', 4)
 			if (event.type === 'sunk' && event.ship.owner === 'player' && event.ship.id !== this.game.world.playerId)
 				this.say(
@@ -905,6 +937,7 @@ export class Session {
 			settings: this.settings,
 			port: port
 				? {
+						id: port.id,
 						name: port.name,
 						island: world.islands.find(i => i.id === port.islandId)!.name,
 						friendly: port.owner === 'player',
@@ -1030,6 +1063,9 @@ export class Session {
 		return {
 			id: port.id,
 			name: port.name,
+			level: portLevel(port),
+			balance: balanceOf(port),
+			stock: GOOD_IDS.filter(id => port.stock[id] >= 1).map(good => ({ good, amount: Math.floor(port.stock[good]) })),
 			island: world.islands.find(i => i.id === port.islandId)!.name,
 			specialty: port.specialty,
 			output,
@@ -1076,6 +1112,8 @@ export class Session {
 			renew: route.renew,
 			suspended: route.renew && route.losses >= SETBACKS,
 			gold: ship?.gold ?? 0,
+			awaits: this.game.fleet.awaited(route),
+			selling: !!route.selling,
 			useless: route.stops.length > 1 && !route.stops.some(s => s.collect) && !tripsOf(route.stops, id => this.game.world.ports.find(p => p.id === id)!).length,
 			stops: route.stops,
 		}
@@ -1213,27 +1251,26 @@ export class Session {
 			const role = part.get(port.id)
 			const el = this.label(`port-${port.id}`, used)
 			if (!el.firstChild) {
-				el.innerHTML = '<b></b><small></small><img alt="">'
+				el.innerHTML = '<b></b><small></small><span></span>'
 			}
-			const icon = (known && productOf(port)) || 'port'
-			if (el.dataset.icon !== icon) {
-				el.dataset.icon = icon
-				el.querySelector('img')!.src = iconUrl(icon)
-			}
+			// Cercando una merce si vede solo quella, o ciò che il porto ne ricava.
+			const good = role?.fit && (this.pick?.good ?? this.search?.good)
+			this.showGoods(el, good ? [role.source ? good : (madeWith(port, good) ?? good)] : known ? makesHere(port) : [])
 			const place = stops.findIndex(s => s.portId === port.id)
 			const { x, y } = this.view.toScreen(port.dock)
-			const half = 6 + (known ? Math.max(port.name.length, port.specialty.name.length) : 14) * 3.6
+			const half = 6 + (known ? Math.max(port.name.length + (port.owner === 'player' ? 8 : 0), port.specialty.name.length) : 14) * 3.6
 			const box = { left: x - half, right: x + half, top: y - 58, bottom: y }
 			const crowded = written.some(o => o.left < box.right && box.left < o.right && o.top < box.bottom && box.top < o.bottom)
 			written.push(crowded ? { left: x - 14, right: x + 14, top: y - 26, bottom: y } : box)
 			el.className = `tag port ${port.owner} ${place >= 0 ? 'stop' : ''} ${crowded ? 'crowded' : ''} ${role ? (role.fit ? (role.source ? 'source' : 'fit') : 'dim') : ''}`
 			const [name, detail] = el.children
 			const state = !known ? 'da esplorare' : role?.fit ? `${role.text}${port.owner === 'player' ? '' : ', nemico'}` : port.owner === 'player' ? port.specialty.name : `${port.specialty.name} · nemico, difesa ${port.defence.level}`
-			const title = !known ? 'Porto ignoto' : place >= 0 ? `${place + 1}. ${port.name}` : port.name
+			const title = !known ? 'Porto ignoto' : place >= 0 ? `${place + 1}. ${port.name}` : port.owner === 'player' ? `${port.name} · Liv ${portLevel(port)}` : port.name
 			if (name.textContent !== title) name.textContent = title
 			if (detail.textContent !== state) detail.textContent = state
 			this.place(el, port.dock, 0)
 		}
+		if (!map) this.placeSigns(used)
 		if (map)
 			for (const { key, at, level } of this.found()) {
 				const el = this.label(`found-${key}`, used)
@@ -1248,6 +1285,48 @@ export class Session {
 				el.remove()
 				this.labels.delete(key)
 			}
+	}
+
+	/** Le icone delle merci di un porto, con quanta se ne fa se c'è posto per scriverlo. */
+	private showGoods(el: HTMLElement, goods: GoodId[], rates: Balance[] | null = null) {
+		const texts = goods.map(good => {
+			const made = rates?.find(b => b.good === good)?.made
+			return made ? `${decimal(made)}/min` : ''
+		})
+		const key = goods.join() + texts.join()
+		if (el.dataset.goods === key) return
+		el.dataset.goods = key
+		el.querySelector('span')!.replaceChildren(
+			...(goods.length ? goods : (['port'] as const)).flatMap((icon, i) => {
+				const img = new Image()
+				img.src = iconUrl(icon)
+				img.alt = ''
+				return texts[i] ? [img, texts[i]] : [img]
+			}),
+		)
+	}
+
+	/** Sopra il villaggio di ogni porto conosciuto: come si chiama, a che livello è e cosa produce. */
+	private placeSigns(used: Set<string>) {
+		for (const port of this.game.world.ports) {
+			if (!this.game.vision.knows(port.dock) || port === this.game.prize) continue
+			const [sin, cos] = [Math.sin(port.dockHeading), Math.cos(port.dockHeading)]
+			const aside = -openSide(this.game.world.islands, port) * ASIDE
+			const at = { x: port.dock.x - sin * VILLAGE + cos * aside, z: port.dock.z - cos * VILLAGE - sin * aside }
+			const { x, y } = this.view.toScreen(at, SIGN_HEIGHT)
+			if (x < -120 || y < -20 || x > window.innerWidth + 120 || y > window.innerHeight + 80) continue
+			const el = this.label(`sign-${port.id}`, used)
+			if (!el.firstChild) el.innerHTML = '<b></b><small></small><span></span>'
+			const mine = port.owner === 'player'
+			el.className = `tag port sign ${port.owner}`
+			const title = mine ? `${port.name} · Liv ${portLevel(port)}` : port.name
+			const state = mine ? port.specialty.name : `nemico, difesa Liv ${port.defence.level}`
+			const [name, detail] = el.children
+			if (name.textContent !== title) name.textContent = title
+			if (detail.textContent !== state) detail.textContent = state
+			this.showGoods(el, makesHere(port), balanceOf(port))
+			this.place(el, at, SIGN_HEIGHT)
+		}
 	}
 
 	/** Il pulsante per conquistare un porto sta dove il molo tocca terra e segue la mappa. */

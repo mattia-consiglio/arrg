@@ -218,6 +218,7 @@ export interface SavedRoute {
 	renew?: boolean
 	losses?: number
 	level?: number
+	selling?: boolean
 	/** null se la nave è affondata e la rotta ne aspetta un'altra. */
 	ship: (Pick<Ship, 'x' | 'z' | 'heading' | 'hp' | 'level' | 'points' | 'gear' | 'cargo'> & { gold?: number }) | null
 }
@@ -977,13 +978,52 @@ export class Game {
 		Object.assign(ship, { gold: 0, cargo: { ...NO_GOODS } })
 	}
 
-	/** Vende una nave con ciò che porta, e con lei la sua rotta. */
+	/** Il porto del giocatore in cui una sua nave è ferma: un mercantile al molo, una nave da guerra nelle sue acque. */
+	mooredAt(ship: Ship): Port | undefined {
+		const { ports, routes } = this.world
+		const route = routes.find(r => r.shipId === ship.id)
+		if (route) return route.waiting === null ? undefined : ports.find(p => p.id === route.stops[route.next].portId)
+		return ports.find(p => p.owner === 'player' && distance(p.dock, ship) <= p.safeRadius)
+	}
+
+	/** Toglie un mercantile dalla sua rotta: va ad aspettare ordini nel porto più vicino. */
+	retire(routeId: number) {
+		const route = this.world.routes.find(r => r.id === routeId)
+		const ship = route && this.fleet.shipOf(route)
+		if (!ship) return null
+		const port = this.mooredAt(ship) ?? this.nearestPort(ship)
+		for (const mate of this.squadron.mates({ kind: 'escort', id: routeId })) this.squadron.reassign(mate)
+		// Senza rotta il cantiere non deve rimpiazzarlo.
+		Object.assign(route, { renew: false, next: 0 })
+		this.setStops(routeId, [{ portId: port.id, deliver: 'auto', load: null, via: [] }])
+		return port
+	}
+
+	/** Manda un mercantile nel porto più vicino, dove si vende appena attracca. */
+	putOnSale(routeId: number) {
+		const port = this.retire(routeId)
+		if (port) this.world.routes.find(r => r.id === routeId)!.selling = true
+		return port
+	}
+
+	/** Le navi in vendita che hanno attraccato. */
+	private sellArrived() {
+		for (const route of this.world.routes.filter(r => r.selling)) {
+			if (!this.fleet.shipOf(route)) this.dropRoute(route.id)
+			else if (route.waiting !== null) this.sellShip(route.shipId)
+		}
+	}
+
+	/** Vende una nave ferma in un porto, con ciò che porta, e con lei la sua rotta. */
 	sellShip(shipId: number) {
 		const { player, world } = this
 		const ship = this.idleShip(shipId)
-		if (!ship || !player) return false
+		const port = ship && this.mooredAt(ship)
+		if (!ship || !port || !player) return false
+		const before = player.gold
 		this.cashIn(ship, player)
 		player.gold += shipWorth(ship.category as 'cargo' | WarshipId, ship.level)
+		world.events.push({ type: 'shipSold', gold: player.gold - before, portId: port.id })
 		const route = world.routes.find(r => r.shipId === shipId)
 		if (this.escorting === shipId) this.escort(null)
 		world.ships = world.ships.filter(s => s !== ship)
@@ -1047,6 +1087,8 @@ export class Game {
 		if (!route || !stops.length || !stops.every(s => own(s.portId))) return false
 		if (stops.length > 1 && stops.some((s, i) => s.portId === stops[(i + 1) % stops.length].portId)) return false
 		route.stops = stops
+		// Con una rotta nuova la nave non è più in vendita.
+		if (stops.length > 1) route.selling = false
 		route.next %= stops.length
 		route.waiting = null
 		const ship = this.fleet.shipOf(route)
@@ -1254,6 +1296,7 @@ export class Game {
 		this.help(dt)
 		world.tally.seconds += dt
 		this.fleet.step(dt)
+		this.sellArrived()
 		this.lairs.step(dt)
 		this.sieges.step(dt)
 		this.factions.step(dt)

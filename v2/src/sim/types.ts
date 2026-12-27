@@ -273,6 +273,8 @@ export interface Stop {
 	/** Cosa fare con la merce che arriva. `auto` lascia ciò che il porto lavora e vende ciò che non serve più avanti. */
 	deliver: 'auto' | 'store' | 'sell' | 'keep'
 	load: GoodId | null
+	/** Quanta merce deve avere a bordo prima di ripartire. Se manca, riparte dopo una breve sosta. */
+	least?: number
 	/** Svuota la cassa del porto. L'oro diventa del giocatore arrivando alla prima tappa. */
 	collect?: boolean
 	/** Punti di navigazione verso la tappa successiva. */
@@ -297,6 +299,8 @@ export interface Route {
 	losses: number
 	/** Livello dell'ultima nave. */
 	level: number
+	/** La nave va in porto per essere venduta. */
+	selling?: boolean
 }
 
 /** Le navi da guerra che un porto deve avere: quelle che mancano le costruisce il cantiere. */
@@ -334,6 +338,7 @@ export type GameEvent =
 	| { type: 'built'; category: CategoryId; portId: number }
 	| { type: 'suspended'; what: 'route' | 'garrison'; portId: number }
 	| { type: 'sold'; gold: number; /** Vero se è soprattutto oro raccolto dalle casse. */ chests: boolean; portId: number; at: Point }
+	| { type: 'shipSold'; gold: number; portId: number }
 	| { type: 'ranOut'; supply: GoodId }
 	| { type: 'lostInterest'; shipId: number }
 	| { type: 'lair'; lairId: number }
