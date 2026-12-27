@@ -4,6 +4,7 @@ import type { GoodId, Point } from '../sim/types'
 import { CRAFTS, LAMP_HEIGHT, MILL, millArms } from './buildings'
 import { Builder } from './builder'
 import type { IslandMaterials } from './islandSkin'
+import { LAMPLIGHT, type Lights } from './lights'
 import { GLOW_ORDER } from './night'
 import type { Particles } from './particles'
 import type { P } from './sculpt'
@@ -22,6 +23,54 @@ const TROUSERS = [0x54443a, 0x6b5a45, 0x3f4552]
 const HIP = 0.86
 const SHOULDER = 1.36
 const LOAD: Partial<Record<GoodId, number>> = { food: 0xe0b440, water: 0x4aa7c4, rum: 0x8a4424, cane: 0x7fae45, wood: 0xb98550, iron: 0x8d9aa6, grain: 0xe0b440, flour: 0xf3ead6, biscuit: 0xd79a4e, plank: 0xc99a5c, ingot: 0xc4cdd4, cannon: 0x3a3d44, ration: 0xb5763f, cotton: 0xf6f3ea, cloth: 0xe6dcc6, nugget: 0xe0b040, bullion: 0xf5c840, jewel: 0xc23a5a }
+
+/** Il fascio del faro: quanto arriva lontano, quanto si allarga e quanto scende verso il mare. */
+const BEAM = { long: 72, from: 1.1, to: 11, drop: 15 }
+const BEAMLIGHT = new THREE.Color().setRGB(1, 0.86, 0.55, THREE.LinearSRGBColorSpace)
+
+/**
+ * Un raggio pieno di luce. È un quadrato solo, steso lungo il fascio e girato verso chi guarda:
+ * in ogni punto conta quanta aria illuminata si attraversa, tanta al centro e niente ai lati.
+ */
+const beamMaterial = () =>
+	new THREE.ShaderMaterial({
+		name: 'faro',
+		uniforms: { uPower: { value: 0 }, uTime: { value: 0 } },
+		vertexShader: `
+		varying vec2 vAt;
+		varying float vToward;
+		void main() {
+			vec4 lamp = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+			vec4 end = modelViewMatrix * vec4(0.0, ${(-BEAM.drop).toFixed(1)}, ${BEAM.long.toFixed(1)}, 1.0);
+			vec3 along = end.xyz - lamp.xyz;
+			vToward = normalize(along).z;
+			vec2 side = normalize(vec2(-along.y, along.x));
+			float t = position.y;
+			vAt = vec2(position.x, t);
+			vec4 at = mix(lamp, end, t);
+			at.xy += side * position.x * mix(${BEAM.from.toFixed(1)}, ${BEAM.to.toFixed(1)}, t);
+			gl_Position = projectionMatrix * at;
+		}`,
+		fragmentShader: `
+		uniform float uPower, uTime;
+		varying vec2 vAt;
+		varying float vToward;
+		void main() {
+			float t = vAt.y;
+			float round = max(0.0, 1.0 - vAt.x * vAt.x);
+			// Un cuore più vivo dentro una luce larga che si perde piano.
+			float body = round * round * 0.75 + exp(-vAt.x * vAt.x * 16.0) * 0.35 * (1.0 - t);
+			// La stessa luce si spande sempre di più, e in fondo l'aria se la mangia.
+			float far = pow(1.0 - t, 1.4) / (0.75 + t * 1.5) * smoothstep(0.0, 0.02, t);
+			// Un po' di foschia che passa nel raggio.
+			float mist = 0.9 + 0.1 * sin(t * 17.0 - uTime * 0.9 + vAt.x * 2.0) * sin(t * 7.0 + uTime * 0.6);
+			// Quando punta verso chi guarda abbaglia di più.
+			float light = body * far * mist * uPower * (1.0 + 0.5 * max(vToward, 0.0));
+			gl_FragColor = vec4(vec3(1.0, 0.88, 0.60) * min(light, 0.85), 1.0);
+		}`,
+		blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+		transparent: true, depthWrite: false, side: THREE.DoubleSide,
+	})
 
 /** Un gesto ripetuto: quante volte al secondo, e quanto si alza l'attrezzo. */
 interface Gesture {
@@ -138,8 +187,8 @@ export class IslandLife {
 	private readonly flocks: { center: Point; radius: number }[] = []
 	private readonly blades: { mesh: THREE.Mesh; settlement: Settlement; job: 'work' | 'step' }[] = []
 	/** Il fascio del faro: di giorno si intuisce, di notte taglia il buio. */
-	private readonly beam = new THREE.MeshBasicMaterial({ name: 'faro', color: 0xffe6a0, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
-	private readonly beams: { mesh: THREE.Mesh; dock: Point }[] = []
+	private readonly beam = beamMaterial()
+	private readonly beams: { mesh: THREE.Mesh; dock: Point; ground: number }[] = []
 	private readonly matrix = new THREE.Matrix4()
 	private readonly local = new THREE.Matrix4()
 	private readonly turn = new THREE.Quaternion()
@@ -261,15 +310,12 @@ export class IslandLife {
 		if (work === 'lighthouse') wind(quarter.at(...MILL_AT), 0, 'work')
 		if (annex?.good === 'flour') wind(annex.spot, yaw, 'step')
 		if (work === 'lighthouse') {
-			const cone = new THREE.CylinderGeometry(5.2, 0.4, 42, 24, 8, true).translate(0, 21, 0).rotateX(Math.PI / 2)
-			// La luce si perde nell'aria: verso il fondo il cono sparisce.
-			const at = cone.getAttribute('position')
-			cone.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => Array(3).fill(Math.max(0, 1 - at.getZ(i) / 42) ** 1.6)).flat(), 3))
-			const mesh = new THREE.Mesh(cone, this.beam)
+			const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 1, 1, 1).translate(0, 0.5, 0), this.beam)
+			mesh.frustumCulled = false
 			mesh.renderOrder = GLOW_ORDER
 			mesh.position.set(site.x, base + LAMP_HEIGHT, site.z)
 			this.group.add(mesh)
-			this.beams.push({ mesh, dock: port.dock })
+			this.beams.push({ mesh, dock: port.dock, ground: base })
 		}
 	}
 
@@ -301,7 +347,8 @@ export class IslandLife {
 			mesh.visible = job === 'work' || port.levels.step > 0
 			if (job === 'work' ? isWorking(port) : isStepWorking(port)) mesh.rotation.z -= dt * 0.9
 		}
-		this.beam.opacity = 0.05 + dark * 0.3
+		this.beam.uniforms.uPower.value = 0.1 + dark * 1.05
+		this.beam.uniforms.uTime.value = time
 		for (const { mesh, dock } of this.beams) {
 			mesh.visible = knows(dock)
 			mesh.rotation.y = time * 0.7
@@ -311,6 +358,22 @@ export class IslandLife {
 			mesh.count = this.count[name as Part]
 			mesh.instanceMatrix.needsUpdate = true
 			mesh.instanceColor!.needsUpdate = true
+		}
+	}
+
+	/** La luce del faro: ferma attorno alla torre, e una striscia che corre sull'acqua sotto il fascio. */
+	shine(lights: Lights, power: number) {
+		if (!this.group.visible) return
+		for (const { mesh, ground } of this.beams) {
+			if (!mesh.visible) continue
+			const { x, y, z } = mesh.position
+			lights.add({ x, y, z, floor: ground, reach: 17, color: LAMPLIGHT, power: power * 0.6 })
+			const [sin, cos] = [Math.sin(mesh.rotation.y), Math.cos(mesh.rotation.y)]
+			for (let i = 0; i < 6; i++) {
+				const t = (i + 1.2) / 6.2
+				const far = BEAM.long * t
+				lights.add({ x: x + sin * far, y: 0, z: z + cos * far, floor: 0, reach: 7 + 9 * t, color: BEAMLIGHT, power: power * 0.42 * Math.sin(Math.PI * (0.12 + t * 0.8)) })
+			}
 		}
 	}
 

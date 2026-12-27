@@ -392,7 +392,7 @@ export function arsenal(b: Builder) {
 	smokestack(b, 0x857f77)
 	b.box([1.2, 0.3, 2.55], [2.4, 2.4, 0.3], { skin: 'plain', color: 0x1b1716 })
 	b.box([1.2, 0.4, 2.62], [1.6, 0.7, 0.3], { skin: 'plain', color: 0xff8b32 })
-	b.lamp([1.2, 0.4, 2.8], 2.2, 2.1)
+	b.lamp([1.2, 0.4, 2.8], 1.6, 0.7)
 	b.lathe([1.2, 0, 4], [[0.36, 0], [0.3, 0.55]], 8, { skin: 'bark', color: 0x6a5039 })
 	b.box([1.2, 0.55, 4], [0.85, 0.28, 0.32], IRON)
 	b.at(-2, 0.3, 2.6, 0, () => door(b, 1.2, 2.1))
@@ -405,7 +405,7 @@ function embers(b: Builder, w: number, h: number) {
 	b.box([0, 0, 0], [w + 0.5, h + 0.35, 0.16], { ...STONE, color: 0x7d766c })
 	b.box([0, 0.08, 0.06], [w, h, 0.12], { skin: 'plain', color: 0x1b1210 })
 	b.box([0, 0.08, 0.1], [w * 0.8, h * 0.42, 0.12], { skin: 'plain', color: 0xff8b32 })
-	b.lamp([0, 0.08, 0.2], w, h)
+	b.lamp([0, 0.08, 0.23], w * 0.8, h * 0.42)
 }
 
 /** Una tettoia aperta su quattro pali. */

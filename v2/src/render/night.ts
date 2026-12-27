@@ -6,17 +6,27 @@ const MOON = new THREE.Color(0.36, 0.45, 0.78)
 const VEIL_ORDER = 900
 export const GLOW_ORDER = 910
 
-/** Un velo blu su tutto lo schermo, più scuro quando è notte. */
+/** Un velo blu su tutto lo schermo, più scuro quando è notte e più leggero dove arriva la luce delle lampade. */
 export class Night {
 	readonly mesh: THREE.Mesh
 	private readonly dark = { value: 0 }
 
-	constructor() {
+	constructor(lights: THREE.Texture) {
 		const material = new THREE.ShaderMaterial({
 			name: 'notte',
-			uniforms: { uDark: this.dark, uMoon: { value: MOON } },
-			vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-			fragmentShader: 'uniform float uDark; uniform vec3 uMoon; void main() { gl_FragColor = vec4(mix(vec3(1.0), uMoon, uDark), 1.0); }',
+			uniforms: { uDark: this.dark, uMoon: { value: MOON }, uLights: { value: lights } },
+			vertexShader: 'varying vec2 vAt; void main() { vAt = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+			fragmentShader: `
+			uniform float uDark;
+			uniform vec3 uMoon;
+			uniform sampler2D uLights;
+			varying vec2 vAt;
+			void main() {
+				vec3 light = texture2D(uLights, vAt).rgb;
+				// Vicino a una lampada l'azzurro della luna lascia il posto al colore della fiamma.
+				vec3 night = uMoon * (1.0 - 0.3 * max(light.r, max(light.g, light.b))) + light;
+				gl_FragColor = vec4(mix(vec3(1.0), min(night, 1.0), uDark), 1.0);
+			}`,
 			blending: THREE.MultiplyBlending,
 			premultipliedAlpha: true,
 			transparent: true,
@@ -50,7 +60,7 @@ export function glowMesh(color: number, radius: number, through: boolean) {
 	if (!halo) {
 		halo = new THREE.RingGeometry(0.001, 1, 48, 12).rotateX(-Math.PI / 2)
 		const at = halo.getAttribute('position')
-		const light = Array.from({ length: at.count }, (_, i) => (1 - Math.min(1, Math.hypot(at.getX(i), at.getZ(i)))) ** 2)
+		const light = Array.from({ length: at.count }, (_, i) => (1 - Math.min(1, Math.hypot(at.getX(i), at.getZ(i)))) ** 3)
 		halo.setAttribute('color', new THREE.Float32BufferAttribute(light.flatMap(v => [v, v, v]), 3))
 	}
 	const material = new THREE.MeshBasicMaterial({
