@@ -442,6 +442,7 @@ export class Terrain {
 			this.flats.some(f => f.site && away(p, f) < f.r + 2) ||
 			// Davanti alle botteghe niente chiome: devono vedersi.
 			this.quarters.some(({ annex, site }) => [annex?.spot, site].some(spot => spot && away(p, facing(spot, VIEWER, 0, 9)) < 7.5)) ||
+			this.depots.some(({ spot }) => away(p, facing(spot, VIEWER, 0, 8)) < 7) ||
 			homes.some(h => away(p, h) < 4.4) ||
 			this.lanes.some(lane => toLane(lane, p) < lane.wide + 1.2) ||
 			this.quarters.some(({ at, port, slip }) => away(p, port.dock) < 18 || away(p, at(6, 13)) < 4 || (port.shipyard && away(p, at(slip, SLIP_SIDE)) < 8))
