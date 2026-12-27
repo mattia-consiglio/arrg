@@ -50,11 +50,11 @@ const ROYAL = { wood: 0x2b2733, plank: 0x231f2a, band: 0xa3262f, trim: 0xffd05a 
 
 export const SHIP_LOOKS: Look[] = [
 	{
-		name: 'Barca', hull: RAW, depth: 5, stern: 0, bow: 0, gunRows: 1, jibs: 0, lanterns: 0, pattern: 'patched',
+		name: 'Barca', hull: RAW, depth: 7, stern: 0, bow: 0, gunRows: 1, jibs: 0, lanterns: 0, pattern: 'patched',
 		masts: [{ at: 0.56, height: 0.66, rig: 'lateen', sails: 1 }],
 	},
 	{
-		name: 'Sloop', hull: RAW, depth: 7, stern: 1, bow: 0, gunRows: 1, jibs: 1, lanterns: 1, pattern: 'plain',
+		name: 'Sloop', hull: RAW, depth: 7.5, stern: 1, bow: 0, gunRows: 1, jibs: 1, lanterns: 1, pattern: 'plain',
 		masts: [{ at: 0.6, height: 0.86, rig: 'gaff', sails: 1 }],
 	},
 	{

@@ -77,6 +77,9 @@ function mastsOf(category: ShipCategory, look: Look): Mast[] {
 /** Altezza del ponte sull'acqua, in unità di mondo. */
 export const deckHeight = (level: number) => (lookOf(level).depth - 3) * STEP
 
+/** Quanto il castello di poppa sta sopra il ponte. */
+export const castleHeight = (level: number) => lookOf(level).stern * STOREY
+
 /** Altezza della punta dell'albero più alto sull'acqua. */
 export const shipHeight = (level: number) => deckHeight(level) + Math.max(...lookOf(level).masts.map(m => m.height)) * shipLength(level)
 
@@ -258,12 +261,18 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 	}
 	if (level === 1) {
 		// La barca più piccola è aperta: si vedono il fondo, le ordinate e le panche.
-		yard.sheet(stations.filter(t => t < 0.97), spread(-1, 1, 8), (t, u) => {
-			const y = mix(0.1, deck + sheer(t), Math.abs(u) ** 2.2)
+		yard.sheet(stations.filter(t => t < 0.995), spread(-1, 1, 8), (t, u) => {
+			// Il fondo sta sopra il pelo dell'acqua, e sale verso poppa e prua: lì il beccheggio lo abbassa di più.
+			const y = mix(0.36 + 0.2 * (2 * t - 1) ** 2, deck + sheer(t), Math.abs(u) ** 2.6)
 			return [u * Math.max(0.01, wide(t, y) - 0.1), y, (t - 0.5) * length + rake(t, y)]
 		}, { color: WOOD.deck, kind: PLANKS, shade: (_, u) => mix(0.55, 0.85, Math.abs(u)), grain: (t, u) => [t * length, u * beam] }, { facing: [0, 1, 0] })
 		for (const t of [0.16, 0.34, 0.72]) yard.box([0, deck - 0.03, (t - 0.5) * length], [wide(t, deck) * 1.86, 0.07, 0.34], 0xb98a55)
-		yard.lathe([0.4, 0.16, -length * 0.1], [0, 1, 0], [[0.13, 0], [0.17, 0.15], [0.13, 0.3]], 0x8a5a34, { kind: PLANKS })
+		// Lo specchio di poppa visto da dentro.
+		yard.sheet(spread(-1, 1, 6), spread(0.3, deck + sheer(0) + 0.08, 2), (u, y) => {
+			const [x, , z] = hull(0, y, 1)
+			return [u * x, y, z + 0.22]
+		}, { color: plank, kind: PLANKS, shade: (_, y) => mix(0.55, 0.9, smooth(0.3, deck, y)), grain: (u, y) => [u * beam, y] }, { facing: [0, 0, 1] })
+		yard.lathe([0.4, 0.36, -length * 0.1], [0, 1, 0], [[0.13, 0], [0.17, 0.15], [0.13, 0.3]], 0x8a5a34, { kind: PLANKS })
 	}
 
 	// --- Specchio di poppa ---
@@ -276,7 +285,7 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 	const seams = [...new Set([...heights, ...spread(deck, roof, Math.max(1, look.stern))])].sort((a, b) => a - b)
 	seams.slice(1).forEach((high, j) => {
 		const low = seams[j]
-		yard.sheet(spread(-1, 1, 6), [low, high], (u, y) => aft(u, y), { color: high > deck ? wood : paint((low + high) / 2), kind: PLANKS, shade: (_, y) => below(y) }, { facing: [0, 0, -1] })
+		yard.sheet(spread(-1, 1, 6), [low, high], (u, y) => aft(u, y), { color: high > deck ? wood : paint((low + high) / 2), kind: PLANKS, shade: (_, y) => below(y) }, { facing: [0, 0, -1], both: true })
 	})
 	yard.sheet(spread(-1, 1, 14), [0, 1], (u, v) => aft(u, roof + v * (0.05 + crown * (1 - u * u) ** 0.8), 0), { color: level >= 7 ? band : trim, kind: PLANKS }, { facing: [0, 0, -1], both: true })
 	yard.tube(spread(-1, 1, 14).map(u => aft(u, roof + 0.05 + crown * (1 - u * u) ** 0.8, 0.01)), 0.05, trim, { sides: 5 })
