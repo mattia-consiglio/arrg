@@ -72,23 +72,23 @@ export const CATEGORIES: Record<CategoryId, Category> = {
 	tower: { name: 'Torre', split: { life: 0.65, attack: 0.35, hold: 0 }, speed: 0, beam: 1 },
 	crab: {
 		name: 'Granchio gigante', split: { life: 0.6, attack: 0.4, hold: 0 }, speed: 0.4, beam: 0.5,
-		beast: { night: false, levels: [1, 5], good: 'claw', shot: 'rock', shots: 1, might: 1, reach: 0.9, tough: 1.3, bulk: 1 },
+		beast: { night: false, levels: [1, 9], good: 'claw', shot: 'rock', shots: 1, might: 1, reach: 0.9, tough: 1.3, bulk: 1 },
 	},
 	shark: {
 		name: 'Squalo martello', split: { life: 0.5, attack: 0.5, hold: 0 }, speed: 1.12, beam: 0.5,
-		beast: { night: false, levels: [2, 8], good: 'tooth', shot: 'bite', shots: 1, might: 0.42, reach: 0.42, tough: 0.9, bulk: 0.8 },
+		beast: { night: false, levels: [1, 13], good: 'tooth', shot: 'bite', shots: 1, might: 0.42, reach: 0.42, tough: 0.9, bulk: 0.8 },
 	},
 	octopus: {
 		name: 'Polpo gigante', split: { life: 0.6, attack: 0.4, hold: 0 }, speed: 0.35, beam: 0.5,
-		beast: { night: false, levels: [5, 99], good: 'ink', shot: 'ink', shots: 3, might: 0.6, reach: 1, tough: 1.2, bulk: 1.1 },
+		beast: { night: false, levels: [4, 99], good: 'ink', shot: 'ink', shots: 3, might: 0.6, reach: 1, tough: 1.2, bulk: 1.1 },
 	},
 	jelly: {
 		name: 'Medusa luminosa', split: { life: 0.55, attack: 0.45, hold: 0 }, speed: 0.3, beam: 0.5,
-		beast: { night: true, levels: [1, 7], good: 'glow', shot: 'spark', shots: 4, might: 0.55, reach: 0.95, tough: 1, bulk: 0.9 },
+		beast: { night: true, levels: [1, 11], good: 'glow', shot: 'spark', shots: 4, might: 0.55, reach: 0.95, tough: 1, bulk: 0.9 },
 	},
 	angler: {
 		name: 'Rana pescatrice', split: { life: 0.5, attack: 0.5, hold: 0 }, speed: 1, beam: 0.5,
-		beast: { night: true, levels: [4, 11], good: 'lamp', shot: 'bite', shots: 1, might: 0.6, reach: 0.6, tough: 1.1, bulk: 1 },
+		beast: { night: true, levels: [1, 99], good: 'lamp', shot: 'bite', shots: 1, might: 0.6, reach: 0.6, tough: 1.1, bulk: 1 },
 	},
 	serpent: {
 		name: 'Serpente marino', split: { life: 0.55, attack: 0.45, hold: 0 }, speed: 0.8, beam: 0.5,
@@ -96,11 +96,10 @@ export const CATEGORIES: Record<CategoryId, Category> = {
 	},
 	kraken: {
 		name: 'Kraken', split: { life: 0.6, attack: 0.4, hold: 0 }, speed: 0.3, beam: 0.5,
-		beast: { night: null, levels: [100, 100], good: 'heart', shot: 'rock', shots: 6, might: 0.6, reach: 1.1, tough: 3, bulk: 2 },
+		beast: { night: null, levels: [20, 30], good: 'heart', shot: 'rock', shots: 6, might: 0.6, reach: 1.1, tough: 3, bulk: 2 },
 	},
 }
 
-export const KRAKEN_LEVEL = 20
 export const isBeast = (id: CategoryId): id is BeastId => !!CATEGORIES[id].beast
 
 interface Good {
@@ -270,7 +269,7 @@ export const chaseSeconds = (level: number) => 6 + level * 3
 
 /** Fin dove una nave vede attraverso la nebbia. */
 export const visionOf = (ship: { level: number; category: CategoryId }) =>
-	(85 + 5 * Math.min(ship.level, 12)) * (ship.category === 'cargo' ? 0.8 : 1)
+	(50 + 2.5 * Math.min(ship.level, 12)) * (ship.category === 'cargo' ? 0.8 : 1)
 
 type IslandData = Omit<Island, 'name' | 'radius' | 'land'> & {
 	/** Cerchi di terra rispetto al centro: x, z, raggio. */
@@ -330,7 +329,7 @@ type PortData = Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' 
 
 const port = ({ bearing, ...data }: PortData): Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality'> => ({
 	safeRadius: SAFE_RADIUS,
-	vision: 110,
+	vision: 80,
 	...data,
 	dock: dockAt(ISLANDS.find(i => i.id === data.islandId)!, bearing),
 	dockHeading: bearing,

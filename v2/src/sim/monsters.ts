@@ -1,5 +1,5 @@
 import type { Atlas } from './atlas'
-import { CATEGORIES, HUNT_MARGIN, isBeast, KRAKEN_LEVEL, WORLD_SIZE } from './data'
+import { CATEGORIES, HUNT_MARGIN, isBeast, WORLD_SIZE } from './data'
 import { traderBerth } from './quay'
 import { distance, shoreDistance, type Navigator } from './path'
 import { nextRandom } from './random'
@@ -133,11 +133,14 @@ export class Lairs {
 	}
 
 	private pick(lair: Lair, night: boolean): Lair['next'] {
-		if (this.sea.random() < KRAKEN_CHANCE) return { category: 'kraken', level: KRAKEN_LEVEL }
+		if (this.sea.random() < KRAKEN_CHANCE) {
+			const [low, high] = CATEGORIES.kraken.beast!.levels
+			return { category: 'kraken', level: low + Math.floor(this.sea.random() * (high - low + 1)) }
+		}
 		const level = lair.level + (night ? NIGHT_LEVELS : 0)
 		const able = (Object.keys(CATEGORIES) as BeastId[]).filter(id => {
 			const beast = CATEGORIES[id].beast
-			return beast && beast.levels[0] <= level && level <= beast.levels[1] && (beast.night === null || beast.night === night)
+			return beast && id !== 'kraken' && beast.levels[0] <= level && level <= beast.levels[1] && (beast.night === null || beast.night === night)
 		})
 		return { category: able[Math.floor(this.sea.random() * able.length)], level }
 	}

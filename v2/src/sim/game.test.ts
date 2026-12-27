@@ -1,6 +1,6 @@
 import { FIRST_ATLAS, generateAtlas } from './atlas'
 import { describe, expect, it } from 'vitest'
-import { CATEGORIES, ISLANDS, NO_GOODS, PORTS, pointsFor, shipLength, statsFor, totalPoints, WORLD_SIZE } from './data'
+import { CATEGORIES, isBeast, ISLANDS, NO_GOODS, PORTS, pointsFor, shipLength, statsFor, totalPoints, WORLD_SIZE } from './data'
 import { Game } from './game'
 import {
 	autoAssign,
@@ -854,13 +854,35 @@ describe('porti e nebbia', () => {
 		expect(game.vision.knows(far)).toBe(true)
 	})
 
+	it('ogni tipo di mostro ha più livelli, con vita e attacco che crescono a ogni livello', () => {
+		const beasts = (Object.keys(CATEGORIES) as CategoryId[]).filter(isBeast)
+		for (const category of beasts) {
+			const [low, high] = CATEGORIES[category].beast!.levels
+			expect(high).toBeGreaterThan(low + 5)
+			const at = (level: number) => statsFor({ category, level, points: pointsFor(category, level) })
+			for (let level = low; level < Math.min(high, 40); level++) {
+				expect(at(level + 1).maxHp).toBeGreaterThan(at(level).maxHp)
+				expect(at(level + 1).damage * at(level + 1).cannons).toBeGreaterThan(at(level).damage * at(level).cannons)
+			}
+		}
+		// Dal livello non si capisce quale mostro sarà.
+		for (const night of [true, false])
+			for (let level = 1; level <= 40; level++)
+				expect(
+					beasts.filter(id => {
+						const { levels, night: when } = CATEGORIES[id].beast!
+						return id !== 'kraken' && levels[0] <= level && level <= levels[1] && (when === null || when === night)
+					}).length,
+				).toBeGreaterThan(1)
+	})
+
 	it('arrivando vicino a un\'isola la si scopre tutta, e resta scoperta', () => {
 		const game = new Game(1)
 		const player = game.player!
 		const isle = game.world.islands.find(i => !game.vision.knows(i.center))!
 		const { center, radius } = isle
 		const coast = Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2).map(a => ({ x: center.x + Math.sin(a) * radius, z: center.z + Math.cos(a) * radius }))
-		Object.assign(player, { x: center.x, z: center.z + radius + 40 })
+		Object.assign(player, { x: center.x, z: center.z + radius + 30 })
 		run(game, 0.5)
 		expect(coast.every(p => game.vision.knows(p))).toBe(true)
 		Object.assign(player, game.world.ports[0].dock)

@@ -26,6 +26,7 @@ const ISO_YAW = Math.PI / 4
 const TOP_PITCH = Math.PI / 2 - 0.001
 const MIN_VIEW = 26
 const MAX_VIEW = 95
+const BEAST_ON_MAP = 1.5
 const MIN_MAP = 260
 /** Quanto bisogna insistere oltre il limite prima che si apra la mappa. */
 const PULL = 1.12
@@ -705,7 +706,8 @@ export class View {
 	private syncBeast(ship: Ship, kind: BeastId, view: ShipView, dt: number) {
 		const { group } = view
 		const t = this.time + view.phase
-		const size = beastScale(ship.level) * this.onMap(1 / 180)
+		// Sulla mappa crescono poco: allontanandola restano dentro il proprio covo.
+		const size = beastScale(ship.level) * Math.min(BEAST_ON_MAP, this.onMap(1 / 180))
 		// Le bracciate si sommano un po' alla volta: più è veloce più sono fitte, senza mai saltare.
 		view.stroke += dt * (1.4 + ship.speed * 0.45)
 		const turning = dt > 0 ? Math.sin(ship.heading - view.heading) / dt : 0

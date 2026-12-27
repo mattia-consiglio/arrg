@@ -989,8 +989,9 @@ export class Session {
 		for (const lair of this.game.world.lairs) {
 			if (!this.game.vision.knows(lair) || (map && !this.view.mapClose)) continue
 			const empty = lair.shipId === null && lair.left > 0
-			// Vicino si vede già il mostro: sul mare resta solo il conto alla rovescia di un covo vuoto.
-			if (!map && !empty) continue
+			// Un mostro che si vede ha già la sua scritta addosso.
+			const beast = this.game.ship(lair.shipId)
+			if (!map && beast && this.game.sees(beast)) continue
 			const el = this.label(`lair-${lair.id}`, used)
 			if (!el.firstChild) el.innerHTML = '<img alt="" hidden><b></b><small></small>'
 			el.className = `tag port lair ${empty ? 'empty' : ''}`
@@ -1002,7 +1003,7 @@ export class Session {
 				face.hidden = !who
 				if (who) face.src = beastUrl(who.category)
 			}
-			const title = who ? `${CATEGORIES[who.category].name} Liv ${who.level}` : 'Prossimo mostro'
+			const title = who ? `${CATEGORIES[who.category].name} Liv ${who.level}` : `Mostro Liv ${lair.next?.level ?? lair.level}`
 			const state = empty ? clock(lair.left) : ''
 			if (name.textContent !== title) name.textContent = title
 			if (detail.textContent !== state) detail.textContent = state

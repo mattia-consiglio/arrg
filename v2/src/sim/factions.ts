@@ -10,7 +10,7 @@ export const FLAG_LEVEL = 4
 /** Secondi tra una battaglia e la successiva, almeno e in più a caso. */
 const EVERY = [200, 160]
 /** Quanto lontano dal giocatore comincia: abbastanza da sentire i cannoni senza esserci in mezzo. */
-const NEAR = [155, 195]
+const NEAR = [110, 145]
 /** Quanto dura al massimo. */
 const PATIENCE = 120
 /** Probabilità che chi si combatteva si allei contro il giocatore che si mette in mezzo. */

@@ -38,19 +38,26 @@ vec3 windy(vec3 p) {
 }`
 
 /** In quanto mare la nebbia, lontano da ciò che si è visto, diventa piena. */
-const FADE = 96
+const FADE = 66
 /** Le isole mai viste restano una sagoma nella foschia: si capisce dove andare. */
 const OUTLINE = 0.62
 const OUTLINE_FADE = 50
 
-/** Quanta foschia c'è in un punto: 0 sul mare già visto, 1 dove non è mai arrivato nessuno. */
+/** Quanta foschia torna sul mare già visto, dove adesso non guarda nessuno. */
+const VEILED = 0.36
+/** Attorno alle isole scoperte la foschia non torna più, e poi ricomincia piano. */
+const COAST = 20
+const COAST_FADE = 40
+
+/** Quanta foschia c'è in un punto: 0 dove si vede bene, un velo sul mare già visto, 1 dove non è mai arrivato nessuno. */
 export const FOG_FIELD = `
 uniform sampler2D uFog;
 uniform float uFogSize;
 float hazeAt(vec2 p) {
 	vec2 uv = p / uFogSize + 0.5;
 	float beyond = length(max(abs(uv - 0.5) - 0.5, 0.0)) * uFogSize / ${FADE.toFixed(1)};
-	return clamp(1.0 - texture2D(uFog, uv).r + beyond, 0.0, 1.0);
+	vec4 field = texture2D(uFog, uv);
+	return clamp(max(1.0 - field.r, (1.0 - field.b) * ${VEILED.toFixed(2)}) + beyond, 0.0, 1.0);
 }`
 
 /** Ogni quanto si ridisegna la nebbia, e quanto ci mette ad aprirsi. */
@@ -66,6 +73,7 @@ export class Atmosphere {
 	private left = 0
 	private readonly outlines: Float32Array
 	private readonly clear: Float32Array
+	private readonly coasts: Float32Array
 	private known = -1
 
 	constructor(
@@ -74,14 +82,18 @@ export class Atmosphere {
 		islands: Circle[],
 	) {
 		const { n } = vision
-		this.cells = new Float32Array(n * n * 2)
-		this.pixels = new Uint8Array(n * n * 2)
-		this.texture = new THREE.DataTexture(this.pixels, n, n, THREE.RGFormat)
+		this.cells = new Float32Array(n * n * 4)
+		this.pixels = new Uint8Array(n * n * 4)
+		this.texture = new THREE.DataTexture(this.pixels, n, n, THREE.RGBAFormat)
 		this.texture.magFilter = this.texture.minFilter = THREE.LinearFilter
 		const at = (i: number) => (i + 0.5) * FOG_CELL - size / 2
-		this.outlines = Float32Array.from({ length: n * n }, (_, i) =>
-			Math.max(0, ...islands.map(o => OUTLINE * Math.min(1, 1 - (Math.hypot(at(i % n) - o.x, at(Math.floor(i / n)) - o.z) - o.r) / OUTLINE_FADE))),
-		)
+		/** 1 sulle isole, poi sempre meno in mare: `wide` è fin dove resta pieno, `fade` in quanto finisce. */
+		const around = (wide: number, fade: number) =>
+			Float32Array.from({ length: n * n }, (_, i) =>
+				Math.max(0, ...islands.map(o => Math.min(1, 1 - (Math.hypot(at(i % n) - o.x, at(Math.floor(i / n)) - o.z) - o.r - wide) / fade))),
+			)
+		this.outlines = around(0, OUTLINE_FADE).map(share => share * OUTLINE)
+		this.coasts = around(COAST, COAST_FADE)
 		this.clear = new Float32Array(n * n)
 		this.draw(1)
 	}
@@ -120,9 +132,9 @@ export class Atmosphere {
 
 	private draw(share: number) {
 		this.spread()
-		const { cells, pixels, clear, vision } = this
+		const { cells, pixels, clear, coasts, vision } = this
 		for (let i = 0; i < vision.explored.length; i++)
-			for (const [k, on] of [[i * 2, clear[i]], [i * 2 + 1, vision.watched[i]]]) {
+			for (const [k, on] of [[i * 4, clear[i]], [i * 4 + 1, vision.watched[i]], [i * 4 + 2, Math.max(vision.watched[i], coasts[i])]]) {
 				cells[k] += (on - cells[k]) * share
 				pixels[k] = cells[k] * 255
 			}
@@ -134,8 +146,12 @@ export class Atmosphere {
 		const { n } = this.vision
 		const [i, j] = [x, z].map(v => Math.floor((v / this.size + 0.5) * n))
 		for (let b = j - 1; b <= j + 1; b++)
-			for (let a = i - 1; a <= i + 1; a++) if (a < 0 || b < 0 || a >= n || b >= n || this.cells[(b * n + a) * 2] < 0.99) return true
+			for (let a = i - 1; a <= i + 1; a++) if (a < 0 || b < 0 || a >= n || b >= n || this.misty(b * n + a)) return true
 		return false
+	}
+
+	private misty(i: number) {
+		return this.cells[i * 4] < 0.99 || this.cells[i * 4 + 2] < 0.99
 	}
 
 	readonly wind = (shader: Shader) => {
@@ -173,7 +189,7 @@ export class Atmosphere {
 				'#include <clipping_planes_fragment>',
 				`#include <clipping_planes_fragment>
 				float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-				if (grain > 0.2 + 1.2 * texture2D(uFog, vFogAt / uFogSize + 0.5).g) discard;`,
+				if (grain > 0.08 + 1.4 * texture2D(uFog, vFogAt / uFogSize + 0.5).g) discard;`,
 			)
 	}
 

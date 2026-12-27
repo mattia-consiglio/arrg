@@ -134,7 +134,7 @@ const MOORING = 4
 /** Mare visibile oltre la costa di un'isola tutta del giocatore. */
 const ISLAND_VIEW = 90
 /** Da quanto lontano dalla costa si scopre un'isola tutta intera. */
-const LANDFALL = 50
+const LANDFALL = 36
 const LOOKOUT_ROOM = 30
 /** Virate provate per evitare un ostacolo, dalla più piccola. A parità si va sempre dalla stessa parte. */
 const DODGES = [0.25, 0.5, 0.75, 1, 1.3, 1.6].flatMap(turn => [turn, -turn])

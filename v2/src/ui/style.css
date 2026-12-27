@@ -1277,6 +1277,9 @@ ul.crew.known {
 	margin: 0 auto;
 	image-rendering: pixelated;
 }
+.tag img[hidden] {
+	display: none !important;
+}
 .tag.port.crowded b,
 .tag.port.crowded small {
 	display: none;

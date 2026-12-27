@@ -5,7 +5,7 @@ import type { Circle, Point } from './types'
 export const FOG_CELL = 12
 const EVERY = 0.2
 /** Parte del raggio in cui la vista va calando. */
-const DIMMING = 0.12
+const DIMMING = 0.35
 
 export const fogCells = (size: number) => Math.ceil(size / FOG_CELL)
 
