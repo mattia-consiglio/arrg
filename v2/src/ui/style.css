@@ -768,6 +768,38 @@ ul.crew.known {
 .tag.dot i {
 	display: none;
 }
+.tag.dot {
+	line-height: 16px;
+	white-space: nowrap;
+}
+.pointer {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 14px;
+	height: 18px;
+	background: var(--ink);
+	clip-path: polygon(50% 0, 100% 100%, 50% 82%, 0 100%);
+	will-change: transform;
+}
+.pointer::after {
+	content: '';
+	position: absolute;
+	inset: 3px 2.5px 3px;
+	background: #ff9c84;
+	clip-path: polygon(50% 0, 100% 100%, 50% 82%, 0 100%);
+}
+.pointer.trader::after {
+	background: #a8f0c0;
+}
+.pointer.me {
+	width: 20px;
+	height: 25px;
+	z-index: 1;
+}
+.pointer.me::after {
+	background: var(--gold);
+}
 .tag.dot.player b {
 	color: var(--gold);
 }
@@ -1107,23 +1139,20 @@ ul.crew.known {
 	display: block;
 	padding: 2px 0 4px 44px;
 }
-.hud .conquer {
+/* Segue il porto: la posizione la dà il gioco a ogni fotogramma. */
+.ashore {
 	position: absolute;
-	bottom: max(12px, env(safe-area-inset-bottom));
+	top: 0;
 	left: 0;
-	right: 0;
-	width: fit-content;
-	min-width: 220px;
-	min-height: 72px;
-	margin: 0 auto;
-	padding: 8px 26px 12px;
-	font-size: 28px;
+	width: max-content;
+}
+.hud .conquer {
+	min-height: 64px;
+	padding: 6px 20px 10px;
+	font-size: 25px;
 	line-height: 1;
 	text-align: left;
 	animation: beckon 1.4s ease-in-out infinite;
-}
-.hud .conquer.raised {
-	bottom: max(96px, calc(env(safe-area-inset-bottom) + 86px));
 }
 .conquer small {
 	display: block;

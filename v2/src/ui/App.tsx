@@ -138,13 +138,15 @@ function Panels({ session }: { session: Session }) {
 			</nav>
 			{editing && <RouteEditor route={editing} hud={hud} session={session} />}
 			{!panel && !editing && !hud.mapOpen && !hud.sunk && hud.prize && (
-				<button className={`fire with-icon conquer ${hud.target || hud.port || trader || warship ? 'raised' : ''}`} onClick={session.conquer}>
-					<Icon name="land" size={44} />
-					<span>
-						Conquista
-						<small>{hud.prize}</small>
-					</span>
-				</button>
+				<div className="ashore" ref={session.prizeButton.hold}>
+					<button className="fire with-icon conquer" onClick={session.conquer}>
+						<Icon name="land" size={44} />
+						<span>
+							Conquista
+							<small>{hud.prize}</small>
+						</span>
+					</button>
+				</div>
 			)}
 			{!panel && !editing && <Target hud={hud} session={session} />}
 			{!panel && !editing && trader && (

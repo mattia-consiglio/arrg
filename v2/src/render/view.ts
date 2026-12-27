@@ -28,7 +28,8 @@ const MIN_VIEW = 26
 const MAX_VIEW = 95
 /** Quanto si vede almeno un nemico con cui si combatte, o appena entrato nella vista. */
 const FIGHTING_SHARE = 0.12
-const BEAST_ON_MAP = 1.5
+/** Sulla mappa navi, mostri e torri crescono al massimo così: restano in proporzione con le isole. */
+const LARGEST_ON_MAP = 1.5
 const MIN_MAP = 260
 /** Quanto bisogna insistere oltre il limite prima che si apra la mappa. */
 const PULL = 1.12
@@ -338,6 +339,16 @@ export class View {
 	/** Ingrandimento degli oggetti piccoli, che sulla mappa sarebbero puntini. */
 	private onMap(share: number) {
 		return mix(1, this.mapHeight * share, ease(this.mapBlend))
+	}
+
+	/** Navi, mostri e torri sulla mappa. */
+	private get shipScale() {
+		return Math.min(LARGEST_ON_MAP, this.onMap(1 / 180))
+	}
+
+	/** Quanto è lunga una nave sullo schermo, in pixel. */
+	lengthOf(ship: Ship) {
+		return (shipLength(ship.level) * this.shipScale * this.height) / this.span
 	}
 
 	toggleMap() {
@@ -662,7 +673,7 @@ export class View {
 			if (ship.category === 'tower') {
 				view.group.position.set(ship.x, 0, ship.z)
 				view.group.rotation.y = this.game.world.ports.find(i => i.id === ship.guards)?.dockHeading ?? 0
-				view.group.scale.setScalar(this.onMap(1 / 260))
+				view.group.scale.setScalar(this.shipScale)
 				continue
 			}
 			if (view.level !== ship.level) {
@@ -689,8 +700,7 @@ export class View {
 				ship.heading,
 				Math.sin(swell * 0.9 + 1) * 0.045 + view.kick + view.heel,
 			)
-			// Sulla mappa le navi sono ingrandite, altrimenti sarebbero puntini.
-			view.group.scale.setScalar(this.onMap(1 / 180))
+			view.group.scale.setScalar(this.shipScale)
 			if (!this.inSight(ship)) continue
 			this.addHullWater(ship, view.fading.share)
 			this.leaveWake(ship, view, dt)
@@ -726,8 +736,7 @@ export class View {
 	private syncBeast(ship: Ship, kind: BeastId, view: ShipView, dt: number) {
 		const { group } = view
 		const t = this.time + view.phase
-		// Sulla mappa crescono poco: allontanandola restano dentro il proprio covo.
-		const size = beastScale(ship.level) * Math.min(BEAST_ON_MAP, this.onMap(1 / 180))
+		const size = beastScale(ship.level) * this.shipScale
 		// Le bracciate si sommano un po' alla volta: più è veloce più sono fitte, senza mai saltare.
 		view.stroke += dt * (1.4 + ship.speed * 0.45)
 		const turning = dt > 0 ? Math.sin(ship.heading - view.heading) / dt : 0
@@ -809,7 +818,7 @@ export class View {
 			const sink = Math.max(0, 1 - barrel.life / 8) * 1.8
 			mesh.position.set(barrel.x, Math.sin(this.time * 2 + barrel.id) * 0.18 - sink, barrel.z)
 			mesh.rotation.set(Math.sin(this.time * 1.4 + barrel.id) * 0.2, barrel.id, 0)
-			mesh.scale.setScalar(this.onMap(1 / 150))
+			mesh.scale.setScalar(Math.min(LARGEST_ON_MAP * 2, this.onMap(1 / 150)))
 			this.hullWater.add({
 				x: barrel.x,
 				z: barrel.z,
@@ -854,7 +863,7 @@ export class View {
 		const selected = this.game.ship(this.selectedId)
 		this.ring.visible = !!selected
 		if (selected) {
-			const r = shipLength(selected.level) * (0.78 + Math.sin(this.time * 5) * 0.03) * this.onMap(1 / 190)
+			const r = shipLength(selected.level) * (0.78 + Math.sin(this.time * 5) * 0.03) * Math.max(this.shipScale, this.onMap(1 / 420))
 			this.ring.position.set(selected.x, 0.25, selected.z)
 			this.ring.scale.setScalar(r)
 			this.ring.rotation.z = selected.heading

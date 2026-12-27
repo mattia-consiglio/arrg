@@ -2,7 +2,7 @@ import { Sound } from '../audio/sound'
 import { View } from '../render/view'
 import { beastHeight } from '../render/beastModel'
 import { shipHeight } from '../render/shipModel'
-import { ABILITIES, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, NO_GOODS, statsFor, GOODS, GOOD_IDS, knowsHow } from '../sim/data'
+import { ABILITIES, shipLength, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, NO_GOODS, statsFor, GOODS, GOOD_IDS, knowsHow } from '../sim/data'
 import { Game, type AwayReport } from '../sim/game'
 import { dayTime, type DayTime } from '../sim/monsters'
 import { SEIZE_SECONDS } from '../sim/sieges'
@@ -25,10 +25,15 @@ import { RouteHandles } from './routeHandles'
 import { FACTIONS } from '../sim/factions'
 import { goodsIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
 import { Cloud } from './cloud'
+import { Anchored, type Box } from './anchored'
 import { DamageNumbers } from './damageNumbers'
 import { sailAway, seasElsewhere, adoptSave, loadSave, loadSettings, markLost, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
 
 /** Da nord in senso orario: sullo schermo il nord è in alto. */
+/** Quanto dentro la terra, dal molo, sta il pulsante per conquistare. */
+const INLAND = 12
+/** Sotto questa lunghezza in pixel una nave sulla mappa si riconosce solo da una freccetta. */
+const TINY = 30
 const COMPASS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest']
 /** Secondi tra una copia su Drive e la successiva. */
 const CLOUD_EVERY = 120
@@ -200,13 +205,6 @@ export interface SeaCard extends SeaInfo {
 	followers: number
 }
 
-/** Posto occupato da una scritta, in pixel. */
-interface Box {
-	left: number
-	right: number
-	top: number
-	bottom: number
-}
 
 /** Tiene insieme regole, grafica e comandi, e racconta a React solo ciò che mostra. */
 export class Session {
@@ -462,6 +460,7 @@ export class Session {
 		this.awayReport = null
 		this.publish()
 	}
+	readonly prizeButton = new Anchored()
 	conquer = () => this.settle(this.game.conquer())
 	repairNow = () => this.settle(this.game.repairNow())
 	setLevel = (level: number) => {
@@ -608,6 +607,7 @@ export class Session {
 		this.view.render(dt)
 		this.handles.sync(edited)
 		this.placeLabels()
+		this.placePrize(dt)
 		if (this.view.mapProgress < 0.5) this.damages.update(dt)
 		else this.damages.clear()
 
@@ -940,6 +940,7 @@ export class Session {
 	private placeLabels() {
 		const used = new Set<string>()
 		const map = this.view.mapProgress > 0.5
+		const marks: { el: HTMLElement; ship: Ship; share: number; trader: boolean; room: number }[] = []
 		for (const ship of this.game.world.ships) {
 			if (!this.game.sees(ship) || (map && (ship.category === 'tower' || isBeast(ship.category)))) continue
 			const el = this.label(`ship-${ship.id}`, used)
@@ -956,8 +957,12 @@ export class Session {
 			el.classList.toggle('dot', map)
 			el.classList.toggle('trader', trader)
 			el.classList.toggle('angry', ship.targetId !== null && ship.owner === 'enemy')
-			this.place(el, ship, map ? 0 : this.mastHeight(ship))
-			el.style.opacity = this.view.shareOf(ship.id).toFixed(2)
+			const visible = this.view.shareOf(ship.id)
+			if (map) marks.push({ el, ship, share: visible, trader, room: this.pointer(ship, trader, visible, used) })
+			else {
+				this.place(el, ship, this.mastHeight(ship))
+				el.style.opacity = visible.toFixed(2)
+			}
 			const { maxHp } = statsFor(ship)
 			const share = Math.max(0, ship.hp / maxHp)
 			const life = map ? '' : `${Math.max(0, Math.ceil(ship.hp))}/${maxHp}`
@@ -1046,6 +1051,7 @@ export class Session {
 			if (detail.textContent !== state) detail.textContent = state
 			this.place(el, port.dock, 0)
 		}
+		this.spread(marks, written)
 		for (const [key, el] of this.labels)
 			if (!used.has(key)) {
 				el.remove()
@@ -1053,10 +1059,64 @@ export class Session {
 			}
 	}
 
+	/** Il pulsante per conquistare un porto sta dove il molo tocca terra e segue la mappa. */
+	private placePrize(dt: number) {
+		const { prize, player } = this.game
+		if (!prize || !player || !this.prizeButton.held) return
+		const ashore = {
+			x: prize.dock.x - Math.sin(prize.dockHeading) * INLAND,
+			z: prize.dock.z - Math.cos(prize.dockHeading) * INLAND,
+		}
+		const half = shipLength(player.level) / 2
+		const ends = [half, -half].map(d => ({ x: player.x + Math.sin(player.heading) * d, z: player.z + Math.cos(player.heading) * d }))
+		const seen = ends.flatMap(p => [this.view.toScreen(p), this.view.toScreen(p, this.mastHeight(player))])
+		const ship = {
+			left: Math.min(...seen.map(p => p.x)),
+			right: Math.max(...seen.map(p => p.x)),
+			top: Math.min(...seen.map(p => p.y)),
+			bottom: Math.max(...seen.map(p => p.y)),
+		}
+		this.prizeButton.update(this.view.toScreen(ashore, 2), { width: window.innerWidth, height: window.innerHeight }, ship, dt)
+	}
+
 	private mastHeight(ship: Ship) {
 		if (ship.category === 'tower') return 10
 		if (isBeast(ship.category)) return beastHeight(ship.category, ship.level)
 		return shipHeight(ship.level) + 1.5
+	}
+
+	/** La freccetta di una nave troppo piccola da vedere. Dice quanto spazio lasciare tra la nave e la sua scritta. */
+	private pointer(ship: Ship, trader: boolean, share: number, used: Set<string>) {
+		const length = this.view.lengthOf(ship)
+		const from = this.view.toScreen(ship)
+		const to = this.view.toScreen({ x: ship.x + Math.sin(ship.heading), z: ship.z + Math.cos(ship.heading) })
+		const [dx, dy] = [to.x - from.x, to.y - from.y]
+		const slope = Math.abs(dy) / (Math.hypot(dx, dy) || 1)
+		if (length >= TINY) return 3 + (length / 2) * Math.max(0.35, slope)
+		const el = this.label(`pointer-${ship.id}`, used)
+		el.className = `pointer ${trader ? 'trader' : ship.owner} ${ship.id === this.game.world.playerId ? 'me' : ''}`
+		el.style.opacity = share.toFixed(2)
+		el.style.transform = `translate3d(${from.x.toFixed(1)}px, ${from.y.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${Math.atan2(dx, -dy).toFixed(3)}rad)`
+		return 10
+	}
+
+	/** Le scritte delle navi sulla mappa: sopra o sotto la nave, e se non c'è posto resta solo la nave. */
+	private spread(marks: { el: HTMLElement; ship: Ship; share: number; trader: boolean; room: number }[], written: Box[]) {
+		const rank = ({ ship, trader }: (typeof marks)[number]) => (ship.id === this.game.world.playerId ? 0 : trader ? 1 : 2)
+		for (const { el, ship, share, room } of marks.sort((a, b) => rank(a) - rank(b) || a.ship.id - b.ship.id)) {
+			const { x, y } = this.view.toScreen(ship)
+			const half = (el.textContent!.length * 7) / 2
+			const [above, below] = [y - room - 16, y + room]
+			// Prima il lato dov'era già, così due navi vicine non fanno saltare le scritte.
+			const free = (el.dataset.side === 'below' ? [below, above] : [above, below]).find(
+				top => !written.some(o => o.left < x + half && x - half < o.right && o.top < top + 16 && top < o.bottom),
+			)
+			el.style.opacity = free === undefined ? '0' : share.toFixed(2)
+			if (free === undefined) continue
+			el.dataset.side = free === below ? 'below' : 'above'
+			written.push({ left: x - half, right: x + half, top: free, bottom: free + 16 })
+			el.style.transform = `translate3d(${x.toFixed(1)}px, ${free.toFixed(1)}px, 0) translate(-50%, 0)`
+		}
 	}
 
 	private label(key: string, used: Set<string>) {
