@@ -897,7 +897,10 @@ export class View {
 		this.wakes.follow(ship.id, ship.x, ship.z, ship.heading, Math.max(0, ship.speed), length, beam, this.time, view.fading.share)
 		view.spray -= dt * ship.speed
 		if (view.spray > 0 || ship.speed < 3.6) return
-		view.spray = 0.55
+		// Quando la prua cade nell'onda ne alza di più.
+		const plunge = Math.max(0, Math.sin((this.time * 1.3 + view.phase) * 0.8 + 0.6))
+		view.spray = 0.75 - plunge * 0.4
+		const force = Math.min(1.8, (ship.speed / 8) * (0.6 + beam * 0.18) * (0.6 + plunge))
 		const sin = Math.sin(ship.heading)
 		const cos = Math.cos(ship.heading)
 		for (const side of [-1, 1])
@@ -906,6 +909,7 @@ export class View {
 				ship.z + cos * length * 0.42 - sin * side * beam * 0.5,
 				cos * side,
 				-sin * side,
+				force,
 			)
 	}
 

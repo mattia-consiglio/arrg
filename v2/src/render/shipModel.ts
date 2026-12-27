@@ -1,17 +1,18 @@
-import type * as THREE from 'three'
 import { CATEGORIES, MAX_LOOK_LEVEL, shipLength } from '../sim/data'
 import type { BeastId, CategoryId, FactionId, Owner, Ship } from '../sim/types'
 import { SHIP_LOOKS, type Look, type Mast } from './shipLooks'
-import { flagCloth, sailCloth, Voxels } from './voxel'
+import { add, CANVAS, clamp, GLASS, IRON, mix, PLAIN, PLANKS, Shipyard, smooth, spread, unit, type V3 } from './shipyard'
 
-/** Lato di un cubetto delle navi. Piccolo apposta: l'effetto pixel resta discreto. */
-export const SHIP_VOXEL = 0.17
+/** Unità in cui sono misurati i fianchi in `shipLooks`. */
+const STEP = 0.17
 
 const WOOD = { dark: 0x5e3620, deck: 0xc08f58, mast: 0x6b4226 }
-const IRON = 0x2b2d33
+const GUN = 0x24262b
+const ROPE = 0x3b2d20
+const GOLD = 0xe8b440
 const LANTERN = 0xffd56b
-/** Vetri: di giorno ambra, di notte accesi. */
-const WINDOW = 0xe9b85c
+/** Vetri: di giorno scuri con il cielo che ci si specchia, di notte accesi. */
+const WINDOW = 0x4a6470
 
 interface Colors {
 	sail: number
@@ -48,7 +49,7 @@ const COLORS: Record<Owner | FactionId, Record<ShipCategory, Colors>> = {
 
 /** Metà della larghezza dello scafo in unità di mondo. */
 export const shipBeam = (category: ShipCategory, level: number) =>
-	(shipLength(level) * CATEGORIES[category].beam + SHIP_VOXEL) / 2
+	(shipLength(level) * CATEGORIES[category].beam + STEP) / 2
 
 /** La bocca di un cannone rispetto al centro della nave. `side` è 1 verso +x, -1 verso -x. */
 interface Muzzle {
@@ -58,8 +59,11 @@ interface Muzzle {
 	z: number
 }
 
-/** Altezza di un piano dei castelli, in cubetti. */
-const STOREY = 4
+/** Altezza di un piano dei castelli, e del parapetto. */
+const STOREY = 0.64
+const RAIL = 0.27
+/** Quanto lo scafo scende sotto il pelo dell'acqua. */
+const DRAUGHT = 0.75
 
 const lookOf = (level: number) => SHIP_LOOKS[Math.max(1, Math.min(level, MAX_LOOK_LEVEL)) - 1]
 
@@ -70,349 +74,565 @@ function mastsOf(category: ShipCategory, look: Look): Mast[] {
 	return [{ ...next, at: 0.2 }, { ...tallest, at: 0.5 }]
 }
 
-const cubes = (level: number) => Math.round(shipLength(level) / SHIP_VOXEL)
-
 /** Altezza del ponte sull'acqua, in unità di mondo. */
-export const deckHeight = (level: number) => lookOf(level).depth * SHIP_VOXEL
+export const deckHeight = (level: number) => (lookOf(level).depth - 3) * STEP
 
-/** Altezza della punta dell'albero più alto sull'acqua, in unità di mondo. */
-export function shipHeight(level: number) {
-	const { depth, masts } = lookOf(level)
-	return (depth + Math.max(...masts.map(m => m.height)) * cubes(level)) * SHIP_VOXEL
-}
+/** Altezza della punta dell'albero più alto sull'acqua. */
+export const shipHeight = (level: number) => deckHeight(level) + Math.max(...lookOf(level).masts.map(m => m.height)) * shipLength(level)
 
 /**
  * Costruisce la nave dai suoi dati: ogni livello ha il suo aspetto, con ponti,
  * castelli, alberi, vele e finestre propri. La prua guarda verso +z.
  */
-export function buildShipVoxels(owner: Owner | FactionId, category: ShipCategory, lookLevel: number) {
+export function buildShip(owner: Owner | FactionId, category: ShipCategory, lookLevel: number) {
 	const colors = COLORS[owner][category]
 	const level = Math.max(1, Math.min(lookLevel, MAX_LOOK_LEVEL))
 	const look = lookOf(level)
 	const masts = mastsOf(category, look)
-	const length = cubes(level)
-	const beam = Math.round((length * CATEGORIES[category].beam) / 2) * 2 + 1
-	const { depth } = look
-	const mastTop = Math.round(length * Math.max(...masts.map(m => m.height)))
-	const bowsprit = Math.round(length * (level === 1 ? 0.06 : 0.2))
-	const v = new Voxels(beam + 26, depth + Math.max(mastTop, look.stern * STOREY) + 26, length + bowsprit + 8)
-	const cx = Math.floor(v.w / 2)
+	const length = shipLength(level)
+	const beam = shipBeam(category, level)
+	const deck = deckHeight(level)
 	const { wood, plank, trim } = look.hull
 	const band = look.hull.band || colors.stripe
+	const yard = new Shipyard()
+	const lamps = new Shipyard()
+	const big = level >= 5
+	const rail = level === 1 ? 0.14 : level < 4 ? 0.2 : RAIL
 
-	/** Piani sopra il ponte: a gradini, più corti salendo. */
-	const storeys = (z: number) => {
-		const t = z / (length - 1)
+	// --- Forma dello scafo. `t` va da 0 a poppa a 1 a prua ---
+
+	/** La linea del ponte sale verso le estremità. */
+	const sheer = (t: number) => length * 0.02 * (2 * t - 0.92) ** 2
+	const sternEnd = (k: number) => 0.34 - k * 0.045
+	const bowStart = (k: number) => 0.8 + k * 0.05
+	const storeys = (t: number) => {
 		let count = 0
-		while (count < look.stern && t < 0.34 - count * 0.045) count++
+		while (count < look.stern && t < sternEnd(count)) count++
 		if (count) return count
-		while (count < look.bow && t > 0.8 + count * 0.05 && t < 0.95) count++
+		while (count < look.bow && t > bowStart(count)) count++
 		return count
 	}
-	const top = (z: number) => depth + storeys(Math.max(0, Math.min(length - 1, z))) * STOREY
-	const halfWidth = (z: number, y: number) => {
-		const t = z / (length - 1)
-		const bow = t > 0.6 ? Math.sqrt(Math.max(0, 1 - ((t - 0.6) / 0.4) ** 2)) : 1
-		const stern = t < 0.15 ? 0.78 + (t / 0.15) * 0.22 : 1
-		const flare = 0.5 + 0.5 * Math.sqrt(Math.min(1, y / (Math.min(depth, 12) * 0.7)))
-		// Sopra il ponte i castelli si stringono un po' a ogni piano.
-		const lean = 1 - Math.max(0, y - depth) * 0.009
-		return ((beam - 1) / 2) * bow * stern * flare * lean
+	const deckAt = (t: number) => deck + sheer(t) + storeys(t) * STOREY
+	const full = category === 'cargo' ? 0.7 : 0.58
+	/** Mezza larghezza a una certa altezza: stretta in basso, piena al galleggiamento, un po' rientrante in alto. */
+	const wide = (t: number, y: number) => {
+		const h = (y + DRAUGHT) / (deck + DRAUGHT)
+		const start = full - 0.14 * (1 - clamp(h))
+		const bow = t > start ? Math.max(0, 1 - ((t - start) / (1 - start)) ** 2.1) ** (category === 'cargo' ? 0.58 : 0.72) : 1
+		const stern = mix(0.8 - 0.25 * (1 - clamp(h * 1.6)), 1, smooth(0, 0.2, t))
+		const belly = h < 0.6 ? 0.42 + 0.58 * Math.sin((clamp(h) / 0.6) * Math.PI * 0.5) ** 0.7 : 1 - (big ? 0.11 : -0.03) * smooth(0.55, 1.25, h) - Math.max(0, h - 1.25) * 0.045
+		return beam * bow * stern * belly
 	}
-	const edgeAt = (z: number, y: number) => Math.round(halfWidth(z, y))
-	/** Riga dei cannoni: la prima subito sotto il ponte. */
-	const rowY = (row: number) => Math.max(depth - 4, 5) - row * 4
-	const rows = category === 'cargo' ? Math.min(1, look.gunRows) : look.gunRows
+	const rake = (t: number, y: number) => (y * 0.2 + 0.1) * smooth(0.78, 1, t) - (Math.max(0, y) * 0.13 + 0.05) * smooth(0.12, 0, t)
+	const hull = (t: number, y: number, side: number): V3 => [side * wide(t, y), y, (t - 0.5) * length + rake(t, y)]
+	/** Verso fuori in un punto del fianco. */
+	const outward = (t: number, y: number, side: number) => {
+		const along = add(hull(Math.min(1, t + 0.004), y, side), hull(Math.max(0, t - 0.004), y, side), -1)
+		const up = add(hull(t, y + 0.02, side), hull(t, y - 0.02, side), -1)
+		const n = unit([along[1] * up[2] - along[2] * up[1], along[2] * up[0] - along[0] * up[2], along[0] * up[1] - along[1] * up[0]])
+		return { n: (n[0] * side < 0 ? [-n[0], -n[1], -n[2]] : n) as V3, along: unit(along), up: unit(up) }
+	}
 
-	// Scafo e castelli.
-	for (let z = 0; z < length; z++) {
-		const high = top(z)
-		for (let y = 0; y <= high + 1; y++) {
-			const edge = edgeAt(z, y)
-			for (let x = -edge; x <= edge; x++) {
-				const outer = Math.abs(x) >= edge - 0.5 || z === 0 || halfWidth(z + 1, y) < Math.abs(x) - 0.5
-				if (y > high) {
-					// Il parapetto: pieno sulle barche, a colonnine sulle navi grandi.
-					if (outer && (level < 5 || z % 3 !== 1)) v.set(cx + x, y, z, trim)
-					continue
-				}
-				const wall = y > depth && top(z + 1) < y
-				let color = y === high ? ((z + (x >> 2) * 3) % 5 === 0 ? 0xb07f4b : WOOD.deck) : wood
-				if (outer || wall) {
-					color = y % 3 === 0 ? plank : wood
-					if (y < 4) color = level >= 8 ? 0x6e2f28 : WOOD.dark
-					const up = y - depth
-					if (up > 0 && up % STOREY === 0) color = trim
-					if (y === depth) color = trim
-					for (let row = 0; row < look.gunRows; row++) if (y === rowY(row) + 2 || (level >= 7 && y === rowY(row) - 1)) color = band
-					if (level < 7 && y === depth - 1) color = colors.stripe
-				}
-				v.set(cx + x, y, z, color)
+	// Le stazioni lungo lo scafo sono più fitte a prua, e doppie dove cambia il numero di piani.
+	const steps = [...Array.from({ length: look.stern }, (_, k) => sternEnd(k)), ...Array.from({ length: look.bow }, (_, k) => bowStart(k))]
+	const stations = [...spread(0, 0.2, 7), ...spread(0.2, full, 9).slice(1), ...spread(0, 1, 16).slice(1).map(s => full + (1 - full) * (1 - (1 - s) ** 1.7)), ...steps.flatMap(t => [t - 0.006, t + 0.006])].sort((a, b) => a - b).filter((t, i, all) => !i || t - all[i - 1] > 1e-4)
+
+	/** Righe dei cannoni: la prima subito sotto il ponte. Sulle barche i pezzi stanno sul parapetto. */
+	const onRail = deck < 0.8
+	const rowY = (row: number) => (onRail ? deck + rail + 0.02 : deck - 0.42 - row * 0.54)
+	const gunRows = onRail ? 1 : look.gunRows
+	const rows = category === 'cargo' ? Math.min(1, gunRows) : gunRows
+
+	// --- Fianchi ---
+	const bottom = level >= 8 ? 0x6b2c24 : WOOD.dark
+	const cuts = new Set([-DRAUGHT, -0.3, 0.02, 0.16, deck - 0.1, deck])
+	if (!onRail) for (let row = 0; row < gunRows; row++) for (const e of [-0.21, 0.21]) cuts.add(rowY(row) + e)
+	const heights = [...cuts].filter(y => y <= deck).sort((a, b) => a - b)
+	const paint = (y: number) => {
+		if (y < 0.09) return bottom
+		if (!onRail) for (let row = 0; row < gunRows; row++) if (Math.abs(y - rowY(row)) < 0.2) return level >= 7 ? band : row ? plank : wood
+		if (y > deck - 0.1 && !big) return colors.stripe
+		return level >= 7 && y > 0.2 ? wood : plank
+	}
+	const below = (t: number) => mix(0.62, 1, smooth(-0.2, 0.9, t))
+	for (const side of [-1, 1]) {
+		heights.slice(1).forEach((high, j) => {
+			const low = heights[j]
+			const color = paint((low + high) / 2)
+			yard.sheet(stations, high - low > 0.3 ? [0, 0.5, 1] : [0, 1], (t, v) => {
+				const y = mix(low, high, v)
+				return hull(t, y + sheer(t) * smooth(0, deck, y), side)
+			}, { color, kind: PLANKS, shade: (_, v) => below(mix(low, high, v)), grain: (t, v) => [t * length, mix(low, high, v)] }, { facing: [side, 0, 0] })
+		})
+		// Dal ponte in su: castelli e parapetto, con dentro la parte che si vede dal ponte.
+		const topAt = (t: number) => deckAt(t) + rail
+		yard.sheet(stations, spread(0, 1, 5), (t, v) => hull(t, mix(deck + sheer(t), topAt(t), v), side), {
+			color: (t, v) => (mix(deck + sheer(t), topAt(t), v) > deck + sheer(t) + 0.3 ? wood : plank), kind: PLANKS, grain: (t, _, p) => [t * length, p[1]],
+		}, { facing: [side, 0, 0] })
+		yard.sheet(stations.filter(t => t < 0.995), [0, 1], (t, v) => {
+			const y = mix(deckAt(t) - 0.04, topAt(t), v)
+			const [x, , z] = hull(t, y, side)
+			return [side * Math.max(0, Math.abs(x) - 0.09), y, z]
+		}, { color: plank, kind: PLANKS, shade: (_, v) => mix(0.5, 0.85, v), grain: (t, _, p) => [t * length, p[1]] }, { facing: [-side, 0, 0] })
+		// Capo di banda.
+		yard.sheet(stations, spread(0, 1, 3), (t, v) => {
+			const y = topAt(t)
+			const [x, , z] = hull(t, y, side)
+			const edge = Math.abs(x)
+			return [side * Math.max(0, edge + mix(0.05, -0.12, smooth(0.3, 0.7, v))), y + mix(-0.05, 0.05, smooth(0, 0.33, v)) - mix(0, 0.07, smooth(0.67, 1, v)), z]
+		}, { color: trim, kind: PLANKS }, { facing: [0, 1, 0] })
+		// Le cinte: tavole spesse che corrono da poppa a prua.
+		const wales = onRail ? [deck - 0.06] : [deck - 0.03, ...Array.from({ length: gunRows }, (_, row) => rowY(row) - 0.26)]
+		for (const y of wales) yard.tube(stations.filter((_, i) => i % 2 === 0 || i === stations.length - 1).map(t => {
+			const at = y + sheer(t) * smooth(0, deck, y)
+			return add(hull(t, at, side), outward(Math.min(t, 0.985), at, side).n, 0.012)
+		}), 0.05, y > deck - 0.1 ? trim : 0x2a1a11, { sides: 5, caps: false, kind: PLANKS })
+		for (let k = 1; k <= look.stern; k++)
+			yard.tube(spread(0, sternEnd(k - 1), 6).map(t => add(hull(t, deck + sheer(t) + k * STOREY, side), [side, 0, 0], 0.012)), 0.04, trim, { sides: 5, caps: false })
+		if (category === 'ward')
+			// Un vascello ha il fianco corazzato con piastre di ferro.
+			for (let i = 0; i < Math.round(length * 0.9); i++) {
+				const t = 0.14 + (i / Math.round(length * 0.9)) * 0.68
+				plate(t, 0.42, side, 0.66, 0.4, 0.035, 0x7d868f, IRON)
+				for (const [a, b] of [[-0.26, 0.13], [0.26, 0.13], [-0.26, -0.13], [0.26, -0.13]]) plate(t + a / length, 0.42 + b, side, 0.05, 0.05, 0.055, 0xaab2ba, IRON)
 			}
+	}
+
+	/** Un riquadro appoggiato sul fianco, `off` in fuori. */
+	function plate(t: number, y: number, side: number, w: number, h: number, off: number, color: number, kind = PLAIN, into = yard) {
+		const { n, along, up } = outward(t, y, side)
+		const c = add(hull(t, y, side), n, off)
+		into.sheet([-1, 1], [-1, 1], (u, v) => add(add(c, along, (u * w) / 2), up, (v * h) / 2), { color, kind }, { facing: n })
+	}
+	/** Una finestra con la sua cornice, che di notte si accende. */
+	const pane = (t: number, y: number, side: number, w: number, h: number) => {
+		plate(t, y, side, w + 0.09, h + 0.09, 0.022, trim)
+		plate(t, y, side, w, h, 0.034, WINDOW, GLASS)
+		plate(t, y, side, w, h, 0.036, WINDOW, GLASS, lamps)
+		plate(t, y, side, 0.025, h, 0.042, WOOD.dark)
+	}
+
+	// --- Ponti ---
+	const planks = (from: number, to: number, floor: number, shadow: number) => {
+		const ts = stations.filter(t => t > from + 0.004 && t < to - 0.004)
+		yard.sheet([from, ...ts, Math.min(to, 0.985)], spread(-1, 1, 6), (t, u) => {
+			const y = floor + sheer(t)
+			return [u * Math.max(0.01, wide(t, y) - 0.06), y + (1 - u * u) * 0.05, (t - 0.5) * length + rake(t, y)]
+		}, { color: WOOD.deck, kind: PLANKS, shade: (t, u) => mix(0.62, 1, smooth(1, 0.72, Math.abs(u))) * mix(1, 0.7, shadow * smooth(from + 0.07, from, t)), grain: (t, u) => [t * length, u * beam] }, { facing: [0, 1, 0] })
+	}
+	if (level > 1) planks(look.stern ? sternEnd(0) : 0, look.bow ? bowStart(0) : 1, deck, look.stern ? 1 : 0)
+	/** La parete di un castello, con porta e finestre, e la balaustra del ponte sopra. */
+	const bulkhead = (t: number, k: number, facing: number) => {
+		const [low, high] = [deck + sheer(t) + (k - 1) * STOREY, deck + sheer(t) + k * STOREY]
+		const at = (u: number, y: number, off = 0): V3 => [u * (wide(t, y) - 0.05), y, (t - 0.5) * length + facing * off]
+		const fixed = (x: number, y: number, w: number, h: number, off: number, color: number, kind = PLAIN, into = yard) =>
+			into.sheet([-1, 1], [-1, 1], (u, v) => [x + (u * w) / 2, y + (v * h) / 2, (t - 0.5) * length + facing * off], { color, kind }, { facing: [0, 0, facing] })
+		yard.sheet(spread(-1, 1, 4), [low - 0.05, high], (u, y) => at(u, y), { color: wood, kind: PLANKS, shade: (_, y) => (y > high - 0.1 ? 0.75 : 1) }, { facing: [0, 0, facing] })
+		const middle = (low + high) / 2
+		const half = wide(t, middle)
+		fixed(0, middle - 0.04, 0.4, 0.54, 0.02, trim)
+		fixed(0, middle - 0.05, 0.3, 0.48, 0.03, 0x3b2113, PLANKS)
+		for (let x = 0.52; x < half - 0.3; x += 0.44)
+			for (const s of [-1, 1]) {
+				fixed(s * x, middle + 0.04, 0.29, 0.31, 0.02, trim)
+				fixed(s * x, middle + 0.04, 0.21, 0.23, 0.03, WINDOW, GLASS)
+				fixed(s * x, middle + 0.04, 0.21, 0.23, 0.032, WINDOW, GLASS, lamps)
+				fixed(s * x, middle + 0.04, 0.02, 0.23, 0.04, WOOD.dark)
+			}
+		const bar = (y: number, r: number) => yard.tube([at(-1, y, 0.01), at(0, y, 0.01), at(1, y, 0.01)], r, trim, { sides: 5, caps: false })
+		bar(high, 0.045)
+		bar(high + rail, 0.035)
+		const posts = Math.max(4, Math.round((half * 2) / 0.24))
+		for (let i = 1; i < posts; i++) {
+			const [x, , z] = at((i / posts) * 2 - 1, high)
+			yard.tube([[x, high, z], [x, high + rail, z]], 0.022, trim, { sides: 4, caps: false })
 		}
 	}
-	// La barca più piccola è aperta: si vedono le panche.
-	if (level === 1)
-		for (let z = 5; z < length - 9; z++) {
-			const edge = edgeAt(z, depth) - 2
-			for (let x = -edge; x <= edge; x++) {
-				v.set(cx + x, depth, z, 0)
-				v.set(cx + x, depth - 1, z, z % 8 < 2 ? WOOD.deck : WOOD.dark)
+	for (let k = 1; k <= look.stern; k++) {
+		planks(0, sternEnd(k - 1), deck + k * STOREY, k < look.stern ? 1 : 0)
+		bulkhead(sternEnd(k - 1), k, 1)
+	}
+	for (let k = 1; k <= look.bow; k++) {
+		planks(bowStart(k - 1), 1, deck + k * STOREY, 0)
+		bulkhead(bowStart(k - 1), k, -1)
+	}
+	if (level === 1) {
+		// La barca più piccola è aperta: si vedono il fondo, le ordinate e le panche.
+		yard.sheet(stations.filter(t => t < 0.97), spread(-1, 1, 8), (t, u) => {
+			const y = mix(0.1, deck + sheer(t), Math.abs(u) ** 2.2)
+			return [u * Math.max(0.01, wide(t, y) - 0.1), y, (t - 0.5) * length + rake(t, y)]
+		}, { color: WOOD.deck, kind: PLANKS, shade: (_, u) => mix(0.55, 0.85, Math.abs(u)), grain: (t, u) => [t * length, u * beam] }, { facing: [0, 1, 0] })
+		for (const t of [0.16, 0.34, 0.72]) yard.box([0, deck - 0.03, (t - 0.5) * length], [wide(t, deck) * 1.86, 0.07, 0.34], 0xb98a55)
+		yard.lathe([0.4, 0.16, -length * 0.1], [0, 1, 0], [[0.13, 0], [0.17, 0.15], [0.13, 0.3]], 0x8a5a34, { kind: PLANKS })
+	}
+
+	// --- Specchio di poppa ---
+	const roof = deckAt(0) + rail
+	const aft = (u: number, y: number, off = 0): V3 => {
+		const [x, , z] = hull(0, y, 1)
+		return [u * x, y, z - off]
+	}
+	const crown = level >= 7 ? 0.62 : level >= 4 ? 0.2 : 0.05
+	const seams = [...new Set([...heights, ...spread(deck, roof, Math.max(1, look.stern))])].sort((a, b) => a - b)
+	seams.slice(1).forEach((high, j) => {
+		const low = seams[j]
+		yard.sheet(spread(-1, 1, 6), [low, high], (u, y) => aft(u, y), { color: high > deck ? wood : paint((low + high) / 2), kind: PLANKS, shade: (_, y) => below(y) }, { facing: [0, 0, -1] })
+	})
+	yard.sheet(spread(-1, 1, 14), [0, 1], (u, v) => aft(u, roof + v * (0.05 + crown * (1 - u * u) ** 0.8), 0), { color: level >= 7 ? band : trim, kind: PLANKS }, { facing: [0, 0, -1], both: true })
+	yard.tube(spread(-1, 1, 14).map(u => aft(u, roof + 0.05 + crown * (1 - u * u) ** 0.8, 0.01)), 0.05, trim, { sides: 5 })
+	const glazed = (y: number, h: number) => {
+		const half = wide(0, y)
+		const n = Math.max(1, Math.round((half * 2 - 0.3) / 0.46))
+		for (let i = 0; i < n; i++) {
+			const x = (i - (n - 1) / 2) * 0.46
+			const at = (w: number, tall: number, off: number, color: number, kind = PLAIN, into = yard) =>
+				into.sheet([-1, 1], [-1, 1], (u, v) => {
+					const [, yy, z] = aft(0, y + (v * tall) / 2, off)
+					return [x + (u * w) / 2, yy, z]
+				}, { color, kind }, { facing: [0, 0, -1] })
+			at(0.38, h + 0.1, 0.02, trim)
+			at(0.28, h, 0.032, WINDOW, GLASS)
+			at(0.28, h, 0.034, WINDOW, GLASS, lamps)
+			at(0.022, h, 0.042, WOOD.dark)
+			at(0.28, 0.022, 0.043, WOOD.dark)
+		}
+	}
+	for (let k = 0; k < look.stern; k++) {
+		const y = deck + sheer(0) + (k + 0.5) * STOREY
+		if (level >= 2) glazed(y, 0.32)
+		yard.tube(spread(-1, 1, 6).map(u => aft(u, y - STOREY / 2, 0.02)), 0.055, trim, { sides: 5 })
+		if (level >= 3) for (let t = 0.06; t < sternEnd(k) - 0.03; t += 0.62 / length) for (const s of [-1, 1]) pane(t, deck + sheer(t) + (k + 0.5) * STOREY, s, 0.24, 0.26)
+	}
+	if (level >= 7) glazed(deck - 0.36, 0.3)
+	if (!look.stern) yard.box([0, 0.1, -length / 2 - 0.12], [0.06, deck + 0.7, 0.24], WOOD.dark)
+	else yard.box([0, 0.05, -length / 2 - 0.2], [0.09, 1.1, 0.32], WOOD.dark)
+	// Gallerie: torrette vetrate ai lati della poppa.
+	if (look.galleries)
+		for (const s of [-1, 1]) {
+			const tall = Math.min(3, look.stern) * STOREY
+			const base: V3 = [s * (wide(0.05, deck) + 0.02), deck - 0.5, -length * 0.45]
+			yard.tube([0, 0.3, 0.5, tall + 0.5, tall + 0.75, tall + 1].map(y => add(base, [0, 1, 0], y - 0.1)), t => [0.05, 0.24, 0.33, 0.33, 0.2, 0.02][Math.round(t * 5)], t => (t > 0.7 ? trim : wood), { sides: 10, kind: PLANKS })
+			for (let k = 0; k < Math.min(3, look.stern); k++) {
+				const y = deck + 0.3 + k * STOREY
+				yard.tube([add(base, [0, 1, 0], y - base[1] - 0.24), add(base, [0, 1, 0], y - base[1] - 0.18)], 0.38, trim, { sides: 10 })
+				for (const a of [-1.1, 0, 1.1]) {
+					const n: V3 = [Math.cos(a) * s, 0, Math.sin(a)]
+					const c = add(add(base, [0, 1, 0], y - base[1] + 0.05), n, 0.335)
+					for (const [into, off] of [[yard, 0], [lamps, 0.002]] as const)
+						into.sheet([-1, 1], [-1, 1], (u, v) => add(add(c, n, off), [-n[2] * u * 0.1, v * 0.15, n[0] * u * 0.1]), { color: WINDOW, kind: GLASS }, { facing: n })
+				}
 			}
 		}
+	for (let i = 0; i < look.lanterns; i++) {
+		const x = (i - (look.lanterns - 1) / 2) * beam * 0.62
+		const high = roof + crown + (i === (look.lanterns - 1) / 2 ? 0.42 : 0.22)
+		const z = aft(0, roof)[2] - 0.12
+		const s = level >= 6 ? 1 : 0.72
+		yard.tube([[x, roof, z + 0.1], [x, high - 0.15 * s, z], [x, high, z]], 0.03, GUN, { sides: 5 })
+		yard.lathe([x, high, z], [0, 1, 0], [[0.09 * s, 0], [0.13 * s, 0.05 * s], [0.13 * s, 0.07 * s]], trim)
+		for (const [into, r] of [[yard, 0.11], [lamps, 0.113]] as const) into.lathe([x, high + 0.07 * s, z], [0, 1, 0], [[r * s, 0], [(r + 0.03) * s, 0.2 * s], [r * s, 0.26 * s]], LANTERN, { kind: GLASS })
+		yard.lathe([x, high + 0.33 * s, z], [0, 1, 0], [[0.15 * s, 0], [0.08 * s, 0.09 * s], [0.02, 0.17 * s]], trim)
+	}
 
-	// Portelli aperti e bocche dei cannoni, sfalsati tra una fila e l'altra.
+	// --- Cannoni ---
 	const guns = 2 + Math.floor(level * 0.75) + (category === 'bomb' ? 1 : 0)
 	const muzzles: Muzzle[] = []
 	for (let row = 0; row < rows; row++)
 		for (let i = 0; i < guns; i++) {
-			const z = Math.round(length * (0.2 + (0.56 * (i + 0.5 + (row % 2) * 0.35)) / guns))
-			const y = rowY(row)
-			if (y < 1) continue
-			const edge = edgeAt(z, y)
+			const t = 0.2 + (0.56 * (i + 0.5 + (row % 2) * 0.35)) / guns
+			const y = rowY(row) + sheer(t)
 			for (const s of [-1, 1]) {
-				v.box(cx + s * edge, y, z, cx + s * edge, y + 1, z + 1, 0x1c120b)
-				if (level >= 5) v.box(cx + s * edge + s, y + 2, z, cx + s * edge + s, y + 2, z + 1, colors.stripe)
-				const [a, b] = [cx + s * (edge + 1), cx + s * (edge + (level >= 5 ? 3 : 2))]
-				v.box(Math.min(a, b), y, z, Math.max(a, b), y, z, IRON)
-				muzzles.push({ side: s, x: b + (s > 0 ? 1 : 0), y: y + 0.5, z: z + 0.5 })
+				const { n } = outward(t, onRail ? deck : y, s)
+				const from = onRail ? add(hull(t, deck, s), [-s * 0.16, y - deck, 0]) : hull(t, y, s)
+				const size = onRail ? 0.72 : 1
+				if (!onRail) {
+					plate(t, y, s, 0.42, 0.4, 0.012, trim)
+					plate(t, y, s, 0.33, 0.31, 0.024, 0x120b07)
+					// Il portello aperto, sollevato verso l'alto.
+					const { along } = outward(t, y + 0.2, s)
+					const hinge = add(hull(t, y + 0.18, s), n, 0.03)
+					yard.sheet([-1, 1], [0, 1], (u, v) => add(add(hinge, along, u * 0.17), [n[0], 0.45, n[2]], v * 0.27), { color: colors.stripe, kind: PLANKS }, { facing: [0, 1, 0], both: true })
+				}
+				const reach = 0.42 * size
+				yard.tube([0, 0.1, 0.82, 0.86, 1].map(k => add(from, [n[0], 0.03, n[2]], (k - 0.12) * reach)), k => [0.1, 0.085, 0.062, 0.085, 0.082][Math.round(k * 4)] * size, GUN, { sides: 8, kind: IRON })
+				const tip = add(from, [n[0], 0.03, n[2]], reach)
+				muzzles.push({ side: s, x: tip[0], y: tip[1], z: tip[2] })
 			}
 		}
 	if (look.portholes)
-		for (let z = Math.round(length * 0.22); z < length * 0.82; z += 5) {
-			const y = depth - 1
+		for (let t = 0.4; t < 0.8; t += 0.8 / length)
 			for (const s of [-1, 1]) {
-				v.set(cx + s * edgeAt(z, y), y, z, WINDOW)
-				v.set(cx + s * edgeAt(z + 1, y), y, z + 1, trim)
+				const y = deck - 0.14 + sheer(t)
+				const { n, along, up } = outward(t, y, s)
+				const c = hull(t, y, s)
+				const disc = (r: number, off: number, color: number, kind = PLAIN, into = yard) =>
+					into.sheet(spread(0, 1, 8), [0, 1], (a, v) => add(add(add(c, n, off), along, Math.cos(a * Math.PI * 2) * r * v), up, Math.sin(a * Math.PI * 2) * r * v), { color, kind }, { facing: n })
+				disc(0.1, 0.02, GOLD, IRON)
+				disc(0.068, 0.03, WINDOW, GLASS)
+				disc(0.068, 0.032, WINDOW, GLASS, lamps)
 			}
-		}
 
-	// Finestre dei castelli: specchio di poppa, fianchi e pareti verso il ponte.
-	const middle = Math.floor(length / 2)
-	for (let k = 0; k < look.stern; k++) {
-		const y = depth + k * STOREY + 2
-		for (let x = -edgeAt(0, y) + 2; x <= edgeAt(0, y) - 2; x++) if (Math.abs(x) % 3 !== 1 || level < 5) v.box(cx + x, y, 0, cx + x, y + 1, 0, x % 2 && level < 5 ? wood : WINDOW)
-		for (let z = 3; z < middle && top(z) > y; z += 4)
-			for (const s of [-1, 1]) v.box(cx + s * edgeAt(z, y), y, z, cx + s * edgeAt(z, y), y + 1, z, WINDOW)
-	}
-	if (level >= 3)
-		for (let z = 1; z < length - 1; z++)
-			for (let y = depth + 2; y < top(z); y += STOREY) {
-				if (top(z + 1) >= y) continue
-				// Una porta al centro e finestre ai lati.
-				v.box(cx, y - 1, z, cx, y + 1, z, WOOD.dark)
-				for (const x of [3, 6, 9]) if (x < edgeAt(z, y) - 1) for (const s of [-1, 1]) v.set(cx + s * x, y, z, WINDOW)
-			}
-	if (look.galleries)
-		for (let k = 0; k < Math.min(3, look.stern); k++) {
-			const y = depth + k * STOREY - 2
-			for (const s of [-1, 1])
-				for (let z = 0; z < 9; z++) {
-					const x = cx + s * (edgeAt(z, y) + 1)
-					v.set(x, y, z, trim)
-					v.box(x, y + 1, z, x, y + 2, z, z % 3 === 1 ? WINDOW : wood)
-					v.set(x, y + 3, z, trim)
-				}
-		}
-	// Coronamento e fanali.
-	const roof = top(0)
-	if (level >= 7) {
-		const half = edgeAt(0, roof)
-		for (let x = -half; x <= half; x++) v.box(cx + x, roof + 1, 0, cx + x, roof + 2 + Math.round((1 - (x / half) ** 2) * 3), 0, x % 3 ? trim : band)
-	}
-	for (let i = 0; i < look.lanterns; i++) {
-		const x = cx + Math.round((i - (look.lanterns - 1) / 2) * beam * 0.26)
-		const tall = roof + (level >= 7 ? 6 : 3)
-		v.box(x, roof + 1, 1, x, tall, 1, IRON)
-		v.box(x, tall + 1, 1, x, tall + (level >= 6 ? 2 : 1), level >= 6 ? 2 : 1, LANTERN)
-		if (level >= 6) v.set(x, tall + 3, 1, trim)
-	}
-
-	// Bompresso, polena e tagliamare.
-	const sprit = (i: number) => depth + 2 + Math.round(i * 0.42)
-	for (let i = 0; i < bowsprit; i++) v.box(cx, sprit(i), length - 2 + i, cx, sprit(i) + 1, length - 2 + i, WOOD.mast)
-	if (level >= 5) for (let i = 0; i < 5; i++) v.box(cx, depth - 5 + i, length - 1 + i, cx, depth - 1, length - 1 + i, i % 2 ? trim : wood)
+	// --- Prua: tagliamare, polena e bompresso ---
+	const stem = (y: number): V3 => [0, y, length / 2 + rake(1, y)]
+	const nose = deck + sheer(1)
+	yard.tube(spread(-DRAUGHT, nose + rail * 0.6, 8).map(y => add(stem(y), [0, 0, 1], big ? 0.05 + 0.34 * smooth(0.1, nose, y) ** 2 : 0.02)), t => mix(0.09, 0.07, t), plank, { sides: 6, kind: PLANKS })
+	const sprit = length * (level === 1 ? 0.06 : 0.22)
+	const heel: V3 = [0, nose + 0.08, length / 2 - 0.5]
+	const spritEnd: V3 = [0, nose + 0.12 + sprit * 0.42, length / 2 + sprit]
+	const onSprit = (t: number): V3 => [0, mix(heel[1], spritEnd[1], t), mix(heel[2], spritEnd[2], t)]
+	yard.tube([heel, onSprit(0.5), spritEnd], t => mix(0.1, 0.045, t) * (big ? 1.15 : 0.85), WOOD.mast, { sides: 7, kind: PLANKS })
+	if (big) for (const s of [-1, 1]) yard.tube([hull(0.94, nose - 0.25, s), [s * 0.16, nose - 0.12, length / 2 + 0.36], [0, nose + 0.06, length / 2 + 0.72]], 0.045, trim, { sides: 5 })
 	if (look.figurehead) {
-		v.box(cx - 1, depth - 3, length + 2, cx + 1, depth + 1, length + 4, 0xf0c04a)
-		v.box(cx, depth + 2, length + 3, cx, depth + 3, length + 5, 0xffe08a)
+		// Una figura dorata che si sporge in avanti: corpo, testa e ali.
+		const at: V3 = [0, nose - 0.18, length / 2 + 0.62]
+		yard.tube([at, add(at, [0, 0.26, 0.12]), add(at, [0, 0.44, 0.26])], t => [0.15, 0.17, 0.08][Math.round(t * 2)], GOLD, { sides: 8, kind: IRON })
+		yard.lathe(add(at, [0, 0.46, 0.27]), [0, 0.9, 0.4], [[0.03, 0], [0.1, 0.06], [0.1, 0.14], [0.02, 0.21]], 0xf6cf6a, { kind: IRON })
+		for (const s of [-1, 1]) yard.sheet([0, 0.5, 1], [0, 1], (u, v) => [s * (0.1 + u * 0.24), at[1] + 0.32 + u * 0.22 - v * (0.3 - u * 0.1), at[2] + 0.1 - u * 0.52], { color: GOLD, kind: IRON }, { both: true })
 	}
 
-	// Ponte: grate, lancia, carico o mortai.
-	const waist = Math.round(length * 0.56)
-	if (level >= 3) for (let z = -3; z <= 3; z++) for (let x = -2; x <= 2; x++) v.set(cx + x, depth + (Math.abs(x) === 2 || Math.abs(z) === 3 ? 1 : 0), waist + z, (x + z) % 2 ? 0x3a2415 : WOOD.dark)
-	if (look.boat && category !== 'cargo' && category !== 'bomb')
-		for (let z = -6; z <= 6; z++) {
-			const half = Math.round(2.4 * Math.sqrt(1 - (z / 7) ** 2))
-			for (let x = -half; x <= half; x++) v.box(cx + x, depth + 2, waist + 7 + z, cx + x, depth + (Math.abs(x) === half || Math.abs(z) === 6 ? 4 : 2), waist + 7 + z, Math.abs(x) === half ? colors.stripe : WOOD.deck)
+	// --- Sul ponte ---
+	const waist = (at: number): V3 => [0, deck + sheer(at) + 0.05, (at - 0.5) * length]
+	if (level >= 3) {
+		const at = waist(category === 'bomb' ? 0.4 : 0.6)
+		yard.box(add(at, [0, 0.05, 0]), [0.86, 0.1, 1.02], WOOD.dark)
+		for (let i = -3; i <= 3; i++) {
+			yard.box(add(at, [i * 0.11, 0.11, 0]), [0.035, 0.03, 0.9], 0x8a5c36)
+			yard.box(add(at, [0, 0.115, i * 0.13]), [0.76, 0.03, 0.035], 0x8a5c36)
 		}
+		// L'argano, con le barre infilate.
+		const cap = waist(look.stern ? sternEnd(0) + 0.07 : 0.4)
+		yard.lathe(cap, [0, 1, 0], [[0.19, 0], [0.11, 0.08], [0.11, 0.24], [0.19, 0.28], [0.19, 0.36]], WOOD.mast, { kind: PLANKS })
+		for (const a of [0.3, 1.35, 2.4]) yard.tube([add(cap, [Math.cos(a) * 0.4, 0.32, Math.sin(a) * 0.4]), add(cap, [-Math.cos(a) * 0.4, 0.32, -Math.sin(a) * 0.4])], 0.02, 0xa87a4a, { sides: 4 })
+	}
+	if (look.boat && category !== 'cargo' && category !== 'bomb') {
+		const at = add(waist(0.7), [0, 0.3, 0])
+		for (const z of [-0.5, 0.5]) yard.box(add(at, [0, -0.17, z]), [0.7, 0.16, 0.12], WOOD.dark)
+		const shape = (t: number) => 0.34 * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 4))
+		for (const s of [-1, 1]) {
+			yard.sheet(spread(0, 1, 10), [0, 0.5, 1], (t, v) => [s * shape(t) * (0.35 + 0.65 * v ** 0.6), at[1] - 0.12 + v * 0.3, at[2] + (t - 0.5) * 1.9], { color: (_, v) => (v > 0.6 ? colors.stripe : 0xc9a06a), kind: PLANKS }, { both: true, facing: [s, 0, 0] })
+		}
+		for (const z of [-0.45, 0.1, 0.55]) yard.box(add(at, [0, 0.07, z]), [0.6, 0.04, 0.16], WOOD.deck)
+	}
 	if (category === 'cargo') {
-		const [from, to] = [Math.round(length * 0.37), Math.round(length * 0.76)]
+		// Il carico cresce con il livello: casse, sacchi e barili legati sul ponte.
 		const stack = 1 + Math.floor(level / 4)
-		for (let z = from, i = 0; z < to; z += 4, i++)
-			for (let x = -edgeAt(z, depth) + 3, k = 0; x < edgeAt(z, depth) - 4; x += 4, k++) {
-				const high = ((i * 7 + k * 5) % (stack + 1)) * 3
-				if (high) v.box(cx + x, depth + 1, z, cx + x + 2, depth + high, z + 2, [0xa8743c, 0x8c9a5a, 0xc9a86a, 0x7a5636][(i * 3 + k) % 4])
+		const [from, to] = [0.38, 0.76]
+		const n = Math.floor(((to - from) * length) / 0.62)
+		for (let i = 0; i < n; i++)
+			for (let k = -2; k <= 2; k++) {
+				const t = from + ((i + 0.5) / n) * (to - from)
+				const x = k * 0.56
+				if (Math.abs(x) > wide(t, deck) - 0.42) continue
+				const base = add(waist(t), [x, 0, 0])
+				const high = (i * 7 + (k + 2) * 5) % (stack + 1)
+				for (let h = 0; h < high; h++) {
+					const what = (i * 3 + k + 2 + h) % 4
+					const at = add(base, [0, h * 0.46, 0])
+					if (what === 1) yard.lathe(at, [0, 1, 0], [[0.17, 0], [0.23, 0.12], [0.24, 0.23], [0.23, 0.34], [0.17, 0.46]], t2 => (Math.abs(t2 - 0.5) > 0.2 && Math.abs(t2 - 0.5) < 0.3 ? GUN : 0x8a5a34), { sides: 10, kind: PLANKS })
+					else if (what === 2) yard.lathe(at, [0, 1, 0], [[0.16, 0], [0.26, 0.09], [0.25, 0.26], [0.12, 0.38], [0.08, 0.44]], 0xcdb487, { sides: 9, kind: CANVAS })
+					else {
+						yard.box(add(at, [0, 0.23, 0]), [0.48, 0.46, 0.5], what ? 0x8f6b3e : 0xa8743c)
+						for (const e of [-0.21, 0.21]) yard.box(add(at, [e, 0.235, 0]), [0.06, 0.47, 0.53], 0x6d4826)
+					}
+				}
 			}
 	}
 	if (category === 'bomb')
 		for (let i = 0; i < 1 + Math.floor(level / 4); i++) {
-			const z = Math.round(length * (0.74 - i * 0.12))
-			v.box(cx - 3, depth + 1, z - 1, cx + 3, depth + 1, z + 5, WOOD.dark)
-			v.box(cx - 2, depth + 2, z, cx + 2, depth + 4, z + 4, IRON)
-			v.box(cx - 1, depth + 5, z + 2, cx + 1, depth + 7, z + 4, 0x16171b)
-			v.set(cx, depth + 7, z + 3, 0)
+			const at = waist(0.76 - i * 0.13)
+			yard.lathe(at, [0, 1, 0], [[0.58, 0], [0.58, 0.12], [0.5, 0.16]], WOOD.dark, { sides: 14, kind: PLANKS })
+			for (const s of [-1, 1]) yard.box(add(at, [s * 0.3, 0.3, 0]), [0.12, 0.34, 0.62], 0x4d3020)
+			const up: V3 = [0, 0.8, 0.6]
+			yard.tube([0, 0.12, 0.5, 0.56, 0.66].map(d => add(add(at, [0, 0.2, -0.16]), up, d)), t => [0.2, 0.25, 0.2, 0.25, 0.24][Math.round(t * 4)], GUN, { sides: 12, kind: IRON })
+			yard.lathe(add(add(at, [0, 0.2, -0.16]), up, 0.665), up, [[0.17, 0], [0.16, 0.003]], 0x08080a, { sides: 12 })
 		}
-	// Un vascello ha il fianco corazzato con piastre di ferro.
-	if (category === 'ward')
-		for (let z = Math.round(length * 0.18); z < length * 0.8; z++)
-			for (const s of [-1, 1]) for (const y of [4, 5]) v.set(cx + s * edgeAt(z, y), y, z, z % 6 === 0 ? 0x9aa3ad : 0x6f7983)
 
-	/** Colore di un punto della vela: `u` va da un lato all'altro tra -1 e 1, `t` dal basso all'alto tra 0 e 1. */
-	const cloth = (x: number, y: number, u: number, t: number) => {
-		if (look.pattern === 'bordered' && (Math.abs(u) > 0.86 || t < 0.12)) return level === 10 ? 0xd9a63f : colors.stripe
-		if (look.pattern === 'striped' && Math.floor(Math.abs(x) / 3) % 2 === 1) return colors.stripe
-		if (look.pattern === 'patched' && ((x > 2 && x < 7 && y > 5 && y < 10) || (x > 8 && y > 13 && y < 17))) return 0xb99a68
-		return Math.abs(x) % 5 === 4 ? colors.sailShade : colors.sail
+	// --- Vele ---
+	const rope = (a: V3, b: V3, r = 0.018) => yard.tube([a, b], r, ROPE, { sides: 3, caps: false })
+	/** Colore di un ferzo: `x` conta da -1 a 1 da un lato all'altro, `y` dal basso all'alto. */
+	const cloth = (x: number, y: number, n: number) => {
+		if (look.pattern === 'bordered' && (Math.abs(x) > 0.84 || y < 0.1)) return level === 10 ? 0xd9a63f : colors.stripe
+		if (look.pattern === 'striped' && Math.floor(((x + 1) / 2) * n) % 2 === 1) return colors.stripe
+		if (look.pattern === 'patched' && ((x > 0.2 && x < 0.55 && y > 0.3 && y < 0.55) || (x < -0.35 && x > -0.7 && y > 0.6 && y < 0.8))) return 0xb99a68
+		return colors.sail
 	}
-	/** Una vela triangolare o a trapezio lungo la chiglia: per ogni altezza, da dove a dove arriva. */
-	const foreAft = (y0: number, y1: number, span: (t: number) => [number, number], side = 0) => {
-		for (let y = y0; y <= y1; y++) {
-			const t = (y - y0) / Math.max(1, y1 - y0)
-			const [from, to] = span(t).map(Math.round)
-			for (let z = from; z <= to; z++) {
-				const u = to > from ? ((z - from) / (to - from)) * 2 - 1 : 0
-				const billow = Math.sin(t * Math.PI) * Math.cos(u * 1.35)
-				v.set(cx + side + Math.round(billow * 2.4), y, z, cloth(z - from, y - y0, u, t) + sailCloth(Math.max(0, billow)))
-			}
-		}
+	/** Una vela fatta di ferzi cuciti: così strisce e bordi restano netti. */
+	const canvas = (at: (x: number, y: number) => V3, belly: (x: number, y: number) => number, n: number, tall: number, facing: V3) => {
+		const edges = [...new Set([...spread(-1, 1, n), ...(look.pattern === 'bordered' ? [-0.84, 0.84] : []), ...(look.pattern === 'patched' ? [-0.7, -0.35, 0.2, 0.55] : [])])].sort((a, b) => a - b)
+		const levels = [0, 0.1, 0.3, 0.55, 0.8, 1]
+		edges.slice(1).forEach((right, i) => {
+			const left = edges[i]
+			if (right - left < 1e-3) return
+			levels.slice(1).forEach((high, j) => {
+				const low = levels[j]
+				const color = cloth((left + right) / 2, (low + high) / 2, n)
+				yard.sheet(right - left > 0.2 ? [left, (left + right) / 2, right] : [left, right], high - low > 0.15 ? [low, (low + high) / 2, high] : [low, high], at, {
+					color, kind: CANVAS, cloth: (x, y) => [belly(x, y), 0], shade: (x, y) => 1 - 0.16 * smooth(0.86, 1, y) - 0.1 * smooth(0.86, 1, Math.abs(x)), grain: (x, y) => [x * n * 0.5, y * tall],
+				}, { facing, both: true })
+			})
+		})
 	}
-	const rope = (a: [number, number, number], b: [number, number, number]) => {
-		const steps = Math.max(...a.map((c, i) => Math.abs(b[i] - c)))
-		for (let i = 0; i <= steps; i++) {
-			const [x, y, z] = a.map((c, k) => Math.round(c + ((b[k] - c) * i) / steps))
-			if (!v.get(x, y, z)) v.set(x, y, z, 0x4a3626)
+	/** Il teschio dipinto sulla vela maestra, sui due lati. */
+	const emblem = (at: (x: number, y: number) => V3, size: number, ratio: number) => {
+		const put = (cx: number, cy: number, rx: number, ry: number, off: number, color: number, turn = 0) => {
+			for (const face of [-1, 1])
+				yard.sheet(spread(0, 1, 12), [0, 1], (a, v) => {
+					const [px, py] = [Math.cos(a * Math.PI * 2) * rx * v, Math.sin(a * Math.PI * 2) * ry * v]
+					const [x, y] = [cx + px * Math.cos(turn) - py * Math.sin(turn), cy + px * Math.sin(turn) + py * Math.cos(turn)]
+					return add(at(x * size * ratio, 0.5 + y * size), [0, 0, face], off)
+				}, { color, kind: CANVAS, cloth: () => [0.85, 0] }, { facing: [0, 0, face] })
 		}
+		for (const s of [-1, 1]) put(0, -0.34, 1.05, 0.15, 0.02, colors.flag, s * 0.5)
+		put(0, 0.2, 0.56, 0.52, 0.028, colors.flag)
+		put(0, -0.3, 0.32, 0.26, 0.028, colors.flag)
+		for (const s of [-1, 1]) put(s * 0.22, 0.14, 0.15, 0.16, 0.036, colors.sail)
+		put(0, -0.1, 0.06, 0.09, 0.036, colors.sail)
+		for (const x of [-0.12, 0, 0.12]) put(x, -0.38, 0.025, 0.12, 0.036, colors.sail)
 	}
 
 	const main = masts.reduce((a, b) => (b.height > a.height ? b : a))
+	const tops: V3[] = []
 	for (const mast of masts) {
-		const z = Math.round(length * mast.at)
-		const foot = top(z)
-		const tip = depth + Math.round(length * mast.height)
+		const z = (mast.at - 0.5) * length
+		const foot = deckAt(mast.at)
+		const tip = deck + length * mast.height
 		const isMain = mast === main
-		v.box(cx, foot, z, cx + (level >= 5 ? 1 : 0), tip, z, WOOD.mast)
+		const thick = 0.075 + level * 0.009
+		const at = (y: number): V3 => [0, y, z - (y - foot) * 0.025]
+		tops.push(at(tip))
+		yard.tube([at(foot - 0.1), at(mix(foot, tip, 0.55)), at(tip + 0.12)], t => thick * mix(1, 0.42, t), WOOD.mast, { sides: 8, kind: PLANKS })
 		if (mast.rig === 'square') {
-			const base = foot + 5
-			const room = tip - 3 - base
+			const base = foot + 0.75
+			const room = tip - 0.4 - base
 			// Le vele in alto sono più basse e più strette di quelle in basso.
 			const weights = Array.from({ length: mast.sails }, (_, i) => 1.5 - (0.8 * i) / Math.max(1, mast.sails - 1))
 			const total = weights.reduce((a, b) => a + b, 0)
+			const halfAt = (s: number) => beam * 2 * (0.78 - (0.4 * s) / Math.max(2, mast.sails)) * (isMain ? 1 : 0.85)
 			let y0 = base
 			weights.forEach((weight, s) => {
-				const tall = Math.max(4, Math.floor((room * weight) / total) - 1)
-				const wide = Math.round(beam * (0.78 - (0.4 * s) / Math.max(2, mast.sails)) * (isMain ? 1 : 0.85))
-				v.box(cx - wide - 1, y0 + tall, z, cx + wide + 1, y0 + tall, z, WOOD.mast)
-				for (let y = 0; y < tall; y++) {
-					const t = y / tall
-					const billow = Math.sin(((y + 0.5) / tall) * Math.PI)
-					for (let x = -wide; x <= wide; x++) {
-						const curve = Math.cos((x / (wide + 1)) * 1.35)
-						const out = 1 + Math.round(billow * curve * (2 + level * 0.2))
-						let color = cloth(x, y, x / wide, t)
-						if (isMain && s === Math.min(1, mast.sails - 1) && isEmblem(x, y - Math.floor(tall / 2), tall, wide)) color = colors.flag
-						v.set(cx + x, y0 + y, z + out, color + sailCloth(billow * curve))
-					}
+				const tall = (room * weight) / total
+				const [low, high] = [y0 + 0.06, y0 + tall - 0.09]
+				const [below2, above] = [halfAt(Math.max(0, s - 0.55)), halfAt(s)]
+				const ahead = at(high)[2] + thick + 0.05
+				const deep = 0.16 * tall + 0.05 * above + 0.1
+				const swell = (x: number, y: number) => Math.cos(x * 1.4) * Math.sin(clamp(y * 0.86 + 0.14) * Math.PI) ** 0.8
+				const cloth2 = (x: number, y: number): V3 => {
+					// La base della vela è scavata, tirata agli angoli dalle scotte.
+					const arch = (1 - x * x) * 0.13 * tall * (1 - y) ** 2
+					return [x * mix(below2, above, y) * (1 - 0.05 * Math.sin(y * Math.PI)), mix(low, high, y) + arch, ahead + deep * swell(x, y)]
 				}
-				y0 += tall + 1
+				yard.tube([-1, -0.5, 0, 0.5, 1].map(x => [x * (above + 0.16), high + 0.05, ahead - 0.03]), t => mix(0.055, 0.028, Math.abs(t - 0.5) * 2) * (big ? 1.15 : 0.9), WOOD.mast, { sides: 6, kind: PLANKS })
+				canvas(cloth2, swell, Math.max(6, Math.round(above / 0.28)), tall, [0, 0, 1])
+				if (isMain && s === Math.min(1, mast.sails - 1) && above > 0.8) emblem(cloth2, Math.min(0.46, (0.5 * above) / tall), tall / above)
+				for (const e of [-1, 1]) {
+					rope([e * above, high + 0.05, ahead], at(Math.min(tip, high + 0.55)))
+					if (s === 0) rope(cloth2(e, 0), [e * (wide(mast.at, deck) - 0.05), foot + rail, z - 0.6])
+				}
+				y0 += tall
 			})
 		}
+		/** Una vela lungo la chiglia: per ogni altezza, da dove a dove arriva. */
 		if (mast.rig === 'gaff') {
-			const reach = Math.min(z - 2, Math.round(length * (masts.length > 1 ? 0.29 : 0.5)))
-			const [low, high] = [foot + 4, tip - 7]
-			v.box(cx, low - 1, z - reach - 1, cx, low - 1, z, WOOD.mast)
-			foreAft(low, high, t => [z - reach + t * reach * 0.42 , z - 1])
-			for (let i = 0; i <= reach * 0.62; i++) v.set(cx, high + 1 + Math.round(i * 0.35), z - i, WOOD.mast)
+			const reach = Math.min(z + length / 2 - 0.2, length * (masts.length > 1 ? 0.3 : 0.5))
+			const [low, high] = [foot + 0.62, tip - (tip - foot) * 0.16]
+			const peak = (y: number) => y * reach * 0.26
+			yard.tube([at(low - 0.05), [0, low - 0.05, z - reach * 0.5], [0, low, z - reach - 0.15]], t => mix(0.06, 0.035, t), WOOD.mast, { kind: PLANKS })
+			yard.tube([at(high - 0.05), [0, high + peak(1) + 0.02, z - reach * 0.72]], t => mix(0.05, 0.03, t), WOOD.mast, { kind: PLANKS })
+			const swell = (x: number, y: number) => Math.cos(x * 1.4) * Math.sin(clamp(y * 0.9 + 0.08) * Math.PI) ** 0.8
+			canvas((x, y) => {
+				const u = (1 - x) / 2
+				const back = z - 0.1 - u * mix(reach, reach * 0.7, y)
+				return [0.02 + swell(x, y) * 0.07 * reach, mix(low, high, y) + peak(u) * y, back]
+			}, swell, 7, high - low, [1, 0, 0])
+			rope([0, high + peak(1), z - reach * 0.72], at(tip))
 		}
 		if (mast.rig === 'lateen') {
-			const reach = Math.round((tip - foot) * 0.62)
-			const low = foot + 4
-			const high = tip + 2
+			const reach = (tip - foot) * 0.62
+			const [low, high] = [foot + 0.45, tip + 0.3]
 			// L'antenna scende in avanti, la vela pende da lì verso poppa.
-			const yard = (y: number) => z + reach * 0.55 - ((y - low) / (high - low)) * reach * 1.05
-			for (let y = low - 1; y <= high; y++) v.box(cx, y, Math.round(yard(y)), cx, y, Math.round(yard(y)) + 1, WOOD.mast)
-			foreAft(low, high - 2, t => [Math.max(1, z - reach * (0.75 - t * 0.2)), yard(low + t * (high - 2 - low)) - 1])
+			const spar = (y: number): V3 => [0.1, y, z + reach * 0.55 - ((y - low) / (high - low)) * reach * 1.05]
+			yard.tube([spar(low - 0.2), spar(mix(low, high, 0.5)), spar(high + 0.15)], t => mix(0.035, 0.06, Math.sin(t * Math.PI)), WOOD.mast, { kind: PLANKS })
+			const swell = (x: number, y: number) => Math.cos(x * 1.4) * Math.sin(clamp(y * 0.8 + 0.15) * Math.PI) ** 0.8 * (1 - y * 0.6)
+			canvas((x, y) => {
+				const front = spar(mix(low, high - 0.1, y))[2] - 0.04
+				const back = Math.max(-length / 2 + 0.1, mix(z - reach * 0.78, spar(high - 0.1)[2] - 0.08, y))
+				return [0.14 + swell(x, y) * 0.09 * reach, mix(low, high - 0.1, y) + (1 - y) * (1 - x) * 0.06, mix(back, front, (x + 1) / 2)]
+			}, swell, 7, high - low, [1, 0, 0])
 		}
 		if (look.nest && mast.rig === 'square') {
-			const y = foot + Math.round((tip - foot) * 0.6)
-			for (let x = -2; x <= 3; x++) for (let k = -3; k <= 0; k++) {
-				v.set(cx + x, y, z + k, WOOD.dark)
-				if (x === -2 || x === 3 || k === -3) v.set(cx + x, y + 1, z + k, trim)
-			}
+			// La coffa: una piattaforma tonda con il suo bordo.
+			const c = at(foot + (tip - foot) * 0.6)
+			const r = 0.24 + level * 0.018
+			yard.lathe(c, [0, 1, 0], [[thick, -0.16], [r, 0], [r, 0.06], [0.02, 0.07]], WOOD.dark, { sides: 12, kind: PLANKS })
+			yard.lathe(c, [0, 1, 0], [[r, 0.2], [r + 0.02, 0.22], [r, 0.24]], trim, { sides: 12 })
+			for (let i = 0; i < 6; i++) yard.tube([add(c, [Math.cos(i * 1.05) * r, 0.04, Math.sin(i * 1.05) * r]), add(c, [Math.cos(i * 1.05) * r, 0.22, Math.sin(i * 1.05) * r])], 0.015, trim, { sides: 4, caps: false })
 		}
-		if (look.rigging)
-			for (const s of [-1, 1])
-				for (const k of level >= 7 ? [-5, -1, 3] : [-4, 1]) {
-					const edge = edgeAt(Math.max(0, z + k), foot)
-					rope([cx + s * edge, foot + 1, z + k], [cx, foot + Math.round((tip - foot) * 0.62), z - 1])
-				}
-		const flag = (isMain ? 9 : 6) + (level >= 8 && isMain ? 9 : 0)
-		const deep = level >= 8 && isMain ? 2 : 3
-		for (let i = 1; i <= flag; i++) for (let y = 0; y < deep; y++) v.set(cx, tip - y, z - i, colors.flag + flagCloth(i / flag))
+		if (look.rigging || level >= 2)
+			for (const s of [-1, 1]) {
+				// Le sartie con le griselle, come una scala di corda.
+				const n = level >= 7 ? 5 : look.rigging ? 4 : 2
+				const high = at(foot + (tip - foot) * 0.62)
+				const feet = Array.from({ length: n }, (_, i): V3 => {
+					const t = mast.at - 0.012 - (i * 0.26) / length
+					const y = deckAt(t) + rail
+					return [s * (wide(t, y) + 0.05), y, (t - 0.5) * length]
+				})
+				for (const f of feet) rope(f, high, 0.02)
+				if (look.rigging)
+					for (let k = 1; k < 12; k++) {
+						const t = k / 13
+						const on = (f: V3): V3 => [mix(f[0], high[0], t), mix(f[1], high[1], t), mix(f[2], high[2], t)]
+						rope(on(feet[0]), on(feet[n - 1]), 0.011)
+					}
+				yard.box(add(feet[n >> 1], [s * 0.03, -0.06, 0]), [0.2, 0.05, 0.26 * n + 0.1], WOOD.dark)
+			}
+		// Bandiera, e un pennone lungo sulle navi più grandi.
+		const long = (isMain ? 1.5 : 1) * (level >= 8 && isMain ? 2 : 1)
+		const deep = level >= 8 && isMain ? 0.3 : 0.44
+		yard.sheet(spread(0, 1, 8), [0, 1], (u, v) => [0, tip - v * deep * (level >= 8 && isMain ? 1 - u * 0.75 : 1) + 0.08, z - (tip - foot) * 0.025 - 0.03 - u * long], { color: colors.flag, kind: CANVAS, cloth: u => [0, u] }, { both: true })
 	}
 
-	// Fiocchi, tesi tra il primo albero e la punta del bompresso.
-	const fore = masts.reduce((a, b) => (b.at > a.at ? b : a))
-	const foreZ = Math.round(length * fore.at)
-	const foreTip = depth + Math.round(length * fore.height)
+	// --- Stragli e fiocchi ---
+	const order = masts.map((m, i) => ({ m, top: tops[i] })).sort((a, b) => b.m.at - a.m.at)
+	const fore = order[0]
+	const foot = deckAt(fore.m.at)
+	if (level > 1) {
+		rope(spritEnd, fore.top, 0.022)
+		for (let i = 1; i < order.length; i++) rope([0, mix(deckAt(order[i - 1].m.at), order[i - 1].top[1], 0.5), order[i - 1].top[2]], order[i].top, 0.022)
+	}
 	for (let i = 0; i < look.jibs; i++) {
-		const far = length - 3 + bowsprit * (1 - i * 0.34)
-		const near = Math.max(foreZ + 4, far - length * 0.24)
-		const low = sprit(Math.max(0, far - length)) + 2
-		const high = Math.round(low + (foreTip - low) * (0.82 - i * 0.12))
-		foreAft(low, high, t => [near - (near - foreZ - 3) * t, far - (far - foreZ - 4) * t], i % 2)
+		const tack = onSprit(1 - i * 0.3)
+		const head: V3 = [0, mix(foot, fore.top[1], 0.92 - i * 0.14), fore.top[2] + 0.12]
+		const clew: V3 = [0, tack[1] + 0.3, Math.max((fore.m.at - 0.5) * length + 0.35, tack[2] - length * 0.26)]
+		const swell = (x: number, y: number) => Math.cos(x * 1.4) * (1 - y) * Math.sin(clamp(y * 0.8 + 0.2) * Math.PI)
+		canvas((x, y) => {
+			const front: V3 = [0, mix(tack[1] + 0.12, head[1], y), mix(tack[2] - 0.06, head[2], y)]
+			const back: V3 = [0, mix(clew[1], head[1], y), mix(clew[2], head[2], y)]
+			const k = (x + 1) / 2
+			return [i * 0.05 + swell(x, y) * 0.42, mix(back[1], front[1], k), mix(back[2], front[2], k)]
+		}, swell, 5, head[1] - tack[1], [1, 0, 0])
+		rope(tack, head)
 	}
 	if (look.spritsail) {
-		const z = length + Math.round(bowsprit * 0.55)
-		const y = sprit(z - length)
-		const wide = Math.round(beam * 0.36)
-		v.box(cx - wide - 1, y, z, cx + wide + 1, y, z, WOOD.mast)
-		for (let k = 1; k <= 7; k++) for (let x = -wide; x <= wide; x++) v.set(cx + x, y - k, z + (k > 1 && k < 6 ? 1 : 0), cloth(x, k, x / wide, 1 - k / 7) + sailCloth(0.3))
+		const c = onSprit(0.62)
+		const half = beam * 0.72
+		yard.tube([[-half - 0.1, c[1], c[2]], [0, c[1], c[2]], [half + 0.1, c[1], c[2]]], 0.04, WOOD.mast, { kind: PLANKS })
+		const swell = (x: number, y: number) => Math.cos(x * 1.4) * Math.sin(clamp(y * 0.9 + 0.1) * Math.PI)
+		canvas((x, y) => [x * half * mix(0.9, 1, y), c[1] - 0.06 - (1 - y) * 1.05, c[2] + 0.06 + swell(x, y) * 0.24], swell, 6, 1.05, [0, 0, 1])
 	}
-	// La nave regina porta anche un lungo stendardo a poppa.
-	if (level >= 6) {
-		const pole = roof + (level >= 7 ? 5 : 1)
-		for (let i = 0; i < 9; i++) v.set(cx, pole + i, 0, WOOD.mast)
-	}
-	const center = { x: cx + 0.5, y: 3.5, z: length / 2 }
-	const toWorld = ({ side, x, y, z }: Muzzle): Muzzle => ({
-		side, x: (x - center.x) * SHIP_VOXEL, y: (y - center.y) * SHIP_VOXEL, z: (z - center.z) * SHIP_VOXEL,
-	})
-	return { v, center, muzzles: muzzles.map(toWorld).sort((a, b) => a.z - b.z) }
+	if (level >= 6) yard.tube([aft(0, roof, 0.05), add(aft(0, roof, 0.05), [0, 1.5, -0.3])], 0.03, WOOD.mast, { kind: PLANKS })
+
+	return { body: yard.geometry(), lights: lamps.geometry(), muzzles: muzzles.sort((a, b) => a.z - b.z) }
 }
 
-/** Un teschio stilizzato, ridotto o assente se la vela è troppo piccola. */
-function isEmblem(x: number, y: number, tall: number, wide: number) {
-	const rows = ['.###.', '#####', '#.#.#', '#####', '.#.#.']
-	if (tall < 8 || wide < 5) return false
-	return rows[2 - y]?.[x + 2] === '#'
-}
-
-const cache = new Map<string, { body: THREE.BufferGeometry; lights: THREE.BufferGeometry; muzzles: Muzzle[] }>()
+const cache = new Map<string, ReturnType<typeof buildShip>>()
 
 function modelOf(ship: Pick<Ship, 'owner' | 'category' | 'level'> & { faction?: FactionId | null }) {
 	const side = ship.faction ?? ship.owner
 	const level = Math.min(ship.level, MAX_LOOK_LEVEL)
 	const key = `${side}-${ship.category}-${level}`
 	let model = cache.get(key)
-	if (!model) {
-		const { v, center, muzzles } = buildShipVoxels(side, ship.category as ShipCategory, level)
-		model = {
-			muzzles,
-			body: v.toGeometry(SHIP_VOXEL, center),
-			lights: v.toGeometry(SHIP_VOXEL, center, { jitter: 0, only: [LANTERN, WINDOW] }),
-		}
-		cache.set(key, model)
-	}
+	if (!model) cache.set(key, (model = buildShip(side, ship.category as ShipCategory, level)))
 	return model
 }
 
