@@ -1,16 +1,9 @@
 import * as THREE from 'three'
 import { shoreDistance } from '../sim/path'
-import type { Island } from '../sim/types'
+import type { Island, Port } from '../sim/types'
+import { patched, SEA_NOISE, type Atmosphere, type Shader } from './materials'
 
-const MAP = 768
-
-export const SEA_NOISE = `
-float seaHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
-float seaNoise(vec2 p) {
-	vec2 i = floor(p), f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(seaHash(i), seaHash(i + vec2(1, 0)), f.x), mix(seaHash(i + vec2(0, 1)), seaHash(i + vec2(1, 1)), f.x), f.y);
-}`
+const MAP = 1024
 
 /** Le onde muovono il bordo delle ombre. Una unità di mare è 1/140 della mappa delle ombre. */
 const WAVY_SHADOW = THREE.ShaderChunk.lights_fragment_begin.replace(
@@ -34,18 +27,17 @@ function shoreTexture(islands: Island[], size: number) {
 }
 
 /** Il mare: tessere piccole come i cubetti, che cambiano tono con le onde. */
-export function createWater(islands: Island[], size: number) {
+export function createWater(islands: Island[], ports: Port[], size: number, atmosphere: Atmosphere) {
 	const uniforms = {
 		uTime: { value: 0 },
 		uShore: { value: shoreTexture(islands, size) },
 		uSize: { value: size },
 		/** 0 nel gioco, 1 sulla mappa: da lontano le increspature sarebbero rumore. */
 		uFar: { value: 0 },
-		/** Centro di ogni isola, e 1 se è del giocatore: sulla mappa hanno un alone. */
-		uIslands: { value: islands.map(i => new THREE.Vector3(i.center.x, i.center.z, 0)) },
+		/** Molo di ogni porto, e 1 se è del giocatore: sulla mappa la sua costa ha un alone. */
+		uPorts: { value: ports.map(p => new THREE.Vector3(p.dock.x, p.dock.z, 0)) },
 	}
-	const material = new THREE.MeshLambertMaterial()
-	material.onBeforeCompile = shader => {
+	const sea = (shader: Shader) => {
 		Object.assign(shader.uniforms, uniforms)
 		shader.vertexShader = shader.vertexShader
 			.replace('#include <common>', '#include <common>\nvarying vec2 vSea;')
@@ -59,7 +51,7 @@ export function createWater(islands: Island[], size: number) {
 				uniform float uSize;
 				uniform float uFar;
 				uniform sampler2D uShore;
-				uniform vec3 uIslands[${islands.length}];
+				uniform vec3 uPorts[${ports.length}];
 				${SEA_NOISE}`,
 			)
 			.replace(
@@ -80,9 +72,9 @@ export function createWater(islands: Island[], size: number) {
 				diffuseColor.rgb = mix(sea, vec3(0.86, 0.95, 0.93), foam * 0.8);
 				if (uFar > 0.0) {
 					float nearest = 1.0e9, mine = 0.0;
-					for (int i = 0; i < ${islands.length}; i++) {
-						float d = distance(tile, uIslands[i].xy);
-						if (d < nearest) { nearest = d; mine = uIslands[i].z; }
+					for (int i = 0; i < ${ports.length}; i++) {
+						float d = distance(tile, uPorts[i].xy);
+						if (d < nearest) { nearest = d; mine = uPorts[i].z; }
 					}
 					vec3 halo = mix(vec3(0.75, 0.10, 0.05), vec3(0.10, 0.85, 0.22), mine);
 					float glow = (1.0 - smoothstep(3.0, 17.0, shore)) * 0.55 + step(shore, 5.0) * 0.35;
@@ -96,6 +88,7 @@ export function createWater(islands: Island[], size: number) {
 			)
 			.replace('#include <lights_fragment_begin>', WAVY_SHADOW)
 	}
+	const material = patched(new THREE.MeshLambertMaterial(), sea, atmosphere.fog)
 	const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size * 3, size * 3), material)
 	mesh.rotation.x = -Math.PI / 2
 	mesh.receiveShadow = true

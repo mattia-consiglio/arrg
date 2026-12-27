@@ -1,9 +1,12 @@
+import { shoreDistance } from './path'
 import type {
 	CategoryId,
+	Circle,
 	EnemySpawn,
 	Gear,
 	GearId,
 	Island,
+	Port,
 	ShipStats,
 	StatPoints,
 	Goods,
@@ -17,14 +20,13 @@ import type {
  */
 
 /** Da un'isola alla vicina una nave di livello 1 impiega circa mezzo minuto. */
-export const WORLD_SIZE = 900
+export const WORLD_SIZE = 1080
 export const BASE_POINTS = 9
-export const POINTS_PER_LEVEL = 3
 export const MAX_LOOK_LEVEL = 10
 /** Una sola statistica non può superare questa quota dei punti. */
 export const MAX_STAT_SHARE = 0.7
 const SAFE_RADIUS = 36
-/** Secondi di sbarco per conquistare un'isola rimasta senza difensori. */
+/** Secondi di sbarco per conquistare un porto rimasto senza difensori. */
 export const LANDING_SECONDS = 8
 
 interface Category {
@@ -53,18 +55,20 @@ export const GOODS: Record<GoodId, Good> = {
 	water: { name: 'Acqua', use: 1 },
 	rum: { name: 'Rum', use: 0.5 },
 	cane: { name: 'Canna da zucchero', use: 0 },
+	wood: { name: 'Legname', use: 0 },
+	iron: { name: 'Ferro', use: 0 },
 }
 /** Prezzi in un porto senza specialità. */
-export const PRICES: Prices = { food: 3, water: 2, rum: 7, cane: 2, repair: 0.4, gear: 1 }
+export const PRICES: Prices = { food: 3, water: 2, rum: 7, cane: 2, wood: 4, iron: 8, repair: 0.4, gear: 1 }
 
 /** Vendere rende questa parte del prezzo di acquisto. */
 export const SELL_SHARE = 0.5
 
 /** Ciò che l'equipaggio consuma. */
 export const SUPPLY_IDS: GoodId[] = ['food', 'water', 'rum']
-export const GOOD_IDS: GoodId[] = [...SUPPLY_IDS, 'cane']
-export const NO_GOODS: Goods = { food: 0, water: 0, rum: 0, cane: 0 }
-export const STARTING_GOODS: Goods = { food: 12, water: 12, rum: 6, cane: 0 }
+export const GOOD_IDS: GoodId[] = [...SUPPLY_IDS, 'cane', 'wood', 'iron']
+export const NO_GOODS: Goods = { food: 0, water: 0, rum: 0, cane: 0, wood: 0, iron: 0 }
+export const STARTING_GOODS: Goods = { ...NO_GOODS, food: 12, water: 12, rum: 6 }
 export const STARTING_MOOD = 80
 
 export const GEAR: Record<GearId, { name: string; effect: string; price: number }> = {
@@ -83,7 +87,14 @@ export const gearBonus = (id: GearId, level: number) =>
 export const moodFactor = (mood: number) =>
 	mood < 50 ? 0.7 + mood * 0.006 : 1 + (mood - 50) * 0.002
 
-export const totalPoints = (level: number) => BASE_POINTS + POINTS_PER_LEVEL * (level - 1)
+/** Punti guadagnati arrivando a un livello: 3 al secondo, poi sempre di più fino ai 7 del decimo, e da lì sempre 7. */
+export const pointsGained = (level: number) => 2 + Math.ceil(Math.min(level, 10) / 2)
+
+export function totalPoints(level: number) {
+	let total = BASE_POINTS
+	for (let l = 2; l <= level; l++) total += pointsGained(l)
+	return total
+}
 
 export function pointsFor(category: CategoryId, level: number): StatPoints {
 	const total = totalPoints(level)
@@ -135,126 +146,241 @@ export const isHunter = (ship: { category: CategoryId; level: number; guards?: n
 
 export const chaseSeconds = (level: number) => 6 + level * 3
 
-/** Il nome proprio arriva da `names.ts` quando nasce la partita. */
-export const ISLANDS: Omit<Island, 'name' | 'chest' | 'stock' | 'levels'>[] = [
-	{
+/** Fin dove una nave vede attraverso la nebbia. */
+export const visionOf = (ship: { level: number; category: CategoryId }) =>
+	(44 + 4 * Math.min(ship.level, 12)) * (ship.category === 'cargo' ? 0.8 : 1)
+
+type IslandData = Omit<Island, 'name' | 'radius' | 'land'> & {
+	/** Cerchi di terra rispetto al centro: x, z, raggio. */
+	shape: [number, number, number][]
+}
+
+const island = ({ shape, ...data }: IslandData): Omit<Island, 'name'> => ({
+	...data,
+	radius: Math.max(...shape.map(([x, z, r]) => Math.hypot(x, z) + r)),
+	land: shape.map(([x, z, r]): Circle => ({ x: data.center.x + x, z: data.center.z + z, r })),
+})
+
+/** I nomi propri arrivano da `names.ts` quando nasce la partita. */
+export const ISLANDS: Omit<Island, 'name'>[] = [
+	island({
 		id: 1,
-		kind: 'Isola fertile',
-		owner: 'player',
 		biome: 'farm',
-		center: { x: -237, z: 200 },
-		land: [
-			{ x: -242, z: 202, r: 24 },
-			{ x: -222, z: 192, r: 18 },
-			{ x: -254, z: 184, r: 15 },
-		],
-		dock: { x: -214, z: 218 },
-		dockHeading: 0.75,
-		safeRadius: SAFE_RADIUS,
+		center: { x: -285, z: 235 },
+		shape: [[0, 0, 36], [-32, 8, 28], [30, -10, 30], [-8, -28, 26], [12, 26, 24], [-54, -6, 18], [54, -20, 18]],
+	}),
+	island({
+		id: 2,
+		biome: 'forest',
+		center: { x: 225, z: 290 },
+		shape: [[0, 0, 38], [-34, -8, 30], [34, 6, 30], [-6, 30, 28], [10, -30, 26], [-60, 6, 20], [60, -14, 20]],
+	}),
+	island({
+		id: 3,
+		biome: 'mountain',
+		center: { x: 130, z: -250 },
+		shape: [[0, 0, 46], [-42, 10, 34], [44, 8, 36], [10, -36, 32], [-20, 34, 28], [26, 38, 26], [-72, -6, 24], [76, -10, 24]],
+	}),
+	island({
+		id: 4,
+		biome: 'rock',
+		center: { x: -345, z: -250 },
+		shape: [[0, 0, 22], [16, 12, 13], [-14, -10, 14]],
+	}),
+]
+
+/** Il molo sta appena al largo della costa, nella direzione data dal centro dell'isola. */
+function dockAt(islandId: number, bearing: number) {
+	const isle = ISLANDS.find(i => i.id === islandId)!
+	const at = (r: number) => ({
+		x: isle.center.x + Math.sin(bearing) * r,
+		z: isle.center.z + Math.cos(bearing) * r,
+	})
+	let r = isle.radius + 20
+	while (shoreDistance([isle], at(r)) > 9) r -= 0.5
+	return at(r)
+}
+
+type PortData = Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'dock' | 'dockHeading' | 'safeRadius' | 'vision'> &
+	Partial<Pick<Port, 'safeRadius' | 'vision'>> & {
+		/** Direzione del molo vista dal centro dell'isola: 0 verso +z, cresce verso +x. */
+		bearing: number
+	}
+
+const port = ({ bearing, ...data }: PortData): Omit<Port, 'name' | 'chest' | 'stock' | 'levels'> => ({
+	safeRadius: SAFE_RADIUS,
+	vision: 70,
+	...data,
+	dock: dockAt(data.islandId, bearing),
+	dockHeading: bearing,
+})
+
+const NOTHING = { shipyard: false, makes: null, turns: null, prices: {} }
+
+export const PORTS = [
+	port({
+		...NOTHING,
+		id: 1,
+		islandId: 1,
+		bearing: 0.75,
+		owner: 'player',
 		defence: { level: 1, towers: 1, ships: [] },
 		specialty: { name: 'Viveri', effect: 'Cibo e acqua costano meno' },
 		prices: { food: 2, water: 1 },
 		income: 4,
 		chestSize: 60,
-		shipyard: false,
 		makes: { good: 'cane', perMinute: 12 },
-		turns: null,
 		storeSize: 80,
-	},
-	{
-		id: 2,
-		kind: 'Isola boscosa',
+	}),
+	port({
+		...NOTHING,
+		id: 5,
+		islandId: 1,
+		bearing: -1.35,
 		owner: 'enemy',
-		biome: 'forest',
-		center: { x: 187, z: 250 },
-		land: [
-			{ x: 192, z: 254, r: 27 },
-			{ x: 170, z: 242, r: 20 },
-			{ x: 210, z: 234, r: 17 },
-		],
-		dock: { x: 146, z: 232 },
-		dockHeading: -2,
-		safeRadius: SAFE_RADIUS,
+		defence: { level: 1, towers: 1, ships: [] },
+		specialty: { name: 'Granai', effect: 'Il cibo costa pochissimo' },
+		prices: { food: 1 },
+		income: 4,
+		chestSize: 80,
+		makes: { good: 'food', perMinute: 10 },
+		storeSize: 80,
+	}),
+	port({
+		...NOTHING,
+		id: 2,
+		islandId: 2,
+		bearing: -1.9,
+		owner: 'enemy',
 		defence: { level: 2, towers: 1, ships: ['ward'] },
 		specialty: { name: 'Bacino e distilleria', effect: 'Riparazioni e rum costano meno' },
 		prices: { repair: 0.2, rum: 4 },
 		income: 8,
 		chestSize: 160,
 		shipyard: true,
-		makes: null,
 		turns: { from: 'cane', to: 'rum', ratio: 2, perMinute: 6 },
 		storeSize: 120,
-	},
-	{
-		id: 3,
-		kind: 'Isola grande',
+	}),
+	port({
+		...NOTHING,
+		id: 6,
+		islandId: 2,
+		bearing: 0.1,
 		owner: 'enemy',
-		biome: 'mountain',
-		center: { x: 113, z: -213 },
-		land: [
-			{ x: 113, z: -220, r: 36 },
-			{ x: 80, z: -212, r: 23 },
-			{ x: 144, z: -200, r: 25 },
-			{ x: 118, z: -186, r: 19 },
-		],
-		dock: { x: 90, z: -182 },
-		dockHeading: -0.4,
-		safeRadius: SAFE_RADIUS,
-		defence: { level: 6, towers: 2, ships: ['ward'] },
+		defence: { level: 3, towers: 1, ships: ['bomb'] },
+		specialty: { name: 'Segheria', effect: 'Il legname costa meno' },
+		prices: { wood: 2 },
+		income: 8,
+		chestSize: 160,
+		makes: { good: 'wood', perMinute: 8 },
+		storeSize: 120,
+	}),
+	port({
+		...NOTHING,
+		id: 7,
+		islandId: 2,
+		bearing: 1.75,
+		owner: 'enemy',
+		defence: { level: 3, towers: 2, ships: [] },
+		specialty: { name: 'Sorgente', effect: "L'acqua costa pochissimo" },
+		prices: { water: 0.5 },
+		income: 9,
+		chestSize: 180,
+		makes: { good: 'water', perMinute: 14 },
+		storeSize: 120,
+	}),
+	port({
+		...NOTHING,
+		id: 3,
+		islandId: 3,
+		bearing: -0.45,
+		owner: 'enemy',
+		defence: { level: 5, towers: 2, ships: ['ward'] },
 		specialty: { name: 'Arsenale', effect: 'Equipaggiamenti scontati del 25%' },
 		prices: { gear: 0.75 },
 		income: 20,
 		chestSize: 500,
 		shipyard: true,
-		makes: null,
-		turns: null,
 		storeSize: 200,
-	},
-	{
-		id: 4,
-		kind: 'Scoglio',
+	}),
+	port({
+		...NOTHING,
+		id: 8,
+		islandId: 3,
+		bearing: 0.95,
 		owner: 'enemy',
-		biome: 'rock',
-		center: { x: -287, z: -213 },
-		land: [
-			{ x: -287, z: -216, r: 14 },
-			{ x: -276, z: -206, r: 9 },
-		],
-		dock: { x: -264, z: -196 },
-		dockHeading: 0.9,
-		safeRadius: 72,
+		defence: { level: 6, towers: 1, ships: ['bomb'] },
+		specialty: { name: 'Miniera', effect: 'Il ferro costa meno' },
+		prices: { iron: 5 },
+		income: 16,
+		chestSize: 400,
+		makes: { good: 'iron', perMinute: 6 },
+		storeSize: 160,
+	}),
+	port({
+		...NOTHING,
+		id: 9,
+		islandId: 3,
+		bearing: 2.3,
+		owner: 'enemy',
+		defence: { level: 6, towers: 2, ships: ['ward'] },
+		specialty: { name: 'Grande distilleria', effect: 'Il rum costa meno' },
+		prices: { rum: 4 },
+		income: 18,
+		chestSize: 450,
+		turns: { from: 'cane', to: 'rum', ratio: 2, perMinute: 12 },
+		storeSize: 200,
+	}),
+	port({
+		...NOTHING,
+		id: 10,
+		islandId: 3,
+		bearing: -1.75,
+		owner: 'enemy',
+		defence: { level: 4, towers: 1, ships: ['ward'] },
+		specialty: { name: 'Piantagione', effect: 'La canna da zucchero costa meno' },
+		prices: { cane: 1 },
+		income: 14,
+		chestSize: 350,
+		makes: { good: 'cane', perMinute: 20 },
+		storeSize: 200,
+	}),
+	port({
+		...NOTHING,
+		id: 4,
+		islandId: 4,
+		bearing: 0.9,
+		owner: 'enemy',
 		defence: { level: 5, towers: 1, ships: ['bomb'] },
-		specialty: { name: 'Faro', effect: 'Zona sicura molto più grande' },
-		prices: {},
+		specialty: { name: 'Faro', effect: 'Zona sicura più grande, e si vede lontano nella nebbia' },
 		income: 10,
 		chestSize: 200,
-		shipyard: false,
-		makes: null,
-		turns: null,
+		safeRadius: 72,
+		vision: 190,
 		storeSize: 60,
-	},
+	}),
 ]
 
 /** Più si è lontani dal porto di partenza, più i nemici sono forti. */
 export const ENEMY_SPAWNS: EnemySpawn[] = [
-	{ category: 'cargo', level: 1, home: { x: -150, z: 170 }, roam: 45 },
-	{ category: 'flagship', level: 1, home: { x: -190, z: 110 }, roam: 45 },
-	{ category: 'cargo', level: 1, home: { x: -130, z: 250 }, roam: 45 },
-	{ category: 'cargo', level: 2, home: { x: -60, z: 200 }, roam: 45 },
-	{ category: 'bomb', level: 2, home: { x: -90, z: 90 }, roam: 45 },
-	{ category: 'flagship', level: 2, home: { x: -260, z: 60 }, roam: 45 },
-	{ category: 'flagship', level: 3, home: { x: 30, z: 180 }, roam: 45 },
-	{ category: 'ward', level: 3, home: { x: -40, z: 330 }, roam: 45 },
-	{ category: 'cargo', level: 4, home: { x: -150, z: -30 }, roam: 45 },
-	{ category: 'bomb', level: 4, home: { x: 60, z: 60 }, roam: 45 },
-	{ category: 'ward', level: 5, home: { x: -290, z: -90 }, roam: 45 },
-	{ category: 'flagship', level: 5, home: { x: 200, z: 110 }, roam: 45 },
-	{ category: 'flagship', level: 6, home: { x: 0, z: -90 }, roam: 45 },
-	{ category: 'bomb', level: 7, home: { x: 260, z: -40 }, roam: 45 },
-	{ category: 'flagship', level: 7, home: { x: -130, z: -230 }, roam: 45 },
-	{ category: 'ward', level: 8, home: { x: 60, z: -340 }, roam: 45 },
-	{ category: 'flagship', level: 9, home: { x: 250, z: -330 }, roam: 45 },
-	{ category: 'flagship', level: 9, home: { x: -250, z: -370 }, roam: 45 },
+	{ category: 'cargo', level: 1, home: { x: -150, z: 215 }, roam: 45 },
+	{ category: 'flagship', level: 1, home: { x: -210, z: 120 }, roam: 45 },
+	{ category: 'cargo', level: 1, home: { x: -160, z: 330 }, roam: 45 },
+	{ category: 'cargo', level: 2, home: { x: -60, z: 250 }, roam: 45 },
+	{ category: 'bomb', level: 2, home: { x: -100, z: 110 }, roam: 45 },
+	{ category: 'flagship', level: 2, home: { x: -330, z: 90 }, roam: 45 },
+	{ category: 'flagship', level: 3, home: { x: 40, z: 200 }, roam: 45 },
+	{ category: 'ward', level: 3, home: { x: -40, z: 400 }, roam: 45 },
+	{ category: 'cargo', level: 4, home: { x: -180, z: -36 }, roam: 45 },
+	{ category: 'bomb', level: 4, home: { x: 72, z: 72 }, roam: 45 },
+	{ category: 'ward', level: 5, home: { x: -350, z: -100 }, roam: 45 },
+	{ category: 'flagship', level: 5, home: { x: 260, z: 130 }, roam: 45 },
+	{ category: 'flagship', level: 6, home: { x: -20, z: -100 }, roam: 45 },
+	{ category: 'bomb', level: 7, home: { x: 330, z: -60 }, roam: 45 },
+	{ category: 'flagship', level: 7, home: { x: -150, z: -280 }, roam: 45 },
+	{ category: 'ward', level: 8, home: { x: 40, z: -420 }, roam: 45 },
+	{ category: 'flagship', level: 9, home: { x: 330, z: -400 }, roam: 45 },
+	{ category: 'flagship', level: 9, home: { x: -300, z: -440 }, roam: 45 },
 ]
 
 export type AbilityId = 'salvage'

@@ -373,6 +373,12 @@ body,
 .cane {
 	--good: #7fae45;
 }
+.wood {
+	--good: #c79a5b;
+}
+.iron {
+	--good: #8d9aa6;
+}
 .hold-bar {
 	overflow: hidden;
 	display: flex;
@@ -472,6 +478,71 @@ body,
 }
 .messages .lost {
 	font-size: 30px;
+}
+.level-up {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	padding-top: 14px;
+	font-size: 21px;
+	color: #fff6e0;
+	text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 2px -1px 0 var(--ink), -1px 2px 0 var(--ink);
+	animation: level-in 0.45s steps(8) both, level-out 0.4s 7.5s forwards;
+}
+.level-up strong {
+	font-size: 92px;
+	line-height: 0.8;
+	font-weight: 400;
+	color: #ffd75e;
+	animation: level-pop 0.6s 0.25s cubic-bezier(0.2, 1.9, 0.4, 1) both;
+}
+.level-up button {
+	margin-top: 8px;
+	pointer-events: auto;
+	text-shadow: none;
+}
+.level-up .rays {
+	position: absolute;
+	z-index: -1;
+	top: -110px;
+	width: 340px;
+	height: 340px;
+	background: repeating-conic-gradient(rgb(255 215 94 / 0.5) 0 11.25deg, transparent 0 22.5deg);
+	mask: radial-gradient(closest-side, #000 25%, transparent);
+	animation: level-rays 14s linear infinite;
+}
+@keyframes level-in {
+	from {
+		opacity: 0;
+		transform: translateY(-30px);
+	}
+}
+@keyframes level-out {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes level-pop {
+	from {
+		opacity: 0;
+		transform: scale(0.2);
+	}
+}
+@keyframes level-rays {
+	to {
+		transform: rotate(1turn);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.level-up,
+	.level-up * {
+		animation: none;
+	}
 }
 .hint {
 	position: absolute;
@@ -577,13 +648,6 @@ body,
 }
 .tag.dot.player b {
 	color: var(--gold);
-}
-.tag.island {
-	display: none;
-	font-size: 20px;
-}
-.tag.island.visible {
-	display: block;
 }
 
 .tag.dot.trader b {
@@ -721,16 +785,32 @@ body,
 	color: #a8f0c0;
 }
 .tag.island {
-	line-height: 1;
+	font-size: 21px;
+	letter-spacing: 1px;
 	white-space: nowrap;
+}
+.tag.island b,
+.tag.island small {
+	display: block;
+	text-align: center;
 }
 .tag.island small {
 	font-size: 14px;
+	letter-spacing: 0;
 }
-.tag.island.player {
+.tag.port {
+	line-height: 0.95;
+	font-size: 16px;
+	white-space: nowrap;
+}
+.tag.port small {
+	display: block;
+	font-size: 13px;
+}
+.tag.port.player {
 	color: #b6f7c4;
 }
-.tag.island.enemy {
+.tag.port.enemy {
 	color: #ffc2b0;
 }
 .places {

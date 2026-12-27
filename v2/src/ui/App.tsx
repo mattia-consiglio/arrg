@@ -82,14 +82,16 @@ function Panels({ session }: { session: Session }) {
 			{!panel && !editing && !hud.target && !trader && hud.port && (
 				<section className="target port" aria-label="Porto">
 					<div>
-						<h2>{hud.port.name}</h2>
+						<h2>
+							{hud.port.name} <small>{hud.port.island}</small>
+						</h2>
 						<p>
 							{hud.port.friendly
 								? hud.hp < hud.maxHp
 									? 'Riparazione in corso'
 									: 'Equipaggio a terra, provviste ferme'
 								: hud.port.guards
-									? `Isola nemica, difensori: ${hud.port.guards}`
+									? `Porto nemico, difensori: ${hud.port.guards}`
 									: hud.port.landing === null
 										? 'Senza difensori: puoi sbarcare'
 										: 'Sbarco in corso, resta al molo'}
@@ -117,8 +119,11 @@ function Panels({ session }: { session: Session }) {
 					)}
 				</section>
 			)}
+			{hud.levelUp && !panel && (
+				<LevelUp key={hud.levelUp.level} {...hud.levelUp} close={session.closeLevelUp} assign={() => setPanel('ship')} />
+			)}
 			<div className="messages" role="status">
-				{hud.message && <p key={hud.message.id}>{hud.message.text}</p>}
+				{hud.message && !(hud.levelUp && !panel) && <p key={hud.message.id}>{hud.message.text}</p>}
 				{hud.sunk && <p className="lost">La tua nave è affondata</p>}
 			</div>
 			{panel === 'ship' && !hud.sunk && (
@@ -224,6 +229,32 @@ function Status({ hud, openShip, repair }: { hud: Hud; openShip: () => void; rep
 	)
 }
 
+type LevelUpProps = NonNullable<Hud['levelUp']> & { close: () => void; assign: () => void }
+
+function LevelUp({ level, points, abilities, close, assign }: LevelUpProps) {
+	return (
+		<section className="level-up" role="status" aria-label={`Sei salito al livello ${level}`}>
+			<i className="rays" aria-hidden="true" />
+			<p>Sei salito al livello</p>
+			<strong>{level}</strong>
+			{abilities.map(({ name, effect }) => (
+				<p key={name}>
+					Nuova abilità, {name}: {effect.toLowerCase()}
+				</p>
+			))}
+			<button
+				className="fire with-icon"
+				onClick={() => {
+					close()
+					assign()
+				}}
+			>
+				<Icon name="star" /> Hai {points} punti da assegnare
+			</button>
+		</section>
+	)
+}
+
 function Target({ hud, session }: { hud: Hud; session: Session }) {
 	const { target } = hud
 	if (!target) return null
@@ -235,7 +266,15 @@ function Target({ hud, session }: { hud: Hud; session: Session }) {
 				</h2>
 				<div className="bar enemy" style={{ '--hp': target.hp / target.maxHp } as React.CSSProperties}>
 					<span>
-						{!target.engaged ? 'Selezionata' : hud.safe ? 'Sei in zona sicura' : target.inRange ? 'A tiro' : 'Fuori tiro'}
+						{!target.engaged
+							? 'Selezionata'
+							: hud.safe
+								? 'Sei in zona sicura'
+								: !target.inRange
+									? 'Fuori tiro'
+									: target.abeam
+										? 'A tiro'
+										: 'Mostra il fianco'}
 					</span>
 				</div>
 			</div>
@@ -262,10 +301,10 @@ function Hint() {
 		<section className="hint" role="dialog" aria-label="Come si gioca">
 			<h1>Arrg 2</h1>
 			<ul>
-				<li>Tocca il mare per navigare, un'isola per attraccare.</li>
+				<li>Tocca il mare per navigare, un porto per attraccare.</li>
 				<li>Tocca una nave per selezionarla. Doppio tocco: attacca un nemico, segue un tuo mercantile.</li>
 				<li>Affonda navi per salire di livello. Spendi l'oro nel negozio del tuo porto.</li>
-				<li>Per conquistare un'isola batti torri e difensori, poi attracca e sbarca.</li>
+				<li>Per conquistare un porto batti torri e difensori, poi attracca e sbarca.</li>
 				<li>Trascina per spostare la vista, due dita per lo zoom.</li>
 			</ul>
 			<button className="fire" onClick={close}>

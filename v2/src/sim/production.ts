@@ -1,30 +1,34 @@
 import { GOOD_IDS } from './data'
-import type { GoodId, Island, WorksId } from './types'
+import type { GoodId, Port, WorksId } from './types'
 
-/** Magazzini e lavorazioni delle isole. Vale uguale a gioco aperto e chiuso. */
+/** Magazzini e lavorazioni dei porti. Vale uguale a gioco aperto e chiuso. */
 
-type Yard = Pick<Island, 'levels' | 'storeSize' | 'stock' | 'makes' | 'turns'>
+type Yard = Pick<Port, 'levels' | 'storeSize' | 'stock' | 'makes' | 'turns'>
 
-export const storeSize = (island: Pick<Yard, 'levels' | 'storeSize'>) =>
-	Math.round(island.storeSize * (1 + 0.5 * (island.levels.store - 1)))
+export const storeSize = (port: Pick<Yard, 'levels' | 'storeSize'>) =>
+	Math.round(port.storeSize * (1 + 0.5 * (port.levels.store - 1)))
 
-const speedOf = (island: Pick<Yard, 'levels'>) => 1 + 0.3 * (island.levels.work - 1)
+const speedOf = (port: Pick<Yard, 'levels'>) => 1 + 0.3 * (port.levels.work - 1)
 
-export const stockUsed = (island: Pick<Yard, 'stock'>) =>
-	GOOD_IDS.reduce((sum, id) => sum + island.stock[id], 0)
+export const stockUsed = (port: Pick<Yard, 'stock'>) =>
+	GOOD_IDS.reduce((sum, id) => sum + port.stock[id], 0)
 
-export const storeSpace = (island: Yard) => Math.max(0, storeSize(island) - stockUsed(island))
+export const storeSpace = (port: Yard) => Math.max(0, storeSize(port) - stockUsed(port))
 
-/** Cosa esce dall'isola ogni minuto, se non mancano spazio e materie prime. */
-export function outputOf(island: Yard): { good: GoodId; perMinute: number } | null {
-	const line = island.makes ?? (island.turns && { good: island.turns.to, perMinute: island.turns.perMinute })
-	return line && { good: line.good, perMinute: line.perMinute * speedOf(island) }
+/** Cosa esce dal porto ogni minuto, se non mancano spazio e materie prime. */
+export function outputOf(port: Yard): { good: GoodId; perMinute: number } | null {
+	const line = port.makes ?? (port.turns && { good: port.turns.to, perMinute: port.turns.perMinute })
+	return line && { good: line.good, perMinute: line.perMinute * speedOf(port) }
 }
 
-export function produce(island: Yard, seconds: number) {
-	const { stock, makes, turns } = island
-	const minutes = (seconds / 60) * speedOf(island)
-	if (makes) stock[makes.good] += Math.min(makes.perMinute * minutes, storeSpace(island))
+/** Falso se la produzione è ferma: manca posto o manca la materia prima. */
+export const isWorking = (port: Yard) =>
+	(!port.makes || storeSpace(port) > 0.01) && (!port.turns || port.stock[port.turns.from] > 0.05)
+
+export function produce(port: Yard, seconds: number) {
+	const { stock, makes, turns } = port
+	const minutes = (seconds / 60) * speedOf(port)
+	if (makes) stock[makes.good] += Math.min(makes.perMinute * minutes, storeSpace(port))
 	if (turns) {
 		const made = Math.min(turns.perMinute * minutes, stock[turns.from] / turns.ratio)
 		stock[turns.from] -= made * turns.ratio

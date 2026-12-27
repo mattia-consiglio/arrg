@@ -262,6 +262,21 @@ const MODELS = {
 			m.fill(DARK_GREEN, (a, b, c) => Math.abs(b - y) < 1 && Math.abs(a - x) < 7 && Math.abs(c - height + 2 + Math.abs(a - x) * 0.7) < 1)
 		}
 	},
+	wood: m => {
+		for (const [x, z] of [[4, 0], [12.5, 0], [8.2, 7.4]]) {
+			m.fill(WOOD, (a, b, c) => b < 21 && Math.hypot(a - x - 3.6, c - z - 3.8) < 3.9)
+			m.fill(0xe3bd82, (a, b, c) => b >= 21 && b < 22 && Math.hypot(a - x - 3.6, c - z - 3.8) < 3.9)
+			m.fill(DARK_WOOD, (a, b, c) => b >= 21 && b < 22 && Math.abs(Math.hypot(a - x - 3.6, c - z - 3.8) - 2) < 0.6)
+		}
+	},
+	iron: m => {
+		// Tre lingotti accatastati.
+		for (const [x, y, z] of [[1, 3, 0], [12, 3, 0], [6.5, 3, 7]])
+			m.fill(STEEL, (a, b, c) => {
+				const slope = (c - z) * 0.28
+				return c >= z && c < z + 7 && a > x + slope && a < x + 10 - slope && b > y + slope && b < y + 19 - slope
+			})
+	},
 	store: m =>
 		m.box(RED, 3, 2, 0, 17, 20, 11)
 			.fill(DARK_WOOD, (x, y, z) => y > 0 && y < 24 && z >= 10 && z < 22 - Math.abs(x - 11.5) * 1.05)

@@ -11,7 +11,7 @@ import {
 	SUPPLY_IDS,
 	totalPoints,
 } from './data'
-import type { CategoryId, GearId, Island, Prices, Ship, StatPoints, Goods, GoodId } from './types'
+import type { CategoryId, GearId, Port, Prices, Ship, StatPoints, Goods, GoodId } from './types'
 
 /** Conti su esperienza, punti, provviste e prezzi. Nessuno di questi cambia lo stato. */
 
@@ -59,11 +59,11 @@ export function moodGoal(cargo: Goods) {
 	)
 }
 
-type Port = Pick<Island, 'prices'> | undefined
+type Market = Pick<Port, 'prices'> | undefined
 
-export const pricesAt = (port: Port): Prices => ({ ...PRICES, ...port?.prices })
+export const pricesAt = (port: Market): Prices => ({ ...PRICES, ...port?.prices })
 
-export const gearCost = (id: GearId, owned: number, port?: Port) =>
+export const gearCost = (id: GearId, owned: number, port?: Market) =>
 	Math.round(GEAR[id].price * 1.45 ** owned * pricesAt(port).gear)
 
 /** `price` è l'oro per ogni punto vita. */
@@ -72,7 +72,7 @@ export const repairCost = (ship: Ship, price: number) =>
 
 /** Riparare in mare costa di più della media dei porti intorno. */
 const SEA_REPAIR = 1.3
-export const seaRepairPrice = (ports: NonNullable<Port>[]) =>
+export const seaRepairPrice = (ports: NonNullable<Market>[]) =>
 	(SEA_REPAIR * ports.reduce((sum, port) => sum + pricesAt(port).repair, 0)) / ports.length
 
 // --- Compravendita ---
@@ -86,7 +86,7 @@ export const NO_TRADE: Trade = NO_GOODS
 export const unitsOf = (cargo: Goods, id: GoodId) => Math.ceil(cargo[id])
 
 /** Oro da pagare, negativo se si incassa. Arrotonda sempre a favore del porto. */
-export function tradeCost(trade: Trade, port: Port) {
+export function tradeCost(trade: Trade, port: Market) {
 	const prices = pricesAt(port)
 	return Math.ceil(
 		GOOD_IDS.reduce(
@@ -96,7 +96,7 @@ export function tradeCost(trade: Trade, port: Port) {
 	)
 }
 
-export function canTrade(ship: Ship, trade: Trade, port: Port) {
+export function canTrade(ship: Ship, trade: Trade, port: Market) {
 	const change = GOOD_IDS.reduce((sum, id) => sum + trade[id], 0)
 	return (
 		GOOD_IDS.every(id => Number.isInteger(trade[id]) && trade[id] >= -unitsOf(ship.cargo, id)) &&
@@ -107,7 +107,7 @@ export function canTrade(ship: Ship, trade: Trade, port: Port) {
 }
 
 /** Il massimo che si può comprare di una merce senza toccare il resto dello scambio. */
-export function mostOf(id: GoodId, ship: Ship, trade: Trade, port: Port) {
+export function mostOf(id: GoodId, ship: Ship, trade: Trade, port: Market) {
 	let low = trade[id]
 	let high = Math.max(low, statsFor(ship).hold)
 	while (low < high) {
@@ -126,7 +126,7 @@ export const enduranceOf = (ship: Pick<Ship, 'level' | 'cargo'>) =>
  * Le provviste che mancano per navigare `minutes` minuti, nelle giuste proporzioni.
  * Se oro o stiva non bastano, riduce la durata invece di togliere una sola merce.
  */
-export function provisionsFor(minutes: number, ship: Ship, port: Port): Trade {
+export function provisionsFor(minutes: number, ship: Ship, port: Market): Trade {
 	for (let m = minutes; m > 0; m--) {
 		const trade = { ...NO_TRADE }
 		for (const id of SUPPLY_IDS)

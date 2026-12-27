@@ -10,7 +10,7 @@ import {
 	xpToNext,
 	type Trade,
 } from '../sim/progress'
-import type { Gear, GearId, Island, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId } from '../sim/types'
+import type { Gear, GearId, Port, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId } from '../sim/types'
 import { listen } from './input'
 import { RouteHandles } from './routeHandles'
 import { loadSave, loadSettings, writeSave, writeSettings, type Settings } from './save'
@@ -48,10 +48,12 @@ export interface Hud {
 		maxHp: number
 		engaged: boolean
 		inRange: boolean
+		/** Il bersaglio è di fianco, dove ci sono i cannoni. */
+		abeam: boolean
 	} | null
 	routes: {
 		id: number
-		state: 'lost' | 'fleeing' | 'docked' | 'sailing'
+		state: 'lost' | 'fleeing' | 'idle' | 'docked' | 'sailing'
 		level: number
 		hp: number
 		maxHp: number
@@ -81,19 +83,20 @@ export interface Hud {
 	settings: Settings
 	port: {
 		name: string
-		kind: string
+		/** L'isola su cui si trova. */
+		island: string
 		friendly: boolean
-		specialty: Island['specialty']
-		prices: Island['prices']
+		specialty: Port['specialty']
+		prices: Port['prices']
 		income: number
 		shipyard: boolean
 		stock: Goods
 		storeSize: number
-		levels: Island['levels']
+		levels: Port['levels']
 		output: ReturnType<typeof outputOf>
 		/** Spazio e produzione dopo il prossimo miglioramento. */
 		next: { storeSize: number; perMinute: number }
-		turns: Island['turns']
+		turns: Port['turns']
 		guards: number
 		/** Da 0 a 1, null se non si sta sbarcando. */
 		landing: number | null
@@ -101,17 +104,12 @@ export interface Hud {
 	sunk: boolean
 	/** La partita continua in un'altra finestra, qui è ferma. */
 	superseded: boolean
+	/** Appena salito di livello: la festa resta qualche secondo. */
+	levelUp: { level: number; points: number; abilities: { name: string; effect: string }[] } | null
 	message: { id: number; text: string } | null
 }
 
 /** Tiene insieme regole, grafica e comandi, e racconta a React solo ciò che mostra. */
-function levelMessage(level: number) {
-	const ability = Object.values(ABILITIES).find(a => a.level === level)
-	return ability
-		? `Livello ${level}! ${ability.name}: ${ability.effect.toLowerCase()}`
-		: `Livello ${level}! Hai 3 punti da assegnare`
-}
-
 export class Session {
 	readonly game: Game
 	private readonly view: View
@@ -125,6 +123,8 @@ export class Session {
 	private awayReport: Hud['away'] = null
 	private hiddenAt = 0
 	private superseded = false
+	private levelUp: Hud['levelUp'] = null
+	private levelUpLeft = 0
 	private frame = 0
 	private lastTime = 0
 	private hudLeft = 0
@@ -203,8 +203,17 @@ export class Session {
 	upgradeTrader = (routeId: number) => this.settle(this.game.upgradeTrader(routeId))
 	buyTrader = () => {
 		const route = this.settle(this.game.buyTrader())
-		if (route) this.say('Il mercantile è pronto e segue la sua rotta', 4)
+		if (!route) return
+		this.say(
+			route.stops.length < 2
+				? 'Il mercantile aspetta in questo porto. Dagli una rotta da Rotte'
+				: 'Il mercantile riprende la rotta di quello affondato',
+			5,
+		)
 	}
+	/** Prima rotta di un mercantile fermo, dal porto dove aspetta. */
+	startRoute = (route: Hud['routes'][number], portId: number) =>
+		this.setStops(route.id, this.game.fleet.between(route.stops[0].portId, portId))
 	setStops = (id: number, stops: Stop[]) => this.settle(this.game.setStops(id, stops))
 	editRoute = (id: number | null) => {
 		this.editing = id
@@ -266,10 +275,10 @@ export class Session {
 			else if (double) this.game.attack(ship.id)
 			else if (already) this.release()
 		} else {
-			const island = this.view.islandAt(x, y)
+			const port = this.view.portAt(x, y)
 			const sea = this.view.seaAt(x, y)
 			this.view.markTap(x, y)
-			if (island !== null) this.game.dockAt(island)
+			if (port !== null) this.game.dockAt(port)
 			else if (sea) this.game.sailTo(sea)
 		}
 		this.publish()
@@ -286,12 +295,12 @@ export class Session {
 			this.view.handle(event)
 			if (event.type === 'pickup') this.say(`+${event.gold} oro`)
 			if (event.type === 'xp') this.say(`+${event.amount} XP`)
-			if (event.type === 'levelUp') this.say(levelMessage(event.level), 5)
+			if (event.type === 'levelUp') this.celebrate(event.level)
 			if (event.type === 'safeWater')
 				this.say(event.inside ? 'Zona sicura: qui nessuno ti attacca' : 'Lasci la zona sicura')
 			if (event.type === 'collected') this.say(`+${event.gold} oro dalla cassa del porto`)
 			if (event.type === 'conquered') {
-				this.say(`${event.island.name} è tua!`, 5)
+				this.say(`${event.port.name} è tua!`, 5)
 				this.save()
 			}
 			if (event.type === 'sold') this.say(`+${event.gold} oro da una rotta`)
@@ -305,19 +314,35 @@ export class Session {
 				this.say(`Dopo la sconfitta riparti dal livello ${this.game.player?.level}`, 5)
 		}
 		this.game.world.events.length = 0
-		if (this.view.selectedId !== null && !this.game.ship(this.view.selectedId)) this.view.selectedId = null
+		const selected = this.game.ship(this.view.selectedId)
+		if (!selected || !this.game.sees(selected)) this.view.selectedId = null
 		const edited = this.game.world.routes.find(r => r.id === this.editing) ?? null
 		this.view.editing = edited
 		this.view.render(dt)
 		this.handles.sync(edited)
 		this.placeLabels()
 
+		this.levelUpLeft -= dt
+		if (this.levelUp && this.levelUpLeft <= 0) this.levelUp = null
 		this.messageLeft -= dt
 		if (this.message && this.messageLeft <= 0) this.message = null
 		this.hudLeft -= dt
 		if (this.hudLeft <= 0) this.publish()
 		this.saveLeft -= dt
 		if (this.saveLeft <= 0) this.save()
+	}
+
+	private celebrate(level: number) {
+		const { player } = this.game
+		if (!player) return
+		this.levelUp = { level, points: freePoints(player), abilities: Object.values(ABILITIES).filter(a => a.level === level) }
+		this.levelUpLeft = 8
+		this.view.celebrate()
+		this.publish()
+	}
+	closeLevelUp = () => {
+		this.levelUp = null
+		this.publish()
 	}
 
 	private say(text: string, seconds = 2.6) {
@@ -342,7 +367,7 @@ export class Session {
 		if (player) this.lastPlayer = player
 		const shown = statsFor(ship)
 		const stats = player && statsFor(player)
-		const port = player?.docked ? world.islands.find(i => i.id === player.dockIsland) : undefined
+		const port = player?.docked ? world.ports.find(i => i.id === player.dockPort) : undefined
 		const selected = this.game.ship(this.view.selectedId)
 		const target = selected?.owner === 'enemy' ? selected : undefined
 		const mine = selected?.owner === 'player' ? world.routes.find(r => r.shipId === selected.id) : undefined
@@ -377,6 +402,7 @@ export class Session {
 						engaged: player?.targetId === target.id,
 						inRange:
 							!!stats && Math.hypot(player.x - target.x, player.z - target.z) <= stats.range,
+						abeam: !!player && this.game.bears(player, target),
 					}
 				: null,
 			trader: mine
@@ -387,10 +413,10 @@ export class Session {
 					}
 				: null,
 			routes: world.routes.map(route => this.readRoute(route)),
-			owned: world.islands
+			owned: world.ports
 				.filter(i => i.owner === 'player')
 				.map(({ id, name, shipyard }) => ({ id, name, shipyard })),
-			shipyards: world.islands.filter(i => i.shipyard).map(i => i.name),
+			shipyards: world.ports.filter(i => i.shipyard).map(i => i.name),
 			traders: this.game.traders,
 			editing: this.editing,
 			away: this.awayReport,
@@ -400,7 +426,7 @@ export class Session {
 			port: port
 				? {
 						name: port.name,
-						kind: port.kind,
+						island: world.islands.find(i => i.id === port.islandId)!.name,
 						friendly: port.owner === 'player',
 						specialty: port.specialty,
 						prices: port.prices,
@@ -421,6 +447,7 @@ export class Session {
 				: null,
 			sunk: !player,
 			superseded: this.superseded,
+			levelUp: this.levelUp,
 			message: this.message,
 		}
 	}
@@ -431,12 +458,12 @@ export class Session {
 		const stats = ship && statsFor(ship)
 		return {
 			id: route.id,
-			state: !ship ? 'lost' : route.fleeing ? 'fleeing' : route.waiting === null ? 'sailing' : 'docked',
+			state: !ship ? 'lost' : route.fleeing ? 'fleeing' : route.waiting === null ? 'sailing' : route.stops.length < 2 ? 'idle' : 'docked',
 			level: ship?.level ?? 0,
 			hp: Math.ceil(ship?.hp ?? 0),
 			maxHp: stats?.maxHp ?? 1,
 			shipId: route.shipId,
-			place: this.game.world.islands.find(i => i.id === route.stops[route.next].islandId)!.name,
+			place: this.game.world.ports.find(i => i.id === route.stops[route.next].portId)!.name,
 			attack: stats ? attackOf(stats) : 0,
 			speed: stats?.speed ?? 0,
 			hold: stats?.hold ?? 0,
@@ -454,7 +481,7 @@ export class Session {
 		if (seconds < 30) return
 		const report = this.game.away(seconds)
 		if (seconds < 120) return
-		const chests = this.game.world.islands.reduce(
+		const chests = this.game.world.ports.reduce(
 			(sum, i) => sum + (i.owner === 'player' ? Math.floor(i.chest) : 0),
 			0,
 		)
@@ -488,6 +515,7 @@ export class Session {
 		const used = new Set<string>()
 		const map = this.view.mapProgress > 0.5
 		for (const ship of this.game.world.ships) {
+			if (!this.game.sees(ship) || (map && ship.category === 'tower')) continue
 			const el = this.label(`ship-${ship.id}`, used)
 			if (!el.firstChild) {
 				el.className = `tag ship ${ship.owner}`
@@ -506,19 +534,30 @@ export class Session {
 			el.style.setProperty('--hp', share.toFixed(3))
 			el.classList.toggle('hurt', share < 1)
 		}
-		for (const island of this.game.world.islands) {
+		const { islands, ports } = this.game.world
+		for (const island of map ? islands : []) {
+			if (!ports.some(p => p.islandId === island.id && this.game.vision.knows(p.dock))) continue
 			const el = this.label(`island-${island.id}`, used)
-			const mine = island.owner === 'player'
-			const state = mine ? 'Tua' : `Nemica · difesa ${island.defence.level}`
 			if (!el.firstChild) el.innerHTML = '<b></b><small></small>'
+			el.className = 'tag island'
+			const here = ports.filter(p => p.islandId === island.id)
+			const mine = here.filter(p => p.owner === 'player').length
 			const [name, detail] = el.children
+			const state = here.length === 1 ? (mine ? 'tua' : 'nemica') : `Porti tuoi: ${mine} di ${here.length}`
 			if (name.textContent !== island.name) name.textContent = island.name
-			if (detail.textContent !== state) {
-				el.className = `tag island ${island.owner}`
-				detail.textContent = state
-			}
-			el.classList.toggle('visible', map)
-			this.place(el, island.center, 0)
+			if (detail.textContent !== state) detail.textContent = state
+			this.place(el, { x: island.center.x, z: island.center.z - island.radius }, 0)
+		}
+		for (const port of map && this.view.mapClose ? ports : []) {
+			if (!this.game.vision.knows(port.dock)) continue
+			const el = this.label(`port-${port.id}`, used)
+			if (!el.firstChild) el.innerHTML = '<b></b><small></small>'
+			el.className = `tag port ${port.owner}`
+			const [name, detail] = el.children
+			const state = port.owner === 'player' ? 'Tuo' : `Nemico · difesa ${port.defence.level}`
+			if (name.textContent !== port.name) name.textContent = port.name
+			if (detail.textContent !== state) detail.textContent = state
+			this.place(el, port.dock, 0)
 		}
 		for (const [key, el] of this.labels)
 			if (!used.has(key)) {

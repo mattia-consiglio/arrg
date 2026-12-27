@@ -1,6 +1,6 @@
 import { shuffled } from './random'
 
-/** Nomi propri delle isole. Servono almeno tanti nomi quante sono le isole. */
+/** Servono almeno tanti nomi quante sono le isole. */
 const ISLAND_NAMES = [
 	'Cala Teschio',
 	'Punta Gabbiano',
@@ -36,6 +36,31 @@ const ISLAND_NAMES = [
 	'Punta Bussola',
 ]
 
+const PORT_NAMES = [
+	'Porto Vecchio',
+	'Molo Storto',
+	'Approdo Rosso',
+	'Darsena del Boia',
+	'Porto Barile',
+	'Molo dei Gatti',
+	'Ancoraggio Salato',
+	'Porto Polena',
+	'Darsena Verde',
+	'Molo Spezzato',
+	'Porto Bombarda',
+	'Approdo dei Folli',
+	'Porto Conchiglia',
+	'Molo Benedetto',
+	'Darsena Muta',
+	'Porto Randagio',
+	'Approdo del Nostromo',
+	'Porto Civetta',
+	'Molo Lungo',
+	'Porto Sestante',
+]
+
 /** Gli stessi nomi per lo stesso seme, mai due uguali. */
 export const islandNames = (seed: number, count: number) =>
 	shuffled(ISLAND_NAMES, seed).slice(0, count)
+
+export const portNames = (seed: number, count: number) => shuffled(PORT_NAMES, seed).slice(0, count)

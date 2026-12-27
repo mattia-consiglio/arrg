@@ -94,10 +94,10 @@ export class Particles {
 	}
 
 	/** Gocce o zolle che saltano dove si tocca. */
-	drops(x: number, y: number, z: number, land: boolean) {
+	drops(x: number, y: number, z: number, ground?: number) {
 		this.burst(10, r => ({
 			x, y: y + 0.1, z, vx: r() * 1.8, vy: 2.5 + Math.random() * 2, vz: r() * 1.8,
-			gravity: 12, size: 0.26, life: 0.5, delay: 0.3, color: pick(land ? [0x7d5632, 0xb58550, 0x6fa83c] : [0xe4f5f3, 0x9ed6da]),
+			gravity: 12, size: 0.26, life: 0.5, delay: 0.42, color: ground ?? pick([0xe4f5f3, 0x9ed6da]),
 		}))
 	}
 
@@ -108,6 +108,28 @@ export class Particles {
 			gravity: 15, size: 0.3, life: 1, color: Math.random() > 0.4 ? 0xe4f5f3 : 0x9ed6da,
 		}))
 		this.ripple(x, z, 14, 3)
+	}
+
+	/** Tre anelli di scintille d'oro che salgono attorno a una nave, poi una pioggia dall'alto. */
+	celebrate(x: number, z: number, length: number) {
+		const gold = [0xffd75e, 0xfff1b8, 0xf2a93b]
+		for (let ring = 0; ring < 3; ring++) {
+			let i = 0
+			this.burst(36, () => {
+				const angle = (i++ / (36 * this.quality.amount)) * Math.PI * 2 + ring * 0.3
+				const sin = Math.sin(angle)
+				const cos = Math.cos(angle)
+				return {
+					x: x + sin * length * 0.6, y: 0.4, z: z + cos * length * 0.6,
+					vx: cos * 5 + sin * 2, vy: 7 + ring * 2, vz: -sin * 5 + cos * 2,
+					drag: 0.8, gravity: 4, size: 0.34, life: 1.7, delay: ring * 0.22, color: pick(gold), glow: 1.8,
+				}
+			})
+		}
+		this.burst(60, r => ({
+			x: x + r() * length * 0.9, y: 12 + r() * 3, z: z + r() * length * 0.9, vx: r(), vy: -1, vz: r(),
+			gravity: 3, drag: 0.6, size: 0.26, life: 2, delay: 0.7 + Math.random() * 0.8, color: pick(gold), glow: 1.6,
+		}))
 	}
 
 	/** Anello di schiuma che si allarga sull'acqua. */

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { SEA_NOISE } from './water'
+import { SEA_NOISE } from './materials'
 
 /** Distanza tra due punti della scia, e secondi prima che svanisca. */
 const STEP = 0.7

@@ -13,6 +13,7 @@ const stateOf = ({ state, place }: RouteInfo) =>
 	({
 		lost: "Nave affondata: comprane un'altra al cantiere",
 		fleeing: 'In fuga da un nemico',
+		idle: `Fermo a ${place}, senza rotta`,
 		docked: `In porto: ${place}`,
 		sailing: `Verso ${place}`,
 	})[state]
@@ -46,8 +47,8 @@ export function RoutesPanel({ hud, session, close, edit }: Props & { edit: (id: 
 			{!hud.routes.length && (
 				<p className="lead">
 					{hud.owned.length < 2
-						? 'Una rotta collega due isole tue. Conquista la seconda, poi compra un mercantile al cantiere.'
-						: `Compra un mercantile al cantiere: ce l'hanno ${hud.shipyards.join(' e ')}. Comincerà subito a commerciare.`}
+						? 'Una rotta collega due porti tuoi. Conquista il secondo, poi compra un mercantile al cantiere.'
+						: `Compra un mercantile al cantiere: ce l'hanno ${hud.shipyards.join(' e ')}. Poi scegli qui la sua rotta.`}
 				</p>
 			)}
 			{hud.routes.map(route => (
@@ -63,7 +64,7 @@ export function RoutesPanel({ hud, session, close, edit }: Props & { edit: (id: 
 								<Icon name="life" size={22} /> {route.hp}/{route.maxHp}
 							</span>
 						)}
-						<Odds route={route} />
+						{route.stops.length > 1 && <Odds route={route} />}
 						<span className="coins" title="Guadagno totale">
 							<Icon name="gold" size={22} />
 							<span>
@@ -72,9 +73,11 @@ export function RoutesPanel({ hud, session, close, edit }: Props & { edit: (id: 
 						</span>
 					</div>
 					<div className="row">
-						<IconButton icon="map" label="Modifica il percorso sulla mappa" act={() => edit(route.id)}>
-							Percorso
-						</IconButton>
+						{route.stops.length > 1 && (
+							<IconButton icon="map" label="Modifica il percorso sulla mappa" act={() => edit(route.id)}>
+								Percorso
+							</IconButton>
+						)}
 						{route.state !== 'lost' && (
 							<IconButton
 								icon="center"
@@ -91,7 +94,11 @@ export function RoutesPanel({ hud, session, close, edit }: Props & { edit: (id: 
 							<Upgrade route={route} hud={hud} act={() => session.upgradeTrader(route.id)} />
 						)}
 					</div>
-					<Stops route={route} owned={hud.owned} change={stops => session.setStops(route.id, stops)} />
+					{route.stops.length > 1 ? (
+						<Stops route={route} owned={hud.owned} change={stops => session.setStops(route.id, stops)} />
+					) : (
+						<FirstRoute route={route} owned={hud.owned} start={id => session.startRoute(route, id)} />
+					)}
 				</article>
 			))}
 		</Panel>
@@ -117,6 +124,25 @@ function Upgrade({ route, hud, act }: { route: RouteInfo; hud: Hud; act: () => v
 	)
 }
 
+/** Un mercantile senza rotta: si sceglie dove mandarlo, poi compaiono le tappe da modificare. */
+function FirstRoute({ route, owned, start }: { route: RouteInfo; owned: Hud['owned']; start: (id: number) => void }) {
+	const home = route.stops[0].portId
+	return (
+		<div className="row">
+			<span>Rotta da {owned.find(o => o.id === home)?.name} a</span>
+			<Select
+				label="Porto di arrivo"
+				value={0}
+				options={[
+					{ value: 0, label: 'Scegli un porto' },
+					...owned.filter(o => o.id !== home).map(({ id, name }) => ({ value: id, label: name })),
+				]}
+				change={start}
+			/>
+		</div>
+	)
+}
+
 const LOADS: Option<GoodId | ''>[] = [
 	{ value: '', label: 'Niente' },
 	...GOOD_IDS.map(id => ({ value: id, label: GOODS[id].name, icon: id })),
@@ -125,25 +151,25 @@ const LOADS: Option<GoodId | ''>[] = [
 function Stops({ route, owned, change }: { route: RouteInfo; owned: Hud['owned']; change: (stops: Stop[]) => void }) {
 	const { stops } = route
 	const patch = (i: number, next: Partial<Stop>) => change(stops.map((s, k) => (k === i ? { ...s, ...next } : s)))
-	/** Scegliere l'isola di un'altra tappa le scambia. I punti intermedi non valgono più. */
-	const moveTo = (i: number, islandId: number) => {
-		const twin = stops.findIndex(s => s.islandId === islandId)
+	/** Scegliere il porto di un'altra tappa le scambia. I punti intermedi non valgono più. */
+	const moveTo = (i: number, portId: number) => {
+		const twin = stops.findIndex(s => s.portId === portId)
 		change(
 			stops.map((s, k) => ({
 				...s,
 				via: [],
-				islandId: k === i ? islandId : k === twin ? stops[i].islandId : s.islandId,
+				portId: k === i ? portId : k === twin ? stops[i].portId : s.portId,
 			})),
 		)
 	}
-	const spare = owned.find(o => stops.every(s => s.islandId !== o.id))
+	const spare = owned.find(o => stops.every(s => s.portId !== o.id))
 	return (
 		<ol className="stops">
 			{stops.map((stop, i) => (
 				<li key={i}>
 					<Select
-						label={`Isola della tappa ${i + 1}`}
-						value={stop.islandId}
+						label={`Porto della tappa ${i + 1}`}
+						value={stop.portId}
 						options={owned.map(({ id, name }) => ({ value: id, label: name }))}
 						change={id => moveTo(i, id)}
 					/>
@@ -161,9 +187,11 @@ function Stops({ route, owned, change }: { route: RouteInfo; owned: Hud['owned']
 						options={LOADS}
 						change={id => patch(i, { load: id || null })}
 					/>
-					{stops.length > 2 && (
-						<IconButton icon="close" label="Togli la tappa" act={() => change(stops.filter((_, k) => k !== i))} />
-					)}
+					<IconButton
+						icon="close"
+						label={stops.length > 2 ? 'Togli la tappa' : 'Togli la tappa e ferma il mercantile nell\'altro porto'}
+						act={() => change(stops.filter((_, k) => k !== i))}
+					/>
 				</li>
 			))}
 			{spare && (
@@ -175,7 +203,7 @@ function Stops({ route, owned, change }: { route: RouteInfo; owned: Hud['owned']
 							change([
 								// Dalla tappa finale si va ora verso quella nuova.
 								...stops.map((s, i) => (stops.length === 2 || i === stops.length - 1 ? { ...s, via: [] } : s)),
-								{ islandId: spare.id, deliver: 'sell', load: null, via: [] },
+								{ portId: spare.id, deliver: 'sell', load: null, via: [] },
 							])
 						}
 					>

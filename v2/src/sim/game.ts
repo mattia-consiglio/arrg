@@ -3,6 +3,8 @@ import {
 	chaseSeconds,
 	ENEMY_SPAWNS,
 	ISLANDS,
+	PORTS,
+	visionOf,
 	GEAR_IDS,
 	GOOD_IDS,
 	HUNT_MARGIN,
@@ -13,13 +15,14 @@ import {
 	LANDING_SECONDS,
 	STARTING_MOOD,
 	STARTING_GOODS,
+	shipLength,
 	statsFor,
 	SUPPLY_IDS,
 	WORLD_SIZE,
 	ABILITIES,
 } from './data'
 import { Fleet, huntRate } from './fleet'
-import { islandNames } from './names'
+import { islandNames, portNames } from './names'
 import { distance, Navigator, shoreDistance } from './path'
 import {
 	canTrade,
@@ -46,16 +49,23 @@ import {
 } from './progress'
 import { produce, storeSpace, worksCost } from './production'
 import { nextRandom } from './random'
-import type { EnemySpawn, GearId,
+import { fogCells, Vision } from './vision'
+import type {
+	Circle,
+	EnemySpawn,
+	GearId,
 	GoodId,
-	Island,
+	Port,
 	Point,
 	Route,
 	Ship,
+	ShipStats,
+	Shot,
 	StatPoints,
 	Stop,
 	WorksId,
-	World } from './types'
+	World,
+} from './types'
 
 const SHOT_SPEED = 34
 /** Parte del proprio raggio a cui una nave combatte: quasi al limite, con un margine per non uscirne. */
@@ -63,7 +73,7 @@ const FIGHTING_DISTANCE = 0.92
 const BARREL_LIFE = 90
 const BARREL_PULL = 26
 const ENEMY_RESPAWN = 45
-/** I difensori di un'isola tornano dopo un po': c'è il tempo di andare a riparare. */
+/** I difensori di un porto tornano dopo un po': c'è il tempo di andare a riparare. */
 const GUARD_RESPAWN = 240
 /** Oltre il bordo della visuale normale. */
 const RESPAWN_DISTANCE = 70
@@ -76,6 +86,14 @@ const DOCK_REPAIR = 0.02
 const MOOD_AT_SEA = 0.4
 const MOOD_IN_PORT = 2
 const ARRIVE = 2.5
+/** Secondi di navigazione che una nave guarda davanti a sé per non urtare le altre. */
+const LOOKOUT = 4.5
+/** Spazio in più da lasciare tra due scafi quando ci si passa accanto. */
+const PASSING = 2.5
+/** Virate provate per evitare un ostacolo, dalla più piccola. A parità si va sempre dalla stessa parte. */
+const DODGES = [0.25, 0.5, 0.75, 1, 1.3, 1.6].flatMap(turn => [turn, -turn])
+/** Quanto il bersaglio può stare verso prua o poppa: oltre, i cannoni di fianco non lo vedono. */
+const BROADSIDE = Math.sin(Math.PI / 4)
 
 const TAU = Math.PI * 2
 export const angleDelta = (from: number, to: number) => {
@@ -99,16 +117,18 @@ export type SavedPlayer = Pick<
 	| 'cargo'
 	| 'mood'
 	| 'freeRespec'
-	| 'dockIsland'
+	| 'dockPort'
 >
 
 export interface SavedGame {
-	/** Seme della mappa: decide i nomi delle isole. */
+	/** Seme della mappa: decide i nomi di isole e porti. */
 	map: number
 	player: SavedPlayer
-	/** Le isole del giocatore, con ciò che contengono. */
-	islands: Pick<Island, 'id' | 'chest' | 'stock' | 'levels'>[]
+	/** I porti del giocatore, con ciò che contengono. */
+	ports: Pick<Port, 'id' | 'chest' | 'stock' | 'levels'>[]
 	routes: SavedRoute[]
+	/** Mare già esplorato. Manca nelle partite di prima della nebbia. */
+	explored?: Uint8Array
 }
 
 export interface SavedRoute {
@@ -136,23 +156,29 @@ export class Game {
 	readonly world: World
 	private readonly navigator: Navigator
 	readonly fleet: Fleet
+	readonly vision: Vision
 
 	constructor(seed = 1, saved?: SavedGame) {
 		const map = saved?.map ?? seed
-		const names = islandNames(map, ISLANDS.length)
+		const lands = islandNames(map, ISLANDS.length)
+		const harbours = portNames(map, PORTS.length)
+		const fog = fogCells(WORLD_SIZE) ** 2
+		const explored = saved?.explored?.length === fog ? saved.explored.slice() : new Uint8Array(fog)
 		this.world = {
 			time: 0,
 			seed,
 			map,
 			nextId: 1,
 			size: WORLD_SIZE,
-			islands: ISLANDS.map((island, i) => {
-				const owned = saved?.islands.find(s => s.id === island.id)
+			explored,
+			islands: ISLANDS.map((island, i) => ({ ...island, name: lands[i] })),
+			ports: PORTS.map((port, i) => {
+				const owned = saved?.ports.find(s => s.id === port.id)
 				return {
-					...island,
-					name: names[i],
-					owner: owned ? 'player' : island.owner,
-					chest: Math.min(island.chestSize, owned?.chest ?? 0),
+					...port,
+					name: harbours[i],
+					owner: owned ? 'player' : port.owner,
+					chest: Math.min(port.chestSize, owned?.chest ?? 0),
 					stock: { ...(owned?.stock ?? NO_GOODS) },
 					levels: { ...(owned?.levels ?? { store: 1, work: 1 }) },
 				}
@@ -168,6 +194,7 @@ export class Game {
 			events: [],
 		}
 		this.navigator = new Navigator(ISLANDS, WORLD_SIZE)
+		this.vision = new Vision(WORLD_SIZE, explored)
 		this.fleet = new Fleet({
 			world: this.world,
 			navigator: this.navigator,
@@ -189,13 +216,16 @@ export class Game {
 			const { player: old } = saved
 			Object.assign(player, old, this.navigator.nearestSea(old))
 			player.hp = Math.max(1, Math.min(statsFor(player).maxHp, old.hp))
-			player.docked = player.dockIsland !== null
+			const berth = this.world.ports.find(p => p.id === old.dockPort)
+			player.docked = !!berth
+			if (berth) Object.assign(player, berth.dock)
 		}
 		this.world.playerId = player.id
 		this.wasSafe = this.inSafeWater(player)
 		for (const { ship, ...route } of saved?.routes ?? []) {
 			const trader = ship && this.addTrader(ship.level, ship)
-			if (trader) Object.assign(trader, ship, this.navigator.nearestSea(ship))
+			// I punti di un mercantile dipendono solo dal suo livello.
+			if (trader) Object.assign(trader, ship, { points: trader.points }, this.navigator.nearestSea(ship))
 			this.world.routes.push({
 				...route,
 				id: this.world.nextId++,
@@ -205,7 +235,27 @@ export class Game {
 			})
 		}
 		for (const spawn of ENEMY_SPAWNS) this.addShip('enemy', spawn)
-		for (const island of this.world.islands) if (island.owner === 'enemy') this.placeGuards(island)
+		for (const port of this.world.ports) if (port.owner === 'enemy') this.placeGuards(port)
+		this.vision.look(this.eyes())
+	}
+
+	/** Chi guarda il mare per il giocatore: porti, mercantili e la sua nave. */
+	private eyes() {
+		const eyes: Circle[] = []
+		for (const { owner, dock, vision } of this.world.ports) if (owner === 'player') eyes.push({ ...dock, r: vision })
+		for (const ship of this.world.ships)
+			if (ship.owner === 'player') eyes.push({ x: ship.x, z: ship.z, r: visionOf(ship) })
+		return eyes
+	}
+
+	/** Le navi nemiche fuori vista restano nella nebbia, tranne quelle con cui si sta combattendo. */
+	sees(ship: Ship) {
+		const { player } = this
+		return (
+			ship.owner === 'player' ||
+			(!!player && (player.targetId === ship.id || ship.targetId === player.id)) ||
+			this.vision.sees(ship)
+		)
 	}
 
 	/** Nave propria che il giocatore sta seguendo. */
@@ -227,7 +277,7 @@ export class Game {
 		if (!player) return
 		this.escorting = null
 		player.chasing = false
-		player.dockIsland = null
+		player.dockPort = null
 		player.docked = false
 		player.path = this.navigator.find(player, to)
 	}
@@ -266,12 +316,12 @@ export class Game {
 		player.path = close ? [] : this.navigator.find(player, behind)
 	}
 
-	dockAt(islandId: number) {
-		const island = this.world.islands.find(i => i.id === islandId)
+	dockAt(portId: number) {
+		const port = this.world.ports.find(i => i.id === portId)
 		const player = this.player
-		if (!island || !player) return
-		this.sailTo(island.dock)
-		player.dockIsland = islandId
+		if (!port || !player) return
+		this.sailTo(port.dock)
+		player.dockPort = portId
 	}
 
 	attack(targetId: number) {
@@ -280,7 +330,7 @@ export class Game {
 		this.escorting = null
 		player.targetId = targetId
 		player.chasing = true
-		player.dockIsland = null
+		player.dockPort = null
 		player.docked = false
 		player.repathLeft = 0
 	}
@@ -294,14 +344,14 @@ export class Game {
 	}
 
 	/** Difensori ancora in piedi. */
-	guardsOf(islandId: number) {
-		return this.world.ships.filter(s => s.guards === islandId)
+	guardsOf(portId: number) {
+		return this.world.ships.filter(s => s.guards === portId)
 	}
 
 	/** Il porto amico più vicino. */
-	nearestPort(): Island {
+	nearestPort(): Port {
 		const from = this.player ?? this.fallen
-		const own = this.world.islands.filter(i => i.owner === 'player')
+		const own = this.world.ports.filter(i => i.owner === 'player')
 		if (!from) return own[0]
 		return own.reduce((a, b) => (distance(b.dock, from) < distance(a.dock, from) ? b : a))
 	}
@@ -309,15 +359,15 @@ export class Game {
 	/** Comincia lo sbarco: serve essere attraccati e aver battuto i difensori. */
 	land() {
 		const player = this.player
-		const island = this.world.islands.find(i => i.id === player?.dockIsland)
-		if (!player?.docked || island?.owner !== 'enemy' || this.guardsOf(island.id).length) return false
+		const port = this.world.ports.find(i => i.id === player?.dockPort)
+		if (!player?.docked || port?.owner !== 'enemy' || this.guardsOf(port.id).length) return false
 		this.world.landing ??= 0
 		return true
 	}
 
-	private runIsland(island: Island, seconds: number) {
-		island.chest = Math.min(island.chestSize, island.chest + (island.income * seconds) / 60)
-		produce(island, seconds)
+	private runPort(port: Port, seconds: number) {
+		port.chest = Math.min(port.chestSize, port.chest + (port.income * seconds) / 60)
+		produce(port, seconds)
 	}
 
 	/** Recupera il tempo passato a gioco chiuso, al massimo un giorno. */
@@ -327,18 +377,18 @@ export class Game {
 		const timers = new Map<Route, number>()
 		const dt = 5
 		for (let t = 0; t + dt <= total; t += dt) {
-			for (const island of this.world.islands) if (island.owner === 'player') this.runIsland(island, dt)
+			for (const port of this.world.ports) if (port.owner === 'player') this.runPort(port, dt)
 			this.fleet.awayStep(dt, timers)
 		}
 		this.world.events.length = 0
 		return { seconds: total, sold: (this.player?.gold ?? 0) - before }
 	}
 
-	private updateIslands(dt: number) {
+	private updatePorts(dt: number) {
 		const { world } = this
-		for (const island of world.islands)
-			if (island.owner === 'player')
-				this.runIsland(island, dt)
+		for (const port of world.ports)
+			if (port.owner === 'player')
+				this.runPort(port, dt)
 
 		// In porto si ritira l'oro intero, gli spiccioli restano in cassa.
 		const { port } = this
@@ -361,38 +411,38 @@ export class Game {
 	private conquer() {
 		const { world } = this
 		const player = this.player!
-		const island = world.islands.find(i => i.id === player.dockIsland)!
+		const port = world.ports.find(i => i.id === player.dockPort)!
 		world.landing = null
-		island.owner = 'player'
+		port.owner = 'player'
 		// La cassa del nemico è il bottino, si ritira subito.
-		island.chest = island.chestSize / 2
-		world.respawns = world.respawns.filter(r => r.spawn.guards !== island.id)
-		world.events.push({ type: 'conquered', island })
-		this.gainXp(player, conquestXp(island.defence.level))
+		port.chest = port.chestSize / 2
+		world.respawns = world.respawns.filter(r => r.spawn.guards !== port.id)
+		world.events.push({ type: 'conquered', port })
+		this.gainXp(player, conquestXp(port.defence.level))
 	}
 
-	private placeGuards(island: Island) {
-		const { level, towers, ships } = island.defence
-		const out = { x: Math.sin(island.dockHeading), z: Math.cos(island.dockHeading) }
+	private placeGuards(port: Port) {
+		const { level, towers, ships } = port.defence
+		const out = { x: Math.sin(port.dockHeading), z: Math.cos(port.dockHeading) }
 		const at = (side: number, forward: number) =>
 			this.navigator.nearestSea({
-				x: island.dock.x + out.x * forward + out.z * side,
-				z: island.dock.z + out.z * forward - out.x * side,
+				x: port.dock.x + out.x * forward + out.z * side,
+				z: port.dock.z + out.z * forward - out.x * side,
 			})
 		for (let i = 0; i < towers; i++)
-			this.addShip('enemy', { category: 'tower', level, home: at(i % 2 ? -17 : 17, 5), roam: 0, guards: island.id })
+			this.addShip('enemy', { category: 'tower', level, home: at(i % 2 ? -17 : 17, 5), roam: 0, guards: port.id })
 		ships.forEach((category, i) =>
-			this.addShip('enemy', { category, level, home: at(i % 2 ? 14 : -14, 26), roam: 16, guards: island.id }),
+			this.addShip('enemy', { category, level, home: at(i % 2 ? 14 : -14, 26), roam: 16, guards: port.id }),
 		)
 	}
 
 	// --- Negozio e crescita ---
 
-	/** L'isola amica in cui il giocatore è attraccato: solo lì si compra. */
+	/** Il porto amico in cui il giocatore è attraccato: solo lì si compra. */
 	get port() {
 		const player = this.player
 		if (!player?.docked) return undefined
-		return this.world.islands.find(i => i.id === player.dockIsland && i.owner === 'player')
+		return this.world.ports.find(i => i.id === player.dockPort && i.owner === 'player')
 	}
 
 	private pay(cost: number, atSea = false) {
@@ -411,7 +461,7 @@ export class Game {
 		return true
 	}
 
-	/** Sposta merce tra la nave e il magazzino dell'isola: positivo carica, negativo scarica. */
+	/** Sposta merce tra la nave e il magazzino del porto: positivo carica, negativo scarica. */
 	moveGoods(id: GoodId, amount: number) {
 		const { player, port } = this
 		if (!player || !port) return 0
@@ -434,27 +484,26 @@ export class Game {
 		return true
 	}
 
-	/** Una nave da trasporto per ogni isola conquistata. */
+	/** Una nave da trasporto per ogni porto conquistato. */
 	get fleetLimit() {
-		return this.world.islands.filter(i => i.owner === 'player').length
+		return this.world.ports.filter(i => i.owner === 'player').length
 	}
 
 	get traders() {
 		return this.world.routes.filter(r => this.fleet.shipOf(r)).length
 	}
 
-	/** Compra un mercantile, che riprende una rotta rimasta senza nave o ne comincia una. */
+	/** Compra un mercantile. Sostituisce una nave persa in rotta, altrimenti aspetta ordini nel porto dove nasce. */
 	buyTrader() {
 		const { player, port, world } = this
 		const orphan = world.routes.find(r => !this.fleet.shipOf(r))
-		const stops = orphan?.stops ?? this.fleet.suggest()
-		if (!player || !port?.shipyard || !stops) return null
+		if (!player || !port?.shipyard || this.fleetLimit < 2) return null
 		if (this.traders >= this.fleetLimit || !this.pay(TRADER_PRICE)) return null
 		const ship = this.addTrader(1, port.dock)
 		const route: Route = orphan ?? {
 			id: world.nextId++,
 			shipId: 0,
-			stops,
+			stops: [{ portId: port.id, deliver: 'sell', load: null, via: [] }],
 			next: 0,
 			waiting: null,
 			fleeing: false,
@@ -487,12 +536,12 @@ export class Game {
 		return ship
 	}
 
-	/** Cambia le tappe di una rotta. La nave riparte dal punto più vicino. */
+	/** Cambia le tappe di una rotta. La nave riparte dal punto più vicino. Con una tappa sola va lì e si ferma. */
 	setStops(routeId: number, stops: Stop[]) {
 		const route = this.world.routes.find(r => r.id === routeId)
-		const own = (id: number) => this.world.islands.some(i => i.id === id && i.owner === 'player')
-		if (!route || stops.length < 2 || !stops.every(s => own(s.islandId))) return false
-		if (stops.some((s, i) => s.islandId === stops[(i + 1) % stops.length].islandId)) return false
+		const own = (id: number) => this.world.ports.some(i => i.id === id && i.owner === 'player')
+		if (!route || !stops.length || !stops.every(s => own(s.portId))) return false
+		if (stops.length > 1 && stops.some((s, i) => s.portId === stops[(i + 1) % stops.length].portId)) return false
 		route.stops = stops
 		route.next %= stops.length
 		route.waiting = null
@@ -514,7 +563,7 @@ export class Game {
 	get repairPrice() {
 		if (this.port) return pricesAt(this.port).repair
 		const from = this.player ?? this.fallen
-		const own = this.world.islands.filter(i => i.owner === 'player')
+		const own = this.world.ports.filter(i => i.owner === 'player')
 		if (from) own.sort((a, b) => distance(a.dock, from) - distance(b.dock, from))
 		return seaRepairPrice(own.slice(0, REPAIR_PORTS))
 	}
@@ -597,7 +646,7 @@ export class Game {
 		return ship.owner === 'player' && this.isSafe(ship)
 	}
 	private isSafe(p: Point) {
-		return this.world.islands.some(i => i.owner === 'player' && distance(i.dock, p) < i.safeRadius)
+		return this.world.ports.some(i => i.owner === 'player' && distance(i.dock, p) < i.safeRadius)
 	}
 	private wasSafe = true
 
@@ -652,10 +701,11 @@ export class Game {
 		}
 		this.separate()
 		this.feedCrew(dt)
-		this.updateIslands(dt)
+		this.updatePorts(dt)
 		this.updateShots(dt)
 		this.updateBarrels(dt)
 		this.updateRespawns(dt)
+		this.vision.step(dt, () => this.eyes())
 	}
 
 	private random() {
@@ -663,7 +713,7 @@ export class Game {
 	}
 
 	private homePort() {
-		return this.world.islands.find(i => i.owner === 'player') ?? this.world.islands[0]
+		return this.world.ports.find(i => i.owner === 'player') ?? this.world.ports[0]
 	}
 
 	private addShip(owner: Ship['owner'], spawn: EnemySpawn, baseLevel = spawn.level): Ship {
@@ -688,7 +738,7 @@ export class Game {
 			targetId: null,
 			chasing: false,
 			reloadLeft: 0,
-			dockIsland: null,
+			dockPort: null,
 			docked: false,
 			home: spawn.home,
 			roam: spawn.roam,
@@ -742,6 +792,7 @@ export class Game {
 		if (ship.path.length) return
 		ship.wait -= dt
 		if (ship.wait > 0) return
+		if (ship.category === 'cargo' && ship.guards === null && this.ferry(ship)) return
 		ship.wait = 1 + this.random() * 4
 		const angle = this.random() * TAU
 		const r = Math.sqrt(this.random()) * ship.roam
@@ -749,6 +800,25 @@ export class Game {
 			x: ship.home.x + Math.sin(angle) * r,
 			z: ship.home.z + Math.cos(angle) * r,
 		})
+	}
+
+	/** I mercantili nemici fanno la spola tra i due porti nemici più vicini a casa loro. */
+	private ferry(ship: Ship) {
+		const ports = this.world.ports
+			.filter(p => p.owner === 'enemy')
+			.sort((a, b) => distance(a.dock, ship.home) - distance(b.dock, ship.home))
+			.slice(0, 2)
+		if (ports.length < 2) return false
+		const { dock, dockHeading } = distance(ports[0].dock, ship) > distance(ports[1].dock, ship) ? ports[0] : ports[1]
+		// Un po' a caso davanti al molo, così due navi non si contendono lo stesso posto.
+		const out = 24 + this.random() * 10
+		const side = (this.random() - 0.5) * 30
+		ship.wait = 6 + this.random() * 8
+		ship.path = this.navigator.find(ship, {
+			x: dock.x + Math.sin(dockHeading) * out + Math.cos(dockHeading) * side,
+			z: dock.z + Math.cos(dockHeading) * out - Math.sin(dockHeading) * side,
+		})
+		return true
 	}
 
 	/** Chi attacca un difensore se li ritrova tutti contro. */
@@ -774,49 +844,70 @@ export class Game {
 		if (ship.repathLeft > 0) return
 		ship.repathLeft = 0.5
 		const wanted = statsFor(ship).range * FIGHTING_DISTANCE
+		// Una torre non si muove: arrivati a tiro ci si ferma e si spara.
+		if (target.category === 'tower' && distance(ship, target) <= wanted) {
+			ship.path = []
+			return
+		}
 		if (distance(ship, target) > wanted + 5) {
 			ship.path = this.navigator.find(ship, target)
 			return
 		}
 		ship.repathLeft = 0.2
-		ship.path = [this.circle(ship, target, wanted)]
+		const next = this.circle(ship, target, wanted)
+		ship.path = next ? [next] : []
 	}
 
 	/** Prossimo punto per girare attorno al bersaglio, allontanandosi se è più vicino di `wanted`. */
-	private circle(ship: Ship, target: Ship, wanted: number): Point {
+	private circle(ship: Ship, target: Ship, wanted: number): Point | null {
 		const outward = headingTo(target, ship)
 		// Conta dove sarà il bersaglio tra poco: se si avvicina, si comincia subito ad arretrare.
 		const closing = target.speed * Math.cos(angleDelta(target.heading, outward))
 		const error = wanted - distance(ship, target) + Math.max(0, closing) * 0.4
 		// 0 gira in tondo, 90 gradi scappa dritto, negativo si avvicina.
-		const away = Math.max(-0.7, Math.min(1.45, error * 0.28))
+		const away = Math.max(-0.7, Math.min(0.72, error * 0.28))
 		const side = angleDelta(outward, ship.heading) > 0 ? 1 : -1
-		const at = (turn: number) => {
+		const at = (turn: number, reach: number) => {
 			const heading = outward + turn * (Math.PI / 2 - away)
-			return { x: ship.x + Math.sin(heading) * 12, z: ship.z + Math.cos(heading) * 12 }
+			return this.navigator.inside({
+				x: ship.x + Math.sin(heading) * reach,
+				z: ship.z + Math.cos(heading) * reach,
+			})
 		}
-		const ahead = at(side)
-		// Contro la costa si gira dall'altra parte.
-		const free = shoreDistance(this.world.islands, ahead) > 4 ? ahead : at(-side)
-		return this.navigator.nearestSea(free)
+		// Guarda più avanti di dove va, così vira prima della costa invece di finirci contro.
+		const free = (turn: number) =>
+			[12, 24].every(reach => shoreDistance(this.world.islands, at(turn, reach)) > 5)
+		const turn = [side, -side].find(free)
+		// Chiuso dalla costa su entrambi i lati resta dov'è e continua a sparare.
+		return turn === undefined ? null : at(turn, 12)
 	}
 
 	private move(ship: Ship, dt: number) {
 		const stats = statsFor(ship)
-		while (ship.path.length && distance(ship, ship.path[0]) < ARRIVE) ship.path.shift()
+		while (ship.path.length && this.reached(ship, ship.path[0])) ship.path.shift()
 		const next = ship.path[0]
 		let wanted = 0
 		if (next) {
-			const turn = angleDelta(ship.heading, headingTo(ship, next))
+			const { heading, clear } = this.steer(ship, next, stats)
+			const turn = angleDelta(ship.heading, heading)
 			const last = ship.path.length === 1 && !ship.chasing
 			const calm = ship.owner === 'enemy' && ship.targetId === null ? 0.5 : 1
 			wanted = stats.speed * calm * Math.max(0.25, Math.cos(turn))
+			if (!clear) wanted *= 0.15
 			if (last) wanted = Math.min(wanted, distance(ship, next) * 0.9 + 0.8)
 			const maxTurn = Math.max(0.6, 1.5 - ship.level * 0.05) * dt
 			ship.heading += Math.max(-maxTurn, Math.min(maxTurn, turn))
-		} else if (ship.dockIsland !== null && !ship.docked) {
+		} else if (ship.chasing) {
+			// Ferma davanti a una torre, mostra il fianco con i cannoni.
+			const target = this.ship(ship.targetId)
+			if (target) {
+				const bow = angleDelta(ship.heading, headingTo(ship, target))
+				const turn = bow - Math.sign(bow || 1) * (Math.PI / 2)
+				ship.heading += Math.max(-0.6 * dt, Math.min(0.6 * dt, turn))
+			}
+		} else if (ship.dockPort !== null && !ship.docked) {
 			ship.docked = true
-			this.world.events.push({ type: 'docked', islandId: ship.dockIsland })
+			this.world.events.push({ type: 'docked', portId: ship.dockPort })
 		}
 		if (ship.docked) this.repairInPort(ship, stats.maxHp, dt)
 		ship.speed += Math.max(-7 * dt, Math.min(4.5 * dt, wanted - ship.speed))
@@ -824,11 +915,63 @@ export class Game {
 		ship.z += Math.cos(ship.heading) * ship.speed * dt
 	}
 
+	/** Arrivata, oppure il posto è occupato da un'altra nave ferma e le è già accanto. */
+	private reached(ship: Ship, to: Point) {
+		const d = distance(ship, to)
+		if (d < ARRIVE) return true
+		if (ship.path.length > 1 || d > 20) return false
+		return this.world.ships.some(other => {
+			if (other === ship || other.speed > 1) return false
+			const gap = statsFor(ship).radius + statsFor(other).radius
+			return distance(other, to) < gap && distance(other, ship) < gap + PASSING + 1
+		})
+	}
+
+	/** Direzione verso il prossimo punto, girando attorno alle navi che si trovano sulla strada. */
+	private steer(ship: Ship, next: Point, { speed, radius }: ShipStats) {
+		const direct = headingTo(ship, next)
+		const pace = Math.max(ship.speed, speed * 0.5)
+		const time = Math.min(LOOKOUT, distance(ship, next) / pace)
+		const near = this.world.ships
+			.filter(o => o !== ship && distance(o, ship) < (pace + o.speed) * time + radius + 12)
+			.map(o => ({
+				x: o.x - ship.x,
+				z: o.z - ship.z,
+				vx: Math.sin(o.heading) * o.speed,
+				vz: Math.cos(o.heading) * o.speed,
+				gap: radius + statsFor(o).radius + PASSING,
+			}))
+		/** Quanto manca allo spazio giusto nel momento in cui si passa più vicini. */
+		const squeeze = (heading: number) => {
+			let worst = 0
+			for (const o of near) {
+				const vx = o.vx - Math.sin(heading) * pace
+				const vz = o.vz - Math.cos(heading) * pace
+				const t = Math.max(0, Math.min(time, -(o.x * vx + o.z * vz) / (vx * vx + vz * vz || 1)))
+				const closest = Math.hypot(o.x + vx * t, o.z + vz * t)
+				// Da troppo vicino basta non avvicinarsi ancora.
+				worst = Math.max(worst, Math.min(o.gap, Math.hypot(o.x, o.z)) - closest)
+			}
+			return worst
+		}
+		if (squeeze(direct) < 0.1) return { heading: direct, clear: true }
+		let best = { heading: direct, cost: Infinity }
+		for (const dodge of DODGES) {
+			const heading = direct + dodge
+			const ahead = { x: ship.x + Math.sin(heading) * 12, z: ship.z + Math.cos(heading) * 12 }
+			if (squeeze(heading) >= 0.1 || shoreDistance(this.world.islands, ahead) < 4) continue
+			// Tra due strade libere vince quella verso cui la prua è già girata.
+			const cost = Math.abs(dodge) + 0.3 * Math.abs(angleDelta(ship.heading, heading))
+			if (cost < best.cost - 0.01) best = { heading, cost }
+		}
+		return { heading: best.heading, clear: best.cost < Infinity }
+	}
+
 	private repairInPort(ship: Ship, maxHp: number, dt: number) {
-		const island = this.world.islands.find(i => i.id === ship.dockIsland)
-		if (!island) return
-		ship.heading += angleDelta(ship.heading, island.dockHeading) * Math.min(1, dt * 1.5)
-		if (island.owner === ship.owner) ship.hp = Math.min(maxHp, ship.hp + maxHp * DOCK_REPAIR * dt)
+		const port = this.world.ports.find(i => i.id === ship.dockPort)
+		if (!port) return
+		ship.heading += angleDelta(ship.heading, port.dockHeading) * Math.min(1, dt * 1.5)
+		if (port.owner === ship.owner) ship.hp = Math.min(maxHp, ship.hp + maxHp * DOCK_REPAIR * dt)
 	}
 
 	/** Nessuna nave si sovrappone a un'altra o sale sulla terra. */
@@ -844,8 +987,10 @@ export class Game {
 					if (d >= gap) continue
 					const nx = d > 0.001 ? (b.x - a.x) / d : 1
 					const nz = d > 0.001 ? (b.z - a.z) / d : 0
-					// Una torre non si sposta: cede solo la nave.
-					const share = a.category === 'tower' ? 0 : b.category === 'tower' ? 1 : 0.5
+					// Cede chi si muove: una nave ferma non viene spinta via, una torre mai.
+					const moving = a.speed + b.speed
+					const share =
+						a.category === 'tower' ? 0 : b.category === 'tower' ? 1 : moving > 0.1 ? a.speed / moving : 0.5
 					const push = gap - d
 					a.x -= nx * push * share
 					a.z -= nz * push * share
@@ -869,6 +1014,11 @@ export class Game {
 		}
 	}
 
+	/** I cannoni stanno sui fianchi: a prua e a poppa non si spara. Una torre ne ha tutto intorno. */
+	bears(ship: Ship, target: Point) {
+		return ship.category === 'tower' || Math.abs(Math.cos(angleDelta(ship.heading, headingTo(ship, target)))) < BROADSIDE
+	}
+
 	private shoot(ship: Ship, dt: number) {
 		ship.reloadLeft = Math.max(0, ship.reloadLeft - dt)
 		const target = this.ship(ship.targetId)
@@ -876,7 +1026,7 @@ export class Game {
 		if (this.inSafeWater(ship) || this.inSafeWater(target)) return
 		const stats = statsFor(ship)
 		const d = distance(ship, target)
-		if (d > stats.range) return
+		if (d > stats.range || !this.bears(ship, target)) return
 		ship.reloadLeft = stats.reload
 		const flight = Math.max(0.35, d / SHOT_SPEED)
 		for (let i = 0; i < stats.cannons; i++) {
@@ -887,6 +1037,7 @@ export class Game {
 				id: this.world.nextId++,
 				fromId: ship.id,
 				targetId: target.id,
+				along: ((i + 0.5) / stats.cannons) * 2 - 1,
 				start: { x: ship.x, z: ship.z },
 				end: {
 					x: target.x + Math.sin(target.heading) * target.speed * lead + spread(),
@@ -907,8 +1058,9 @@ export class Game {
 				shot.delay -= dt
 				if (shot.delay > 0) return true
 				const from = this.ship(shot.fromId)
-				if (!from) return false
-				shot.start = { x: from.x, z: from.z }
+				// Se nel frattempo la nave ha girato, il cannone non ha più il bersaglio davanti.
+				if (!from || !this.bears(from, shot.end)) return false
+				shot.start = this.muzzle(from, shot)
 				world.events.push({ type: 'fire', shipId: from.id, shot })
 			}
 			shot.time += dt
@@ -919,6 +1071,17 @@ export class Game {
 			else world.events.push({ type: 'splash', at: shot.end })
 			return false
 		})
+	}
+
+	/** Bocca del cannone, sulla fiancata rivolta al bersaglio. */
+	private muzzle(ship: Ship, { along, end }: Shot): Point {
+		const to = headingTo(ship, end)
+		if (ship.category === 'tower') return { x: ship.x + Math.sin(to) * 2, z: ship.z + Math.cos(to) * 2 }
+		const side = angleDelta(ship.heading, to) > 0 ? 1.4 : -1.4
+		const fore = along * shipLength(ship.level) * 0.24
+		const sin = Math.sin(ship.heading)
+		const cos = Math.cos(ship.heading)
+		return { x: ship.x + cos * side + sin * fore, z: ship.z - sin * side + cos * fore }
 	}
 
 	private damage(ship: Ship, amount: number, fromId: number, at: Point) {
@@ -1036,7 +1199,7 @@ export class Game {
 			path: [],
 			targetId: null,
 			chasing: false,
-			dockIsland: null,
+			dockPort: null,
 			docked: false,
 		})
 		world.ships.push(ship)

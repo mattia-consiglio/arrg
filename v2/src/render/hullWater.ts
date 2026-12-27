@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { SEA_NOISE } from './water'
+import { SEA_NOISE } from './materials'
 
 const MAX = 64
 

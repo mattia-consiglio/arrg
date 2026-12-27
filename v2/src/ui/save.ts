@@ -1,11 +1,25 @@
-import { NO_GEAR, NO_GOODS, pointsFor, STARTING_MOOD, STARTING_GOODS } from '../sim/data'
+import { NO_GEAR, NO_GOODS, pointsFor, STARTING_MOOD, STARTING_GOODS, WORLD_SIZE } from '../sim/data'
 import type { SavedGame, SavedPlayer, SavedRoute } from '../sim/game'
-import type { Goods, Ship, World } from '../sim/types'
+import type { GoodId, Goods, Ship, World } from '../sim/types'
+import { fogCells } from '../sim/vision'
 
 const KEY = 'arrg2.save'
 const SETTINGS_KEY = 'arrg2.settings'
 /** Da aumentare quando cambia il formato, insieme a una conversione dal precedente. */
-const VERSION = 4
+const VERSION = 5
+
+/** Quanto è cresciuto il mondo con la versione 5, che ha isole più grandi. */
+const GROWN = 1.2
+
+/** Il formato della versione 4, quando ogni isola aveva un porto solo. */
+interface Version4 {
+	map: number
+	player: Omit<SavedPlayer, 'dockPort'> & { dockIsland: number | null }
+	islands: SavedGame['ports']
+	routes: (Omit<SavedRoute, 'stops'> & {
+		stops: { islandId: number; deliver: 'store' | 'sell'; load: GoodId | null }[]
+	})[]
+}
 
 /** Prima della versione 3 il giocatore aveva solo l'isola di partenza. */
 const HOME = { id: 1, chest: 0 }
@@ -18,7 +32,7 @@ const withStore = (island: { id: number; chest: number }) => ({
 })
 
 /** Dalla versione 1, che salvava solo posizione, vita e oro. */
-function fromVersion1(old: Pick<SavedPlayer, 'x' | 'z' | 'heading' | 'hp' | 'gold'>): SavedGame {
+function fromVersion1(old: Pick<SavedPlayer, 'x' | 'z' | 'heading' | 'hp' | 'gold'>): Version4 {
 	return {
 		islands: [withStore(HOME)],
 		routes: [],
@@ -41,8 +55,8 @@ function fromVersion1(old: Pick<SavedPlayer, 'x' | 'z' | 'heading' | 'hp' | 'gol
 function fromVersion3(old: {
 	map: number
 	islands?: { id: number; chest: number }[]
-	player: Omit<SavedPlayer, 'cargo'> & { supplies: Partial<Goods> }
-}): SavedGame {
+	player: Omit<Version4['player'], 'cargo'> & { supplies: Partial<Goods> }
+}): Version4 {
 	const { supplies, ...player } = old.player
 	return {
 		map: old.map,
@@ -52,12 +66,57 @@ function fromVersion3(old: {
 	}
 }
 
-function isValid({ map, player: p, islands, routes }: SavedGame) {
+/** Ogni isola diventa il suo porto con lo stesso numero, e le navi si spostano con la mappa. */
+function fromVersion4({ map, player: { dockIsland, ...player }, islands, routes }: Version4): SavedGame {
+	const moved = <T extends { x: number; z: number; cargo: Goods }>(ship: T): T => ({
+		...ship,
+		x: ship.x * GROWN,
+		z: ship.z * GROWN,
+		cargo: { ...NO_GOODS, ...ship.cargo },
+	})
+	return {
+		map,
+		player: { ...moved(player), dockPort: dockIsland },
+		ports: islands.map(island => ({ ...island, stock: { ...NO_GOODS, ...island.stock } })),
+		// Le deviazioni erano disegnate attorno alle isole vecchie.
+		routes: routes.map(({ stops, ship, ...route }) => ({
+			...route,
+			ship: ship && moved(ship),
+			stops: stops.map(({ islandId, ...stop }) => ({ ...stop, portId: islandId, via: [] })),
+		})),
+	}
+}
+
+function convert(save: { version: number; player: unknown }): SavedGame {
+	if (save.version === 1) return fromVersion4(fromVersion1(save.player as Parameters<typeof fromVersion1>[0]))
+	if (save.version < 4) return fromVersion4(fromVersion3(save as unknown as Parameters<typeof fromVersion3>[0]))
+	if (save.version === 4) return fromVersion4(save as unknown as Version4)
+	const { explored, ...game } = save as unknown as Omit<SavedGame, 'explored'> & { explored: string }
+	return { ...game, explored: unpack(explored) }
+}
+
+/** Le caselle esplorate, otto per carattere. */
+function pack(cells: Uint8Array) {
+	let text = ''
+	for (let i = 0; i < cells.length; i += 8) {
+		let byte = 0
+		for (let bit = 0; bit < 8; bit++) byte |= (cells[i + bit] ?? 0) << bit
+		text += String.fromCharCode(byte)
+	}
+	return btoa(text)
+}
+
+function unpack(text: string) {
+	const bytes = atob(text)
+	return Uint8Array.from({ length: fogCells(WORLD_SIZE) ** 2 }, (_, i) => (bytes.charCodeAt(i >> 3) >> (i & 7)) & 1)
+}
+
+function isValid({ map, player: p, ports, routes }: SavedGame) {
 	return (
-		islands.length > 0 &&
-		routes.every(route => route.stops.length > 1) &&
+		ports.length > 0 &&
+		routes.every(route => route.stops.length > 0) &&
 		[
-			...islands.flatMap(i => [i.id, i.chest, ...Object.values(i.stock), ...Object.values(i.levels)]),
+			...ports.flatMap(i => [i.id, i.chest, ...Object.values(i.stock), ...Object.values(i.levels)]),
 			...routes.flatMap(({ next, earned, ship }) => [next, earned, ship?.hp ?? 0, ship?.level ?? 0]),
 			map, p.x, p.z, p.heading, p.hp, p.gold, p.level, p.xp, p.mood,
 			...Object.values(p.points), ...Object.values(p.gear), ...Object.values(p.cargo),
@@ -66,7 +125,7 @@ function isValid({ map, player: p, islands, routes }: SavedGame) {
 }
 
 /** Questa finestra: salva solo l'ultima aperta, altrimenti una più vecchia cancellerebbe i progressi. */
-const WINDOW = Math.random().toString(36).slice(2)
+const OPENED = Date.now()
 
 const read = () => JSON.parse(localStorage.getItem(KEY) ?? 'null')
 
@@ -74,7 +133,7 @@ const read = () => JSON.parse(localStorage.getItem(KEY) ?? 'null')
 function ownsSave() {
 	try {
 		const save = read()
-		return !save || (save.version <= VERSION && (!save.by || save.by === WINDOW))
+		return !save || (save.version <= VERSION && !(save.opened > OPENED))
 	} catch {
 		return true
 	}
@@ -85,7 +144,7 @@ export function loadSave(): { game: SavedGame; away: number } | undefined {
 	const saved = parseSave()
 	try {
 		const text = localStorage.getItem(KEY)
-		if (saved) localStorage.setItem(KEY, JSON.stringify({ ...read(), by: WINDOW }))
+		if (saved) localStorage.setItem(KEY, JSON.stringify({ ...read(), opened: OPENED }))
 		// Una partita che non si riesce a leggere si mette da parte invece di perderla.
 		else if (text) localStorage.setItem(`${KEY}.unread`, text)
 	} catch {
@@ -97,9 +156,8 @@ export function loadSave(): { game: SavedGame; away: number } | undefined {
 function parseSave(): { game: SavedGame; away: number } | undefined {
 	try {
 		const save = read()
-		if (!save || ![1, 2, 3, VERSION].includes(save.version)) return undefined
-		const game: SavedGame =
-			save.version === 1 ? fromVersion1(save.player) : save.version < 4 ? fromVersion3(save) : save
+		if (!save || ![1, 2, 3, 4, VERSION].includes(save.version)) return undefined
+		const game = convert(save)
 		if (!isValid(game)) return undefined
 		return { game, away: Math.max(0, (Date.now() - (save.at ?? Date.now())) / 1000) }
 	} catch {
@@ -108,22 +166,23 @@ function parseSave(): { game: SavedGame; away: number } | undefined {
 }
 
 /** Falso se questa finestra non può più salvare. */
-export function writeSave({ map, islands, routes, ships }: World, ship: Ship) {
+export function writeSave({ map, ports, routes, ships, explored }: World, ship: Ship) {
 	if (!ownsSave()) return false
 	const { x, z, heading, hp, gold, level, xp, points, gear, cargo, mood, freeRespec } = ship
 	const player: SavedPlayer = {
 		x, z, heading, hp, gold, level, xp, points, gear, cargo, mood, freeRespec,
 		// Conta solo se è già in porto, non se ci sta andando.
-		dockIsland: ship.docked ? ship.dockIsland : null,
+		dockPort: ship.docked ? ship.dockPort : null,
 	}
 	try {
 		localStorage.setItem(KEY, JSON.stringify({
 			version: VERSION,
-			by: WINDOW,
+			opened: OPENED,
 			at: Date.now(),
 			map,
 			player,
-			islands: islands.filter(i => i.owner === 'player').map(({ id, chest, stock, levels }) => ({ id, chest, stock, levels })),
+			explored: pack(explored),
+			ports: ports.filter(i => i.owner === 'player').map(({ id, chest, stock, levels }) => ({ id, chest, stock, levels })),
 			routes: routes.map(({ stops, next, earned, shipId }): SavedRoute => {
 				const trader = ships.find(s => s.id === shipId)
 				if (!trader) return { stops, next, earned, ship: null }

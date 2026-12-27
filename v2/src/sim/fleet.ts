@@ -2,7 +2,7 @@ import { ENEMY_SPAWNS, GOOD_IDS, HUNT_MARGIN, isHunter, SELL_SHARE, statsFor } f
 import { distance, type Navigator } from './path'
 import { storeSpace } from './production'
 import { cargoUsed, pricesAt, unitsOf } from './progress'
-import type { Island, Point, Route, Ship, Stop, World } from './types'
+import type { Port, Point, Route, Ship, Stop, World } from './types'
 
 /** Soste: il minimo per scaricare e il massimo ad aspettare che ci sia merce. */
 const MIN_STOP = 4
@@ -10,6 +10,8 @@ const MAX_STOP = 20
 const REPAIR = 0.02
 /** Distanza a cui un mercantile è arrivato al suo posto in porto. */
 const BERTHED = 6
+/** Se il posto è occupato va bene anche fermarsi lì accanto. */
+const CROWDED = 18
 
 export interface Danger extends Point {
 	r: number
@@ -50,8 +52,8 @@ export class Fleet {
 
 	constructor(private readonly harbour: Harbour) {}
 
-	private island(id: number): Island {
-		return this.harbour.world.islands.find(i => i.id === id)!
+	private port(id: number): Port {
+		return this.harbour.world.ports.find(i => i.id === id)!
 	}
 
 	shipOf(route: Route): Ship | undefined {
@@ -59,14 +61,14 @@ export class Fleet {
 	}
 
 	/** Ogni rotta ha un posto suo, di lato al molo che resta libero per il giocatore. */
-	berth(island: Island, route: Route): Point {
+	berth(port: Port, route: Route): Point {
 		const { world, navigator } = this.harbour
 		const place = world.routes.indexOf(route)
 		const side = (place % 2 ? -1 : 1) * (11 + 9 * Math.floor(place / 2))
-		const out = { x: Math.sin(island.dockHeading), z: Math.cos(island.dockHeading) }
+		const out = { x: Math.sin(port.dockHeading), z: Math.cos(port.dockHeading) }
 		return navigator.nearestSea({
-			x: island.dock.x + out.x * 4 + out.z * side,
-			z: island.dock.z + out.z * 4 - out.x * side,
+			x: port.dock.x + out.x * 4 + out.z * side,
+			z: port.dock.z + out.z * 4 - out.x * side,
 		})
 	}
 
@@ -82,13 +84,13 @@ export class Fleet {
 	plan(route: Route): RoutePlan {
 		const ship = this.shipOf(route)
 		const level = ship?.level ?? 1
-		const owned = this.harbour.world.islands.filter(i => i.owner === 'player').length
+		const owned = this.harbour.world.ports.filter(i => i.owner === 'player').length
 		const key = JSON.stringify([route.stops, level, ship?.points, owned, this.harbour.world.routes.indexOf(route)])
 		const known = this.plans.get(route)
 		if (known?.key === key) return known.plan
 
 		const speed = ship ? statsFor(ship).speed : statsFor({ level, category: 'cargo', points: { life: 0, attack: 0, hold: 0 } }).speed
-		const berths = route.stops.map(s => this.berth(this.island(s.islandId), route))
+		const berths = route.stops.map(s => this.berth(this.port(s.portId), route))
 		const legs = route.stops.map((stop, i) =>
 			this.chain(berths[i], [...stop.via, berths[(i + 1) % berths.length]]),
 		)
@@ -130,7 +132,7 @@ export class Fleet {
 	private resume(route: Route, ship: Ship) {
 		const { stops, next } = route
 		const from = stops[(next + stops.length - 1) % stops.length]
-		const points = [...from.via, this.berth(this.island(stops[next].islandId), route)]
+		const points = [...from.via, this.berth(this.port(stops[next].portId), route)]
 		let near = 0
 		points.forEach((p, i) => {
 			if (distance(p, ship) < distance(points[near], ship)) near = i
@@ -157,7 +159,7 @@ export class Fleet {
 			ship.repathLeft -= dt
 			if (ship.repathLeft > 0) return
 			ship.repathLeft = 2
-			const refuges = world.islands.filter(i => i.owner === 'player')
+			const refuges = world.ports.filter(i => i.owner === 'player')
 			const refuge = refuges.reduce((a, b) => (distance(b.dock, ship) < distance(a.dock, ship) ? b : a))
 			ship.path = this.harbour.navigator.find(ship, this.berth(refuge, route))
 			return
@@ -168,9 +170,9 @@ export class Fleet {
 		}
 
 		const stop = route.stops[route.next]
-		const island = this.island(stop.islandId)
+		const port = this.port(stop.portId)
 		if (route.waiting === null) {
-			if (distance(ship, this.berth(island, route)) < BERTHED) {
+			if (distance(ship, this.berth(port, route)) < (ship.path.length ? BERTHED : CROWDED)) {
 				ship.path = []
 				route.waiting = 0
 				this.deliver(route, stop, ship)
@@ -181,6 +183,7 @@ export class Fleet {
 		route.waiting += dt
 		const { maxHp } = statsFor(ship)
 		ship.hp = Math.min(maxHp, ship.hp + maxHp * REPAIR * dt)
+		if (route.stops.length < 2) return
 		this.load(stop, ship)
 		if (route.waiting < MIN_STOP || ship.hp < maxHp) return
 		if (stop.load && route.waiting < MAX_STOP && cargoUsed(ship.cargo) < statsFor(ship).hold / 2) return
@@ -195,16 +198,16 @@ export class Fleet {
 	}
 
 	private deliver(route: Route, stop: Stop, ship: Ship) {
-		const island = this.island(stop.islandId)
-		const prices = pricesAt(island)
+		const port = this.port(stop.portId)
+		const prices = pricesAt(port)
 		let gold = 0
 		for (const id of GOOD_IDS) {
 			const units = unitsOf(ship.cargo, id)
 			if (!units) continue
-			const amount = stop.deliver === 'sell' ? units : Math.min(units, Math.floor(storeSpace(island)))
+			const amount = stop.deliver === 'sell' ? units : Math.min(units, Math.floor(storeSpace(port)))
 			ship.cargo[id] -= amount
 			if (stop.deliver === 'sell') gold += amount * prices[id] * SELL_SHARE
-			else island.stock[id] += amount
+			else port.stock[id] += amount
 		}
 		gold = Math.floor(gold)
 		if (!gold) return
@@ -215,7 +218,7 @@ export class Fleet {
 
 	private load(stop: Stop, ship: Ship) {
 		if (!stop.load) return
-		const { stock } = this.island(stop.islandId)
+		const { stock } = this.port(stop.portId)
 		const amount = Math.min(Math.floor(stock[stop.load]), statsFor(ship).hold - cargoUsed(ship.cargo))
 		if (amount <= 0) return
 		stock[stop.load] -= amount
@@ -229,7 +232,7 @@ export class Fleet {
 	awayStep(dt: number, timers: Map<Route, number>) {
 		for (const route of this.harbour.world.routes) {
 			const ship = this.shipOf(route)
-			if (!ship || !this.plan(route).quiet) continue
+			if (!ship || route.stops.length < 2 || !this.plan(route).quiet) continue
 			const { legs, seconds } = this.plan(route)
 			const left = (timers.get(route) ?? 0) - dt
 			timers.set(route, left)
@@ -237,27 +240,24 @@ export class Fleet {
 			const stop = route.stops[route.next]
 			this.deliver(route, stop, ship)
 			this.load(stop, ship)
-			Object.assign(ship, this.berth(this.island(stop.islandId), route), { path: [], speed: 0 })
+			Object.assign(ship, this.berth(this.port(stop.portId), route), { path: [], speed: 0 })
 			route.next = (route.next + 1) % route.stops.length
 			route.waiting = null
 			timers.set(route, seconds / legs.length)
 		}
 	}
 
-	/** Il giro più utile con le isole già conquistate. */
-	suggest(): Stop[] | null {
-		const own = this.harbour.world.islands.filter(i => i.owner === 'player')
-		if (own.length < 2) return null
-		const stop = (island: Island, deliver: Stop['deliver'], load: Stop['load']): Stop => ({
-			islandId: island.id,
-			deliver,
-			load,
+	/** Andata e ritorno tra due porti, con il carico che ha senso per ciò che producono. */
+	between(fromId: number, toId: number): Stop[] {
+		const from = this.port(fromId)
+		const to = this.port(toId)
+		const product = (port: Port) => port.makes?.good ?? port.turns?.to ?? null
+		const stop = (port: Port, other: Port): Stop => ({
+			portId: port.id,
+			deliver: port.turns && port.turns.from === product(other) ? 'store' : 'sell',
+			load: product(port),
 			via: [],
 		})
-		for (const maker of own)
-			for (const works of own)
-				if (maker.makes && works.turns?.from === maker.makes.good)
-					return [stop(maker, 'sell', maker.makes.good), stop(works, 'store', works.turns.to)]
-		return [stop(own[0], 'sell', own[0].makes?.good ?? null), stop(own[1], 'sell', own[1].makes?.good ?? null)]
+		return [stop(from, to), stop(to, from)]
 	}
 }

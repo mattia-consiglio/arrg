@@ -4,12 +4,15 @@ import { DANGERS } from '../sim/fleet'
 import type { Game } from '../sim/game'
 import type { GameEvent, Point, Route, Ship } from '../sim/types'
 import { HullWater } from './hullWater'
-import { buildIsland } from './islandModel'
+import { IslandLife, merge } from './islandLife'
+import { IslandMesh } from './islandMesh'
+import { Atmosphere, patched } from './materials'
 import { Particles } from './particles'
 import { towerGeometry } from './towerModel'
 import { shipBeam, shipGeometry, type ShipCategory } from './shipModel'
 import { createShipMaterials } from './shipMaterial'
 import { TapMarks } from './tapMarks'
+import { Terrain } from './terrain'
 import { Wakes } from './wakes'
 import { createWater } from './water'
 
@@ -89,18 +92,17 @@ export class View {
 	private readonly balls: THREE.InstancedMesh
 	private readonly dashes: THREE.InstancedMesh
 	private readonly dashMaterial = new THREE.MeshBasicMaterial({ color: COURSE, transparent: true, opacity: 0.85 })
-	private readonly material = new THREE.MeshLambertMaterial({
-		vertexColors: true,
-		// Le isole non hanno facce posteriori: l'ombra nasce da quelle illuminate.
-		shadowSide: THREE.FrontSide,
-	})
-	private readonly shipMaterials = createShipMaterials()
-	private readonly islandMeshes: THREE.Mesh[] = []
+	private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true })
+	private readonly atmosphere: Atmosphere
+	private readonly shipMaterials: ReturnType<typeof createShipMaterials>
+	private readonly islands: IslandMesh[]
+	private readonly life: IslandLife
+	private readonly frustum = new THREE.Frustum()
 	private readonly ships = new Map<number, ShipView>()
 	private readonly barrels = new Map<number, THREE.Mesh>()
 	private readonly sinking: Sinking[] = []
 	private readonly ring: THREE.Mesh
-	private readonly rangeRing: THREE.LineLoop
+	private readonly rangeRing: THREE.LineSegments
 	private readonly routeDashes: THREE.InstancedMesh
 	private readonly dangerZones = new THREE.Group()
 	private readonly safeRings = new Map<number, THREE.Mesh>()
@@ -139,19 +141,21 @@ export class View {
 		s.far = 320
 		this.scene.add(this.sun, this.sun.target)
 
-		const { islands, size } = game.world
-		this.water = createWater(islands, size)
-		this.scene.add(this.water.mesh, this.wakes.mesh, this.hullWater.mesh, this.particles.mesh, this.tapMarks.mesh)
-
-		for (const island of islands) {
-			const { geometry, x, z } = buildIsland(island)
-			const mesh = new THREE.Mesh(geometry, this.material)
-			mesh.position.set(x, 0, z)
-			mesh.castShadow = mesh.receiveShadow = true
-			mesh.userData.islandId = island.id
-			this.scene.add(mesh)
-			this.islandMeshes.push(mesh)
-		}
+		const { islands, ports, size } = game.world
+		this.atmosphere = new Atmosphere(game.vision, size)
+		this.shipMaterials = createShipMaterials(this.atmosphere)
+		this.water = createWater(islands, ports, size, this.atmosphere)
+		const terrains = islands.map(island => new Terrain(island, ports))
+		const ground = patched(
+			// Le isole non hanno facce posteriori: l'ombra nasce da quelle illuminate.
+			new THREE.MeshLambertMaterial({ vertexColors: true, shadowSide: THREE.FrontSide }),
+			this.atmosphere.wind,
+			this.atmosphere.fog,
+		)
+		this.islands = terrains.map(terrain => new IslandMesh(terrain, ground))
+		this.life = new IslandLife(terrains, this.atmosphere, this.particles)
+		this.scene.add(this.water.mesh, this.wakes.mesh, this.hullWater.mesh, this.particles.mesh, this.tapMarks.mesh, this.life.group)
+		for (const { group } of this.islands) this.scene.add(group)
 
 		this.balls = new THREE.InstancedMesh(
 			new THREE.BoxGeometry(0.55, 0.55, 0.55),
@@ -197,25 +201,30 @@ export class View {
 		this.ring.rotation.x = -Math.PI / 2
 		this.ring.renderOrder = 2
 		this.ring.visible = false
-		const circle = Array.from({ length: 96 }, (_, i) => {
-			const a = (i / 96) * Math.PI * 2
-			return new THREE.Vector3(Math.sin(a), 0, Math.cos(a))
+		// Due spicchi ai lati della nave: da prua e da poppa non si spara.
+		const arcs = [1, -1].flatMap(side => {
+			const rim = Array.from({ length: 25 }, (_, i) => {
+				const a = side * (Math.PI / 4 + (i / 24) * (Math.PI / 2))
+				return new THREE.Vector3(Math.sin(a), 0, Math.cos(a))
+			})
+			const outline = [rim[0].clone().multiplyScalar(0.3), ...rim, rim[24].clone().multiplyScalar(0.3)]
+			return outline.slice(1).flatMap((p, i) => [outline[i], p])
 		})
-		this.rangeRing = new THREE.LineLoop(
-			new THREE.BufferGeometry().setFromPoints(circle),
+		this.rangeRing = new THREE.LineSegments(
+			new THREE.BufferGeometry().setFromPoints(arcs),
 			new THREE.LineBasicMaterial({ color: 0xfff3cf, transparent: true, opacity: 0.45 }),
 		)
 		this.rangeRing.visible = false
 		this.scene.add(this.ring, this.rangeRing)
 
 		const safeMaterial = new THREE.MeshBasicMaterial({ color: 0xa8f0c0, transparent: true, opacity: 0.4 })
-		for (const island of islands) {
-			const safe = new THREE.RingGeometry(island.safeRadius - 0.5, island.safeRadius, 96)
+		for (const port of ports) {
+			const safe = new THREE.RingGeometry(port.safeRadius - 0.5, port.safeRadius, 96)
 			const ring = new THREE.Mesh(safe, safeMaterial)
 			ring.rotation.x = -Math.PI / 2
-			ring.position.set(island.dock.x, 0.2, island.dock.z)
+			ring.position.set(port.dock.x, 0.2, port.dock.z)
 			this.scene.add(ring)
-			this.safeRings.set(island.id, ring)
+			this.safeRings.set(port.id, ring)
 		}
 
 		this.barrelGeometry = barrelGeometry()
@@ -280,6 +289,11 @@ export class View {
 		if (player) Object.assign(this.mapFocus, { x: player.x, z: player.z })
 	}
 
+	/** La mappa è abbastanza vicina da leggere i nomi dei porti. */
+	get mapClose() {
+		return this.mapHeight < 520
+	}
+
 	get mapProgress() {
 		return this.mapBlend
 	}
@@ -328,21 +342,34 @@ export class View {
 		return hit && { x: hit.x, z: hit.z }
 	}
 
-	islandAt(px: number, py: number): number | null {
+	/** Il punto dell'isola sotto il dito, se è già stata esplorata. */
+	private landAt(px: number, py: number) {
 		this.aim(px, py)
-		const hit = this.raycaster.intersectObjects(this.islandMeshes, false)[0]
-		return hit ? (hit.object.userData.islandId as number) : null
+		const hit = this.raycaster.intersectObjects(this.islands.flatMap(i => i.targets), false)[0]
+		return hit && this.game.vision.knows(hit.point) ? hit : null
 	}
 
-	/** Segna il punto toccato: schizzi sull'acqua, terra sulle isole. */
+	/** Toccando un'isola si sceglie il suo porto più vicino al dito. */
+	portAt(px: number, py: number): number | null {
+		const hit = this.landAt(px, py)
+		if (!hit) return null
+		const away = (p: Point) => Math.hypot(p.x - hit.point.x, p.z - hit.point.z)
+		return this.game.world.ports
+			.filter(p => p.islandId === hit.object.userData.islandId)
+			.reduce((a, b) => (away(b.dock) < away(a.dock) ? b : a)).id
+	}
+
+	/** Segna il punto toccato: schizzi sull'acqua, zolle del colore del terreno sulle isole. */
 	markTap(px: number, py: number) {
-		this.aim(px, py)
-		const land = this.raycaster.intersectObjects(this.islandMeshes, false)[0]
+		const land = this.landAt(px, py)
 		const sea = this.seaAt(px, py)
 		const at = land?.point ?? (sea && new THREE.Vector3(sea.x, 0, sea.z))
 		// Sullo schermo è grande sempre uguale, da vicino e da lontano.
-		if (at) this.tapMarks.add(at, this.span / 46, !!land)
-		if (at && this.mapBlend < 0.5) this.particles.drops(at.x, at.y, at.z, !!land)
+		if (!at) return
+		const colors = land && (land.object as THREE.Mesh).geometry.getAttribute('color')
+		const ground = colors && land.face ? new THREE.Color().fromBufferAttribute(colors, land.face.a) : null
+		this.tapMarks.add(at, this.span / 46, ground)
+		if (this.mapBlend < 0.5) this.particles.drops(at.x, at.y, at.z, ground?.getHex())
 	}
 
 	toScreen(p: Point, y = 0) {
@@ -356,7 +383,7 @@ export class View {
 		let best: Ship | null = null
 		let bestDistance = Infinity
 		for (const ship of this.game.world.ships) {
-			if (ship.id === this.game.world.playerId) continue
+			if (ship.id === this.game.world.playerId || !this.game.sees(ship)) continue
 			const at = this.toScreen(ship, this.mapBlend > 0.5 ? 0 : 2.5)
 			const d = Math.hypot(at.x - px, at.y - py)
 			if (d < Math.max(30, shipLength(ship.level) * 0.62 * unit) && d < bestDistance) {
@@ -412,10 +439,11 @@ export class View {
 		this.shake = Math.max(0, this.shake - dt * 2.4)
 		this.placeCamera(dt)
 		this.water.uniforms.uTime.value = this.time
-		this.shipMaterials.time.value = this.time
+		this.atmosphere.update(dt)
+		this.syncIslands(dt)
 		this.water.uniforms.uFar.value = ease(this.mapBlend)
-		this.game.world.islands.forEach((island, i) => {
-			this.water.uniforms.uIslands.value[i].z = island.owner === 'player' ? 1 : 0
+		this.game.world.ports.forEach((port, i) => {
+			this.water.uniforms.uPorts.value[i].z = port.owner === 'player' ? 1 : 0
 		})
 		this.hullWater.begin(this.time)
 		this.syncShips(dt)
@@ -429,6 +457,17 @@ export class View {
 		this.tapMarks.update(dt)
 		this.renderer.render(this.scene, this.camera)
 		this.adaptQuality(dt)
+	}
+
+	/** Prepara i riquadri di isola inquadrati, uno per fotogramma, e fa muovere chi ci abita. */
+	private syncIslands(dt: number) {
+		const { camera } = this
+		this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+		const focus = new THREE.Vector3(this.focus.x, 0, this.focus.z)
+		const detailed = this.mapBlend < 0.5
+		let budget = 1
+		for (const island of this.islands) budget -= island.update(this.frustum, focus, detailed, budget)
+		this.life.update(this.time, dt, this.focus, detailed, p => this.game.vision.knows(p))
 	}
 
 	/** Se il telefono fatica, abbassa la risoluzione invece di andare a scatti. */
@@ -457,9 +496,11 @@ export class View {
 			alive.add(ship.id)
 			let view = this.ships.get(ship.id)
 			if (!view) this.ships.set(ship.id, (view = this.makeShip(ship)))
+			view.group.visible = this.game.sees(ship)
+			if (!view.group.visible) continue
 			if (ship.category === 'tower') {
 				view.group.position.set(ship.x, 0, ship.z)
-				view.group.rotation.y = this.game.world.islands.find(i => i.id === ship.guards)?.dockHeading ?? 0
+				view.group.rotation.y = this.game.world.ports.find(i => i.id === ship.guards)?.dockHeading ?? 0
 				view.group.scale.setScalar(this.onMap(1 / 260))
 				continue
 			}
@@ -600,10 +641,11 @@ export class View {
 		if (player) {
 			this.rangeRing.position.set(player.x, 0.2, player.z)
 			this.rangeRing.scale.setScalar(statsFor(player).range)
+			this.rangeRing.rotation.y = player.heading
 		}
 
-		for (const island of this.game.world.islands)
-			this.safeRings.get(island.id)!.visible = island.owner === 'player'
+		for (const port of this.game.world.ports)
+			this.safeRings.get(port.id)!.visible = port.owner === 'player'
 
 		this.syncRoutes()
 
@@ -643,11 +685,12 @@ export class View {
 	private syncRoutes() {
 		const map = this.mapBlend > 0.4
 		this.dangerZones.visible = !!this.editing && map
+		for (const zone of this.dangerZones.children) zone.visible = this.game.vision.knows({ x: zone.position.x, z: zone.position.z })
 		const size = map ? this.mapHeight / 130 : 0.26
 		const gap = map ? size * 2.4 : 1.7
 		let n = 0
 		for (const route of this.game.world.routes) {
-			if (this.editing && this.editing !== route) continue
+			if (route.stops.length < 2 || (this.editing && this.editing !== route)) continue
 			const { legs } = this.game.fleet.plan(route)
 			let at = legs[legs.length - 1].at(-1)!
 			// Con due tappe andata e ritorno coincidono.
@@ -693,6 +736,12 @@ export class View {
 		}
 	}
 
+	/** Scintille d'oro attorno alla nave del giocatore. */
+	celebrate() {
+		const { player } = this.game
+		if (player) this.particles.celebrate(player.x, player.z, shipLength(player.level))
+	}
+
 	handle(event: GameEvent) {
 		if (event.type === 'fire') {
 			const { start, end } = event.shot
@@ -702,18 +751,8 @@ export class View {
 			const ship = this.game.ship(event.shipId)
 			const view = this.ships.get(event.shipId)
 			if (!ship || !view) return
-			// Lo sparo esce dal fianco rivolto al bersaglio, sparso lungo lo scafo.
-			const sin = Math.sin(ship.heading)
-			const cos = Math.cos(ship.heading)
-			const side = dx * cos - dz * sin > 0 ? 1 : -1
-			const along = (Math.random() - 0.5) * shipLength(ship.level) * 0.45
-			this.particles.muzzle(
-				ship.x + cos * side * 1.2 + sin * along,
-				1.1,
-				ship.z - sin * side * 1.2 + cos * along,
-				dx,
-				dz,
-			)
+			const side = dx * Math.cos(ship.heading) - dz * Math.sin(ship.heading) > 0 ? 1 : -1
+			this.particles.muzzle(start.x, 1.1, start.z, dx, dz)
 			view.kickSpeed += side * 0.5
 		}
 		if (event.type === 'hit') {
@@ -734,11 +773,7 @@ export class View {
 		}
 		if (event.type === 'conquered') {
 			// Bandiera e tetti cambiano colore: il modello si ricostruisce.
-			const mesh = this.islandMeshes.find(m => m.userData.islandId === event.island.id)
-			if (mesh) {
-				mesh.geometry.dispose()
-				mesh.geometry = buildIsland(event.island).geometry
-			}
+			this.islands.find(i => i.terrain.island.id === event.port.islandId)?.refresh()
 		}
 		if (event.type === 'respawn') this.following = true
 	}
@@ -758,17 +793,5 @@ function barrelGeometry() {
 		g.setAttribute('color', new THREE.BufferAttribute(data, 3))
 		parts.push(g)
 	})
-	const merged = new THREE.BufferGeometry()
-	for (const name of ['position', 'normal', 'color']) {
-		const arrays = parts.map(p => p.getAttribute(name).array as Float32Array)
-		const all = new Float32Array(arrays.reduce((sum, a) => sum + a.length, 0))
-		let at = 0
-		for (const a of arrays) {
-			all.set(a, at)
-			at += a.length
-		}
-		merged.setAttribute(name, new THREE.BufferAttribute(all, 3))
-	}
-	return merged
+	return merge(parts)
 }
-

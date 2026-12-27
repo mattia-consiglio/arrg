@@ -352,19 +352,19 @@ function Reach({ held, now, most, hold, supply }: { held: number; now: number; m
 	)
 }
 
-/** Cosa fa l'isola, a parole, e perché eventualmente è ferma. */
+/** Cosa fa il porto, a parole, e perché eventualmente è fermo. */
 function works({ output, turns, stock, storeSize }: Port) {
-	if (!output) return "Quest'isola non produce merci, ma può conservarle."
+	if (!output) return "Questo porto non produce merci, ma può conservarle."
 	const good = GOODS[output.good].name.toLowerCase()
 	const rate = `${decimal(output.perMinute)} al minuto`
 	const full = GOOD_IDS.reduce((sum, id) => sum + stock[id], 0) >= storeSize - 0.01
-	if (!turns) return `Quest'isola produce ${good}: ${full ? 'ora è ferma, il magazzino è pieno' : rate}.`
+	if (!turns) return `Questo porto produce ${good}: ${full ? 'ora è fermo, il magazzino è pieno' : rate}.`
 	const from = GOODS[turns.from].name.toLowerCase()
-	const state = stock[turns.from] < 0.05 ? `ora è ferma, manca ${from}` : rate
-	return `Quest'isola trasforma ${from} in ${good}: ${state}. Per ogni unità di ${good} ne servono ${turns.ratio} di ${from}.`
+	const state = stock[turns.from] < 0.05 ? `ora è fermo, manca ${from}` : rate
+	return `Questo porto trasforma ${from} in ${good}: ${state}. Per ogni unità di ${good} ne servono ${turns.ratio} di ${from}.`
 }
 
-/** La merce dell'isola è già del giocatore: si carica e si scarica gratis, senza conferma. */
+/** La merce del porto è già del giocatore: si carica e si scarica gratis, senza conferma. */
 function Store({ hud, session }: Omit<Props, 'close'>) {
 	const { port } = hud
 	if (!port) return null
@@ -374,7 +374,7 @@ function Store({ hud, session }: Omit<Props, 'close'>) {
 		id => stock[id] >= 1 || hud.cargo[id] > 0 || id === output?.good || id === turns?.from,
 	)
 	const aboardFull = hud.loaded >= hud.hold
-	const islandFull = used >= port.storeSize - 0.01
+	const storeFull = used >= port.storeSize - 0.01
 	return (
 		<>
 			<p className="lead">{works(port)}</p>
@@ -382,10 +382,10 @@ function Store({ hud, session }: Omit<Props, 'close'>) {
 				<div>
 					<Icon name="store" size={28} />
 					<span>
-						Sull'isola
+						Nel porto
 						<small>
 							{Math.floor(used)} di {port.storeSize}
-							{islandFull && ', pieno'}
+							{storeFull && ', pieno'}
 						</small>
 					</span>
 					<HoldBar cargo={stock} hold={port.storeSize} />
@@ -407,10 +407,10 @@ function Store({ hud, session }: Omit<Props, 'close'>) {
 				const aboard = unitsOf(hud.cargo, id)
 				const stored = Math.floor(stock[id])
 				const canLoad = stored > 0 && !aboardFull
-				const canUnload = aboard > 0 && !islandFull
+				const canUnload = aboard > 0 && !storeFull
 				return (
 					<div className="row transfer" key={id}>
-						<b aria-label={`Sull'isola: ${stored}`}>{stored}</b>
+						<b aria-label={`Nel porto: ${stored}`}>{stored}</b>
 						<button disabled={!canUnload} onClick={() => session.moveGoods(id, -aboard)} aria-label={`Scarica tutto: ${name}`}>
 							Tutto
 						</button>
@@ -431,7 +431,7 @@ function Store({ hud, session }: Omit<Props, 'close'>) {
 					</div>
 				)
 			})}
-			<h3>Migliora l'isola</h3>
+			<h3>Migliora il porto</h3>
 			<div className="columns">
 				<Offer
 					icon="store"
@@ -462,15 +462,20 @@ function Shipyard({ hud, session }: Omit<Props, 'close'>) {
 	const limit = hud.owned.length
 	const blocked =
 		limit < 2
-			? 'Prima conquista una seconda isola'
+			? 'Prima conquista un secondo porto'
 			: hud.traders >= limit
-				? `Ne hai già ${hud.traders}, uno per isola. Conquistane altre per averne di più`
+				? `Ne hai già ${hud.traders}, uno per porto. Conquistane altri per averne di più`
 				: null
 	return (
 		<Offer
 			icon="ship"
 			name="Mercantile, livello 1"
-			detail={blocked ?? `Commercia da solo tra le tue isole. Poi lo migliori da Rotte. Ne hai ${hud.traders} su ${limit}`}
+			detail={
+				blocked ??
+				(hud.routes.some(r => r.state === 'lost')
+					? `Riprende la rotta di quello affondato. Ne hai ${hud.traders} su ${limit}`
+					: `Resta fermo in questo porto finché non gli dai una rotta. Ne hai ${hud.traders} su ${limit}`)
+			}
 			cost={TRADER_PRICE}
 			gold={hud.gold}
 			locked={!!blocked}

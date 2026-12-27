@@ -6,12 +6,15 @@ const CLEARANCE = 5
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 
 /** Distanza dalla costa: negativa sulla terra, positiva in mare. */
-type Land = Pick<Island, 'land'>
+type Land = Pick<Island, 'land' | 'center' | 'radius'>
 
 export function shoreDistance(islands: Land[], p: Point): number {
 	let best = Infinity
-	for (const island of islands)
+	for (const island of islands) {
+		// Da un'isola lontana non serve guardare ogni cerchio.
+		if (distance(island.center, p) - island.radius >= best) continue
 		for (const c of island.land) best = Math.min(best, distance(c, p) - c.r)
+	}
 	return best
 }
 
@@ -25,6 +28,45 @@ function lineIsClear(islands: Land[], a: Point, b: Point, clearance: number) {
 			if (Math.hypot(a.x + dx * t - c.x, a.z + dz * t - c.z) < c.r + clearance) return false
 		}
 	return true
+}
+
+/** Le celle da visitare, sempre dalla più promettente. */
+class Queue {
+	private readonly items: { i: number; f: number }[] = []
+
+	push(i: number, f: number) {
+		const { items } = this
+		let at = items.length
+		items.push({ i, f })
+		while (at > 0) {
+			const up = (at - 1) >> 1
+			if (items[up].f <= f) break
+			items[at] = items[up]
+			at = up
+		}
+		items[at] = { i, f }
+	}
+
+	/** -1 quando è vuota. */
+	pop() {
+		const { items } = this
+		if (!items.length) return -1
+		const top = items[0]
+		const last = items.pop()!
+		if (items.length) {
+			let at = 0
+			for (;;) {
+				let down = at * 2 + 1
+				if (down >= items.length) break
+				if (down + 1 < items.length && items[down + 1].f < items[down].f) down++
+				if (items[down].f >= last.f) break
+				items[at] = items[down]
+				at = down
+			}
+			items[at] = last
+		}
+		return top.i
+	}
 }
 
 /** Una rotta in mare aperto che aggira le isole, senza il punto di partenza. */
@@ -76,13 +118,15 @@ export class Navigator {
 		return best
 	}
 
+	/** Il punto riportato dentro i confini del mondo. */
+	inside(p: Point): Point {
+		const limit = this.half - CELL
+		return { x: Math.max(-limit, Math.min(limit, p.x)), z: Math.max(-limit, Math.min(limit, p.z)) }
+	}
+
 	/** Il punto stesso se è navigabile, altrimenti il mare più vicino. */
 	nearestSea(p: Point): Point {
-		const limit = this.half - CELL
-		const inside = {
-			x: Math.max(-limit, Math.min(limit, p.x)),
-			z: Math.max(-limit, Math.min(limit, p.z)),
-		}
+		const inside = this.inside(p)
 		if (shoreDistance(this.islands, inside) >= CLEARANCE) return inside
 		return this.toPoint(this.freeCell(inside))
 	}
@@ -96,16 +140,12 @@ export class Navigator {
 		const end = this.freeCell(goal)
 		const cost = new Float32Array(n * n).fill(Infinity)
 		const previous = new Int32Array(n * n).fill(-1)
-		const open: { i: number; f: number }[] = [{ i: start, f: 0 }]
+		const open = new Queue()
+		open.push(start, 0)
 		cost[start] = 0
 		const endPoint = this.toPoint(end)
 
-		while (open.length) {
-			let k = 0
-			for (let j = 1; j < open.length; j++) if (open[j].f < open[k].f) k = j
-			const { i } = open[k]
-			open[k] = open[open.length - 1]
-			open.pop()
+		for (let i = open.pop(); i >= 0; i = open.pop()) {
 			if (i === end) break
 			const x = i % n
 			const z = Math.floor(i / n)
@@ -120,7 +160,7 @@ export class Navigator {
 					if (c < cost[j] - 1e-4) {
 						cost[j] = c
 						previous[j] = i
-						open.push({ i: j, f: c + distance(this.toPoint(j), endPoint) / CELL })
+						open.push(j, c + distance(this.toPoint(j), endPoint) / CELL)
 					}
 				}
 		}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ISLANDS, pointsFor, statsFor, totalPoints, WORLD_SIZE } from './data'
+import { ISLANDS, PORTS, pointsFor, statsFor, totalPoints, WORLD_SIZE } from './data'
 import { Game } from './game'
 import {
 	autoAssign,
@@ -40,8 +40,8 @@ describe('punti statistica', () => {
 describe('navigazione', () => {
 	it('aggira le isole senza toccare terra', () => {
 		const navigator = new Navigator(ISLANDS, WORLD_SIZE)
-		const from = { x: 112, z: -320 }
-		const path = navigator.find(from, { x: 112, z: -80 })
+		const from = { x: 130, z: -380 }
+		const path = navigator.find(from, { x: 130, z: -100 })
 		expect(path.length).toBeGreaterThan(1)
 		let at = from
 		for (const next of path) {
@@ -58,12 +58,12 @@ describe('navigazione', () => {
 
 	it('un tocco sulla terra porta al mare vicino', () => {
 		const navigator = new Navigator(ISLANDS, WORLD_SIZE)
-		expect(shoreDistance(ISLANDS, navigator.nearestSea({ x: 112, z: -220 }))).toBeGreaterThan(4)
+		expect(shoreDistance(ISLANDS, navigator.nearestSea({ x: 130, z: -250 }))).toBeGreaterThan(4)
 	})
 
 	it('ogni molo è in acqua e raggiungibile', () => {
 		const game = new Game()
-		for (const island of ISLANDS) expect(shoreDistance(ISLANDS, island.dock)).toBeGreaterThan(4)
+		for (const port of PORTS) expect(shoreDistance(ISLANDS, port.dock)).toBeGreaterThan(4)
 		game.dockAt(4)
 		game.player!.hp = 1e6
 		run(game, 90)
@@ -150,7 +150,8 @@ describe('gioco', () => {
 	})
 })
 
-const ownIsland = (id: number, chest = 0) => ({
+const portOf = (game: Game, id: number) => game.world.ports.find(p => p.id === id)!
+const ownPort = (id: number, chest = 0) => ({
 	id,
 	chest,
 	stock: { ...NO_TRADE },
@@ -180,6 +181,14 @@ describe('crescita', () => {
 		const next = autoAssign('flagship', 2, player.points)
 		expect(game.assignPoints(next)).toBe(true)
 		expect(spentPoints(player.points)).toBe(totalPoints(2))
+	})
+
+	it('più il livello è alto, più punti dà, fino al decimo', () => {
+		const gained = (level: number) => totalPoints(level) - totalPoints(level - 1)
+		expect(gained(2)).toBe(3)
+		expect(gained(10)).toBe(7)
+		for (let level = 3; level <= 10; level++) expect(gained(level)).toBeGreaterThanOrEqual(gained(level - 1))
+		for (let level = 11; level < 30; level++) expect(gained(level)).toBe(7)
 	})
 
 	it('spostare punti già assegnati si paga e si fa solo in porto', () => {
@@ -347,18 +356,85 @@ describe('distanza di combattimento', () => {
 	})
 })
 
+describe('rotte che si incrociano', () => {
+	/** Due navi sole in mare aperto. */
+	const meeting = () => {
+		const game = new Game(1)
+		const player = game.player!
+		const other = game.world.ships.find(s => s.owner === 'enemy' && s.category === 'flagship' && s.level === 1)!
+		game.world.ships = [player, other]
+		Object.assign(player, { x: -300, z: 60, path: [], speed: 0 })
+		Object.assign(other, { x: -300, z: 0, heading: 0, wait: 1000, path: [{ x: -300, z: 140 }] })
+		return { game, player, other }
+	}
+
+	it('chi trova una nave ferma sulla strada le gira attorno senza spingerla', () => {
+		const { game, player, other } = meeting()
+		let nearest = Infinity
+		run(game, 40, () => (nearest = Math.min(nearest, distance(player, other))))
+		expect(distance(player, { x: -300, z: 60 })).toBeLessThan(0.1)
+		expect(nearest).toBeGreaterThan(statsFor(player).radius + statsFor(other).radius)
+		expect(distance(other, { x: -300, z: 140 })).toBeLessThan(5)
+	})
+
+	it('due navi che si vengono incontro si schivano ed entrambe arrivano', () => {
+		const { game, player, other } = meeting()
+		Object.assign(player, { z: 140, heading: Math.PI })
+		game.sailTo({ x: -300, z: 0 })
+		let nearest = Infinity
+		run(game, 40, () => (nearest = Math.min(nearest, distance(player, other))))
+		expect(nearest).toBeGreaterThan(statsFor(player).radius + statsFor(other).radius)
+		expect(distance(player, { x: -300, z: 0 })).toBeLessThan(5)
+		expect(distance(other, { x: -300, z: 140 })).toBeLessThan(5)
+	})
+
+	it('un mercantile in rotta aggira il giocatore fermo', () => {
+		const { dockPort, ...player } = new Game(1).player!
+		const game = new Game(3, { map: 1, player: { ...player, dockPort }, ports: [ownPort(1), ownPort(2)], routes: [] })
+		game.world.ships = [game.player!]
+		game.dockAt(2)
+		Object.assign(game.player!, { ...portOf(game, 2).dock, gold: 5000 })
+		run(game, 3)
+		const route = game.buyTrader()!
+		const ship = game.fleet.shipOf(route)!
+		game.setStops(route.id, game.fleet.between(2, 1))
+		const leg = game.fleet.plan(route).legs[0]
+		const berth = game.fleet.berth(portOf(game, 2), route)
+		const middle = { x: (berth.x + leg[0].x) / 2, z: (berth.z + leg[0].z) / 2 }
+		Object.assign(game.player!, middle, { path: [], docked: false, dockPort: null })
+		let nearest = Infinity
+		run(game, 90, () => (nearest = Math.min(nearest, distance(game.player!, ship))))
+		expect(distance(game.player!, middle)).toBeLessThan(0.1)
+		expect(nearest).toBeGreaterThan(statsFor(ship).radius + statsFor(game.player!).radius)
+		expect(route.next).toBe(1)
+	})
+
+	it('si spara solo dai fianchi', () => {
+		const { game, player, other } = meeting()
+		Object.assign(other, { path: [], x: -300, z: 80 })
+		player.targetId = other.id
+		player.heading = 0
+		run(game, 3)
+		expect(other.hp).toBe(statsFor(other).maxHp)
+		expect(game.world.shots.length).toBe(0)
+		player.heading = Math.PI / 2
+		run(game, 4, () => (player.heading = Math.PI / 2))
+		expect(other.hp).toBeLessThan(statsFor(other).maxHp)
+	})
+})
+
 describe('riparazione immediata', () => {
 	it('in mare costa il 30% in più della media dei porti amici vicini', () => {
 		const game = new Game(1)
 		const player = game.player!
 		player.hp = statsFor(player).maxHp - 50
 		player.gold = 100
-		const priceOf = (id: number) => pricesAt(game.world.islands.find(i => i.id === id)).repair
-		const own = game.world.islands.filter(i => i.owner === 'player')
+		const priceOf = (id: number) => pricesAt(game.world.ports.find(i => i.id === id)).repair
+		const own = game.world.ports.filter(i => i.owner === 'player')
 		expect(game.port).toBeUndefined()
 		expect(game.repairPrice).toBeCloseTo(priceOf(own[0].id) * 1.3)
 
-		const other = game.world.islands.find(i => i.prices.repair && i.owner === 'enemy')!
+		const other = game.world.ports.find(i => i.prices.repair && i.owner === 'enemy')!
 		other.owner = 'player'
 		const average = (priceOf(own[0].id) + priceOf(other.id)) / 2
 		expect(game.repairPrice).toBeCloseTo(average * 1.3)
@@ -381,7 +457,7 @@ describe('zona sicura', () => {
 	it('chi insegue smette quando il giocatore rientra, e nessuno spara', () => {
 		const game = new Game(6)
 		const player = game.player!
-		const { dock, safeRadius } = game.world.islands[0]
+		const { dock, safeRadius } = game.world.ports[0]
 		const enemy = game.world.ships.find(s => s.owner === 'enemy' && s.level === 2)!
 		Object.assign(enemy, { x: dock.x + safeRadius + 8, z: dock.z })
 		Object.assign(player, { x: dock.x + safeRadius + 24, z: dock.z })
@@ -400,58 +476,114 @@ describe('zona sicura', () => {
 
 describe('mappa', () => {
 	it('le isole hanno nomi propri, uguali per la stessa partita', () => {
-		const names = (seed: number) => new Game(seed).world.islands.map(i => i.name)
-		expect(new Set(names(3)).size).toBe(ISLANDS.length)
+		const names = (seed: number) => new Game(seed).world.ports.map(i => i.name)
+		expect(new Set(names(3)).size).toBe(PORTS.length)
 		expect(names(3)).toEqual(names(3))
 		expect(names(3)).not.toEqual(names(4))
 	})
 
 	it('tra due isole serve almeno mezzo minuto alla nave iniziale', () => {
 		const { speed } = statsFor({ level: 1, category: 'flagship', points: pointsFor('flagship', 1) })
-		for (const a of ISLANDS)
-			for (const b of ISLANDS)
-				if (a.id !== b.id) expect(distance(a.dock, b.dock) / speed).toBeGreaterThan(30)
+		for (const a of PORTS)
+			for (const b of PORTS)
+				if (a.islandId !== b.islandId) expect(distance(a.dock, b.dock) / speed).toBeGreaterThan(30)
+	})
+})
+
+describe('porti e nebbia', () => {
+	it('i porti della stessa isola sono abbastanza lontani da non intralciarsi', () => {
+		for (const a of PORTS)
+			for (const b of PORTS) if (a.id !== b.id) expect(distance(a.dock, b.dock)).toBeGreaterThan(70)
+	})
+
+	it('si vede solo intorno alle proprie navi e ai propri porti, ma il mare visto resta conosciuto', () => {
+		const game = new Game(1)
+		const player = game.player!
+		const far = { x: 0, z: 0 }
+		expect(game.vision.sees(player)).toBe(true)
+		expect(game.vision.knows(far)).toBe(false)
+		Object.assign(player, far)
+		run(game, 0.5)
+		expect(game.vision.sees(far)).toBe(true)
+		Object.assign(player, game.world.ports[0].dock)
+		run(game, 0.5)
+		expect(game.vision.sees(far)).toBe(false)
+		expect(game.vision.knows(far)).toBe(true)
+	})
+
+	it('una nave nemica nella nebbia non si vede, finché non combatte con il giocatore', () => {
+		const game = new Game(1)
+		const enemy = game.world.ships.find(s => s.level === 9)!
+		expect(game.sees(enemy)).toBe(false)
+		enemy.targetId = game.world.playerId
+		expect(game.sees(enemy)).toBe(true)
 	})
 })
 
 describe('conquista', () => {
+	it('contro una torre la nave si ferma a tiro e continua a sparare', () => {
+		for (const { id, defence } of PORTS) {
+			const game = new Game(2)
+			const port = portOf(game, id)
+			if (port.owner === 'player') continue
+			const player = game.player!
+			game.setLevel(12)
+			player.hp = 1e6
+			const [tower] = game.guardsOf(id)
+			tower.hp = 1e6
+			const out = 60
+			Object.assign(player, {
+				x: port.dock.x + Math.sin(port.dockHeading) * out,
+				z: port.dock.z + Math.cos(port.dockHeading) * out,
+			})
+			game.world.ships = [player, tower]
+			game.attack(tower.id)
+			run(game, 20)
+			const at = { x: player.x, z: player.z }
+			const hp = tower.hp
+			run(game, 10)
+			expect(distance(player, at), `porto ${id}, difesa ${defence.level}`).toBeLessThan(1)
+			expect(tower.hp).toBeLessThan(hp)
+		}
+	})
+
 	const toBoscosa = () => {
 		const game = new Game(2)
-		const island = game.world.islands[1]
-		Object.assign(game.player!, { x: island.dock.x, z: island.dock.z })
-		game.dockAt(island.id)
+		const port = portOf(game, 2)
+		Object.assign(game.player!, { x: port.dock.x, z: port.dock.z })
+		game.dockAt(port.id)
 		run(game, 5)
-		return { game, island, player: game.player! }
+		return { game, port, player: game.player! }
 	}
 
 	it('si sbarca solo dopo aver battuto i difensori', () => {
-		const { game, island, player } = toBoscosa()
+		const { game, port, player } = toBoscosa()
 		expect(player.docked).toBe(true)
 		expect(game.land()).toBe(false)
-		game.world.ships = game.world.ships.filter(s => s.guards !== island.id)
+		game.world.ships = game.world.ships.filter(s => s.guards !== port.id)
 		expect(game.land()).toBe(true)
 		run(game, 9)
-		expect(island.owner).toBe('player')
-		expect(game.port).toBe(island)
+		expect(port.owner).toBe('player')
+		expect(game.port).toBe(port)
 		expect(player.gold).toBeGreaterThan(0)
 		expect(player.level).toBeGreaterThan(1)
 	})
 
 	it('andarsene interrompe lo sbarco', () => {
-		const { game, island } = toBoscosa()
-		game.world.ships = game.world.ships.filter(s => s.guards !== island.id)
+		const { game, port } = toBoscosa()
+		game.world.ships = game.world.ships.filter(s => s.guards !== port.id)
 		game.land()
 		run(game, 3)
 		game.sailTo({ x: 0, z: 200 })
 		run(game, 10)
-		expect(island.owner).toBe('enemy')
+		expect(port.owner).toBe('enemy')
 		expect(game.world.landing).toBeNull()
 	})
 
 	it('chi attacca una torre ha contro tutti i difensori, e la torre non si muove', () => {
-		const { game, island, player } = toBoscosa()
+		const { game, port, player } = toBoscosa()
 		player.hp = 1e6
-		const guards = game.guardsOf(island.id)
+		const guards = game.guardsOf(port.id)
 		const tower = guards.find(g => g.category === 'tower')!
 		const at = { x: tower.x, z: tower.z }
 		game.attack(tower.id)
@@ -459,59 +591,96 @@ describe('conquista', () => {
 		expect(guards.every(g => g.targetId === player.id)).toBe(true)
 		expect({ x: tower.x, z: tower.z }).toEqual(at)
 		game.disengage()
-		Object.assign(player, { x: island.dock.x - 150, z: island.dock.z })
+		Object.assign(player, { x: port.dock.x - 150, z: port.dock.z })
 		run(game, 1)
 		expect(tower.targetId).toBeNull()
 	})
 
 	it('le isole conquistate restano tra una partita e l\'altra e incassano oro', () => {
-		const { dockIsland, ...player } = new Game(1).player!
+		const { dockPort, ...player } = new Game(1).player!
 		const game = new Game(9, {
 			map: 1,
-			player: { ...player, dockIsland },
-			islands: [ownIsland(1), ownIsland(2, 10)],
+			player: { ...player, dockPort },
+			ports: [ownPort(1), ownPort(2, 10)],
 			routes: [],
 		})
-		expect(game.world.islands[1].owner).toBe('player')
+		expect(portOf(game, 2).owner).toBe('player')
 		expect(game.guardsOf(2)).toHaveLength(0)
 		run(game, 60)
-		expect(game.world.islands[1].chest).toBeGreaterThan(17)
-		expect(game.world.islands[2].chest).toBe(0)
+		expect(portOf(game, 2).chest).toBeGreaterThan(17)
+		expect(portOf(game, 3).chest).toBe(0)
 	})
 })
 
 describe('produzione e rotte', () => {
 	/** Due isole conquistate, un mercantile appena comprato e nessun nemico. */
 	const trading = (peaceful = true) => {
-		const { dockIsland, ...player } = new Game(1).player!
+		const { dockPort, ...player } = new Game(1).player!
 		const game = new Game(3, {
 			map: 1,
-			player: { ...player, dockIsland },
-			islands: [ownIsland(1), ownIsland(2)],
+			player: { ...player, dockPort },
+			ports: [ownPort(1), ownPort(2)],
 			routes: [],
 		})
 		if (peaceful) game.world.ships = game.world.ships.filter(s => s.owner === 'player')
-		const { dock } = game.world.islands[1]
+		const { dock } = portOf(game, 2)
 		Object.assign(game.player!, { x: dock.x, z: dock.z, gold: 5000 })
 		game.dockAt(2)
 		run(game, 3)
 		const route = game.buyTrader()!
 		expect(route).not.toBeNull()
+		game.setStops(route.id, game.fleet.between(1, 2))
 		return { game, route, ship: game.fleet.shipOf(route)! }
 	}
 
+	it('un mercantile appena comprato non ha rotta e aspetta nel porto dove è nato', () => {
+		const { game } = trading()
+		const route = game.buyTrader()!
+		const ship = game.fleet.shipOf(route)!
+		const { x, z } = ship
+		run(game, 60)
+		expect(route.stops.map(s => s.portId)).toEqual([2])
+		expect(Math.hypot(ship.x - x, ship.z - z)).toBeLessThan(8)
+		game.away(3600)
+		expect(route.earned).toBe(0)
+		expect(game.setStops(route.id, game.fleet.between(2, 1))).toBe(true)
+		expect(route.stops.map(s => [s.portId, s.deliver, s.load])).toEqual([[2, 'store', 'rum'], [1, 'sell', 'cane']])
+		run(game, 420)
+		expect(route.earned).toBeGreaterThan(0)
+	})
+
+	it('togliere una tappa a una rotta di due ferma il mercantile in porto', () => {
+		const { game, route, ship } = trading()
+		run(game, 40)
+		expect(game.setStops(route.id, [route.stops[1]])).toBe(true)
+		run(game, 200)
+		expect(route.waiting).toBeGreaterThan(20)
+		expect(ship.path).toEqual([])
+	})
+
+	it('i mercantili nemici fanno la spola tra porti nemici', () => {
+		const game = new Game(1)
+		const trader = game.world.ships.find(s => s.owner === 'enemy' && s.category === 'cargo' && s.level === 2)!
+		const visited = new Set<number>()
+		run(game, 400, () => {
+			for (const port of game.world.ports)
+				if (port.owner === 'enemy' && Math.hypot(port.dock.x - trader.x, port.dock.z - trader.z) < 45) visited.add(port.id)
+		})
+		expect(visited.size).toBeGreaterThan(1)
+	})
+
 	it("l'isola produce fino a riempire il magazzino", () => {
 		const game = new Game(1)
-		const island = game.world.islands[0]
+		const port = game.world.ports[0]
 		run(game, 60)
-		expect(island.stock.cane).toBeCloseTo(12, 0)
+		expect(port.stock.cane).toBeCloseTo(12, 0)
 		game.away(3600)
-		expect(island.stock.cane).toBeCloseTo(storeSize(island))
+		expect(port.stock.cane).toBeCloseTo(storeSize(port))
 	})
 
 	it('la distilleria consuma canna e ne fa rum', () => {
 		const { game } = trading()
-		const works = game.world.islands[1]
+		const works = portOf(game, 2)
 		works.stock.cane = 20
 		game.world.routes = []
 		run(game, 120)
@@ -531,7 +700,7 @@ describe('produzione e rotte', () => {
 	/** Fa passare la rotta dalla zona di una nave di livello 9. */
 	const throughDanger = (game: Game, route: Route) => {
 		const [a, b] = route.stops
-		const den = { x: -250, z: -370 }
+		const den = { x: -300, z: -440 }
 		expect(game.setStops(route.id, [{ ...a, via: [den] }, { ...b, via: [den] }])).toBe(true)
 	}
 
@@ -622,7 +791,7 @@ describe('produzione e rotte', () => {
 		const { game } = trading()
 		expect(game.buyTrader()).not.toBeNull()
 		expect(game.buyTrader()).toBeNull()
-		const { stock } = game.world.islands[1]
+		const { stock } = portOf(game, 2)
 		stock.rum = 9
 		const before = game.player!.cargo.rum
 		expect(game.moveGoods('rum', 100)).toBe(9)

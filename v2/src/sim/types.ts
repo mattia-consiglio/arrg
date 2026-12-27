@@ -12,7 +12,7 @@ export interface StatPoints {
 	hold: number
 }
 
-export type GoodId = 'food' | 'water' | 'rum' | 'cane'
+export type GoodId = 'food' | 'water' | 'rum' | 'cane' | 'wood' | 'iron'
 /** Quantità di ogni merce, a bordo o in magazzino. */
 export type Goods = Record<GoodId, number>
 
@@ -63,7 +63,7 @@ export interface Ship {
 	chasing: boolean
 	reloadLeft: number
 	/** Isola a cui sta andando ad attraccare, oppure dove è già in porto. */
-	dockIsland: number | null
+	dockPort: number | null
 	docked: boolean
 	/** Zona di movimento dei nemici. */
 	home: Point
@@ -83,6 +83,8 @@ export interface Shot {
 	id: number
 	fromId: number
 	targetId: number
+	/** Posto del cannone lungo la fiancata, da -1 a 1. */
+	along: number
 	start: Point
 	end: Point
 	/** Secondi prima che il cannone spari davvero. */
@@ -106,21 +108,33 @@ export interface Circle extends Point {
 	r: number
 }
 
+export type Biome = 'farm' | 'forest' | 'mountain' | 'rock'
+
+/** La terra. Chi la governa si decide porto per porto. */
 export interface Island {
 	id: number
 	/** Nome proprio, diverso a ogni partita. */
 	name: string
-	/** Che tipo di isola è. */
-	kind: string
-	owner: Owner
-	biome: 'farm' | 'forest' | 'mountain' | 'rock'
+	biome: Biome
 	center: Point
+	/** Distanza dal centro oltre cui è di sicuro mare. */
+	radius: number
 	/** Terra emersa: unione di cerchi. */
 	land: Circle[]
+}
+
+/** Un porto con il suo magazzino, le sue lavorazioni e la sua difesa. */
+export interface Port {
+	id: number
+	islandId: number
+	name: string
+	owner: Owner
 	dock: Point
 	/** Direzione dal molo verso il mare. */
 	dockHeading: number
-	/** Attorno al molo, se l'isola è del giocatore, nessuno combatte. */
+	/** Fin dove si vede dal porto, attraverso la nebbia. */
+	vision: number
+	/** Attorno al molo, se il porto è del giocatore, nessuno combatte. */
 	safeRadius: number
 	/** Chi la difende finché è nemica. */
 	defence: { level: number; towers: number; ships: CategoryId[] }
@@ -133,7 +147,7 @@ export interface Island {
 	chest: number
 	/** Ha un cantiere che costruisce navi mercantili. */
 	shipyard: boolean
-	/** Materia prima che l'isola produce da sola. */
+	/** Materia prima che il porto produce da sola. */
 	makes: { good: GoodId; perMinute: number } | null
 	/** Lavorazione: `ratio` unità di `from` diventano una di `to`. */
 	turns: { from: GoodId; to: GoodId; ratio: number; perMinute: number } | null
@@ -143,11 +157,11 @@ export interface Island {
 	levels: Record<WorksId, number>
 }
 
-/** Ciò che si può potenziare su un'isola, ognuno con il suo livello. */
+/** Ciò che si può potenziare in un porto, ognuno con il suo livello. */
 export type WorksId = 'store' | 'work'
 
 export interface Stop {
-	islandId: number
+	portId: number
 	/** Cosa fare con la merce che arriva. */
 	deliver: 'store' | 'sell'
 	load: GoodId | null
@@ -155,7 +169,7 @@ export interface Stop {
 	via: Point[]
 }
 
-/** Un giro che una nave ripete da sola. */
+/** Un giro che una nave ripete da sola. Con una sola tappa non c'è rotta: la nave aspetta in quel porto. */
 export interface Route {
 	id: number
 	shipId: number
@@ -183,8 +197,8 @@ export type GameEvent =
 	| { type: 'sunk'; ship: Ship }
 	| { type: 'pickup'; at: Point; gold: number }
 	| { type: 'collected'; gold: number }
-	| { type: 'conquered'; island: Island }
-	| { type: 'docked'; islandId: number }
+	| { type: 'conquered'; port: Port }
+	| { type: 'docked'; portId: number }
 	| { type: 'respawn' }
 	| { type: 'xp'; amount: number }
 	| { type: 'levelUp'; level: number }
@@ -202,6 +216,9 @@ export interface World {
 	nextId: number
 	size: number
 	islands: Island[]
+	ports: Port[]
+	/** Caselle di mare già viste, 1 o 0. */
+	explored: Uint8Array
 	ships: Ship[]
 	shots: Shot[]
 	barrels: Barrel[]

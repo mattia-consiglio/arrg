@@ -43,11 +43,12 @@ export class Voxels {
 	 * Un solo modello con le sole facce visibili: migliaia di cubetti diventano
 	 * un'unica chiamata di disegno. Un modello `fixed` non ruota mai, quindi perde
 	 * anche le facce rivolte lontano dalla visuale: circa metà dei triangoli.
+	 * I cubetti nel bordo `margin` servono solo ai vicini e non si disegnano.
 	 */
 	toGeometry(
 		size: number,
 		origin: THREE.Vector3Like,
-		{ jitter = 0.05, fixed = false } = {},
+		{ jitter = 0.05, fixed = false, margin = 0 } = {},
 	): THREE.BufferGeometry {
 		const faces = FACES.filter(({ normal: [x, y, z] }) => y >= 0 && (!fixed || (x >= 0 && z >= 0)))
 		const positions: number[] = []
@@ -58,9 +59,9 @@ export class Voxels {
 		const color = new THREE.Color()
 
 		for (let y = 0; y < this.h; y++)
-			for (let z = 0; z < this.d; z++)
-				for (let x = 0; x < this.w; x++) {
-					const c = this.get(x, y, z)
+			for (let z = margin; z < this.d - margin; z++)
+				for (let x = margin; x < this.w - margin; x++) {
+					const c = this.cells[(y * this.d + z) * this.w + x]
 					if (!c) continue
 					const grain = 1 + (hash(x, y, z) - 0.5) * 2 * jitter
 					for (const face of faces) {
