@@ -229,6 +229,8 @@ export interface Port {
 	prices: Partial<Prices>
 	/** Prodotti che la gente del porto compra, oltre a ciò che qui si lavora. */
 	demand: GoodId[]
+	/** Dal secondo mare in poi: qui ci sono anche tela e oro. */
+	far: boolean
 	/** Tutto ciò che il porto compra, e ciò che vende a chi attracca. */
 	buys: GoodId[]
 	sells: GoodId[]

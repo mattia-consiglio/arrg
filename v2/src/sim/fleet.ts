@@ -1,5 +1,6 @@
 import { GOOD_IDS, HUNT_MARGIN, isHunter, GOODS, statsFor } from './data'
 import { fateAt, makesHere, salesFrom, stopAt, trimmed, tripsOf } from './itinerary'
+import { lackingOf, reserveOf } from './materials'
 import { huntRate } from './monsters'
 import { distance, type Navigator } from './path'
 import { roomFor } from './production'
@@ -230,8 +231,13 @@ export class Fleet {
 			const fate = fateAt(stops, next, id, id => this.port(id))
 			if (fate === 'keep') continue
 			// Ciò che si vende si divide tra le tappe che lo comprano, così ogni porto ne riceve.
-			const amount = fate === 'sell' ? Math.ceil(units / salesFrom(stops, next, id, id => this.port(id))) : Math.min(units, Math.floor(roomFor(port, id)))
-			ship.cargo[id] -= amount
+			// Prima la scorta per i miglioramenti, che trova posto anche a magazzino pieno.
+			const kept = stops[next].deliver === 'sell' || stops[next].load === id ? 0 : Math.min(units, lackingOf(port, id))
+			ship.cargo[id] -= kept
+			port.stock[id] += kept
+			const left = units - kept
+			const amount = fate === 'sell' ? Math.ceil(left / salesFrom(stops, next, id, id => this.port(id))) : Math.min(left, Math.floor(roomFor(port, id)))
+			ship.cargo[id] = Math.max(0, ship.cargo[id] - amount)
 			if (fate === 'sell') gold += amount * sellPrice(id, port)
 			else port.stock[id] += amount
 		}
@@ -266,7 +272,8 @@ export class Fleet {
 		if (stop.collect && next) this.collect(port, ship)
 		if (!stop.load || !this.carries(stops, next)) return
 		const { stock } = port
-		const amount = Math.min(Math.floor(stock[stop.load]), Math.floor((statsFor(ship).hold - cargoUsed(ship.cargo)) / GOODS[stop.load].size))
+		// Ciò che serve qui per il prossimo miglioramento non parte.
+		const amount = Math.min(Math.floor(stock[stop.load] - reserveOf(port, stop.load)), Math.floor((statsFor(ship).hold - cargoUsed(ship.cargo)) / GOODS[stop.load].size))
 		if (amount <= 0) return
 		stock[stop.load] -= amount
 		ship.cargo[stop.load] += amount

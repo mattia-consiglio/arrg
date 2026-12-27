@@ -1240,6 +1240,9 @@ ul.crew.known {
 .materials span {
 	white-space: nowrap;
 }
+.materials .short {
+	color: var(--red);
+}
 .materials .got {
 	color: #2c6e3f;
 	font-weight: 700;
@@ -1465,6 +1468,15 @@ ul.crew.known {
 	width: fit-content;
 	max-width: min(460px, 100% - 24px);
 	margin: 0 auto;
+}
+/* Con una scheda aperta l'avviso le sta davanti, o non si vedrebbe. */
+.messages:has(~ .panel) {
+	z-index: 4;
+	pointer-events: none;
+}
+.messages:has(~ .panel) p {
+	padding: 8px 14px;
+	background: #1d1512f2;
 }
 .diagnosis {
 	position: fixed;

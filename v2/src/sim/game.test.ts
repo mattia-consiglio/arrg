@@ -1215,7 +1215,14 @@ describe('produzione e rotte', () => {
 		expect(ship.level).toBe(2)
 		expect(statsFor(ship).hold).toBeGreaterThan(hold)
 		expect(game.player!.gold).toBeLessThan(gold)
+		// Dal terzo livello servono le assi, ovunque siano nei propri porti.
+		expect(game.upgradeTrader(route.id)).toBe(false)
+		const { need } = game.shipQuote(ship).materials[0]
+		portOf(game, 1).stock.plank = need - 1
+		portOf(game, 2).stock.plank = 1
 		expect(game.upgradeTrader(route.id)).toBe(true)
+		expect(portOf(game, 1).stock.plank + portOf(game, 2).stock.plank).toBe(0)
+		portOf(game, 1).stock.plank = 50
 		expect(game.upgradeTrader(route.id)).toBe(false)
 	})
 
@@ -1393,10 +1400,9 @@ describe('filiere', () => {
 		const full = game.quote('hull').cost
 		player.cargo.plank = 1
 		portOf(game, 1).stock.plank = 1
-		portOf(game, 1).stock.ingot = 1
 		expect(game.quote('hull').cost).toBeLessThan(full / 2)
 		expect(game.buyGear('hull')).toBe(true)
-		expect(player.cargo.plank + portOf(game, 1).stock.plank + portOf(game, 1).stock.ingot).toBe(0)
+		expect(player.cargo.plank + portOf(game, 1).stock.plank).toBe(0)
 		// La corazza non si compra: servono le scaglie.
 		expect(game.buyGear('armour')).toBe(false)
 		player.cargo.scale = 1
@@ -1411,12 +1417,12 @@ describe('filiere', () => {
 		const player = game.player!
 		game.dockAt(1)
 		run(game, 20)
-		Object.assign(player, { gold: 5000, cargo: { ...NO_TRADE, cannon: 2 } })
-		expect(cargoUsed(player.cargo)).toBe(8)
+		Object.assign(player, { gold: 5000, cargo: { ...NO_TRADE, cannon: 2, iron: 1 } })
+		expect(cargoUsed(player.cargo)).toBe(9)
 		expect(canTrade(player, { ...NO_TRADE, cannon: 1 }, game.port)).toBe(false)
-		// Al porto dei viveri i cannoni non servono, al bacino sì.
-		expect(canTrade(player, { ...NO_TRADE, cannon: -1 }, game.port)).toBe(false)
-		expect(canTrade(player, { ...NO_TRADE, cannon: -1 }, portOf(game, 2))).toBe(true)
+		// Al porto dei viveri il ferro non serve, al bacino sì.
+		expect(canTrade(player, { ...NO_TRADE, iron: -1 }, game.port)).toBe(false)
+		expect(canTrade(player, { ...NO_TRADE, iron: -1 }, portOf(game, 2))).toBe(true)
 		portOf(game, 1).stock.plank = 100
 		game.moveGoods('plank', 100)
 		expect(cargoUsed(player.cargo)).toBeLessThanOrEqual(statsFor(player).hold)

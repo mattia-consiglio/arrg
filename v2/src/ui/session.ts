@@ -6,7 +6,7 @@ import { ABILITIES, shipLength, attackOf, CATEGORIES, DASH, isBeast, isWarship, 
 import { Game, type AwayReport } from '../sim/game'
 import { dayTime, type DayTime } from '../sim/monsters'
 import { SEIZE_SECONDS } from '../sim/sieges'
-import { balanceOf, isWorking, missingFor, portLevel, type Balance, outputOf, stepOf, stockUsed, storeSize, worksCost, worksLevel, type Output } from '../sim/production'
+import { balanceOf, isWorking, missingFor, portLevel, type Balance, outputOf, stepOf, stockUsed, storeSize, worksLevel, type Output } from '../sim/production'
 import {
 	cargoUsed,
 	enduranceOf,
@@ -1079,13 +1079,11 @@ export class Session {
 			missing: missingFor(port, output) ?? (step?.perMinute ? missingFor(port, step) : null),
 			garrison: { ...port.garrison, suspended: port.garrison.losses >= SETBACKS },
 			exposed: sieges.exposed(port),
-			affordable: works.some(
-				id =>
-					!(id === 'work' && !output) &&
-					!(id === 'step' && !port.step) &&
-					worksLevel(id, port) <= ship.level &&
-					ship.gold >= worksCost(id, port.levels[id]),
-			),
+			affordable: works.some(id => {
+				if ((id === 'work' && !output) || (id === 'step' && !port.step) || worksLevel(id, port) > ship.level) return false
+				const { cost, ready } = this.game.worksQuote(id, port)
+				return ready && ship.gold >= cost
+			}),
 		}
 	}
 

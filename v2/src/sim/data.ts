@@ -127,8 +127,8 @@ export const GOODS: Record<GoodId, Good> = {
 	grain: { name: 'Grano', use: 0, size: 1, made: true },
 	flour: { name: 'Farina', use: 0, size: 1, made: true, level: 2 },
 	biscuit: { name: 'Gallette', use: 0, size: 1, made: true, level: 2 },
-	plank: { name: 'Assi', use: 0, size: 2, made: true, level: 3 },
-	ingot: { name: 'Lingotti', use: 0, size: 1, made: true, level: 5 },
+	plank: { name: 'Assi', use: 0, size: 2, made: true, level: 2 },
+	ingot: { name: 'Lingotti', use: 0, size: 1, made: true, level: 4 },
 	cannon: { name: 'Cannoni', use: 0, size: 4, made: true, level: 5 },
 	ration: { name: 'Razioni da viaggio', use: 0, size: 1, made: true, level: 4 },
 	cotton: { name: 'Cotone', use: 0, size: 1, made: true },
@@ -184,6 +184,8 @@ export const SELL_SHARE = 0.5
 export const SUPPLY_IDS: GoodId[] = ['food', 'water', 'rum']
 export const GOOD_IDS = Object.keys(GOODS) as GoodId[]
 export const COMMON_IDS = GOOD_IDS.filter(id => !GOODS[id].rare)
+/** Nascono solo dal secondo mare in poi. */
+export const FAR_GOODS: GoodId[] = ['cotton', 'cloth', 'nugget', 'bullion', 'jewel']
 /** Falso per le merci dei mostri e delle filiere. */
 export const isSold = (id: GoodId) => !GOODS[id].rare && !GOODS[id].made
 /** Quanto cibo vale una unità: si mangiano in quest'ordine, quando il cibo è finito. */
@@ -192,24 +194,63 @@ export const NO_GOODS = Object.fromEntries(GOOD_IDS.map(id => [id, 0])) as Goods
 export const STARTING_GOODS: Goods = { ...NO_GOODS, food: 12, water: 12, rum: 6 }
 export const STARTING_MOOD = 80
 
-export const GEAR: Record<GearId, { name: string; effect: string; price: number; /** Senza materiali non si può fare. */ crafted?: true }> = {
+export const GEAR: Record<GearId, { name: string; effect: string; price: number; /** Vuole i materiali già dal primo livello. */ crafted?: true }> = {
 	hull: { name: 'Scafo rinforzato', effect: 'vita', price: 70 },
 	guns: { name: 'Batteria navale', effect: 'attacco', price: 80 },
 	sails: { name: 'Velatura completa', effect: 'velocità', price: 60 },
 	armour: { name: 'Corazza di scaglie', effect: 'vita', price: 400, crafted: true },
 }
-/** Ciò che si costruisce con i prodotti delle filiere. Le quantità crescono con il livello. */
+/** Da questo livello in su i materiali sono obbligatori: prima fanno solo risparmiare, o non servono. */
+export const MATERIALS_FROM = 3
+/** Un materiale, quanto ne serve per il primo livello, e da quale livello si aggiunge. */
+type Need = [good: GoodId, amount: number, from?: number]
 export type RecipeId = GearId | WarshipId | 'trader'
-export const RECIPES: Record<RecipeId, Partial<Goods>> = {
-	hull: { plank: 2, ingot: 1 },
-	guns: { cannon: 0.5, plank: 1 },
-	sails: { plank: 2 },
-	armour: { scale: 1, ingot: 3 },
-	trader: { plank: 8 },
-	ward: { plank: 8, ingot: 3 },
-	bomb: { plank: 5, cannon: 1 },
+/**
+ * Ciò che si costruisce con i prodotti delle filiere. Le quantità crescono con il livello.
+ * Tela, lingotti d'oro e gioielli si chiedono solo dove si possono fare.
+ */
+export const RECIPES: Record<RecipeId, Need[]> = {
+	hull: [['plank', 2], ['ingot', 1, 5], ['jewel', 0.25, 12]],
+	guns: [['plank', 1], ['cannon', 0.5, 5], ['jewel', 0.25, 12]],
+	sails: [['plank', 2], ['cloth', 2, 3], ['jewel', 0.25, 12]],
+	armour: [['scale', 1], ['ingot', 3]],
+	trader: [['plank', 8]],
+	ward: [['plank', 8], ['ingot', 3]],
+	bomb: [['plank', 5], ['cannon', 1]],
 }
-/** Con i materiali si paga solo il lavoro. */
+/** Per far salire di livello una nave della flotta. */
+export const SHIP_NEEDS: Record<'cargo' | WarshipId, Need[]> = {
+	cargo: [['plank', 2], ['cloth', 1, 5]],
+	ward: [['plank', 2], ['ingot', 1, 5]],
+	bomb: [['plank', 2], ['cannon', 0.25, 5]],
+}
+const LUXURY: Need = ['bullion', 0.5, 8]
+/** Per migliorare magazzino e torri. */
+export const PORT_NEEDS: Record<'store' | 'tower', Need[]> = {
+	store: [['plank', 3], ['ingot', 1, 5], LUXURY],
+	tower: [['plank', 2], ['cannon', 0.5, 5]],
+}
+/** Per migliorare la lavorazione di ogni merce: all'inizio assi, poi qualcosa che viene da un'altra filiera. */
+export const MAKER_NEEDS: Partial<Record<GoodId, Need[]>> = {
+	water: [['plank', 3], ['ingot', 1, 5], LUXURY],
+	cane: [['plank', 3], ['ingot', 1, 5], LUXURY],
+	rum: [['plank', 3], ['ingot', 2, 5], LUXURY],
+	grain: [['plank', 3], ['ingot', 1, 5], LUXURY],
+	flour: [['plank', 3], ['cloth', 2, 5], LUXURY],
+	biscuit: [['plank', 3], ['ingot', 2, 5], LUXURY],
+	ration: [['plank', 3], ['ingot', 1, 5], LUXURY],
+	wood: [['plank', 3], ['ingot', 2, 5], LUXURY],
+	plank: [['plank', 3], ['ingot', 2, 5], LUXURY],
+	iron: [['plank', 4], LUXURY],
+	ingot: [['plank', 4], LUXURY],
+	cannon: [['plank', 4], LUXURY],
+	cotton: [['plank', 3], ['ingot', 1, 5], LUXURY],
+	cloth: [['plank', 3], ['ingot', 2, 5], LUXURY],
+	nugget: [['plank', 4], LUXURY],
+	bullion: [['plank', 3], ['ingot', 2, 5], LUXURY],
+	jewel: [['plank', 3], ['cloth', 2, 5], LUXURY],
+}
+/** Con i materiali si paga almeno il lavoro, questa parte del prezzo. */
 export const LABOUR = 0.4
 export const GEAR_IDS: GearId[] = ['hull', 'guns', 'sails', 'armour']
 export const NO_GEAR: Gear = { hull: 0, guns: 0, sails: 0, armour: 0 }
@@ -346,13 +387,13 @@ export function dockAt(isle: Omit<Island, 'name'>, bearing: number): Point {
 	return at(r)
 }
 
-type PortData = Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality' | 'dock' | 'dockHeading' | 'safeRadius' | 'vision' | 'buys' | 'sells'> &
+type PortData = Omit<Port, 'far' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality' | 'dock' | 'dockHeading' | 'safeRadius' | 'vision' | 'buys' | 'sells'> &
 	Partial<Pick<Port, 'safeRadius' | 'vision'>> & {
 		/** Direzione del molo vista dal centro dell'isola: 0 verso +z, cresce verso +x. */
 		bearing: number
 	}
 
-const port = ({ bearing, ...data }: PortData): Omit<Port, 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality' | 'buys' | 'sells'> => ({
+const port = ({ bearing, ...data }: PortData): Omit<Port, 'far' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'quality' | 'buys' | 'sells'> => ({
 	safeRadius: SAFE_RADIUS,
 	vision: 80,
 	...data,

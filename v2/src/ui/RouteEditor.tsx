@@ -3,6 +3,7 @@ import { GOODS } from '../sim/data'
 import { loadsAt, madeWith, makesHere, needs, tripsOf } from '../sim/itinerary'
 import { balanceOf } from '../sim/production'
 import { sellPrice } from '../sim/progress'
+import { lackingOf } from '../sim/materials'
 import type { GoodId, Port, Stop } from '../sim/types'
 import { IconButton, Stepper } from './controls'
 import { decimal, listed } from './format'
@@ -31,8 +32,9 @@ function storyOf(stops: Stop[], portOf: (id: number) => Port) {
 		})
 		const sold = mine.filter(t => t.fate === 'sell').map(t => at(t.to).name)
 		if (sold.length) ends.push(`a ${listed(sold)}, dove si vende${sold.length > 1 ? ' in parti uguali' : ''}`)
+		const stocked = mine.filter(t => t.fate === 'sell' && stops[t.to].deliver === 'auto' && lackingOf(at(t.to), load)).map(t => at(t.to).name)
 		const { least } = stops[from]
-		return [`Porta ${lower(load)} da ${at(from).name} ${listed(ends.filter(e => !!e) as string[])}.${least ? ` Parte solo con almeno ${least} a bordo.` : ''}`]
+		return [`Porta ${lower(load)} da ${at(from).name} ${listed(ends.filter(e => !!e) as string[])}.${least ? ` Parte solo con almeno ${least} a bordo.` : ''}${stocked.length ? ` Prima ne lascia la scorta per i miglioramenti a ${listed(stocked)}.` : ''}`]
 	})
 	const chests = stops.filter((s, i) => s.collect && i > 0).map(s => portOf(s.portId).name)
 	if (chests.length)
@@ -370,7 +372,7 @@ function Round({ route, hud, session }: EditorProps) {
 										const made = madeWith(here, good)
 										return (
 											<span key={good}>
-												<Icon name={good} size={22} /> {lower(good)}: {fate === 'sell' ? 'la vende' : made ? `per fare ${lower(made)}` : 'in magazzino'}
+												<Icon name={good} size={22} /> {lower(good)}: {fate === 'sell' ? (stop.deliver === 'auto' && lackingOf(here, good) ? `${lackingOf(here, good)} per i miglioramenti, il resto si vende` : 'da vendere') : made ? `per fare ${lower(made)}` : 'in magazzino'}
 											</span>
 										)
 									})}
