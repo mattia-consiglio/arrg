@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { foam } from './foam'
 import { patched, type Atmosphere, type Shader } from './materials'
 
 /** La stessa pelle, piena o velata dalla nebbia. `base` è il materiale da cui parte. */
@@ -25,8 +26,20 @@ export class Fading {
 
 	constructor(
 		private readonly mesh: THREE.Mesh,
-		private readonly skin: ReturnType<typeof skins>,
+		private skin: ReturnType<typeof skins>,
 	) {}
+
+	/** Cambia pelle, per esempio quando una nave si rovina. */
+	wear(skin: ReturnType<typeof skins>) {
+		if (skin === this.skin) return
+		this.skin = skin
+		this.veiled?.dispose()
+		if (this.hollow) {
+			this.veiled = skin.veiled()
+			this.hollow.material = skin.hollow
+		}
+		this.set(this.share)
+	}
 
 	set(share: number) {
 		this.share = share
@@ -185,8 +198,70 @@ const grained = (time: { value: number }) => {
 	}
 }
 
+/** Gli alberi di una nave rovinata pendono, ognuno per conto suo, e i pennoni sono storti. Lo scafo resta dritto. */
+const crooked = (hurt: number) => {
+	const value = { value: hurt }
+	return (shader: Shader) => {
+		shader.uniforms.uHurt = value
+		shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uHurt;').replace(
+			'#include <project_vertex>',
+			`float aloft = max(0.0, position.y - 2.2);
+			float bent = aloft * aloft / (aloft + 4.0) * uHurt;
+			transformed.x += bent * 0.17 * sin(position.z * 1.1 + 2.0);
+			transformed.z -= bent * 0.05;
+			transformed.y += position.x * sin(position.z * 0.9 + 0.6) * 0.13 * uHurt * smoothstep(0.8, 3.0, aloft);
+			#include <project_vertex>`,
+		)
+	}
+}
+
+/** Vele bucate e bruciate, fori di palla con il legno scheggiato attorno, fuliggine. */
+const battered = (shader: Shader) => {
+	shader.uniforms.uFoam = { value: foam() }
+	shader.vertexShader = shader.vertexShader
+		.replace('#include <common>', '#include <common>\nvarying vec3 vBody;\nvarying vec3 vFace;')
+		.replace('#include <project_vertex>', '#include <project_vertex>\nvBody = position;\nvFace = abs(normal);')
+	shader.fragmentShader = shader.fragmentShader
+		.replace(
+			'#include <common>',
+			`#include <common>
+			uniform sampler2D uFoam;
+			uniform float uHurt;
+			varying vec3 vBody;
+			varying vec3 vFace;
+			float dice(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }`,
+		)
+		.replace(
+			'#include <specularmap_fragment>',
+			`// La stoffa: strappi dal bordo bruciato.
+			vec2 torn = vGrain.xy * 0.085 + vec2(vBody.z * 0.021, vBody.y * 0.012);
+			float rip = texture2D(uFoam, torn).b * 0.62 + texture2D(uFoam, torn * 3.7).b * 0.38 - mix(0.70, 0.545, uHurt);
+			if (isCloth > 0.5 && rip > 0.0) discard;
+			diffuseColor.rgb *= mix(1.0, mix(0.12, 1.0, smoothstep(0.0, 0.05 + uHurt * 0.05, -rip)), isCloth);
+			// Il legno: ogni riquadro dello scafo può avere un foro, in un punto a caso.
+			vec2 side = vFace.y > 0.7 ? vBody.xz + 40.0 : vFace.z > 0.7 ? vBody.xy + 80.0 : vec2(vBody.z, vBody.y + sign(vBody.x) * 30.0);
+			vec2 cell = floor(side / 1.25);
+			vec2 spot = (cell + 0.3 + 0.4 * vec2(dice(cell + 3.0), dice(cell + 17.0))) * 1.25;
+			float ragged = texture2D(uFoam, side * 0.31).b * 0.7 + texture2D(uFoam, side * 1.1).b * 0.3 - 0.5;
+			float far = length((side - spot) * vec2(0.8, 1.15)) + ragged * 0.34 + (1.0 - step(dice(cell), mix(0.18, 0.62, uHurt))) * 9.0;
+			float soot = 1.0 - smoothstep(0.12, 0.62, far);
+			float grime = smoothstep(mix(0.66, 0.46, uHurt), 0.86, texture2D(uFoam, side * 0.045).b * 0.6 + texture2D(uFoam, side * 0.17).b * 0.4 + 0.08);
+			diffuseColor.rgb *= mix(1.0, mix(1.0, 0.22, max(soot * 0.85, grime * uHurt)), isWood);
+			float splint = smoothstep(0.13, 0.16, far) * (1.0 - smoothstep(0.19, 0.25, far));
+			diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.27, 0.13) * (0.5 + board.b), splint * isWood * 0.8);
+			diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.008, 0.006, 0.005), (1.0 - smoothstep(0.12, 0.15, far)) * isWood);
+			#include <specularmap_fragment>`,
+		)
+}
+
 /** Materiali delle navi, con la stoffa mossa dal vento anche nell'ombra. */
-export const createShipMaterials = ({ wind, time }: Atmosphere) => ({
-	...skins('navi', () => new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 38, specular: 0x9aa4a8 }), wind, grained(time)),
-	shadow: patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.FrontSide }), wind),
-})
+export const createShipMaterials = ({ wind, time }: Atmosphere) => {
+	const make = (name: string, before: ((shader: Shader) => void)[] = [], after: ((shader: Shader) => void)[] = []) => ({
+		...skins(name, () => new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 38, specular: 0x9aa4a8 }), wind, ...before, ...after),
+		shadow: patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.FrontSide }), wind, ...before),
+	})
+	const grain = grained(time)
+	const hurt = (name: string, amount: number) => make(name, [crooked(amount)], [battered, grain])
+	/** Intatta, danneggiata, messa molto male. Solo le navi rovinate pagano il costo dei loro danni. */
+	return [make('navi', [], [grain]), hurt('navi danneggiate', 0.4), hurt('navi in fiamme', 1)]
+}

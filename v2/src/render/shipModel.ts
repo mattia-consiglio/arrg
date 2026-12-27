@@ -80,6 +80,11 @@ export const deckHeight = (level: number) => (lookOf(level).depth - 3) * STEP
 /** Quanto il castello di poppa sta sopra il ponte. */
 export const castleHeight = (level: number) => lookOf(level).stern * STOREY
 
+/** Da quale punto della vita rimasta una nave si vede danneggiata, e poi in fiamme. */
+const WORN = [0.66, 0.33]
+/** 0 intatta, 1 danneggiata, 2 in fiamme. */
+export const wearOf = (hp: number, maxHp: number) => WORN.filter(limit => hp <= maxHp * limit).length
+
 /** Altezza della punta dell'albero più alto sull'acqua. */
 export const shipHeight = (level: number) => deckHeight(level) + Math.max(...lookOf(level).masts.map(m => m.height)) * shipLength(level)
 
