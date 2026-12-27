@@ -90,7 +90,8 @@ export class Fleet {
 		const level = ship?.level ?? 1
 		const owned = this.harbour.world.ports.filter(i => i.owner === 'player').length
 		const escorts = this.harbour.escorts(route)
-		const key = JSON.stringify([route.stops, level, ship?.points, owned, this.harbour.world.routes.indexOf(route), escorts])
+		// Il carico minimo non cambia la strada.
+		const key = JSON.stringify([route.stops.map(s => ({ ...s, least: 0 })), level, ship?.points, owned, this.harbour.world.routes.indexOf(route), escorts])
 		const known = this.plans.get(route)
 		if (known?.key === key) return known.plan
 
@@ -194,8 +195,8 @@ export class Fleet {
 		ship.hp = Math.min(maxHp, ship.hp + maxHp * REPAIR * dt)
 		if (route.stops.length < 2) return
 		this.load(route, ship)
-		if (route.waiting < MIN_STOP || ship.hp < maxHp) return
-		if (stop.load && route.waiting < MAX_STOP && cargoUsed(ship.cargo) < statsFor(ship).hold / 2) return
+		if (route.waiting < MIN_STOP || ship.hp < maxHp || this.awaited(route)) return
+		if (stop.load && !stop.least && route.waiting < MAX_STOP && cargoUsed(ship.cargo) < statsFor(ship).hold / 2) return
 		this.depart(route, ship)
 	}
 
@@ -241,12 +242,29 @@ export class Fleet {
 		this.harbour.world.events.push({ type: 'sold', gold, chests: chests > gold / 2, portId: port.id, at: { x: ship.x, z: ship.z } })
 	}
 
+	/** Vero se la merce che si carica a quella tappa interessa a qualcuno: altrimenti resterebbe in stiva per sempre. */
+	private carries(stops: Stop[], i: number) {
+		return !!stops[i].load && tripsOf(stops, id => this.port(id)).some(t => t.from === i)
+	}
+
+	/** Il carico minimo che una nave ferma sta aspettando, null se può ripartire. */
+	awaited(route: Route): { good: GoodId; aboard: number; need: number } | null {
+		const { stops, next, waiting } = route
+		const { load: good, least } = stops[next]
+		const ship = this.shipOf(route)
+		if (!ship || waiting === null || stops.length < 2 || !good || !least || !this.carries(stops, next)) return null
+		const aboard = unitsOf(ship.cargo, good)
+		// Più di così in stiva non entra: con la nave piena si parte comunque.
+		const room = Math.max(0, Math.floor((statsFor(ship).hold - cargoUsed(ship.cargo)) / GOODS[good].size))
+		const need = Math.min(least, aboard + room)
+		return aboard < need ? { good, aboard, need } : null
+	}
+
 	private load({ stops, next }: Route, ship: Ship) {
 		const stop = stops[next]
 		const port = this.port(stop.portId)
 		if (stop.collect && next) this.collect(port, ship)
-		// Senza nessuno che la compri, la merce resterebbe in stiva per sempre.
-		if (!stop.load || !tripsOf(stops, id => this.port(id)).some(t => t.from === next)) return
+		if (!stop.load || !this.carries(stops, next)) return
 		const { stock } = port
 		const amount = Math.min(Math.floor(stock[stop.load]), Math.floor((statsFor(ship).hold - cargoUsed(ship.cargo)) / GOODS[stop.load].size))
 		if (amount <= 0) return
@@ -267,9 +285,12 @@ export class Fleet {
 			timers.set(route, left)
 			if (left > 0) continue
 			const stop = route.stops[route.next]
-			this.deliver(route, ship)
+			// Una nave che aspettava il carico ha già scaricato.
+			if (route.waiting === null) this.deliver(route, ship)
 			this.load(route, ship)
 			Object.assign(ship, this.berth(this.port(stop.portId), route), { path: [], speed: 0 })
+			route.waiting = 0
+			if (this.awaited(route)) continue
 			route.next = (route.next + 1) % route.stops.length
 			route.waiting = null
 			timers.set(route, seconds / legs.length)

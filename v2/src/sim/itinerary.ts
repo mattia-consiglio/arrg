@@ -105,7 +105,8 @@ export function withTrip(stops: Stop[], good: GoodId, fromId: number, toId: numb
 	const next = stops.length > 1 ? stops.map(stop => ({ ...stop, via: [] as Stop['via'] })) : []
 	let from = next.findIndex(s => s.portId === fromId)
 	if (from < 0) from = next.push(empty(fromId)) - 1
-	next[from] = { ...next[from], load: good }
+	// Il minimo valeva per la merce di prima.
+	if (next[from].load !== good) next[from] = { ...next[from], load: good, least: undefined }
 	if (!next.some(s => s.portId === toId)) next.splice(from + 1, 0, empty(toId))
 	const to = next.find(s => s.portId === toId)!
 	if (to.load === good) to.load = null

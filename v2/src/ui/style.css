@@ -956,8 +956,10 @@ ul.crew.known {
 	margin: 0 auto;
 	image-rendering: pixelated;
 }
-.tag.lair img:not([hidden]) {
+.tag.lair img:not([hidden]),
+.tag.boss img {
 	display: block;
+	margin: 0 auto;
 }
 .tag.lair.empty small {
 	font-size: 24px;
@@ -1367,11 +1369,19 @@ ul.crew.known {
 	left: 50%;
 }
 .tag.port img {
-	display: block;
 	width: 26px;
 	height: 26px;
-	margin: 0 auto;
 	image-rendering: pixelated;
+}
+.tag.port span {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	font-size: 15px;
+}
+.tag.port.sign b {
+	font-size: 18px;
 }
 .tag img[hidden] {
 	display: none !important;
@@ -1778,4 +1788,129 @@ ul.crew.known {
 	width: 100%;
 	min-width: 0;
 	margin: 0;
+}
+
+/* La scheda di un porto */
+.panel.roomy {
+	width: min(880px, calc(100% - 20px));
+}
+.panel h2 small {
+	white-space: nowrap;
+	color: #8c2a1b;
+}
+.port-facts {
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	margin-bottom: 4px;
+}
+.port-facts button {
+	margin-left: auto;
+}
+.port-facts b {
+	font-weight: 400;
+	font-size: 21px;
+}
+.level-line i {
+	display: inline-flex;
+	gap: 3px;
+	margin: 0 4px;
+}
+.level-line s {
+	width: 16px;
+	height: 12px;
+	background: #9c8262;
+}
+.level-line s.done {
+	background: var(--green);
+}
+div.node {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 138px;
+	padding: 6px 10px 8px 6px;
+	line-height: 1.05;
+	background: var(--paper-dark);
+}
+.node .work {
+	color: #8c2a1b;
+}
+.node + .node {
+	margin-left: 6px;
+}
+.market .row {
+	min-height: 48px;
+}
+.market .row button.with-icon {
+	padding: 0 8px;
+}
+.deal + .deal {
+	margin-top: 6px;
+	padding-top: 4px;
+	border-top: 3px solid var(--paper-dark);
+}
+.with-good,
+.with-goods > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+.row .name small.with-goods,
+.stocked,
+.stops {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 12px;
+}
+.stops {
+	gap: 0 5px;
+	margin-bottom: 4px;
+}
+.stocked span {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+/* Il nome di un porto porta alla sua scheda. */
+.hud .panel button.link-to {
+	min-width: 0;
+	min-height: 32px;
+	padding: 0;
+	text-align: left;
+	background: none;
+	box-shadow: none;
+	clip-path: none;
+	text-decoration: underline;
+	text-decoration-thickness: 2px;
+	text-underline-offset: 3px;
+}
+.row .name > .link-to {
+	min-height: 26px;
+}
+.row .name small .link-to {
+	min-height: 26px;
+	font-size: 14px;
+}
+.duty.least .count button {
+	min-width: 46px;
+	padding: 0 8px;
+}
+@media (max-width: 960px) {
+	.panel.roomy header {
+		gap: 8px;
+		padding-left: 12px;
+	}
+	.panel.roomy h2 {
+		font-size: 20px;
+		line-height: 1;
+	}
+	.panel.roomy .tabs {
+		gap: 4px;
+	}
+	.panel.roomy .tabs button {
+		padding: 0 6px;
+		gap: 4px;
+		min-width: 0;
+		font-size: 15px;
+	}
 }

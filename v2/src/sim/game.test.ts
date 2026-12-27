@@ -21,7 +21,7 @@ import {
 	spentPoints,
 	xpToNext,
 } from './progress'
-import { produce, roomFor, stockUsed, storeSize } from './production'
+import { balanceOf, portLevel, produce, roomFor, stockUsed, storeSize } from './production'
 import { berthAt, fromPier } from './quay'
 import { distance, Navigator, shoreDistance } from './path'
 import { dayTime, LAIR_REST, placeLairs } from './monsters'
@@ -1581,12 +1581,89 @@ describe('giri dei mercantili', () => {
 		expect(ship.post).not.toBeNull()
 		expect(game.refit(ship.id, 'cargo')).toBe(true)
 		expect(game.world.routes).toMatchObject([{ shipId: ship.id, level: 2 }])
-		run(game, 2)
+		run(game, 60, () => !!game.mooredAt(ship))
 		const before = game.player!.gold
 		expect(game.sellShip(ship.id)).toBe(true)
-		expect(game.player!.gold).toBeGreaterThan(before)
+		// Prezzo d'acquisto più metà di ciò che è costato il livello 2.
+		expect(game.player!.gold).toBe(before + 220 + 50)
 		expect(game.world.routes).toHaveLength(0)
 		expect(game.sellShip(game.player!.id)).toBe(false)
+	})
+
+	it('un mercantile in mare si vende solo dopo aver attraccato, e si può cambiare idea', () => {
+		const game = setup()
+		const route = buy(game)
+		game.setStops(route.id, game.fleet.between(2, 1))
+		const ship = game.fleet.shipOf(route)!
+		run(game, 60, () => distance(ship, portOf(game, 2).dock) > 60)
+		expect(game.sellShip(ship.id)).toBe(false)
+		expect(game.putOnSale(route.id)).toBeTruthy()
+		expect(game.world.ships).toContain(ship)
+		// Con una rotta nuova non si vende più.
+		game.setStops(route.id, game.fleet.between(2, 1))
+		run(game, 90)
+		expect(game.world.ships).toContain(ship)
+		run(game, 90, () => route.waiting === null)
+		game.putOnSale(route.id)
+		run(game, 120, () => !game.world.ships.includes(ship))
+		expect(game.world.ships).not.toContain(ship)
+		expect(game.world.routes).not.toContain(route)
+	})
+
+	it('tolto dalla rotta un mercantile aspetta in porto e il cantiere non lo rimpiazza', () => {
+		const game = setup()
+		const route = buy(game)
+		game.setStops(route.id, game.fleet.between(2, 1))
+		route.renew = true
+		run(game, 20)
+		const port = game.retire(route.id)!
+		run(game, 120)
+		expect(route.stops.map(s => s.portId)).toEqual([port.id])
+		expect(route.waiting).toBeGreaterThan(0)
+		expect(route.renew).toBe(false)
+	})
+
+	it('con un carico minimo la nave aspetta finché ce n\'è abbastanza, anche a gioco chiuso', () => {
+		const game = setup()
+		const route = buy(game)
+		const ship = game.fleet.shipOf(route)!
+		const stop = (portId: number, load: GoodId | null, least?: number) => ({ portId, deliver: 'auto' as const, load, least, via: [] })
+		game.setStops(route.id, [stop(1, 'cane', 40), stop(2, null)])
+		let least = Infinity
+		const watch = () => {
+			if (route.next === 1 && route.waiting === null) least = Math.min(least, ship.cargo.cane)
+		}
+		run(game, 60, watch)
+		// Molto oltre la sosta normale è ancora lì.
+		run(game, 100, watch)
+		expect(least).toBe(Infinity)
+		run(game, 400, watch)
+		expect(least).toBeGreaterThanOrEqual(40)
+		// Un minimo più grande della stiva vale quanto la stiva.
+		route.stops[0].least = 9999
+		least = Infinity
+		run(game, 900, () => (watch(), least < Infinity))
+		expect(least).toBe(statsFor(ship).hold)
+
+		route.stops[0].least = 40
+		const rum = () => portOf(game, 2).stock.rum
+		const before = rum()
+		game.away(3600)
+		expect(rum()).toBeGreaterThan(before + 40)
+	})
+
+	it('il bilancio di un porto dice quanto avanza di ogni merce, e il livello sale ogni quattro miglioramenti', () => {
+		const port = portOf(setup(), 8)
+		Object.assign(port.levels, { store: 5, work: 6, step: 6, tower: 6 })
+		expect(balanceOf(port)).toMatchObject([{ good: 'iron' }, { good: 'ingot' }])
+		const [iron, ingot] = balanceOf(port)
+		expect([iron.made, iron.used, iron.left, ingot.made]).toEqual([15, 12, 3, 6].map(n => expect.closeTo(n)))
+		expect(portLevel(port)).toBe(6)
+		// Il ferro non basta a una fonderia molto più grande.
+		port.levels.step = 20
+		expect(balanceOf(port)[1].made).toBeCloseTo(7.5)
+		Object.assign(port.levels, { store: 1, work: 1, step: 0, tower: 0 })
+		expect(portLevel(port)).toBe(1)
 	})
 
 	it('la ricerca trova solo ciò che sta nel mare conosciuto', () => {

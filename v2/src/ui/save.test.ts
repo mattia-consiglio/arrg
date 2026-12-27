@@ -82,5 +82,21 @@ describe('partite salvate', () => {
 		expect(again.guardsOf(port.id)).toHaveLength(1 + well.length)
 	})
 
+	it('il carico minimo e la vendita di un mercantile restano salvati, e chi non li ha riparte come prima', () => {
+		const memory = new Map<string, string>()
+		vi.stubGlobal('localStorage', { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => memory.set(k, v), removeItem: (k: string) => memory.delete(k) })
+		const game = reopen(version5())
+		expect(game.world.routes[0].stops[0].least).toBeUndefined()
+		expect(game.world.routes[0].selling).toBeFalsy()
+		game.world.routes[0].stops[0].least = 35
+		game.world.routes[0].selling = true
+		writeSave(game.world, game.player!)
+		const { routes } = parseSave()!.game
+		expect(routes[0]).toMatchObject({ selling: true, stops: [{ least: 35 }, {}] })
+		// Un numero rovinato vale come nessun minimo.
+		routes[0].stops[0].least = NaN
+		expect(parseSave(JSON.parse(JSON.stringify({ ...version5(), routes })))!.game.routes[0].stops[0].least).toBe(0)
+	})
+
 	afterEach(() => vi.unstubAllGlobals())
 })

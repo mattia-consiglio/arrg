@@ -144,7 +144,7 @@ function GarrisonRow({ port, hud, session }: { port: Hud['ports'][number]; hud: 
 }
 
 /** Tutti i porti del giocatore in una schermata, con ciò che chiede attenzione. */
-export function PortsTab({ hud, session, close }: Props) {
+export function PortsTab({ hud, session, close, openPort }: Props & { openPort: (portId: number) => void }) {
 	return (
 		<>
 			<YardLine yard={hud.yard} />
@@ -159,6 +159,9 @@ export function PortsTab({ hud, session, close }: Props) {
 					<article className="route" key={port.id}>
 						<div className="row">
 							<PortName port={port} />
+							<IconButton icon="port" label={`Apri la scheda di ${port.name}: lavorazioni, commercio e navi`} fire act={() => openPort(port.id)}>
+								Apri
+							</IconButton>
 							{alerts.length > 0 && <em className="alert">!</em>}
 							<span className="coins" title="Magazzino">
 								<Icon name="store" size={22} /> {port.stored}/{port.storeSize}
@@ -173,7 +176,7 @@ export function PortsTab({ hud, session, close }: Props) {
 								<Icon name="ward" size={22} /> {port.warships}
 							</span>
 							<IconButton
-								icon="port"
+								icon="ship"
 								label={`Salpa verso ${port.name}`}
 								act={() => {
 									session.defend(port.id)
@@ -183,6 +186,15 @@ export function PortsTab({ hud, session, close }: Props) {
 								Vai
 							</IconButton>
 						</div>
+						{port.stock.length > 0 && (
+							<p className="stocked">
+								{port.stock.map(({ good, amount }) => (
+									<span key={good}>
+										<Icon name={good} size={22} /> {amount} <small>{GOODS[good].name.toLowerCase()}</small>
+									</span>
+								))}
+							</p>
+						)}
 						<GarrisonRow port={port} hud={hud} session={session} />
 						{alerts.map(text => (
 							<small className="alert-line" key={text as string}>
