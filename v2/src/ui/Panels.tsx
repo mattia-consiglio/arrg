@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
 	CATEGORIES,
 	WARSHIP_IDS,
@@ -39,6 +39,7 @@ import { Gold, HoldBar, IconButton, Stepper, Tabs } from './controls'
 import { decimal } from './format'
 import { Icon, type IconName } from './Icon'
 import { Select } from './Select'
+import { cloudReady, type SyncResult } from './cloud'
 import { openSave, shelved, type FoundSave } from './save'
 import type { Hud, Session } from './session'
 
@@ -743,6 +744,7 @@ export function SettingsPanel({ hud, session, close }: Props) {
 			</label>
 			<Games session={session} />
 			<GameFile session={session} />
+			{cloudReady && <CloudCopy session={session} />}
 			{settings.debug && <LevelChooser level={hud.level} session={session} />}
 		</Panel>
 	)
@@ -794,6 +796,53 @@ function GameFile({ session }: Pick<Props, 'session'>) {
 					<button onClick={() => setFound(null)}>Annulla</button>
 					<button className="fire" onClick={() => session.openGame(found)}>
 						Apri
+					</button>
+				</div>
+			)}
+		</>
+	)
+}
+
+/** La partita su Google Drive, per ritrovarla su ogni dispositivo. */
+function CloudCopy({ session }: Pick<Props, 'session'>) {
+	const [state, setState] = useState<SyncResult | 'working' | null>(null)
+	useEffect(() => {
+		session.cloud.prepare().catch(() => {})
+	}, [session])
+	const sync = async (force = false) => {
+		setState('working')
+		setState(await session.syncCloud(force))
+	}
+	const result = state === 'working' ? null : state
+	return (
+		<>
+			<div className="row">
+				<span className="name">
+					Google Drive
+					<small>
+						{result?.type === 'saved'
+							? 'Copia aggiornata. Finché giochi si rinnova da sola ogni due minuti, per circa un\'ora'
+							: 'Tiene la partita nel tuo Drive, in una cartella che vede solo il gioco'}
+					</small>
+				</span>
+				<button disabled={state === 'working'} onClick={() => sync()}>
+					{state === 'working' ? 'Un momento' : session.cloud.connected ? 'Aggiorna' : 'Sincronizza'}
+				</button>
+			</div>
+			{result?.type === 'failed' && <p className="warning" role="alert">{result.why}</p>}
+			{result?.type === 'clash' && (
+				<div className="row">
+					<span className="name">
+						Su Drive c'è una partita di un altro dispositivo
+						<small>
+							Livello {result.found.level}, porti: {result.found.ports}, salvata il{' '}
+							{new Date(result.found.at).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}. Se la prendi, quella di qui si mette da
+							parte
+						</small>
+					</span>
+					<button onClick={() => sync(true)}>Tieni questa</button>
+					<button className="fire" onClick={() => session.takeCloud(result.found, result.mark)}>
+						Prendi quella
 					</button>
 				</div>
 			)}

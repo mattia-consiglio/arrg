@@ -192,11 +192,13 @@ export function swapSave(fresh: boolean) {
 
 const FILE_KIND = 'arrg2'
 
+export const saveText = () => JSON.stringify({ kind: FILE_KIND, save: read() })
+
 /** La partita salvata come file, da riaprire su un altro dispositivo. */
 export function saveFile() {
 	const save = read()
 	const day = new Date(save.at).toLocaleDateString('sv')
-	return new File([JSON.stringify({ kind: FILE_KIND, save })], `arrg-livello-${save.player.level}-${day}.json`, { type: 'application/json' })
+	return new File([saveText()], `arrg-livello-${save.player.level}-${day}.json`, { type: 'application/json' })
 }
 
 export interface FoundSave {

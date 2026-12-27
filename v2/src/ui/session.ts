@@ -24,10 +24,13 @@ import { listen } from './input'
 import { RouteHandles } from './routeHandles'
 import { FACTIONS } from '../sim/factions'
 import { goodsIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
+import { Cloud } from './cloud'
 import { sailAway, seasElsewhere, adoptSave, loadSave, loadSettings, markLost, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
 
 /** Da nord in senso orario: sullo schermo il nord è in alto. */
 const COMPASS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest']
+/** Secondi tra una copia su Drive e la successiva. */
+const CLOUD_EVERY = 120
 const MAX_FRAME = 0.1
 const MAX_STEP = 1 / 30
 
@@ -337,6 +340,29 @@ export class Session {
 	switchGame = (fresh: boolean) => this.changeGame(() => swapSave(fresh))
 	/** Riparte dalla partita di un file. */
 	openGame = (found: FoundSave) => this.changeGame(() => adoptSave(found))
+	readonly cloud = new Cloud()
+	private cloudLeft = CLOUD_EVERY
+	/** Manda la partita su Google Drive. `force` scrive anche sopra a quella di un altro dispositivo. */
+	syncCloud = (force = false) => {
+		this.save()
+		this.cloudLeft = CLOUD_EVERY
+		return this.cloud.sync(force)
+	}
+	/** Continua dalla partita trovata su Drive. */
+	takeCloud = (found: FoundSave, mark: string) => {
+		this.cloud.accept(mark)
+		this.openGame(found)
+	}
+	/** Una volta collegati, la copia si aggiorna da sola finché vale il permesso di Google. */
+	private refreshCloud(dt: number) {
+		if (!this.cloud.connected || this.superseded) return
+		this.cloudLeft -= dt
+		if (this.cloudLeft > 0) return
+		void this.syncCloud().then(result => {
+			if (result.type === 'clash') this.say("Su Google Drive c'è una partita di un altro dispositivo: scegli dalle Impostazioni", 6)
+		})
+	}
+
 	/** La partita com'è adesso, in un file. */
 	gameFile = () => {
 		this.save()
@@ -580,6 +606,7 @@ export class Session {
 		this.hudLeft -= dt
 		if (this.hudLeft <= 0) this.publish()
 		this.saveLeft -= dt
+		this.refreshCloud(dt)
 		if (this.saveLeft <= 0) this.save()
 	}
 
