@@ -320,6 +320,9 @@ export class Guide {
 	}
 }
 
+/** Lo spazio della nave attorno al centro dello schermo. */
+const SHIP = { side: 50, over: 90, under: 55 }
+
 /** La spiegazione sta oltre la mano; se lì non entra passa dall'altra parte, senza mai coprire ciò che si deve toccare. */
 export function noteAt(
 	{ x, y, turn, beyond }: Pointed,
@@ -329,7 +332,15 @@ export function noteAt(
 ) {
 	const inside = (value: number, room: number) => Math.max(8, Math.min(room - 8, value))
 	// Dal bordo la freccia indica verso fuori: la spiegazione sta verso il centro.
-	if (beyond) return { x: inside(x - Math.sin(turn) * (HAND_ROOM + w / 2) - w / 2, screen.width - w), y: inside(y + Math.cos(turn) * (HAND_ROOM + h / 2) - h / 2, screen.height - h) }
+	if (beyond) {
+		const at = { x: inside(x - Math.sin(turn) * (HAND_ROOM + w / 2) - w / 2, screen.width - w), y: inside(y + Math.cos(turn) * (HAND_ROOM + h / 2) - h / 2, screen.height - h) }
+		// Al centro di solito c'è la nave del giocatore, con il suo nome sopra.
+		const [cx, cy] = [screen.width / 2, screen.height / 2]
+		const covers = at.x < cx + SHIP.side && at.x + w > cx - SHIP.side && at.y < cy + SHIP.under && at.y + h > cy - SHIP.over
+		// Dalla parte opposta alla freccia, così non copre neanche lei.
+		if (covers) at.y = inside(y > cy + 1 ? cy - SHIP.over - h : cy + SHIP.under, screen.height - h)
+		return at
+	}
 	const below = Math.max(y, box.bottom) + HAND_ROOM
 	const above = Math.min(y, box.top) - h - (turn ? HAND_ROOM : 12)
 	const under = turn === 0 && below + h <= screen.height - 8

@@ -60,3 +60,19 @@ it('di ciò che è fuori dallo schermo si dice prima di scorrere, poi cosa tocca
 	expect(act).toBe('Scorri da questa parte')
 	expect(why).toMatch(/^Poi tocca il tuo porto\. In porto/)
 })
+
+it('accanto alla freccia la spiegazione non copre né lei né la nave al centro', () => {
+	const size = { w: 270, h: 98 }
+	for (const [screen, area] of [
+		[{ width: 390, height: 780 }, { left: 34, right: 356, top: 190, bottom: 590 }],
+		[{ width: 800, height: 370 }, { left: 34, right: 710, top: 70, bottom: 300 }],
+	])
+		for (let turn = 0; turn < 6.28; turn += 0.1) {
+			const spot = pointAt({ x: screen.width! / 2 + Math.sin(turn) * 5000, y: screen.height! / 2 - Math.cos(turn) * 5000 }, area as typeof room)
+			const at = noteAt(spot, { top: spot.y, bottom: spot.y }, size, screen as { width: number; height: number })
+			const holds = (x: number, y: number) => x > at.x && x < at.x + size.w && y > at.y && y < at.y + size.h
+			expect(holds(screen.width! / 2, screen.height! / 2), `nave, ${turn}`).toBe(false)
+			// Dalla punta della freccia alla sua coda.
+			for (const back of [0, 24, 48]) expect(holds(spot.x - Math.sin(spot.turn) * back, spot.y + Math.cos(spot.turn) * back), `freccia, ${screen.width} ${turn}`).toBe(false)
+		}
+})
