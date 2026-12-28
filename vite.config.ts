@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, normalizePath, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react-swc'
 
 const V2_PAGE = 'v2/index.html'
@@ -28,7 +28,7 @@ function offlineV2(): Plugin {
 				chunk.viteMetadata?.importedAssets.forEach(visit)
 			}
 			for (const [name, chunk] of Object.entries(bundle))
-				if (chunk.type === 'chunk' && chunk.isEntry && chunk.facadeModuleId?.endsWith(V2_PAGE))
+				if (chunk.type === 'chunk' && chunk.isEntry && chunk.facadeModuleId && normalizePath(chunk.facadeModuleId).endsWith(V2_PAGE))
 					visit(name)
 			if (!files.size) this.error('pagina della versione 2 non trovata')
 
