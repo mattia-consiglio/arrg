@@ -1,0 +1,19 @@
+{
+	"id": "/v2/",
+	"name": "Arrg 2",
+	"short_name": "Arrg 2",
+	"description": "Un gestionale con automazione ambientato tra i pirati.",
+	"lang": "it",
+	"start_url": "/v2/",
+	"scope": "/v2/",
+	"display": "fullscreen",
+	"orientation": "any",
+	"background_color": "#0a3550",
+	"theme_color": "#0a3550",
+	"categories": ["games"],
+	"icons": [
+		{ "src": "/v2/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+		{ "src": "/v2/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+		{ "src": "/v2/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+	]
+}
