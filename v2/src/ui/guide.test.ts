@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { MISSIONS } from '../sim/missions'
 import { ICON_NAMES } from './iconModels'
-import { pointAt, stepsOf } from './guide'
+import { noteAt, pointAt, seekTaps, stepsOf } from './guide'
 
 const room = { left: 30, right: 330, top: 200, bottom: 600 }
 
@@ -24,4 +24,33 @@ it('il dito sta sul punto, e lo indica dal bordo se è fuori dallo schermo', () 
 it('ogni missione ha la sua icona', () => {
 	for (const { id } of MISSIONS) expect(ICON_NAMES, id).toContain(stepsOf(id).icon)
 	expect(new Set(MISSIONS.map(m => m.id)).size).toBe(MISSIONS.length)
+})
+
+it('ogni passo di ogni missione dice cosa fare e a cosa serve', () => {
+	for (const { id, aim } of MISSIONS) {
+		const { taps = [], there, seek } = stepsOf(id)
+		if (aim) expect(there, id).toBeDefined()
+		const hints = [...taps, ...(there ? [there] : []), ...(seek ? seekTaps(seek) : [])]
+		expect(hints.length, id).toBeGreaterThan(0)
+		for (const { act, why } of hints) {
+			expect(act.length, `${id}: ${act}`).toBeGreaterThan(5)
+			expect(why.length, `${id}: ${act}`).toBeGreaterThan(20)
+		}
+	}
+})
+
+it('la spiegazione resta nello schermo e non copre ciò che si deve toccare', () => {
+	const screen = { width: 360, height: 640 }
+	const size = { w: 270, h: 110 }
+	for (const top of [10, 200, 400, 520, 590])
+		for (const x of [20, 180, 345]) {
+			const box = { top, bottom: top + 44 }
+			const turn = box.bottom + 64 > screen.height ? Math.PI : 0
+			const at = noteAt({ x, y: turn ? box.top : box.bottom, turn, beyond: false }, box, size, screen)
+			expect(at.x).toBeGreaterThanOrEqual(0)
+			expect(at.x + size.w).toBeLessThanOrEqual(screen.width)
+			expect(at.y).toBeGreaterThanOrEqual(0)
+			expect(at.y + size.h).toBeLessThanOrEqual(screen.height)
+			expect(at.y >= box.bottom || at.y + size.h <= box.top, `${x},${top}`).toBe(true)
+		}
 })

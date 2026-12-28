@@ -53,6 +53,10 @@ export function App() {
 					<span>
 						<img alt="" />
 					</span>
+					<p>
+						<b />
+						<small />
+					</p>
 				</div>
 			)}
 			{session?.diagnosing && <DiagnosisCard read={session.diagnosis} />}

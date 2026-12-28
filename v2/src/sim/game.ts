@@ -434,6 +434,7 @@ export class Game {
 		this.vision.look(this.eyes(), this.landfalls())
 		for (const { number, owed } of seas ?? []) if (owed) this.away(owed, number)
 		if (saved) this.missions.resume(saved.missions)
+		if (!this.missions.log.met.includes('affonda')) this.placeFirstPrey()
 	}
 
 	/** Il numero da cui nasce tutto il mondo. */
@@ -1540,6 +1541,26 @@ export class Game {
 
 	private homePort() {
 		return this.world.ports.find(i => i.owner === 'player') ?? this.world.ports[0]
+	}
+
+	/** Una nave debole appena fuori dalla zona sicura, in vista dal porto: chi comincia non deve cercarla lontano. */
+	private placeFirstPrey() {
+		const { dock, dockHeading, safeRadius, vision } = this.nearestPort()
+		const far = (safeRadius + vision) / 2
+		// Prima il largo, poi via via di lato.
+		for (let i = 0; i < 12; i++) {
+			const angle = dockHeading + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (TAU / 12)
+			const home = { x: dock.x + Math.sin(angle) * far, z: dock.z + Math.cos(angle) * far }
+			if (this.isSafe(home) || distance(this.navigator.nearestSea(home), home) > 1) continue
+			const { world } = this
+			const { seed } = world
+			const prey = this.addShip('enemy', { category: 'flagship', level: 1, home, roam: 8 })
+			// Il resto del mondo nasce uguale, con o senza di lei.
+			world.seed = seed
+			// Già malconcia: ad armi pari la prima battaglia si vince per un soffio.
+			prey.hp *= 0.45
+			return
+		}
 	}
 
 	private addShip(owner: Ship['owner'], spawn: EnemySpawn, baseLevel = spawn.level): Ship {

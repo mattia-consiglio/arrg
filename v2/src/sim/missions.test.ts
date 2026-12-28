@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PITCH } from './chart'
 import { GOODS, NO_GOODS, pointsFor, statsFor } from './data'
+import { enemyShips } from './finder'
 import { Game, type SavedGame } from './game'
 import { MISSIONS, type Mission } from './missions'
 import { cargoUsed } from './progress'
@@ -157,6 +158,21 @@ describe('missioni', () => {
 		expect(new Game(1, old(14, { seas: [{ number: 1, map: 1, generated: true, beaten: true, lairs: [] }], missions: { ...log, met: known, claimed: known } })).missions.current).toBeUndefined()
 		const young = new Game(1, old(2, { missions: log })).missions
 		expect(young.log.met).toEqual(met)
+	})
+
+	it('la prima nave da affondare è in vista dal porto, è la prima che si trova cercando, e si batte', () => {
+		for (const seed of [1, 2, 3, 4, 5, 6]) {
+			const game = new Game(seed)
+			game.missions.log.met.push('salpa')
+			run(game, 1)
+			const [first] = enemyShips(game).filter(f => f.level === 1)
+			expect(first.seen, `mappa ${seed}`).toBe(true)
+			expect(first.far, `mappa ${seed}`).toBeLessThan(90)
+			game.hunt(first)
+			run(game, 120, () => game.world.tally.sunk > 0 || !game.player)
+			expect(game.world.tally.sunk, `mappa ${seed}`).toBe(1)
+			expect(game.player!.hp / statsFor(game.player!).maxHp, `mappa ${seed}`).toBeGreaterThan(0.3)
+		}
 	})
 
 	it('conquistando porti si compiono le missioni di conquista', () => {

@@ -2395,6 +2395,30 @@ div.node {
 	margin: 6px 0 0 -18px;
 	animation: tap 0.9s ease-in-out infinite;
 }
+.guide p {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: max-content;
+	max-width: min(270px, calc(100vw - 16px));
+	margin: 0;
+	padding: 8px 12px 10px;
+	color: #fff6e0;
+	background: var(--ink);
+	border: 3px solid var(--gold);
+	line-height: 1.15;
+}
+.guide p b {
+	display: block;
+	margin-bottom: 3px;
+	font-size: 18px;
+	font-weight: 400;
+	color: var(--gold);
+}
+.guide p small {
+	display: block;
+	font-size: 15px;
+}
 .guide.world img {
 	margin-top: 20px;
 }

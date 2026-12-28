@@ -1,55 +1,150 @@
 import type { IconName } from './Icon'
+import type { Search } from './session'
+
+/** Cosa fare, e perché: senza il perché si tocca a caso e non si impara niente. */
+export interface Hint {
+	act: string
+	why: string
+}
+/** Un pulsante da toccare. */
+export type Tap = Hint & { on: string }
 
 /** Come si presenta una missione, e i pulsanti da toccare per compierla: vale il primo che si vede. */
 interface Steps {
 	icon: IconName
-	taps?: string[]
+	taps?: Tap[]
 	/** I pulsanti sono quelli di un porto: contano solo se la nave è nel porto indicato. */
 	inside?: boolean
+	/** Per il punto del mare da toccare. */
+	there?: Hint
+	/** Il bersaglio si trova dalla ricerca sulla mappa. `always` anche se è già in vista, per insegnarla. */
+	seek?: { kind: Search['kind']; level?: number; always?: boolean }
+	/** Mentre la nave ci va o combatte non c'è niente da toccare: cosa sta succedendo. */
+	meanwhile?: string
 }
 
+const tap = (on: string, act: string, why: string): Tap => ({ on, act, why })
 const usable = (selector: string) => `${selector}:not(:disabled)`
 const offer = (name: string) => usable(`.panel [aria-label*="${name}"]`)
 const tab = (name: string) => `.panel [data-tab="${name}"]:not([aria-selected="true"])`
 const tool = (label: string) => `.tools [aria-label="${label}"]:not([aria-pressed="true"])`
-const ENTER = '.target.port button.fire'
-const ATTACK = '.target [aria-label="Attacca"]'
-const CONQUER = '.conquer'
-const ASSAULT = [CONQUER, ATTACK]
+
+const ENTER = tap('.target.port button.fire', 'Entra nel porto', "Dentro spendi l'oro: potenzi la nave, migliori il porto e vendi le merci.")
+const YARD = tap(tab('yard'), 'Apri il Cantiere', 'Qui si potenzia la tua nave. Nei porti con cantiere navale se ne costruiscono altre.')
+const FIGHT = "La nave si avvicina e spara da sola, ma solo dai fianchi. Affondando un nemico guadagni esperienza e oro."
+const ATTACK = tap('.target [aria-label="Attacca"]', 'Attacca', FIGHT)
+const BATTLE = 'I cannoni sparano dai fianchi. Se la vita scende troppo, scappa in porto'
+const SHIP_HERE: Hint = { act: 'Tocca la nave nemica', why: 'Ne vedi il livello e la vita, così capisci se puoi batterla prima di attaccarla.' }
+
+const SINK: Steps = { icon: 'attack', taps: [ATTACK], there: SHIP_HERE, meanwhile: BATTLE }
+const sink = (level: number, always = false): Steps => ({ ...SINK, seek: { kind: 'ships', level, always } })
+const grow = (level?: number): Steps => ({ ...SINK, icon: 'star', seek: { kind: 'ships', level } })
+const BEAST: Steps = {
+	icon: 'claw',
+	taps: [tap(ATTACK.on, 'Attacca', 'I mostri colpiscono solo davanti a loro, tu solo dai fianchi. Lasciano trofei che si vendono bene.')],
+	there: { act: 'Vai a questo covo', why: 'Ogni covo ha il suo mostro, che dopo un po\' ritorna. Guarda il livello prima di attaccare.' },
+	seek: { kind: 'beasts' },
+	meanwhile: 'I mostri colpiscono solo davanti a loro: resta di lato',
+}
+
+/** Prendere un porto: cambia solo perché vale la pena. */
+const assault = (why: string, icon: IconName = 'land'): Steps => ({
+	icon,
+	taps: [
+		tap('.conquer', 'Conquista', 'Le difese sono cadute: il porto diventa tuo e comincia a lavorare per te.'),
+		tap(ATTACK.on, 'Attacca le difese', 'Finché torri e navi di guardia resistono, il porto non si può prendere.'),
+	],
+	there: { act: 'Vai a questo porto', why },
+	meanwhile: 'Batti torri e navi di guardia, poi il porto si può prendere',
+})
+
+/** Chiude il pannello in cui si è appena compiuta una missione. */
+export const EXIT = tap('.hud > .panel header [aria-label^="Chiudi"]', 'Chiudi e torna in mare', 'Qui hai finito: il prossimo obiettivo è fuori da questo pannello.')
+
+const PORT_HOME = 'Tocca il tuo porto'
+/** Con poca vita non si manda nessuno a combattere: prima si torna in porto. */
+export const MEND: Hint = { act: 'Prima torna in porto', why: 'Con così poca vita un altro scontro ti affonda. In porto la nave si ripara gratis, basta restare al molo.' }
+export const WEAK = 0.4
+const MY_SHIP = 'Hai punti da assegnare: finché non li usi, la nave non diventa più forte.'
 
 const STEPS: Record<string, Steps> = {
-	salpa: { icon: 'sails' },
-	affonda: { icon: 'attack', taps: [ATTACK] },
-	bottino: { icon: 'hold' },
-	porto: { icon: 'port' },
-	rinforza: { icon: 'hull', taps: [offer('Scafo rinforzato'), tab('yard'), ENTER], inside: true },
-	'livello-2': { icon: 'star', taps: [ATTACK] },
+	salpa: { icon: 'sails', there: { act: 'Tocca il mare qui', why: 'La nave ci va da sola. Dentro il cerchio verde nessuno ti attacca, fuori si combatte.' } },
+	affonda: sink(1, true),
+	bottino: { icon: 'hold', there: { act: 'Passa sopra i barili', why: "Dentro ci sono l'oro e le merci della nave affondata. Le merci occupano posto nella stiva." } },
+	porto: { icon: 'port', there: { act: PORT_HOME, why: "In porto la nave si ripara, l'equipaggio si riposa e nessuno ti attacca." }, meanwhile: "Ferma al molo la nave si ripara e l'equipaggio si riposa" },
+	rinforza: {
+		icon: 'hull', inside: true,
+		taps: [tap(offer('Scafo rinforzato'), 'Compra lo scafo rinforzato', 'La nave ha più vita e resiste a più cannonate. Ogni livello costa di più.'), YARD, ENTER],
+		there: { act: PORT_HOME, why: "L'oro si spende in porto: serve a rendere la nave più forte." },
+	},
+	'livello-2': grow(1),
 	punti: {
 		icon: 'star',
-		taps: [usable('.panel [aria-label="Conferma"]'), usable('.panel [aria-label="Assegna in automatico"]'), '.level-up button', '.status button.fire', '.quick button.fire', tool('La tua nave')],
+		taps: [
+			tap(usable('.panel [aria-label="Conferma"]'), 'Conferma', 'I punti entrano in gioco solo adesso.'),
+			tap(usable('.panel [aria-label="Assegna in automatico"]'), 'Dividi i punti', 'Vita per resistere, attacco per fare più danno, stiva per portare più merci. Puoi anche sceglierli tu uno per uno.'),
+			...['.level-up button', '.status button.fire', '.quick button.fire', tool('La tua nave')].map(on => tap(on, 'Apri la tua nave', MY_SHIP)),
+		],
 	},
-	'affonda-2': { icon: 'attack', taps: [ATTACK] },
-	'cinque-1': { icon: 'attack', taps: [ATTACK] },
-	'dieci-barili': { icon: 'hold' },
-	'dieci-2': { icon: 'attack', taps: [ATTACK] },
-	'tre-porti': { icon: 'land', taps: ASSAULT },
-	'cinque-mostri': { icon: 'claw', taps: [ATTACK] },
-	conquista: { icon: 'land', taps: ASSAULT },
-	migliora: { icon: 'plus', taps: [offer('Magazzino, livello'), tab('port'), ENTER], inside: true },
-	cantiere: { icon: 'repair', taps: ASSAULT },
-	mercantile: { icon: 'ship', taps: [offer('Mercantile, livello 1'), tab('yard'), ENTER], inside: true },
-	'livello-4': { icon: 'star', taps: [ATTACK] },
-	isola: { icon: 'land', taps: ASSAULT },
-	guerra: { icon: 'ward', taps: [offer('Vascello, livello 1'), offer('Bombarda, livello 1'), tab('yard'), ENTER], inside: true },
-	mostro: { icon: 'claw', taps: [ATTACK] },
-	'livello-8': { icon: 'star', taps: [ATTACK] },
-	'due-isole': { icon: 'land', taps: ASSAULT },
-	ammiraglio: { icon: 'crown', taps: ASSAULT },
-	'altro-mare': { icon: 'sea', taps: [tab('seas'), tool('Flotta, rotte e porti')] },
-	'isola-lontana': { icon: 'land', taps: ASSAULT },
-	'ammiraglio-2': { icon: 'crown', taps: ASSAULT },
+	'affonda-2': sink(2),
+	'cinque-1': sink(1),
+	'dieci-barili': { icon: 'hold', there: { act: 'Passa sopra i barili', why: 'Le merci che raccogli si vendono in porto, finché hai posto nella stiva.' } },
+	'dieci-2': sink(2),
+	'tre-porti': assault('Più porti hai, più oro incassi e più mercantili puoi avere.'),
+	'cinque-mostri': BEAST,
+	conquista: assault('Un porto tuo produce oro e merci anche quando non giochi.'),
+	migliora: {
+		icon: 'plus', inside: true,
+		taps: [
+			tap(offer('Magazzino, livello'), 'Migliora il magazzino', 'Ci stanno più merci: quando è pieno, il porto smette di produrre.'),
+			tap(tab('port'), 'Apri la scheda Porto', 'Qui vedi cosa produce il porto e cosa puoi migliorare.'),
+			ENTER,
+		],
+		there: { act: PORT_HOME, why: 'Un porto migliorato produce di più e si difende meglio.' },
+	},
+	cantiere: assault('Ha un cantiere navale: solo lì si costruiscono navi nuove.', 'repair'),
+	mercantile: {
+		icon: 'ship', inside: true,
+		taps: [tap(offer('Mercantile, livello 1'), 'Costruisci un mercantile', 'Porta le merci da un tuo porto a un altro e le vende: guadagni anche mentre fai altro.'), YARD, ENTER],
+		there: { act: PORT_HOME, why: 'Ha un cantiere navale: qui si costruiscono i mercantili.' },
+	},
+	'livello-4': grow(),
+	isola: assault("Con tutti i porti di un'isola, la nebbia attorno sparisce."),
+	guerra: {
+		icon: 'ward', inside: true,
+		taps: [
+			...['Vascello, livello 1', 'Bombarda, livello 1'].map(name => tap(offer(name), 'Costruisci una nave da guerra', 'Può combattere al tuo fianco, difendere un porto o scortare un mercantile.')),
+			YARD,
+			ENTER,
+		],
+		there: { act: PORT_HOME, why: 'Ha un cantiere navale: qui si costruiscono le navi da guerra.' },
+	},
+	mostro: BEAST,
+	'livello-8': grow(),
+	'due-isole': assault("Con tutti i porti di un'isola, la nebbia attorno sparisce."),
+	ammiraglio: assault("Con 8 porti l'ammiraglio esce in mare. Batterlo apre il passaggio per il mare vicino.", 'crown'),
+	'altro-mare': { icon: 'sea', there: { act: 'Passa dal varco', why: 'Di là ci sono merci nuove e nemici più forti, ma anche un porto amico da cui ripartire.' } },
+	'isola-lontana': assault('In questo mare si lavorano cotone e oro grezzo: servono per tela e gioielli.'),
+	'ammiraglio-2': assault("Con 8 porti in questo mare l'ammiraglio esce. Batterlo apre il mare dopo.", 'crown'),
 }
 export const stepsOf = (id: string): Steps => STEPS[id] ?? { icon: 'star' }
+
+const TAB_WHY = {
+	goods: 'Qui si cercano le merci.',
+	ships: 'Qui ci sono le navi nemiche, dalla più vicina alla più lontana.',
+	beasts: 'Qui ci sono i covi dei mostri, dal più vicino al più lontano.',
+}
+/** Dalla mappa al bersaglio, dall'ultimo passo al primo. */
+export function seekTaps({ kind, level }: NonNullable<Steps['seek']>): Tap[] {
+	const ready = level === undefined ? '.panel' : `.panel:has(.levels [aria-label="Livello ${level}"][aria-pressed="true"])`
+	return [
+		tap(tab(kind), kind === 'beasts' ? 'Scegli Mostri' : 'Scegli Nemici', TAB_WHY[kind]),
+		...(level === undefined ? [] : [tap(`.levels [aria-label="Livello ${level}"]:not([aria-pressed="true"])`, `Scegli il livello ${level}`, 'Il livello dice quanto è forte un nemico: molto sopra il tuo, ti affonda lui.')]),
+		tap(`${ready} .row.foe:not(.picked) [aria-label="Vai ad attaccare"]`, 'Attacca il più vicino', 'La nave ci va da sola e appena lo vede spara. Con la vela, invece, ci va senza attaccare.'),
+		tap('.hud .seek', 'Tocca Cerca', 'Trova nemici, mostri e merci nel mare che hai già esplorato.'),
+		tap(tool('Mappa'), 'Apri la mappa', 'Da qui vedi tutto il mare che conosci e trovi chi affrontare.'),
+	]
+}
 
 /** La mano, a quadretti: `#` è il contorno, `o` la pelle, `r` il polsino. */
 const HAND = [
@@ -103,19 +198,27 @@ export function pointAt(at: { x: number; y: number }, room: { left: number; righ
 /** Secondi tra una ricerca e l'altra del pulsante da indicare. */
 const LOOK_EVERY = 0.1
 
-/** Il riquadro illuminato e il dito che indicano dove toccare: un pulsante, oppure un punto del mare. */
+/** Quanto lontano dal punto indicato sta la spiegazione: in mezzo c'è la mano. */
+const HAND_ROOM = 70
+
+/** Il riquadro illuminato e il dito che indicano dove toccare, un pulsante oppure un punto del mare, con scritto a cosa serve. */
 export class Guide {
 	private root: HTMLElement | null = null
 	private button: Element | null = null
+	private tap: Tap | null = null
 	private left = 0
+	private told: Hint | null = null
+	/** Misure della spiegazione, prese solo quando cambia. */
+	private size = { w: 0, h: 0, screen: 0 }
 
 	hold = (root: HTMLElement | null) => {
 		this.root = root
+		this.told = null
 		if (root) root.querySelector('img')!.src = handUrl()
 	}
 
 	/** `at` è il punto del mare sullo schermo, null se non c'è niente da indicare lì. */
-	update(dt: number, taps: string[], at: { x: number; y: number } | null) {
+	update(dt: number, taps: Tap[], at: { x: number; y: number } | null, there?: Hint) {
 		const { root } = this
 		if (!root) return
 		this.left -= dt
@@ -129,7 +232,7 @@ export class Guide {
 		// Durante una festa c'è una cosa sola da toccare.
 		root.hidden = (!box && (!at || covered)) || !!document.querySelector('.party')
 		if (root.hidden) return
-		const [ring, hand] = root.children as unknown as [HTMLElement, HTMLElement]
+		const [ring, hand, note] = root.children as unknown as [HTMLElement, HTMLElement, HTMLElement]
 		const upright = height > width
 		const spot = box
 			? { x: box.left + box.width / 2, y: box.bottom + REACH > height ? box.top : box.bottom, turn: box.bottom + REACH > height ? Math.PI : 0, beyond: false }
@@ -139,16 +242,31 @@ export class Guide {
 		const [w, h] = box ? [box.width + 10, box.height + 10] : [58, 58]
 		Object.assign(ring.style, { width: `${w}px`, height: `${h}px`, transform: `translate3d(${(box ? box.left - 5 : spot.x - w / 2).toFixed(1)}px, ${(box ? box.top - 5 : spot.y - h / 2).toFixed(1)}px, 0)` })
 		hand.style.transform = `translate3d(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px, 0) rotate(${spot.turn.toFixed(3)}rad)`
+		this.explain(note, box ? this.tap! : there, spot, box ? { top: box.top, bottom: box.bottom } : { top: spot.y - 29, bottom: spot.y + 29 }, { width, height })
 	}
 
-	private look(taps: string[]) {
+	private explain(note: HTMLElement, hint: Hint | undefined, spot: Pointed, box: { top: number; bottom: number }, screen: { width: number; height: number }) {
+		note.hidden = !hint
+		if (!hint) return
+		if (hint !== this.told || this.size.screen !== screen.width) {
+			this.told = hint
+			note.children[0].textContent = hint.act
+			note.children[1].textContent = hint.why
+			this.size = { w: note.offsetWidth, h: note.offsetHeight, screen: screen.width }
+		}
+		const at = noteAt(spot, box, this.size, screen)
+		note.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0)`
+	}
+
+	private look(taps: Tap[]) {
 		const seen = (el: Element) => {
 			const { width, height, left, top } = el.getBoundingClientRect()
 			return width > 0 && height > 0 && left < window.innerWidth && (top < window.innerHeight || !!el.closest('.body'))
 		}
 		let found: Element | null = null
-		for (const selector of taps) {
-			found = [...document.querySelectorAll(selector)].find(seen) ?? null
+		for (const tap of taps) {
+			found = [...document.querySelectorAll(tap.on)].find(seen) ?? null
+			this.tap = tap
 			if (found) break
 		}
 		if (found === this.button) return
@@ -156,4 +274,20 @@ export class Guide {
 		// In un pannello lungo il pulsante può essere più in basso di ciò che si vede.
 		if (found?.closest('.panel .body')) found.scrollIntoView({ block: 'center' })
 	}
+}
+
+/** La spiegazione sta oltre la mano; se lì non entra passa dall'altra parte, senza mai coprire ciò che si deve toccare. */
+export function noteAt(
+	{ x, y, turn, beyond }: Pointed,
+	box: { top: number; bottom: number },
+	{ w, h }: { w: number; h: number },
+	screen: { width: number; height: number },
+) {
+	const inside = (value: number, room: number) => Math.max(8, Math.min(room - 8, value))
+	// Dal bordo la mano indica verso fuori: la spiegazione sta verso il centro.
+	if (beyond) return { x: inside(x - Math.sin(turn) * (HAND_ROOM + w / 2) - w / 2, screen.width - w), y: inside(y + Math.cos(turn) * (HAND_ROOM + h / 2) - h / 2, screen.height - h) }
+	const below = Math.max(y, box.bottom) + HAND_ROOM
+	const above = Math.min(y, box.top) - h - (turn ? HAND_ROOM : 12)
+	const under = turn === 0 && below + h <= screen.height - 8
+	return { x: inside(x - w / 2, screen.width - w), y: inside(under || above < 8 ? below : above, screen.height - h) }
 }
