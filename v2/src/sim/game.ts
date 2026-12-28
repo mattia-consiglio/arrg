@@ -2,11 +2,9 @@ import { boundsOf, PITCH, seaAt, seasShown } from './chart'
 import {
 	chaseSeconds,
 	visionOf,
-	GEAR,
 	GEAR_IDS,
 	GOODS,
 	LABOUR,
-	MATERIALS_FROM,
 	RECIPES,
 	type RecipeId,
 	GOOD_IDS,
@@ -66,7 +64,7 @@ import {
 	xpToNext,
 } from './progress'
 import { approachTo, berthAt, besidePier, fromPier, openSide, pierLand } from './quay'
-import { lackingOf, materialsFor, shipBill, worksGold, worksMaterials, type Material } from './materials'
+import { lackingOf, materialsFor, farGoods, shipBill, storedIn, takeFrom, worksGold, worksMaterials, type Material } from './materials'
 import { produce, qualities, storeSpace, worksLevel } from './production'
 import { nextRandom } from './random'
 import { BOSS_PORTS, inSuite, paceIn, seaIn } from './seas'
@@ -231,11 +229,7 @@ export interface SavedRoute {
 /** Il prezzo di una costruzione o di un miglioramento. */
 export interface Bill {
 	cost: number
-	/** L'oro che serve senza materiali. */
-	full: number
 	materials: { good: GoodId; need: number; have: number }[]
-	/** Senza tutti i materiali non si può fare. */
-	must: boolean
 	/** I materiali ci sono tutti. */
 	ready: boolean
 }
@@ -942,59 +936,44 @@ export class Game {
 		return true
 	}
 
-	/** Vero da quando il giocatore ha un porto nei mari dove ci sono tela e oro. */
-	private get reachedFar() {
-		return this.world.ports.some(p => p.far && p.owner === 'player')
+	/** Tela, oro e gioielli si chiedono solo quando i porti del giocatore sanno farli. */
+	private get farGoods() {
+		return farGoods(this.world.ports)
 	}
 
 	/** Il conto di una costruzione. I materiali si cercano nei magazzini indicati e, se si è in porto, a bordo. */
-	private bill(gold: number, full: number, materials: Material[], must: boolean, stores: Port[], aboard = !!this.port): Bill {
+	private bill(cost: number, materials: Material[], stores: Port[], aboard = !!this.port): Bill {
 		const { player } = this
-		const list = materials.map(([good, need]) => ({
-			good,
-			need,
-			have: (player && aboard ? unitsOf(player.cargo, good) : 0) + stores.reduce((sum, { stock }) => sum + Math.floor(stock[good]), 0),
-		}))
-		return { cost: gold, full, materials: list, must, ready: list.every(m => m.have >= m.need) }
+		const list = materials.map(([good, need]) => ({ good, need, have: (player && aboard ? unitsOf(player.cargo, good) : 0) + storedIn(stores, good) }))
+		return { cost, materials: list, ready: list.every(m => m.have >= m.need) }
 	}
 
-	/** Prezzo di ciò che si costruisce qui. Con tutti i materiali si paga solo il lavoro, e dal terzo livello sono obbligatori. */
+	/** Ciò che si costruisce qui: servono sempre i materiali, e in oro si paga il lavoro. */
 	quote(id: RecipeId, owned = 0): Bill {
 		const { port } = this
 		const full =
 			id === 'trader' ? TRADER_PRICE : id === 'ward' || id === 'bomb' ? WARSHIPS[id].price : gearCost(id, owned, port)
-		const must = owned + 1 >= MATERIALS_FROM || (id in GEAR && !!GEAR[id as GearId].crafted)
-		const bill = this.bill(full, full, materialsFor(RECIPES[id], owned + 1, this.reachedFar), must, port ? [port] : [])
-		return bill.ready || must ? { ...bill, cost: Math.round(full * LABOUR) } : bill
+		const bill = this.bill(Math.round(full * LABOUR), materialsFor(RECIPES[id], owned + 1, this.farGoods), port ? [port] : [])
+		// Il primo mercantile si può comprare: senza, chi non ha assi non saprebbe come farle arrivare.
+		return id === 'trader' && !bill.ready && !this.traders ? { cost: full, materials: [], ready: true } : bill
 	}
 
 	/** Il prossimo livello di una struttura. Da lontano contano solo i materiali già nel porto. */
 	worksQuote(id: WorksId, port: Port): Bill {
-		const gold = worksGold(id, port)
-		return this.bill(gold, gold, worksMaterials(id, port), true, [port], this.port === port)
+		return this.bill(worksGold(id, port), worksMaterials(id, port), [port], this.port === port)
 	}
 
 	/** Il prossimo livello di una nave della flotta: i materiali arrivano da tutti i porti del giocatore. */
 	shipQuote(ship: Pick<Ship, 'category' | 'level'>): Bill {
-		const { gold, materials } = shipBill(ship, this.reachedFar)
-		return this.bill(gold, gold, materials, true, this.world.ports.filter(p => p.owner === 'player'))
+		const { gold, materials } = shipBill(ship, this.farGoods)
+		return this.bill(gold, materials, this.world.ports.filter(p => p.owner === 'player'))
 	}
 
 	/** Paga e consuma i materiali, prima quelli dei magazzini. */
-	private settle({ cost, materials, must, ready }: Bill, stores: Port[], atSea = false) {
-		if (must && !ready) return false
-		if (!this.pay(cost, atSea)) return false
-		if (!ready) return true
+	private settle({ cost, materials, ready }: Bill, stores: Port[], atSea = false) {
+		if (!ready || !this.pay(cost, atSea)) return false
 		const { cargo } = this.player!
-		for (const { good, need } of materials) {
-			let left = need
-			for (const { stock } of [...stores].sort((a, b) => b.stock[good] - a.stock[good])) {
-				const taken = Math.min(left, Math.floor(stock[good]))
-				stock[good] -= taken
-				left -= taken
-			}
-			cargo[good] = Math.max(0, cargo[good] - left)
-		}
+		for (const { good, need } of materials) cargo[good] = Math.max(0, cargo[good] - takeFrom(stores, good, need))
 		return true
 	}
 
