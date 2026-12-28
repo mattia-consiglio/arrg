@@ -612,7 +612,9 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 	cast.put('head', skull, look.skin)
 	// Sotto il fazzoletto i capelli non si vedono.
 	if (look.hat !== 'scarf') cast.put('hair', skull, look.hair)
-	if (look.hat) cast.put(look.hat, skull, look.hat === 'scarf' ? look.hatColor : WHITE)
+	// Chi porta una cesta in testa tiene il cappello di paglia sulla schiena.
+	if (look.hat === 'straw' && load?.hold === 'head') put('straw', upper, 0, 1.24 - 1.72 * Math.cos(1.4), -0.19 + 1.72 * Math.sin(1.4), -1.4, 0, WHITE)
+	else if (look.hat) cast.put(look.hat, skull, look.hat === 'scarf' ? look.hatColor : WHITE)
 	if (look.bun) cast.put('bun', skull, look.hair)
 	if (look.beard) cast.put('beard', skull, look.hair)
 
@@ -753,14 +755,11 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 
 	if (load) {
 		if (load.hold === 'head') {
-			const top = look.hat === 'straw' ? 2.0 : 1.92
+			const top = 1.9
 			if (load.basket) put('basket', skull, 0, top, 0.01, 0, 0, WHITE)
 			put(load.part, skull, 0, top, 0.01, 0, 0, load.color)
-			// Il palmo aderisce al fianco della cesta, dal polso alle dita. Chi è meno sicuro usa tutte e due le mani.
-			const steady = (s: number) => {
-				const [sin, cos] = [0.978 * s, 0.208]
-				press(s, wrist.set(sin * 0.278, top + 0.035, cos * 0.278 + 0.01).applyMatrix4(headAt), { x: sin, y: -0.42, z: cos }, { x: 0, y: 1, z: 0 }, 'open', [1, 0.1, 0.35])
-			}
+			// Il palmo regge il fondo dal bordo: il braccio esce di lato dalla spalla, il gomito sta in fuori e l'avambraccio sale. Chi è meno sicuro usa tutte e due le mani.
+			const steady = (s: number) => press(s, wrist.set(s * 0.225, top - 0.062, 0.05).applyMatrix4(headAt), { x: 0, y: -1, z: 0 }, { x: -s, y: 0, z: -0.12 }, 'open', [1, -0.25, 0.12])
 			steady(1)
 			if (manner < 0.5) steady(-1)
 			else stroll(-1)
