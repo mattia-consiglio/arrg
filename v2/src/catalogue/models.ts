@@ -145,6 +145,7 @@ people('Mani', 'Distesa, a riposo, su un manico, sotto una cassa, sull’orlo di
 		raised(b, basket.x, () => b.tube([[rim[0], rim[1], -0.14], [rim[0], rim[1], 0.14]], () => 0.022, 10, 1, { skin: 'bark', color: 0xcaa062 }))
 	}, 0, 0, Math.PI / 4)
 })
+people('Portatrice di frutta', 'Prova nata da Blender: corpo vero, gonna e camicia simulate, una mano sull’orlo', s => s.bearer())
 
 const nature = group('A', 'Animali e piante')
 nature('Cavallo', 'Cavallo da tiro con i finimenti', s => s.beast({ horse: true, coat: 0x7a4a2c, size: 1.14 }))

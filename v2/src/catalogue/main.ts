@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { bearer } from './loaded'
 import { groups, type Model } from './models'
 import { GAME_VIEW, Stage } from './stage'
 import './style.css'
@@ -15,7 +16,7 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTML
 }
 
 const canvas = make('canvas')
-const stage = new Stage(canvas)
+const stage = new Stage(canvas, bearer)
 const all = groups.flatMap(g => g.models)
 const ratio = Math.min(2, devicePixelRatio)
 

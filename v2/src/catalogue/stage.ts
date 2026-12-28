@@ -6,6 +6,7 @@ import { createBeastMaterials } from '../render/beastMaterial'
 import { beastGeometry } from '../render/beastModel'
 import { BeastRig } from '../render/beastRig'
 import { Builder } from '../render/builder'
+import type { Bearer } from '../render/bearer'
 import { Buoys } from '../render/buoys'
 import { Cast, drawBeast, drawPerson, footShade, lookOf, PACE, type Beast, type Load, type Look, type Part, type Pose } from '../render/figures'
 import { March } from '../render/gait'
@@ -82,7 +83,7 @@ export class Stage {
 	/** Quanti secondi dura un giro dell'animazione, prima che ricominci: null se il modello sta fermo. */
 	loop: number | null = null
 
-	constructor(canvas: HTMLCanvasElement) {
+	constructor(canvas: HTMLCanvasElement, private readonly porter: Bearer | null = null) {
 		this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
 		this.renderer.shadowMap.enabled = true
 		this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
@@ -333,6 +334,16 @@ export class Stage {
 			for (let i = 0, n = Math.ceil(dt * 60); i < n; i++) march.step((speed * dt) / n, dt / n, look.size)
 			drawPerson(this.cast, look, { gesture: null, load: null, ...pose, x, y, z, heading: Math.PI / 4 + turn, march: sat ? null : march, beat: pose.gesture ? time * PACE[pose.gesture] : 0 })
 		})
+	}
+
+	/** La donna con la cesta fatta con Blender, che cammina sul posto. */
+	bearer() {
+		const bearer = this.porter
+		if (!bearer) return
+		this.people.push({ x: 0, z: 0, size: 0.95 })
+		this.loop = bearer.lasts
+		this.add(bearer.mesh(), 0, 0, Math.PI / 4)
+		this.frames.push(time => bearer.step(time / bearer.lasts))
 	}
 
 	beast(beast: Beast, x = 0, z = 0, heading = 0, speed = 1.1) {
