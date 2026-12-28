@@ -205,6 +205,7 @@ export class Stress {
 		this.middle = null
 		// Prima si scrive e poi si comincia: se cade subito, il nome c'è già.
 		this.write()
+		this.view.dragging = !!this.stages[this.at].pans
 		this.stages[this.at].begin?.()
 	}
 
@@ -213,6 +214,7 @@ export class Stress {
 	private end(outcome: string) {
 		if (this.outcome) return
 		this.outcome = outcome
+		this.view.dragging = false
 		this.write()
 	}
 
