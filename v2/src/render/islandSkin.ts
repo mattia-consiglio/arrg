@@ -6,10 +6,10 @@ import { POND_COMMON, POND_VERTEX, pondColor } from './pond'
 import { WIND_GLSL } from './wind'
 
 /** Di che cosa è fatta una superficie: ogni materia ha il suo rilievo, tutti nella stessa texture a strati. */
-export const SKIN = { plain: 0, grass: 1, sand: 2, rock: 3, soil: 4, plank: 5, stone: 6, tile: 7, leaf: 8, plaster: 9, bark: 10, molten: 11, block: 12, gravel: 13, cloth: 14, flesh: 15, hide: 16, iron: 17, copper: 18, coat: 19, gem: 20 } as const
+export const SKIN = { plain: 0, grass: 1, sand: 2, rock: 3, soil: 4, plank: 5, stone: 6, tile: 7, leaf: 8, plaster: 9, bark: 10, molten: 11, block: 12, gravel: 13, cloth: 14, flesh: 15, hide: 16, iron: 17, copper: 18, coat: 19, gem: 20, gold: 21 } as const
 export type SkinId = keyof typeof SKIN
 /** Quante unità di mondo copre il disegno prima di ripetersi. */
-export const SPAN: Record<SkinId, number> = { plain: 8, grass: 8, sand: 15, rock: 9, soil: 9, plank: 3.6, stone: 4.2, tile: 3.4, leaf: 3.4, plaster: 6, bark: 2.4, molten: 2.6, block: 2.3, gravel: 9, cloth: 0.62, flesh: 0.5, hide: 0.6, iron: 1.5, copper: 1.5, coat: 1.3, gem: 8 }
+export const SPAN: Record<SkinId, number> = { plain: 8, grass: 8, sand: 15, rock: 9, soil: 9, plank: 3.6, stone: 4.2, tile: 3.4, leaf: 3.4, plaster: 6, bark: 2.4, molten: 2.6, block: 2.3, gravel: 9, cloth: 0.62, flesh: 0.5, hide: 0.6, iron: 1.5, copper: 1.5, coat: 1.3, gem: 8, gold: 0.9 }
 
 const SIZE = 256
 const TAU = Math.PI * 2
@@ -303,10 +303,19 @@ const RELIEFS: Record<SkinId, () => Relief> = {
 	},
 	/** Le pietre preziose sono lisce: le faccette le fa la forma. */
 	gem: () => () => 0.62,
+	/** Oro colato in uno stampo: pelle liscia, appena ondulata. */
+	gold: () => {
+		const [flow, skin] = [layered(4), layered(16)]
+		return (u, v) => clamp(0.62 + (flow(u, v) - 0.5) * 0.4 + (skin(u, v) - 0.5) * 0.08)
+	},
 	leaf: () => leaflets(900),
 	plaster: () => {
-		const [rough, cracks] = [layered(8), cells(4)]
-		return (u, v) => 0.62 + (rough(u, v) - 0.5) * 0.55 - (cracks(u, v) < 0.018 ? 0.22 : 0)
+		// Calce data a mano: gobbe larghe, le passate della cazzuola, la grana della sabbia. Le crepe sono rare, corte e sottili.
+		const [humps, strokes, sand, cracks, where] = [layered(4), layered(16), layered(64), layered(8), layered(4)]
+		return (u, v) => {
+			const crack = Math.max(0, 1 - Math.abs(cracks(u, v) - 0.5) * 70) * Math.max(0, where(v, u) - 0.66) * 1.3
+			return clamp(0.62 + (humps(u, v) - 0.5) * 0.42 + (strokes(fold(u * 0.5, 1), v) - 0.5) * 0.16 + (sand(u, v) - 0.5) * 0.12 - crack)
+		}
 	},
 	molten: () => {
 		const [flow, crust] = [layered(4), layered(8)]
@@ -596,7 +605,7 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 				float woven = step(abs(layer - ${SKIN.cloth.toFixed(1)}), 0.5), fleshy = step(abs(layer - ${SKIN.flesh.toFixed(1)}), 0.5), furry = step(abs(layer - ${SKIN.coat.toFixed(1)}), 0.5);
 				float jewel = step(abs(layer - ${SKIN.gem.toFixed(1)}), 0.5);
 				float wooden = step(abs(layer - ${SKIN.plank.toFixed(1)}), 0.5) + step(abs(layer - ${SKIN.bark.toFixed(1)}), 0.5);
-				float leather = step(abs(layer - ${SKIN.hide.toFixed(1)}), 0.5), iron = step(abs(layer - ${SKIN.iron.toFixed(1)}), 0.5), copper = step(abs(layer - ${SKIN.copper.toFixed(1)}), 0.5);
+				float leather = step(abs(layer - ${SKIN.hide.toFixed(1)}), 0.5), iron = step(abs(layer - ${SKIN.iron.toFixed(1)}), 0.5), copper = step(abs(layer - ${SKIN.copper.toFixed(1)}), 0.5), golden = step(abs(layer - ${SKIN.gold.toFixed(1)}), 0.5);
 				if (layer > ${(SKIN.cloth - 0.5).toFixed(1)}) {
 					// Stoffa scolorita dove sporge, pelle appena arrossata, ferro con la ruggine, rame con il verde nelle conche.
 					diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.82 + 0.05, woven * smoothstep(0.45, 0.8, relief.a) * 0.7);
@@ -605,13 +614,15 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 					diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.36, 0.27), copper * 0.5 * smoothstep(0.55, 0.4, diffuseColor.g / max(diffuseColor.r, 0.01)) * smoothstep(0.62, 0.85, relief.a + (0.6 - relief.b) * 0.5));
 					diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.34, 0.32), copper * 0.7 * smoothstep(0.45, 0.2, relief.a));
 				}
+				// L'oro vive di riflessi: chiaro dove guarda il cielo, bruno e caldo dove guarda la terra.
+				diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.42, 0.27, 0.12), vec3(1.3, 1.22, 1.1), smoothstep(0.05, 0.95, normalize(vNormal).y * 0.5 + 0.5 + (relief.x + relief.y - 1.0) * 1.4 + (relief.b - 0.62) * 0.8)), golden);
 				// Ogni fronda è un rametto disegnato foglia per foglia, buio in mezzo. Non è mai lucida come plastica.
 				float leafy = step(abs(layer - ${SKIN.leaf.toFixed(1)}), 0.5) + step(abs(layer - ${SKIN.grass.toFixed(1)}), 0.5);
 				diffuseColor.rgb *= mix(0.36 + relief.b * 1.08, 0.2 + relief.b * 1.5, leafy) * (0.86 + relief.a * 0.28);
 				// La pietra non è mai di un colore solo: chiara dove sporge, bruna e umida nelle fessure.
 				diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.62, 0.55, 0.48), vec3(1.22, 1.18, 1.10), smoothstep(0.25, 0.75, relief.b + (relief.a - 0.5) * 0.6)), rocky);`,
 			)
-			.replace('#include <specularmap_fragment>', 'float specularStrength = (0.03 + relief.b * relief.b * 0.34) * (1.0 - max(max(max(rocky, hewn), max(max(leafy, wooden), woven)), max(fleshy * 0.75, furry * 0.7)) * 0.96) * (1.0 - leather * 0.55) * (1.0 + iron * 0.5 + copper * 3.4 + jewel * 7.0) * (1.0 - molten);')
+			.replace('#include <specularmap_fragment>', 'float specularStrength = (0.03 + relief.b * relief.b * 0.34) * (1.0 - max(max(max(rocky, hewn), max(max(leafy, wooden), woven)), max(fleshy * 0.75, furry * 0.7)) * 0.96) * (1.0 - leather * 0.55) * (1.0 + iron * 0.5 + copper * 3.4 + golden * 3.8 + jewel * 7.0) * (1.0 - molten);')
 			// Le foglie sono piatte ma prendono la luce come la chioma intera: la normale non si gira mai.
 			.replace('#include <normal_fragment_begin>', `vec3 normal = normalize(vNormal);
 				#ifdef USE_SHADOWMAP

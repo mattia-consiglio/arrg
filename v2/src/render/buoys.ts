@@ -5,6 +5,8 @@ import type { Island, Port } from '../sim/types'
 import { Builder, type Paint } from './builder'
 import { LAMPLIGHT, type Lights } from './lights'
 import { GLOW_ORDER } from './night'
+import type { P } from './sculpt'
+import { hash } from './voxel'
 
 const IRON: Paint = { skin: 'iron', color: 0x4a4c51 }
 const RUSTY: Paint = { skin: 'iron', color: 0x7a5a46 }
@@ -20,10 +22,22 @@ const AFLOAT = 5
 function buoy() {
 	const b = new Builder()
 	const [red, white] = [0xb5402e, 0xece2cc]
-	b.lathe([0, -0.5, 0], [[0.5, 0], [0.82, 0.45], [0.8, 0.8]], 12, { skin: 'plank', color: red, foot: 0.45 }, false)
-	b.lathe([0, 0.3, 0], [[0.8, 0], [0.62, 0.42]], 12, { skin: 'plank', color: white }, false)
-	b.lathe([0, 0.72, 0], [[0.62, 0], [0.36, 0.44], [0.3, 0.5]], 12, { skin: 'plank', color: red })
-	b.lathe([0, 0.26, 0], [[0.82, 0], [0.86, 0.05], [0.82, 0.12]], 12, { skin: 'plank', color: 0xc2ab7c }, false)
+	// Doghe in piedi come in una botte, ognuna con la sua tinta, tenute da cerchi di ferro; dentro le fughe è buio.
+	const sides = 16
+	const shell = [[0.5, -0.5], [0.82, -0.05], [0.8, 0.3], [0.62, 0.72], [0.36, 1.16], [0.3, 1.22]]
+	b.lathe([0, 0, 0], shell.map(([r, y]): [number, number] => [r - 0.025, y]), sides, { skin: 'plain', color: 0x2a1a14 })
+	for (let i = 0; i < sides; i++) {
+		const tone = 0.84 + hash(i, 5) * 0.3
+		const spot = ([r, y]: number[], edge: number): P => {
+			const a = ((i + edge) / sides) * Math.PI * 2
+			return [Math.sin(a) * r, y, Math.cos(a) * r]
+		}
+		for (let k = 0; k < shell.length - 1; k++) {
+			const tint = new THREE.Color(k === 2 ? white : red).multiplyScalar(tone * (k ? 1 : 0.6))
+			b.poly([spot(shell[k], 0.04), spot(shell[k], 0.96), spot(shell[k + 1], 0.96), spot(shell[k + 1], 0.04)], { skin: 'plank', color: [tint.r, tint.g, tint.b] }, [0, 1, 0])
+		}
+	}
+	for (const [r, y] of [[0.8, 0.27], [0.62, 0.69]]) b.lathe([0, y, 0], [[r - 0.01, 0], [r + 0.02, 0.01], [r + 0.012, 0.07], [r - 0.02, 0.08]], 20, RUSTY, false)
 	// La piastra imbullonata, la gabbia di ferro con i suoi cerchi, il cappello con lo sfiato e l'anello per issarla.
 	b.lathe([0, 1.2, 0], [[0.38, 0], [0.38, 0.05], [0.3, 0.08]], 12, IRON)
 	for (let i = 0; i < 6; i++) {

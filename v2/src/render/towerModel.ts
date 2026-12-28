@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Owner } from '../sim/types'
 import { Builder, type Paint } from './builder'
-import { barrel, ensign, merlon } from './buildings'
+import { barrel, ensign, loophole, merlon } from './buildings'
 import type { P } from './sculpt'
 import { hash } from './voxel'
 
@@ -44,7 +44,7 @@ export function towerGeometry(owner: Owner) {
 	}
 	for (let i = 0; i < 4; i++) {
 		const a = (i / 4) * TAU + 0.39
-		b.at(Math.sin(a) * 2.62, 5, Math.cos(a) * 2.62, a, () => b.box([0, 0, 0], [0.24, 0.72, 0.12], { skin: 'plain', color: 0x17181a }, 'y'))
+		b.at(Math.sin(a) * 2.62, 5, Math.cos(a) * 2.62, a, () => loophole(b, 0.6, i * 11, false))
 	}
 	b.at(0, 1.5, 2.84, 0, () => {
 		b.box([0, 0, 0], [1.05, 1.7, 0.16], { skin: 'plank', color: 0x6b4a2e }, 'y')

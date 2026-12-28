@@ -10,7 +10,7 @@ const SIDES = [-1, 1]
 const BOARD: Paint = { skin: 'plank', color: 0xb58a5a }
 const IRON: Paint = { skin: 'iron', color: 0x55575c }
 const TWINE: Paint = { skin: 'bark', color: 0xc8a870 }
-export const GOLD: Paint = { skin: 'copper', color: 0xf0b63a }
+export const GOLD: Paint = { skin: 'gold', color: 0xf0b63a }
 const PALE = 0xd9b27c
 
 /** La testa di un tronco tagliato: corteccia, legno chiaro, anelli e il midollo scuro. Guarda verso `z`, o verso `-z`. */
@@ -59,7 +59,7 @@ export function ingot(b: Builder, [x, y, z]: P, w: number, h: number, long: numb
 /** Una pila di lingotti incrociati, uno strato sull'altro. */
 export function bars(b: Builder, [x, y, z]: P, rows: number, paint: Paint) {
 	for (let r = 0; r < rows; r++)
-		for (let i = 0; i < 4; i++) b.at(x, y + r * 0.185, z, (r % 2) * (Math.PI / 2) + (hash(r, i) - 0.5) * 0.05, () => ingot(b, [(i - 1.5) * 0.29, 0, 0], 0.25, 0.18, 1.1, paint))
+		for (let i = 0; i < 4; i++) b.at(x, y + r * 0.082, z, (r % 2) * (Math.PI / 2) + (hash(r, i) - 0.5) * 0.05, () => ingot(b, [(i - 1.5) * 0.132, 0, 0], 0.118, 0.08, 0.5, paint))
 }
 
 /** Un barile di doghe, coricato lungo `z` e centrato: due cerchi per parte e i fondi incassati. */
@@ -69,7 +69,7 @@ function keg(b: Builder) {
 	b.at(0, 0, 0, 0, () => {
 		for (let i = 0; i < staves; i++) {
 			const tone = 0.82 + hash(i, 21) * 0.36
-			b.loft([0, 0.25, 0.5, 0.75, 1].map(t => ({ y: (t * 2 - 1) * half, rx: belly(t), rz: belly(t), light: tone })), 1, { skin: 'plank', color: 0xffffff }, { arc: [(i / staves) * TAU + 0.02, ((i + 1) / staves) * TAU - 0.02] })
+			b.loft([0, 0.25, 0.5, 0.75, 1].map(t => ({ y: (t * 2 - 1) * half, rx: belly(t), rz: belly(t), light: tone })), 1, { skin: 'plank', color: 0xffffff }, { upright: true, arc: [(i / staves) * TAU + 0.02, ((i + 1) / staves) * TAU - 0.02] })
 		}
 		b.lathe([0, 0, 0], [[belly(0) * 0.96, -half + 0.03], [belly(0.5) * 0.95, 0], [belly(1) * 0.96, half - 0.03]], 12, { skin: 'plank', color: 0x9a8468 })
 		b.at(0, -half + 0.03, 0, 0, () => b.lathe([0, 0, 0], [[0.02, 0], [belly(0) * 0.96, 0.001]], 12, { skin: 'plank', color: 0x9a8468 }, false))
@@ -212,7 +212,9 @@ export const CARGO = {
 				b.poly([p(i, y0, r / rows, -0.004), p(i + 0.5, y0, r / rows, out), p(i + 0.5, y1, (r + 1) / rows, out), p(i, y1, (r + 1) / rows, -0.004)], paint)
 				b.poly([p(i + 0.5, y0, r / rows, out), p(i + 1, y0, r / rows, -0.004), p(i + 1, y1, (r + 1) / rows, -0.004), p(i + 0.5, y1, (r + 1) / rows, out)], paint)
 			}
-		b.lathe([0, -0.06, 0], [[0.004, 0.016], [0.195, 0.012], [at(0.5) - 0.02, 0.09], [at(1) - 0.02, 0.18]], 14, { skin: 'bark', color: 0x6e4f2c, foot: 0.5 }, false)
+		// L'interno guarda in su, quindi va dal bordo al fondo; e una riga scura per ogni giro di vimini.
+		b.lathe([0, -0.06, 0], [[at(1) - 0.02, 0.18], [at(0.5) - 0.02, 0.09], [0.195, 0.012], [0.004, 0.016]], 22, { skin: 'bark', color: 0x9c7748, foot: 1 }, false)
+		for (let r = 1; r < rows; r++) b.lathe([0, -0.06 + (r / rows) * 0.18, 0], [[at(r / rows) - 0.017, 0.006], [at(r / rows) - 0.026, 0], [at(r / rows) - 0.017, -0.006]], 22, { skin: 'plain', color: 0x6a4a28 }, false)
 		// L'orlo a treccia.
 		for (const k of [0, 1]) b.tube(Array.from({ length: 13 }, (_, i): P => { const a = (i / 12) * TAU; const o = Math.cos(a * 9 + k * Math.PI) * 0.01; return [Math.sin(a) * (at(1) + o), BRIM.high + Math.sin(a * 9 + k * Math.PI) * 0.01, Math.cos(a) * (at(1) + o)] }), () => 0.018, 5, 36, { skin: 'bark', color: k ? 0xcaa062 : 0xb48850 })
 	},

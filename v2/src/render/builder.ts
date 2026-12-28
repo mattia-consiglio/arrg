@@ -188,8 +188,18 @@ export class Builder {
 		)
 		const shade = 0.82 + hash(seed, 5, 3) * 0.36
 		const tint = rgbOf(color).map(v => v * shade) as Rgb
-		for (let i = 0; i < 5; i++) this.poly([ends[0][i], ends[1][i], ends[1][i + 1], ends[0][i + 1]], { skin: 'block', color: tint }, axis)
-		this.poly(ends[1], { skin: 'block', color: tint, foot: 0.45 })
+		// Tondo: la luce gira attorno al mezzo tubo, e sui fianchi, contro il vicino, fa buio.
+		const base = this.positions.length / 3
+		const long = Math.hypot(...sub(to, from))
+		ends.forEach((ring, end) =>
+			ring.forEach((p, i) => {
+				const a = (i / 5) * Math.PI
+				const n = [0, 1, 2].map(k => side[k] * Math.cos(a) + up[k] * (Math.sin(a) + 0.15)) as P
+				this.vertex(p, unit(n), tint, 0.5 + 0.6 * Math.sin(a) ** 0.7, (end * long) / SPAN.plaster + seed * 0.37, (i * r1 * 0.6) / SPAN.plaster, SKIN.plaster)
+			}),
+		)
+		for (let i = 0; i < 5; i++) this.index.push(base + i, base + 6 + i, base + 7 + i, base + i, base + 7 + i, base + 1 + i)
+		this.poly(ends[1], { skin: 'plaster', color: tint, foot: 0.45 })
 	}
 
 	/** Un muretto di pietre vere tutto attorno a un rettangolo, a corsi sfalsati. */
@@ -260,6 +270,17 @@ export class Builder {
 		}
 	}
 
+	/** Un solido battuto o squadrato: anelli di quattro lati con gli spigoli tagliati di `cut`, e facce piane. */
+	forged(rings: { y: number; w: number; d: number; x?: number; z?: number }[], cut: number, paint: Paint) {
+		const grid = rings.map(({ y, w, d, x = 0, z = 0 }) => {
+			const [a, c] = [w / 2, d / 2]
+			return [[-a + cut, c], [a - cut, c], [a, c - cut], [a, -c + cut], [a - cut, -c], [-a + cut, -c], [-a, -c + cut], [-a, c - cut]].map(([px, pz]): P => [x + px, y, z + pz])
+		})
+		for (let k = 0; k < grid.length - 1; k++) for (let i = 0; i < 8; i++) this.poly([grid[k][i], grid[k][(i + 1) % 8], grid[k + 1][(i + 1) % 8], grid[k + 1][i]], paint)
+		this.poly(grid[grid.length - 1], paint)
+		this.poly([...grid[0]].reverse(), paint)
+	}
+
 	/** Una trave da un punto a un altro. */
 	beam(from: P, to: P, wide: number, thick: number, paint: Paint) {
 		const along = sub(to, from)
@@ -299,9 +320,9 @@ export class Builder {
 
 	/**
 	 * Un solido morbido fatto di anelli ovali, dal basso in alto: corpi, teste, vestiti. `arc` lo lascia aperto, da un angolo
-	 * all'altro partendo dal davanti; `folds` increspa la stoffa, sempre di più verso il primo anello; `shape` sposta i punti.
+	 * all'altro partendo dal davanti; `upright` mette in piedi le venature; `folds` increspa la stoffa, sempre di più verso il primo anello; `shape` sposta i punti.
 	 */
-	loft(rings: Ring[], sides: number, paint: Paint, { arc = [0, Math.PI * 2], folds = 0, waves = 0, top = false, shape = p => p }: { arc?: [number, number]; folds?: number; waves?: number; top?: boolean; shape?: (p: P) => P } = {}) {
+	loft(rings: Ring[], sides: number, paint: Paint, { arc = [0, Math.PI * 2], folds = 0, waves = 0, top = false, upright = false, shape = p => p }: { arc?: [number, number]; upright?: boolean; folds?: number; waves?: number; top?: boolean; shape?: (p: P) => P } = {}) {
 		const [layer, span, c] = [SKIN[paint.skin], SPAN[paint.skin], rgbOf(paint.color)]
 		/** Gli anelli elencati dall'alto in basso guarderebbero in dentro. */
 		const down = rings[rings.length - 1].y < rings[0].y
@@ -321,7 +342,7 @@ export class Builder {
 				const n = unit(cross(sub(right, left), down ? sub(low, up) : sub(up, low)))
 				// In fondo alle pieghe arriva meno luce.
 				const crease = 1 + folds * 2.2 * Math.cos((arc[0] + (arc[1] - arc[0]) * (j / sides)) * waves) * (1 - i / (rings.length - 1))
-				this.vertex(p, n, c, (rings[i].light ?? 1) * crease, (p[0] + p[2]) / span, p[1] / span, layer, paint.sway?.(p))
+				this.vertex(p, n, c, (rings[i].light ?? 1) * crease, ...(upright ? [p[1] / span, (arc[0] * 3.7 + (p[0] - p[2]) * 0.7) / span] as const : [(p[0] + p[2]) / span, p[1] / span] as const), layer, paint.sway?.(p))
 			}),
 		)
 		const wide = sides + 1
