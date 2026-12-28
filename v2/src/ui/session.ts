@@ -33,6 +33,7 @@ import { Cloud } from './cloud'
 import { Anchored, type Box } from './anchored'
 import { DamageNumbers } from './damageNumbers'
 import { describeCard } from '../render/trail'
+import { keepAwake } from './awake'
 import { Stress } from './stress'
 import { adoptSave, clearBare, isBare, loadSave, peekSave, loadSettings, markLost, NO_TRIALS, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
 
@@ -381,6 +382,7 @@ export class Session {
 
 	/** Prepara la grafica lasciando respirare la pagina, poi il gioco comincia. Il tempo della partita intanto è fermo. */
 	async start(report: (what: string, share: number) => void) {
+		if (this.diagnosing) keepAwake(() => this.testing)
 		const work = this.view.prepare()
 		let rest = performance.now() + SLICE
 		for (let step = work.next(); !step.done; step = work.next()) {
@@ -411,6 +413,11 @@ export class Session {
 			this.say('La scheda video si è interrotta: riparto con una grafica più leggera', 60)
 			restart()
 		} else document.addEventListener('visibilitychange', restart, { once: true })
+	}
+
+	/** Una prova è in corso: lo schermo resta acceso e i comandi non rispondono. */
+	get testing() {
+		return this.diagnosing && !this.stopped && (this.stress?.running ?? !this.view.diagnosis?.done)
 	}
 
 	diagnosis = () => this.stress?.report() ?? this.view.diagnosis?.report() ?? ''
@@ -927,6 +934,7 @@ export class Session {
 
 	private tick = (now: number) => {
 		this.frame = requestAnimationFrame(this.tick)
+		const began = performance.now()
 		const dt = Math.min(MAX_FRAME, (now - this.lastTime) / 1000 || 0)
 		this.stress?.step((now - this.lastTime) / 1000 || 0)
 		this.lastTime = now
@@ -1023,6 +1031,7 @@ export class Session {
 		this.saveLeft -= dt
 		this.refreshCloud(dt)
 		if (this.saveLeft <= 0) this.save()
+		this.stress?.worked(performance.now() - began)
 	}
 
 	private celebrate(level: number) {
