@@ -71,6 +71,8 @@ it('accanto alla freccia la spiegazione non copre né lei né la nave al centro'
 			const spot = pointAt({ x: screen.width! / 2 + Math.sin(turn) * 5000, y: screen.height! / 2 - Math.cos(turn) * 5000 }, area as typeof room)
 			const at = noteAt(spot, { top: spot.y, bottom: spot.y }, size, screen as { width: number; height: number })
 			const holds = (x: number, y: number) => x > at.x && x < at.x + size.w && y > at.y && y < at.y + size.h
+			// In orizzontale resta libera la missione, in alto.
+			if (screen.width! > screen.height!) expect(at.y, `missione, ${turn}`).toBeGreaterThanOrEqual(60)
 			expect(holds(screen.width! / 2, screen.height! / 2), `nave, ${turn}`).toBe(false)
 			// Dalla punta della freccia alla sua coda.
 			for (const back of [0, 24, 48]) expect(holds(spot.x - Math.sin(spot.turn) * back, spot.y + Math.cos(spot.turn) * back), `freccia, ${screen.width} ${turn}`).toBe(false)

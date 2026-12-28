@@ -316,7 +316,7 @@ function Panels({ session }: { session: Session }) {
 					)}
 				</section>
 			)}
-			{!panel && !editing && !hud.search && !hud.sunk && <MissionCard hud={hud} session={session} open={() => setPanel('missions')} />}
+			{!panel && !editing && !hud.search && !hud.sunk && <MissionCard hud={hud} open={() => setPanel('missions')} />}
 			{hud.party && !panel && !editing && !hud.search && <Party key={hud.party.id} prize={hud.party} session={session} />}
 			{hud.siege && !panel && !editing && (
 				<button className={`siege with-icon ${hud.siege.arrived ? 'hot' : ''}`} onClick={() => session.defend(hud.siege!.portId)}>

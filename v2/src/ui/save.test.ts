@@ -157,7 +157,7 @@ describe('partite salvate', () => {
 		const memory = new Map<string, string>()
 		vi.stubGlobal('localStorage', { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => memory.set(k, v), removeItem: (k: string) => memory.delete(k) })
 		const game = new Game(5)
-		const log = { met: ['salpa', 'affonda'], claimed: ['salpa'], counts: { barrels: 3, 'sunk-1': 2 }, known: game.missions.log.known }
+		const log = { met: ['salpa', 'affonda'], claimed: ['salpa'], counts: { barrels: 3, 'sunk-1': 2 }, known: game.missions.log.known, taken: ['cinque-1'], seen: ['cinque-1'] }
 		Object.assign(game.missions.log, log)
 		writeSave(game, game.player!)
 		expect(new Game(1, parseSave()!.game).missions.log).toEqual(log)

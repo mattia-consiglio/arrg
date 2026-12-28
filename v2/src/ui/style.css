@@ -1329,7 +1329,8 @@ ul.crew.known {
 }
 
 /* Ciò che manca per costruire, davanti alla scheda da cui si è partiti. */
-.lacking {
+.lacking,
+.board {
 	position: absolute;
 	inset: 0;
 	z-index: 5;
@@ -1337,7 +1338,8 @@ ul.crew.known {
 	outline: none;
 	pointer-events: auto;
 }
-.lacking .panel {
+.lacking .panel,
+.board .panel {
 	width: min(560px, calc(100% - 24px));
 }
 .lacking .row {
@@ -2174,62 +2176,23 @@ div.node {
 	position: absolute;
 	top: max(10px, env(safe-area-inset-top));
 	left: calc(max(12px, env(safe-area-inset-left)) + 236px);
-	width: min(330px, calc(100% - 518px));
+	max-width: min(330px, calc(100% - 518px));
 	display: flex;
-	flex-wrap: wrap;
 	gap: 6px;
 	pointer-events: none;
 }
 .hud .mission .goal {
 	flex: 1;
 	min-width: 0;
-	min-height: 52px;
-	padding: 5px 12px 9px 8px;
+	min-height: 40px;
+	padding: 3px 10px 6px 8px;
 	display: flex;
 	align-items: center;
 	gap: 8px;
 	text-align: left;
-	font-size: 18px;
+	font-size: 17px;
 	line-height: 1;
 	animation: goal-in 0.4s steps(7) both;
-}
-/* Le secondarie: una riga sottile per ognuna. */
-.hud .mission .side {
-	flex: 1 0 100%;
-	min-width: 0;
-	min-height: 34px;
-	padding: 2px 10px 5px 8px;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	font-size: 15px;
-	line-height: 1;
-	text-align: left;
-}
-.side span {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.side b {
-	font-weight: 400;
-	color: #8c2a1b;
-}
-/* Telefono in orizzontale: due righe coprirebbero la nave, bastano icona e conto. */
-@media (orientation: landscape) and (max-height: 480px) {
-	.hud .mission .side {
-		flex: 1 1 40%;
-		justify-content: center;
-	}
-	.hud .mission .goal {
-		flex-basis: calc(100% - 58px);
-	}
-	.side span,
-	.hud:has(.shelter) .mission .side {
-		display: none;
-	}
 }
 .goal span {
 	flex: 1;
@@ -2237,37 +2200,27 @@ div.node {
 }
 .goal small {
 	display: block;
-	margin-top: 2px;
-	font-size: 15px;
+	margin-top: 1px;
+	font-size: 14px;
 }
-.goal .steps {
-	display: block;
-	position: relative;
-	height: 14px;
-	margin-top: 3px;
-	background: #5a4432;
+.goal b {
+	font-weight: 400;
+	color: #8c2a1b;
+}
+/* Quante missioni nuove si possono accettare. */
+.goal em {
+	min-width: 20px;
+	padding: 1px 4px 2px;
+	background: #b93a26;
 	color: #fff6e0;
 	font-style: normal;
-	font-size: 13px;
-	line-height: 14px;
+	font-size: 15px;
 	text-align: center;
-}
-.goal .steps::before {
-	content: '';
-	position: absolute;
-	inset: 2px;
-	background: #397a36;
-	transform-origin: left;
-	transform: scaleX(var(--hp));
-}
-.goal .steps b {
-	position: relative;
-	font-weight: 400;
 }
 .hud .mission .chest {
 	flex: none;
-	width: 52px;
-	min-height: 52px;
+	width: 44px;
+	min-height: 40px;
 }
 .hud .chest.full {
 	background: var(--gold);
@@ -2279,11 +2232,11 @@ div.node {
 }
 /* L'allarme di un assalto non deve finire sopra alla missione. */
 .hud:has(> .mission) .siege {
-	top: calc(max(10px, env(safe-area-inset-top)) + 84px);
+	top: calc(max(10px, env(safe-area-inset-top)) + 58px);
 }
 @media (orientation: landscape) and (max-height: 460px) {
 	.hud:has(> .mission) .messages:not(:has(~ .panel)) {
-		top: 100px;
+		top: 64px;
 	}
 }
 @keyframes goal-in {
@@ -2291,6 +2244,34 @@ div.node {
 		opacity: 0;
 		transform: translateY(-14px);
 	}
+}
+/* L'elenco delle missioni. */
+.board .row {
+	padding: 8px 0;
+	align-items: flex-start;
+}
+.board .acts {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.board .locked .name,
+.achieved {
+	opacity: 0.75;
+}
+.board .need {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	color: #8c2a1b;
+}
+.board .need.ok {
+	color: #2f6a2c;
+}
+.board .achieved {
+	margin: 2px 0;
+	justify-content: flex-start;
 }
 .prizes {
 	list-style: none;
@@ -2424,7 +2405,7 @@ div.node {
 	background: #fff6e0;
 }
 .party.plain {
-	inset: calc(max(10px, env(safe-area-inset-top)) + 84px) 0 auto;
+	inset: calc(max(10px, env(safe-area-inset-top)) + 58px) 0 auto;
 }
 .party.plain .stamp {
 	display: none;

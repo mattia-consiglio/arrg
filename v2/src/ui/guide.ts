@@ -65,8 +65,11 @@ const assault = (why: string, icon: IconName = 'land'): Steps => ({
 	meanwhile: 'Batti torri e navi di guardia, poi il porto si può prendere',
 })
 
+/** Un pannello aperto, o l'elenco delle missioni. */
+export const OPEN_PANEL = '.hud > .panel, .hud > .board > .panel'
+
 /** Chiude il pannello in cui si è appena compiuta una missione. */
-export const EXIT = tap('.hud > .panel header [aria-label^="Chiudi"]', 'Chiudi questo pannello', 'Qui hai finito: il prossimo passo è fuori da qui.')
+export const EXIT = tap(':is(.hud, .hud > .board) > .panel header [aria-label^="Chiudi"]', 'Chiudi questo pannello', 'Qui hai finito: il prossimo passo è fuori da qui.')
 
 /** Le assi che servono sono in un premio non ancora preso. */
 export const COLLECT = [
@@ -235,6 +238,9 @@ const LOOK_EVERY = 0.1
 /** Ciò che non si vede non si può toccare: prima ci si arriva scorrendo. */
 export const scrollTo = ({ act, why }: Hint): Hint => ({ act: 'Scorri da questa parte', why: `Poi ${act[0].toLowerCase()}${act.slice(1)}. ${why}` })
 
+/** Fin dove arriva la fila di comandi in alto, in orizzontale. */
+const TOP_ROW = 60
+
 /** Quanto lontano dal punto indicato sta la spiegazione: in mezzo c'è la mano. */
 const HAND_ROOM = 70
 
@@ -287,7 +293,7 @@ export class Guide {
 		}
 		const box = this.button?.getBoundingClientRect()
 		const [width, height] = [window.innerWidth, window.innerHeight]
-		const covered = !box && !!document.querySelector('.hud > :is(.panel, .hint, .level-up)')
+		const covered = !box && !!document.querySelector('.hud > :is(.panel, .board, .hint, .level-up)')
 		// Durante una festa c'è una cosa sola da toccare.
 		root.hidden = (!box && (!at || covered)) || !!document.querySelector('.party')
 		if (root.hidden) return
@@ -357,8 +363,12 @@ export function noteAt(
 		// Al centro di solito c'è la nave del giocatore, con il suo nome sopra.
 		const [cx, cy] = [screen.width / 2, screen.height / 2]
 		const covers = at.x < cx + SHIP.side && at.x + w > cx - SHIP.side && at.y < cy + SHIP.under && at.y + h > cy - SHIP.over
-		// Dalla parte opposta alla freccia, così non copre neanche lei.
-		if (covers) at.y = inside(y > cy + 1 ? cy - SHIP.over - h : cy + SHIP.under, screen.height - h)
+		const wide = screen.width > screen.height
+		// Dalla parte opposta alla freccia, così non copre neanche lei: di fianco se lo schermo è largo.
+		if (covers && wide) Object.assign(at, { x: x > cx ? cx - SHIP.side - w : cx + SHIP.side, y: inside(cy - h / 2, screen.height - h) })
+		else if (covers) at.y = inside(y > cy + 1 ? cy - SHIP.over - h : cy + SHIP.under, screen.height - h)
+		// In orizzontale in alto c'è la missione, che deve restare da toccare.
+		if (wide) at.y = Math.max(at.y, TOP_ROW)
 		return at
 	}
 	const below = Math.max(y, box.bottom) + HAND_ROOM

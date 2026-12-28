@@ -1,8 +1,8 @@
-import { useRef, type CSSProperties } from 'react'
-import { rewardItems, type Reward } from '../sim/missions'
+import { useEffect, useRef, type CSSProperties } from 'react'
+import { rewardItems, type MissionState, type Reward } from '../sim/missions'
 import { iconUrl, Icon } from './Icon'
 import { Panel, type Props } from './Panels'
-import type { Goal, Hud, Owed, Session } from './session'
+import type { Hud, Listed, Owed, Session } from './session'
 
 /** I premi in fila: icona e quantità. */
 const Prizes = ({ reward, size = 24, names = false }: { reward: Reward; size?: number; names?: boolean }) => (
@@ -16,42 +16,30 @@ const Prizes = ({ reward, size = 24, names = false }: { reward: Reward; size?: n
 	</ul>
 )
 
-/** Quante secondarie si vedono mentre si gioca: le altre stanno nell'elenco. */
-const SIDES_SHOWN = 2
-
-/** La missione principale, sempre in vista, e sotto le secondarie più vicine alla fine. Toccandolo la visuale va dove si compie. */
-export function MissionCard({ hud, session, open }: { hud: Hud; session: Session; open: () => void }) {
-	const { mission, sides, owed } = hud
-	if (!mission && !sides.length && !owed.length) return null
+/** Una missione sola in vista, su una riga: toccandola si apre l'elenco di tutte. */
+export function MissionCard({ hud, open }: { hud: Hud; open: () => void }) {
+	const { mission, owed, missions } = hud
+	const { done, all, fresh } = missions
+	if (done === all && !owed.length) return null
+	const { title, icon, progress, now } = mission ?? { title: 'Missioni', icon: 'star' as const, progress: null, now: null }
+	const news = fresh ? `. Nuove da accettare: ${fresh}` : ''
 	return (
 		<section className="mission" aria-label="Missione">
-			{mission && (
-				<button key={mission.id} className="goal" onClick={() => session.showMission(mission.id)} aria-label={`Missione: ${mission.title}. ${mission.text}. Tocca per vedere dove`}>
-					<Icon name={mission.icon} size={30} />
-					<span>
-						{mission.title}
-						<small>{mission.text}</small>
-						{mission.progress && (
-							<i className="steps" style={{ '--hp': mission.progress[0] / mission.progress[1] } as CSSProperties}>
-								<b>
-									{mission.progress[0]}/{mission.progress[1]}
-								</b>
-							</i>
-						)}
-					</span>
+			<button key={title} className="goal" onClick={open} aria-label={`Missione: ${title}${progress ? `, ${progress.join(' di ')}` : ''}${news}. Apri l'elenco`}>
+				<Icon name={icon} size={24} />
+				<span>
+					{title}
+					{now && <small>{now}</small>}
+				</span>
+				{progress && <b>{progress.join('/')}</b>}
+				{fresh > 0 && <em>{fresh}</em>}
+			</button>
+			{owed.length > 0 && (
+				<button className="square chest full" onClick={open} aria-label={`Premi da riscuotere: ${owed.length}`}>
+					<Icon name="chest" size={26} />
+					<em>{owed.length}</em>
 				</button>
 			)}
-			<button className={owed.length ? 'square chest full' : 'square chest'} onClick={open} aria-label={owed.length ? `Premi da riscuotere: ${owed.length}` : 'Tutte le missioni'}>
-				<Icon name="chest" size={30} />
-				{owed.length > 0 && <em>{owed.length}</em>}
-			</button>
-			{sides.slice(0, SIDES_SHOWN).map(({ id, icon, title, progress }) => (
-				<button key={id} className="side" onClick={() => session.showMission(id)} aria-label={`Missione secondaria: ${title}, ${progress?.join(' di ')}. Tocca per vedere dove`}>
-					<Icon name={icon} size={20} />
-					<span>{title}</span>
-					<b>{progress?.join('/')}</b>
-				</button>
-			))}
 		</section>
 	)
 }
@@ -145,50 +133,91 @@ export function Party({ prize, session }: { prize: Owed; session: Session }) {
 	)
 }
 
-/** I premi che aspettano e la missione in corso. */
+/** L'elenco di tutte le missioni, davanti al gioco: premi, in corso, da accettare, bloccate e compiute. */
 export function MissionsPanel({ hud, session, close }: Props) {
-	const { mission, sides, owed, missions } = hud
-	const row = ({ id, icon, title, text, reward, progress }: Goal) => (
-		<div className="row" key={id}>
-			<Icon name={icon} size={32} />
+	const { mission, owed, missions } = hud
+	const box = useRef<HTMLDivElement>(null)
+	useEffect(() => {
+		box.current?.focus()
+		session.sawMissions()
+	}, [session])
+	const all = session.listMissions()
+	const of = (state: MissionState) => all.filter(m => m.state === state)
+	const [story, chosen] = [of('taken').filter(m => m.story), of('taken').filter(m => !m.story)]
+	const go = (id: string) => {
+		close()
+		session.showMission(id)
+	}
+	const row = ({ id, icon, title, text, reward, progress, state, story, needs }: Listed) => (
+		<div className={`row ${state}`} key={id}>
+			<Icon name={state === 'locked' ? 'lock' : icon} size={32} />
 			<span className="name">
-				{title} {progress && <small className="inline">{progress.join(' di ')}</small>}
-				<small>{text}</small>
+				{title} {progress && state !== 'locked' && <small className="inline">{progress.join(' di ')}</small>}
+				{state === 'locked' ? (
+					needs.map(({ text, ok }) => (
+						<small key={text} className={ok ? 'need ok' : 'need'}>
+							<Icon name={ok ? 'check' : 'close'} size={14} /> {text}
+						</small>
+					))
+				) : (
+					<small>{text}</small>
+				)}
 				<Prizes reward={reward} />
 			</span>
-			<button
-				onClick={() => {
-					close()
-					session.showMission(id)
-				}}
-			>
-				Dove
-			</button>
+			<span className="acts">
+				{state === 'taken' && (
+					<button className={mission?.id === id ? 'fire' : ''} onClick={() => go(id)} aria-label={`Portami lì: ${title}`}>
+						Portami lì
+					</button>
+				)}
+				{state === 'taken' && !story && (
+					<button onClick={() => session.leaveMission(id)} aria-label={`Lascia: ${title}`}>
+						Lascia
+					</button>
+				)}
+				{state === 'free' && (
+					<button className="fire" onClick={() => session.acceptMission(id)} aria-label={`Accetta: ${title}`}>
+						Accetta
+					</button>
+				)}
+			</span>
 		</div>
 	)
-	return (
-		<Panel title={<>Missioni <small>{missions.done} di {missions.all}</small></>} name="Missioni" close={close}>
+	const group = (title: string, list: Listed[]) =>
+		list.length > 0 && (
 			<>
-				{owed.length > 0 && <h3>Premi da riscuotere</h3>}
-				{owed.map(prize => (
-					<div className="row" key={prize.id}>
-						<Icon name={prize.icon} size={32} />
-						<span className="name">
-							{prize.title}
-							<Prizes reward={prize.reward} />
-							{prize.problem && <small className="bad">{prize.problem}</small>}
-						</span>
-						<Claim prize={prize} session={session} />
-					</div>
-				))}
-				{owed.length > 0 && <p className="lead">I premi ti aspettano: le merci entrano in stiva solo quando le riscuoti.</p>}
-				<h3>Adesso{mission && `: ${mission.chapter.toLowerCase()}`}</h3>
-				{mission ? row(mission) : (
-					<p className="lead">Hai compiuto tutte le missioni principali. Il mare è tuo.</p>
-				)}
-				{sides.length > 0 && <h3>Intanto</h3>}
-				{sides.map(row)}
+				<h3>{title}</h3>
+				{list.map(row)}
 			</>
-		</Panel>
+		)
+	return (
+		<div className="board" ref={box} tabIndex={-1} onClick={e => e.target === e.currentTarget && close()} onKeyDown={e => e.key === 'Escape' && close()}>
+			<Panel title={<>Missioni <small>{missions.done} di {missions.all}</small></>} name="Missioni" close={close}>
+				<>
+					{owed.length > 0 && <h3>Premi da riscuotere</h3>}
+					{owed.map(prize => (
+						<div className="row" key={prize.id}>
+							<Icon name={prize.icon} size={32} />
+							<span className="name">
+								{prize.title}
+								<Prizes reward={prize.reward} />
+								{prize.problem && <small className="bad">{prize.problem}</small>}
+							</span>
+							<Claim prize={prize} session={session} />
+						</div>
+					))}
+					{group('Principale', story)}
+					{group('Accettate', chosen)}
+					{group('Da accettare', of('free'))}
+					{group('Bloccate', of('locked'))}
+					{missions.done > 0 && <h3>Compiute</h3>}
+					{of('done').map(({ id, title }) => (
+						<p className="with-icon achieved" key={id}>
+							<Icon name="check" size={18} /> {title}
+						</p>
+					))}
+				</>
+			</Panel>
+		</div>
 	)
 }

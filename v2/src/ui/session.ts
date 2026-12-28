@@ -29,8 +29,8 @@ import { suggestRoutes } from '../sim/advice'
 import { GATE, GATES, originOf, PITCH, seaAt } from '../sim/chart'
 import { goodsIn, seaIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
 import { Cloud } from './cloud'
-import { CHAPTERS, MISSIONS, type Aim, type Mission, type Reward } from '../sim/missions'
-import { COLLECT, EXIT, Guide, MEND, WEAK, seekTaps, stepsOf } from './guide'
+import { MISSIONS, type Aim, type Mission, type MissionState, type Need, type Reward } from '../sim/missions'
+import { OPEN_PANEL, COLLECT, EXIT, Guide, MEND, WEAK, seekTaps, stepsOf } from './guide'
 import type { IconName } from './Icon'
 import { Anchored, type Box } from './anchored'
 import { DamageNumbers } from './damageNumbers'
@@ -65,7 +65,6 @@ const MAX_FRAME = 0.1
 /** Quanto resta a schermo una missione compiuta: la festa, oppure il solo avviso. */
 const PARTY_SECONDS = 14
 const NOTICE_SECONDS = 8
-const share = ({ progress }: Goal) => (progress ? progress[0] / progress[1] : 0)
 /** Entro questa distanza dal molo si è nel porto indicato, e entro l'altra ci si sta già andando. */
 const DOCK_REACH = 40
 const UNDER_WAY = 45
@@ -257,25 +256,34 @@ export interface Hud {
 	/** Appena salito di livello: la festa resta qualche secondo. */
 	levelUp: { level: number; points: number; abilities: { name: string; effect: string }[] } | null
 	message: { id: number; text: string } | null
-	/** La missione da fare adesso. */
+	/** La missione in vista mentre si gioca: quella che il giocatore segue, altrimenti la principale. */
 	mission: Goal | null
-	/** Le missioni secondarie in corso, dalla più vicina alla fine. */
-	sides: Goal[]
 	owed: Owed[]
 	/** La missione appena compiuta, da festeggiare. */
 	party: Owed | null
-	missions: { done: number; all: number }
+	/** `fresh` sono quelle da accettare che il giocatore non ha ancora visto. */
+	missions: { done: number; all: number; fresh: number }
 }
 
-/** Una missione in corso. */
+/** Una missione da fare. */
 export interface Goal {
 	id: string
 	title: string
 	text: string
+	/** Cosa sta succedendo, mentre la nave ci va o combatte. */
+	now: string | null
 	icon: IconName
-	chapter: string
 	reward: Reward
 	progress: [now: number, goal: number] | null
+}
+
+/** Una missione nell'elenco. */
+export interface Listed extends Goal {
+	state: MissionState
+	/** Fa parte della storia: non si accetta e non si lascia. */
+	story: boolean
+	/** Cosa serve per cominciarla. */
+	needs: Need[]
 }
 
 /** Una missione compiuta con il premio ancora da prendere. */
@@ -1029,7 +1037,7 @@ export class Session {
 			}
 			if (event.type === 'mission') {
 				this.parties.push(event.id)
-				this.leaving = !!document.querySelector('.hud > .panel')
+				this.leaving = !!document.querySelector(OPEN_PANEL)
 			}
 			if (event.type === 'united') this.say('Marina e Bucanieri si alleano contro di te!', 5)
 			if (event.type === 'boss') this.say(`${upper(seaOf(event.sea).admiral)} è in mare! Cerca la corona sulla mappa`, 9)
@@ -1110,19 +1118,48 @@ export class Session {
 		return this.settings.missionParties
 	}
 
-	/** Porta la visuale dove si compie la missione, e da lì il dito indica cosa toccare. */
+	/** La mette in vista e porta la visuale dove si compie, e da lì il dito indica cosa toccare. */
 	showMission = (id: string) => {
-		const { current, sides } = this.game.missions
-		const mission = [current, ...sides].find(m => m?.id === id)
+		const mission = this.underway.find(m => m.id === id)
 		if (!mission) return
 		this.shown = id
 		const aim = mission.aim?.(this.game)
-		if (mission.after && !aim) this.say('Adesso non ce ne sono in giro: torneranno tra poco', 4)
+		if (!aim && mission.needs) this.say('Adesso non ce ne sono in giro: torneranno tra poco', 4)
 		if (aim) {
 			this.look(aim.at)
 			if (aim.shipId !== undefined) this.view.selectedId = aim.shipId
 		}
 		this.publish()
+	}
+
+	acceptMission = (id: string) => {
+		this.game.missions.accept(id)
+		this.publish()
+	}
+	leaveMission = (id: string) => {
+		this.game.missions.leave(id)
+		if (this.shown === id) this.shown = null
+		this.publish()
+	}
+	sawMissions = () => {
+		this.game.missions.markSeen()
+		this.publish()
+	}
+	/** Tutte le missioni, per l'elenco. */
+	listMissions(): Listed[] {
+		const { missions } = this.game
+		return MISSIONS.map(m => ({ ...this.readGoal(m), state: missions.stateOf(m), story: !m.needs, needs: missions.needsOf(m) }))
+	}
+
+	/** Le missioni in corso, la principale per prima. */
+	private get underway(): Mission[] {
+		const { current, sides } = this.game.missions
+		return current ? [current, ...sides] : sides
+	}
+	/** Quella in vista: finita la storia, la prima accettata. */
+	private get followed(): Mission | undefined {
+		const all = this.underway
+		return all.find(m => m.id === this.shown) ?? all[0]
 	}
 
 	claim = (id: string) => {
@@ -1161,8 +1198,7 @@ export class Session {
 	private pointOut(dt: number) {
 		const { game, view } = this
 		const { missions, player } = game
-		// Una secondaria si indica solo a chi l'ha chiesto, e fino a quando non è compiuta.
-		const current = missions.sides.find(m => m.id === this.shown) ?? missions.current
+		const current = this.followed
 		if (!current || !player || this.editing !== null || this.superseded || current.met(game) || (current.chapter > 1 && this.shown !== current.id)) return this.guide.update(dt, [], null)
 		if (stepsOf(current.id).meanwhile && player.hp < statsFor(player).maxHp * WEAK && !this.underWay && !this.search) {
 			const { dock } = game.nearestPort()
@@ -1187,7 +1223,7 @@ export class Session {
 		const busy = game.inBattle || player.targetId !== null || !!game.quarry || (player.docked && near(player, DOCK_REACH)) || (!!goal && near(goal, UNDER_WAY))
 		// Il bersaglio si cerca sulla mappa, ma solo se la ricerca ne conosce uno.
 		const seeking = !!seek && !busy && (seek.always || !!this.search || aim?.shipId === undefined) && (seek.kind === 'beasts' ? lairs(game) : enemyShips(game)).some(f => seek.level === undefined || f.level === seek.level)
-		if (this.leaving) this.leaving = !!document.querySelector('.hud > .panel')
+		if (this.leaving) this.leaving = !!document.querySelector(OPEN_PANEL)
 		const offered = !there || this.underWay ? [] : [...taps]
 		if (this.leaving) offered.push(EXIT)
 		if (seeking) offered.push(...seekTaps(seek))
@@ -1212,8 +1248,8 @@ export class Session {
 	}
 
 	private readGoal(mission: Mission): Goal {
-		const { id, title, text, chapter, reward, progress } = mission
-		return { id, title, text: (this.underWay && this.stepsNow(mission).meanwhile) || text(this.game), icon: stepsOf(id).icon, chapter: CHAPTERS[chapter].name, reward, progress: progress?.(this.game) ?? null }
+		const { id, title, text, reward, progress } = mission
+		return { id, title, text: text(this.game), now: (this.underWay && this.stepsNow(mission).meanwhile) || null, icon: stepsOf(id).icon, reward, progress: progress?.(this.game) ?? null }
 	}
 
 	/** I barili si raccolgono, ma se non ce ne sono prima va affondato qualcuno. */
@@ -1227,16 +1263,15 @@ export class Session {
 		return !!quarry || (!!player && player.targetId !== null)
 	}
 
-	private readMissions(): Pick<Hud, 'mission' | 'sides' | 'owed' | 'party' | 'missions'> {
+	private readMissions(): Pick<Hud, 'mission' | 'owed' | 'party' | 'missions'> {
 		const { missions } = this.game
-		const { current } = missions
+		const { followed } = this
 		const owed = missions.owed.map(m => this.readOwed(m))
 		return {
-			mission: current ? this.readGoal(current) : null,
-			sides: missions.sides.map(m => this.readGoal(m)).sort((a, b) => share(b) - share(a)),
+			mission: followed ? this.readGoal(followed) : null,
 			owed,
 			party: (this.partyLeft > 0 && this.canParty && owed.find(o => o.id === this.parties[0])) || null,
-			missions: { done: missions.log.met.length, all: MISSIONS.length },
+			missions: { done: missions.log.met.length, all: MISSIONS.length, fresh: missions.fresh },
 		}
 	}
 

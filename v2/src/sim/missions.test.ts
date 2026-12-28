@@ -142,13 +142,63 @@ describe('missioni', () => {
 		run(game, 1)
 		expect(game.missions.sides).toEqual([])
 		sink(1)
-		expect(ids(game.missions.sides)).toContain('cinque-1')
+		// Si affianca solo quando il giocatore la accetta.
+		expect(game.missions.sides).toEqual([])
+		expect(game.missions.stateOf(mission('cinque-1'))).toBe('free')
+		expect(game.missions.accept('cinque-1')).toBe(true)
+		expect(ids(game.missions.sides)).toEqual(['cinque-1'])
 		expect(mission('cinque-1').progress!(game)).toEqual([1, 5])
 		game.missions.log.counts['sunk-1'] = 5
 		run(game, 1)
 		expect(ids(game.missions.owed)).toContain('cinque-1')
 		expect(ids(game.missions.sides)).not.toContain('cinque-1')
-		expect(ids(game.missions.sides)).not.toContain('dieci-2')
+		expect(game.missions.accept('dieci-2')).toBe(false)
+	})
+
+	it('una missione a scelta si accetta solo con tutti i requisiti, e lasciandola non si perde il conto', () => {
+		const game = new Game(2)
+		const { missions } = game
+		const beast = mission('mostro')
+		expect(missions.needsOf(beast)).toEqual([{ text: 'Compi «Conquista un porto»', ok: false }, { text: 'Nave al livello 4', ok: false }])
+		missions.log.met.push('conquista')
+		expect(missions.stateOf(beast)).toBe('locked')
+		game.setLevel(4)
+		expect(missions.stateOf(beast)).toBe('free')
+		game.world.tally.beasts = 1
+		run(game, 1)
+		expect(missions.log.met).not.toContain('mostro')
+		missions.accept('mostro')
+		missions.leave('mostro')
+		run(game, 1)
+		expect(missions.log.met).not.toContain('mostro')
+		missions.accept('mostro')
+		run(game, 1)
+		expect(missions.stateOf(beast)).toBe('done')
+	})
+
+	it('si segnalano come nuove solo quelle da accettare che non si sono ancora viste', () => {
+		const { missions } = new Game(2)
+		expect(missions.fresh).toBe(0)
+		missions.log.met.push('conquista')
+		expect(missions.fresh).toBe(2)
+		missions.markSeen()
+		expect(missions.fresh).toBe(0)
+	})
+
+	it('nelle partite di quando partivano da sole, quelle in corso restano accettate', () => {
+		const log = { met: ['salpa', 'affonda', 'bottino'], claimed: [], counts: {}, known: MISSIONS.map(m => m.id) }
+		expect(ids(new Game(1, old(2, { missions: log })).missions.sides)).toEqual(['cinque-1', 'dieci-barili'])
+		expect(new Game(1, old(2, { missions: { ...log, taken: [] } })).missions.sides).toEqual([])
+	})
+
+	it('ogni requisito è una missione che esiste, e da nessuna si resta fuori per sempre', () => {
+		const done = MISSIONS.filter(m => !m.needs).map(m => m.id)
+		for (let grew = true; grew; ) {
+			const next = MISSIONS.filter(m => !done.includes(m.id) && m.needs!.done.every(id => done.includes(id)))
+			done.push(...next.map(m => m.id))
+			grew = next.length > 0
+		}
+		expect(done.sort()).toEqual(MISSIONS.map(m => m.id).sort())
 	})
 
 	it('una missione aggiunta al gioco non torna a chi l\'ha già superata, ma arriva a chi no', () => {
@@ -191,9 +241,15 @@ describe('missioni', () => {
 
 	it('conquistando porti si compiono le missioni di conquista', () => {
 		const game = new Game(2)
+		const { log } = game.missions
+		log.met.push(...MISSIONS.slice(0, MISSIONS.indexOf(mission('conquista'))).map(m => m.id))
 		for (const port of game.world.ports) port.owner = 'player'
-		run(game, 1)
-		expect(ids(game.missions.owed)).toEqual(expect.arrayContaining(['conquista', 'cantiere', 'isola', 'due-isole']))
+		run(game, 2)
+		// Una alla volta: si ferma alla prima che chiede altro.
+		expect(log.met.slice(-2)).toEqual(['conquista', 'cantiere'])
+		log.met.push('mercantile', 'livello-4', 'livello-8')
+		run(game, 2)
+		expect(log.met).toEqual(expect.arrayContaining(['isola', 'due-isole']))
 		expect(game.missions.log.met).not.toContain('ammiraglio')
 	})
 })
