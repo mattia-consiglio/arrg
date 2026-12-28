@@ -166,7 +166,7 @@ describe('produzione di notte', () => {
 	})
 
 	it('dove è sempre notte il ritmo non cala', () => {
-		expect(paceIn({ time: NIGHT, sea: seaOf(4) })).toBe(1)
-		expect(paceIn({ time: NIGHT, sea: seaOf(1) })).toBe(0.5)
+		expect(paceIn(NIGHT, seaOf(4))).toBe(1)
+		expect(paceIn(NIGHT, seaOf(1))).toBe(0.5)
 	})
 })

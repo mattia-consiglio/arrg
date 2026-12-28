@@ -23,12 +23,13 @@ import {
 } from './progress'
 import { balanceOf, portLevel, produce, roomFor, stockUsed, storeSize } from './production'
 import { berthAt, fromPier } from './quay'
-import { distance, Navigator, shoreDistance } from './path'
+import { distance, Waters, shoreDistance } from './path'
 import { dayTime, LAIR_REST, placeLairs } from './monsters'
 import { gapTo } from './assault'
 import { fateAt, loadsAt, stopAt, tripsOf, withTrip } from './itinerary'
 import { dealers, enemyShips, lairs } from './finder'
 import { BUILD_SECONDS } from './yard'
+import { idIn, moved, originOf, PORTS_EACH, seaAt } from './chart'
 import { goodsIn, portInSea, seaOf, inSuite, nightIn } from './seas'
 import type { Point, BeastId, CategoryId, GoodId, Route, Shot } from './types'
 
@@ -87,7 +88,7 @@ describe('peso', () => {
 
 describe('navigazione', () => {
 	it('aggira le isole senza toccare terra', () => {
-		const navigator = new Navigator(ISLANDS, WORLD_SIZE)
+		const navigator = new Waters(ISLANDS, WORLD_SIZE)
 		const from = { x: 130, z: -380 }
 		const path = navigator.find(from, { x: 130, z: -100 })
 		expect(path.length).toBeGreaterThan(1)
@@ -105,7 +106,7 @@ describe('navigazione', () => {
 	})
 
 	it('un tocco sulla terra porta al mare vicino', () => {
-		const navigator = new Navigator(ISLANDS, WORLD_SIZE)
+		const navigator = new Waters(ISLANDS, WORLD_SIZE)
 		expect(shoreDistance(ISLANDS, navigator.nearestSea({ x: 130, z: -250 }))).toBeGreaterThan(4)
 	})
 
@@ -546,9 +547,8 @@ describe('mostri', () => {
 	it('i covi sono sempre gli stessi, lontani da porti e coste, più forti verso i bordi', () => {
 		for (let map = 1; map < 30; map++) {
 			const atlas = map % 2 ? FIRST_ATLAS : generateAtlas(map)
-			const navigator = new Navigator(atlas.islands, WORLD_SIZE)
-			const lairs = placeLairs(map, atlas, navigator)
-			expect(lairs).toEqual(placeLairs(map, atlas, navigator))
+			const lairs = placeLairs(map, atlas)
+			expect(lairs).toEqual(placeLairs(map, atlas))
 			expect(lairs.length).toBe(10)
 			for (const lair of lairs) {
 				expect(shoreDistance(atlas.islands, lair)).toBeGreaterThan(lair.r)
@@ -676,7 +676,7 @@ describe('difesa dei porti', () => {
 	}
 
 	it('un porto conquistato ha dodici ore vere di tregua e quello di partenza non si perde mai', () => {
-		const { game, port } = holding(0, Date.now() + 1000)
+		const { game, port } = holding(0, Date.now() + 600_000)
 		expect(game.sieges.exposed(port)).toBe(false)
 		port.truceUntil = Date.now() - 1
 		expect(game.sieges.exposed(port)).toBe(true)
@@ -712,6 +712,61 @@ describe('difesa dei porti', () => {
 		run(game, 260)
 		expect(port.owner).toBe('player')
 		expect(game.world.siege).toBeNull()
+	})
+
+	it('gli assalitori non superano mai il livello del giocatore, anche in un porto forte', () => {
+		for (const level of [1, 3, 10]) {
+			const { game, port } = holding(0)
+			port.defence.level = 6
+			game.setLevel(level)
+			game.sieges.launch(port)
+			const raiders = game.world.ships.filter(s => s.raids === 2)
+			expect(raiders.map(s => s.level)).toEqual(raiders.map(() => Math.min(level, Math.max(6, Math.round(level * 0.65)))))
+		}
+	})
+
+	/** Il giocatore affonda davanti al porto assaltato e torna in mare. */
+	const reborn = () => {
+		const { game, port } = holding(9)
+		game.setLevel(6)
+		game.sieges.launch(port)
+		const raiders = game.world.ships.filter(s => s.raids === 2)
+		const { player } = game
+		Object.assign(player!, port.dock, { hp: 0.001 })
+		game.world.siege!.arrived = true
+		for (const [i, raider] of raiders.entries()) Object.assign(raider, { x: port.dock.x + 12 * (i + 1), z: port.dock.z, targetId: player!.id, chasing: true, aggro: 60 })
+		run(game, 60, () => !game.player)
+		expect(game.player).toBeUndefined()
+		run(game, 10, () => !!game.player)
+		return { game, port, raiders, player: game.player! }
+	}
+
+	it('chi affonda durante un assalto rinasce in un porto tranquillo', () => {
+		const { game, port, player } = reborn()
+		const far = (p: typeof port) => Math.hypot(p.dock.x - player.x, p.dock.z - player.z)
+		expect(far(portOf(game, 1))).toBeLessThan(25)
+		expect(far(port)).toBeGreaterThan(25)
+	})
+
+	it('appena rinato nessuno lo cerca e niente lo colpisce, finché non attacca lui', () => {
+		const { game, raiders, player } = reborn()
+		const raider = raiders.find(s => game.world.ships.includes(s))!
+		game.world.ships = game.world.ships.filter(s => s.category !== 'tower')
+		// In mezzo agli assalitori, come se il porto fosse l'unico.
+		const beside = () => Object.assign(player, { x: raider.x + 10, z: raider.z, path: [] })
+		beside()
+		const { hp } = player
+		run(game, 10, () => void beside())
+		expect(player.hp).toBe(hp)
+		expect(raiders.some(s => s.targetId === player.id)).toBe(false)
+		game.attack(raider.id)
+		run(game, 15, () => raider.targetId === player.id)
+		expect(raider.targetId).toBe(player.id)
+		run(game, 8)
+		expect(player.hp).toBe(hp)
+		expect(game.shelter).toBeGreaterThan(0)
+		run(game, 40)
+		expect(game.shelter).toBe(0)
 	})
 
 	it('le torri si comprano, si potenziano e dopo un assalto si ricostruiscono', () => {
@@ -842,7 +897,7 @@ describe('mappa generata', () => {
 		for (const map of maps) {
 			const { islands, ports, spawns } = generateAtlas(map)
 			expect(ports.map(p => p.id)).toEqual(PORTS.map(p => p.id))
-			const navigator = new Navigator(islands, WORLD_SIZE)
+			const navigator = new Waters(islands, WORLD_SIZE)
 			for (const { dock } of ports) {
 				expect(shoreDistance(islands, dock)).toBeGreaterThan(6)
 				if (dock === ports[0].dock) continue
@@ -931,7 +986,7 @@ describe('zona sicura', () => {
 describe('mappa', () => {
 	it('le isole hanno nomi propri, uguali per la stessa partita', () => {
 		const names = (seed: number) => new Game(seed).world.ports.map(i => i.name)
-		expect(new Set(names(3)).size).toBe(PORTS.length)
+		expect(new Set(names(3)).size).toBe(names(3).length)
 		expect(names(3)).toEqual(names(3))
 		expect(names(3)).not.toEqual(names(4))
 	})
@@ -1745,7 +1800,7 @@ describe('giri dei mercantili', () => {
 	it('la ricerca trova solo ciò che sta nel mare conosciuto', () => {
 		const fresh = new Game(1)
 		expect(enemyShips(fresh).length).toBeLessThan(fresh.world.ships.filter(s => s.owner === 'enemy').length)
-		fresh.world.explored.fill(1)
+		fresh.vision.explored.fill(1)
 		expect(enemyShips(fresh)).toHaveLength(fresh.world.ships.filter(s => s.owner === 'enemy' && !isBeast(s.category)).length)
 		expect(lairs(fresh)).toHaveLength(fresh.world.lairs.length)
 		const grain = dealers(fresh, 'grain')
@@ -1756,7 +1811,7 @@ describe('giri dei mercantili', () => {
 	it('un nemico trovato con la ricerca si raggiunge e si attacca appena è in vista', () => {
 		const game = new Game(1)
 		game.setTrials({ heal: true, hold: false, supplies: true, clock: false })
-		game.world.explored.fill(1)
+		game.vision.explored.fill(1)
 		const prey = enemyShips(game).filter(f => !f.seen && !f.guards).sort((a, b) => a.level - b.level)[0]
 		expect(game.hunt(prey)).toBe(true)
 		expect(game.player!.targetId).toBeNull()
@@ -1894,72 +1949,97 @@ describe('merce dei mercantili nemici', () => {
 })
 
 describe('ammiraglio e mari', () => {
+	/** Una partita con quasi tutti i porti di un mare, e gli ammiragli di quelli prima già battuti. */
 	const ruler = (sea = 1) => {
 		const game = new Game(3)
-		const saved = { map: 3, generated: true, sea, player: { ...game.player!, dockPort: null }, routes: [], ports: [1, 2, 3, 5, 6, 7, 8, 9].map(id => ({ id, owner: 'player' as const, chest: 0, stock: { ...NO_GOODS }, levels: { store: 1, work: 1 } })) }
-		return new Game(3, saved)
+		const seas = Array.from({ length: sea }, (_, i) => ({ number: i + 1, map: 3 + i, generated: true, beaten: i + 1 < sea, lairs: [] }))
+		const ports = [1, 2, 3, 5, 6, 7, 8, 9].map(id => ({ id: idIn(sea, id, PORTS_EACH), owner: 'player' as const, chest: 0, stock: { ...NO_GOODS }, levels: { store: 1, work: 1 } }))
+		return new Game(3, { map: 3, seas, player: { ...game.player!, ...moved(game.player!, originOf(sea)), dockPort: null }, routes: [], ports })
 	}
+	const bossOf = (game: Game, sea = 1) => game.bossNear(originOf(sea))
+	const portsOf = (game: Game, sea: number) => game.world.ports.filter(p => p.sea === sea)
 
 	it('con otto porti arriva, con la scorta, lontano da coste e porti', () => {
-		expect(new Game(3).boss).toBeUndefined()
+		expect(bossOf(new Game(3))).toBeUndefined()
 		for (const map of [1, 2, 3, 4, 5]) {
 			const game = new Game(map)
 			for (const port of game.world.ports.slice(0, 8)) port.owner = 'player'
-			game['summonBoss']()
-			const boss = game.boss!
+			game['summonBoss'](1)
+			const boss = bossOf(game)!
 			expect(boss.fierce).toBe(true)
+			expect(seaAt(boss)).toBe(1)
 			expect(shoreDistance(game.world.islands, boss)).toBeGreaterThan(20)
 			expect(Math.min(...game.world.ports.map(p => distance(p.dock, boss)))).toBeGreaterThan(80)
 			expect(game.world.ships.filter(s => inSuite(s, boss))).toHaveLength(3)
-			game['summonBoss']()
+			game['summonBoss'](1)
 			expect(game.world.ships.filter(s => s.category === 'boss')).toHaveLength(1)
 		}
 	})
 
 	it('chi tocca la scorta li ha contro tutti, e affondarlo apre il mare dopo', () => {
 		const game = ruler()
-		const boss = game.boss!
+		const boss = bossOf(game)!
 		const mate = game.world.ships.find(s => s !== boss && inSuite(s, boss))!
 		const shot = (end: Point) => ({ damage: 1, fromId: game.player!.id, end, look: 'ball' }) as unknown as Shot
 		game['damage'](mate, shot(mate))
 		expect(boss.targetId).toBe(game.player!.id)
+		expect(game.world.seas.map(s => s.open)).toEqual([true, false, false])
+		expect(portsOf(game, 2)).toHaveLength(0)
+		const strangers = () => game.world.ships.filter(s => seaAt(s) === 2).length
+		expect(strangers()).toBe(0)
 		boss.hp = 1
 		game['damage'](boss, shot(boss))
-		expect(game.world.beaten).toBe(true)
+		expect(game.world.seas.map(s => [s.beaten, s.open])).toEqual([[true, true], [false, true], [false, false]])
 		expect(game.world.tally.sunk).toBe(1)
 		expect(game.world.events.some(e => e.type === 'bossBeaten')).toBe(true)
-		game['summonBoss']()
-		expect(game.boss).toBeUndefined()
+		expect(portsOf(game, 2).filter(p => p.owner === 'player').map(p => p.id)).toEqual([11])
+		expect(strangers()).toBeGreaterThan(30)
+		game['summonBoss'](1)
+		expect(bossOf(game)).toBeUndefined()
+	})
+
+	it('battuto il terzo ammiraglio il mondo cresce, e ciò che si era visto resta', () => {
+		const game = ruler(3)
+		const seen = { x: game.player!.x, z: game.player!.z }
+		const boss = bossOf(game, 3)!
+		expect(game.world.seas).toHaveLength(4)
+		boss.hp = 1
+		game['damage'](boss, { damage: 1, fromId: game.player!.id, end: boss, look: 'ball' } as unknown as Shot)
+		expect(game.world.seas).toHaveLength(5)
+		expect(game.world.seas[3].open).toBe(true)
+		expect(game.vision.knows(seen)).toBe(true)
+		run(game, 2)
+		expect(seaAt(game.shores[4].islands[0].center)).toBe(5)
 	})
 
 	it('nei mari dopo tutto è più forte, ma solo i cacciatori attaccano per primi', () => {
 		const near = new Game(3)
 		const far = ruler(2)
-		const fierce = (g: Game) => g.world.ships.filter(s => s.fierce && s !== g.boss && !(g.boss && inSuite(s, g.boss))).length
-		expect(fierce(far)).toBe(fierce(near))
-		expect(far.world.ports[3].defence.level).toBe(near.world.ports[3].defence.level + 5)
-		expect(far.world.lairs[0].level).toBe(near.world.lairs[0].level + 5)
+		const fierce = (g: Game, sea: number) => g.world.ships.filter(s => s.fierce && seaAt(s.home) === sea && !(bossOf(g, sea) && inSuite(s, bossOf(g, sea)!))).length
+		expect(fierce(far, 2)).toBe(fierce(near, 1))
+		expect(portsOf(far, 2)[3].defence.level).toBe(near.world.ports[3].defence.level + 5)
+		expect(Math.min(...far.world.lairs.filter(l => l.sea === 2).map(l => l.level))).toBeGreaterThan(5)
 		expect(goodsIn(near.world)).not.toContain('cloth')
 		expect(goodsIn(far.world)).toContain('cloth')
 	})
 
-	it('ogni regola cambia il suo mare', () => {
-		const [night, dry, beasts] = [4, 5, 6].map(ruler)
-		for (const time of [0, 100, 200, 400]) expect(nightIn({ ...night.world, time })).toBe(true)
-		expect(Math.min(...dry.world.ports.map(p => p.prices.water ?? 0))).toBeGreaterThan(2)
-		expect(beasts.world.lairs.length).toBeGreaterThan(night.world.lairs.length)
-		run(night, 5)
-		expect(night.world.lairs.some(l => l.shipId !== null)).toBe(true)
+	it('ogni regola cambia il suo mare e non gli altri', () => {
+		const { world } = ruler(6)
+		const lairsOf = (sea: number) => world.lairs.filter(l => l.sea === sea).length
+		for (const time of [0, 100, 200, 400]) expect(nightIn(time, world.seas[3])).toBe(true)
+		expect(nightIn(100, world.seas[0])).toBe(false)
+		expect(Math.min(...world.ports.filter(p => p.sea === 5).map(p => p.prices.water ?? 0))).toBeGreaterThan(2)
+		expect(lairsOf(6)).toBeGreaterThan(lairsOf(4))
 	})
 
-	it('chi segue arriva accanto al giocatore', () => {
+	it('chi segue ed è rimasto in un altro mare ricompare accanto al giocatore', () => {
 		const base = ruler()
-		base.player!.gold = 9999
 		base.setLevel(8)
-		const old = { ...base.player!, dockPort: 1 }
 		const mate = { x: 0, z: 0, heading: 0, hp: 50, level: 2, points: pointsFor('ward', 2), category: 'ward' as const, post: { kind: 'follow' as const, id: 0 } }
-		const game = new Game(9, { map: 9, generated: true, sea: 2, arriving: true, player: old, routes: [], fleet: [mate, mate], ports: [{ id: 1, owner: 'player', chest: 0, stock: { ...NO_GOODS }, levels: { store: 1, work: 1 } }] })
+		const seas = [1, 2].map(number => ({ number, map: number, generated: true, beaten: number === 1, lairs: [] }))
+		const game = new Game(9, { map: 9, seas, player: { ...base.player!, dockPort: 11 }, routes: [], fleet: [mate, mate], ports: [{ id: 11, owner: 'player', chest: 0, stock: { ...NO_GOODS }, levels: { store: 1, work: 1 } }] })
 		expect(game.player!.docked).toBe(true)
+		expect(seaAt(game.player!)).toBe(2)
 		for (const ship of game.squadron.ships) expect(distance(ship, game.player!)).toBeLessThan(70)
 	})
 })

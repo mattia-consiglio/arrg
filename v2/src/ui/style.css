@@ -616,6 +616,14 @@ ul.crew.known {
 .messages .lost {
 	font-size: 30px;
 }
+.messages .shelter {
+	color: #9fe8ff;
+}
+.messages .shelter small {
+	display: block;
+	color: #fff6e0;
+	font-size: 16px;
+}
 .hud .siege {
 	position: absolute;
 	top: max(10px, env(safe-area-inset-top));
@@ -975,6 +983,17 @@ ul.crew.known {
 .tag.island small {
 	font-size: 14px;
 	letter-spacing: 0;
+}
+.tag.realm {
+	font-size: 20px;
+	letter-spacing: 0;
+	color: #ffe9a8;
+}
+.tag.realm.closed {
+	opacity: 0.75;
+}
+.tag.gate {
+	color: #ffd980;
 }
 .tag.port {
 	line-height: 0.95;

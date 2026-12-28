@@ -1,0 +1,83 @@
+import * as THREE from 'three'
+import { originOf, PITCH } from '../sim/chart'
+import type { Founding } from '../sim/founding'
+import type { Point, Ship } from '../sim/types'
+import { Buoys } from './buoys'
+import { IslandLife } from './islandLife'
+import { IslandMesh } from './islandMesh'
+import type { IslandMaterials } from './islandSkin'
+import type { Atmosphere } from './materials'
+import type { Particles } from './particles'
+import { Surf } from './surf'
+import { Terrain } from './terrain'
+import type { SeaWater, Water } from './water'
+
+/** Oltre questa distanza da un mare non si muove niente di ciò che ci vive: non si vedrebbe. */
+const NEAR = 160
+
+/** Ciò che serve per disegnare un mare, uguale per tutti. */
+export interface Brushes {
+	atmosphere: Atmosphere
+	water: Water
+	materials: IslandMaterials
+	lamps: THREE.Material
+	particles: Particles
+}
+
+/** Un mare disegnato: l'acqua, le isole con chi ci vive, la risacca e le boe. */
+export class SeaView {
+	readonly group = new THREE.Group()
+	readonly water: SeaWater
+	readonly islands: IslandMesh[] = []
+	private life: IslandLife | null = null
+	private surf: Surf | null = null
+	private buoys: Buoys | null = null
+
+	constructor(private readonly shore: Founding, private readonly brushes: Brushes) {
+		this.water = brushes.water.sea(originOf(shore.sea.number), shore.ports, shore.sea)
+		this.group.add(this.water.mesh)
+	}
+
+	/** Costruisce tutto un pezzo per volta: chi chiama decide quanti farne prima di tornare al gioco. */
+	*raise() {
+		const { islands, ports } = this.shore
+		const { atmosphere, materials, lamps, particles } = this.brushes
+		const terrains: Terrain[] = []
+		for (const island of islands) {
+			const terrain = new Terrain(island, ports)
+			terrains.push(terrain)
+			yield
+			const mesh = new IslandMesh(terrain, materials, lamps)
+			this.islands.push(mesh)
+			this.group.add(mesh.group)
+			yield* mesh.raise()
+		}
+		yield* this.water.chart(islands, terrains)
+		this.life = new IslandLife(terrains, materials, particles)
+		yield
+		this.surf = new Surf(terrains, ports, atmosphere, particles)
+		yield
+		this.buoys = new Buoys(ports, islands, materials.tower, lamps)
+		this.group.add(this.life.group, this.surf.mesh, this.buoys.group)
+	}
+
+	/** Restituisce quanti riquadri di isola ha costruito, al massimo `budget`. */
+	update(dt: number, time: number, focus: Point, detailed: boolean, dark: number, frustum: THREE.Frustum, budget: number, ships: Ship[], knows: (p: Point) => boolean) {
+		const { x, z } = originOf(this.shore.sea.number)
+		const lively = detailed && Math.max(Math.abs(focus.x - x), Math.abs(focus.z - z)) < PITCH / 2 + NEAR
+		this.water.update()
+		let built = 0
+		const at = new THREE.Vector3(focus.x, 0, focus.z)
+		for (const island of this.islands) built += island.update(frustum, at, detailed, budget - built, knows)
+		this.life?.update(time, dt, focus, lively, dark, knows)
+		const ports = new Set(this.shore.ports.map(p => p.id))
+		this.surf?.update(time, focus, lively, lively ? ships.filter(s => s.guards !== null && s.category === 'tower' && ports.has(s.guards)) : [], knows)
+		this.buoys?.update(time, lively)
+		return built
+	}
+
+	/** Ridisegna un'isola quando cambia bandiera. */
+	refresh(islandId: number) {
+		this.islands.find(i => i.terrain.island.id === islandId)?.refresh()
+	}
+}

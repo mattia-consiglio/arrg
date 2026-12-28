@@ -1,85 +1,128 @@
 import * as THREE from 'three'
+import { describeCard } from './trail'
 
+/** La legge anche `public/diagnosi.html`. */
 const REPORT_KEY = 'arrg2.diagnosis'
-/** L'ultima diagnosi fatta, anche in un'apertura precedente. */
-export const lastReport = () => localStorage.getItem(REPORT_KEY)
+/** Fotogrammi in cui ogni parte resta da sola prima di accendere la prossima. */
+const FRAMES_EACH = 12
 
-interface Draw {
-	name: string
-	ms: number
-	trouble: string
+const nameOf = (o: THREE.Object3D) => {
+	const { material } = o as THREE.Mesh
+	const one = Array.isArray(material) ? material[0] : material
+	return one ? `${one.name || one.type}${(o as THREE.InstancedMesh).isInstancedMesh ? ' (tanti)' : ''}` : null
 }
 
-/** Cerca quale disegno mette in difficoltà la scheda video: dopo il primo disegno di ogni materiale chiede se è andato bene. */
+/** Una situazione di gioco da provare dopo aver acceso ogni parte. */
+export interface Scene {
+	name: string
+	frames: number
+	begin: () => void
+}
+
+/**
+ * Prova guidata: parte da uno schermo vuoto e accende un materiale alla volta. Scrive il nome PRIMA di
+ * disegnarlo e poi aspetta che la scheda video abbia finito, quindi l'ultima riga è quella colpevole.
+ */
 export class Diagnosis {
-	private readonly draws: Draw[] = []
-	private readonly known = new Set<string>()
-	private readonly hooked = new WeakSet<THREE.Object3D>()
-	private readonly gl: WebGLRenderingContext | WebGL2RenderingContext
+	private readonly on = new Set<string>()
+	private readonly lines: string[] = []
 	private readonly about: string[]
-	private last = 0
+	private readonly gl: WebGLRenderingContext | WebGL2RenderingContext
+	private readonly pixel = new Uint8Array(4)
 	private frames = 0
+	private began = performance.now()
+	private slowest = 0
+	private current = 'schermo vuoto'
 	private lost = false
+	done = false
 
 	constructor(
-		private readonly renderer: THREE.WebGLRenderer,
+		renderer: THREE.WebGLRenderer,
 		private readonly scene: THREE.Scene,
+		private readonly scenes: Scene[],
 	) {
-		const gl = (this.gl = renderer.getContext())
-		const info = gl.getExtension('WEBGL_debug_renderer_info')
+		this.gl = renderer.getContext()
 		this.about = [
-			`Scheda video: ${info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'sconosciuta'}`,
+			describeCard(this.gl),
 			`Browser: ${navigator.userAgent}`,
-			`Fatta il ${new Date().toLocaleString('it-IT')}`,
+			`Prova fatta il ${new Date().toLocaleString('it-IT')}, versione ${import.meta.url.split('/').pop()}`,
 			`Finestra: ${innerWidth}x${innerHeight}, pixel per punto ${devicePixelRatio}`,
 		]
+		renderer.domElement.addEventListener('webglcontextlost', () => this.fall())
+		this.write()
 	}
 
-	/** Da chiamare prima di ogni fotogramma: le navi e gli edifici arrivano un po' alla volta. */
+	/** Prima di ogni fotogramma: ciò che non è ancora stato acceso non si disegna, nemmeno nell'ombra. */
 	before() {
-		this.scene.traverse(object => {
-			if (this.hooked.has(object) || !('material' in object)) return
-			this.hooked.add(object)
-			object.onAfterRender = (_r, _s, _c, _g, material) => this.check(material, '')
-			object.onAfterShadow = (_r, _s, _c, _l, _g, material) => this.check(material, 'ombra ')
+		this.scene.traverse(o => {
+			const name = nameOf(o)
+			if (name) o.layers.mask = this.on.has(name) ? 1 : 0
 		})
-		this.last = performance.now()
 	}
 
 	after() {
-		this.frames++
-		if (!this.lost && this.frames % 30 === 0) this.ask('fotogramma intero')
+		if (this.lost || this.done) return
+		const started = performance.now()
+		// Leggere un punto obbliga ad aspettare che tutto il disegno sia finito davvero.
+		this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, this.pixel)
+		const error = this.gl.getError()
+		if (this.gl.isContextLost()) return this.fall()
+		this.slowest = Math.max(this.slowest, performance.now() - started)
+		if (error) this.lines.push(`!! ${this.current}: errore 0x${error.toString(16)}`)
+		const length = this.waiting?.frames ?? FRAMES_EACH
+		if (++this.frames < length) return
+		this.lines.push(`ok ${this.current}, ${Math.round((performance.now() - this.began) / this.frames)} ms a fotogramma, il più lento ${Math.round(this.slowest)}`)
+		this.next()
 	}
 
-	private check(material: THREE.Material, kind: string) {
-		const name = `${kind}${material.name || material.type} (${material.type})`
-		if (this.lost || this.known.has(name)) return
-		this.known.add(name)
-		this.ask(name)
+	private waiting: Scene | null = null
+
+	private next() {
+		const fresh = this.fresh()
+		this.waiting = null
+		if (fresh) this.on.add((this.current = fresh))
+		else {
+			this.waiting = this.scenes.shift() ?? null
+			if (this.waiting) {
+				this.current = this.waiting.name
+				this.waiting.begin()
+			} else this.done = true
+		}
+		this.frames = this.slowest = 0
+		this.began = performance.now()
+		this.write()
 	}
 
-	private ask(name: string) {
-		const { gl } = this
-		// La risposta arriva solo quando la scheda video ha finito tutto quello che le è stato chiesto.
-		const errors: string[] = []
-		for (let e = gl.getError(); e !== gl.NO_ERROR && errors.length < 4; e = gl.getError()) errors.push(`0x${e.toString(16)}`)
-		this.lost = gl.isContextLost()
-		const now = performance.now()
-		const trouble = [errors.length ? `errore ${errors.join(' ')}` : '', this.lost ? 'SCHEDA VIDEO PERSA QUI' : ''].filter(Boolean).join(', ')
-		if (name !== 'fotogramma intero' || trouble) this.draws.push({ name, ms: Math.round(now - this.last), trouble })
-		this.last = now
-		// Resta anche se la pagina si blocca del tutto.
-		localStorage.setItem(REPORT_KEY, this.report())
+	/** Il prossimo materiale che si vedrebbe e non è ancora acceso. */
+	private fresh() {
+		let found: string | null = null
+		this.scene.traverseVisible(o => {
+			const name = nameOf(o)
+			if (!found && name && !this.on.has(name)) found = name
+		})
+		return found
+	}
+
+	private fall() {
+		if (this.lost) return
+		this.lost = true
+		this.write()
+	}
+
+	/** Si scrive subito: resta anche se la pagina si blocca del tutto. */
+	private write() {
+		try {
+			localStorage.setItem(REPORT_KEY, this.report())
+		} catch {
+			// Memoria piena: il rapporto resta comunque sullo schermo.
+		}
 	}
 
 	report() {
-		const programs = this.renderer.info.programs ?? []
-		const failed = programs.filter(p => (p as { diagnostics?: { runnable: boolean } }).diagnostics?.runnable === false)
 		return [
 			...this.about,
-			`Risoluzione scelta: ${this.renderer.getPixelRatio().toFixed(2)}, fotogrammi: ${this.frames}, shader: ${programs.length}, falliti: ${failed.length}`,
-			this.lost || this.gl.isContextLost() ? 'Esito: la scheda video si è interrotta' : 'Esito: nessuna interruzione finora',
-			...this.draws.map(d => `${d.trouble ? '!!' : 'ok'} ${d.name} ${d.ms} ms${d.trouble ? ` ${d.trouble}` : ''}`),
+			this.lost ? `Esito: SCHEDA VIDEO PERSA durante: ${this.current}` : this.done ? 'Esito: tutto acceso, nessuna interruzione' : `In prova adesso: ${this.current}`,
+			...this.lines,
 		].join('\n')
 	}
 }

@@ -69,7 +69,7 @@ export function CompanyPanel({ hud, session, close, tab, setTab, good, ...links 
 			{tab === 'flow' && <FlowTab key={good} first={good} hud={hud} session={session} close={close} openPort={links.openPort} />}
 			{tab === 'fleet' && <FleetTab hud={hud} session={session} close={close} />}
 			{tab === 'ports' && <PortsTab hud={hud} session={session} close={close} openPort={links.openPort} />}
-			{tab === 'seas' && <SeasTab hud={hud} session={session} />}
+			{tab === 'seas' && <SeasTab hud={hud} session={session} close={close} />}
 		</Panel>
 	)
 }
