@@ -582,7 +582,7 @@ function Hint() {
 				<li>Tocca una nave per selezionarla. Doppio tocco: attacca un nemico, segue un tuo mercantile.</li>
 				<li>Affonda navi per salire di livello. Spendi l'oro nel negozio del tuo porto.</li>
 				<li>Per conquistare un porto batti torri e difensori, poi tocca Conquista.</li>
-				<li>Trascina per spostare la vista, due dita per lo zoom.</li>
+				<li>Trascina per spostare la vista, due dita o la rotella per lo zoom. Sulle isole ci si avvicina molto di più.</li>
 			</ul>
 			<button className="fire" onClick={close}>
 				Salpa

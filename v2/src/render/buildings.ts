@@ -836,8 +836,10 @@ export function pour(b: Builder) {
 	b.poly([[-2.19, 0.14, 4.36], [-1.81, 0.14, 4.36], [-1.81, 0.38, 4.3], [-2.19, 0.38, 4.3]], metal)
 	b.poly([[-3.46, 0.14, 4.66], [-0.54, 0.14, 4.66], [-0.54, 0.14, 4.2], [-3.46, 0.14, 4.2]], metal)
 }
-/** Un lingotto nella forma, bianco: il colore dice quanto è ancora caldo. */
-export const casting = (b: Builder) => ingot(b, [0, 0, 0], 0.46, 0.2, 1.1, { skin: 'iron', color: 0xffffff })
+/** I nove lingotti di una forma, tanti quanti se ne porta via una persona. Bianchi: il colore dice quanto sono ancora caldi. */
+export const casting = (b: Builder) => {
+	for (const x of [-1, 0, 1]) for (const z of [-1, 0, 1]) ingot(b, [x * 0.142, 0, z * 0.37], 0.136, 0.1, 0.355, { skin: 'iron', color: 0xffffff })
+}
 
 /** Fonderia: un altoforno a cono con la colata, la tettoia dell'incudine e i lingotti in pila. */
 export function smelter(b: Builder) {

@@ -1,14 +1,14 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { GOODS } from '../sim/data'
-import { fingersOf, FORE, UPPER, type Grip } from './body'
+import { fingersOf, FORE, HOLDS, UPPER } from './body'
 import { BONE } from './clothes'
 import { Cast, drawPerson, loadOf, lookOf, SHOULDERED, type Load } from './figures'
 import { March } from './gait'
 import { BONES, type IslandMaterials } from './islandSkin'
 
-/** Quanto è grosso il braccio in ogni punto, meno un dito: la pelle può sfiorare il carico, non entrarci. */
-const ARM = 0.026
+/** Quanto è grosso il braccio in ogni punto, meno un dito. La forma vera, punto per punto, la controlla `holds.test.ts`. */
+const ARM = 0.024
 const plain = new THREE.MeshBasicMaterial()
 const cast = new Cast({ solid: plain, shadow: plain, clothes: () => ({ solid: plain, shadow: plain }) } as unknown as IslandMaterials)
 
@@ -37,8 +37,8 @@ function measure(load: Load, woman = false) {
 	const steps = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1]
 	return (load.hold === 'arms' || SHOULDERED[load.part]?.other ? [0, 1] : [1]).map(side => {
 		const s = side ? 1 : -1
-		const grip = (['open', 'rest', 'fist', 'hook', 'rim'] as Grip[]).find(name => parts[`${name}${s < 0 ? 'L' : 'R'}`].count)!
-		const tips = fingersOf(s, grip).map(({ joints, r }) => gap(bone(BONE.wrist + 4 + side, new THREE.Vector3(...joints[4]))) - r)
+		const grip = Object.keys(HOLDS).find(name => name.endsWith(s < 0 ? 'L' : 'R') && parts[name].count)!
+		const tips = fingersOf(s, HOLDS[grip]).map(({ joints, r }) => gap(bone(BONE.wrist + 4 + side, new THREE.Vector3(...joints[4]))) - r)
 		return {
 			fore: Math.min(...steps.map(t => gap(bone(BONE.wrist + side, new THREE.Vector3(0, 0.03 + (FORE - 0.03) * t, 0))))),
 			upper: Math.min(...steps.map(t => { const [x, y] = [0.62, -0.7846]; return gap(bone(BONE.arm + side, new THREE.Vector3(s * (0.198 + x * UPPER * (0.35 + t * 0.65)), 1.36 + y * UPPER * (0.35 + t * 0.65), 0))) })),
