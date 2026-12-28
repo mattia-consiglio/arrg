@@ -39,9 +39,11 @@ function nodeOf(good: GoodId, own: Port[], session: Session) {
 		? `${decimal(rate)} al minuto`
 		: makers.some(d => d.port.owner === 'player')
 			? 'da costruire'
-			: makers.length
-				? 'in mano nemica'
-				: 'da scoprire'
+			: own.some(p => p.crafts.some(c => c.to === good))
+				? 'un tuo porto può imparare a farla'
+				: makers.length
+					? 'in mano nemica'
+					: 'da scoprire'
 	return { rate, stock, text, where }
 }
 
@@ -72,7 +74,7 @@ export function FlowTab({ hud, session, close, first, openPort }: Props & { firs
 			)}
 			<div className="flow">
 				{chains.map(chain => (
-					<div className="chain" key={chain[0]}>
+					<div className="chain" key={chain.join()}>
 						{chain.map((id, i) => {
 							const { rate, stock, text, where } = nodeOf(id, own, session)
 							const link = i > 0 && linkOf(chain[i - 1], id, own, session)

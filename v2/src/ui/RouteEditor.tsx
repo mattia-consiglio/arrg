@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { GOODS } from '../sim/data'
+import { AMMO_IDS, GOODS, isAmmo } from '../sim/data'
 import { loadsAt, madeWith, makesHere, needs, tripsOf } from '../sim/itinerary'
 import { balanceOf } from '../sim/production'
 import { sellPrice } from '../sim/progress'
@@ -29,7 +29,7 @@ function storyOf(stops: Stop[], portOf: (id: number) => Port) {
 		if (!load || !mine.length) return []
 		const ends = mine.map(({ to, fate }) => {
 			const made = madeWith(at(to), load)
-			return fate === 'sell' ? null : made ? `a ${at(to).name}, che ne fa ${lower(made)}` : `a ${at(to).name}, in magazzino`
+			return fate === 'sell' ? null : fate === 'stock' ? `a ${at(to).name}, per la scorta` : made ? `a ${at(to).name}, che ne fa ${lower(made)}` : `a ${at(to).name}, in magazzino`
 		})
 		const sold = mine.filter(t => t.fate === 'sell').map(t => at(t.to).name)
 		if (sold.length) ends.push(`a ${listed(sold)}, dove si vende${sold.length > 1 ? ' in parti uguali' : ''}`)
@@ -148,6 +148,8 @@ function ReadyRounds({ route, hud, session }: EditorProps) {
 	const collecting = route.stops.some((s, i) => s.collect && i > 0)
 	const rum = session.sourcesOf('rum').find(p => makesHere(p).includes('rum'))
 	const centre = route.stops[0].portId
+	// Le palle migliori che si possono spedire, dal porto che ne ha di più.
+	const arms = AMMO_IDS.flatMap(good => session.sourcesOf(good).map(from => ({ good, from }))).sort((a, b) => AMMO_IDS.indexOf(a.good) - AMMO_IDS.indexOf(b.good) || b.from.stock[b.good] - a.from.stock[a.good])[0]
 	return (
 		<>
 			<h3>Giri già pronti</h3>
@@ -179,6 +181,16 @@ function ReadyRounds({ route, hud, session }: EditorProps) {
 					<button onClick={() => session.distribute('rum', rum.id)}>Imposta</button>
 				</div>
 			)}
+			{arms && session.game.fleet.distribution(arms.good, arms.from.id).length > 1 && (
+				<div className="row">
+					<Icon name={arms.good} size={32} />
+					<span className="name">
+						Distribuisci le palle
+						<small>Da {arms.from.name} a tutti i tuoi porti: a ognuno quelle che mancano alla sua scorta</small>
+					</span>
+					<button onClick={() => session.distribute(arms.good, arms.from.id)}>Imposta</button>
+				</div>
+			)}
 		</>
 	)
 }
@@ -191,12 +203,14 @@ function why({ kind, port, amount }: Reason, good: GoodId) {
 			return `${port.name} è fermo: è senza ${name}`
 		case 'build':
 			return `Per migliorare ${port.name}: ${amount} ${name}`
+		case 'arms':
+			return `A ${port.name} ne mancano ${amount} per la scorta`
 		case 'full':
 			return `Il magazzino di ${port.name} è pieno e la produzione è ferma`
 		case 'works':
 			return `${port.name} ne fa ${lower(madeWith(port, good)!)}`
 		case 'sell':
-			return `${port.name} paga ${decimal(sellPrice(good, port))} oro l'unità`
+			return isAmmo(good) && port.owner === 'player' ? `${port.name} ha già la scorta completa` : `${port.name} paga ${decimal(sellPrice(good, port))} oro l'unità`
 	}
 }
 
@@ -228,9 +242,9 @@ function Suggested({ pick: { good, from }, route, session }: { pick: CargoPick; 
 							<span className={chance < 0.7 ? 'bad' : ''}>
 								<Icon name="danger" size={20} /> {Math.round((1 - chance) * 100)}% di rischio
 							</span>
-							<span title={later ? 'Contando ciò che il porto ne ricava lavorandola' : undefined}>
+							{gold > 0 && <span title={later ? 'Contando ciò che il porto ne ricava lavorandola' : undefined}>
 								<Icon name="gold" size={20} /> circa {gold} a giro{later && ', dopo la lavorazione'}
-							</span>
+							</span>}
 						</small>
 					</span>
 					<button className="fire" onClick={() => session.carry(good, from, to)} aria-label={`Imposta la rotta da ${portOf(from).name} a ${portOf(to).name}`}>
@@ -279,7 +293,7 @@ function Picker({ pick: { good, from }, session }: { pick: CargoPick; session: S
 			{buys.map(d => choose(d.port, dealText(d, good)))}
 			{buys.length > 1 && (
 				<button className="with-icon" onClick={() => session.distribute(good, from)}>
-					<Icon name="route" size={22} /> A tutti, in parti uguali
+					<Icon name="route" size={22} /> {isAmmo(good) ? 'A tutti, dove mancano' : 'A tutti, in parti uguali'}
 				</button>
 			)}
 			{!own.length && <p className="lead">Per ora nessun altro tuo porto vuole questa merce.</p>}
@@ -324,7 +338,7 @@ export function PortSheet({ portId, hud, session }: { portId: number; hud: Hud; 
 					<GoodGrid
 						goods={bring}
 						act={id => session.carry(id, session.sourcesOf(id).find(p => p.id !== portId)!.id, portId)}
-						note={id => (needs(port, id) ? `ne fa ${lower(madeWith(port, id)!)}` : `la compra a ${decimal(sellPrice(id, port))}`)}
+						note={id => (needs(port, id) ? `ne fa ${lower(madeWith(port, id)!)}` : `${isAmmo(id) ? `ne mancano ${lackingOf(port, id)}` : `la compra a ${decimal(sellPrice(id, port))}`}`)}
 					/>
 				</>
 			)}
@@ -358,6 +372,8 @@ function Least({ route, place, port, session }: { route: RouteInfo; place: numbe
 	const { load, least = 0 } = route.stops[place]
 	if (!load) return null
 	const most = Math.floor(route.hold / GOODS[load].size)
+	/** Le palle si contano a dozzine. */
+	const pace = isAmmo(load) ? 24 : 5
 	const now = Math.min(least, most)
 	const set = (amount: number) => session.setLeast(route.id, place, Math.max(0, Math.min(most, amount)))
 	const made = balanceOf(port).find(b => b.good === load)
@@ -370,10 +386,10 @@ function Least({ route, place, port, session }: { route: RouteInfo; place: numbe
 				{now > 0 && <small>{wait ? `il porto li fa in circa ${wait} min` : made?.made ? 'il porto li lavora tutti: non ne avanza' : 'qui non si produce: conta solo la scorta'}</small>}
 			</p>
 			<span className="count">
-				<Stepper label="Aspetta meno merce" disabled={now === 0} act={step => set(now - step * 5)}>
+				<Stepper label="Aspetta meno merce" disabled={now === 0} act={step => set(now - step * pace)}>
 					−
 				</Stepper>
-				<Stepper label="Aspetta più merce" disabled={now >= most} act={step => set(now + step * 5)}>
+				<Stepper label="Aspetta più merce" disabled={now >= most} act={step => set(now + step * pace)}>
 					+
 				</Stepper>
 				<button disabled={now >= most} onClick={() => set(most)}>
@@ -434,7 +450,7 @@ function Round({ route, hud, session }: EditorProps) {
 										const made = madeWith(here, good)
 										return (
 											<span key={good}>
-												<Icon name={good} size={22} /> {lower(good)}: {fate === 'sell' ? (stop.deliver === 'auto' && lackingOf(here, good) ? `${lackingOf(here, good)} per i miglioramenti, il resto si vende` : 'da vendere') : made ? `per fare ${lower(made)}` : 'in magazzino'}
+												<Icon name={good} size={22} /> {lower(good)}: {fate === 'stock' ? (lackingOf(here, good) ? `per la scorta, ne mancano ${lackingOf(here, good)}` : 'la scorta è completa, restano a bordo') : fate === 'sell' ? (stop.deliver === 'auto' && lackingOf(here, good) ? `${lackingOf(here, good)} per i miglioramenti, il resto si vende` : 'da vendere') : made ? `per fare ${lower(made)}` : 'in magazzino'}
 											</span>
 										)
 									})}

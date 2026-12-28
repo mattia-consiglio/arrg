@@ -46,9 +46,9 @@ export function autoAssign(category: CategoryId, level: number, points: StatPoin
 
 export const respecCost = (level: number) => 30 * level
 
-/** Spazio occupato in stiva. Le frazioni consumate liberano posto solo a unità intere. */
+/** Spazio occupato in stiva. Le frazioni consumate liberano posto solo a unità intere, e una cassa di palle iniziata occupa il suo. */
 export const cargoUsed = (cargo: Goods) =>
-	GOOD_IDS.reduce((sum, id) => sum + Math.ceil(cargo[id]) * GOODS[id].size, 0)
+	GOOD_IDS.reduce((sum, id) => sum + Math.ceil(Math.ceil(cargo[id]) * GOODS[id].size), 0)
 
 export const crewOf = (level: number) => 6 + level * 2
 
@@ -75,7 +75,7 @@ const cheers = (cargo: Goods) => cargo.rum > 0 || cargo.ration > 0
 export const moodGoal = (cargo: Goods) =>
 	(foodOf(cargo) > 0 ? 35 : 0) + (cargo.water > 0 ? 35 : 0) + (cheers(cargo) ? 30 : 0)
 
-type Market = (Pick<Port, 'prices'> & Partial<Pick<Port, 'quality' | 'buys' | 'sells'>>) | undefined
+type Market = (Pick<Port, 'prices'> & Partial<Pick<Port, 'quality' | 'buys' | 'sells' | 'shelf'>>) | undefined
 
 export const pricesAt = (port: Market): Prices => ({ ...PRICES, ...port?.prices })
 
@@ -115,15 +115,18 @@ export function tradeCost(trade: Trade, port: Market) {
 	)
 }
 
-/** Stiva occupata in più dopo lo scambio. */
-export const tradeSize = (trade: Trade) => GOOD_IDS.reduce((sum, id) => sum + trade[id] * GOODS[id].size, 0)
+/** Stiva occupata dopo lo scambio. */
+export const usedAfter = (cargo: Goods, trade: Trade) =>
+	cargoUsed(Object.fromEntries(GOOD_IDS.map(id => [id, cargo[id] + trade[id]])) as Goods)
 
 export function canTrade(ship: Ship, trade: Trade, port: Market) {
-	const change = tradeSize(trade)
+	const used = usedAfter(ship.cargo, trade)
 	return (
+		// Le palle in vendita sono poche.
+		trade.ball <= Math.floor(port?.shelf ?? Infinity) &&
 		GOOD_IDS.every(id => (!trade[id] || (trade[id] > 0 ? sellsHere : buysHere)(port, id)) && Number.isInteger(trade[id]) && trade[id] >= -unitsOf(ship.cargo, id)) &&
 		// Una stiva già troppo piena si può sempre alleggerire.
-		(change <= 0 || cargoUsed(ship.cargo) + change <= statsFor(ship).hold) &&
+		(used <= cargoUsed(ship.cargo) || used <= statsFor(ship).hold) &&
 		tradeCost(trade, port) <= ship.gold
 	)
 }
@@ -135,7 +138,7 @@ export const buysHere = (port: Market, id: GoodId) => port?.buys?.includes(id) ?
 /** Il massimo che si può comprare di una merce senza toccare il resto dello scambio. */
 export function mostOf(id: GoodId, ship: Ship, trade: Trade, port: Market) {
 	let low = trade[id]
-	let high = Math.max(low, statsFor(ship).hold)
+	let high = Math.max(low, Math.ceil(statsFor(ship).hold / GOODS[id].size))
 	while (low < high) {
 		const middle = Math.ceil((low + high) / 2)
 		if (canTrade(ship, { ...trade, [id]: middle }, port)) low = middle

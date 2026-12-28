@@ -1,6 +1,7 @@
 import { FIRST_ATLAS, generateAtlas } from './atlas'
 import { idIn, ISLANDS_EACH, LAIRS_EACH, moved, originOf, PORTS_EACH } from './chart'
 import { AGGRESSIVE_LEVEL, NO_GOODS } from './data'
+import { GOAL, shelfSize } from './ammo'
 import { placeLairs } from './monsters'
 import { farIslandNames, farPortNames, islandNames, portNames } from './names'
 import { mapOfSea, portInSea, seaOf } from './seas'
@@ -49,8 +50,8 @@ export function foundSea(number: number, firstMap: number, open: boolean, saved?
 			center: moved(island.center, at),
 			land: island.land.map(c => moved(c, at)),
 		})),
-		ports: atlas.ports.map((port, i) => ({
-			...portInSea(port, info),
+		ports: atlas.ports.map(plan => portInSea(plan, info)).map((port, i) => ({
+			...port,
 			id: idIn(number, port.id, PORTS_EACH),
 			islandId: idIn(number, port.islandId, ISLANDS_EACH),
 			sea: number,
@@ -62,6 +63,10 @@ export function foundSea(number: number, firstMap: number, open: boolean, saved?
 			stock: { ...NO_GOODS },
 			levels: { store: 1, work: 1, step: 0, tower: 0 },
 			share: 1,
+			refit: 0,
+			shelf: shelfSize(port),
+			goal: GOAL,
+			workshop: null,
 			pace: 1,
 			quality: {},
 			truceUntil: 0,

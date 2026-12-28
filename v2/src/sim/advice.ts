@@ -1,4 +1,4 @@
-import { GOODS, statsFor } from './data'
+import { GOODS, isAmmo, statsFor } from './data'
 import type { Game } from './game'
 import { madeWith, makesHere, tripsOf, withTrip, type Trip } from './itinerary'
 import { lackingOf, reserveOf } from './materials'
@@ -11,8 +11,8 @@ import type { GoodId, Port, Route, Stop } from './types'
 /** Le rotte da proporre a chi ha scelto una merce, dalla più utile. */
 
 export interface Reason {
-	/** `stopped`: chi la lavora è fermo. `build`: serve per un miglioramento. `full`: chi la produce non ha più posto. */
-	kind: 'stopped' | 'build' | 'full' | 'works' | 'sell'
+	/** `stopped`: chi la lavora è fermo. `build`: serve per un miglioramento. `arms`: mancano palle alla scorta. `full`: chi la produce non ha più posto. */
+	kind: 'stopped' | 'build' | 'arms' | 'full' | 'works' | 'sell'
 	port: Port
 	/** Unità che servono, per i miglioramenti. */
 	amount: number
@@ -39,7 +39,7 @@ export interface Suggestion {
 const AVERAGE = 1 - NIGHT_SHARE * (1 - NIGHT_PACE)
 const MOST = 4
 /** Quanto pesa ogni motivo: far ripartire un porto viene prima di tutto. */
-const URGENCY: Record<Reason['kind'], number> = { stopped: 4, build: 3, full: 2, works: 0, sell: 0 }
+const URGENCY: Record<Reason['kind'], number> = { stopped: 4, build: 3, arms: 3, full: 2, works: 0, sell: 0 }
 
 /** Ciò che è già pronto da spedire. */
 const spareOf = (port: Port, good: GoodId) => Math.max(0, port.stock[good] - reserveOf(port, good))
@@ -69,7 +69,7 @@ function reasonsFor(from: Port, to: Port, good: GoodId): Reason[] {
 	const main = outputOf(from)
 	const list: Reason[] = []
 	if (maker && maker.perMinute > 0 && missingFor(to, { ...maker, from: maker.from.filter(([id]) => id === good) })) list.push({ kind: 'stopped', port: to, amount: 0 })
-	if (lacking) list.push({ kind: 'build', port: to, amount: lacking })
+	if (lacking) list.push({ kind: isAmmo(good) ? 'arms' : 'build', port: to, amount: lacking })
 	if (main?.good === good && !main.from.length && !isWorking(from)) list.push({ kind: 'full', port: from, amount: 0 })
 	if (made && !list.some(r => r.kind === 'stopped')) list.push({ kind: 'works', port: to, amount: 0 })
 	return list.length ? list : [{ kind: 'sell', port: to, amount: 0 }]

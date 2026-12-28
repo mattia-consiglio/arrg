@@ -1,5 +1,6 @@
 import { shoreDistance } from './path'
 import type {
+	AmmoId,
 	CategoryId,
 	Circle,
 	EnemySpawn,
@@ -136,6 +137,10 @@ export const GOODS: Record<GoodId, Good> = {
 	nugget: { name: 'Oro grezzo', use: 0, size: 1, made: true },
 	bullion: { name: "Lingotti d'oro", use: 0, size: 1, made: true, level: 8 },
 	jewel: { name: 'Gioielli', use: 0, size: 1, made: true, level: 8 },
+	// Otto palle nello spazio di una cassa.
+	scrap: { name: 'Palle di fortuna', use: 0, size: 0.125, made: true },
+	bound: { name: 'Palle rinforzate', use: 0, size: 0.125, made: true },
+	ball: { name: 'Palle di cannone', use: 0, size: 0.125, made: true, level: 4 },
 	claw: { name: 'Chela gigante', use: 0, size: 1, rare: true },
 	tooth: { name: 'Dente di squalo', use: 0, size: 1, rare: true },
 	ink: { name: 'Inchiostro nero', use: 0, size: 1, rare: true },
@@ -165,6 +170,7 @@ export const WORKSHOPS: Partial<Record<GoodId, string>> = {
 	cannon: 'Fonderia di cannoni',
 	cloth: 'Tessitura',
 	bullion: 'Zecca',
+	ball: 'Fonderia di palle',
 	jewel: 'Oreficeria',
 }
 /** Prezzi in un porto senza specialità. */
@@ -174,6 +180,7 @@ export const PRICES: Prices = {
 	grain: 3, flour: 9, biscuit: 14, plank: 13, ingot: 26, cannon: 130, ration: 32,
 	claw: 30, tooth: 44, glow: 36, ink: 64, lamp: 80, scale: 110, heart: 4000,
 	cotton: 6, cloth: 26, nugget: 16, bullion: 60, jewel: 190, moon: 260, salt: 220, bone: 240,
+	scrap: 0.8, bound: 1, ball: 1.5,
 	repair: 0.4, gear: 1,
 }
 
@@ -191,7 +198,16 @@ export const isSold = (id: GoodId) => !GOODS[id].rare && !GOODS[id].made
 /** Quanto cibo vale una unità: si mangiano in quest'ordine, quando il cibo è finito. */
 export const MEALS: [GoodId, number][] = [['biscuit', 3], ['ration', 5]]
 export const NO_GOODS = Object.fromEntries(GOOD_IDS.map(id => [id, 0])) as Goods
-export const STARTING_GOODS: Goods = { ...NO_GOODS, food: 12, water: 12, rum: 6 }
+/** Le palle, dalle migliori. */
+export const AMMO_IDS: AmmoId[] = ['ball', 'bound', 'scrap']
+export const isAmmo = (id: GoodId): id is AmmoId => id in AMMO
+/** Danno e gittata rispetto a una palla vera. */
+export const AMMO: Record<AmmoId, { damage: number; range: number }> = {
+	ball: { damage: 1, range: 1 },
+	bound: { damage: 0.9, range: 0.96 },
+	scrap: { damage: 0.75, range: 0.92 },
+}
+export const STARTING_GOODS: Goods = { ...NO_GOODS, food: 12, water: 12, rum: 6, ball: 60 }
 export const STARTING_MOOD = 80
 
 export const GEAR: Record<GearId, { name: string; effect: string; price: number }> = {
@@ -249,6 +265,7 @@ export const MAKER_NEEDS: Partial<Record<GoodId, Need[]>> = {
 	nugget: [['plank', 4], LUXURY],
 	bullion: [['plank', 3], ['ingot', 2, 5], LUXURY],
 	jewel: [['plank', 3], ['cloth', 2, 5], LUXURY],
+	ball: [['plank', 4], LUXURY],
 }
 /** Oltre ai materiali si paga il lavoro, almeno questa parte del prezzo. */
 export const LABOUR = 0.4
@@ -317,10 +334,12 @@ export function statsFor(ship: {
 	boundless?: boolean
 	/** Ciò che ha a bordo: più pesa, più la nave è lenta. */
 	cargo?: Goods
+	ammo?: AmmoId
 }): ShipStats {
 	const { level, points, category, gear = NO_GEAR, mood = 50, cargo } = ship
 	const spirit = moodFactor(mood)
 	const { beast } = CATEGORIES[category]
+	const shot = AMMO[ship.ammo ?? 'ball']
 	/** Quanto pesa una bordata intera: con più cannoni si divide in più colpi. */
 	const battery = 2 + Math.floor(level / 3)
 	const cannons = category === 'tower' ? battery : cannonsOf(category, level)
@@ -328,7 +347,7 @@ export function statsFor(ship: {
 	const room = 20 + points.hold * 10
 	return {
 		maxHp: Math.round((60 + points.life * 14) * gearBonus('hull', gear.hull) * gearBonus('armour', gear.armour) * (beast?.tough ?? CATEGORIES[category].tough ?? 1)),
-		damage: (4 + points.attack) * gearBonus('guns', gear.guns) * ((battery * (beast?.might ?? 1)) / (beast?.shots ?? cannons)),
+		damage: (4 + points.attack) * gearBonus('guns', gear.guns) * shot.damage * ((battery * (beast?.might ?? 1)) / (beast?.shots ?? cannons)),
 		cannons: beast?.shots ?? cannons,
 		hold: ship.boundless ? ENDLESS_HOLD : room,
 		speed:
@@ -337,7 +356,7 @@ export function statsFor(ship: {
 			gearBonus('sails', gear.sails) *
 			spirit *
 			(cargo && !beast ? underLoad(weightOf(cargo) / room) : 1),
-		range: range * (beast?.reach ?? 1) + (category === 'tower' ? 6 : 0),
+		range: (range * (beast?.reach ?? 1) + (category === 'tower' ? 6 : 0)) * shot.range,
 		radius: radiusOf(ship),
 		reload: 2.6 / spirit,
 	}
@@ -411,13 +430,13 @@ export function dockAt(isle: Omit<Island, 'name' | 'sea'>, bearing: number): Poi
 	return at(r)
 }
 
-type PortData = Omit<Port, 'far' | 'sea' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'pace' | 'quality' | 'dock' | 'dockHeading' | 'safeRadius' | 'vision' | 'buys' | 'sells'> &
+type PortData = Omit<Port, 'far' | 'sea' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'crafts' | 'refit' | 'shelf' | 'goal' | 'workshop' | 'pace' | 'quality' | 'dock' | 'dockHeading' | 'safeRadius' | 'vision' | 'buys' | 'sells'> &
 	Partial<Pick<Port, 'safeRadius' | 'vision'>> & {
 		/** Direzione del molo vista dal centro dell'isola: 0 verso +z, cresce verso +x. */
 		bearing: number
 	}
 
-const port = ({ bearing, ...data }: PortData): Omit<Port, 'far' | 'sea' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'pace' | 'quality' | 'buys' | 'sells'> => ({
+const port = ({ bearing, ...data }: PortData): Omit<Port, 'far' | 'sea' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'crafts' | 'refit' | 'shelf' | 'goal' | 'workshop' | 'pace' | 'quality' | 'buys' | 'sells'> => ({
 	safeRadius: SAFE_RADIUS,
 	vision: 80,
 	...data,

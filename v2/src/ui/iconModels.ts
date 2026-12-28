@@ -356,6 +356,24 @@ const MODELS = {
 		}
 		m.fill(0x4a4f58, (a, b, c) => b < 23 && Math.hypot(a - 12, c - 15) < (b < 4 ? 4.8 : b > 19 ? 4.6 : 3.9)).fill(INK, (a, b, c) => b >= 22 && b < 24 && Math.hypot(a - 12, c - 15) < 2.4)
 	},
+	ball: m => {
+		// Una piramide di palle di ghisa.
+		for (const [x, y, z] of [[7, 7, 5], [17, 7, 5], [7, 17, 5], [17, 17, 5], [12, 12, 13]])
+			m.fill(0x4a4f58, (a, b, c) => Math.hypot(a - x, b - y, c - z) < 5.6).fill(0x8d97a3, (a, b, c) => Math.hypot(a - x, b - y, c - z) < 5.6 && Math.hypot(a - x - 2, b - y - 2, c - z - 3.4) < 2.4)
+	},
+	bound: m => {
+		// Ferro e legno legati stretti con la canapa.
+		m.fill(STEEL, (x, y, z) => Math.hypot(x - 12, y - 12, z - 11.5) < 11.4)
+		m.fill(WOOD, (x, y, z) => Math.hypot(x - 12, y - 12, z - 11.5) < 11.4 && (Math.floor(x / 5) + Math.floor(z / 6)) % 2 === 0)
+		m.fill(0xe3cf9a, (x, y, z) => Math.hypot(x - 12, y - 12, z - 11.5) < 11.9 && (Math.abs(z - 11.5) < 1.6 || Math.abs(x - 12) < 1.6 || Math.abs(y - 12) < 1.6))
+	},
+	scrap: m => {
+		// Un mucchietto di schegge, chiodi e pezzi di ferro.
+		m.box(DARK_WOOD, 1, 9, 0, 21, 6, 5).box(WOOD, 8, 1, 3, 6, 21, 5).box(0xdcae72, 3, 4, 8, 16, 5, 4)
+		m.fill(STEEL, (x, y, z) => Math.hypot(x - 15.5, y - 15.5, z - 9) < 6.2)
+		m.fill(DARK_STEEL, (x, y, z) => z >= 11 && z < 19 && Math.hypot(x - 8, y - 9) < 2.6 - (z > 16 ? 0 : 0.8))
+		m.box(DARK_STEEL, 5, 6, 18, 6, 6, 3)
+	},
 	ration: m => {
 		// Una cassetta aperta con gallette e una bottiglia di rum.
 		m.box(WOOD, 2, 2, 0, 20, 20, 10).box(DARK_WOOD, 4, 4, 8, 16, 16, 3)

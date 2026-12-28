@@ -1,4 +1,4 @@
-import { GOOD_IDS } from './data'
+import { GOOD_IDS, isAmmo } from './data'
 import { reserveOf } from './materials'
 import { outputOf, stepOf } from './production'
 import type { GoodId, Port, Stop } from './types'
@@ -6,7 +6,8 @@ import type { GoodId, Port, Stop } from './types'
 /** Cosa succede alle merci lungo un giro. Lo stesso conto muove le navi e scrive le frasi delle schede. */
 
 type PortOf = (id: number) => Port
-export type Fate = 'store' | 'sell' | 'keep'
+/** `stock`: riempie la scorta di palle del porto e tiene a bordo il resto. */
+export type Fate = 'store' | 'sell' | 'keep' | 'stock'
 
 /** Il porto lavora quella merce, quindi conviene lasciarla nel suo magazzino. */
 export const needs = (port: Port, good: GoodId) =>
@@ -45,6 +46,7 @@ export function fateAt(stops: Stop[], i: number, good: GoodId, portOf: PortOf): 
 	if (deliver === 'sell') return port.buys.includes(good) ? 'sell' : wanted
 	// Qui la si carica: quella avanzata dal giro prima resta a bordo.
 	if (load === good) return wanted
+	if (isAmmo(good) && port.owner === 'player') return 'stock'
 	if (needs(port, good)) return 'store'
 	for (let k = 1; k < stops.length; k++) {
 		const next = stops[(i + k) % stops.length]
@@ -70,7 +72,7 @@ export interface Trip {
 	/** Posti delle tappe nell'elenco. */
 	from: number
 	to: number
-	fate: 'store' | 'sell'
+	fate: Exclude<Fate, 'keep'>
 }
 
 /** I viaggi di ogni merce, da dove si carica a dove si lascia. Ciò che si vende si divide tra le tappe che lo comprano. */

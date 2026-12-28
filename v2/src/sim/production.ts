@@ -3,7 +3,7 @@ import type { GoodId, Goods, Port, Step, WorksId } from './types'
 
 /** Magazzini e lavorazioni dei porti. Vale uguale a gioco aperto e chiuso. */
 
-type Yard = Pick<Port, 'levels' | 'storeSize' | 'stock' | 'makes' | 'turns' | 'step' | 'share'> & Partial<Pick<Port, 'pace'>>
+type Yard = Pick<Port, 'levels' | 'storeSize' | 'stock' | 'makes' | 'turns' | 'step' | 'share'> & Partial<Pick<Port, 'pace' | 'refit'>>
 
 export const storeSize = (port: Pick<Yard, 'levels' | 'storeSize'>) =>
 	Math.round(port.storeSize * (1 + 0.5 * (port.levels.store - 1)))
@@ -41,8 +41,8 @@ const outputOfStep = ({ from, to, perMinute }: Step, level: number, share: numbe
 })
 
 /** Il passaggio successivo, al livello indicato. Null se il porto non ne ha o non è costruito. */
-export const stepOf = ({ step, levels, share, pace = 1 }: Yard, level = levels.step) =>
-	step && level ? outputOfStep(step, level, share * pace) : null
+export const stepOf = ({ step, levels, share, pace = 1, refit = 0 }: Yard, level = levels.step) =>
+	step && level ? outputOfStep(step, level, refit > 0 ? 0 : share * pace) : null
 
 const outputsOf = (port: Yard) => [outputOf(port), stepOf(port)].filter(o => !!o)
 

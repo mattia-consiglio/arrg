@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { GOODS, SUPPLY_IDS, WORKSHOPS } from '../sim/data'
+import { GOODS, isAmmo, SUPPLY_IDS, WORKSHOPS } from '../sim/data'
 import { madeWith, makesHere, tripsOf } from '../sim/itinerary'
 import { DAWN_HOUR } from '../sim/monsters'
 import { lackingOf } from '../sim/materials'
 import { balanceOf, missingFor, outputOf, portLevel, stepOf, stockUsed, storeSize, towardsNext, WORKS_PER_LEVEL, worksLevel, type Output } from '../sim/production'
 import { sellPrice } from '../sim/progress'
 import type { GoodId, Port, WorksId } from '../sim/types'
+import { Armoury, inputText } from './Ammo'
 import { Gold, IconButton, Tabs } from './controls'
 import { decimal, listed } from './format'
 import { Icon, type IconName } from './Icon'
@@ -133,6 +134,8 @@ function Overview({ port, hud, session, close, links, showShips, here }: Overvie
 			) : (
 				<p className="lead">Per migliorare le lavorazioni devi essere in questo porto.</p>
 			)}
+			<h3>Palle per difendersi</h3>
+			<Armoury port={port} session={session} />
 			<Shortages port={port} session={session} close={close} links={links} />
 			<div className="columns market">
 				<div>
@@ -286,12 +289,12 @@ export function Works({ port, level, openGood }: { port: Port; /** Il livello de
 	const second = step && (
 		<>
 			{inputs(step, joined ? main?.good : undefined)}
-			<Arrow text={step.from.map(([id, n]) => `${n} ${lower(id)}`).join(' + ')} on={built && !stopped(step) && step.perMinute > 0} />
+			<Arrow text={inputText(step.from)} on={built && !stopped(step) && step.perMinute > 0} />
 			<Node
 				port={port}
 				good={step.good}
 				work={`${WORKSHOPS[step.good] ?? 'Lavorazione'}${built ? ` · Liv ${port.levels.step}` : ''}`}
-				state={!built ? (unlock > level ? `si sblocca con la nave al livello ${unlock}` : own ? 'sbloccata, da costruire' : 'da costruire') : !step.perMinute ? 'ferma per tua scelta' : stopped(step) ? `ferma, manca ${lower(stopped(step)!)}` : makes(step)}
+				state={!built ? (unlock > level ? `si sblocca con la nave al livello ${unlock}` : own ? 'sbloccata, da costruire' : 'da costruire') : port.refit > 0 ? 'in allestimento' : !step.perMinute ? 'ferma per tua scelta' : stopped(step) ? `ferma, manca ${lower(stopped(step)!)}` : makes(step)}
 				bad={own && built && !!stopped(step)}
 				openGood={openGood}
 			/>
@@ -401,7 +404,7 @@ export function Outlets({ port, session, close, openPort }: MarketProps) {
 									<small>
 										{to.owner === 'enemy'
 											? 'nemico, prima va conquistato'
-											: [made ? `ne fa ${lower(made)}` : `paga ${decimal(sellPrice(good, to))} oro l'unità`, shipsText(carriers(session, good, port.id, to.id))].filter(Boolean).join(', ')}
+											: [made ? `ne fa ${lower(made)}` : isAmmo(good) ? (lackingOf(to, good) ? `ne mancano ${lackingOf(to, good)} alla sua scorta` : 'ha la scorta completa') : `paga ${decimal(sellPrice(good, to))} oro l'unità`, shipsText(carriers(session, good, port.id, to.id))].filter(Boolean).join(', ')}
 									</small>
 								</span>
 								{to.owner === 'player' && (
@@ -422,7 +425,9 @@ export function Outlets({ port, session, close, openPort }: MarketProps) {
 /** Ciò che il porto compra o lavora, e da quali porti del giocatore può arrivare. */
 export function Wants({ port, session, close, openPort }: MarketProps) {
 	const made = makesHere(port)
-	const goods = port.buys.filter(id => session.goods.includes(id) && !SUPPLY_IDS.includes(id) && !made.includes(id))
+	// Le palle le prendono tutti: si elencano solo se c'è da dove portarle.
+	const wanted = (id: GoodId) => !isAmmo(id) || session.sourcesOf(id).some(p => p.id !== port.id)
+	const goods = port.buys.filter(id => session.goods.includes(id) && wanted(id) && !SUPPLY_IDS.includes(id) && !made.includes(id))
 	const worked = goods.filter(id => madeWith(port, id))
 	return (
 		<>
@@ -433,7 +438,7 @@ export function Wants({ port, session, close, openPort }: MarketProps) {
 					<div className="row" key={good}>
 						<Icon name={good} size={32} />
 						<span className="name">
-							{GOODS[good].name} <small className="inline">{use ? `per fare ${lower(use)}` : `a ${decimal(sellPrice(good, port))} oro`}</small>
+							{GOODS[good].name} <small className="inline">{use ? `per fare ${lower(use)}` : isAmmo(good) && port.owner === 'player' ? 'per la scorta' : `a ${decimal(sellPrice(good, port))} oro`}</small>
 							<small>
 								{sources.length ? (
 									<>
@@ -449,7 +454,7 @@ export function Wants({ port, session, close, openPort }: MarketProps) {
 									'ancora nessun tuo porto ne produce'
 								)}
 								{shipsText(carriers(session, good, null, port.id)) && `, ${shipsText(carriers(session, good, null, port.id))}`}
-								{port.owner === 'player' && lackingOf(port, good) > 0 && `, i primi ${lackingOf(port, good)} restano per i miglioramenti`}
+								{port.owner === 'player' && lackingOf(port, good) > 0 && `, i primi ${lackingOf(port, good)} restano per ${isAmmo(good) ? 'difendersi' : 'i miglioramenti'}`}
 							</small>
 						</span>
 						{sources.length > 0 && port.owner === 'player' && (
@@ -461,7 +466,7 @@ export function Wants({ port, session, close, openPort }: MarketProps) {
 				)
 			})}
 			<p className="lead">
-				Come tutti i porti compra anche {listed(SUPPLY_IDS.filter(id => !made.includes(id)).map(lower))}, e i trofei dei mostri.
+				Come tutti i porti compra anche {listed(SUPPLY_IDS.filter(id => !made.includes(id)).map(lower))}, le palle di cannone e i trofei dei mostri.
 			</p>
 		</>
 	)

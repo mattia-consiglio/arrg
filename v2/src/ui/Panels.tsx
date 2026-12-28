@@ -32,21 +32,22 @@ import {
 	sellPrice,
 	buysHere,
 	sellsHere,
-	tradeSize,
+	usedAfter,
 	unitsOf,
 	type Trade,
 } from '../sim/progress'
 import type { Bill } from '../sim/game'
 import type { StatPoints, GoodId, WorksId } from '../sim/types'
+import { CraftChoice, recipeText } from './Ammo'
 import { Gold, HoldBar, IconButton, Stepper } from './controls'
-import { capacity, decimal, listed } from './format'
+import { capacity, clock, decimal, listed } from './format'
 import { Icon, type IconName } from './Icon'
 import { Select } from './Select'
 import type { SyncResult } from './cloud'
 import { openSave, shelved, type FoundSave } from './save'
 import type { Hud, Session } from './session'
 
-export type PanelName = 'ship' | 'shop' | 'routes' | 'settings' | 'harbours'
+export type PanelName = 'ship' | 'shop' | 'routes' | 'settings' | 'harbours' | 'ammo'
 
 export interface Props {
 	hud: Hud
@@ -237,7 +238,7 @@ export function Market({ hud, session }: Omit<Props, 'close'>) {
 	if (!port || !player) return null
 	const prices = pricesAt(port)
 	const cost = tradeCost(trade, port)
-	const after = hud.loaded + tradeSize(trade)
+	const after = usedAfter(hud.cargo, trade)
 	const unwanted = GOOD_IDS.filter(id => hud.cargo[id] >= 1 && !buysHere(port, id))
 	const cargoOnly = GOOD_IDS.filter(id => hud.cargo[id] > 0 && !SUPPLY_IDS.includes(id) && buysHere(port, id))
 	const touched = GOOD_IDS.some(id => trade[id] !== 0)
@@ -281,11 +282,12 @@ export function Market({ hud, session }: Omit<Props, 'close'>) {
 						<span className="name">
 							{name}
 							<small className="coins">
-								<Icon name="gold" size={16} /> {sellsHere(port, id) && prices[id]}
+								<Icon name="gold" size={16} /> {sellsHere(port, id) && decimal(prices[id])}
 								<span className="sells">
 									vendi a {decimal(sellPrice(id, port))}
 									{quality && `, qualità ${quality}`}
 									{size > 1 && `, occupa ${size}`}
+									{id === 'ball' && `, ne restano ${Math.floor(port.shelf)}`}
 								</span>
 							</small>
 						</span>
@@ -359,13 +361,13 @@ function Reach({ held, now, most, hold: room, supply }: { held: number; now: num
 const lower = (id: GoodId) => GOODS[id].name.toLowerCase()
 /** Nulla se la merce è comune. */
 const qualityName = (value = 1) => (value > 1 ? QUALITIES[Math.round((value - 1) / 0.25)] : null)
-const recipe = ({ from, good }: Output) => `${from.map(([id, n]) => `${n} ${lower(id)}`).join(' + ')} per 1 ${lower(good)}`
+const recipe = ({ from, good }: Output) => recipeText(from, good)
 
 /** Cosa fa una lavorazione, a parole, e perché eventualmente è ferma. */
 function works(port: Port, output: Output | null) {
 	if (!output) return 'Questo porto non produce merci, ma può conservarle.'
 	const missing = missingFor(port, output)
-	const state = missing ? `ferma, manca ${lower(missing)}` : `${decimal(output.perMinute)} al minuto${port.night ? ', a metà ritmo perché è notte' : ''}`
+	const state = port.refit > 0 && port.step?.output.good === output.good ? `in allestimento, pronta tra ${clock(port.refit)}` : missing ? `ferma, manca ${lower(missing)}` : `${decimal(output.perMinute)} al minuto${port.night ? ', a metà ritmo perché è notte' : ''}`
 	if (output.from.length) return `${GOODS[output.good].name}: ${state} (${recipe(output)}).`
 	const full = stockUsed(port) >= port.storeSize - 0.01
 	return `${GOODS[output.good].name}: ${full ? 'produzione ferma, il magazzino è pieno' : state}.`
@@ -378,12 +380,13 @@ const billFor = (session: Session, id: WorksId) => session.game.worksQuote(id, s
 function NextStep({ hud, session }: Omit<Props, 'close'>) {
 	const port = hud.port!
 	const { step } = port
-	if (!step) return null
+	if (!step) return <CraftChoice hud={hud} session={session} />
 	const { built, output, next, share } = step
 	const needed = built ? 0 : (GOODS[output.good].level ?? 1)
 	const locked = hud.level < needed
 	return (
 		<>
+			<CraftChoice key={output.good} hud={hud} session={session} />
 			<Offer
 				icon={output.good}
 				name={built ? `${GOODS[output.good].name}, livello ${port.levels.step}` : `Lavorazione: ${lower(output.good)}`}

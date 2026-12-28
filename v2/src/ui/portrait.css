@@ -131,7 +131,7 @@
 		width: 100%;
 		min-width: 0;
 	}
-	.hud .dash,
+	.hud .deck,
 	.hud .seek {
 		position: static;
 		grid-area: 3 / 1;

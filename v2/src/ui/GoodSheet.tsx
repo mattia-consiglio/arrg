@@ -1,6 +1,7 @@
-import { GOODS } from '../sim/data'
+import { GOODS, isAmmo } from '../sim/data'
 import type { Dealer } from '../sim/finder'
 import type { GoodId } from '../sim/types'
+import { listed } from './format'
 import { IconButton } from './controls'
 import { dealText } from './dealText'
 import { Icon } from './Icon'
@@ -28,9 +29,11 @@ export function GoodSheet({ good, session, show, leave, openPort }: SheetProps) 
 		['Chi la produce', all.filter(d => d.makes)],
 		['Chi ce l\'ha in magazzino', all.filter(d => !d.makes && d.stock)],
 		['Chi la lavora', all.filter(d => !d.makes && !d.stock && d.works)],
-		['Chi la compra e basta', all.filter(d => !d.makes && !d.stock && !d.works && d.buys)],
+		[isAmmo(good) ? 'Gli altri porti' : 'Chi la compra e basta', all.filter(d => !d.makes && !d.stock && !d.works && d.buys)],
 	]
 	const canCarry = session.sourcesOf(good).length > 0
+	/** I propri porti che potrebbero imparare a farla. */
+	const able = session.game.world.ports.filter(p => p.owner === 'player' && p.step?.to !== good && p.crafts.some(c => c.to === good))
 	return (
 		<>
 			<div className="row">
@@ -45,6 +48,11 @@ export function GoodSheet({ good, session, show, leave, openPort }: SheetProps) 
 					</IconButton>
 				)}
 			</div>
+			{able.length > 0 && (
+				<p className="lead">
+					{able.length > 3 ? `${able.length} tuoi porti possono` : `${listed(able.map(p => p.name))} ${able.length > 1 ? 'possono' : 'può'}`} imparare a farne: entra in porto e cambia la seconda lavorazione.
+				</p>
+			)}
 			{groups.map(
 				([title, list]) =>
 					list.length > 0 && (
