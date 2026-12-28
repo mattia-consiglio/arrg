@@ -628,7 +628,7 @@ export class View {
 		const { detail, shadows, sea, lampShadows, smoothing, cubeFog, richEffects } = quality
 		this.quality = quality
 		lod.slack = SLACK[detail]
-		lod.shade = shadows === 1 ? 0.25 : detail === 2 ? 0 : 0.1
+		this.shade = shadows === 1 ? 0.25 : detail === 2 ? 0 : 0.1
 		this.clouds.enabled = cubeFog
 		this.particles.setRich(richEffects)
 		this.lights.casting = lampShadows
@@ -656,6 +656,9 @@ export class View {
 		this.pixelRatio = this.mostRatio
 		this.resize()
 	}
+
+	/** Quanto sono semplici le ombre con la visuale normale, in metri. */
+	private shade = 0
 
 	/** La grafica in uso. */
 	get graphics() {
@@ -1009,6 +1012,8 @@ export class View {
 			shadow.camera.updateProjectionMatrix()
 			shadow.normalBias = 0.03 + (0.09 * reach) / SHADOW_SPAN
 		}
+		// Un'ombra più nitida mostra più particolari.
+		lod.shade = (this.shade * reach) / SHADOW_SPAN
 		const step = (reach * 2) / shadow.mapSize.x
 		const sx = Math.round(cx / step) * step
 		const sz = Math.round(cz / step) * step

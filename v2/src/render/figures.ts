@@ -302,7 +302,7 @@ const made = (draw: (b: Builder) => void) => {
 }
 
 /** Quanto sono grandi, in metri, i particolari che una persona perde da lontano. */
-const GRADES = [0.03, 0.08]
+const GRADES = [0.03, 0.08, 0.16]
 
 /** Tutti i pezzi di tutti: ogni fotogramma si svuota e si riempie di nuovo. */
 export class Cast {
