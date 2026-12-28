@@ -41,6 +41,8 @@ const LARGEST_ON_MAP = 1.5
 const MIN_MAP = 260
 /** Quanto bisogna insistere oltre il limite prima che si apra la mappa. */
 const PULL = 1.12
+/** Quanto bisogna allargare due dita, in un gesto solo, per tornare dalla mappa al gioco. */
+const FULL_PINCH = 2.4
 /** Punti disegnati a ogni fotogramma, al massimo. */
 const MOST_PIXELS = 3_400_000
 /** Prima il mare, poi ciò che ci sta sotto, poi il resto del mondo. */
@@ -138,6 +140,8 @@ export class View {
 	private pull = 1
 	/** La mappa ha centro e zoom propri. */
 	private readonly mapFocus = { x: 0, z: 0 }
+	/** Il centro che si vede: da lontano la mappa resta sul mondo, e avvicinandola torna su `mapFocus`. */
+	private readonly mapCentre = { x: 0, z: 0 }
 	private mapHeight = 560
 	selectedId: number | null = null
 	/** Rotta aperta sulla mappa: mostra anche le zone di caccia. */
@@ -408,6 +412,7 @@ export class View {
 
 	toggleMap() {
 		this.mapOpen = !this.mapOpen
+		this.pull = 1
 		if (!this.mapOpen) return
 		// Chi l'ha chiusa avvicinandola non la ritrova al limite.
 		this.mapHeight = Math.max(this.mapHeight, MIN_MAP * 1.8)
@@ -450,7 +455,8 @@ export class View {
 
 	private dive() {
 		const { player } = this.game
-		const { x, z } = this.mapFocus
+		const { x, z } = this.mapCentre
+		this.pull = 1
 		this.mapOpen = false
 		this.watchedId = null
 		this.following = !!player && Math.hypot(player.x - x, player.z - z) < MAX_VIEW * 0.5
@@ -516,16 +522,25 @@ export class View {
 
 	zoomBy(factor: number) {
 		if (this.mapOpen) {
-			const wanted = this.mapHeight * factor
+			// Un gesto lento arriva a piccoli passi: oltre il limite si sommano.
+			const wanted = this.mapHeight * (this.mapHeight <= MIN_MAP ? this.pull : 1) * factor
+			this.pull = this.editing || this.beside ? 1 : Math.min(1, wanted / MIN_MAP)
 			// Avvicinando ancora la mappa si entra nel gioco, nel punto che si stava guardando.
-			if (wanted < MIN_MAP * 0.92 && !this.editing && !this.beside) this.dive()
+			if (this.pull < 1 / PULL) this.dive()
 			else this.mapHeight = Math.max(MIN_MAP, Math.min(this.whole, wanted))
 			return
 		}
 		// Allontanando ancora, oltre il limite, si apre la mappa.
-		this.pull = this.viewHeight >= MAX_VIEW && factor > 1 ? this.pull * factor : 1
+		const wanted = this.viewHeight * (this.viewHeight >= MAX_VIEW ? this.pull : 1) * factor
+		this.pull = Math.max(1, wanted / MAX_VIEW)
 		if (this.pull > PULL) return this.climb()
-		this.viewHeight = Math.max(MIN_VIEW, Math.min(MAX_VIEW, this.viewHeight * factor))
+		this.viewHeight = Math.max(MIN_VIEW, Math.min(MAX_VIEW, wanted))
+	}
+
+	/** Quanto conta allargare le dita: più la mappa è lontana più avvicina, così basta sempre un gesto per uscirne. */
+	get pinchGain() {
+		if (!this.mapOpen || this.editing || this.beside) return 1
+		return Math.max(1, Math.log((Math.min(this.whole, this.mapHeight) * PULL) / MIN_MAP) / Math.log(FULL_PINCH))
 	}
 
 	panBetween(from: { x: number; y: number }, to: { x: number; y: number }) {
@@ -533,7 +548,7 @@ export class View {
 		const b = this.seaAt(to.x, to.y)
 		if (!a || !b) return
 		const { x, z, width, depth } = this.game.world.bounds
-		const focus = this.mapOpen ? this.mapFocus : this.focus
+		const focus = this.mapOpen ? Object.assign(this.mapFocus, this.mapCentre) : this.focus
 		if (!this.mapOpen) this.following = false
 		focus.x = Math.max(x, Math.min(x + width, focus.x + a.x - b.x))
 		focus.z = Math.max(z, Math.min(z + depth, focus.z + a.z - b.z))
@@ -614,8 +629,8 @@ export class View {
 			const slack = Math.max(0, long / 2 - reach * inside)
 			return Math.max(from + long / 2 - slack, Math.min(from + long / 2 + slack, v))
 		}
-		this.mapFocus.x = within(this.mapFocus.x, x, width, (half * this.width) / this.height)
-		this.mapFocus.z = within(this.mapFocus.z, z, depth, half)
+		this.mapCentre.x = within(this.mapFocus.x, x, width, (half * this.width) / this.height)
+		this.mapCentre.z = within(this.mapFocus.z, z, depth, half)
 	}
 
 	private placeCamera(dt: number) {
@@ -638,14 +653,17 @@ export class View {
 			this.focus.x += (x - this.focus.x) * k
 			this.focus.z += (z - this.focus.z) * k
 		}
-		if (this.mapOpen && !this.covered && !this.coveredBelow) this.keepWorldInView()
+		if (this.mapOpen) {
+			if (this.covered || this.coveredBelow) Object.assign(this.mapCentre, this.mapFocus)
+			else this.keepWorldInView()
+		}
 		const pitch = mix(ISO_PITCH, TOP_PITCH, t)
 		const yaw = mix(ISO_YAW, 0, t)
 		const jolt = this.shake * (1 - t)
 		const aside = (this.covered / 2 / this.height) * this.span
-		const cx = mix(this.focus.x, this.mapFocus.x - aside, t) + (Math.random() - 0.5) * jolt
+		const cx = mix(this.focus.x, this.mapCentre.x - aside, t) + (Math.random() - 0.5) * jolt
 		const below = (this.coveredBelow / 2 / this.height) * this.span
-		const cz = mix(this.focus.z, this.mapFocus.z + below, t) + (Math.random() - 0.5) * jolt
+		const cz = mix(this.focus.z, this.mapCentre.z + below, t) + (Math.random() - 0.5) * jolt
 		const flat = Math.cos(pitch) * 200
 		this.camera.position.set(cx + Math.sin(yaw) * flat, Math.sin(pitch) * 200, cz + Math.cos(yaw) * flat)
 		this.camera.lookAt(cx, 0, cz)
