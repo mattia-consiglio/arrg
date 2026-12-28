@@ -54,10 +54,10 @@ class Nodi:
 
 def legno(nome='Legno', bagnato=True, scala=1., lucido=.62):
     q = Nodi(nome); uv = q.uv(); v1 = q.vec(uv, (1.1 * scala, 34 * scala, 1)); v2 = q.vec(uv, (3.5 * scala, 150 * scala, 1), (7, 3, 0))
-    g1 = q.rumore(v1, 1., 5, .62, 1.1); g2 = q.rumore(v2, 1., 3, .7, .3); pos = q.posto(); macchia = q.rumore(pos, 1.3, 8, .65); usura = q.rumore(pos, 6., 6, .7)
+    g1 = q.rumore(v1, 1., 5, .62, 1.1); g2 = q.rumore(v2, 1., 3, .7, .3); pos = q.posto(); macchia = q.rumore(pos, 1.3, 8, .65); usura = q.rumore(q.vec(pos, (1, 1, 3)), 2.2, 7, .6)
     c = q.tinta(); vena = q.rampa(g1, (.28, .52), (.5, .95), (.72, 1.18)); c = q.mescola(1., c, vena, 'MULTIPLY'); c = q.mescola(.8, c, q.rampa(g2, (.3, .62), (.62, 1.1)), 'MULTIPLY'); c = q.mescola(.7, c, q.rampa(macchia, (.3, .66), (.7, 1.16)), 'MULTIPLY')
     # il sole e il sale sbiancano il legno dove è più esposto
-    c = q.mescola(q.rampa(usura, (.56, 0.), (.8, .28)), c, (.42, .36, .28)); ao = q.tasca(); c = q.mescola(q.rampa(ao, (.25, .72), (.85, 0.)), c, (.018, .012, .008))
+    chiaro = q.mescola(.35, q.mescola(1., c, (1.7, 1.62, 1.5), 'MULTIPLY'), (.26, .22, .17)); c = q.mescola(q.rampa(usura, (.5, 0.), (.82, .5)), c, chiaro); ao = q.tasca(); c = q.mescola(q.rampa(ao, (.25, .72), (.85, 0.)), c, (.018, .012, .008))
     r = q.math('ADD', lucido - .14, q.math('MULTIPLY', g1, .3))
     if bagnato:
         z = q.xyz(pos)[2]; onda = q.rumore(pos, 2.4, 5, .6); h = q.math('ADD', z, q.math('MULTIPLY', q.math('SUBTRACT', onda, .5), .34)); w = q.rampa(h, (.10, 1.), (.34, 0.)); c = q.mescola(w, c, q.mescola(1., c, (.40, .47, .42), 'MULTIPLY'))

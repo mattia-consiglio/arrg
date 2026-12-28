@@ -702,21 +702,26 @@ class Nave:
         a = lin(0, math.pi, 13); s.c.tubo(p + pt(np.cos(a) * .092, .155 + np.sin(a) * .08, 0 * a), .006, rgb(CANAPA), CORDA, 6, dove='carico')
 
     # --- alberi, vele e manovre ---
-    def tinta_vela(s, x, y, n):
+    @staticmethod
+    def toppe(laterale):
+        """Toppe di tela diversa: da sinistra a destra, dal basso in alto."""
+        return [(-.62, -.1, .20, .31), (.05, .72, .50, .59)] if laterale else [(.2, .55, .3, .55), (-.7, -.35, .6, .8)]
+    def tinta_vela(s, x, y, n, laterale=False):
         L, C = s.look['pattern'], s.col; x, y = np.asarray(x), np.asarray(y); base = np.broadcast_to(rgb(C['sail']), x.shape + (3,)).copy()
         if L == 'bordered': base[(np.abs(x) > .84) | (y < .1)] = rgb(0xd9a63f) if s.liv == 10 else s.riga
         elif L == 'striped': base[np.floor((x + 1) / 2 * n).astype(int) % 2 == 1] = s.riga
-        elif L == 'patched': base[((x > .2) & (x < .55) & (y > .3) & (y < .55)) | ((x < -.35) & (x > -.7) & (y > .6) & (y < .8))] = rgb(0xb99a68)
+        elif L == 'patched': 
+            for a, b, c, d in s.toppe(laterale): base[(x > a) & (x < b) & (y > c) & (y < d)] = rgb(0xb99a68)
         return base
 
-    def vela(s, nome, posto, legata, vento, agio, n, alto, pancia, disegno=None, laterale=False, forza=.0011, punti=True):
+    def vela(s, nome, posto, legata, vento, agio, n, alto, pancia, disegno=None, laterale=False, forza=.0003, punti=True):
         """Simula la tela una volta sola, poi la cuce a ferzi. La versione leggera prende la stessa forma con meno punti."""
         chiave = (s.cat, s.liv, nome); fine = (49, 61)
         if chiave not in BOZZA: BOZZA[chiave] = simula(posto, legata, vento, agio, forza=forza, fitta=fine)
         P = BOZZA[chiave]; ny, nx = P.shape[:2]
         X, Y = np.meshgrid(lin(-1, 1, nx), lin(0, 1, ny)); s.vele[nome] = P; c = s.c; fac = unit(np.asarray(vento, float))
-        cuci = sorted({round(float(q), 4) for q in [*lin(-1, 1, n + 1), *([-.84, .84] if s.look['pattern'] == 'bordered' else []), *([-.7, -.35, .2, .55] if s.look['pattern'] == 'patched' else [])]})
-        liv = [0, .1, .3, .55, .8, 1]
+        cuci = sorted({round(float(q), 4) for q in [*lin(-1, 1, n + 1), *([-.84, .84] if s.look['pattern'] == 'bordered' else []), *([x for q in s.toppe(laterale) for x in q[:2]] if s.look['pattern'] == 'patched' else [])]})
+        liv = sorted({0, .1, .3, .55, .8, 1, *([y for q in s.toppe(laterale) for y in q[2:]] if s.look['pattern'] == 'patched' else [])})
         def forma(x, y):
             a, b = np.asarray(y) * (ny - 1), (np.asarray(x) + 1) / 2 * (nx - 1); i, j = np.minimum(a.astype(int), ny - 2), np.minimum(b.astype(int), nx - 2); u, v = (a - i)[..., None], (b - j)[..., None]
             return (P[i, j] * (1 - u) + P[i + 1, j] * u) * (1 - v) + (P[i, j + 1] * (1 - u) + P[i + 1, j + 1] * u) * v
@@ -728,14 +733,22 @@ class Nave:
             if b - a < 1e-3: continue
             for lo, hi in zip(liv[:-1], liv[1:]):
                 kx, ky = (max(2, round((b - a) / 2 * 110) + 1), max(2, round((hi - lo) * 90) + 1)) if s.A else (2, 2 if hi - lo < .15 else 3)
-                XX, YY = np.meshgrid(lin(a, b, kx), lin(lo, hi, ky)); t = s.tinta_vela(np.full(XX.shape, (a + b) / 2), np.full(XX.shape, (lo + hi) / 2), n)
+                XX, YY = np.meshgrid(lin(a, b, kx), lin(lo, hi, ky)); t = s.tinta_vela(np.full(XX.shape, (a + b) / 2), np.full(XX.shape, (lo + hi) / 2), n, laterale)
                 om = 1 - .16 * smooth(.86, 1, YY) - .1 * smooth(.86, 1, np.abs(XX)) if not s.A else None
                 N = norm(XX, YY); G = forma(XX, YY); d = None if disegno is None else np.stack(disegno[0](XX, YY), -1)
                 for sg, off in ((1, .0015), (-1, -.0015)) if s.A else ((1, 0), (-1, 0)):
-                    c.griglia(G + N * off if s.A else G, t, TELA, N=N, verso=fac * sg if False else None, ombra=om, grana=np.stack([(XX + 1) * n * .5, YY * alto], -1), stoffa=np.stack([pancia(XX, YY) * way, 0 * XX], -1), disegno=d, inchiostro=0 if disegno is None else disegno[1], dove='vele') if sg > 0 and s.c._giusto(G, N[0, 0]) or sg < 0 and not s.c._giusto(G, N[0, 0]) else c.griglia((G + N * off if s.A else G)[:, ::-1], t[:, ::-1], TELA, N=N[:, ::-1] * sg, ombra=None if om is None else om[:, ::-1], grana=np.stack([(XX + 1) * n * .5, YY * alto], -1)[:, ::-1], stoffa=np.stack([pancia(XX, YY) * way, 0 * XX], -1)[:, ::-1], disegno=None if d is None else d[:, ::-1], inchiostro=0 if disegno is None else disegno[1], dove='vele')
+                    c.griglia(G + N * off if s.A else G, t, TELA, N=N * sg, ombra=om, grana=np.stack([(XX + 1) * n * .5, YY * alto], -1), stoffa=np.stack([pancia(XX, YY) * way, 0 * XX], -1), disegno=d, inchiostro=0 if disegno is None else disegno[1], dove='vele') if sg > 0 and s.c._giusto(G, N[0, 0]) or sg < 0 and not s.c._giusto(G, N[0, 0]) else c.griglia((G + N * off if s.A else G)[:, ::-1], t[:, ::-1], TELA, N=N[:, ::-1] * sg, ombra=None if om is None else om[:, ::-1], grana=np.stack([(XX + 1) * n * .5, YY * alto], -1)[:, ::-1], stoffa=np.stack([pancia(XX, YY) * way, 0 * XX], -1)[:, ::-1], disegno=None if d is None else d[:, ::-1], inchiostro=0 if disegno is None else disegno[1], dove='vele')
         if s.A:
             # ralinga cucita sul bordo, e due file di matafioni per i terzaroli
             for bordo in (forma(lin(-1, 1, 90), np.zeros(90)), forma(np.full(70, -1.), lin(0, 1, 70)), forma(np.full(70, 1.), lin(0, 1, 70))): c.tubo(bordo, .009, rgb(CANAPA), CORDA, 6, dove='ralinghe')
+            if s.look['pattern'] == 'patched':
+                # la toppa è cucita a sopraggitto, punto per punto
+                for a, b, lo, hi in s.toppe(laterale):
+                    for (x0, y0), (x1, y1) in (((a, lo), (b, lo)), ((b, lo), (b, hi)), ((b, hi), (a, hi)), ((a, hi), (a, lo))):
+                        k = max(4, int(np.linalg.norm(forma(np.array(x1), np.array(y1)) - forma(np.array(x0), np.array(y0))) / .045)); q = lin(0, 1, k); E = forma(mix(x0, x1, q), mix(y0, y1, q)); Nn = norm(mix(x0, x1, q), mix(y0, y1, q)); dd = unit(E[-1] - E[0])
+                        for p, m in zip(E, Nn):
+                            tr = unit(np.cross(m, dd))
+                            for g in (1, -1): c.tubo([p - tr * .013 + m * g * .002, p + m * g * .006 + dd * .004, p + tr * .013 + m * g * .002 + dd * .008], .0028, rgb(0x4a3420), CORDA, 4, dove='ralinghe')
             if punti:
                 for yy in ((.78, .6) if alto > 1.2 else (.74,)):
                     q = lin(-.94, .94, n * 2); Q = forma(q, np.full(len(q), yy)); Nn = norm(q, np.full(len(q), yy))
