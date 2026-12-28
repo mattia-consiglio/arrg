@@ -171,6 +171,56 @@ export class Builder {
 				}
 	}
 
+	/**
+	 * Un muro tondo di pietre vere, con lo stesso profilo di `lathe`: ogni pietra sporge dalla malta, che resta incassata
+	 * e in ombra. `size` è l'altezza di un corso.
+	 */
+	masonry([x, y, z]: P, profile: [number, number][], { color, foot = 1 }: Pick<Paint, 'color' | 'foot'>, seed: number, size = 0.52, cap = true) {
+		const deep = size * 0.26
+		this.lathe([x, y, z], profile.map(([r, h]) => [r - deep, h]), 16, { skin: 'block', color: rgbOf(color).map(v => v * 0.3) as Rgb, foot }, false)
+		const [low, high] = [profile[0][1], profile[profile.length - 1][1]]
+		const top = profile[profile.length - 1][0] - deep
+		if (cap) this.lathe([x, y + high - 0.03, z], [[top, 0], [top, 0.03]], 16, { skin: 'stone', color })
+		let row = 0
+		for (let k = 0; k < profile.length - 1; k++) {
+			const [[r0, y0], [r1, y1]] = [profile[k], profile[k + 1]]
+			const long = Math.hypot(r1 - r0, y1 - y0)
+			const [out, up] = [(y1 - y0) / long, (r0 - r1) / long]
+			const rows = Math.max(1, Math.round(long / size))
+			for (let j = 0; j < rows; j++, row++) {
+				const r = (i: number, n: number) => hash(seed * 3.1 + row * 17, i, n) - 0.5
+				const around = Math.max(6, Math.round((Math.max(r0, r1) * Math.PI * 2) / (size * 1.75)))
+				const cut = (i: number) => ((i % around === 0 ? 0 : r(i, 1) * 0.42) + i + (row % 2) * 0.5) / around * Math.PI * 2
+				const shade = foot + (1 - foot) * ((y0 + ((y1 - y0) * (j + 0.5)) / rows - low) / (high - low))
+				for (let i = 0; i < around; i++) {
+					const [from, to] = [cut(i), cut(i + 1)]
+					const wide = (to - from) * Math.max(r0, r1)
+					const [gap, slant] = [size * 0.045, size * 0.13]
+					const tint = rgbOf(color).map(v => v * shade * (0.84 + (r(i, 2) + 0.5) * 0.3)) as Rgb
+					/** Un angolo della pietra: `a` e `v` da 0 a 1 sulla faccia, `inset` quanto rientra dal bordo, `lift` quanto sporge. */
+					const corner = (a: number, v: number, inset: number, lift: number): P => {
+						const turn = from + (to - from) * a + ((a ? -1 : 1) * inset * (to - from)) / wide
+						const t = (j + v + ((v ? -1 : 1) * inset * rows) / long) / rows
+						const radius = r0 + (r1 - r0) * t + out * lift
+						return [x + Math.sin(turn) * radius, y + y0 + (y1 - y0) * t + up * lift, z + Math.cos(turn) * radius]
+					}
+					const spots = [[0, 0], [1, 0], [1, 1], [0, 1]]
+					const root = spots.map(([a, v]) => corner(a, v, gap, -deep))
+					// Nessuna faccia è perfettamente a filo con le altre: gli angoli sporgono ognuno a modo suo.
+					const face = spots.map(([a, v], c) => corner(a, v, gap + slant * (0.7 + (r(i, c + 3) + 0.5) * 0.7), (r(i, 9) * 0.5 + r(i, c + 12) * 0.35) * size * 0.16))
+					this.poly(face, { skin: 'block', color: tint })
+					for (let c = 0; c < 4; c++) {
+						const n = (c + 1) % 4
+						const at = this.colors.length
+						this.poly([root[c], root[n], face[n], face[c]], { skin: 'block', color: tint })
+						// In fondo alla fessura arriva poca luce.
+						for (let q = 0; q < 6; q++) this.colors[at + q] *= 0.34
+					}
+				}
+			}
+		}
+	}
+
 	/** Una trave da un punto a un altro. */
 	beam(from: P, to: P, wide: number, thick: number, paint: Paint) {
 		const along = sub(to, from)

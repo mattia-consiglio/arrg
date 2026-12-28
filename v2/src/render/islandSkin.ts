@@ -443,11 +443,13 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 					diffuseColor.rgb = mix(diffuseColor.rgb, tint * vec3(0.95, 1.12, 0.62), 0.5 * smoothstep(0.6, 0.8, relief.a + (fine.a - 0.5) * 0.4));
 					diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.1, 0.34, relief.b));
 				}
-				diffuseColor.rgb *= (0.36 + relief.b * 1.08) * (0.86 + relief.a * 0.28);
+				// Le foglie sono già disegnate una per una: il rilievo dà solo le venature, e non sono mai lucide come plastica.
+				float leafy = step(abs(layer - ${SKIN.leaf.toFixed(1)}), 0.5);
+				diffuseColor.rgb *= mix(0.36 + relief.b * 1.08, 0.74 + relief.b * 0.42, leafy) * (0.86 + relief.a * 0.28);
 				// La pietra non è mai di un colore solo: chiara dove sporge, bruna e umida nelle fessure.
 				diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.62, 0.55, 0.48), vec3(1.22, 1.18, 1.10), smoothstep(0.25, 0.75, relief.b + (relief.a - 0.5) * 0.6)), rocky);`,
 			)
-			.replace('#include <specularmap_fragment>', 'float specularStrength = (0.03 + relief.b * relief.b * 0.34) * (1.0 - max(rocky, hewn) * 0.93) * (1.0 - molten);')
+			.replace('#include <specularmap_fragment>', 'float specularStrength = (0.03 + relief.b * relief.b * 0.34) * (1.0 - max(max(rocky, hewn), leafy) * 0.93) * (1.0 - molten);')
 			// Le foglie sono piatte ma prendono la luce come la chioma intera: la normale non si gira mai.
 			.replace('#include <normal_fragment_begin>', `vec3 normal = normalize(vNormal);
 				#ifdef USE_SHADOWMAP
@@ -464,7 +466,7 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 				vec3 sideA = cross(down, normal), sideB = cross(normal, across);
 				vec3 tangent = sideA * du.x + sideB * dv.x, bitangent = sideA * du.y + sideB * dv.y;
 				float longest = max(dot(tangent, tangent), dot(bitangent, bitangent));
-				if (longest > 0.0) normal = normalize(normal - (tangent * (relief.x - 0.5) + bitangent * (relief.y - 0.5)) * inversesqrt(longest) * (2.0 + max(rocky, hewn) * 1.2));
+				if (longest > 0.0) normal = normalize(normal - (tangent * (relief.x - 0.5) + bitangent * (relief.y - 0.5)) * inversesqrt(longest) * (2.0 + max(rocky, hewn) * 1.2 - leafy * 1.5));
 				#endif`,
 			)
 			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += molten * diffuseColor.rgb * 0.9;')

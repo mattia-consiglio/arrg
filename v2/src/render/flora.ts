@@ -15,16 +15,16 @@ const supple = (k: number, from = 0) => (p: P) => Math.max(0, p[1] - from) * k
 /** Una fronda: la costa si alza e ricade, con le foglioline a pettine dai due lati. */
 function frond(b: Builder, [x, y, z]: P, turn: number, long: number, lift: number, color: number) {
 	const [s, c] = [Math.sin(turn), Math.cos(turn)]
-	const steps = 7
+	const steps = 13
 	const at = (t: number): P => {
 		const out = long * (t - 0.18 * t * t)
 		return [x + s * out, y + lift * t * 1.6 - (lift + long * 0.62) * t * t, z + c * out]
 	}
-	const [dark, light] = [rgb(color), blend(rgb(color), rgb(0xc2cf62), 0.35)]
+	const [dark, light] = [rgb(color), blend(rgb(color), rgb(0xb4b95e), 0.4)]
 	for (let i = 0; i < steps; i++) {
 		const t = (i + 0.35) / steps
-		const [p, q] = [at(t), at(Math.min(1, t + 0.13))]
-		const wide = long * 0.36 * Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.16)) ** 0.7
+		const [p, q] = [at(t), at(Math.min(1, t + 0.075))]
+		const wide = long * 0.36 * Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.16)) ** 0.7 * (0.86 + hash(i, turn * 9) * 0.28)
 		for (const k of [-1, 1]) {
 			const tip: P = [q[0] + c * k * wide + s * wide * 0.45, q[1] - wide * 0.55, q[2] - s * k * wide + c * wide * 0.45]
 			b.leaf([p, q, tip], [s * 0.35 + c * k * 0.45, 1, c * 0.35 - s * k * 0.45], 'leaf', blend(dark, light, t), [t * 0.1, t * 0.12, t * 0.16], [0.62 + t * 0.3, 0.75 + t * 0.3, 1.05])
@@ -42,74 +42,157 @@ const PALM = variants((b, seed) => {
 	const fronds = 11
 	for (let i = 0; i < fronds; i++) {
 		const young = i % 3 === 0
-		frond(b, [lean, tall, 0], (i / fronds) * TAU + hash(i, seed) * 0.5, 2.3 + hash(i, seed, 2) * 0.6, young ? 1.15 : 0.35 + hash(i, seed, 3) * 0.4, [0x4f8a35, 0x417a31, 0x5f9438][i % 3])
+		frond(b, [lean, tall, 0], (i / fronds) * TAU + hash(i, seed) * 0.5, 2.3 + hash(i, seed, 2) * 0.6, young ? 1.15 : 0.35 + hash(i, seed, 3) * 0.4, [0x47752f, 0x38642b, 0x5a8238][i % 3])
 	}
 	for (let i = 0; i < 4; i++) b.blob([lean + Math.sin(i * 1.7) * 0.22, tall - 0.24, Math.cos(i * 1.7) * 0.22], [0.15, 0.17, 0.15], 0, 0.1, i, { skin: 'plain', color: i % 2 ? 0x6d4a26 : 0x6f8034 })
 })
 
-/** Un abete: palchi di rami frangiati, sempre più stretti, ognuno in ombra sotto quello sopra. */
+/** Com'è il fogliame di una pianta: foglie lunghe `long` e larghe `wide`, dal verde in ombra a quello in pieno sole. */
+interface Leafage {
+	long: number
+	wide: number
+	dark: number
+	light: number
+	/** Quanto le foglie ricadono. */
+	droop: number
+	sway: number
+}
+
+/**
+ * Una massa di foglie vere, a ciuffi: fitte e scure dentro, chiare in cima e verso fuori, con i vuoti tra un ciuffo e l'altro.
+ * Ognuna prende la luce come la massa intera, appena girata per conto suo: così la chioma ha volume e non luccica.
+ */
+function foliage(b: Builder, c: P, [rx, ry, rz]: P, tufts: number, seed: number, { long, wide, dark, light, droop, sway }: Leafage) {
+	const [low, high] = [rgb(dark), rgb(light)]
+	b.blob(c, [rx * 0.72, ry * 0.68, rz * 0.72], 0, 0.3, seed, { skin: 'leaf', color: blend(low, high, 0.08), foot: 0.5, sway: p => Math.max(0, p[1]) * sway })
+	for (let i = 0; i < tufts; i++) {
+		const r = (k: number) => hash(i, seed, k)
+		// Sparse in modo uguale su tutta la massa, poche sotto dove non si vedono.
+		const y = 1 - ((i + r(1)) / tufts) * 1.45
+		const turn = i * 2.39996 + r(2) * 0.9
+		const flat = Math.sqrt(Math.max(0, 1 - y * y))
+		const n: P = [Math.sin(turn) * flat, y, Math.cos(turn) * flat]
+		const deep = 0.74 + r(3) * 0.3
+		const root: P = [c[0] + n[0] * rx * deep, c[1] + n[1] * ry * deep, c[2] + n[2] * rz * deep]
+		// Dentro è buio; in alto e in fuori arriva il sole. Ogni ciuffo ha la sua età.
+		const lit = Math.max(0, Math.min(1, (deep - 0.74) * 1.4 + n[1] * 0.4 + 0.2))
+		const age = r(4)
+		const tint = blend(blend(low, high, lit * 0.8 + age * 0.2), age > 0.97 ? rgb(0xb59a3c) : rgb(0x3d6a3c), age > 0.97 ? 0.35 : age * 0.25)
+		const leaves = 3
+		for (let k = 0; k < leaves; k++) {
+			const q = (m: number) => hash(i * 7 + k, seed, m) - 0.5
+			const fan = (k / leaves) * TAU + r(5) * TAU
+			const [side, up] = [Math.sin(fan), Math.cos(fan)]
+			// Due direzioni sulla superficie, e la foglia che si apre a ventaglio verso fuori.
+			const e: P = [Math.cos(turn), 0, -Math.sin(turn)]
+			const f: P = [-Math.sin(turn) * y, flat, -Math.cos(turn) * y]
+			const out = 0.45 + q(6) * 0.5
+			const axis = [0, 1, 2].map(m => n[m] * out + e[m] * side * 0.85 + f[m] * up * 0.85 - (m === 1 ? droop : 0)) as P
+			const across = [0, 1, 2].map(m => e[m] * up - f[m] * side + n[m] * q(7) * 1.1) as P
+			const size = long * (0.75 + (q(8) + 0.5) * 0.55)
+			const at = (t: number, w: number): P => [0, 1, 2].map(m => root[m] + axis[m] * size * t + across[m] * wide * w - (m === 1 ? t * t * droop * size * 0.5 : 0)) as P
+			const bend = Math.max(0, root[1]) * sway
+			const glow = 0.86 + (q(9) + 0.5) * 0.3
+			b.leaf([at(0, 0), at(0.5, 0.5), at(1, 0), at(0.42, -0.5)], [n[0] * 0.8 + q(10) * 0.75, n[1] * 0.8 + 0.4 + q(11) * 0.5, n[2] * 0.8 + q(12) * 0.75], 'leaf', tint, [bend, bend * 1.15, bend * 1.4, bend * 1.15], [0.6 * glow, 0.98 * glow, 1.14 * glow, 0.88 * glow])
+		}
+	}
+}
+
+/** Un abete: palchi di rami che ricadono, ognuno con i suoi rametti di aghi, scuri dentro e chiari in punta. */
 const PINE = variants((b, seed) => {
 	const tall = 5.4 + seed * 0.9
-	b.tube([[0, -0.4, 0], [0, 1.4, 0], [0, tall * 0.8, 0]], t => 0.2 - t * 0.13, 6, 3, { skin: 'bark', color: 0x6e5138, foot: 0.7 })
-	const tiers = 7
+	b.tube([[0, -0.4, 0], [0, 1.4, 0], [0, tall * 0.92, 0]], t => 0.2 - t * 0.17, 6, 3, { skin: 'bark', color: 0x5d4634, foot: 0.7 })
+	const tiers = 11
 	for (let k = 0; k < tiers; k++) {
 		const t = k / (tiers - 1)
-		const y = 0.95 + (tall - 1.7) * t
-		const r = (1.62 - t * 1.32) * (0.92 + hash(k, seed) * 0.18)
+		const y = 0.95 + (tall - 1.35) * t
+		const r = (1.72 - t * 1.3) * (0.9 + hash(k, seed) * 0.2)
 		const boughs = Math.round(9 - t * 3)
-		const color = blend(rgb(0x2c5a34), rgb(0x54803f), t * 0.6 + hash(k, seed, 5) * 0.25)
 		for (let i = 0; i < boughs; i++) {
-			const a = ((i + (k % 2) * 0.5 + (hash(i, k, seed) - 0.5) * 0.5) / boughs) * TAU
-			const w = (TAU / boughs) * 0.62
-			const far = r * (0.86 + hash(i, k, seed + 9) * 0.28)
-			const high = 0.95 - t * 0.2
-			const p = (turn: number, out: number, up: number): P => [Math.sin(turn) * out, y + up, Math.cos(turn) * out]
-			const sway = [0, t * 0.05, 0.05 + t * 0.06, t * 0.05]
-			b.leaf([p(a, 0.05, high), p(a - w, far * 0.66, 0.1), p(a, far, -0.3), p(a + w, far * 0.66, 0.1)], [Math.sin(a), 0.85, Math.cos(a)], 'leaf', color, sway, [0.42, 0.85, 1.25, 0.85])
+			const own = (m: number) => hash(i, k, seed + m)
+			const a = ((i + (k % 2) * 0.5 + (own(0) - 0.5) * 0.7) / boughs) * TAU
+			const [s, c] = [Math.sin(a), Math.cos(a)]
+			const far = r * (0.78 + own(9) * 0.4)
+			const [rise, drop] = [0.12 + t * 0.2, 0.62 - t * 0.35 + own(3) * 0.12]
+			const at = (q: number): P => [s * far * q, y + rise * q * 1.6 - drop * q * q, c * far * q]
+			const [inner, tip] = [blend(rgb(0x1d3a26), rgb(0x2c5232), t), blend(rgb(0x4c7a45), rgb(0x7c9c55), own(5) * 0.7)]
+			const twigs = t > 0.6 ? 3 : 4
+			for (let j = 0; j < twigs; j++) {
+				const q = 0.16 + ((j + 0.2) / twigs) * 0.78
+				const [p, n] = [at(q), at(Math.min(1, q + 0.2))]
+				const wide = far * (0.5 - q * 0.3) * (0.85 + hash(j, i, k) * 0.3) + 0.06
+				const color = blend(inner, tip, q * 0.75 + hash(i, j, k + 7) * 0.25)
+				const bend = [0.02 + t * 0.05, 0.03 + t * 0.05, 0.05 + t * 0.06]
+				for (const m of [-1, 1]) {
+					const end: P = [n[0] + c * m * wide + s * wide * 0.35, n[1] - wide * 0.26, n[2] - s * m * wide + c * wide * 0.35]
+					b.leaf([p, n, end], [s * 0.8 + c * m * 0.35, 0.75, c * 0.8 - s * m * 0.35], 'leaf', color, bend, [0.5 + q * 0.4, 0.7 + q * 0.4, 1.15])
+				}
+			}
+			const [last, end] = [at(0.82), at(1.1)]
+			b.leaf([[last[0] + c * 0.09, last[1], last[2] - s * 0.09], [last[0] - c * 0.09, last[1], last[2] + s * 0.09], end], [s, 0.8, c], 'leaf', tip, [0.05, 0.05, 0.08], [0.95, 0.95, 1.2])
 		}
 	}
-	b.leaf([[-0.09, tall - 0.5, 0.05], [0.09, tall - 0.5, 0.05], [0, tall + 0.25, 0]], [0, 1, 0.5], 'leaf', 0x5c8a45, [0.1, 0.1, 0.13])
+	for (const turn of [0, 1.6]) b.leaf([[-0.08 * Math.cos(turn), tall - 0.55, 0.08 * Math.sin(turn)], [0.08 * Math.cos(turn), tall - 0.55, -0.08 * Math.sin(turn)], [0, tall + 0.25, 0]], [0, 1, 0.5], 'leaf', 0x5c8a45, [0.1, 0.1, 0.13])
 })
 
-/** Una latifoglia: il tronco si apre in rami e la chioma è fatta di masse di foglie, sfrangiate ai bordi. */
+/** Una latifoglia: il tronco si apre in rami, e ogni ramo porta la sua massa di foglie, con il cielo tra una e l'altra. */
 const BROAD = variants((b, seed) => {
 	const tall = 2.5 + seed * 0.35
-	const wood: Paint = { skin: 'bark', color: 0x7a5f45, foot: 0.7 }
+	const wood: Paint = { skin: 'bark', color: 0x6b5442, foot: 0.7 }
 	b.tube([[0, -0.4, 0], [0.08, tall * 0.5, 0.05], [0, tall, 0]], t => 0.27 - t * 0.12 + (t < 0.1 ? 0.1 : 0), 7, 4, wood)
-	const clumps = 6
-	const greens = [0x4d7a30, 0x5b8a35, 0x43702f]
+	const clumps = 8
+	const [dark, light] = [[0x35582a, 0x7f9c45], [0x3a5c2a, 0x8ba44b], [0x2f532b, 0x709145]][seed - 1]
 	for (let i = 0; i < clumps; i++) {
-		const top = i === clumps - 1
-		const a = (i / (clumps - 1)) * TAU + hash(seed, i) * 0.7
-		const out = top ? 0.15 : 1.05 + hash(seed, i, 2) * 0.35
-		const c: P = [Math.sin(a) * out, tall + (top ? 1.55 : 0.35 + hash(seed, i, 3) * 0.7), Math.cos(a) * out]
-		const r = top ? 1.25 : 1.02 + hash(seed, i, 4) * 0.35
-		if (!top) b.tube([[0, tall * 0.72, 0], [c[0] * 0.5, tall * 0.95, c[2] * 0.5], [c[0] * 0.9, c[1], c[2] * 0.9]], t => 0.11 - t * 0.06, 5, 2, wood)
-		const green = rgb(greens[(i + seed) % 3])
-		b.blob(c, [r, r * 0.8, r], 1, 0.3, seed * 10 + i, { skin: 'leaf', color: green, foot: 0.4, sway: supple(0.014, 1) })
-		// Ciuffi che escono dalla massa: il contorno non è mai una palla.
-		for (let k = 0; k < 18; k++) {
-			const [u, v] = [hash(k, i, seed) * TAU, hash(k, i, seed + 20) * 1.8 - 0.5]
-			const n: P = [Math.sin(u) * Math.cos(v), Math.sin(v), Math.cos(u) * Math.cos(v)]
-			const at = (q: number): P => [c[0] + n[0] * r * q, c[1] + n[1] * r * 0.8 * q, c[2] + n[2] * r * q]
-			const [low, high] = [at(0.88), at(1.16 + hash(k, i, 7) * 0.16)]
-			const [sx, sz] = [Math.cos(u) * 0.27, -Math.sin(u) * 0.27]
-			const droop = 0.12 * hash(k, i, 8)
-			b.leaf([[low[0] - sx, low[1] - 0.06, low[2] - sz], [low[0] + sx, low[1] + 0.06, low[2] + sz], [high[0], high[1] - droop, high[2]]], [n[0], n[1] + 0.35, n[2]], 'leaf', blend(green, rgb(0xa4b84c), 0.12 + Math.max(0, n[1]) * 0.3 + hash(k, i, 9) * 0.2), [0.05, 0.05, 0.09], [0.78, 0.78, 1.2])
-		}
+		const top = i > 5
+		const a = (i / (top ? 2 : 6)) * TAU + hash(seed, i) * 0.7
+		const out = top ? 0.42 : 1.12 + hash(seed, i, 2) * 0.42
+		const c: P = [Math.sin(a) * out, tall + (top ? 1.35 + hash(seed, i, 3) * 0.45 : 0.2 + hash(seed, i, 3) * 0.8), Math.cos(a) * out]
+		const r = top ? 0.98 : 0.78 + hash(seed, i, 4) * 0.34
+		b.tube([[0, tall * 0.72, 0], [c[0] * 0.5, (tall + c[1]) * 0.48, c[2] * 0.5], [c[0] * 0.9, c[1], c[2] * 0.9]], t => 0.11 - t * 0.06, 5, 2, wood)
+		foliage(b, c, [r, r * 0.76, r], 54, seed * 10 + i, { long: 0.33, wide: 0.24, dark, light, droop: 0.22, sway: 0.014 })
 	}
 })
 
+/** I cespugli: uno tondo e fitto, uno fiorito, uno sciolto con i rami che spuntano. */
 const BUSH = variants((b, seed) => {
-	for (let i = 0; i < 3; i++) {
-		const a = i * 2.2 + seed
-		const r = 0.42 + hash(i, seed) * 0.22
-		b.blob([Math.sin(a) * 0.4, r * 0.55, Math.cos(a) * 0.4], [r, r * 0.85, r], 1, 0.35, seed * 5 + i, { skin: 'leaf', color: [0x567f33, 0x486f30, 0x6a8c3a][(i + seed) % 3], foot: 0.35, sway: supple(0.03) })
+	const kind: Leafage = [
+		{ long: 0.17, wide: 0.13, dark: 0x33542a, light: 0x7d9a45, droop: 0.1, sway: 0.03 },
+		{ long: 0.18, wide: 0.13, dark: 0x2f5230, light: 0x6a9150, droop: 0.12, sway: 0.03 },
+		{ long: 0.24, wide: 0.095, dark: 0x465d2c, light: 0x94a354, droop: 0.32, sway: 0.045 },
+	][seed - 1]
+	const lobes = 5
+	for (let i = 0; i < lobes; i++) {
+		const a = i * 2.4 + seed
+		const out = i ? 0.34 + hash(i, seed) * 0.2 : 0
+		const r = (i ? 0.3 : 0.44) + hash(i, seed, 2) * 0.13
+		const c: P = [Math.sin(a) * out, r * (i ? 0.62 : 0.95), Math.cos(a) * out]
+		foliage(b, c, [r, r * 0.9, r], i ? 34 : 52, seed * 5 + i, kind)
+	}
+	// Getti giovani che escono dalla sagoma: nessun cespuglio è potato a palla.
+	for (let i = 0; i < 9; i++) {
+		const a = hash(i, seed, 6) * TAU
+		const [s, c] = [Math.sin(a), Math.cos(a)]
+		const [from, high, lean] = [0.2 + hash(i, seed, 7) * 0.35, 0.5 + hash(i, seed, 8) * 0.3, 0.16 + hash(i, seed, 9) * 0.16]
+		for (let k = 0; k < 4; k++) {
+			const [t, m] = [k / 4, k % 2 ? 1 : -1]
+			const p: P = [s * (from + lean * t), high + t * 0.32 - from * 0.35, c * (from + lean * t)]
+			const [w, long] = [kind.wide * 0.55, kind.long * (0.8 - t * 0.25)]
+			b.leaf([p, [p[0] + c * m * long * 0.5 + s * w, p[1] + long * 0.45, p[2] - s * m * long * 0.5 + c * w], [p[0] + c * m * long, p[1] + long * 0.35, p[2] - s * m * long], [p[0] + c * m * long * 0.5 - s * w, p[1] + long * 0.1, p[2] - s * m * long * 0.5 - c * w]], [s * 0.5, 1, c * 0.5], 'leaf', blend(rgb(kind.light), rgb(0xb4bf62), 0.15 + t * 0.3), [0.03, 0.04, 0.05, 0.04], [0.75, 1, 1.1, 0.9])
+		}
 	}
 	if (seed === 2)
-		for (let i = 0; i < 9; i++) {
-			const a = hash(i, 3) * TAU
-			b.blob([Math.sin(a) * 0.7, 0.45 + hash(i, 4) * 0.35, Math.cos(a) * 0.7], [0.08, 0.08, 0.08], 0, 0, i, { skin: 'plain', color: i % 2 ? 0xd8577a : 0xe9b3c4, foot: 1 })
+		for (let i = 0; i < 16; i++) {
+			// Fiori a cinque petali, rivolti verso fuori.
+			const a = i * 2.4
+			const up = 0.25 + hash(i, 4) * 0.75
+			const n: P = [Math.sin(a) * (1.05 - up * 0.6), up, Math.cos(a) * (1.05 - up * 0.6)]
+			const at: P = [n[0] * 0.74, 0.12 + up * 0.82, n[2] * 0.74]
+			const [e, f]: P[] = [[Math.cos(a), 0, -Math.sin(a)], [-Math.sin(a) * up, 0.7, -Math.cos(a) * up]]
+			for (let k = 0; k < 5; k++) {
+				const petal = (turn: number, r: number): P => [0, 1, 2].map(m => at[m] + (e[m] * Math.sin(turn) + f[m] * Math.cos(turn)) * r + n[m] * r * 0.3) as P
+				const turn = (k / 5) * TAU + i
+				b.leaf([at, petal(turn - 0.5, 0.075), petal(turn, 0.1), petal(turn + 0.5, 0.075)], [n[0], n[1] + 0.4, n[2]], 'plain', i % 3 ? 0xc9587c : 0xe6b3c2, [0.03, 0.035, 0.04, 0.035], [0.55, 1, 1.1, 1])
+			}
 		}
 })
 

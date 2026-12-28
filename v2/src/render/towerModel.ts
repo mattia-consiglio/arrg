@@ -26,7 +26,7 @@ export function towerGeometry(owner: Owner) {
 		const [a, s] = [(i / 13) * TAU + hash(i, 1) * 0.3, 0.75 + hash(i, 2) * 0.65]
 		b.blob([Math.sin(a) * 3.5, hash(i, 3) * 0.45 - 0.2, Math.cos(a) * 3.5], [s, s * 0.85, s], 1, 0.7, i, { skin: 'rock', color: i % 3 ? 0x86817a : 0x6f6c68, foot: 0.4 })
 	}
-	b.lathe([0, 0.7, 0], [[3.15, 0], [2.95, 0.9], [2.72, 1], [2.55, 5.1], [3.1, 5.8], [3.1, 6.3]], 20, { ...STONE, foot: 0.55 })
+	b.masonry([0, 0.7, 0], [[3.15, 0], [2.95, 0.9], [2.72, 1], [2.55, 5.1], [3.1, 5.8], [3.1, 6.3]], { ...STONE, foot: 0.6 }, 1)
 	b.lathe([0, 3.15, 0], [[2.72, 0], [2.78, 0.1], [2.7, 0.22]], 20, { ...STONE, color: 0x8d867b }, false)
 	b.lathe([0, 7, 0], [[2.6, 0], [2.6, 0.04]], 16, { skin: 'plank', color: 0x8d6d4a })
 	for (let i = 0; i < 12; i++) {

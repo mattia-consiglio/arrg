@@ -237,10 +237,10 @@ function merlons(b: Builder, y: number, r: number, n: number, size: P) {
 
 /** La torre del porto. La bandiera si vede da lontano: dice di chi è. */
 export function watchtower(b: Builder) {
-	b.lathe([0, -ROOTS, 0], [[1.9, 0], [1.75, ROOTS + 0.5], [1.6, ROOTS + 0.6], [1.42, 6.3], [1.78, 6.8], [1.78, 7.15]], 14, { ...STONE, foot: 0.5 })
+	b.masonry([0, -ROOTS, 0], [[1.9, 0], [1.75, ROOTS + 0.5], [1.6, ROOTS + 0.6], [1.42, 6.3], [1.78, 6.8], [1.78, 7.15]], { ...STONE, foot: 0.55 }, 2, 0.44, false)
 	merlons(b, 5.42, 1.62, 9, [0.62, 0.62, 0.36])
-	b.lathe([0, 5.3, 0], [[1.5, 0], [1.5, 0.15]], 14, OLD_PLANK)
-	b.at(0, 0.1, 1.62, 0, () => door(b, 0.8, 1.5))
+	b.lathe([0, 5.3, 0], [[1.7, 0], [1.7, 0.16]], 14, OLD_PLANK)
+	b.at(0, 0.1, 1.76, 0, () => door(b, 0.8, 1.5))
 	for (const [a, y] of [[0.8, 2.6], [2.4, 3.4], [-0.6, 3.8], [1.6, 4.1]])
 		b.at(Math.sin(a) * 1.5, y, Math.cos(a) * 1.5, a, () => {
 			b.box([0, 0, 0.02], [0.26, 0.8, 0.12], { skin: 'plain', color: 0x1f2023 })
@@ -329,7 +329,7 @@ export const MILL = { hub: 6.6, out: 2.35 }
 export function mill(b: Builder) {
 	{
 		const wall: Paint = { skin: 'plaster', color: 0xe8dfca, foot: 0.62 }
-		b.lathe([0, -ROOTS, 0], [[2.4, 0], [2.3, ROOTS + 0.9]], 14, STONE)
+		b.masonry([0, -ROOTS, 0], [[2.4, 0], [2.3, ROOTS + 0.9]], STONE, 5, 0.44)
 		b.lathe([0, 0.9, 0], [[2.18, 0], [1.6, 5.1]], 14, wall)
 		b.lathe([0, 6, 0], [[1.95, -0.12], [1.9, 0.1], [1.2, 1.1], [0.05, 2]], 14, { skin: 'tile', color: 0x86503a })
 		b.at(0, 0, 2.2, 0, () => door(b, 0.95, 1.7))
@@ -369,7 +369,7 @@ const CHIMNEY = { x: -3, y: 9.6, z: -1.5 }
 function smokestack(b: Builder, color: number) {
 	const { x, y, z } = CHIMNEY
 	b.box([x, -0.6, z], [1.7, 4.2, 1.7], { skin: 'stone', color, foot: 0.6 })
-	b.lathe([x, 3.6, z], [[0.86, 0], [0.62, y - 4.2], [0.8, y - 4], [0.8, y - 3.6]], 10, { skin: 'stone', color, foot: 0.85 }, false)
+	b.masonry([x, 3.6, z], [[0.86, 0], [0.62, y - 4.2], [0.8, y - 4], [0.8, y - 3.6]], { color, foot: 0.85 }, 4, 0.34, false)
 	mouth(b, [x, y, z], 0.8, 0.56)
 }
 
@@ -642,9 +642,9 @@ export const casting = (b: Builder) => b.box([0, 0, 0], [0.46, 0.2, 1.1], { skin
 /** Fonderia: un altoforno a cono con la colata, la tettoia dell'incudine e i lingotti in pila. */
 export function smelter(b: Builder) {
 	const brick: Paint = { skin: 'stone', color: 0x94705c, foot: 0.55 }
-	b.lathe([-2, -ROOTS, -0.4], [[2.75, 0], [2.6, ROOTS + 0.8], [2.35, ROOTS + 1], [1.35, ROOTS + 6.4], [1.6, ROOTS + 6.8], [1.6, ROOTS + 7.3]], 14, brick, false)
+	b.masonry([-2, -ROOTS, -0.4], [[2.75, 0], [2.6, ROOTS + 0.8], [2.35, ROOTS + 1], [1.35, ROOTS + 6.4], [1.6, ROOTS + 6.8], [1.6, ROOTS + 7.3]], brick, 3, 0.42, false)
 	mouth(b, [-2, 7.3, -0.4], 1.6, 1.15)
-	for (const y of [2.6, 4.6]) b.lathe([-2, y, -0.4], [[2.5 - y * 0.185, 0], [2.47 - y * 0.185, 0.22]], 14, IRON, false)
+	for (const y of [2.6, 4.6]) b.lathe([-2, y, -0.4], [[2.57 - y * 0.185, 0], [2.54 - y * 0.185, 0.22]], 14, IRON, false)
 	b.at(-2, 0.1, 2.1, 0, () => embers(b, 1.3, 1.3, false))
 	// Il fuoco nella bocca lo accende `Forge` quando si lavora.
 	// Il canale in discesa, che si apre sulle forme. Il metallo che ci cola dentro lo disegna `Forge`, come i lingotti sotto la tettoia.
@@ -670,9 +670,9 @@ export function bakery(b: Builder) {
 	const wall: Paint = { skin: 'plaster', color: 0xf0dcb0, foot: 0.65 }
 	b.at(-1.8, 0, -0.6, 0, () => workshop(b, 5.6, 4.4, 2.9, wall, 0xb8763a))
 	b.at(-1.8, 0.3, 1.65, 0, () => door(b, 1.1, 1.8))
-	b.lathe([3, -ROOTS, 0], [[2.2, 0], [2.1, ROOTS + 0.9]], 14, STONE)
-	b.lathe([3, 0.9, 0], [[1.95, 0], [1.85, 0.7], [1.4, 1.4], [0.7, 1.85], [0.05, 1.95]], 14, { skin: 'stone', color: 0xc07a58, foot: 0.7 })
-	b.lathe([3, 2.2, -0.7], [[0.5, 0], [0.42, 2.4], [0.56, 2.5], [0.56, 2.75]], 9, { skin: 'stone', color: 0xa8644c }, false)
+	b.masonry([3, -ROOTS, 0], [[2.2, 0], [2.1, ROOTS + 0.9]], STONE, 6, 0.44)
+	b.masonry([3, 0.9, 0], [[1.95, 0], [1.85, 0.7], [1.4, 1.4], [0.7, 1.85], [0.25, 1.95]], { color: 0xc07a58, foot: 0.7 }, 7, 0.32)
+	b.masonry([3, 2.2, -0.7], [[0.5, 0], [0.42, 2.4], [0.56, 2.5], [0.56, 2.75]], { color: 0xa8644c }, 8, 0.3, false)
 	mouth(b, [3, 4.95, -0.7], 0.56, 0.38)
 	b.at(3, 0.85, 1.85, 0, () => embers(b, 1, 0.75))
 	b.at(0.7, 0, 4, 0, () => {
@@ -806,7 +806,7 @@ export const CRAFTS: Partial<Record<GoodId, Craft>> = {
 export const LAMP_HEIGHT = 15
 export function lighthouse(b: Builder) {
 	const [white, red]: Paint[] = [{ skin: 'plaster', color: 0xf0ebdf }, { skin: 'plaster', color: 0xb93a2c }]
-	b.lathe([0, -ROOTS, 0], [[2.7, 0], [2.5, ROOTS + 0.8]], 18, STONE)
+	b.masonry([0, -ROOTS, 0], [[2.7, 0], [2.5, ROOTS + 0.8]], STONE, 9, 0.44)
 	const r = (y: number) => 2.05 - (y / 13.4) * 0.8
 	for (let i = 0; i < 6; i++) {
 		const [y0, y1] = [0.8 + i * 2.1, 0.8 + (i + 1) * 2.1]
