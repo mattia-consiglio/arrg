@@ -1,5 +1,5 @@
 import { Pace } from './pace'
-import { Probe, tell } from './probe'
+import { Probe, tell, typical } from './probe'
 import { isBeast, pointsFor, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
 import type { Point, Ship } from '../sim/types'
@@ -237,7 +237,7 @@ export class Stress {
 	private next() {
 		if (this.at >= 0) {
 			const { name, once } = this.stages[this.at]
-			if (once) this.costs.set(name, { gpu: this.probe.gpuTime, work: this.works.reduce((sum, v) => sum + v, 0) / (this.works.length || 1) })
+			if (once) this.costs.set(name, { gpu: this.probe.gpuTime, work: typical(this.works) })
 			this.works.length = 0
 			const { render, memory, programs } = this.view.renderer.info
 			this.lines.push(

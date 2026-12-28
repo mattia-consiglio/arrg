@@ -31,6 +31,8 @@ interface Chunk {
 	x: number
 	z: number
 	bounds: THREE.Sphere
+	/** Quanto spazio occupa davvero, dalle radici alla cima degli alberi. */
+	box: THREE.Box3
 	far: Model
 	near: Model | null
 	/** Da rifare: l'isola è cambiata. */
@@ -43,13 +45,23 @@ interface Chunk {
 /** I particolari che un riquadro perde a media distanza e sulla mappa, in metri. */
 const MIDDLE = 0.1
 const DISTANT = 0.25
-/** Fin dove può arrivare l'ombra di ciò che sta fuori dall'inquadratura. */
-const SHADOW_REACH = 16
+/** Dove cade l'ombra della cima dell'albero più alto: il sole sta sempre dalla stessa parte, e un riquadro alle spalle dell'ombra non serve. */
+const SHADOW_FALL = new THREE.Vector3(-35, 0, -75).multiplyScalar(14 / 105)
 /** Quanto conta stare ai bordi dell'inquadratura invece che al centro, dove si guarda. */
 const ASIDE = 0.5
 
 /** Quanto lontano si preparano i riquadri che non si vedono ancora. */
 const SOON = 130
+
+/** Foglie, vento e fili d'erba, che il modello della mappa non ha, sporgono di poco. */
+const boxOf = ({ solids }: Model) => {
+	const box = new THREE.Box3()
+	for (const { geometry } of solids) {
+		geometry.computeBoundingBox()
+		box.union(geometry.boundingBox!)
+	}
+	return box.expandByScalar(2)
+}
 
 /** Millisecondi spesi a costruire in questo fotogramma, da tutte le isole. */
 export const building = { spent: 0 }
@@ -81,7 +93,7 @@ export class IslandMesh {
 				yield
 				if (!far) continue
 				const middle = new THREE.Vector3((x + 0.5) * CHUNK, 6, (z + 0.5) * CHUNK)
-				this.chunks.push(Object.assign(chunk, { bounds: new THREE.Sphere(middle, REACH), far, near: null, farOld: false, nearOld: false }))
+				this.chunks.push(Object.assign(chunk, { bounds: new THREE.Sphere(middle, REACH), box: boxOf(far), far, near: null, farOld: false, nearOld: false }))
 			}
 	}
 
@@ -111,7 +123,7 @@ export class IslandMesh {
 	/** Il riquadro che si sta costruendo, un pezzetto a fotogramma. */
 	private work: { chunk: Chunk; detailed: boolean; steps: Generator<void, Model | null> } | null = null
 
-	private readonly around = new THREE.Sphere()
+	private readonly around = new THREE.Box3()
 
 	/** Costruisce i riquadri inquadrati fino all'istante `until`; con `whole` ne finisce comunque uno. `sight` è quanto è lontano il bordo dell'inquadratura. `knows` dice dove si è già stati. */
 	update(frustum: THREE.Frustum, focus: THREE.Vector3, detailed: boolean, until: number, whole: boolean, sight: number, knows: (p: THREE.Vector3) => boolean) {
@@ -148,7 +160,7 @@ export class IslandMesh {
 			const old = near ? chunk.near : chunk.far
 			if (old) this.drop(old)
 			if (near) Object.assign(chunk, { near: value, nearOld: false })
-			else Object.assign(chunk, { far: value, farOld: false })
+			else Object.assign(chunk, { far: value, box: boxOf(value!), farOld: false })
 			this.work = null
 			if (waiting.includes(chunk) && near) this.waiting--
 		}
@@ -157,8 +169,7 @@ export class IslandMesh {
 			const { far, near, bounds } = chunk
 			chunk.weight = 1 - ASIDE * smooth(0.25, 1, away(chunk) / sight)
 			// Chi sta fuori dall'inquadratura conta solo se la sua ombra ci arriva dentro.
-			this.around.set(bounds.center, bounds.radius + SHADOW_REACH)
-			const casts = frustum.intersectsSphere(this.around)
+			const casts = frustum.intersectsBox(chunk.box) || frustum.intersectsBox(this.around.copy(chunk.box).translate(SHADOW_FALL))
 			for (const model of [far, near]) for (const mesh of model?.solids ?? []) mesh.castShadow = casts
 			// Nascosto, non si deve nemmeno guardare che cosa contiene.
 			far.group.visible = casts && (!detailed || !near)

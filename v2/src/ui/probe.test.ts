@@ -6,7 +6,7 @@ const quiet = { shaders: [], shapes: 0, textures: 0, bytes: 0 }
 
 it('uno scatto dice chi ci ha messo di più e che cosa c’era di nuovo', () => {
 	const line = tell({ where: 'giro 1, battaglia', ms: 450, work: 400, laps: [['disegno', 380], ['navi', 15], ['mare', 1]], news: { shaders: ['mostri'], shapes: 23, textures: 0, bytes: 34.2e6 } })
-	expect(line).toBe('450 ms, giro 1, battaglia: calcoli 400 (disegno 380, navi 15), attesa 50; shader nuovi: mostri; 23 forme nuove; 34.2 MB caricati')
+	expect(line).toBe('450 ms, giro 1, battaglia: calcoli 400 (disegno 380, navi 15), attesa 50; shader nuovi: mostri; forme nuove: 23; 34.2 MB caricati')
 })
 
 it('uno scatto senza calcoli né novità è tutto attesa', () => {

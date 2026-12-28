@@ -25,7 +25,8 @@ export interface Jerk {
 	news: News
 }
 
-const mean = (list: number[]) => list.reduce((sum, v) => sum + v, 0) / (list.length || 1)
+/** Il valore di mezzo: uno scatto isolato non lo sposta. */
+export const typical = (list: number[]) => [...list].sort((a, b) => a - b)[list.length >> 1] ?? 0
 const most = <T>(list: Iterable<[string, T]>, size: (value: T) => number) => [...list].sort((a, b) => size(b[1]) - size(a[1])).slice(0, TOP)
 
 /** Racconta uno scatto in una riga: quanto è durato, chi ci ha messo di più e che cosa c'era di nuovo. */
@@ -33,8 +34,8 @@ export function tell({ where, ms, work, laps, news }: Jerk) {
 	const slow = laps.filter(([, t]) => t >= 5).map(([name, t]) => `${name} ${Math.round(t)}`)
 	const fresh = [
 		news.shaders.length && `shader nuovi: ${news.shaders.join(', ')}`,
-		news.shapes > 0 && `${news.shapes} forme nuove`,
-		news.textures > 0 && `${news.textures} texture nuove`,
+		news.shapes > 0 && `forme nuove: ${news.shapes}`,
+		news.textures > 0 && `texture nuove: ${news.textures}`,
 		news.bytes > 1e5 && `${(news.bytes / 1e6).toFixed(1)} MB caricati`,
 	].filter(Boolean)
 	// Il resto lo ha speso la scheda video, o il browser a fare pulizia della memoria.
@@ -150,9 +151,9 @@ export class Probe {
 		}
 	}
 
-	/** Millisecondi medi della scheda video dall'ultimo racconto, null se il browser non li dice. */
+	/** Millisecondi della scheda video in un fotogramma tipico, null se il browser non li dice. */
 	get gpuTime() {
-		return this.gpu.length ? mean(this.gpu) : null
+		return this.gpu.length ? typical(this.gpu) : null
 	}
 
 	/** Racconta la parte finita e ricomincia. */
