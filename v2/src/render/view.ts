@@ -488,6 +488,8 @@ export class View {
 			show(geometry, skin.hollow)
 		}
 		show(beastGeometry(kind), hide.sunken)
+		// Shader uguali, ma pelle e forma sono di ognuno: caricarle sulla scheda video richiede tempo.
+		for (const other of BEASTS.slice(1)) show(beastGeometry(other), createBeastMaterials(this.atmosphere, other, 0, new BeastRig(other)).solid)
 		// I barili usano l'ombra di serie di Three.js: gliela prepara un barile vero.
 		jobs.push(() => {
 			const barrel = new THREE.Mesh(this.barrelGeometry, this.material)
