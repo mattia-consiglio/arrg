@@ -106,6 +106,9 @@ for n in pos:
         bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o; tg=TGT[kind]
         if tris>tg:
             d=o.modifiers.new('d','DECIMATE'); d.ratio=tg/tris; d.use_collapse_triangulate=True
+            if n in('Camicia','Gilet','Calzoni','Colletto'): # gli orli tengono più punti: tagliati a caso fanno le punte
+                from rifinisci import bordi
+                ob_,_=bordi([tuple(p.vertices) for p in o.data.polygons],len(o.data.vertices)); g=o.vertex_groups.new(name='w'); g.add(range(len(ob_)),1,'REPLACE'); g.add([int(i) for i in np.where(ob_)[0]],.12,'REPLACE'); d.vertex_group='w'; d.vertex_group_factor=1
             if n=='Corpo': # viso e mani tengono più triangoli
                 g=o.vertex_groups.new(name='w'); hb={g_.index for g_ in O['Corpo'].vertex_groups if g_.name.startswith(('hand','index','middle','ring','pinky','thumb','Head'))}
                 for j,i in enumerate(use): 
@@ -148,6 +151,9 @@ bpy.ops.object.select_all(action='DESELECT')
 for o,_,_ in LOW: o.select_set(True)
 bpy.context.view_layer.objects.active=LOW[0][0]
 bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(68),island_margin=.0,area_weight=.3); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.object.mode_set(mode='OBJECT')
+# la gonna ha già la sua mappa, tutta intera: tante isole piccole lascerebbero filetti chiari sulle pieghe
+go=O['b_Gonna'].data; a_=go.uv_layers[O['Gonna'].data.uv_layers[0].name].data; b_=go.uv_layers['Mappa'].data
+for i in range(len(b_)): b_[i].uv=(a_[i].uv.x*.42,a_[i].uv.y*.42)
 # il viso conta di più, il resto del corpo e la frutta meno
 sc.frame_set(F0); hz=(rig.matrix_world@rig.pose.bones['Head'].matrix).translation.z
 for o,L,_ in LOW:
@@ -221,6 +227,8 @@ for nm,ty,smp,cs in (('colore','DIFFUSE',16,'sRGB'),('rilievo','NORMAL',16,'Non-
         bpy.ops.object.bake(type=ty,use_selected_to_active=True,cage_extrusion=e,max_ray_distance=e*2.6,margin=6,use_clear=False,**kw); o.hide_render=True
     say('cotto',nm)
 def px(im): a=np.empty(SZ*SZ*4,np.float32); im.pixels.foreach_get(a); return a.reshape(SZ,SZ,4)
+from rifinisci import pulisci_rilievo
+IMG['rilievo'].pixels.foreach_set(pulisci_rilievo(px(IMG['rilievo'])).ravel())
 col=px(IMG['colore']); ao=px(IMG['ombra'])[:,:,:1]; col[:,:,:3]*=(.6+.4*ao); IMG['colore'].pixels.foreach_set(col.ravel())
 os.makedirs('work/gioco',exist_ok=True); s=sc.render.image_settings; s.file_format='WEBP'; s.color_mode='RGB'
 sc.view_settings.view_transform='Standard'; sc.view_settings.look='None'
@@ -244,7 +252,7 @@ flip=lambda q:np.stack([q[:,0],q[:,2],-q[:,1]],1)
 P=np.stack([flip(np.concatenate(x)) for x in PP]); N=np.stack([flip(np.concatenate(x)) for x in NN]); P[:,:,1]+=.0137
 lo,hi=P.min((0,1)),P.max((0,1)); qp=np.round((P-lo)/(hi-lo)*65535).astype('<u2'); qn=np.round(N*127).astype(np.int8)
 head=json.dumps(dict(punti=base,vertici=len(vb),indici=len(tri),pose=NF,durata=1.2,velocita=sc['velocita'],lo=lo.tolist(),hi=hi.tolist())).encode(); head+=b' '*(-len(head)%4)
-with open('work/gioco/portatrice.bin','wb') as f:
+with open('work/gioco/passo.bin','wb') as f:
     f.write(struct.pack('<I',len(head))+head); 
     for a in (np.array(vb,'<u2'),np.array(vu,'<u2'),np.array(tri,'<u2')): f.write(a.tobytes())
     f.write(qp.tobytes()); f.write(qn.tobytes())

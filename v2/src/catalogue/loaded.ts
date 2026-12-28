@@ -1,8 +1,5 @@
-import { loadBearer, type Bearer } from '../render/bearer'
+import { walker, type Walker } from '../render/walkers'
 
-/** I modelli che arrivano da un file: si aspettano prima di disegnare il catalogo. */
-export let bearer: Bearer | null = null
-export const ready = loadBearer().then(
-	loaded => void (bearer = loaded),
-	(error: unknown) => console.error('La portatrice non si è caricata', error),
-)
+/** Le persone arrivate da un file: si caricano solo quando si guarda la loro scheda. */
+export const walkers = new Map<string, Walker>()
+export const bring = async (name: string) => void walkers.set(name, await walker(name))

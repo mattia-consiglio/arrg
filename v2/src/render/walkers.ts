@@ -1,11 +1,8 @@
 import * as THREE from 'three'
-import color from './bearer/colore.webp'
-import relief from './bearer/rilievo.webp'
-import table from './bearer/portatrice.bin?url'
 import { patched, type Shader } from './materials'
 
 /**
- * La donna con la cesta, ricavata dal modello in alta definizione fatto con Blender (v2/blender/portatrice).
+ * Le persone che camminano ricavate dai modelli in alta definizione fatti con Blender (v2/blender).
  * Il passo, con le stoffe già simulate, sta in una tabella: una riga per posa, una colonna per punto.
  */
 interface Head {
@@ -48,7 +45,7 @@ const POSES = `
 		return mix(posed(from, pose), posed(from, pose + 1.0), uStep - pose);
 	}`
 
-export async function loadBearer() {
+async function loadWalker({ color, relief, table }: Record<'color' | 'relief' | 'table', string>) {
 	const image = async (url: string) => {
 		const map = await new THREE.TextureLoader().loadAsync(url)
 		map.anisotropy = 4
@@ -105,4 +102,14 @@ export async function loadBearer() {
 	const step = (turn: number) => void (uniforms.uStep.value = (((turn % 1) + 1) % 1) * pose)
 	return { mesh, step, lasts: head.durata, speed: head.velocita }
 }
-export type Bearer = Awaited<ReturnType<typeof loadBearer>>
+export type Walker = Awaited<ReturnType<typeof loadWalker>>
+
+/** Una cartella per persona: colore, rilievo e tabella del movimento. */
+const files = import.meta.glob<string>('./people/*/*.{webp,bin}', { query: '?url', import: 'default', eager: true })
+const coming = new Map<string, Promise<Walker>>()
+/** Ogni persona si carica una volta sola, quando serve. */
+export function walker(name: string) {
+	const file = (what: string) => files[`./people/${name}/${what}`]
+	if (!coming.has(name)) coming.set(name, loadWalker({ color: file('colore.webp'), relief: file('rilievo.webp'), table: file('passo.bin') }))
+	return coming.get(name)!
+}

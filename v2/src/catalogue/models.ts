@@ -11,6 +11,7 @@ import type { SkinId } from '../render/islandSkin'
 import { towerGeometry } from '../render/towerModel'
 import { CATEGORIES } from '../sim/data'
 import type { GoodId } from '../sim/types'
+import { bring } from './loaded'
 import { man, woman, type Frame, type Land, type Stage } from './stage'
 
 export interface Model {
@@ -19,6 +20,8 @@ export interface Model {
 	name: string
 	note: string
 	make: (stage: Stage) => Frame | void
+	/** Ciò che va scaricato prima di disegnarlo. */
+	wait?: () => Promise<void>
 }
 export interface Group {
 	letter: string
@@ -30,7 +33,7 @@ const groups: Group[] = []
 const group = (letter: string, title: string) => {
 	const models: Model[] = []
 	groups.push({ letter, title, models })
-	return (name: string, note: string, make: Model['make']) => void models.push({ id: `${letter}${models.length + 1}`, name, note, make })
+	return (name: string, note: string, make: Model['make'], wait?: Model['wait']) => void models.push({ id: `${letter}${models.length + 1}`, name, note, make, wait })
 }
 const FRONT = Math.PI / 4 - 0.6
 const smith = { apron: 0x6a4a34, hat: null, beard: true } as const
@@ -145,7 +148,12 @@ people('Mani', 'Distesa, a riposo, su un manico, sotto una cassa, sull’orlo di
 		raised(b, basket.x, () => b.tube([[rim[0], rim[1], -0.14], [rim[0], rim[1], 0.14]], () => 0.022, 10, 1, { skin: 'bark', color: 0xcaa062 }))
 	}, 0, 0, Math.PI / 4)
 })
-people('Portatrice di frutta', 'Prova nata da Blender: corpo vero, gonna e camicia simulate, una mano sull’orlo', s => s.bearer())
+/** Persone fatte con Blender: la cartella in `render/people`, il nome, la nota. */
+const fromBlender: [string, string, string][] = [
+	['portatrice', 'Portatrice di frutta', 'Prova nata da Blender: corpo vero, gonna e camicia simulate, una mano sull’orlo'],
+	['lavoratore', 'Uomo da lavoro', 'Prova nata da Blender: gilet, calzoni larghi al ginocchio, calze e scarpe con la fibbia'],
+]
+for (const [folder, name, note] of fromBlender) people(name, note, s => s.walker(folder), () => bring(folder))
 
 const nature = group('A', 'Animali e piante')
 nature('Cavallo', 'Cavallo da tiro con i finimenti', s => s.beast({ horse: true, coat: 0x7a4a2c, size: 1.14 }))

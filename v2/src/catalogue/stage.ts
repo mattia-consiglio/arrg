@@ -6,7 +6,6 @@ import { createBeastMaterials } from '../render/beastMaterial'
 import { beastGeometry } from '../render/beastModel'
 import { BeastRig } from '../render/beastRig'
 import { Builder } from '../render/builder'
-import type { Bearer } from '../render/bearer'
 import { Buoys } from '../render/buoys'
 import { Cast, drawBeast, drawPerson, footShade, lookOf, PACE, type Beast, type Load, type Look, type Part, type Pose } from '../render/figures'
 import { March } from '../render/gait'
@@ -22,6 +21,7 @@ import { hash } from '../render/voxel'
 import { createShipMaterials } from '../render/shipMaterial'
 import { shipGeometry, shipLights, type ShipCategory } from '../render/shipModel'
 import { stowed } from '../render/wagons'
+import { walkers } from './loaded'
 
 /** Ciò che si muove: riceve il tempo e quanto ne è passato. */
 export type Frame = (time: number, dt: number) => void
@@ -57,6 +57,10 @@ export class Stage {
 	readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -400, 400)
 	readonly renderer: THREE.WebGLRenderer
 	private readonly sun = new THREE.DirectionalLight(0xfff0d8, 2.6)
+	private readonly glare = new THREE.HemisphereLight(0xcfe4ff, 0x6a6a44, 1.5)
+	/** Una fiamma vera, per chi è fatto con Blender: di notte modella pelle e stoffe e butta ombre. */
+	private readonly flame = new THREE.PointLight(0xff9a48, 0, 0, 1.5)
+	private burning: { x: number; y: number; z: number; power: number } | null = null
 	private readonly atmosphere: Atmosphere
 	readonly materials: ReturnType<typeof createIslandMaterials>
 	private readonly hulls: ReturnType<typeof createShipMaterials>
@@ -83,7 +87,7 @@ export class Stage {
 	/** Quanti secondi dura un giro dell'animazione, prima che ricominci: null se il modello sta fermo. */
 	loop: number | null = null
 
-	constructor(canvas: HTMLCanvasElement, private readonly porter: Bearer | null = null) {
+	constructor(canvas: HTMLCanvasElement) {
 		this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
 		this.renderer.shadowMap.enabled = true
 		this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
@@ -92,7 +96,13 @@ export class Stage {
 		sun.castShadow = true
 		sun.shadow.mapSize.set(2048, 2048)
 		sun.shadow.normalBias = 0.02
-		scene.add(sun, sun.target, new THREE.HemisphereLight(0xcfe4ff, 0x6a6a44, 1.5), this.things)
+		this.flame.castShadow = true
+		this.flame.shadow.mapSize.set(1024, 1024)
+		this.flame.shadow.normalBias = 0.012
+		this.flame.shadow.radius = 5
+		this.flame.shadow.camera.near = 0.12
+		this.flame.visible = false
+		scene.add(sun, sun.target, this.glare, this.flame, this.things)
 		this.atmosphere = new Atmosphere(new Game(3).vision, [], 1)
 		// Qui non c'è nebbia: si vede tutto.
 		Object.assign(this.atmosphere, { fog: () => {} })
@@ -111,6 +121,7 @@ export class Stage {
 		this.panes = []
 		this.people = []
 		this.helper = null
+		this.burning = null
 		this.buoys = []
 		this.land = { top: 'grass' }
 		this.loop = null
@@ -125,7 +136,7 @@ export class Stage {
 	private settle({ x, z, foot, low }: { x: number; z: number; foot: number; low: number }) {
 		const { top, dirt = 0 } = this.land
 		// Accanto a una persona l'erba del gioco sarebbe a quadretti enormi: una zolla piccola si disegna più grande e si rimpicciolisce.
-		const real = foot * 1.03 + 0.25
+		const real = Math.max(foot * 1.03 + 0.25, this.burning ? 1.15 : 0)
 		const wide = top === 'sea' ? real : Math.max(real, 3.4)
 		const deep = Math.max(0.25, wide * 0.2)
 		const n = 56
@@ -162,16 +173,38 @@ export class Stage {
 			if (!this.panes.length) {
 				const r = foot + 0.1
 				this.helper = { x, z, reach: Math.max(3, foot * 2.2) }
+				if (this.burning) this.lamppost(x + 0.8, z - 0.55, low)
+				else {
 				const lamp = this.prop(b => {
 					lantern(b, [0, 0.05, 0])
 					b.lamp([0, 0.09, 0.1], 0.16, 0.2)
 					b.at(0, 0, 0, Math.PI / 2, () => b.lamp([0, 0.09, 0.1], 0.16, 0.2))
 				}, x - r * 0.42, z + r * 0.9, 0, low)
 				lamp.scale.setScalar(Math.min(1, 0.4 + foot * 0.2))
+				}
 			}
 		}
-		this.half = Math.max(this.half, real * (top === 'sea' ? 1.1 : 1.04))
+		this.half = Math.max(this.half, real * (top === 'sea' ? 1.1 : this.burning ? 0.92 : 1.04))
 		this.reframe()
+	}
+
+	/** Un palo con la lanterna appesa accanto a chi cammina: la luce viene dall'altezza del petto. */
+	private lamppost(x: number, z: number, low: number) {
+		const wood = { skin: 'plank', color: 0x6a4e34 } as const
+		this.prop(b => {
+			b.beam([0, 0, 0], [0, 1.95, 0], 0.07, 0.07, wood)
+			b.beam([0, 1.5, 0], [-0.17, 1.82, 0], 0.035, 0.035, wood)
+			b.beam([0.06, 1.84, 0], [-0.32, 1.84, 0], 0.05, 0.05, wood)
+		}, x, z, 0, low)
+		const lamp = this.prop(b => {
+			lantern(b, [0, 0, 0])
+			b.lamp([0, 0.04, 0.1], 0.16, 0.2)
+			b.at(0, 0, 0, Math.PI / 2, () => b.lamp([0, 0.04, 0.1], 0.16, 0.2))
+		}, x - 0.27, z, 0, low + 1.47)
+		lamp.scale.setScalar(0.6)
+		// La luce nasce qui dentro: il vetro e la gabbia non la fermano.
+		lamp.castShadow = false
+		Object.assign(this.burning!, { x: x - 0.27, y: low + 1.54, z })
 	}
 
 	private reframe() {
@@ -263,6 +296,14 @@ export class Stage {
 			for (const { x, z, size } of this.people) lights.block({ x, z, floor: 0, r: 0.24 * size, high: 1.8 * size })
 			for (const buoys of this.buoys) buoys.shine(lights, dark, { x: 0, z: 0 }, 99)
 		}
+		const { flame, burning } = this
+		flame.visible = dark > 0 && !!burning
+		if (flame.visible) {
+			flame.position.copy(burning!)
+			flame.intensity = burning!.power * dark * (0.95 + 0.05 * Math.sin(this.time * 5.3) * Math.sin(this.time * 3.1))
+		}
+		this.sun.intensity = 2.6 * (flame.visible ? 1 - 0.72 * dark : 1)
+		this.glare.intensity = 1.5 * (flame.visible ? 1 - 0.3 * dark : 1)
 		lights.render(this.renderer, this.camera)
 		this.renderer.render(this.scene, this.camera)
 	}
@@ -336,14 +377,15 @@ export class Stage {
 		})
 	}
 
-	/** La donna con la cesta fatta con Blender, che cammina sul posto. */
-	bearer() {
-		const bearer = this.porter
-		if (!bearer) return
+	/** Una persona fatta con Blender, che cammina sul posto. */
+	walker(name: string) {
+		const walker = walkers.get(name)
+		if (!walker) return
 		this.people.push({ x: 0, z: 0, size: 0.95 })
-		this.loop = bearer.lasts
-		this.add(bearer.mesh(), 0, 0, Math.PI / 4)
-		this.frames.push(time => bearer.step(time / bearer.lasts))
+		this.burning = { x: 0, y: 1.5, z: 0, power: 5 }
+		this.loop = walker.lasts
+		this.add(walker.mesh(), 0, 0, Math.PI / 4)
+		this.frames.push(time => walker.step(time / walker.lasts))
 	}
 
 	beast(beast: Beast, x = 0, z = 0, heading = 0, speed = 1.1) {
