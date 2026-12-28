@@ -238,6 +238,9 @@ export const scrollTo = ({ act, why }: Hint): Hint => ({ act: 'Scorri da questa 
 /** Quanto lontano dal punto indicato sta la spiegazione: in mezzo c'è la mano. */
 const HAND_ROOM = 70
 
+/** Millisecondi in cui una spiegazione appena comparsa non si può toccare. */
+const SETTLE = 350
+
 /** Il riquadro illuminato e il dito che indicano dove toccare, un pulsante oppure un punto del mare, con scritto a cosa serve. */
 export class Guide {
 	private root: HTMLElement | null = null
@@ -246,8 +249,23 @@ export class Guide {
 	private left = 0
 	private told: Hint | null = null
 	private far = false
+	/** Dove sta sullo schermo il punto del mare indicato, null se si indica un pulsante. */
+	private spot: Pointed | null = null
+	/** Quando è comparsa la spiegazione di adesso. */
+	private since = 0
 	/** Misure della spiegazione, prese solo quando cambia. */
 	private size = { w: 0, h: 0, screen: 0 }
+
+	/** `reach` fa ciò che si farebbe toccando il punto del mare indicato. */
+	constructor(private readonly reach: (spot: Pointed) => void) {}
+
+	/** Toccare la spiegazione, o la freccia, vale come toccare ciò che indicano. */
+	follow = () => {
+		// Un secondo tocco dato per sbaglio non deve eseguire anche il passo dopo.
+		if (performance.now() - this.since < SETTLE) return
+		if (this.button) (this.button as HTMLElement).click()
+		else if (this.spot) this.reach(this.spot)
+	}
 
 	hold = (root: HTMLElement | null) => {
 		this.root = root
@@ -278,6 +296,7 @@ export class Guide {
 		const spot = box
 			? { x: box.left + box.width / 2, y: box.bottom + REACH > height ? box.top : box.bottom, turn: box.bottom + REACH > height ? Math.PI : 0, beyond: false }
 			: pointAt(at!, upright ? { left: 34, right: width - 34, top: 190, bottom: height - 190 } : { left: 34, right: width - 90, top: 70, bottom: height - 70 })
+		this.spot = box ? null : spot
 		root.classList.toggle('world', !box)
 		root.classList.toggle('beyond', spot.beyond)
 		ring.hidden = spot.beyond
@@ -292,6 +311,7 @@ export class Guide {
 		if (!hint) return
 		if (hint !== this.told || spot.beyond !== this.far || this.size.screen !== screen.width) {
 			this.told = hint
+			this.since = performance.now()
 			this.far = spot.beyond
 			const { act, why } = spot.beyond ? scrollTo(hint) : hint
 			note.children[0].textContent = act

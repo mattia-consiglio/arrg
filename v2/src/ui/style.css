@@ -2529,7 +2529,20 @@ div.node {
 	color: #fff6e0;
 	background: var(--ink);
 	border: 3px solid var(--gold);
+	box-shadow: 0 4px 0 #a8791f;
 	line-height: 1.15;
+}
+/* Si toccano al posto di ciò che indicano. */
+.guide p,
+.guide .arrow {
+	pointer-events: auto;
+	cursor: pointer;
+	touch-action: manipulation;
+	user-select: none;
+}
+.guide p:active,
+.guide .arrow:active {
+	filter: brightness(1.35);
 }
 .guide p b {
 	display: block;

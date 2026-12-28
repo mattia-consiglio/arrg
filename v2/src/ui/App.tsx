@@ -64,9 +64,9 @@ export function App() {
 					<i />
 					<span>
 						<img alt="" />
-						<img className="arrow" alt="" />
+						<img className="arrow" alt="" onClick={session.guide.follow} />
 					</span>
-					<p>
+					<p onClick={session.guide.follow}>
 						<b />
 						<small />
 					</p>

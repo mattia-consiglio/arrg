@@ -29,7 +29,7 @@ import { suggestRoutes } from '../sim/advice'
 import { GATE, GATES, originOf, PITCH, seaAt } from '../sim/chart'
 import { goodsIn, seaIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
 import { Cloud } from './cloud'
-import { CHAPTERS, MISSIONS, type Mission, type Reward } from '../sim/missions'
+import { CHAPTERS, MISSIONS, type Aim, type Mission, type Reward } from '../sim/missions'
 import { COLLECT, EXIT, Guide, MEND, WEAK, seekTaps, stepsOf } from './guide'
 import type { IconName } from './Icon'
 import { Anchored, type Box } from './anchored'
@@ -1085,7 +1085,20 @@ export class Session {
 
 	// --- Missioni ---
 
-	readonly guide = new Guide()
+	readonly guide = new Guide(spot => {
+		const { aimed } = this
+		if (!aimed) return
+		if (spot.beyond) this.look(aimed.at)
+		else if (aimed.shipId !== undefined && this.game.ship(aimed.shipId)) this.view.selectedId = aimed.shipId
+		else this.tap(spot.x, spot.y, false)
+		this.publish()
+	})
+	/** Il punto del mare che la guida indica. */
+	private aimed: Aim | null = null
+	private look(at: Point) {
+		if (this.view.mapOpen) this.view.lookAt(at)
+		else this.view.visit(at)
+	}
 	/** La missione di cui il giocatore ha chiesto dove si compie. */
 	private shown: string | null = null
 	/** Missioni compiute da annunciare, la prima è quella a schermo. */
@@ -1106,8 +1119,7 @@ export class Session {
 		const aim = mission.aim?.(this.game)
 		if (mission.after && !aim) this.say('Adesso non ce ne sono in giro: torneranno tra poco', 4)
 		if (aim) {
-			if (this.view.mapOpen) this.view.lookAt(aim.at)
-			else this.view.visit(aim.at)
+			this.look(aim.at)
 			if (aim.shipId !== undefined) this.view.selectedId = aim.shipId
 		}
 		this.publish()
@@ -1156,9 +1168,11 @@ export class Session {
 			const { dock } = game.nearestPort()
 			const heading = player.path[player.path.length - 1]
 			const mending = player.docked || (!!heading && Math.hypot(heading.x - dock.x, heading.z - dock.z) < UNDER_WAY)
+			this.aimed = { at: dock }
 			return this.guide.update(dt, [], mending ? null : view.toScreen(dock), MEND)
 		}
 		const aim = current.aim?.(game)
+		this.aimed = aim ?? null
 		const steps = this.stepsNow(current)
 		const { taps = [], inside, seek, there: hint, planks = 0 } = steps
 		const stored = player.cargo.plank + (game.port?.owner === 'player' ? game.port.stock.plank : 0)
