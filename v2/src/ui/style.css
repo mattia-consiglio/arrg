@@ -1551,6 +1551,10 @@ ul.crew.known {
 .diagnosis button {
 	color: #2a1a10;
 }
+.diagnosis a {
+	margin-left: 10px;
+	color: #ffd76a;
+}
 .diagnosis pre {
 	max-height: 40vh;
 	margin: 8px 0 0;

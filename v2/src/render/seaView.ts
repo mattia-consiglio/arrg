@@ -34,6 +34,8 @@ export class SeaView {
 	private life: IslandLife | null = null
 	private surf: Surf | null = null
 	private buoys: Buoys | null = null
+	/** Quanto è costruito, da 0 a 1. */
+	built = 0
 
 	constructor(private readonly shore: Founding, private readonly brushes: Brushes) {
 		this.water = brushes.water.sea(originOf(shore.sea.number), shore.ports, shore.sea)
@@ -53,6 +55,8 @@ export class SeaView {
 			this.islands.push(mesh)
 			this.group.add(mesh.group)
 			yield* mesh.raise()
+			this.built = this.islands.length / (islands.length + 1)
+			yield
 		}
 		yield* this.water.chart(islands, terrains)
 		this.life = new IslandLife(terrains, materials, particles)
@@ -61,6 +65,7 @@ export class SeaView {
 		yield
 		this.buoys = new Buoys(ports, islands, materials.tower, lamps)
 		this.group.add(this.life.group, this.surf.mesh, this.buoys.group)
+		this.built = 1
 	}
 
 	/** `clock` è l'ora del mondo. Dove è sempre notte si lavora a turni, e non ci si ferma mai. Restituisce quanti riquadri di isola ha costruito, al massimo `budget`. */

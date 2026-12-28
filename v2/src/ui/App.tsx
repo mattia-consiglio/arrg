@@ -13,6 +13,7 @@ import { PortPanel, type Links } from './PortPage'
 import { SettingsPanel, ShipPanel, type PanelName } from './Panels'
 import { DashButton, WarshipCard } from './FleetPanels'
 import { Bench } from './Bench'
+import { finish, report } from './loading'
 import { capacity, clock, decimal, fixed } from './format'
 import { Victory } from './Seas'
 import { Session, type Hud } from './session'
@@ -26,18 +27,28 @@ export function App() {
 	const [failed, setFailed] = useState(false)
 
 	useEffect(() => {
-		let created: Session
-		try {
-			created = new Session(canvas.current!, overlay.current!)
-		} catch (error) {
-			console.error(error)
-			setFailed(true)
-			return
+		let created: Session | undefined
+		const open = async () => {
+			try {
+				created = new Session(canvas.current!, overlay.current!)
+				// Per provare il gioco dalla console durante lo sviluppo.
+				if (import.meta.env.DEV) Object.assign(window, { arrg: created })
+				if (!(await created.start(report))) return
+				setSession(created)
+				finish()
+			} catch (error) {
+				console.error(error)
+				setFailed(true)
+				finish()
+			}
 		}
-		// Per provare il gioco dalla console durante lo sviluppo.
-		if (import.meta.env.DEV) Object.assign(window, { arrg: created })
-		setSession(created)
-		return () => created.dispose()
+		report('Apro la partita', 0)
+		// Il primo lavoro è lungo: prima si lascia comparire la scritta.
+		const timer = window.setTimeout(() => void open(), 30)
+		return () => {
+			window.clearTimeout(timer)
+			created?.dispose()
+		}
 	}, [])
 
 	return (
@@ -66,7 +77,7 @@ function DiagnosisCard({ read }: { read: () => string }) {
 		)
 	return (
 		<section className="diagnosis" aria-label="Diagnosi della grafica">
-			<button onClick={copy}>{copied ? 'Copiata' : 'Copia la diagnosi'}</button>
+			<button onClick={copy}>{copied ? 'Copiata' : 'Copia la diagnosi'}</button> <a href="/v2/">Torna al gioco</a>
 			<pre>{text}</pre>
 		</section>
 	)
