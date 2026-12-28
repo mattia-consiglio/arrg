@@ -442,13 +442,13 @@ export class View {
 	}
 
 	/** Il porto amico toccato mentre si sceglie una rotta: va bene anche vicino al molo o al suo nome. */
-	stopAt(px: number, py: number): number | null {
+	stopAt(px: number, py: number, reach = 52): number | null {
 		const near = this.game.world.ports
 			.filter(p => this.game.vision.knows(p.dock))
 			.map(p => ({ id: p.id, at: this.toScreen(p.dock) }))
 			.map(({ id, at }) => ({ id, d: Math.hypot(at.x - px, at.y - py) }))
 			.sort((a, b) => a.d - b.d)[0]
-		return near && near.d < 52 ? near.id : this.portAt(px, py)
+		return near && near.d < reach ? near.id : this.portAt(px, py)
 	}
 
 	/** La mappa è abbastanza vicina da leggere i nomi dei porti. */

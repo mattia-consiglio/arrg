@@ -36,6 +36,7 @@ function Foe({ foe, session, picked }: { foe: FoundShip | FoundLair; session: Se
 				</small>
 			</span>
 			<IconButton icon="center" label="Mostra sulla mappa" act={() => session.show(foe.at)} />
+			<IconButton icon="sails" label="Vai lì" act={() => session.goThere(foe.at, category ? CATEGORIES[category].name : 'il covo')} />
 			<IconButton icon="attack" label="Vai ad attaccare" fire act={() => session.hunt(foe)} />
 		</div>
 	)
@@ -56,14 +57,15 @@ export function SearchPanel({ search, hud, session }: { search: Search; hud: Hud
 				<IconButton icon="close" label="Chiudi la ricerca" act={() => session.openSearch(null)} />
 			</header>
 			<div className="body">
-				<Tabs tabs={TABS} value={kind} change={next => set({ kind: next, good: null, level: null })} />
+				<Tabs tabs={TABS} value={kind} change={next => set({ kind: next, good: null, level: null, picked: undefined })} />
 				{picked && <Foe foe={picked} session={session} picked />}
-				{hud.chosen !== null && (
-					<button className="with-icon wide" onClick={() => session.sailToPort(hud.chosen!)}>
-						<Icon name="port" size={24} /> Naviga a questo porto
+				{hud.chosen !== null && !session.boundFor(hud.chosen) && (
+					<button className="with-icon wide" onClick={() => session.goThere({ portId: hud.chosen! }, session.game.world.ports.find(p => p.id === hud.chosen)!.name)}>
+						<Icon name="sails" size={24} /> Vai lì
 					</button>
 				)}
 				{hud.chosen !== null && <PortSheet portId={hud.chosen} hud={hud} session={session} />}
+				{kind === 'goods' && <p className="lead">Tocca qualsiasi punto o porto della mappa per andarci.</p>}
 				{kind === 'goods' && !good && (
 					<GoodGrid goods={[...session.goods, ...GOOD_IDS.filter(id => GOODS[id].rare && hud.cargo[id] > 0)]} act={id => set({ good: id })} />
 				)}
@@ -77,7 +79,7 @@ export function SearchPanel({ search, hud, session }: { search: Search; hud: Hud
 				)}
 				{kind !== 'goods' && (
 					<>
-						<p className="lead">Con le spade vai ad attaccare. Tocca la mappa per navigare lì. Si trova solo ciò che sta nel mare già esplorato.</p>
+						<p className="lead">Con la vela vai lì, con le spade attacchi. Tocca qualsiasi punto della mappa per andarci. Si trova solo ciò che sta nel mare già esplorato.</p>
 						<div className="levels" role="group" aria-label="Livello">
 							<button aria-pressed={level === null} onClick={() => set({ level: null })}>
 								Tutti

@@ -1747,7 +1747,12 @@ ul.crew.known {
 	color: var(--ink);
 	background: var(--gold);
 }
+.row.foe button {
+	min-width: 52px;
+	padding: 0 8px;
+}
 .row.foe {
+	flex-wrap: nowrap;
 	gap: 8px;
 }
 .row.foe.picked {

@@ -45,6 +45,8 @@ const TINY = 30
 /** Quanto restano a schermo le righe del bottino, e quante al massimo. */
 const LOOT_SECONDS = 6
 const LOOT_LINES = 7
+/** Quanto lontano da un segno sulla mappa, in pixel, un tocco vale ancora per lui. */
+const TOUCH = 30
 const COMPASS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest']
 /** Secondi tra una copia su Drive e la successiva. */
 const CLOUD_EVERY = 120
@@ -600,7 +602,24 @@ export class Session {
 		this.view.center()
 		this.publish()
 	}
-	/** Un tocco sulla mappa mentre si cerca: un nemico o un porto si aprono, il mare è una meta. */
+	/** Salpa verso ciò che si è trovato, porto o punto del mare. La ricerca resta aperta: si vede la rotta e si può cambiare idea. */
+	goThere = (to: { x: number; z: number } | { portId: number }, name = 'quel punto') => {
+		if (!this.game.player) return
+		if ('portId' in to) {
+			if (this.boundFor(to.portId)) return this.say(`${this.game.player.docked ? 'Sei già a' : 'La nave va già a'} ${name}`)
+			this.game.disengage()
+			this.game.dockAt(to.portId)
+		} else {
+			// Chi va in un punto preciso non vuole fermarsi a combattere.
+			this.game.disengage()
+			this.game.sailTo(to)
+		}
+		this.say(`Si salpa verso ${name}`)
+		this.publish()
+	}
+	/** Vero se la nave è già diretta, o ormeggiata, a quel porto. */
+	boundFor = (portId: number) => this.game.player?.dockPort === portId && !this.game.player.chasing
+	/** Un tocco sulla mappa mentre si cerca porta lì la nave, qualunque cosa si tocchi: di un nemico o un porto si apre anche la scheda. */
 	private tapSearch(search: Search, x: number, y: number) {
 		const near = (at: { x: number; z: number }) => {
 			const p = this.view.toScreen(at)
@@ -608,21 +627,20 @@ export class Session {
 		}
 		const mark = this.found()
 			.map(f => ({ key: f.key, d: near(f.at) }))
-			.filter(f => f.d < 30)
+			.filter(f => f.d < TOUCH)
 			.sort((a, b) => a.d - b.d)[0]
-		const port = mark ? null : this.view.stopAt(x, y)
+		const port = mark ? null : this.view.stopAt(x, y, TOUCH)
 		const ship = mark || port !== null ? null : this.view.shipAt(x, y)
 		const lair = ship && isBeast(ship.category) ? this.game.world.lairs.find(l => l.shipId === ship.id) : undefined
 		const picked = mark?.key ?? (lair ? `lair-${lair.id}` : ship?.owner === 'enemy' ? `ship-${ship.id}` : undefined)
 		this.search = { ...search, picked }
 		this.choosePort(port)
-		if (picked || port !== null) return
-		const sea = this.view.seaAt(x, y)
-		if (!sea || !this.game.player) return
 		this.view.markTap(x, y)
-		this.game.sailTo(sea)
-		this.say('Si salpa verso quel punto')
-		this.publish()
+		const foe = this.picked()
+		if (foe) return this.goThere(foe.at, foe.category ? CATEGORIES[foe.category].name : 'il covo')
+		if (port !== null) return this.goThere({ portId: port }, this.portById(port).name)
+		const sea = this.view.seaAt(x, y)
+		if (sea) this.goThere(sea)
 	}
 	/** Si mostra solo per le rotte lunghe, ma poi fino all'arrivo. */
 	private voyaging = false
