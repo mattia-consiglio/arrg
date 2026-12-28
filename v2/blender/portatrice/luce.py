@@ -19,7 +19,7 @@ def lamp(n,ty,loc,to,en,col,size):
     else: l.size=size
 lamp('Sole','SUN',(-2.2,-3,3.6),(0,0,1),3.6,(1,.9,.76),.02); lamp('Riflesso','AREA',(2.6,-2.2,1.2),(0,0,1.2),45,(1,.86,.7),2.2); lamp('Contro','AREA',(1.5,2.6,2.4),(0,0,1.3),60,(.75,.86,1),1.4)
 # terra sabbiosa e sfondo
-me=bpy.data.meshes.new('Terra'); me.from_pydata([(-30,-30,-.0137),(30,-30,-.0137),(30,30,-.0137),(-30,30,-.0137)],[],[(0,1,2,3)]); g=bpy.data.objects.new('Terra',me); sc.collection.objects.link(g)
+TERRA=sc.get('terra',-.0137); me=bpy.data.meshes.new('Terra'); me.from_pydata([(-30,-30,TERRA),(30,-30,TERRA),(30,30,TERRA),(-30,30,TERRA)],[],[(0,1,2,3)]); g=bpy.data.objects.new('Terra',me); sc.collection.objects.link(g)
 m=bpy.data.materials.new('Sabbia'); m.use_nodes=True; n,l=m.node_tree.nodes,m.node_tree.links; b=n['Principled BSDF']; b.inputs['Roughness'].default_value=.95; tc=n.new('ShaderNodeTexCoord'); n1=n.new('ShaderNodeTexNoise'); n1.inputs['Scale'].default_value=9; n1.inputs['Detail'].default_value=12; l.new(tc.outputs['Object'],n1.inputs['Vector'])
 r=n.new('ShaderNodeValToRGB'); r.color_ramp.elements[0].color=(.30,.215,.13,1); r.color_ramp.elements[1].color=(.52,.40,.27,1); l.new(n1.outputs[0],r.inputs[0]); l.new(r.outputs[0],b.inputs['Base Color']); bp=n.new('ShaderNodeBump'); bp.inputs['Strength'].default_value=.5; bp.inputs['Distance'].default_value=.012; l.new(n1.outputs[0],bp.inputs['Height']); l.new(bp.outputs[0],b.inputs['Normal']); me.materials.append(m)
 cam=bpy.data.objects.new('Camera',bpy.data.cameras.new('Camera')); sc.collection.objects.link(cam); sc.camera=cam; cam.data.lens=70; cam.data.sensor_fit='VERTICAL'; cam.data.sensor_height=36; cam.data.dof.use_dof=True; cam.data.dof.aperture_fstop=2.8
