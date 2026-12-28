@@ -6,10 +6,10 @@ import { POND_COMMON, POND_VERTEX, pondColor } from './pond'
 import { WIND_GLSL } from './wind'
 
 /** Di che cosa è fatta una superficie: ogni materia ha il suo rilievo, tutti nella stessa texture a strati. */
-export const SKIN = { plain: 0, grass: 1, sand: 2, rock: 3, soil: 4, plank: 5, stone: 6, tile: 7, leaf: 8, plaster: 9, bark: 10, molten: 11, block: 12, gravel: 13, cloth: 14, flesh: 15, hide: 16, iron: 17, copper: 18, coat: 19 } as const
+export const SKIN = { plain: 0, grass: 1, sand: 2, rock: 3, soil: 4, plank: 5, stone: 6, tile: 7, leaf: 8, plaster: 9, bark: 10, molten: 11, block: 12, gravel: 13, cloth: 14, flesh: 15, hide: 16, iron: 17, copper: 18, coat: 19, gem: 20 } as const
 export type SkinId = keyof typeof SKIN
 /** Quante unità di mondo copre il disegno prima di ripetersi. */
-export const SPAN: Record<SkinId, number> = { plain: 8, grass: 8, sand: 15, rock: 9, soil: 9, plank: 3.6, stone: 4.2, tile: 3.4, leaf: 3.4, plaster: 6, bark: 2.4, molten: 2.6, block: 2.3, gravel: 9, cloth: 0.62, flesh: 0.5, hide: 0.6, iron: 1.5, copper: 1.5, coat: 1.3 }
+export const SPAN: Record<SkinId, number> = { plain: 8, grass: 8, sand: 15, rock: 9, soil: 9, plank: 3.6, stone: 4.2, tile: 3.4, leaf: 3.4, plaster: 6, bark: 2.4, molten: 2.6, block: 2.3, gravel: 9, cloth: 0.62, flesh: 0.5, hide: 0.6, iron: 1.5, copper: 1.5, coat: 1.3, gem: 8 }
 
 const SIZE = 256
 const TAU = Math.PI * 2
@@ -301,6 +301,8 @@ const RELIEFS: Record<SkinId, () => Relief> = {
 		const [lie, tone, fine] = [layered(32), layered(4), layered(64)]
 		return (u, v) => clamp(0.55 + (lie(u, fold(v * 0.25, 1)) - 0.5) * 0.35 + (fine(u, fold(v * 0.25, 1)) - 0.5) * 0.4 + (tone(u, v) - 0.5) * 0.3)
 	},
+	/** Le pietre preziose sono lisce: le faccette le fa la forma. */
+	gem: () => () => 0.62,
 	leaf: () => leaflets(900),
 	plaster: () => {
 		const [rough, cracks] = [layered(8), cells(4)]
@@ -367,6 +369,25 @@ vec3 breezy(vec3 p) {
 	p += aside * loose * sin(uTime * 6.5 - loose * 7.0 + root.x * 0.7) * 0.4;
 	p.y += loose * sin(uTime * 4.1 - loose * 5.0 + root.z * 0.7) * 0.1;
 	return p;
+}`
+
+/** Ossa di una persona, e quanti punti dell'immagine occupa ognuna: le tre righe della sua matrice. */
+export const BONES = 14
+/**
+ * I vestiti: un pezzo solo di stoffa che segue fino a quattro ossa. Le ossa di tutti stanno in un'immagine, una riga a persona;
+ * `aRow` dice quale. Le normali si girano con i cofattori, così restano giuste anche dove la stoffa si allarga.
+ */
+const DRESS = `
+attribute vec4 aBone;
+attribute vec4 aLoad;
+attribute float aRow;
+uniform highp sampler2D uBones;
+void wear(out vec4 a, out vec4 b, out vec4 c) {
+	a = b = c = vec4(0.0);
+	int row = int(aRow + 0.5);
+	ivec4 at = ivec4(aBone + 0.5) * 3;
+	#define HOLD(k) if (aLoad.k > 0.0) { a += texelFetch(uBones, ivec2(at.k, row), 0) * aLoad.k; b += texelFetch(uBones, ivec2(at.k + 1, row), 0) * aLoad.k; c += texelFetch(uBones, ivec2(at.k + 2, row), 0) * aLoad.k; }
+	HOLD(x) HOLD(y) HOLD(z) HOLD(w)
 }`
 
 const LUMINOUS = { shininess: 34, specular: 0x6f7f86 }
@@ -514,9 +535,24 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 	}
 	const solid = (shader: Shader) => {
 		sway(shader)
+		surface(shader)
+	}
+	/** Per i vestiti: la stoffa segue le ossa invece del vento. */
+	const dress = (bones: THREE.Texture, lit: boolean) => (shader: Shader) => {
+		share(shader)
+		shader.uniforms.uBones = { value: bones }
+		const posed = 'vec3 transformed = vec3(dot(rowA, vec4(position, 1.0)), dot(rowB, vec4(position, 1.0)), dot(rowC, vec4(position, 1.0)));'
+		const rows = 'vec4 rowA, rowB, rowC;\nwear(rowA, rowB, rowC);'
+		shader.vertexShader = shader.vertexShader
+			.replace('#include <common>', `#include <common>\n${DRESS}`)
+			.replace('#include <beginnormal_vertex>', lit ? `${rows}\nvec3 objectNormal = vec3(dot(cross(rowB.xyz, rowC.xyz), normal), dot(cross(rowC.xyz, rowA.xyz), normal), dot(cross(rowA.xyz, rowB.xyz), normal));` : '#include <beginnormal_vertex>')
+			.replace('#include <begin_vertex>', `${lit ? '' : rows}\n${posed}`)
+		if (lit) surface(shader)
+	}
+	const surface = (shader: Shader) => {
 		shader.vertexShader = shader.vertexShader
 			.replace('#include <common>', '#include <common>\nattribute vec3 aSkin;\nvarying vec3 vSkin;')
-			.replace('vec3 transformed = breezy(position);', 'vec3 transformed = breezy(position);\nvSkin = aSkin;')
+			.replace('#include <project_vertex>', 'vSkin = aSkin;\n#include <project_vertex>')
 		shader.fragmentShader = shader.fragmentShader
 			.replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nvarying vec3 vSkin;\nuniform float uTime;\nuniform sampler2DArray uRelief;')
 			.replace(
@@ -558,6 +594,8 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 					diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.1, 0.34, relief.b));
 				}
 				float woven = step(abs(layer - ${SKIN.cloth.toFixed(1)}), 0.5), fleshy = step(abs(layer - ${SKIN.flesh.toFixed(1)}), 0.5), furry = step(abs(layer - ${SKIN.coat.toFixed(1)}), 0.5);
+				float jewel = step(abs(layer - ${SKIN.gem.toFixed(1)}), 0.5);
+				float wooden = step(abs(layer - ${SKIN.plank.toFixed(1)}), 0.5) + step(abs(layer - ${SKIN.bark.toFixed(1)}), 0.5);
 				float leather = step(abs(layer - ${SKIN.hide.toFixed(1)}), 0.5), iron = step(abs(layer - ${SKIN.iron.toFixed(1)}), 0.5), copper = step(abs(layer - ${SKIN.copper.toFixed(1)}), 0.5);
 				if (layer > ${(SKIN.cloth - 0.5).toFixed(1)}) {
 					// Stoffa scolorita dove sporge, pelle appena arrossata, ferro con la ruggine, rame con il verde nelle conche.
@@ -573,7 +611,7 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 				// La pietra non è mai di un colore solo: chiara dove sporge, bruna e umida nelle fessure.
 				diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.62, 0.55, 0.48), vec3(1.22, 1.18, 1.10), smoothstep(0.25, 0.75, relief.b + (relief.a - 0.5) * 0.6)), rocky);`,
 			)
-			.replace('#include <specularmap_fragment>', 'float specularStrength = (0.03 + relief.b * relief.b * 0.34) * (1.0 - max(max(max(rocky, hewn), max(leafy, woven)), max(fleshy * 0.75, furry * 0.7)) * 0.96) * (1.0 - leather * 0.55) * (1.0 + iron * 0.5 + copper * 3.4) * (1.0 - molten);')
+			.replace('#include <specularmap_fragment>', 'float specularStrength = (0.03 + relief.b * relief.b * 0.34) * (1.0 - max(max(max(rocky, hewn), max(max(leafy, wooden), woven)), max(fleshy * 0.75, furry * 0.7)) * 0.96) * (1.0 - leather * 0.55) * (1.0 + iron * 0.5 + copper * 3.4 + jewel * 7.0) * (1.0 - molten);')
 			// Le foglie sono piatte ma prendono la luce come la chioma intera: la normale non si gira mai.
 			.replace('#include <normal_fragment_begin>', `vec3 normal = normalize(vNormal);
 				#ifdef USE_SHADOWMAP
@@ -593,7 +631,7 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 				if (longest > 0.0) normal = normalize(normal - (tangent * (relief.x - 0.5) + bitangent * (relief.y - 0.5)) * inversesqrt(longest) * (2.0 + max(rocky, hewn) * 1.2 - leafy * 1.5));
 				#endif`,
 			)
-			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += molten * diffuseColor.rgb * 0.9;')
+			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (molten * 0.9 + jewel * 0.22) * diffuseColor.rgb;')
 	}
 	const pond = (shader: Shader) => {
 		share(shader)
@@ -614,6 +652,11 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 		/** Le torri scoperte non svaniscono nella nebbia. */
 		tower: patched(phong('torri', THREE.DoubleSide), solid),
 		shadow: patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), sway),
+		/** I vestiti di un gruppo di persone, che leggono le loro ossa da `bones`. */
+		clothes: (bones: THREE.Texture) => ({
+			solid: patched(phong('vestiti', THREE.DoubleSide), dress(bones, true), atmosphere.fog),
+			shadow: patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), dress(bones, false)),
+		}),
 	}
 }
 export type IslandMaterials = ReturnType<typeof createIslandMaterials>

@@ -10,7 +10,7 @@ export const HIP = 0.86
 export const SHOULDER = 1.36
 export const NECK = 1.45
 /** Quanto le spalle e le anche stanno di lato. */
-export const SHOULDERS = 0.215
+export const SHOULDERS = 0.198
 export const HIPS = 0.095
 /** Dalla spalla al gomito, dal gomito al polso, e dal polso al palmo. */
 export const UPPER = 0.29
@@ -25,46 +25,31 @@ const hairy = (color: Paint['color'] = WHITE): Paint => ({ skin: 'coat', color }
 const hide = (color: Paint['color'] = WHITE): Paint => ({ skin: 'hide', color })
 const ring = (y: number, rx: number, rz: number, z = 0, light = 1): Ring => ({ y, rx, rz, z, light })
 
-/** Una mano: il palmo, quattro dita e il pollice in avanti. `s` è il lato; `grip` la chiude attorno a un manico lungo `x`. */
-const hand = (s: number, grip: boolean) => (b: Builder) => {
-	b.loft([ring(-0.105, 0.024, 0.036), ring(-0.085, 0.029, 0.046), ring(-0.04, 0.027, 0.041), ring(0.005, 0.025, 0.028), ring(0.03, 0.027, 0.03)], 8, flesh())
+/** Come sta una mano: aperta, chiusa su un manico, o con le dita piegate oltre un bordo. */
+export type Grip = 'open' | 'fist' | 'hook'
+/** Dal polso al centro del manico stretto nel pugno: in fuori dal palmo e lungo le dita. */
+export const FIST = { out: 0.046, down: 0.1 }
+/** Dal polso al punto del palmo che appoggia. */
+export const PRESS = { out: 0.03, down: 0.05 }
+
+/** Una mano: il palmo, quattro dita e il pollice in avanti. L'origine è il polso, le dita vanno in giù e il palmo guarda verso il corpo; `s` è il lato. Un manico nel pugno corre lungo `z`. */
+const hand = (s: number, grip: Grip) => (b: Builder) => {
+	b.loft([ring(-0.105, 0.022, 0.038), ring(-0.085, 0.027, 0.046), ring(-0.04, 0.026, 0.041), ring(0.005, 0.0245, 0.028), ring(0.03, 0.027, 0.03)], 8, flesh())
 	for (let i = 0; i < 4; i++) {
-		const z = (i - 1.5) * 0.021
+		const z = (i - 1.5) * 0.0215
 		const long = 0.062 - Math.abs(i - 1.3) * 0.008
-		if (grip) b.tube([[-s * 0.004, -0.09, z], [-s * 0.022, -0.128, z], [-s * 0.062, -0.12, z], [-s * 0.07, -0.082, z]], () => 0.0135, 5, 5, flesh(0xf2ebe6))
-		else b.tube([[0, -0.095, z], [-s * 0.006, -0.105 - long * 0.6, z * 1.1], [-s * 0.024, -0.1 - long, z * 1.1]], t => 0.0135 - t * 0.004, 5, 3, flesh(0xf2ebe6))
+		if (grip === 'fist') b.tube([[0, -0.088, z], [-s * 0.012, -0.134, z], [-s * 0.052, -0.15, z], [-s * 0.092, -0.128, z], [-s * 0.092, -0.086, z], [-s * 0.07, -0.064, z]], t => 0.0145 - t * 0.003, 6, 8, flesh(0xf2ebe6))
+		else if (grip === 'hook') b.tube([[0, -0.09, z], [-s * 0.004, -0.118, z], [-s * 0.034, -0.13, z], [-s * (0.03 + long), -0.122, z]], t => 0.0135 - t * 0.003, 5, 5, flesh(0xf2ebe6))
+		else b.tube([[0, -0.095, z], [-s * 0.003, -0.105 - long * 0.6, z * 1.12], [-s * 0.014, -0.105 - long, z * 1.15]], t => 0.0135 - t * 0.004, 5, 3, flesh(0xf2ebe6))
 	}
-	if (grip) b.tube([[0, -0.04, 0.034], [-s * 0.03, -0.075, 0.056], [-s * 0.062, -0.1, 0.034]], t => 0.0165 - t * 0.004, 5, 4, flesh())
-	else b.tube([[0, -0.03, 0.03], [-s * 0.008, -0.07, 0.056], [-s * 0.016, -0.108, 0.06]], t => 0.0165 - t * 0.005, 5, 3, flesh())
+	if (grip === 'fist') b.tube([[0, -0.035, 0.032], [-s * 0.03, -0.055, 0.056], [-s * 0.075, -0.08, 0.05], [-s * 0.098, -0.108, 0.034]], t => 0.0175 - t * 0.005, 6, 5, flesh())
+	else b.tube([[0, -0.03, 0.03], [-s * 0.004, -0.07, 0.06], [-s * 0.01, -0.105, 0.068]], t => 0.0165 - t * 0.005, 5, 3, flesh())
 }
 
 export const BODY = {
-	/** La camicia: rimborsa sulla cintura, si allarga sul petto e si chiude sulle spalle tonde. */
-	torso: (b: Builder) => {
-		b.loft(
-			[ring(0.925, 0.158, 0.118, 0, 0.62), ring(0.965, 0.186, 0.14, 0.004, 0.8), ring(1.03, 0.182, 0.135, 0.004, 0.9), ring(1.14, 0.196, 0.142, 0.008), ring(1.25, 0.214, 0.146, 0.008), ring(1.33, 0.224, 0.132, 0), ring(1.378, 0.208, 0.112, -0.006), ring(1.415, 0.15, 0.09, -0.008), ring(1.445, 0.072, 0.066, -0.006)],
-			14, flat(), { folds: 0.035, waves: 7 },
-		)
-		// Il colletto aperto, e i bottoni.
-		b.loft([ring(1.405, 0.098, 0.088, 0.002, 0.8), ring(1.468, 0.092, 0.084, 0.004, 1.06)], 10, flat(), { arc: [0.45, Math.PI * 2 - 0.45] })
-		for (const s of SIDES) b.leaf([[s * 0.014, 1.425, 0.098], [s * 0.088, 1.452, 0.05], [s * 0.082, 1.376, 0.124]], [s * 0.3, 0.5, 1], 'cloth', WHITE, [0, 0, 0], [1.1, 1.05, 1.12])
-		for (let i = 0; i < 4; i++) b.blob([0, 1.05 + i * 0.09, 0.152 - i * 0.003], [0.009, 0.009, 0.006], 0, 0, 1, flat(0x6a5a48))
-	},
-	/** I calzoni fino alla cintura di cuoio, con la fibbia. */
-	hips: (b: Builder) => {
-		b.loft([ring(0.7, 0.1, 0.105, -0.006, 0.5), ring(0.745, 0.176, 0.15, -0.012, 0.72), ring(0.8, 0.198, 0.162, -0.014, 0.92), ring(0.87, 0.192, 0.152, -0.012), ring(0.93, 0.176, 0.136, -0.004), ring(0.945, 0.166, 0.126, -0.004, 0.9)], 18, flat(), { folds: 0.03, waves: 6 })
-		// Le tasche tagliate di sbieco, e la patta.
-		for (const s of SIDES) b.beam([s * 0.13, 0.905, 0.112], [s * 0.176, 0.82, 0.062], 0.014, 0.01, flat(0x8a8a8a))
-		b.beam([0.012, 0.9, 0.136], [0.004, 0.79, 0.142], 0.01, 0.01, flat(0x9a9a9a))
-	},
 	belt: (b: Builder) => {
 		b.loft([ring(0.905, 0.178, 0.138, -0.004, 0.75), ring(0.915, 0.184, 0.143, -0.004), ring(0.95, 0.182, 0.141, -0.002), ring(0.957, 0.172, 0.132, -0.002, 0.8)], 14, hide(0x4a3020))
 		b.box([0, 0.908, 0.141], [0.056, 0.048, 0.012], { skin: 'plain', color: 0xc9a24e })
-	},
-	/** Un gilè di panno aperto davanti. */
-	vest: (b: Builder) => {
-		b.loft([ring(0.88, 0.206, 0.164, 0, 0.7), ring(0.97, 0.205, 0.16, 0.004), ring(1.14, 0.213, 0.16, 0.008), ring(1.25, 0.228, 0.164, 0.008), ring(1.335, 0.232, 0.146, 0), ring(1.385, 0.208, 0.124, -0.006), ring(1.425, 0.145, 0.1, -0.008), ring(1.45, 0.095, 0.083, -0.006)], 14, flat(), { arc: [0.42, Math.PI * 2 - 0.42] })
-		for (const s of SIDES) b.box([s * 0.125, 1.02, 0.128], [0.062, 0.012, 0.012], flat(0x9a9a9a))
 	},
 	/** La testa: mascella, zigomi, naso, orecchie, occhi e bocca. */
 	head: (b: Builder) => {
@@ -122,37 +107,14 @@ export const BODY = {
 		for (const s of SIDES) b.loft([ring(1.54, 0.101, 0.114, 0.014), ring(1.6, 0.114, 0.124, 0.006), ring(1.66, 0.117, 0.127, 0.003)], 4, hairy(), { arc: s < 0 ? [-1.62, -0.95] : [0.95, 1.62] })
 		b.tube([[-0.052, 1.572, 0.108], [0, 1.586, 0.132], [0.052, 1.572, 0.108]], t => 0.006 + 0.01 * Math.sin(Math.PI * t), 5, 6, hairy())
 	},
-	/** La gonna cade a pieghe fino alle caviglie. */
-	skirt: (b: Builder) => {
-		b.loft([ring(0.115, 0.33, 0.31, 0, 0.62), ring(0.13, 0.335, 0.315, 0, 0.8), ring(0.4, 0.27, 0.25, 0, 0.88), ring(0.68, 0.215, 0.185, 0, 0.96), ring(0.86, 0.186, 0.148, -0.004), ring(0.94, 0.166, 0.127, -0.002)], 44, flat(), { folds: 0.075, waves: 11 })
-	},
-	apron: (b: Builder) => {
-		b.loft([ring(0.965, 0.192, 0.15, 0.004, 0.9), ring(1.14, 0.204, 0.153, 0.008), ring(1.29, 0.218, 0.15, 0.006)], 8, flat(), { arc: [-0.62, 0.62] })
-		b.loft([ring(0.945, 0.196, 0.155, 0.002, 0.7), ring(0.972, 0.196, 0.155, 0.002, 0.8)], 14, flat())
-	},
-	/** Il telo del grembiule, dalla vita in giù: parte da zero e si solleva con le ginocchia. */
-	flap: (b: Builder) => {
-		b.loft([ring(-0.6, 0.262, 0.262, 0.012, 0.85), ring(-0.32, 0.226, 0.21, 0.01, 0.95), ring(-0.08, 0.2, 0.165, 0), ring(0.02, 0.194, 0.152, 0.004)], 10, flat(), { arc: [-0.95, 0.95], folds: 0.03, waves: 9 })
-		b.box([0, -0.25, 0.196], [0.15, 0.1, 0.02], flat(0xdcdcdc))
-	},
-	/** La manica, con la spalla tonda e rimboccata al gomito. */
-	sleeve: (b: Builder) => {
-		b.loft([ring(-0.315, 0.05, 0.05, 0, 0.72), ring(-0.31, 0.061, 0.061, 0, 0.9), ring(-0.265, 0.06, 0.06, 0, 1.02), ring(-0.258, 0.052, 0.053, 0, 0.72), ring(-0.215, 0.068, 0.071, 0, 0.98), ring(-0.17, 0.06, 0.064, 0, 0.84), ring(-0.1, 0.071, 0.076), ring(-0.04, 0.072, 0.078), ring(0, 0.068, 0.076), ring(0.032, 0.054, 0.06, 0, 1.03), ring(0.052, 0.03, 0.034, 0, 1.04)], 9, flat(), { folds: 0.075, waves: 5, top: true })
-	},
 	/** L'avambraccio nudo: grosso sotto il gomito, sottile al polso. */
 	fore: (b: Builder) => b.loft([ring(-FORE - 0.012, 0.0255, 0.029), ring(-0.2, 0.029, 0.034), ring(-0.1, 0.042, 0.043), ring(-0.03, 0.043, 0.044), ring(0.03, 0.036, 0.036, 0, 0.8)], 8, flesh()),
-	handL: hand(-1, false),
-	handR: hand(1, false),
-	fistL: hand(-1, true),
-	fistR: hand(1, true),
-	// Coscia, polpaccio e scarpone si muovono ognuno per conto suo.
-	// I calzoni sono di tela e cadono larghi: la gamba ci balla dentro, fanno le grinze dietro al ginocchio e si ammucchiano sullo scarpone.
-	thigh: (b: Builder) => {
-		b.loft([ring(-0.47, 0.07, 0.074, 0.002, 0.7), ring(-0.44, 0.09, 0.096, 0.004, 0.86), ring(-0.39, 0.095, 0.103, 0.006), ring(-0.35, 0.09, 0.096, 0.002, 0.85), ring(-0.29, 0.099, 0.108, 0.002), ring(-0.16, 0.106, 0.118, -0.002), ring(-0.04, 0.11, 0.128, -0.008, 0.98), ring(0.04, 0.1, 0.118, -0.012, 0.92), ring(0.09, 0.06, 0.07, -0.01, 0.8)], 12, flat(), { folds: 0.07, waves: 5 })
-	},
-	shin: (b: Builder) => {
-		b.loft([ring(-0.372, 0.086, 0.094, 0.004, 0.45), ring(-0.37, 0.1, 0.11, 0.006, 0.8), ring(-0.325, 0.101, 0.112, 0.004, 1.06), ring(-0.318, 0.092, 0.1, 0.002, 0.68), ring(-0.285, 0.1, 0.108, -0.002, 1.02), ring(-0.255, 0.088, 0.098, -0.004, 0.76), ring(-0.215, 0.097, 0.107, -0.01), ring(-0.12, 0.094, 0.106, -0.014), ring(-0.05, 0.088, 0.096, -0.004, 0.86), ring(-0.01, 0.094, 0.1, 0.004), ring(0.05, 0.07, 0.075, 0.004, 0.86)], 12, flat(), { folds: 0.055, waves: 4 })
-	},
+	openL: hand(-1, 'open'),
+	openR: hand(1, 'open'),
+	fistL: hand(-1, 'fist'),
+	fistR: hand(1, 'fist'),
+	hookL: hand(-1, 'hook'),
+	hookR: hand(1, 'hook'),
 	/** Lo scarpone fino a dove si piegano le dita: gambale, tomaia, suola e tacco. L'origine è la caviglia. */
 	boot: (b: Builder) => {
 		const calf = hide(0x6b4a34)

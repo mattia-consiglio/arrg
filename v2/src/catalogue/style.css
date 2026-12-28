@@ -6,13 +6,14 @@ body.open { overflow: hidden; }
 header { padding: 28px clamp(16px, 4vw, 48px) 0; }
 h1 { margin: 0; font-size: clamp(26px, 4vw, 40px); line-height: 1.1; }
 header p { margin: 8px 0 18px; max-width: 62ch; opacity: 0.85; }
-nav { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px 8px; padding: 10px 0; }
+nav { background: var(--deep); position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px 8px; padding: 10px 0; }
 nav a { padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; color: inherit; text-decoration: none; }
 nav a:hover { border-color: var(--gold); color: var(--gold); }
 section { padding: 26px clamp(16px, 4vw, 48px) 8px; }
 h2 { margin: 0 0 14px; font-size: 24px; }
 h2 small { font-weight: 400; opacity: 0.6; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 18px 16px; }
+nav .light { min-height: 40px; margin-left: auto; padding: 8px 14px; border: 1px solid var(--gold); border-radius: 4px; background: #17394a; color: var(--gold); font: inherit; cursor: pointer; }
 .card { display: flex; flex-direction: column; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .card canvas { width: 100%; height: auto; aspect-ratio: 1; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 6px; background: #17394a; }
 .card:hover canvas, .card:focus-visible canvas { border-color: var(--gold); }

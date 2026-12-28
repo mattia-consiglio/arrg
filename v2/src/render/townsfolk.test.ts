@@ -14,7 +14,7 @@ const width = ({ size, broad, skirt }: Look) => (skirt ? 0.35 : 0.31) * size * b
 describe('chi abita le isole', () => {
 	const { islands, ports } = new Game(3).world
 	const plain = new THREE.MeshBasicMaterial()
-	const materials = { solid: plain, shadow: plain } as unknown as IslandMaterials
+	const materials = { solid: plain, shadow: plain, clothes: () => ({ solid: plain, shadow: plain }) } as unknown as IslandMaterials
 	const particles = { add: () => {}, chimney: () => {}, sparks: () => {} } as unknown as Particles
 	const cast = new Cast(materials)
 

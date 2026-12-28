@@ -3,7 +3,7 @@ import type { GoodId, Point } from '../sim/types'
 import { climb, doorstep, garden, MOLDS, RAILS } from './buildings'
 import { Crop } from './crops'
 import { crowdOf, type Body, type Crowd, type Disc } from './crowd'
-import { drawPerson, LITTER, loadOf, lookOf, PACE, type Cast, type Gesture, type Load, type Look, type Pose, type Trade } from './figures'
+import { ANVIL, drawPerson, LITTER, loadOf, lookOf, PACE, type Cast, type Gesture, type Load, type Look, type Pose, type Trade } from './figures'
 import { Minecart, SPILL, STOP, TIPPING } from './minecart'
 import { Forge, PILE as INGOTS } from './forge'
 import { March } from './gait'
@@ -549,7 +549,7 @@ export class Townsfolk {
 	private bench(spot: Point, yaw: number, job: 'work' | 'step') {
 		this.terrain.obstacles.add({ ...spot, trunk: 0.45 })
 		this.blocks.push(new THREE.Matrix4().makeRotationY(yaw).setPosition(spot.x, this.terrain.ground(spot), spot.z))
-		this.hire(me => this.stand(me, 'hammer', facing(spot, yaw, 0, 1.05), spot, job), 'fire')
+		this.hire(me => this.stand(me, 'hammer', facing(spot, yaw, 0, ANVIL.ahead), spot, job), 'fire')
 	}
 
 	/** La vita di una persona: di giorno il suo mestiere, di notte a casa. */

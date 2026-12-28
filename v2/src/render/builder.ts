@@ -13,6 +13,19 @@ export interface Paint {
 	sway?: (p: P) => number
 }
 
+/** Le ossa che muovono un punto, quattro al massimo, e quanto pesa ognuna. */
+export type Rig = (p: P) => [bone: number, load: number][]
+
+/** Una fila di punti di una stoffa: quelli dopo `edge` sono la parete interna, che non si vede. */
+export interface Row {
+	points: P[]
+	light?: number
+	rig?: Rig
+	edge?: number
+	/** Quanto si muove al vento. */
+	sway?: number
+}
+
 /** Un anello ovale: centro, mezza larghezza, mezza profondità e quanta luce prende. */
 export interface Ring {
 	y: number
@@ -74,6 +87,10 @@ export class Builder {
 	readonly index: number[] = []
 	/** Ciò che di notte si accende: quadrati, quattro punti l'uno. */
 	readonly lamps: number[] = []
+	/** Per i vestiti: a quali ossa si tiene ogni punto, e quanto. Vale finché non cambia. */
+	rig: Rig | null = null
+	readonly bones: number[] = []
+	readonly loads: number[] = []
 	private frame: THREE.Matrix4 | null = null
 	private readonly p = new THREE.Vector3()
 
@@ -99,6 +116,14 @@ export class Builder {
 		if (DRAPED.has(layer)) this.skins.push(...draped(x, y, z, SPAN_OF[layer]), layer)
 		else this.skins.push(u, v, layer)
 		this.wind.push(sway, flutter)
+		if (this.rig) {
+			const held = this.rig([x, y, z]).filter(([, load]) => load > 0.001)
+			const all = held.reduce((sum, [, load]) => sum + load, 0)
+			for (let i = 0; i < 4; i++) {
+				this.bones.push(held[i]?.[0] ?? 0)
+				this.loads.push((held[i]?.[1] ?? 0) / all)
+			}
+		}
 		return this.positions.length / 3 - 1
 	}
 
@@ -307,6 +332,31 @@ export class Builder {
 		this.poly(last.slice(0, sides), paint, [1, 0, 0])
 	}
 
+	/** Una stoffa chiusa ad anello, fila per fila dal basso in alto: ogni fila ha gli stessi punti, in senso antiorario visti dall'alto. */
+	fabric(rows: Row[], paint: Paint) {
+		const [layer, span, c] = [SKIN[paint.skin], SPAN[paint.skin], rgbOf(paint.color)]
+		const [base, before, n] = [this.positions.length / 3, this.rig, rows[0].points.length]
+		rows.forEach(({ points, light = 1, rig, edge, sway }, i) => {
+			if (rig) this.rig = rig
+			let long = 0
+			for (let j = 0; j <= n; j++) {
+				const p = points[j % n]
+				const [left, right] = [points[edge !== undefined && j % n === 0 ? 0 : (j - 1 + n) % n], points[edge === j ? j : (j + 1) % n]]
+				const [up, low] = [rows[Math.min(rows.length - 1, i + 1)].points[j % n], rows[Math.max(0, i - 1)].points[j % n]]
+				if (j) long += Math.hypot(...sub(p, points[j - 1]))
+				this.vertex(p, unit(cross(sub(right, left), sub(up, low))), c, light, long / span, p[1] / span, layer, sway)
+			}
+		})
+		this.rig = before
+		for (let i = 0; i < rows.length - 1; i++)
+			for (let j = 0; j < n; j++) {
+				const [edge, above] = [rows[i].edge, rows[i + 1].edge]
+				if (edge !== undefined && above !== undefined && j >= edge) continue
+				const a = base + i * (n + 1) + j
+				this.index.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1)
+			}
+	}
+
 	/** Un tubo lungo una curva. */
 	tube(points: P[], radius: (t: number) => number, sides: number, steps: number, paint: Paint) {
 		const at = path(points)
@@ -468,7 +518,10 @@ export class Builder {
 		put('normal', this.normals, 3)
 		put('color', this.colors, 3)
 		put('aSkin', this.skins, 3)
-		put('aWind', this.wind, 2)
+		if (this.bones.length) {
+			put('aBone', this.bones, 4)
+			put('aLoad', this.loads, 4)
+		} else put('aWind', this.wind, 2)
 		geometry.setIndex(this.index)
 		geometry.computeBoundingSphere()
 		return geometry

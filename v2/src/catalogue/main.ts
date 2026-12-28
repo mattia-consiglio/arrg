@@ -6,6 +6,8 @@ import './style.css'
 /** Il catalogo di tutti i modelli del gioco: si guardano in fila, e uno per volta si girano e si ingrandiscono. */
 
 const THUMB = 420
+/** Quanto si può abbassare lo sguardo: quasi a filo del terreno, mai sotto. */
+const LOWEST = 0.05
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => {
 	const element = Object.assign(document.createElement(tag), props)
 	element.append(...kids)
@@ -16,6 +18,27 @@ const canvas = make('canvas')
 const stage = new Stage(canvas)
 const all = groups.flatMap(g => g.models)
 const ratio = Math.min(2, devicePixelRatio)
+
+// Giorno e notte valgono per tutto il catalogo: la scelta si ricorda tornando alle schede.
+const switches: HTMLButtonElement[] = []
+function daylight(night: boolean) {
+	stage.dark = night ? 1 : 0
+	document.body.classList.toggle('night', night)
+	for (const button of switches) {
+		button.textContent = night ? 'Vedi di giorno' : 'Vedi di notte'
+		button.setAttribute('aria-pressed', String(night))
+	}
+	// Le schede già disegnate si rifanno, quando tornano in vista.
+	for (const card of cards.keys()) {
+		seen.unobserve(card)
+		seen.observe(card)
+	}
+}
+const lantern = () => {
+	const button = make('button', { type: 'button', className: 'light', onclick: () => daylight(!stage.dark) }, 'Vedi di notte')
+	switches.push(button)
+	return button
+}
 
 /** Disegna un modello com'è nel gioco, in un quadrato. */
 function portrait(model: Model, size: number) {
@@ -55,7 +78,8 @@ const back = make('button', { type: 'button' }, 'Vista del gioco')
 const close = make('button', { type: 'button' }, 'Chiudi')
 const [prev, next] = [make('button', { type: 'button', ariaLabel: 'Precedente' }, '‹'), make('button', { type: 'button', ariaLabel: 'Successivo' }, '›')]
 const frame = make('div', { className: 'frame' }, canvas)
-const viewer = make('div', { className: 'viewer', hidden: true }, frame, make('footer', {}, prev, make('p', {}, name, note), next, pause, back, save, close))
+const viewer = make('div', { className: 'viewer', hidden: true }, frame, make('footer', {}, prev, make('p', {}, name, note), next, lantern(), pause, back, save, close))
+nav.append(lantern())
 document.body.append(make('header', {}, make('h1', {}, 'Catalogo di Arrg 2'), make('p', {}, 'Ogni modello ha una sigla: usala per dire cosa correggere. Tocca una scheda per girarla e ingrandirla.'), nav), list, viewer)
 
 let open: Model | null = null
@@ -80,7 +104,7 @@ const go = (step: number) => open && location.replace(`#${all[(all.indexOf(open)
 const follow = () => enter(all.find(m => m.id === location.hash.slice(1)) ?? null)
 addEventListener('hashchange', follow)
 addEventListener('resize', () => open && fill())
-addEventListener('keydown', ({ key }) => open && (key === 'Escape' ? close.click() : key === 'ArrowLeft' ? go(-1) : key === 'ArrowRight' && go(1)))
+addEventListener('keydown', ({ key }) => open && (key === 'n' ? daylight(!stage.dark) : key === 'Escape' ? close.click() : key === 'ArrowLeft' ? go(-1) : key === 'ArrowRight' && go(1)))
 prev.onclick = () => go(-1)
 next.onclick = () => go(1)
 back.onclick = home
@@ -129,7 +153,7 @@ canvas.addEventListener('pointermove', e => {
 	} else if (e.buttons & 6 || e.shiftKey) slide(dx, dy)
 	else {
 		view.yaw -= dx * 0.01
-		view.pitch = Math.max(-0.2, Math.min(1.5, view.pitch + dy * 0.01))
+		view.pitch = Math.max(LOWEST, Math.min(1.5, view.pitch + dy * 0.01))
 	}
 })
 canvas.addEventListener('wheel', e => {
@@ -163,5 +187,15 @@ function loop(now: number) {
 requestAnimationFrame(loop)
 follow()
 
-/** Per fare le tavole di confronto senza aprire la pagina a mano. */
-Object.assign(window, { catalogue: { groups: groups.map(g => ({ title: g.title, models: g.models.map(({ id, name, note }) => ({ id, name, note })) })), shoot: (id: string, size: number) => portrait(all.find(m => m.id === id)!, size).toDataURL('image/png') } })
+/** Per fare le tavole di confronto senza aprire la pagina a mano: si può cambiare angolo, ingrandimento e momento del gesto. */
+function shoot(id: string, size: number, { yaw = Math.PI / 4, pitch = Math.asin(GAME_VIEW.y), zoom = 1, pan = { x: 0, y: 0 }, secs = 0, night = false } = {}) {
+	const was = stage.dark
+	stage.dark = night ? 1 : 0
+	portrait(all.find(m => m.id === id)!, size)
+	for (let t = 0; t < secs; t += 1 / 30) stage.tick(1 / 30)
+	stage.look(from.setFromSphericalCoords(1, Math.PI / 2 - pitch, yaw), zoom, pan)
+	stage.render()
+	stage.dark = was
+	return canvas.toDataURL('image/png')
+}
+Object.assign(window, { catalogue: { groups: groups.map(g => ({ title: g.title, models: g.models.map(({ id, name, note }) => ({ id, name, note })) })), shoot } })

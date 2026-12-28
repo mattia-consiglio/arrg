@@ -29,7 +29,7 @@ const BEAMLIGHT = new THREE.Color().setRGB(1, 0.86, 0.55, THREE.LinearSRGBColorS
 /**
  * Tre quadrati in uno, distinti dalla `z`: 0 il fascio, 1 quello tenue sul lato opposto, 2 il bagliore attorno alla lampada.
  */
-const beamShape = () => {
+export const beamShape = () => {
 	const quads = [0, 1, 2].map(kind => new THREE.PlaneGeometry(2, kind === 2 ? 2 : 1).translate(0, kind === 2 ? 0 : 0.5, kind))
 	return mergeGeometries(quads)
 }
@@ -38,7 +38,7 @@ const beamShape = () => {
  * Luce nell'aria, non un solido: vicino alla lampada è tutta raccolta e abbaglia, poi la stessa luce si spande su un cono
  * sempre più largo e quindi si fa tenue. I lati non hanno un bordo, si perdono nel buio.
  */
-const beamMaterial = () =>
+export const beamMaterial = () =>
 	new THREE.ShaderMaterial({
 		name: 'faro',
 		uniforms: { uPower: { value: 0 }, uTime: { value: 0 } },

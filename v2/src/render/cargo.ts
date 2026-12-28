@@ -1,5 +1,6 @@
+import { Color, Vector3 } from 'three'
 import type { Builder, Paint, Ring } from './builder'
-import type { P } from './sculpt'
+import { path, type P } from './sculpt'
 import { hash } from './voxel'
 
 /** Le merci come si vedono a mano, sui carretti e davanti alle botteghe: ognuna si riconosce per com'è fatta, non per il colore. */
@@ -38,8 +39,8 @@ export function boxed(b: Builder, w: number, h: number, d: number, lid: boolean,
 			b.box([x * (w / 2 - thick * 1.6), 0, z * (d / 2 + thick * 0.35)], [thick * 2.6, h, thick * 0.9], { ...BOARD, color: 0x8d6a44 }, 'y', true)
 			for (let r = 0; r < rows; r++) b.blob([x * (w / 2 - thick * 1.6), (r + 0.5) * tall, z * (d / 2 + thick * 0.85)], [0.012, 0.012, 0.008], 0, 0, 1, IRON)
 		}
-	b.box([0, 0.02, 0], [w - thick * 2.2, h - 0.05, d - thick * 2.2], { skin: 'plain', color: 0x1c130c })
 	if (!lid) return
+	b.box([0, 0.02, 0], [w - thick * 2.2, h - 0.05, d - thick * 2.2], { skin: 'plain', color: 0x1c130c })
 	const planks = Math.max(3, Math.round(d / 0.17))
 	for (let i = 0; i < planks; i++) b.box([(hash(i, 5) - 0.5) * 0.02, h, ((i + 0.5) / planks - 0.5) * (d + 0.02)], [w + 0.03, thick, d / planks - 0.008], board(i + 20), 'x', true)
 	for (const s of SIDES) b.box([s * w * 0.3, h + thick, 0], [thick * 2.4, thick * 0.8, d], { ...BOARD, color: 0x8d6a44 }, 'z', true)
@@ -77,6 +78,61 @@ function keg(b: Builder) {
 	b.lathe([0, belly(0.5) - 0.01, 0], [[0.022, 0], [0.018, 0.03]], 6, { skin: 'plank', color: 0xd8b884 })
 }
 
+/** Una pagnotta: gonfia, più cotta in cima e chiara nei tagli obliqui. Lunga `z`, con la base a zero. */
+export function loaf(b: Builder, [x, y, z]: P, [w, h, d]: P, yaw: number, seed: number) {
+	b.at(x, y, z, yaw, () => {
+		const crust = [0xb8702e, 0xa86228, 0xc47e38][seed % 3]
+		b.at(0, h * 0.42, 0, 0, () => b.loft([[-0.5, 0.12, 0.7], [-0.46, 0.5, 0.8], [-0.34, 0.84, 0.95], [-0.12, 1, 1], [0.12, 1, 1], [0.34, 0.84, 0.95], [0.46, 0.5, 0.8], [0.5, 0.12, 0.7]].map(([t, k, light]) => ({ y: t * d, rx: (w / 2) * k, rz: h * 0.52 * k, light })), 14, { skin: 'plaster', color: crust }, { top: true }), [Math.PI / 2, 0])
+		// I tagli si aprono cuocendo: dentro la mollica resta chiara, con l'orlo sollevato.
+		const cuts = d > w * 1.5 ? 4 : 3
+		for (let i = 0; i < cuts; i++) {
+			const at = ((i + 0.5) / cuts - 0.5) * d * 0.74
+			const top = (k: number, t: number): P => {
+				const [px, pz] = [k * w * 0.3, at + k * d * 0.09 + t]
+				const fall = 1 - (pz / (d * 0.52)) ** 2 * 0.62 - (px / (w * 0.5)) ** 2 * 0.62
+				return [px, h * 0.42 + h * 0.53 * Math.sqrt(Math.max(0.05, fall)), pz]
+			}
+			for (let k = 0; k < 4; k++) {
+				const [a, c] = [-1 + k / 2, -0.5 + k / 2]
+				const wide = (v: number) => d * 0.036 * Math.sqrt(Math.max(0, 1 - v * v)) + 0.0005
+				b.leaf([top(a, -wide(a)), top(a, wide(a)), top(c, wide(c)), top(c, -wide(c))], [0, 1, 0], 'plaster', 0xf0d49c, [0, 0, 0, 0])
+			}
+			b.tube([top(-0.95, -d * 0.03), top(0, -d * 0.045), top(0.95, -d * 0.03)], t => 0.05 * w * Math.sin(Math.PI * (0.1 + t * 0.8)), 5, 6, { skin: 'plaster', color: 0xd89a50 })
+		}
+	})
+}
+
+/** Un pesce aperto e seccato al fumo: testa con l'occhio e la branchia, pinne e coda a forbice. Lungo `long` verso `z`, col muso avanti; coricato su un fianco, il dorso guarda `x`. */
+export function fish(b: Builder, long: number, seed: number) {
+	const [back, belly] = ([[0x8a6a3e, 0xd8b070], [0x7a7468, 0xc8c0a8], [0x94602c, 0xe0a858]] as const)[seed % 3]
+	const [tall, thick] = [long * 0.13, long * 0.052]
+	const body = [[-0.36, 0.2, 0.3], [-0.25, 0.42, 0.55], [-0.08, 0.84, 0.95], [0.1, 1, 1], [0.24, 0.92, 1], [0.34, 0.74, 0.86], [0.43, 0.46, 0.6], [0.49, 0.2, 0.28]]
+	const wide = (t: number) => {
+		const i = Math.max(1, body.findIndex(([at]) => at >= t))
+		const [[a, p], [c, q]] = [body[i - 1], body[i]]
+		return p + ((q - p) * (t - a)) / (c - a)
+	}
+	b.at(0, 0, 0, 0, () => {
+		b.loft(body.map(([t, x, z]) => ({ y: t * long, rx: tall * x, rz: thick * z })), 12, { skin: 'hide', color: belly }, { top: true })
+		// Il dorso scuro, a squame.
+		b.loft(body.slice(0, 6).map(([t, x, z]) => ({ y: t * long, x: tall * x * 0.12, rx: tall * x * 0.92, rz: thick * z * 1.05 })), 8, { skin: 'hide', color: back }, { arc: [0.25, Math.PI - 0.25] })
+	}, [Math.PI / 2, 0])
+	const fin = (points: P[], color: number = back) => b.leaf(points, [0, 1, 0], 'hide', color, points.map(() => 0), points.map((_, i) => (i ? 1.1 : 0.75)))
+	const l = long
+	// Coda a due punte, pinna sul dorso, due sotto.
+	fin([[0, 0.002, -0.33 * l], [tall * 1.15, 0.004, -0.56 * l], [tall * 0.18, 0.003, -0.46 * l], [-tall * 1.15, 0.004, -0.56 * l]])
+	fin([[tall * 0.86, 0.003, 0.18 * l], [tall * 1.7, 0.004, 0.03 * l], [tall * 1.35, 0.004, -0.1 * l], [tall * 0.66, 0.003, -0.12 * l]])
+	fin([[-tall * 0.88, 0.003, 0.14 * l], [-tall * 1.5, 0.004, 0.0], [-tall * 0.8, 0.003, 0.02 * l]])
+	fin([[-tall * 0.5, 0.003, -0.16 * l], [-tall * 1.15, 0.004, -0.25 * l], [-tall * 0.4, 0.003, -0.24 * l]])
+	for (const s of SIDES) {
+		const side = (x: number, t: number, off = 1): P => [x, s * thick * wide(t) * Math.sqrt(Math.max(0, 1 - (x / (tall * wide(t))) ** 2)) * off, t * long]
+		b.blob(side(tall * 0.2, 0.41, 1.02), [long * 0.02, long * 0.012, long * 0.02], 1, 0, 1, { skin: 'plain', color: 0xf0e6c8 })
+		b.blob(side(tall * 0.2, 0.41, 1.32), [long * 0.011, long * 0.008, long * 0.011], 1, 0, 1, { skin: 'plain', color: 0x15100c })
+		b.tube([side(tall * 0.6, 0.31, 1.03), side(tall * 0.1, 0.275, 1.05), side(-tall * 0.5, 0.32, 1.03)], () => long * 0.008, 4, 6, { skin: 'hide', color: 0x5a3a20 })
+		b.tube([[0, s * thick * 0.18, 0.485 * l], side(-tall * 0.22, 0.43, 1.04)], () => long * 0.006, 4, 1, { skin: 'plain', color: 0x3a2214 })
+	}
+}
+
 /** Una spiga: chicchi in fila su due lati, e le reste sottili che si aprono in punta. */
 export function ear(b: Builder, from: P, to: P, r: number, color: Paint['color'], sway?: Paint['sway'], plain = false) {
 	// Nei campi, dove ce ne sono a migliaia, la spiga è più semplice (`plain`); da vicino si vedono i chicchi.
@@ -88,6 +144,50 @@ export function ear(b: Builder, from: P, to: P, r: number, color: Paint['color']
 		const [low, up, tip] = [at(0.35, r * 0.6), at(0.5, r * 0.6), at(1.75, r * 2.6)]
 		const bend = sway?.(to) ?? 0
 		b.leaf([low, up, tip], [s, 0.8, c], 'plain', 0xf4dc98, [bend, bend, bend * 1.3], [0.85, 0.95, 1.15])
+	}
+}
+
+/** Rubino, zaffiro, smeraldo, ametista, topazio e diamante. */
+export const GEMS = [0xb81232, 0x1c4fb4, 0x0f8a4a, 0x7a34b0, 0xd88a1a, 0xdfeaf2]
+/** Una gemma tagliata, posata sulla cintura: tavola piatta, corona e padiglione a faccette, ognuna con la sua luce, così brilla da qualunque lato. */
+export function gem(b: Builder, [x, y, z]: P, size: number, color: number, cut: 'round' | 'cushion' | 'step' | 'drop' = 'round') {
+	const n = cut === 'step' || cut === 'cushion' ? 8 : 12
+	/** Il contorno visto da sopra. */
+	const edge = (i: number, r: number, h: number, half = 0): P => {
+		const a = ((i + half) / n) * TAU
+		if (cut === 'step' || cut === 'cushion') {
+			// Un rettangolo con gli angoli smussati.
+			const [w, d, k] = cut === 'step' ? [0.72, 1, 0.3] : [0.9, 0.9, 0.42]
+			const corner = ([[1, 1 - k], [1 - k, 1], [k - 1, 1], [-1, 1 - k], [-1, k - 1], [k - 1, -1], [1 - k, -1], [1, k - 1]] as const).map(([u, v]) => [u * w, v * d])
+			const [[u0, v0], [u1, v1]] = [corner[((i % n) + n) % n], corner[(((i + 1) % n) + n) % n]]
+			return [x + (u0 + (u1 - u0) * half) * r * size, y + h * size, z + (v0 + (v1 - v0) * half) * r * size]
+		}
+		const point = cut === 'drop' ? 1 + 0.55 * Math.max(0, Math.cos(a)) ** 3 : 1
+		return [x + Math.sin(a) * r * size, y + h * size, z + Math.cos(a) * r * point * size]
+	}
+	const base = new Color(color)
+	/** Una faccetta: la luce che rimbalza dentro la pietra ne accende alcune e ne lascia altre scure. */
+	const facet = (points: P[], k: number) => {
+		const glow = 0.45 + hash(k, color % 97, 5) ** 1.5 * 1.25
+		const white = Math.max(0, glow - 1.35) * 0.5
+		const [a, c, d] = points
+		const middle = points.reduce((sum, p) => [sum[0] + p[0], sum[1] + p[1], sum[2] + p[2]], [0, 0, 0]).map(v => v / points.length)
+		const normal = new Vector3(c[0] - a[0], c[1] - a[1], c[2] - a[2]).cross(new Vector3(d[0] - a[0], d[1] - a[1], d[2] - a[2]))
+		const outward = normal.dot(new Vector3(middle[0] - x, middle[1] - y - size * 0.05, middle[2] - z)) >= 0
+		b.poly(outward ? points : [...points].reverse(), { skin: 'gem', color: [base.r * glow + white, base.g * glow + white, base.b * glow + white] })
+	}
+	const table = Array.from({ length: n }, (_, i) => edge(i, 0.58, 0.4))
+	facet([...table].reverse(), 1)
+	for (let i = 0; i < n; i++) {
+		const [t0, t1, g0, g1, star] = [edge(i, 0.58, 0.4), edge(i + 1, 0.58, 0.4), edge(i, 1, 0.05), edge(i + 1, 1, 0.05), edge(i, 0.83, 0.25, 0.5)]
+		facet([t0, star, t1], i * 7 + 2)
+		facet([t0, g0, star], i * 7 + 3)
+		facet([t1, star, g1], i * 7 + 4)
+		facet([g0, g1, star], i * 7 + 5)
+		facet([g0, edge(i, 1, -0.03), edge(i + 1, 1, -0.03), g1], i * 7 + 6)
+		const [p0, p1] = [edge(i, 0.52, -0.5), edge(i + 1, 0.52, -0.5)]
+		facet([edge(i, 1, -0.03), p0, p1, edge(i + 1, 1, -0.03)], i * 7 + 7)
+		facet([p0, [x, y - 0.86 * size, z], p1], i * 7 + 8)
 	}
 }
 
@@ -111,32 +211,68 @@ export const CARGO = {
 		// L'orlo a treccia.
 		for (const k of [0, 1]) b.tube(Array.from({ length: 13 }, (_, i): P => { const a = (i / 12) * TAU; const o = Math.cos(a * 9 + k * Math.PI) * 0.01; return [Math.sin(a) * (at(1) + o), 0.245 + Math.sin(a * 9 + k * Math.PI) * 0.01, Math.cos(a) * (at(1) + o)] }), () => 0.018, 5, 36, { skin: 'bark', color: k ? 0xcaa062 : 0xb48850 })
 	},
-	/** Frutta delle isole: un ananas, un casco di banane, arance e mango. */
+	/** Frutta delle isole: un ananas, un casco di banane, arance, mango e una noce di cocco. */
 	fruit: (b: Builder) => {
-		for (let i = 0; i < 9; i++) {
-			const [a, r] = [i * 2.4 + 0.6, 0.1 + 0.15 * Math.sqrt(i / 9)]
-			const mango = i % 3 === 1
-			b.blob([Math.sin(a) * r, 0.2 + 0.05 * (1 - i / 9), Math.cos(a) * r], mango ? [0.07, 0.06, 0.09] : [0.075, 0.072, 0.075], 2, 0.04, i, { skin: 'flesh', color: mango ? [0xc8502e, 0xb8a03a][i % 2] : 0xe8892a, foot: 0.65 })
+		// Un letto di foglie, così tra un frutto e l'altro non si vede il buio.
+		for (let i = 0; i < 14; i++) {
+			const a = (i / 14) * TAU
+			const [s, c] = [Math.sin(a), Math.cos(a)]
+			b.leaf([[0, 0.17, 0], [s * 0.2 - c * 0.06, 0.2, c * 0.2 + s * 0.06], [s * 0.345, 0.262 + (i % 3) * 0.012, c * 0.345], [s * 0.2 + c * 0.06, 0.2, c * 0.2 - s * 0.06]], [s * 0.3, 1, c * 0.3], 'plain', i % 2 ? 0x4c7a34 : 0x5f8f3e, [0, 0, 0, 0], [0.5, 0.9, 1.15, 0.9])
 		}
-		b.at(-0.08, 0.27, -0.1, 0.4, () => {
-			b.loft([[-0.02, 0.05], [0.02, 0.085], [0.09, 0.1], [0.17, 0.088], [0.23, 0.05]].map(([y, r]) => ({ y, rx: r, rz: r })), 14, { skin: 'plain', color: 0xc08a2c }, { top: true })
-			// Le squame, a spirale, e il ciuffo.
-			for (let i = 0; i < 34; i++) {
-				const [t, a] = [i / 34, i * 2.4]
-				const r = 0.052 + 0.05 * Math.sin(Math.PI * (0.12 + t * 0.78))
-				b.blob([Math.sin(a) * r, 0.0 + t * 0.215, Math.cos(a) * r], [0.017, 0.014, 0.017], 0, 0, i, { skin: 'plain', color: i % 3 ? 0xd9a23c : 0x9c7a2a })
-			}
-			for (let i = 0; i < 11; i++) {
-				const [a, out, up] = [i * 2.4, 0.03 + (i % 4) * 0.028, 0.42 - (i % 4) * 0.035]
+		const orange = ([x, y, z]: P, seed: number) => {
+			b.blob([x, y, z], [0.075, 0.07, 0.075], 3, 0.025, seed, { skin: 'flesh', color: seed % 2 ? 0xe67e1c : 0xee9428, foot: 0.62 })
+			b.lathe([x + 0.008, y + 0.064, z + 0.008], [[0.015, 0], [0.011, 0.008], [0.004, 0.011]], 5, { skin: 'plain', color: 0x5a7030 })
+		}
+		for (const [i, p] of ([[0.19, 0.235, 0.13], [0.23, 0.235, -0.03], [0.06, 0.24, 0.25], [0.14, 0.33, 0.06], [-0.1, 0.235, 0.24]] as P[]).entries()) orange(p, i)
+		// I mango: panciuti da un lato, verdi al picciolo e rossi dove hanno preso il sole.
+		for (const [i, [x, y, z, yaw]] of ([[-0.23, 0.25, 0.1, 0.7], [-0.2, 0.25, -0.06, -0.4], [0.17, 0.25, -0.18, 1.9]] as const).entries())
+			b.at(x, y, z, yaw, () => {
+				b.loft([[-0.105, 0.02, 0.9], [-0.085, 0.045, 0.95], [-0.03, 0.068, 1], [0.03, 0.066, 1], [0.08, 0.044, 1], [0.105, 0.016, 1]].map(([y, r, light]) => ({ y, x: 0.012 * Math.sin(y * 20), rx: r, rz: r * 0.9, light })), 12, { skin: 'flesh', color: [0xd8a030, 0xc86a30, 0xb8a838][i] }, { top: true })
+				b.loft([[-0.09, 0.041], [-0.03, 0.0695], [0.03, 0.0675], [0.075, 0.048]].map(([y, r]) => ({ y, x: 0.012 * Math.sin(y * 20), rx: r, rz: r * 0.91 })), 6, { skin: 'flesh', color: 0xc0402a }, { arc: [Math.PI - 1.1, Math.PI + 0.7] })
+				b.tube([[0, 0.1, 0], [0.004, 0.125, 0]], () => 0.005, 4, 1, { skin: 'bark', color: 0x5f4a2a })
+			}, [Math.PI / 2, 0.2])
+		// La noce di cocco, pelosa, con i tre occhi.
+		b.blob([-0.04, 0.26, -0.24], [0.098, 0.09, 0.094], 3, 0.06, 5, { skin: 'coat', color: 0x7a5232, foot: 0.6 })
+		for (const [x, y] of [[-0.02, 0.012], [0.02, 0.012], [0, -0.02]]) b.blob([-0.04 + x, 0.29 + y, -0.158 - y * 0.5], [0.01, 0.01, 0.006], 0, 0, 1, { skin: 'plain', color: 0x2a1a10 })
+		// L'ananas: scaglie a losanga in spirale, ognuna con la sua punta, e il ciuffo di foglie dure.
+		b.at(-0.02, 0.3, -0.03, 0.4, () => {
+			const at = (t: number) => 0.05 + 0.053 * Math.sin(Math.PI * (0.16 + t * 0.7)) ** 0.8
+			b.loft([0, 0.12, 0.3, 0.5, 0.7, 0.88, 1].map((t, i) => ({ y: -0.03 + t * 0.25, rx: at(t) * (i % 6 ? 0.97 : 0.72), rz: at(t) * (i % 6 ? 0.97 : 0.72) })), 14, { skin: 'plain', color: 0x8a5a20 }, { top: true })
+			const [rows, around] = [9, 11]
+			for (let r = 0; r < rows; r++)
+				for (let i = 0; i < around; i++) {
+					const [t, a] = [(r + 0.5) / rows, ((i + (r % 2) / 2) / around) * TAU]
+					const p = (da: number, dt: number, out: number): P => {
+						const k = Math.max(0, Math.min(1, t + dt))
+						return [Math.sin(a + da) * (at(k) + out), -0.03 + k * 0.25, Math.cos(a + da) * (at(k) + out)]
+					}
+					const [w, h] = [0.27, 0.1]
+					const [tip, color] = [p(0, 0.02, 0.012), [0xd8a030, 0xc88c28, 0xe0b03c][(i + r * 2) % 3]]
+					for (const [q, k, light] of [[p(-w, 0, 0), p(0, -h, 0), 0.8], [p(0, -h, 0), p(w, 0, 0), 0.9], [p(w, 0, 0), p(0, h, 0), 1.1], [p(0, h, 0), p(-w, 0, 0), 1]] as const) b.poly([q as P, k as P, tip], { skin: 'plain', color, foot: light })
+					b.leaf([p(-0.05, 0.03, 0.008), p(0.05, 0.03, 0.008), p(0, 0.09, 0.019)], [Math.sin(a), 0.4, Math.cos(a)], 'plain', 0x6a4a20, [0, 0, 0])
+				}
+			for (let i = 0; i < 20; i++) {
+				const [a, k] = [i * 2.4, i / 20]
 				const [s, c] = [Math.sin(a), Math.cos(a)]
-				b.leaf([[s * 0.01 - c * 0.018, 0.22, c * 0.01 + s * 0.018], [s * 0.01 + c * 0.018, 0.22, c * 0.01 - s * 0.018], [s * out, up, c * out]], [s, 0.4, c], 'plain', i % 2 ? 0x5a8a3a : 0x47752f, [0, 0, 0], [0.7, 0.7, 1.15])
+				const [r, out, up] = [0.034 * (1 - k * 0.8), 0.105 * (1 - k) + 0.012, 0.29 + k * 0.13]
+				const at = (f: number): P => [s * (r + out * f * f), 0.21 + (up - 0.21) * f - f ** 3 * 0.03 * (1 - k), c * (r + out * f * f)]
+				for (const [f, g, w, v] of [[0, 0.55, 0.013, 0.011], [0.55, 1, 0.011, 0.001]]) {
+					const [p, q] = [at(f), at(g)]
+					b.leaf([[p[0] - c * w, p[1], p[2] + s * w], [p[0] + c * w, p[1], p[2] - s * w], [q[0] + c * v, q[1], q[2] - s * v], [q[0] - c * v, q[1], q[2] + s * v]], [s, 0.5, c], 'plain', i % 3 ? 0x5c8a3e : 0x7a9e50, [0, 0, 0, 0], f ? [0.95, 0.95, 1.2, 1.2] : [0.6, 0.6, 0.95, 0.95])
+				}
 			}
-		}, [0.5, 0.35])
-		for (let i = 0; i < 5; i++) {
-			const s = (i - 2) * 0.045
-			b.tube([[0.1 + s * 0.6, 0.3, 0.02], [0.11 + s, 0.36 - Math.abs(s) * 0.2, 0.14], [0.1 + s * 1.3, 0.29, 0.26], [0.09 + s * 1.35, 0.27, 0.285]], t => 0.008 + 0.026 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.92)) ** 0.7, 6, 6, { skin: 'flesh', color: i % 2 ? 0xf0c83a : 0xe4b930, foot: 0.85 })
-		}
-		b.blob([0.1, 0.3, 0.01], [0.03, 0.022, 0.025], 1, 0, 1, { skin: 'bark', color: 0x5f5a2a })
+		}, [0.42, 0.3])
+		// Il casco di banane: spigoli smussati, curve tutte dallo stesso verso, punta e picciolo scuri.
+		b.at(0.03, 0.315, 0.13, 0.55, () => {
+			for (let i = 0; i < 6; i++) {
+				const [k, row] = [((i % 3) - 1) * 0.052 + (i > 2 ? 0.024 : 0), i > 2 ? 0.034 : 0]
+				const at: P[] = [[k * 0.3 - 0.13, 0.055 + row * 0.4, k * 0.5], [k * 0.3 - 0.08, 0.045 + row, k * 0.9], [0.02, 0.022 + row, k * 1.15], [0.1, 0.025 + row, k * 1.15], [0.155, 0.052 + row, k * 1.05]]
+				b.tube(at, t => (t < 0.12 ? 0.011 + t * 0.09 : 0.0275 * Math.sin(Math.PI * Math.min(1, 0.32 + (t - 0.12) * 0.7)) ** 0.8), 6, 9, { skin: 'flesh', color: i % 2 ? 0xf0c42e : 0xe6b426, foot: 0.8 })
+				const tip = at[4]
+				b.blob([tip[0] + 0.003, tip[1] + 0.003, tip[2]], [0.011, 0.011, 0.01], 0, 0, 1, { skin: 'plain', color: 0x3c2c14 })
+			}
+			b.blob([-0.142, 0.064, 0], [0.026, 0.022, 0.03], 1, 0.1, 1, { skin: 'bark', color: 0x6a5a2a })
+		})
 	},
 	/** Cotone appena colto: batuffoli gonfi, con qualche guscio secco ancora attaccato. */
 	bolls: (b: Builder) => {
@@ -220,57 +356,82 @@ export const CARGO = {
 		for (let i = 0; i < 5; i++) b.box([(hash(i, 1) - 0.5) * 0.05, -0.1 + i * 0.046, (hash(i, 2) - 0.5) * 0.12], [0.24 + hash(i, 3) * 0.05, 0.036, 1.6], { skin: 'plank', color: [0xd2aa74, 0xc39a64, 0xdcb684][i % 3], foot: 0.85 }, 'z', true)
 		for (const z of [-0.45, 0.45]) b.box([0, -0.108, z], [0.31, 0.245, 0.03], TWINE, 'x', true)
 	},
-	/** Un covone di grano: gambi sottili stretti in mezzo e le spighe che ricadono. */
+	/** Un covone di grano: tanti gambi sottili stretti dalla legatura, che tornano ad aprirsi verso i piedi e verso le spighe. */
 	sheaf: (b: Builder) => {
-		for (let i = 0; i < 30; i++) {
-			const [a, r] = [i * 2.4, 0.085 * Math.sqrt((i + 0.5) / 30)]
-			const [s, c] = [Math.sin(a), Math.cos(a)]
-			const [low, up] = [1.4 + hash(i, 1) * 0.6, 1.5 + hash(i, 2) * 0.8]
-			const top: P = [s * r * up * 1.35, 0.34 + hash(i, 3) * 0.1, c * r * up * 1.35]
-			b.tube([[s * r * low, -0.48, c * r * low], [s * r, -0.05, c * r], top], () => 0.009, 3, 3, { skin: 'plain', color: [0xd9b45a, 0xc9a048, 0xe2c26e][i % 3], foot: 0.65 })
-			ear(b, top, [top[0] * 1.35 + s * 0.03, top[1] + 0.16 - r * 0.4, top[2] * 1.35 + c * 0.03], 0.017, i % 2 ? 0xeac468 : 0xdcb050)
+		// Dentro il fascio è pieno: un cuore di paglia, e fuori i gambi uno per uno.
+		b.loft([[-0.44, 0.095, 0.5], [-0.3, 0.078, 0.7], [-0.1, 0.06, 0.8], [0.04, 0.062, 0.85], [0.2, 0.082, 0.75], [0.34, 0.1, 0.6]].map(([y, r, light]) => ({ y, rx: r, rz: r, light })), 12, { skin: 'plain', color: 0xb48a3a }, { folds: 0.08, waves: 12, top: true })
+		// I gambi tagliati, visti dal piede.
+		for (let i = 0; i < 26; i++) { const [a, r] = [i * 2.4, 0.092 * Math.sqrt((i + 0.4) / 26)]; b.blob([Math.sin(a) * r, -0.455 + hash(i, 9) * 0.02, Math.cos(a) * r], [0.0125, 0.012, 0.0125], 0, 0, i, { skin: 'plain', color: i % 2 ? 0xe8d08a : 0xd0ac58 }) }
+		b.lathe([0, -0.445, 0], [[0.094, -0.002], [0.001, 0]], 12, { skin: 'plain', color: 0xa88440 }, false)
+		const stalks = 58
+		for (let i = 0; i < stalks; i++) {
+			const inner = i < 14
+			// Quelli in mezzo si vedono solo in cima, gli altri coprono tutto il giro.
+			const [a, r] = [i * 2.39996, inner ? 0.05 * Math.sqrt(i / 14) : 0.062 + hash(i, 6) * 0.008]
+			const at = (y: number, k: number, turn = 0): P => [Math.sin(a + turn) * r * k, y, Math.cos(a + turn) * r * k]
+			const straw = { skin: 'plain', color: [0xd9b45a, 0xc49a44, 0xe2c26e, 0xcfa84e][i % 4] } as const
+			const top = at(0.33 + hash(i, 3) * 0.11, 1.65 + hash(i, 2) * 0.35, (hash(i, 4) - 0.5) * 0.3)
+			if (!inner) b.tube([at(-0.48 + hash(i, 1) * 0.04, 1.6 + hash(i, 5) * 0.12, (hash(i, 7) - 0.5) * 0.25), at(-0.22, 1.16), at(-0.055, 1), at(0.1, 1.12), top], () => 0.0085, 3, 5, { ...straw, foot: 0.7 })
+			else b.tube([at(0.1, 1.1), top], () => 0.008, 3, 1, straw)
+			ear(b, top, [top[0] * 1.3, top[1] + 0.15, top[2] * 1.3], 0.0185, [0xeac468, 0xdcb050, 0xe2ba5c][i % 3], undefined, i % 3 === 0)
 		}
-		b.lathe([0, -0.09, 0], [[0.098, 0], [0.108, 0.02], [0.108, 0.05], [0.098, 0.07]], 12, { skin: 'bark', color: 0x9a7a40 }, false)
+		// La legatura è di paglia ritorta: gira attorno a tutti i gambi e finisce in un nodo.
+		for (const y of [-0.085, -0.055, -0.025]) b.tube(Array.from({ length: 13 }, (_, i): P => { const a = (i / 12) * TAU; return [Math.sin(a) * 0.083, y + Math.sin(a) * 0.006, Math.cos(a) * 0.083] }), t => 0.0145 + 0.002 * Math.sin(t * 70), 5, 24, { skin: 'bark', color: 0xa88448 })
+		b.blob([0, -0.055, 0.096], [0.026, 0.03, 0.02], 1, 0.2, 1, { skin: 'bark', color: 0xb89050 })
+		for (const s of SIDES) b.tube([[0, -0.055, 0.1], [s * 0.035, -0.09, 0.118], [s * 0.05, -0.15, 0.11]], t => 0.011 - t * 0.006, 4, 3, { skin: 'bark', color: 0xc09a58 })
 	},
-	/** Un fascio di canne da zucchero: fusti grossi a nodi, e il ciuffo di foglie ancora verde. */
+	/** Un fascio di canne da zucchero: fusti grossi a nodi, fitti tra due legature, e i ciuffi di foglie ancora verdi. */
 	canes: (b: Builder) => {
-		for (let i = 0; i < 10; i++) {
-			const [a, r] = [i * 2.4, 0.115 * Math.sqrt((i + 0.3) / 10)]
+		const canes = 17
+		for (let i = 0; i < canes; i++) {
+			const [a, r] = [i * 2.39996, 0.108 * Math.sqrt((i + 0.35) / canes)]
 			const [s, c] = [Math.sin(a) * r, Math.cos(a) * r]
-			const [low, high] = [-0.62 + hash(i, 1) * 0.08, 0.4 + hash(i, 2) * 0.12]
-			const at = (y: number): P => [s * (1 + Math.abs(y) * 0.3), y, c * (1 + Math.abs(y) * 0.3)]
-			b.tube([at(low), at(0), at(high)], () => 0.031, 6, 2, { skin: 'plain', color: [0x9aa64a, 0x8a8a3e, 0xa8964e][i % 3], foot: 0.85 })
-			for (let y = low + 0.13; y < high; y += 0.17) b.lathe(at(y), [[0.032, -0.008], [0.037, 0], [0.032, 0.008]], 6, { skin: 'plain', color: 0x5f4a34 }, false)
-			b.blob(at(low), [0.03, 0.004, 0.03], 0, 0, 1, { skin: 'plain', color: 0xe8dfae })
+			const [low, high] = [-0.64 + hash(i, 1) * 0.07, 0.36 + hash(i, 2) * 0.1]
+			// Tra le due corde i fusti stanno dritti, e si aprono solo oltre.
+			const at = (y: number): P => { const k = 1 + Math.max(0, Math.abs(y + 0.07) - 0.3) * 0.55; return [s * k, y, c * k] }
+			const green = [0x9aa64a, 0x8a8a3e, 0xa8964e, 0x94703e][i % 4]
+			b.tube([at(low), at(-0.4), at(0.05), at(high)], () => 0.0275, 6, 4, { skin: 'plain', color: green, foot: 0.85 })
+			// I nodi: un anello scuro, e sopra la cera chiara.
+			for (let y = low + 0.1 + hash(i, 5) * 0.06; y < high; y += 0.15) b.lathe(at(y), [[0.028, -0.01], [0.0325, 0], [0.0285, 0.01]], 6, { skin: 'plain', color: 0x5f4a34 }, false)
+			const foot = at(low)
+			b.lathe([foot[0], foot[1] - 0.001, foot[2]], [[0.001, 0], [0.0265, 0.001]], 7, { skin: 'plain', color: 0xf0e8bc }, false)
+			// Le foglie sono nastri: salgono dritte e poi ricadono.
 			const top = at(high)
-			for (let k = 0; k < 2; k++) {
-				const t = a + k * 2.6
+			for (let k = 0; k < 3; k++) {
+				const t = a + k * 2.2
 				const [x, z] = [Math.sin(t), Math.cos(t)]
-				const mid: P = [top[0] + x * 0.09, top[1] + 0.2, top[2] + z * 0.09]
-				b.leaf([[top[0] - z * 0.016, top[1], top[2] + x * 0.016], [top[0] + z * 0.016, top[1], top[2] - x * 0.016], [mid[0] + z * 0.018, mid[1], mid[2] - x * 0.018], [mid[0] - z * 0.018, mid[1], mid[2] + x * 0.018]], [x, 0.5, z], 'plain', 0x7fa440, [0, 0, 0, 0], [0.7, 0.7, 1, 1])
-				b.leaf([[mid[0] - z * 0.018, mid[1], mid[2] + x * 0.018], [mid[0] + z * 0.018, mid[1], mid[2] - x * 0.018], [mid[0] + x * 0.2, mid[1] + 0.03, mid[2] + z * 0.2]], [x * 0.3, 1, z * 0.3], 'plain', 0x93b84c, [0, 0, 0], [0.9, 0.9, 1.15])
+				const [out, up] = [0.13 + hash(i, k + 8) * 0.1, 0.24 + hash(i, k + 11) * 0.12]
+				const ribbon = (f: number): [P, number] => [[top[0] + x * out * f ** 1.6, top[1] - 0.03 + up * Math.sin(f * 2.1), top[2] + z * out * f ** 1.6], 0.018 * (1 - f ** 2) + 0.001]
+				for (let j = 0; j < 4; j++) {
+					const [[p, w], [q, v]] = [ribbon(j / 4), ribbon((j + 1) / 4)]
+					b.leaf([[p[0] - z * w, p[1], p[2] + x * w], [p[0] + z * w, p[1], p[2] - x * w], [q[0] + z * v, q[1], q[2] - x * v], [q[0] - z * v, q[1], q[2] + x * v]], [x * 0.6, 1, z * 0.6], 'plain', [0x7fa440, 0x6c9438, 0x93b84c][(i + k) % 3], [0, 0, 0, 0], [0.7 + j * 0.12, 0.7 + j * 0.12, 0.82 + j * 0.12, 0.82 + j * 0.12])
+				}
 			}
 		}
-		for (const y of [-0.34, 0.2]) b.lathe([0, y, 0], [[0.142, 0], [0.15, 0.015], [0.142, 0.04]], 12, TWINE, false)
+		for (const y of [-0.34, 0.2]) for (const k of [0, 1]) b.tube(Array.from({ length: 13 }, (_, i): P => { const a = (i / 12) * TAU; return [Math.sin(a) * 0.147, y + k * 0.024, Math.cos(a) * 0.147] }), t => 0.0125 + 0.002 * Math.sin(t * 80), 5, 24, TWINE)
 	},
 	/** Una cassa chiusa, legata con la corda: le cose rare viaggiano così. */
 	crate: (b: Builder) => {
 		b.at(0, -0.21, 0, 0, () => boxed(b, 0.5, 0.36, 0.4, true))
 		for (const x of [-0.12, 0.12]) b.box([x, -0.215, 0], [0.022, 0.41, 0.445], TWINE, 'y', true)
 	},
-	/** Una cassetta aperta: pesce secco, un prosciutto e una pagnotta. */
+	/** Una cassetta aperta: pesci secchi in fila con la testa fuori, due pagnotte e una giara d'olio. */
 	rations: (b: Builder) => {
 		b.at(0, -0.21, 0, 0, () => boxed(b, 0.52, 0.27, 0.42, false))
-		for (let i = 0; i < 4; i++)
-			b.at(-0.17 + i * 0.075, 0.07, 0.03, 0.12 * (i - 1.5), () => {
-				b.loft([{ y: -0.15, rx: 0.02, rz: 0.012 }, { y: -0.08, rx: 0.045, rz: 0.022 }, { y: 0.03, rx: 0.05, rz: 0.026 }, { y: 0.1, rx: 0.03, rz: 0.018 }, { y: 0.13, rx: 0.012, rz: 0.008 }], 8, { skin: 'hide', color: i % 2 ? 0xc9a878 : 0xb4a894 })
-				b.poly([[0, 0.12, 0.004], [0.05, 0.19, 0.004], [0, 0.17, 0.004], [-0.05, 0.19, 0.004]], { skin: 'hide', color: 0x8f7a5c })
-			}, [Math.PI / 2 - 0.25, 0])
-		b.at(0.16, 0.08, -0.05, 0.5, () => {
-			b.loft([{ y: -0.12, rx: 0.05, rz: 0.045 }, { y: -0.05, rx: 0.085, rz: 0.075 }, { y: 0.04, rx: 0.07, rz: 0.062 }, { y: 0.1, rx: 0.028, rz: 0.028 }, { y: 0.12, rx: 0.018, rz: 0.018 }], 12, { skin: 'flesh', color: 0x9a4a30 })
-			b.tube([[0, 0.11, 0], [0, 0.19, 0]], () => 0.013, 6, 1, { skin: 'plain', color: 0xece2cc })
-		}, [1.2, 0.3])
-		b.blob([0.14, 0.09, 0.13], [0.1, 0.06, 0.065], 2, 0.08, 4, { skin: 'plaster', color: 0xc08a48, foot: 0.7 })
+		// Sul fondo la paglia tiene fermo tutto.
+		b.box([0, -0.18, 0], [0.45, 0.13, 0.35], { skin: 'plaster', color: 0xc8a45c })
+		for (let i = 0; i < 26; i++) {
+			const [x, z, a] = [(hash(i, 1) - 0.5) * 0.4, (hash(i, 2) - 0.5) * 0.3, hash(i, 3) * TAU]
+			b.beam([x - Math.sin(a) * 0.05, -0.045, z - Math.cos(a) * 0.05], [x + Math.sin(a) * 0.05, -0.035 + hash(i, 4) * 0.02, z + Math.cos(a) * 0.05], 0.006, 0.006, { skin: 'plain', color: i % 2 ? 0xe0c070 : 0xb89048 })
+		}
+		for (let i = 0; i < 4; i++) b.at(-0.185 + i * 0.062, 0.05 + (i % 2) * 0.012, 0.03, (i - 1.5) * 0.05, () => fish(b, 0.4, i), [-0.3, -1.05])
+		loaf(b, [0.15, -0.02, 0.09], [0.13, 0.115, 0.21], 1.45, 0)
+		loaf(b, [0.16, -0.03, -0.02], [0.11, 0.1, 0.19], 1.7, 1)
+		// La giara: pancia tonda, collo stretto, due anse e il tappo di sughero.
+		const clay: Paint = { skin: 'plaster', color: 0xb8623a, foot: 0.75 }
+		b.lathe([0.15, -0.06, -0.12], [[0.045, 0], [0.068, 0.05], [0.074, 0.1], [0.058, 0.155], [0.03, 0.185], [0.028, 0.21], [0.038, 0.222], [0.036, 0.232]], 16, clay)
+		b.lathe([0.15, 0.165, -0.12], [[0.024, 0], [0.022, 0.024]], 8, { skin: 'bark', color: 0xc8a070 })
+		for (const s of SIDES) b.tube([[0.15 + s * 0.03, 0.145, -0.12], [0.15 + s * 0.068, 0.135, -0.12], [0.15 + s * 0.064, 0.075, -0.12]], () => 0.008, 5, 6, clay)
 	},
 	/** Lingotti di ferro grezzi su un'asse, legati. */
 	ingots: (b: Builder) => stacked(b, { skin: 'iron', color: 0x9aa2a8 }),
@@ -284,25 +445,50 @@ export const CARGO = {
 			b.beam([-0.17, 0.4, 0], [0.17, 0.4, 0], 0.055, 0.055, IRON)
 		}, [Math.PI / 2, 0])
 	},
-	/** Uno scrigno aperto: gemme, collane e monete. */
+	/** Uno scrigno aperto: gemme, collane e monete. Il coperchio ruota sul cardine di dietro, e davanti mostra la fodera. */
 	chest: (b: Builder) => {
 		const wood: Paint = { skin: 'plank', color: 0x7a4428, foot: 0.75 }
+		const brass: Paint = { skin: 'iron', color: 0xa88440 }
+		const lining: Paint = { skin: 'cloth', color: 0x7a2430 }
 		b.box([0, -0.18, 0], [0.42, 0.22, 0.3], wood, 'x', true)
-		for (const x of [-0.19, 0, 0.19]) b.box([x, -0.185, 0], [0.035, 0.235, 0.31], GOLD, 'y', true)
-		b.box([0, 0, 0.152], [0.07, 0.07, 0.02], GOLD, 'y', true)
-		b.box([0, 0.03, 0], [0.38, 0.012, 0.26], { skin: 'plain', color: 0x2a1610 })
-		// Il coperchio bombato, rovesciato all'indietro.
-		b.at(0, 0.04, -0.15, 0, () => {
-			b.at(-0.21, 0, 0, Math.PI / 2, () => b.tube([[0, 0.13, 0], [0, 0.13, 0.42]], () => 0.13, 14, 1, wood))
-			for (const x of [-0.19, 0, 0.19]) b.at(x - 0.018, 0, 0, Math.PI / 2, () => b.tube([[0, 0.13, 0], [0, 0.13, 0.036]], () => 0.136, 14, 1, GOLD))
-		}, [-0.25, 0])
-		for (let i = 0; i < 26; i++) {
-			const [x, z] = [(hash(i, 1) - 0.5) * 0.34, (hash(i, 2) - 0.5) * 0.22]
+		for (const x of [-0.19, 0, 0.19]) b.box([x, -0.185, 0], [0.035, 0.227, 0.31], brass, 'y', true)
+		b.box([0, -0.03, 0.156], [0.075, 0.075, 0.014], brass, 'y', true)
+		b.box([0, -0.012, 0.164], [0.012, 0.03, 0.004], { skin: 'plain', color: 0x17110c })
+		b.box([0, 0.03, 0], [0.38, 0.013, 0.26], lining)
+		b.at(0, 0.043, -0.15, 0, () => {
+			// Chiuso, il coperchio starebbe disteso in avanti: una volta bassa, da un capo all'altro.
+			const n = 9
+			const arc = (i: number, r: number): [number, number] => [0.15 - Math.cos((i / n) * Math.PI) * 0.15 * r, Math.sin((i / n) * Math.PI) * 0.075 * r + 0.006]
+			const shell = (x0: number, x1: number, r: number, paint: Paint, inside = false) => {
+				for (let i = 0; i < n; i++) {
+					const [[z0, y0], [z1, y1]] = [arc(i, r), arc(i + 1, r)]
+					const face: P[] = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z1], [x0, y1, z1]]
+					b.poly(inside ? face : face.reverse(), paint, [1, 0, 0])
+				}
+			}
+			shell(-0.21, 0.21, 1, wood)
+			shell(-0.195, 0.195, 0.88, lining, true)
+			for (const x of [-0.19, 0, 0.19]) shell(x - 0.018, x + 0.018, 1.035, brass)
+			for (const s of SIDES) {
+				const cap = (r: number, x: number) => Array.from({ length: n + 1 }, (_, i): P => { const [z, y] = arc(i, r); return [x, y, z] })
+				b.poly(s > 0 ? cap(1, 0.21) : cap(1, -0.21).reverse(), wood, [0, 0, 1])
+				b.poly(s > 0 ? cap(0.88, 0.195).reverse() : cap(0.88, -0.195), lining, [0, 0, 1])
+				// Il bordo su cui si chiude, e i cardini.
+				b.box([s * 0.2025, 0, 0.15], [0.015, 0.007, 0.3], wood, 'z', true)
+				b.tube([[s * 0.12 - 0.025, 0, 0], [s * 0.12 + 0.025, 0, 0]], () => 0.012, 7, 1, brass)
+			}
+			for (const z of [0.009, 0.291]) b.box([0, 0, z], [0.42, 0.007, 0.018], wood, 'x', true)
+		}, [-1.62, 0])
+		for (let i = 0; i < 30; i++) {
+			const [x, z] = [(hash(i, 1) - 0.5) * 0.33, (hash(i, 2) - 0.5) * 0.21]
 			const y = 0.05 + (0.05 - x * x * 1.2 - z * z * 1.6)
-			if (i % 2) b.at(x, y, z, i, () => b.lathe([0, 0, 0], [[0.026, 0], [0.026, 0.008]], 8, GOLD), [hash(i, 4) * 0.9, hash(i, 5) * 0.6])
-			else b.lathe([x, y - 0.01, z], [[0.004, 0], [0.026, 0.026], [0.018, 0.04]], 6, { skin: 'copper', color: [0xe02858, 0x2a8ad8, 0x28b060, 0xe8e4f4][(i / 2) % 4] })
+			if (i % 3) b.at(x, y, z, i, () => b.lathe([0, 0, 0], [[0.026, 0], [0.026, 0.007]], 10, { skin: 'iron', color: 0xe0aa3c }), [hash(i, 4) * 0.9, hash(i, 5) * 0.6])
+			else b.at(x, y + 0.004, z, i * 1.3, () => gem(b, [0, 0, 0], 0.034, GEMS[(i / 3) % GEMS.length], i % 2 ? 'cushion' : 'round'), [hash(i, 6) * 0.5 - 0.25, hash(i, 7) * 0.5 - 0.25])
 		}
-		b.tube([[-0.14, 0.09, 0.02], [-0.17, 0.05, 0.14], [-0.12, -0.05, 0.17], [-0.07, 0.04, 0.155], [-0.03, 0.1, 0.03]], t => 0.009 + 0.005 * Math.sin(t * 90), 5, 40, { skin: 'plain', color: 0xf2ece0 })
+		// Un filo di perle che scende sul davanti.
+		const string: P[] = [[-0.15, 0.085, 0.02], [-0.165, 0.07, 0.13], [-0.13, -0.03, 0.17], [-0.085, -0.045, 0.17], [-0.05, 0.065, 0.14], [-0.02, 0.1, 0.02]]
+		const along = path(string)
+		for (let i = 0; i < 26; i++) b.blob(along(i / 25), [0.0105, 0.0105, 0.0105], 1, 0, 1, { skin: 'flesh', color: 0xf4ece0 })
 	},
 }
 

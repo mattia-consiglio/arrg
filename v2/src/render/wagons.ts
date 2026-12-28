@@ -32,12 +32,26 @@ const TRAIN: [number, number][] = [[-1.1, 0.35], [-0.35, 0.45], [0.45, 0.45], [1
 
 const goodOf = ({ port }: Quarter): GoodId => port.makes?.good ?? port.turns?.to ?? 'food'
 
-/** Dove sta ogni pezzo nel cassone, rispetto all'asse: i pezzi lunghi di fianco, gli altri in due file. */
-const LONGS = new Set<Part>(['log', 'planks', 'sheaf', 'canes', 'sack', 'bolts', 'gunbarrel'])
-const slotsOf = (part: Part): [number, number, number][] =>
-	LONGS.has(part)
-		? [[-0.4, 0.32, 0], [0, 0.32, 0], [0.4, 0.32, 0], [-0.2, 0.56, 0], [0.2, 0.56, 0]]
-		: [[-0.3, 0.4, -0.7], [0.3, 0.4, -0.7], [-0.3, 0.4, -0.08], [0.3, 0.4, -0.08], [0, 0.4, 0.5]]
+/** Il fondo del cassone sopra l'asse. */
+const FLOOR = 0.22
+/** Ciò che si corica nel cassone, tre pezzi sotto e due sopra nel mezzo: quanto distano tra loro, quanto sono spessi sotto il centro e quanto sale la seconda fila. */
+const LAID: Partial<Record<Part, [number, number, number]>> = { log: [0.36, 0.115, 0.22], planks: [0.36, 0.11, 0.25], sheaf: [0.34, 0.15, 0.2], canes: [0.36, 0.16, 0.28], bolts: [0.37, 0.15, 0.31], gunbarrel: [0.36, 0.12, 0.23] }
+/** Dove sta ogni pezzo sul carretto, rispetto all'asse. Nessuno tocca i vicini, le sponde o il sedile. */
+export function stowed({ part, color, basket }: Load): { part: Part; color: number; basket: boolean; tilt: number; at: [number, number, number] }[] {
+	const laid = LAID[part]
+	const spots: [number, number, number][] = basket
+		? // Le ceste sono larghe: stanno sfalsate, una di qua e una di là.
+			[[-0.225, FLOOR + 0.065, -0.62], [0.225, FLOOR + 0.065, -0.06], [-0.225, FLOOR + 0.065, 0.5]]
+		: part === 'keg'
+			? [[-0.225, FLOOR + 0.22, -0.66], [0.225, FLOOR + 0.22, -0.66], [-0.225, FLOOR + 0.22, 0.0], [0.225, FLOOR + 0.22, 0.0], [0, FLOOR + 0.615, -0.33]]
+			: part === 'sack'
+				? [[-0.27, FLOOR + 0.145, -0.58], [0.27, FLOOR + 0.145, -0.58], [-0.27, FLOOR + 0.145, 0.32], [0.27, FLOOR + 0.145, 0.32], [0, FLOOR + 0.41, -0.2]]
+				: laid
+					? [[-laid[0], FLOOR + laid[1], 0], [0, FLOOR + laid[1], 0], [laid[0], FLOOR + laid[1], 0], [-laid[0] / 2, FLOOR + laid[1] + laid[2], -0.06], [laid[0] / 2, FLOOR + laid[1] + laid[2], -0.06]]
+					: [[-0.285, FLOOR + 0.215, -0.72], [0.285, FLOOR + 0.215, -0.72], [-0.285, FLOOR + 0.215, -0.2], [0.285, FLOOR + 0.215, -0.2], [0, FLOOR + 0.215, 0.34]]
+	// Covoni e canne si coricano, il resto va com'è.
+	return spots.map(at => ({ part, color, basket: !!basket, tilt: part === 'sheaf' || part === 'canes' ? -Math.PI / 2 : 0, at }))
+}
 
 /** Il giro di un carretto: va tenendo la destra, si gira in fondo con una curva larga e torna. */
 function circuit(terrain: Terrain, path: Point[]) {
@@ -105,7 +119,7 @@ export class Wagon implements Body {
 		this.beast = { horse, coat: coats[Math.floor(hash(seed, 2) * coats.length)], size: horse ? 1.14 : 0.96 }
 		this.look = lookOf(seed, 'rough')
 		this.load = loadOf(goodOf(ends[at < stops[0] ? 0 : 1]))
-		this.count = slotsOf(this.load.part).length
+		this.count = stowed(this.load).length
 		Object.assign(this, this.spot(0))
 		this.crowd = crowdOf(terrain)
 		this.crowd.join(this)
@@ -158,7 +172,7 @@ export class Wagon implements Body {
 
 	/** Alla fermata: si scende, si scarica un pezzo per volta, si carica la merce del posto e si risale. Di notte si resta lì. */
 	private serve({ spent, from, to }: Halt, dt: number, closed: boolean): Halt | null {
-		const [out, into] = [from, to].map(load => slotsOf(load.part).length)
+		const [out, into] = [from, to].map(load => stowed(load).length)
 		const unloaded = HOP + out * HEAVE
 		const loaded = unloaded + into * HEAVE
 		spent += dt
@@ -185,12 +199,10 @@ export class Wagon implements Body {
 		frame.makeRotationFromEuler(tilt.set(pitch, heading, 0, 'YXZ')).setPosition(axle.x, back + WHEEL + Math.abs(Math.sin(this.walked * 1.7)) * 0.015 * this.gait, axle.z)
 		cast.put('wagon', frame)
 		for (const s of [-1, 1]) cast.put('wheel', piece.makeRotationX(this.rolled).setPosition(s * 0.76, 0, 0).premultiply(frame))
-		for (const [x, y, z] of slotsOf(this.load.part).slice(0, this.count)) {
-			const { part, color, basket } = this.load
-			if (basket) cast.put('basket', piece.makeTranslation(x, y - 0.16, z).premultiply(frame))
-			// I covoni si coricano, il resto va com'è.
-			piece.makeRotationX(part === 'sheaf' || part === 'canes' ? -Math.PI / 2 : 0).setPosition(x, basket ? y - 0.16 : y, z)
-			cast.put(part, piece.premultiply(frame), color)
+		for (const { part, color, basket, tilt: lie, at } of stowed(this.load).slice(0, this.count)) {
+			piece.makeRotationX(lie).setPosition(...at).premultiply(frame)
+			if (basket) cast.put('basket', piece)
+			cast.put(part, piece, color)
 		}
 
 		// Chi guida sta seduto davanti; alla fermata scende di lato e fa i carichi, poi risale.

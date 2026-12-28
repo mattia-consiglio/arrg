@@ -1,5 +1,5 @@
 import type { Builder, Paint } from './builder'
-import { bars, boxed, GOLD, ingot, rings } from './cargo'
+import { bars, boxed, fish, gem, GEMS, GOLD, ingot, loaf, rings } from './cargo'
 import { bush } from './flora'
 import { POND } from './pond'
 import type { GoodId } from '../sim/types'
@@ -72,11 +72,54 @@ function gable(b: Builder, w: number, d: number, y: number, rise: number, roof: 
 			const [a, c] = [i, i + 1.12].map(k => -x + (k / n) * x * 2)
 			b.coppo([a, top + thick - 0.05, 0], [c, top + thick - 0.01, 0], [0, 1, 0], 0.15, 0.19, i * 7 + 1, roof.color)
 		}
-	} else b.tube([[-x, top + thick, 0], [0, top + thick + 0.01, 0], [x, top + thick, 0]], () => 0.11, 6, 1, { ...roof, foot: 1 })
+	} else shingles(b, x, z, top + thick, slope, roof)
 	for (const k of SIDES) {
 		const face: P[] = [[(k * w) / 2, y, (k * d) / 2], [(k * w) / 2, y, (-k * d) / 2], [(k * w) / 2, top, 0]]
 		b.poly(face, { ...wall, foot: 1 })
 	}
+}
+
+/** Scandole di legno spaccate a mano, una sopra l'altra dalla gronda al colmo: larghezze, tinte e lunghezze diverse, qualcuna appena storta. */
+function shingles(b: Builder, x: number, z: number, top: number, slope: number, roof: Paint) {
+	const long = Math.hypot(1, slope)
+	const rows = Math.max(3, Math.round((z * long) / 0.46))
+	const step = z / rows
+	const tones = [roof.color as number, 0x8a6e42, 0xa88a56, 0x7a6444, 0x948058, 0x84764e]
+	for (const s of SIDES) {
+		/** Un punto della falda: quanto è lontano dal colmo e quanto sporge dalle tavole. */
+		const at = (px: number, q: number, h: number): P => [px, top - q * slope + h / long, s * (q + (h * slope) / long)]
+		for (let r = rows; r > 0; r--) {
+			let from = -x - (r % 2) * 0.16
+			for (let i = 0; from < x; i++) {
+				const luck = (k: number) => hash(i + r * 31, k, s + 5)
+				const wide = 0.27 + luck(1) * 0.2
+				const [x0, x1] = [Math.max(-x, from) + 0.008, Math.min(x, from + wide) - 0.008]
+				from += wide
+				if (x1 - x0 < 0.05) continue
+				const [low, high] = [r * step + 0.05 + (luck(2) - 0.4) * 0.07, Math.max(0, (r - 1.35) * step)]
+				const [thick, lift, skew] = [0.045 + luck(3) * 0.02, 0.035 + luck(4) ** 4 * 0.05, (luck(5) - 0.5) * 0.03]
+				const paint: Paint = { skin: 'plank', color: tones[Math.floor(luck(6) * tones.length)], foot: 0.92 }
+				const [a, c, d, e] = [at(x0, low + skew, lift + thick), at(x1, low - skew, lift + thick), at(x1, high, thick * 0.7), at(x0, high, thick * 0.7)]
+				const [f, g] = [at(x0, low + skew, 0.004), at(x1, low - skew, 0.004)]
+				const face = (points: P[], tint: Paint, along?: P) => b.poly(s > 0 ? points : points.reverse(), tint, along)
+				// La faccia, lo spessore davanti e i due fianchi. La venatura scende con la falda.
+				face([a, c, d, e], paint, [0, -slope, s])
+				face([f, g, c, a], { ...paint, foot: 0.55 }, [1, 0, 0])
+				face([g, at(x1, high, 0), d, c], { ...paint, foot: 0.6 }, [0, -slope, s])
+				face([at(x0, high, 0), f, a, e], { ...paint, foot: 0.6 }, [0, -slope, s])
+			}
+		}
+	}
+	// Sul colmo due assi a spiovente, a pezzi.
+	const n = Math.max(2, Math.round((x * 2) / 1.1))
+	for (let i = 0; i < n; i++)
+		for (const s of SIDES) {
+			const [x0, x1] = [-x + ((x * 2) / n) * i + 0.006, -x + ((x * 2) / n) * (i + 1) - 0.006]
+			const [h, w] = [0.12 + (hash(i, 3) - 0.5) * 0.02, 0.24]
+			const cap: P[] = [[x0, top - w * slope + h, s * w], [x1, top - w * slope + h, s * w], [x1, top + h, 0], [x0, top + h, 0]]
+			const rim: P[] = [[x0, top - w * slope + h - 0.05, s * w], [x1, top - w * slope + h - 0.05, s * w], cap[1], cap[0]]
+			for (const [points, foot] of [[cap, 1], [rim, 0.6]] as const) b.poly(s > 0 ? points : [...points].reverse(), { skin: 'plank', color: tones[i % 3], foot }, [1, 0, 0])
+		}
 }
 
 /** Una finestra con telaio, vetri e scuri; di notte si accende. */
@@ -442,6 +485,7 @@ export function barrels(b: Builder) {
 }
 
 export function sawmill(b: Builder) {
+	const steel: Paint = { skin: 'iron', color: 0xa4aab0 }
 	for (const x of [-3.8, 0, 3.8]) for (const z of [-2.3, 2.3]) b.box([x, -ROOTS, z], [0.32, ROOTS + 3.4, 0.32], TIMBER, 'y')
 	for (const z of [-2.3, 2.3]) {
 		b.box([0, 3.3, z], [8.4, 0.28, 0.28], TIMBER)
@@ -449,14 +493,60 @@ export function sawmill(b: Builder) {
 	}
 	gable(b, 8.2, 4.8, 3.55, 1.7, { skin: 'plank', color: THATCH }, OLD_PLANK, 0.6)
 	b.box([0, -0.15, 0], [8.2, 0.25, 5], OLD_PLANK)
-	// Il banco con la lama tonda e il tronco a metà taglio.
-	for (const x of [-2, 2]) for (const z of [0.6, 1.8]) b.box([x, 0, z], [0.18, 0.85, 0.18], TIMBER, 'y')
-	b.box([0, 0.85, 1.2], [5, 0.14, 1.5], PLANK)
-	b.at(0.3, 1.15, 1.2, 0, () => b.lathe([0, 0, 0], [[0.02, -0.02], [0.72, -0.02], [0.72, 0.02]], 18, { skin: 'plain', color: 0xc4ccd0 }), [Math.PI / 2, 0])
-	b.at(-1.1, 1.26, 1.2, Math.PI / 2, () => b.tube([[0, 0, -1.6], [0, 0, 0], [0, 0, 1.2]], () => 0.28, 9, 1, { skin: 'bark', color: 0x7d5e40 }))
-	logs(b, [-2.6, 0, 5.6], Math.PI / 2, 4, 3.6)
-	for (let i = 0; i < 7; i++) b.box([3.1, i * 0.13, 4.9], [3.2, 0.1, 1.1 - (i % 2) * 0.1], { ...PLANK, color: i % 2 ? 0xd2aa74 : 0xc39a64 })
-	b.blob([1.3, 0.1, 3.2], [1.1, 0.35, 0.8], 1, 0.4, 4, { skin: 'soil', color: 0xdcb67e, foot: 0.7 })
+	// Il tronco sta su due cavalletti alti e lo si taglia per il lungo con una sega a telaio: uno tira da sopra, uno da sotto.
+	const [axis, high, r, cut] = [0, 1.68, 0.3, 0.35]
+	b.at(-1.35, 0, 4.25, 0.06, () => {
+		for (const x of [-1.9, 1.9]) {
+			for (const s of SIDES) {
+				b.beam([x, 0.1, axis + s * 0.72], [x, 1.42, axis + s * 0.16], 0.15, 0.15, TIMBER)
+				b.beam([x - 0.08, 0.62, axis + s * 0.54], [x - 0.08, 1.22, axis + s * 0.12], 0.07, 0.07, OLD_PLANK)
+			}
+			b.box([x, 1.28, axis], [0.18, 0.13, 0.96], TIMBER, 'z', true)
+			b.box([x, 0.5, axis], [0.1, 0.12, 1.02], OLD_PLANK, 'z', true)
+		}
+		const bark: Paint = { skin: 'bark', color: 0x7d5e40, foot: 0.8 }
+		b.at(0, high, axis, Math.PI / 2, () => {
+			b.tube([[0, 0, -2.35], [0, 0, -1], [0, 0, cut]], () => r, 14, 3, bark)
+			rings(b, [0, 0, -2.35], r, -1)
+			// La parte già segata: due metà con la fessura in mezzo, tenute aperte da un cuneo.
+			for (const s of SIDES) {
+				const [gap, far] = [s * 0.026, 2.35]
+				const rim = Array.from({ length: 8 }, (_, i): [number, number] => { const a = (i / 7) * Math.PI; return [gap + s * Math.sin(a) * r, Math.cos(a) * r] })
+				for (let i = 0; i < 7; i++) {
+					const side: P[] = [[...rim[i], cut], [...rim[i + 1], cut], [...rim[i + 1], far], [...rim[i], far]]
+					b.poly(s > 0 ? side.reverse() : side, bark, [0, 0, 1])
+				}
+				const cheek: P[] = [[gap, -r, cut], [gap, -r, far], [gap, r, far], [gap, r, cut]]
+				b.poly(s > 0 ? cheek : cheek.reverse(), { skin: 'plank', color: 0xdcb684 }, [0, 0, 1])
+				const end = rim.map(([px, py]): P => [px, py, far])
+				b.poly(s > 0 ? end.reverse() : end, { skin: 'bark', color: 0xd9b27c }, [1, 0, 0])
+			}
+			b.box([0, r - 0.16, 1.7], [0.06, 0.24, 0.12], { ...PLANK, color: 0xc8a068 }, 'y', true)
+		})
+		// La sega: la lama tesa in mezzo a un telaio di legno, con i denti verso il legno ancora intero.
+		const [foot, head] = [0.78, 2.72]
+		b.box([cut - 0.03, foot, axis], [0.11, head - foot, 0.012], steel, 'y')
+		for (let i = 0; i < 26; i++) {
+			const y = foot + 0.06 + i * ((head - foot - 0.12) / 26)
+			for (const s of SIDES) b.poly((s > 0 ? [[cut - 0.085, y, axis + 0.006], [cut - 0.085, y + 0.07, axis + 0.006], [cut - 0.135, y + 0.012, axis + 0.004]] : [[cut - 0.085, y + 0.07, axis - 0.006], [cut - 0.085, y, axis - 0.006], [cut - 0.135, y + 0.012, axis - 0.004]]) as P[], steel)
+		}
+		for (const s of SIDES) b.box([cut - 0.03, foot, axis + s * 0.46], [0.075, head - foot, 0.06], PLANK, 'y')
+		for (const y of [foot - 0.04, head - 0.05]) {
+			b.box([cut - 0.03, y, axis], [0.1, 0.1, 1.2], { ...PLANK, color: 0x9a7146 }, 'z', true)
+			// Le impugnature, da una parte e dall'altra.
+			for (const s of SIDES) b.beam([cut - 0.28, y + 0.05, axis + s * 0.53], [cut + 0.22, y + 0.05, axis + s * 0.53], 0.045, 0.045, OLD_PLANK)
+		}
+		// Segatura sotto il taglio.
+		b.blob([cut, 0.02, axis], [0.8, 0.24, 0.6], 2, 0.25, 4, { skin: 'soil', color: 0xdcb67e, foot: 0.75 })
+	})
+	// Una sega a due mani appesa al palo.
+	b.at(3.8, 1.5, 2.47, 0, () => {
+		b.box([-0.75, 0.1, 0], [1.5, 0.15, 0.012], steel, 'x', true)
+		for (let i = 0; i < 24; i++) b.poly([[-1.47 + i * 0.06, 0.1, 0.004], [-1.44 + i * 0.06, 0.055, 0.004], [-1.41 + i * 0.06, 0.1, 0.004]], steel)
+		for (const x of [-1.47, -0.03]) b.beam([x, 0.12, 0], [x, 0.42, 0], 0.045, 0.045, PLANK)
+	})
+	logs(b, [-1.9, 0.1, -0.4], Math.PI / 2, 4, 3.4)
+	for (let i = 0; i < 7; i++) b.box([3.2, i * 0.13, 4.7], [3, 0.1, 1.1 - (i % 2) * 0.1], { ...PLANK, color: i % 2 ? 0xd2aa74 : 0xc39a64 })
 }
 
 /** Una pozza di acqua dolce tra i sassi, con il pozzo e il secchio. */
@@ -787,7 +877,10 @@ export function bakery(b: Builder) {
 	b.at(3, 0.85, 1.85, 0, () => fireplace(b, 1, 0.75))
 	b.at(0.7, 0, 4, 0, () => {
 		bench(b, 3.6, 1.1)
-		for (let i = 0; i < 14; i++) b.blob([-1.45 + (i % 7) * 0.48, 1, i < 7 ? -0.25 : 0.25], [0.21, 0.1, 0.19], 1, 0.1, i, { skin: 'plain', color: i % 3 ? 0xd79a4e : 0xc08038, foot: 0.8 })
+		// Filoni e pagnotte tonde, ancora infarinati, su un telo.
+		b.box([0, 0.93, 0], [3.3, 0.012, 0.96], { skin: 'cloth', color: 0xe8dcc0 })
+		for (let i = 0; i < 5; i++) loaf(b, [-1.42 + i * 0.3, 0.94, (hash(i, 3) - 0.5) * 0.06], [0.25, 0.2, 0.72], (hash(i, 4) - 0.5) * 0.12, i)
+		for (let i = 0; i < 7; i++) loaf(b, [0.22 + (i % 4) * 0.4 + (i > 3 ? 0.2 : 0), 0.94, i > 3 ? 0.24 : -0.22], [0.36, 0.22, 0.38], hash(i, 6) * 3, i + 1)
 	})
 	for (const [i, [x, y, z]] of ([[-4.2, 0, 2.6], [-3.5, 0, 2.8], [-3.9, 0.55, 2.7], [-4.6, 0, 3.3]] as P[]).entries()) sack(b, [x, y, z], i, 0xf3ead6)
 }
@@ -806,13 +899,39 @@ export function smokehouse(b: Builder) {
 			for (const x of SIDES) b.box([x * 1.5, -0.4, 0], [0.16, 2.6, 0.16], TIMBER, 'y')
 			for (const y of [2, 1.2]) {
 				b.beam([-1.65, y, 0], [1.65, y, 0], 0.09, 0.09, TIMBER)
-				for (let i = 0; i < 6; i++) b.blob([-1.25 + i * 0.5, y - 0.36, 0], [0.11, 0.32, 0.06], 1, 0.1, i, { skin: 'plain', color: i % 2 ? 0xb5763f : 0x9fa8a8, foot: 0.7 })
+				// I pesci pendono dalla coda, legati con lo spago, ognuno girato un po' a modo suo.
+				for (let i = 0; i < 7; i++) {
+					const [x, long] = [-1.29 + i * 0.43, 0.6 + hash(i, y * 9) * 0.1]
+					b.beam([x, y + 0.05, 0], [x, y - 0.14, 0], 0.018, 0.018, { skin: 'plain', color: 0xc2ab7c })
+					b.at(x, y - 0.1 - long * 0.5, 0, 0.25 + (hash(i, y * 7) - 0.5) * 0.9, () => fish(b, long, i), [Math.PI / 2, 0])
+				}
 			}
 		})
 	crate(b, [-1.2, 0, 4.2], 0.85, 0.2)
 	crate(b, [-0.2, 0, 4.4], 0.85, -0.1)
 	crate(b, [-0.7, 0.85, 4.3], 0.7, 0.4)
 	cask(b, [1, 0, 4.2], 1.1)
+}
+
+/**
+ * Un telo steso su una corda: pende a cavallo, davanti lungo e dietro più corto, si affloscia tra una molletta e l'altra
+ * e scende a pieghe che si allargano verso l'orlo.
+ */
+function drape(b: Builder, [x, y, z]: P, wide: number, long: number, color: number, seed: number) {
+	const [cols, rows] = [18, 9]
+	const paint: Paint = { skin: 'cloth', color }
+	const sag = (u: number) => 0.05 * Math.sin(u * Math.PI * 3) ** 2
+	for (const [way, down] of [[1, long], [-1, long * 0.55]] as const) {
+		const at = (i: number, j: number): P => {
+			const [u, v] = [i / cols, j / rows]
+			const fold = Math.sin(u * TAU * 3 + seed + v * 0.7) * 0.055 + Math.sin(u * TAU * 5.3 + seed * 2.1) * 0.022
+			const narrow = 1 - 0.07 * Math.sin(Math.PI * Math.min(1, v * 1.4)) * (1 - v * 0.4)
+			return [x + wide * (0.5 + (u - 0.5) * narrow), y + 0.03 - sag(u) * (1 - v) - v * down - Math.sin(u * TAU * 1.5 + seed) * 0.03 * v, z + way * (0.028 + 0.05 * Math.sqrt(v)) + fold * Math.min(1, 0.25 + v * 1.1) + 0.05 * v]
+		}
+		b.fabric(Array.from({ length: rows + 1 }, (_, j) => ({ light: 0.86 + 0.14 * (1 - j / rows), points: Array.from({ length: cols + 1 }, (_, i) => at(way > 0 ? i : cols - i, rows - j)), edge: cols, sway: (long * (rows - j)) / rows * 0.13 })), paint)
+	}
+	// Le mollette di legno.
+	for (const u of [0.02, 0.34, 0.67, 0.98]) b.box([x + wide * u, y - 0.05, z], [0.035, 0.13, 0.09], { skin: 'plank', color: 0xc8a468 }, 'y', true)
 }
 
 /** Tessitoria: le vasche di tintura e le tele colorate stese al vento. */
@@ -831,10 +950,7 @@ export function weavery(b: Builder) {
 		for (let i = 0; i < 4; i++) {
 			const color = [0xf0e8d6, ...dyes][(i + row * 2) % 4]
 			const x = -3.4 + i * 1.8
-			for (const s of SIDES) {
-				const sheet: P[] = [[x, 0.75, z + s * 0.03], [x + 1.45, 0.75, z + s * 0.03], [x + 1.45, 2.4, z + s * 0.03], [x, 2.4, z + s * 0.03]]
-				b.poly(s > 0 ? sheet : sheet.reverse(), { skin: 'plaster', color, foot: 0.85, sway: ([, y]) => (2.4 - y) * 0.16 })
-			}
+			drape(b, [x, 2.4, z], 1.5, 1.6 + hash(i, row) * 0.2, color, i + row * 4)
 		}
 	}
 }
@@ -853,11 +969,6 @@ export function mint(b: Builder) {
 	bars(b, [-2.8, 0, 4.4], 3, GOLD)
 }
 
-/** Una gemma tagliata: punta sotto, cintura e tavola piatta sopra, a otto facce. */
-function gem(b: Builder, at: P, size: number, color: number) {
-	b.lathe(at, [[0.02, 0], [1, 1.05], [0.98, 1.15], [0.62, 1.6]].map(([r, y]) => [r * size, y * size] as [number, number]), 8, { skin: 'plain', color, foot: 0.55 })
-}
-
 /** Bottega del gioielliere: una casa elegante con la vetrina illuminata e una gemma come insegna. */
 export function jeweller(b: Builder) {
 	b.at(0, 0, -0.8, 0, () => workshop(b, 6.4, 4.6, 4.2, { skin: 'plaster', color: 0xe9dfe6, foot: 0.65 }, 0x5a4a78))
@@ -868,10 +979,13 @@ export function jeweller(b: Builder) {
 	b.box([-3.8, -0.4, 3.4], [0.2, 4, 0.2], TIMBER, 'y')
 	b.beam([-3.8, 3.4, 3.4], [-2.4, 3.4, 3.4], 0.12, 0.12, TIMBER)
 	for (const x of [-2.75, -2.45]) b.beam([x, 3.4, 3.4], [x, 3.12, 3.4], 0.03, 0.03, IRON)
-	gem(b, [-2.6, 2.25, 3.4], 0.42, 0xd03a62)
+	b.at(-2.6, 2.74, 3.4, 0.2, () => gem(b, [0, 0, 0], 0.44, GEMS[0]))
 	b.at(1.4, 0, 4.2, 0, () => {
 		bench(b, 2.6, 0.9)
-		for (let i = 0; i < 6; i++) gem(b, [-1 + i * 0.4, 0.93, (i % 2) * 0.3 - 0.15], 0.13, [0xd03a62, 0x3a9ac0, 0x48a860][i % 3])
+		// Ogni pietra sta nel suo vassoio di velluto scuro, inclinata verso chi compra.
+		b.box([0, 0.93, 0.02], [2.3, 0.05, 0.72], { ...OLD_PLANK, color: 0x5a3a26 }, 'x', true)
+		b.box([0, 0.975, 0.02], [2.16, 0.012, 0.6], { skin: 'cloth', color: 0x2c2438 })
+		for (let i = 0; i < 6; i++) b.at(-0.87 + i * 0.35, 1.045, (i % 2) * 0.26 - 0.1, i * 0.7, () => gem(b, [0, 0, 0], 0.115, GEMS[i], (['round', 'step', 'cushion', 'drop', 'round', 'cushion'] as const)[i]), [0.35, 0])
 	})
 }
 
