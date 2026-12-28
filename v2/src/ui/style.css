@@ -1742,6 +1742,19 @@ ul.crew.known {
 	box-shadow: 0 0 0 3px var(--ink);
 	will-change: transform;
 }
+.found.picked {
+	z-index: 1;
+	color: var(--ink);
+	background: var(--gold);
+}
+.row.foe {
+	gap: 8px;
+}
+.row.foe.picked {
+	margin-bottom: 8px;
+	padding: 4px 8px;
+	background: #fff3d6;
+}
 .tag.port.dim {
 	opacity: 0.4;
 }

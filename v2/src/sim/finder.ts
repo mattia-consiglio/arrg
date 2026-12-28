@@ -22,6 +22,7 @@ export interface FoundShip extends Found {
 	guards: string | null
 }
 export interface FoundLair extends Found {
+	lairId: number
 	/** Chi c'è, o chi tornerà. Null se non si sa ancora. */
 	category: CategoryId | null
 	/** Secondi al ritorno, 0 se è già lì. */
@@ -60,6 +61,7 @@ export function lairs(game: Game): FoundLair[] {
 			const { x, z } = lair
 			return [{
 				key: `lair-${lair.id}`,
+				lairId: lair.id,
 				at: { x, z },
 				level: who?.level ?? lair.next?.level ?? lair.level,
 				far: far(lair),

@@ -345,6 +345,8 @@ export type GameEvent =
 	| { type: 'shipSold'; gold: number; portId: number }
 	| { type: 'ranOut'; supply: GoodId }
 	| { type: 'lostInterest'; shipId: number }
+	/** Chi si andava a cercare è in vista, e l'attacco è cominciato. */
+	| { type: 'spotted'; shipId: number }
 	| { type: 'lair'; lairId: number }
 	| { type: 'raid' | 'repelled' | 'lost'; portId: number }
 	| { type: 'emerge' | 'dive'; at: Point }

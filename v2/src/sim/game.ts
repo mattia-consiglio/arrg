@@ -529,6 +529,35 @@ export class Game {
 		return id === null ? undefined : this.world.ships.find(s => s.id === id)
 	}
 
+	/** Chi si va a cercare per attaccarlo: una nave, oppure chi abita un covo. */
+	quarry: ({ shipId: number } | { lairId: number }) | null = null
+
+	/** Naviga dove si trova di solito un nemico cercato sulla mappa, e lo attacca appena lo vede. */
+	hunt(prey: { at: Point } & ({ shipId: number } | { lairId: number })) {
+		if (!this.player) return false
+		this.disengage()
+		this.sailTo(prey.at)
+		this.quarry = 'lairId' in prey ? { lairId: prey.lairId } : { shipId: prey.shipId }
+		this.seek()
+		return true
+	}
+
+	private seek() {
+		const { quarry, player } = this
+		if (!quarry) return
+		const lair = 'lairId' in quarry ? this.world.lairs.find(l => l.id === quarry.lairId) : null
+		const prey = this.ship('lairId' in quarry ? (lair?.shipId ?? null) : quarry.shipId)
+		// Un covo vuoto si aspetta, una nave affondata no.
+		if (!player || (!prey && !lair)) {
+			this.quarry = null
+			return
+		}
+		// Arrivati sul posto lo si trova comunque, anche se intanto si è spostato un po'.
+		if (!prey || (!this.vision.sees(prey) && player.path.length)) return
+		this.attack(prey.id)
+		this.world.events.push({ type: 'spotted', shipId: prey.id })
+	}
+
 	// --- Comandi del giocatore ---
 
 	/** Va in un punto. Un attacco in corso continua finché il bersaglio resta a tiro. */
@@ -536,6 +565,7 @@ export class Game {
 		const player = this.player
 		if (!player) return
 		this.escorting = null
+		this.quarry = null
 		player.chasing = false
 		player.dockPort = null
 		player.docked = false
@@ -604,6 +634,7 @@ export class Game {
 		const player = this.player
 		if (!player || this.ship(targetId)?.owner !== 'enemy') return
 		this.escorting = null
+		this.quarry = null
 		player.targetId = targetId
 		player.chasing = true
 		player.dockPort = null
@@ -614,6 +645,8 @@ export class Game {
 	disengage() {
 		const player = this.player
 		if (!player) return
+		if (this.quarry) player.path = []
+		this.quarry = null
 		player.targetId = null
 		if (player.chasing) player.path = []
 		player.chasing = false
@@ -1246,6 +1279,7 @@ export class Game {
 		if (!player) return false
 		const party = [player, ...this.world.ships.filter(s => s.post?.kind === 'follow')]
 		this.escorting = null
+		this.quarry = null
 		const placed: Ship[] = []
 		for (const ship of party) {
 			const others = [...this.world.ships.filter(s => !party.includes(s)), ...placed]
@@ -1353,6 +1387,7 @@ export class Game {
 		this.squadron.step(dt)
 		this.yard.step(dt)
 		this.followLead(dt)
+		this.seek()
 		for (const ship of world.ships) {
 			if (ship.category === 'tower') this.watch(ship)
 			else {

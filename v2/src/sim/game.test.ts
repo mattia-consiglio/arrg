@@ -486,6 +486,22 @@ describe('mostri', () => {
 		return { game, lair, beast, player }
 	}
 
+	it('un covo vuoto si raggiunge e si aspetta; un altro ordine annulla la caccia', () => {
+		const { game, lair, beast, player } = facing('crab', 5, 6)
+		const at = { x: lair.x, z: lair.z }
+		Object.assign(game.world, { ships: [player] })
+		Object.assign(lair, { shipId: null, left: 30, next: { category: 'crab', level: 5 } })
+		game.hunt({ at, lairId: lair.id })
+		run(game, 20)
+		expect(game.quarry).toEqual({ lairId: lair.id })
+		expect(player.targetId).toBeNull()
+		run(game, 40, () => player.targetId !== null)
+		expect(game.ship(player.targetId)?.category).toBe(beast.category)
+		game.hunt({ at, lairId: lair.id })
+		game.sailTo({ x: lair.x + 60, z: lair.z })
+		expect(game.quarry).toBeNull()
+	})
+
 	it('i covi sono sempre gli stessi, lontani da porti e coste, più forti verso i bordi', () => {
 		for (let map = 1; map < 30; map++) {
 			const atlas = map % 2 ? FIRST_ATLAS : generateAtlas(map)
@@ -1681,6 +1697,20 @@ describe('giri dei mercantili', () => {
 		const grain = dealers(fresh, 'grain')
 		expect(grain.filter(d => d.makes).map(d => d.port.id)).toEqual([5])
 		expect(grain.filter(d => d.works).map(d => d.port.id)).toContain(4)
+	})
+
+	it('un nemico trovato con la ricerca si raggiunge e si attacca appena è in vista', () => {
+		const game = new Game(1)
+		game.setTrials({ heal: true, hold: false, supplies: true, clock: false })
+		game.world.explored.fill(1)
+		const prey = enemyShips(game).filter(f => !f.seen && !f.guards).sort((a, b) => a.level - b.level)[0]
+		expect(game.hunt(prey)).toBe(true)
+		expect(game.player!.targetId).toBeNull()
+		// Resta nella nebbia finché non lo si vede davvero.
+		expect(game.sees(game.ship(prey.shipId)!)).toBe(false)
+		run(game, 400, () => game.player!.targetId !== null)
+		expect(game.player).toMatchObject({ targetId: prey.shipId, chasing: true })
+		expect(game.quarry).toBeNull()
 	})
 
 	it('la raccolta svuota le casse e porta l\'oro alla prima tappa', () => {
