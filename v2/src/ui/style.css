@@ -477,6 +477,9 @@ body,
 .status button {
 	grid-column: 1 / -1;
 }
+.quick {
+	display: none;
+}
 .bar.xp {
 	height: 18px;
 	line-height: 18px;
@@ -509,12 +512,60 @@ body,
 	position: relative;
 }
 
+/* Se le icone non ci stanno tutte, la colonna scorre. */
 .tools {
-	grid-column: 2;
+	position: absolute;
+	top: max(10px, env(safe-area-inset-top));
+	right: max(12px, env(safe-area-inset-right));
+	max-height: calc(100% - max(10px, env(safe-area-inset-top)) - max(10px, env(safe-area-inset-bottom)));
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
-	align-items: end;
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+	touch-action: pan-y;
+	pointer-events: auto;
+}
+.tools > * {
+	flex: none;
+}
+.corner {
+	display: none;
+}
+/* Il bordo sfuma dal lato in cui ci sono altre icone. */
+@property --before {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+@property --after {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+@supports (animation-timeline: scroll()) {
+	.tools {
+		--way: to bottom;
+		mask-image: linear-gradient(var(--way), transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
+		animation: more-icons linear both;
+		animation-timeline: scroll(self y);
+	}
+}
+@keyframes more-icons {
+	from {
+		--before: 0px;
+		--after: 26px;
+	}
+	15%,
+	85% {
+		--before: 26px;
+		--after: 26px;
+	}
+	to {
+		--before: 26px;
+		--after: 0px;
+	}
 }
 .target {
 	/* Fuori dalla griglia: la colonna dei pulsanti non deve spingerla sotto lo schermo. */
@@ -668,20 +719,7 @@ ul.crew.known {
 	padding-left: 18px;
 	margin: 10px 0 14px;
 }
-.rotate {
-	display: none;
-}
 @media (orientation: portrait) and (max-width: 600px) {
-	.rotate {
-		display: block;
-		position: absolute;
-		top: 190px;
-		left: 12px;
-		max-width: 190px;
-		color: #fff6e0;
-		font-size: 15px;
-		text-shadow: 1px 1px 0 var(--ink);
-	}
 	.target > div {
 		min-width: 120px;
 	}
@@ -1815,6 +1853,29 @@ ul.crew.known {
 	width: 100%;
 	min-width: 0;
 	margin: 0;
+}
+
+/* Telefono in orizzontale: la scheda in basso lascia libere la colonna delle icone e lo scatto. */
+@media (orientation: landscape) and (max-width: 960px) {
+	.target {
+		right: calc(max(12px, env(safe-area-inset-right)) + 54px);
+	}
+	/* La scheda del proprio porto è larga quasi quanto lo schermo. */
+	.hud:has(> .target.port button) .dash {
+		bottom: 104px;
+	}
+	.hud:has(> .dash) .trader-card {
+		left: calc(max(12px, env(safe-area-inset-left)) + 118px);
+	}
+	.trader-card .facts-line {
+		gap: 8px;
+	}
+	.trader-card > div:first-child {
+		min-width: 140px;
+	}
+	.target.trader-card .side {
+		min-width: 0;
+	}
 }
 
 /* La scheda di un porto */

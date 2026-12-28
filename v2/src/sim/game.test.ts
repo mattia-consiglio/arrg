@@ -619,7 +619,7 @@ describe('difesa dei porti', () => {
 	}
 
 	it('un porto conquistato ha dodici ore vere di tregua e quello di partenza non si perde mai', () => {
-		const { game, port } = holding(0, Date.now() + 1000)
+		const { game, port } = holding(0, Date.now() + 600_000)
 		expect(game.sieges.exposed(port)).toBe(false)
 		port.truceUntil = Date.now() - 1
 		expect(game.sieges.exposed(port)).toBe(true)
