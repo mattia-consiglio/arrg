@@ -19,7 +19,7 @@ import { loadsAt, madeWith, makesHere, tripsOf, withTrip } from '../sim/itinerar
 import { dealers, enemyShips, lairs, type FoundLair, type FoundShip } from '../sim/finder'
 import { openSide } from '../sim/quay'
 import { SETBACKS, type YardState } from '../sim/yard'
-import type { BeastId, Garrison, Gear, GearId, Point, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId, Tally } from '../sim/types'
+import type { BeastId, Circle, Garrison, Gear, GearId, Point, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId, Tally } from '../sim/types'
 import { clock, decimal, upper } from './format'
 import { beastUrl, iconUrl } from './Icon'
 import { listen } from './input'
@@ -189,7 +189,7 @@ export interface Hud {
 	/** Una rotta lunga in corso: secondi all'arrivo e velocità di adesso. */
 	voyage: { seconds: number; speed: number } | null
 	/** Chi si sta andando a cercare, finché non è in vista. */
-	quarry: { name: string; level: number; far: number; /** Secondi al suo ritorno nel covo. */ left: number } | null
+	quarry: { name: string; level: number; far: number; seen: boolean; /** Si va a vederlo, non ad attaccarlo. */ calm: boolean; /** Secondi al suo ritorno nel covo. */ left: number } | null
 	/** Ciò che si è appena ripescato, dal più vecchio. */
 	loot: Loot[]
 	away: (AwayReport & { chests: number }) | null
@@ -630,6 +630,33 @@ export class Session {
 		this.view.lookAt(at)
 		this.publish()
 	}
+	/** Porta la mappa su un nemico, con la zona in cui si trova. */
+	showFoe = (foe: FoundShip | FoundLair) => {
+		if (this.search) this.search = { ...this.search, picked: foe.key }
+		this.show(foe.at)
+	}
+	/** Raggiunge un nemico o un mostro senza attaccarlo, anche se si sposta. */
+	approach = (foe: FoundShip | FoundLair) => {
+		if (!this.game.hunt(foe, true)) return
+		if (this.search) this.search = { ...this.search, picked: foe.key }
+		if (this.game.quarry) this.say(`Si salpa verso ${foe.category ? CATEGORIES[foe.category].name : 'il covo'}`)
+		this.publish()
+	}
+	/** La nave o il mostro che si sta cercando. */
+	private quarryShip() {
+		const { quarry, world } = this.game
+		if (!quarry) return
+		return this.game.ship('shipId' in quarry ? quarry.shipId : (world.lairs.find(l => l.id === quarry.lairId)?.shipId ?? null))
+	}
+	/** Le zone di mare da disegnare: di chi si sta cercando e di chi si sta raggiungendo. */
+	private hideouts(map: boolean) {
+		const { quarry } = this.game
+		const areas = new Map<string, Circle>()
+		const prey = quarry && this.quarryShip()
+		if (quarry && prey) areas.set('shipId' in quarry ? `ship-${quarry.shipId}` : `lair-${quarry.lairId}`, this.game.whereabouts(prey))
+		if (map) for (const { key, at, r } of this.marked()) areas.set(key, { ...at, r })
+		return [...areas.values()].filter(area => area.r > 0)
+	}
 	/** Ciò che la mappa evidenzia: solo con un livello scelto, altrimenti sarebbe coperta di segni. */
 	found(): (FoundShip | FoundLair)[] {
 		const { search } = this
@@ -692,7 +719,7 @@ export class Session {
 		this.choosePort(port)
 		this.view.markTap(x, y)
 		const foe = this.picked()
-		if (foe) return this.goThere(foe.at, foe.category ? CATEGORIES[foe.category].name : 'il covo')
+		if (foe) return this.approach(foe)
 		if (port !== null) return this.goThere({ portId: port }, this.portById(port).name)
 		const sea = this.view.seaAt(x, y)
 		if (!sea) return
@@ -714,10 +741,13 @@ export class Session {
 		const lair = 'lairId' in quarry ? this.game.world.lairs.find(l => l.id === quarry.lairId) : undefined
 		const who = lair ? this.game.lairs.resident(lair) : 'shipId' in quarry ? this.game.ship(quarry.shipId) : undefined
 		const end = player.path[player.path.length - 1] ?? player
+		const prey = this.quarryShip()
 		return {
 			name: who ? CATEGORIES[who.category].name : 'Mostro',
 			level: who?.level ?? lair?.level ?? 0,
 			far: Math.round(Math.hypot(end.x - player.x, end.z - player.z)),
+			seen: !!prey && this.game.sees(prey),
+			calm: !!quarry.calm,
 			left: lair && lair.shipId === null ? Math.max(0, lair.left) : 0,
 		}
 	}
@@ -967,8 +997,10 @@ export class Session {
 			}
 			if (event.type === 'spotted') {
 				this.view.selectedId = event.shipId
-				this.say('Nemico in vista: si attacca!', 4)
+				const name = CATEGORIES[this.game.ship(event.shipId)!.category].name
+				this.say(event.calm ? `${name} in vista` : 'Nemico in vista: si attacca!', 4)
 			}
+			if (event.type === 'vanished') this.say('Non c\'è più: qualcun altro l\'ha affondata', 4)
 			if (event.type === 'lostInterest') this.say('Ha smesso di inseguirti')
 			if (event.type === 'respawn')
 				this.say(`Riparti da ${this.game.nearestPort().name}, livello ${this.game.player?.level}`, 5)
@@ -977,8 +1009,14 @@ export class Session {
 		this.sound.step(dt, this.game.inBattle)
 		const selected = this.game.ship(this.view.selectedId)
 		if (!selected || !this.game.sees(selected)) this.view.selectedId = null
+		// Avvicinando la mappa durante la ricerca si torna al gioco: il pannello si chiude, la caccia in corso continua.
+		if (this.search && !this.view.mapOpen) {
+			this.putAway()
+			this.publish()
+		}
 		const edited = this.game.world.routes.find(r => r.id === this.editing) ?? null
 		this.view.editing = edited
+		this.view.hideouts = this.hideouts(this.view.mapOpen)
 		this.view.render(dt)
 		this.handles.sync(edited)
 		this.placeLabels()
