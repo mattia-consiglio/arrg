@@ -2,6 +2,7 @@ import '@fontsource/jersey-20/latin-400.css'
 import { createRoot } from 'react-dom/client'
 import { App } from './ui/App'
 import './ui/style.css'
+import './ui/portrait.css'
 
 createRoot(document.getElementById('root')!).render(<App />)
 
