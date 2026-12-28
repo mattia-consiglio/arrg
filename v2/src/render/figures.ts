@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import type { GoodId } from '../sim/types'
-import { BODY, FIST, FORE, HIP, HIPS, HOLD, NECK, PRESS, SHOULDER, SHOULDERS, UPPER, type Grip } from './body'
+import { BODY, FIST, FORE, HIP, HIPS, HOLD, LIP, NECK, PRESS, SHOULDER, SHOULDERS, UPPER, type Grip } from './body'
 import { Builder, type Paint, type Ring } from './builder'
 import { anvil, cart, casting, ore } from './buildings'
-import { CARGO, rings } from './cargo'
+import { BRIM, CARGO, rings } from './cargo'
 import { ARM, BONE, CLOTHES, DRAPE, SEAT } from './clothes'
 import { BONES, type IslandMaterials } from './islandSkin'
 import { mix, smooth, type P } from './sculpt'
@@ -56,7 +56,7 @@ const PARTS = {
 	...BODY,
 	// Gli attrezzi partono dalle mani, lungo `z`.
 	pick: (b: Builder) => {
-		b.tube([[0, 0, 0.3], [0, 0, 0.9], [0, 0, 1.58]], t => 0.031 - 0.006 * Math.sin(Math.PI * t) + (t > 0.93 ? 0.008 : 0), 8, 6, WOOD)
+		b.tube([[0, 0, 0.3], [0, 0, 0.9], [0, 0, 1.58]], t => 0.028 - 0.004 * Math.sin(Math.PI * t) + (t > 0.93 ? 0.008 : 0), 8, 6, WOOD)
 		// Il ferro: un occhio grosso attorno al manico, una punta da una parte e lo scalpello dall'altra.
 		const iron: Paint = { skin: 'iron', color: 0x7a858c }
 		b.box([0, -0.07, 1.5], [0.085, 0.14, 0.09], iron, 'y', true)
@@ -73,7 +73,7 @@ const PARTS = {
 		}
 	},
 	axe: (b: Builder) => {
-		b.tube([[0, 0.02, 0.3], [0, 0.0, 0.7], [0, 0.015, 1.1], [0, 0, 1.42]], t => 0.03 + (t < 0.08 ? 0.008 : 0), 8, 6, WOOD)
+		b.tube([[0, 0.02, 0.3], [0, 0.0, 0.7], [0, 0.015, 1.1], [0, 0, 1.42]], t => 0.025 + (t < 0.06 ? 0.006 : 0), 8, 6, WOOD)
 		// La lama è un cuneo: grossa all'occhio, sottile e curva sul filo.
 		const iron: Paint = { skin: 'iron', color: 0x8a949a }
 		b.box([0, -0.06, 1.29], [0.085, 0.13, 0.15], iron, 'y', true)
@@ -95,9 +95,9 @@ const PARTS = {
 		b.blob([0, -0.168, 1], [0.044, 0.006, 0.047], 1, 0, 1, { skin: 'iron', color: 0xa8aeb4 })
 	},
 	scythe: (b: Builder) => {
-		b.tube([[0.1, 0.35, 0.1], [0, -0.05, 0.7], [0.05, -0.5, 1.3]], () => 0.032, 5, 5, WOOD)
+		b.tube([[0.1, 0.35, 0.1], [0, -0.05, 0.7], [0.05, -0.5, 1.3]], () => 0.026, 7, 7, WOOD)
 		// Le due impugnature e la lama: una costa grossa, il ferro largo e il filo lucido.
-		for (const [y, z] of [[0.2, 0.32], [0, 0.6]]) b.beam([0.05, y, z], [-0.07, y + 0.02, z + 0.02], 0.028, 0.028, WOOD)
+		for (const [y, z] of [[0.2, 0.32], [0, 0.6]]) b.beam([0.05, y, z], [-0.07, y + 0.02, z + 0.02], 0.042, 0.042, WOOD)
 		const rib = (t: number, out: number): P => [0.06 - t * 0.95, -0.525 + Math.sin(t * Math.PI) * 0.012, 1.33 + Math.sin(Math.PI * (0.1 + t * 0.7)) * 0.16 - t * 0.12 - out * (1 - t * 0.9)]
 		for (let i = 0; i < 9; i++) {
 			const [t, u] = [i / 9, (i + 1) / 9]
@@ -108,7 +108,7 @@ const PARTS = {
 	},
 	/** Una scopa di saggina: manico tondo, le legature di spago e un ventaglio di rametti sottili. */
 	broom: (b: Builder) => {
-		b.tube([[0, 0.3, 0.07], [0.008, 0, 0.275], [0, -0.52, 0.63]], () => 0.026, 8, 3, { skin: 'plank', color: 0xb58a58 })
+		b.tube([[0, 0.3, 0.07], [0.008, 0, 0.275], [0, -0.52, 0.63]], () => 0.024, 8, 3, { skin: 'plank', color: 0xb58a58 })
 		b.tube([[0, -0.36, 0.52], [0, -0.48, 0.6], [0, -0.62, 0.7]], t => 0.036 + t * 0.042, 9, 3, { skin: 'plank', color: 0xb8893e })
 		for (const t of [0.15, 0.45, 0.75]) b.tube([[0, -0.36 - t * 0.26, 0.52 + t * 0.18], [0, -0.385 - t * 0.26, 0.537 + t * 0.18]], () => 0.046 + t * 0.042, 9, 1, { skin: 'plain', color: 0x7a3a28 })
 		for (let i = 0; i < 34; i++) {
@@ -125,7 +125,7 @@ const PARTS = {
 		b.lathe([0, -0.2, 0.62], [[0.01, 0.25], [0.125, 0.252]], 14, { skin: 'plain', color: 0x24424c })
 		b.tube([[0, -0.12, 0.74], [0, 0.02, 0.95], [0, 0.2, 1.12]], t => 0.04 - t * 0.016, 9, 6, tin)
 		b.lathe([0, 0.18, 1.12], [[0.028, 0], [0.085, 0.055], [0.088, 0.062], [0.075, 0.07]], 14, tin)
-		b.tube([[0, 0.1, 0.5], [0, 0.32, 0.56], [0, 0.14, 0.72]], () => 0.016, 7, 10, tin)
+		b.tube([[0, 0.1, 0.5], [0, 0.32, 0.56], [0, 0.14, 0.72]], () => 0.02, 7, 10, tin)
 	},
 	/** Una foglia secca. */
 	dead: (b: Builder) => b.leaf([[-0.13, 0, 0], [0, 0.03, -0.07], [0.15, 0.05, 0], [0, 0.02, 0.07]], [0, 1, 0], 'plain', WHITE, [0, 0, 0, 0], [0.8, 1, 1.15, 0.95]),
@@ -134,7 +134,7 @@ const PARTS = {
 		b.lathe([0, -0.6, 1.85], [[0.06, 0], [0.16, 0.12], [0.15, 0.13], [0.05, 0.06]], 8, { skin: 'iron', color: 0x5a5d63 })
 	},
 	rod: (b: Builder) => {
-		b.tube([[0, 0, 0.3], [0, 0.9, 1.6], [0, 1.25, 2.9]], t => 0.03 - t * 0.02, 4, 6, { skin: 'plank', color: 0xb08a50 })
+		b.tube([[0, 0, 0.3], [0, 0.9, 1.6], [0, 1.25, 2.9]], t => 0.026 - t * 0.018, 6, 6, { skin: 'plank', color: 0xb08a50 })
 		b.beam([0, 1.25, 2.9], [0, -2.1, 3], 0.012, 0.012, { skin: 'plain', color: 0xeae6da })
 	},
 	/** Le tenaglie del fabbro, chiuse su un ferro rovente. */
@@ -276,12 +276,12 @@ export type Garment = keyof typeof CLOTHES
 /** Ciò che sta sopra la camicia: l'ombra è già la sua. */
 const OVER = new Set<Garment>(['vest', 'bodice', 'apron', 'pinafore'])
 /** Quanti se ne vedono insieme, al massimo. */
-const MOST: Partial<Record<Part, number>> = { boot: 440, toe: 440, openL: 220, openR: 220, fistL: 220, fistR: 220, belt: 220, head: 220, hair: 220, sheaf: 200, canes: 200, foreleg: 32, haunch: 32, shank: 64, wheel: 32, beast: 16, muzzle: 16, horse: 16, wagon: 16, gull: 40, wing: 80, cart: 12, ore: 32, casting: 96, doorway: 40, dead: 240 }
+const MOST: Partial<Record<Part, number>> = { boot: 440, toe: 440, openL: 220, openR: 220, restL: 220, restR: 220, fistL: 220, fistR: 220, belt: 220, head: 220, hair: 220, sheaf: 200, canes: 200, foreleg: 32, haunch: 32, shank: 64, wheel: 32, beast: 16, muzzle: 16, horse: 16, wagon: 16, gull: 40, wing: 80, cart: 12, ore: 32, casting: 96, doorway: 40, dead: 240 }
 const USUAL = 130
 /** Quante persone si vestono insieme, al massimo: una riga di ossa ciascuna. */
 const PEOPLE = 220
 /** Troppo piccoli perché l'ombra si noti. */
-const SHADELESS = new Set<Part>(['hair', 'bun', 'beard', 'belt', 'openL', 'openR', 'fistL', 'fistR', 'hookL', 'hookR', 'hammer', 'doorway', 'dead', 'fruit', 'bolls', 'biscuits', 'rocks', 'nuggets', 'litter', 'casting'])
+const SHADELESS = new Set<Part>(['hair', 'bun', 'beard', 'belt', 'openL', 'openR', 'restL', 'restR', 'rimL', 'rimR', 'fistL', 'fistR', 'hookL', 'hookR', 'hammer', 'doorway', 'dead', 'fruit', 'bolls', 'biscuits', 'rocks', 'nuggets', 'litter', 'casting'])
 
 /** L'ombra di chi sta sotto il sole quando quelle vere sono spente: una macchia sfumata ai piedi. */
 export const footShade = new THREE.MeshBasicMaterial({ name: 'ombre ai piedi', color: 0x000000, vertexColors: true, transparent: true, opacity: 0.42, depthWrite: false })
@@ -490,19 +490,23 @@ interface Shouldered {
 	hand: [number, number, number]
 	/** Dove sporge il gomito. */
 	pole: P
+	/** I pesi veri si reggono a due mani: dove posa l'altra, che passa davanti al petto. */
+	other?: [number, number, number]
+	/** Come si chiude la mano: `rest` gira attorno a ciò che è stretto. */
+	grip?: Grip
 }
 export const SHOULDERED: Partial<Record<Part, Shouldered>> = {
-	sheaf: { at: [0.235, 1.525, -0.05, -1.85], hand: [0.088, 1, 0.24], pole: [1, -0.9, 0.2] },
-	canes: { at: [0.275, 1.575, -0.05, -1.8], hand: [0.11, 1.25, 0.24], pole: [1, -0.5, -0.1] },
-	sack: { at: [0.34, 1.56, -0.06, 0.02], hand: [0.2, 1.57, 0.08], pole: [1, -0.5, -0.1] },
-	keg: { at: [0.34, 1.62, 0, -0.06], hand: [0.202, 1.57, 0.08], pole: [1, -0.2, 0.1] },
+	sheaf: { at: [0.235, 1.525, -0.05, -1.85], grip: 'rest', hand: [0.088, 1, 0.24], pole: [1, -0.9, 0.2] },
+	canes: { at: [0.275, 1.575, -0.05, -1.8], grip: 'rest', hand: [0.11, 1.25, 0.24], pole: [1, -0.5, -0.1] },
+	sack: { at: [0.34, 1.56, -0.06, 0.02], grip: 'rest', hand: [0.2, 1.57, 0.08], pole: [1, -0.5, -0.1] },
+	keg: { at: [0.34, 1.62, 0, -0.06], hand: [0.202, 1.57, 0.08], pole: [1, -0.2, 0.1], other: [0.198, -1.85, 0.16] },
 	bolts: { at: [0.31, 1.6, -0.06, -0.1], hand: [0.2, 1.77, 0.16], pole: [1, -0.6, 0] },
-	log: { at: [0.27, 1.53, -0.06, -0.08], hand: [0.105, 1.4, 0.24], pole: [1, -0.2, 0.1] },
-	planks: { at: [0.3, 1.54, -0.06, -0.08], hand: [0.155, 1.4, 0.16], pole: [1, -0.5, -0.1] },
-	gunbarrel: { at: [0.31, 1.54, -0.04, -0.12], hand: [0.08, 1.4, 0.08], pole: [1, -0.9, 0.2] },
+	log: { at: [0.27, 1.53, -0.06, -0.08], hand: [0.105, 1.4, 0.24], pole: [1, -0.2, 0.1], other: [0.12, -1.9, 0.3], grip: 'rest' },
+	planks: { at: [0.3, 1.54, -0.06, -0.08], hand: [0.155, 1.4, 0.16], pole: [1, -0.5, -0.1], other: [0.155, -1.7, 0.3] },
+	gunbarrel: { at: [0.31, 1.54, -0.04, -0.12], grip: 'rest', hand: [0.08, 1.4, 0.08], pole: [1, -0.9, 0.2] },
 }
 /** Ciò che si porta tra le braccia: metà larghezza, e quanto il fondo sta sotto l'origine. Le mani lo reggono da lì. */
-const CRADLED: Partial<Record<Part, [number, number]>> = { rations: [0.262, 0.21], ingots: [0.25, 0.2], bullion: [0.25, 0.2], chest: [0.212, 0.185], crate: [0.25, 0.215] }
+const CRADLED: Partial<Record<Part, [number, number]>> = { rations: [0.263, 0.187], ingots: [0.255, 0.202], bullion: [0.255, 0.202], chest: [0.212, 0.187], crate: [0.254, 0.188] }
 /** A che altezza sta il fondo di ciò che si porta tra le braccia, in metri. */
 const CRADLE = 0.87
 /** L'incudine davanti al fabbro: quanto è alta e quanto è avanti, in metri. */
@@ -688,7 +692,7 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 		aim.set(palm.x - s * SHOULDERS, palm.y - SHOULDER, palm.z)
 		const far = aim.length() || 1
 		const lift = smooth(0.1, 1, aim.y / far)
-		root.set(s * (SHOULDERS - 0.03 * lift), SHOULDER + 0.05 * lift, 0.05 * Math.max(0, aim.z / far) * smooth(0.35, 0.6, far))
+		root.set(s * (SHOULDERS - 0.03 * lift), SHOULDER + 0.07 * lift, 0.05 * Math.max(0, aim.z / far) * smooth(0.35, 0.6, far))
 		end.copy(palm)
 		front.set(s * px, py, pz)
 		fold(UPPER, FORE, 1.12)
@@ -764,7 +768,7 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 		nail.x -= s * 0.12
 		nail.normalize()
 		away.set(s, 0, 0.12).addScaledVector(nail, -nail.x * s - nail.z * 0.12).normalize()
-		arm(s, 'open', [0.35, -0.7, -0.75])
+		arm(s, 'rest', [0.35, -0.7, -0.75])
 	}
 	/** Camminando le braccia seguono le spalle con un attimo di ritardo, e in avanti il gomito si piega di più. */
 	const stroll = (s: number) => {
@@ -780,10 +784,16 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 			const top = 1.9
 			if (load.basket) put('basket', skull, 0, top, 0.01, 0, 0, WHITE)
 			put(load.part, skull, 0, top, 0.01, 0, 0, load.color)
-			// Il palmo aderisce al fianco della cesta, dal polso alle dita, e il gomito sta in fuori. Chi è meno sicuro usa tutte e due le mani.
+			// La mano tiene la cesta dall'orlo: il palmo fuori, le dita sopra. Il gomito sta in fuori e l'avambraccio sale. Chi è meno sicuro usa tutte e due le mani.
 			const steady = (s: number) => {
-				const [sin, cos] = [0.978 * s, 0.208]
-				press(s, wrist.set(sin * 0.262, top + 0.015, cos * 0.262 + 0.01).applyMatrix4(headAt), { x: sin, y: -0.42, z: cos }, { x: 0, y: 1, z: 0 }, 'open', [1, 0.1, 0.35])
+				away.set(0.978 * s, 0, 0.208)
+				nail.set(away.x * 0.3, 1, away.z * 0.3).normalize()
+				palm.copy(away).multiplyScalar(BRIM.wide).add(wrist.set(0, top + BRIM.high, 0.01))
+				// Il dorso guarda in fuori, a squadra con le dita.
+				away.addScaledVector(nail, -away.dot(nail)).normalize()
+				palm.addScaledVector(away, LIP.out).addScaledVector(nail, -LIP.down).applyMatrix4(headAt)
+				for (const way of [away, nail]) way.transformDirection(headAt)
+				arm(s, 'rim', [1, 0.1, 0.35])
 			}
 			steady(1)
 			if (manner < 0.5) steady(-1)
@@ -792,7 +802,7 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 		}
 		if (load.hold === 'shoulder') {
 			// Poggia sulla spalla, accanto al collo; il braccio gira attorno al carico e la mano aperta lo tiene da sopra.
-			const { at: [wide, high, back, pitch], hand: [r, around, ahead], pole } = (SHOULDERED[load.part] ?? SHOULDERED.log)!
+			const { at: [wide, high, back, pitch], hand: [r, around, ahead], pole, other, grip = 'open' } = (SHOULDERED[load.part] ?? SHOULDERED.log)!
 			put(load.part, upper, wide, high, back, pitch, 0, load.color)
 			const upright = load.part === 'sheaf' || load.part === 'canes'
 			const [uy, uz] = upright ? [-Math.cos(pitch), -Math.sin(pitch)] : [-Math.sin(pitch), Math.cos(pitch)]
@@ -800,19 +810,22 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 			const [sin, cos] = [Math.sin(around), Math.cos(around)]
 			// I rotoli di tela si tengono per la corda che corre lungo il fianco.
 			if (load.part === 'bolts') grasp(1, { x: wide + sin * r, y: centre.y + cos * r, z: centre.z }, { x: 0, y: uy, z: uz }, pole)
-			else press(1, { x: wide + sin * r, y: centre.y + cos * r, z: centre.z }, { x: sin, y: cos, z: 0 }, { x: -cos, y: sin, z: 0.3 }, 'open', pole)
-			return stroll(-1)
+			else press(1, { x: wide + sin * r, y: centre.y + cos * r, z: centre.z }, { x: sin, y: cos, z: 0 }, { x: -cos, y: sin, z: 0.3 }, grip, pole)
+			if (!other) return stroll(-1)
+			const [far, turned, on] = other
+			const [a, c] = [Math.sin(turned), Math.cos(turned)]
+			return press(-1, { x: wide + a * far, y: high + uy * on + c * far, z: back + uz * on }, { x: a, y: c, z: 0 }, { x: c, y: -a, z: 0.6 }, grip, [0.5, -1, 0.25])
 		}
 		// Lo scrigno sta un po' più avanti: il coperchio aperto non deve toccare il petto.
 		const ahead = (load.part === 'chest' ? 0.43 : 0.37) + (look.woman ? 0.05 : 0)
-		const [wide, deep] = CRADLED[load.part] ?? [0.25, 0.21]
+		const [wide, deep] = CRADLED[load.part] ?? CRADLED.crate!
 		put(load.part, upper, 0, CRADLE + deep, ahead, 0, 0, load.color)
 		// Il palmo sta sul fianco e le dita, piegate alle nocche, reggono il fondo da sotto.
 		for (const s of SIDES) {
 			palm.set(s * (wide + HOLD.out), CRADLE + HOLD.up, ahead - 0.04)
 			away.set(s, 0, 0)
 			nail.set(0, -1, 0.22).normalize()
-			arm(s, 'hook', [0.7, -0.5, -0.6])
+			arm(s, 'hook', [1, -0.35, -0.5])
 		}
 		return
 	}
@@ -853,7 +866,7 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 	else if (gesture === 'lift') for (const s of SIDES) hang(s, -0.35 - 0.6 * Math.sin(Math.PI * turn), 0.06, 0.1)
 	else if (gesture === 'talk') {
 		// Una mano racconta, l'altra sta sul fianco o segue.
-		const tell = (s: number, up: number) => press(s, { x: s * 0.25, y: 1.1 + up * 0.14, z: 0.31 + up * 0.06 }, { x: s * 0.5, y: -0.75, z: 0.2 }, { x: s * 0.1, y: 0.35, z: 0.9 })
+		const tell = (s: number, up: number) => press(s, { x: s * 0.25, y: 1.1 + up * 0.14, z: 0.31 + up * 0.06 }, { x: s * 0.5, y: -0.75, z: 0.2 }, { x: s * 0.1, y: 0.35, z: 0.9 }, 'rest')
 		tell(1, Math.max(0, wave))
 		if (manner < 0.5) akimbo(-1)
 		else tell(-1, Math.max(0, -wave) * 0.8 - 0.3)

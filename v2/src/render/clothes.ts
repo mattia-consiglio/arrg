@@ -118,6 +118,20 @@ function trousers(b: Builder) {
 /** La stessa fila percorsa nell'altro verso, con il bordo aperto ancora all'inizio. */
 const mirrored = ({ points, edge, ...row }: Row, out: number): Row => ({ ...row, edge, points: [...points.slice(0, out + 1).reverse(), ...points.slice(out + 1).reverse()] })
 
+/** Avambraccio, polso e palmo: un pezzo solo. L'origine è il polso, le dita vanno in giù. */
+export function forearm(b: Builder, s: number) {
+	b.loft(
+		[ring(-0.094, 0.005, 0.03, 0, 0.9), ring(-0.091, 0.0105, 0.037), ring(-0.082, 0.014, 0.0415), ring(-0.07, 0.0152, 0.0425), ring(-0.05, 0.0165, 0.041), ring(-0.032, 0.018, 0.037), ring(-0.016, 0.0195, 0.032), ring(0, 0.0205, 0.029), ring(0.014, 0.021, 0.0285), ring(0.03, 0.0225, 0.029), ring(0.05, 0.026, 0.0315), ring(0.08, 0.031, 0.036), ring(0.15, 0.041, 0.042), ring(FORE - 0.055, 0.0425, 0.044), ring(FORE - 0.03, 0.042, 0.043), ring(FORE - 0.012, 0.041, 0.042), ring(FORE + 0.012, 0.041, 0.042), ring(FORE + 0.03, 0.042, 0.043), ring(FORE + 0.06, 0.043, 0.044), ring(FORE + 0.12, 0.042, 0.043, 0, 0.7)],
+		12, { skin: 'flesh', color: WHITE }, { shape: ([x, y, z]) => {
+			// Alla base del pollice il palmo è più pieno, e un po' anche dal lato del mignolo.
+			const full = Math.exp(-(((y + 0.036) / 0.026) ** 2))
+			const [thumb, little] = [smooth(0, 0.03, z) * full, smooth(0, -0.03, z) * full]
+			// E verso le dita è piatto, con i bordi pieni.
+			const flat = 1 + 0.35 * smooth(-0.03, -0.075, y) * Math.min(1, Math.abs(z) / 0.04)
+			return [x * flat - s * (x * s < 0 ? 1 : 0.2) * (0.009 * thumb + 0.004 * little), y, z + 0.007 * thumb]
+		} },
+	)
+}
 /** Dal braccio, dentro la manica, al palmo: un pezzo solo di pelle, che al gomito e al polso si piega senza staccarsi. L'origine è il polso, le dita vanno in giù. */
 function bareArm(b: Builder, s: number) {
 	const bone = (i: number) => BONE.wrist + i * 2 + side(s)
@@ -129,10 +143,7 @@ function bareArm(b: Builder, s: number) {
 		const far = smooth(0.05, -0.034, y) * 2
 		return far < 1 ? [[bone(0), 1 - far], [bone(1), far]] : [[bone(1), 2 - far], [bone(2), far - 1]]
 	}
-	b.loft(
-		[ring(-0.107, 0.012, 0.03, 0, 0.9), ring(-0.104, 0.022, 0.039), ring(-0.085, 0.027, 0.046), ring(-0.06, 0.027, 0.045), ring(-0.04, 0.0265, 0.04), ring(-0.026, 0.026, 0.035), ring(-0.012, 0.0255, 0.031), ring(0, 0.025, 0.029), ring(0.012, 0.025, 0.0285), ring(0.026, 0.0255, 0.029), ring(0.045, 0.027, 0.031), ring(0.08, 0.031, 0.036), ring(0.15, 0.041, 0.042), ring(FORE - 0.055, 0.0425, 0.044), ring(FORE - 0.03, 0.042, 0.043), ring(FORE - 0.012, 0.041, 0.042), ring(FORE + 0.012, 0.041, 0.042), ring(FORE + 0.03, 0.042, 0.043), ring(FORE + 0.06, 0.043, 0.044), ring(FORE + 0.12, 0.042, 0.043, 0, 0.7)],
-		10, { skin: 'flesh', color: WHITE },
-	)
+	forearm(b, s)
 	b.rig = null
 }
 
