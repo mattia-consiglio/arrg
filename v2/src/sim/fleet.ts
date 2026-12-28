@@ -1,11 +1,13 @@
-import { GOOD_IDS, HUNT_MARGIN, isHunter, GOODS, statsFor, underLoad } from './data'
+import { GOOD_IDS, NO_GOODS, HUNT_MARGIN, isHunter, GOODS, statsFor, underLoad } from './data'
 import { fateAt, makesHere, salesFrom, stopAt, trimmed, tripsOf } from './itinerary'
 import { lackingOf, reserveOf } from './materials'
 import { huntRate } from './monsters'
 import { distance, type Navigator } from './path'
 import { roomFor } from './production'
-import { traderBerth } from './quay'
+import { coveBerth, traderBerth } from './quay'
 import { cargoUsed, sellPrice, unitsOf } from './progress'
+import { nightIn, seaIn } from './seas'
+import { disgrace, doseOf, limitOf, noticeOf, RENEWAL, offersOf, reward, riskOf, roomAt, smuggledCost, smuggledPrice, standingOf, untilDark } from './smuggling'
 import type { EnemySpawn, GoodId, Lair, Port, Point, Route, Ship, Stop, World } from './types'
 
 /** Soste: il minimo per scaricare e il massimo ad aspettare che ci sia merce. */
@@ -35,7 +37,9 @@ export interface RoutePlan {
 	seconds: number
 	/** Probabilità che un giro intero fili liscio, mai più del 99%. */
 	chance: number
-	/** Non attraversa nessuna zona di caccia. */
+	/** Secondi di navigazione di ogni tratto. */
+	times: number[]
+	/** Non attraversa nessuna zona di caccia, e non tocca porti nemici. */
 	quiet: boolean
 }
 
@@ -44,6 +48,11 @@ interface Harbour {
 	navigator: Navigator
 	safe: (p: Point) => boolean
 	earn: (gold: number) => void
+	/** L'oro che il giocatore può spendere. */
+	purse: () => number
+	random: () => number
+	/** Le navi di guardia di un porto si lanciano su un mercantile scoperto. Falso se non ce ne sono. */
+	chase: (port: Port, ship: Ship) => boolean
 	/** Navi da guerra che accompagnano una rotta. */
 	escorts: (route: Route) => number
 	dash: (ship: Ship) => void
@@ -83,7 +92,7 @@ export class Fleet {
 	berth(port: Port, route: Route): Point {
 		const { world, navigator } = this.harbour
 		const place = this.placeOf(route)
-		return navigator.nearestSea(traderBerth(world.islands, port, place))
+		return navigator.nearestSea((port.owner === 'enemy' ? coveBerth : traderBerth)(world.islands, port, Math.max(0, place)))
 	}
 
 	private chain(from: Point, points: Point[]) {
@@ -101,7 +110,7 @@ export class Fleet {
 		const owned = this.harbour.world.ports.filter(i => i.owner === 'player').length
 		const escorts = this.harbour.escorts(route)
 		// Il carico minimo non cambia la strada.
-		const key = JSON.stringify([route.stops.map(s => ({ ...s, least: 0 })), level, ship?.points, owned, this.placeOf(route), escorts])
+		const key = JSON.stringify([route.stops.map(s => ({ ...s, least: 0 })), level, ship?.points, owned, route.stops.map(s => this.port(s.portId).owner), this.placeOf(route), escorts])
 		const known = this.plans.get(route)
 		if (known?.key === key) return known.plan
 
@@ -113,9 +122,9 @@ export class Fleet {
 		)
 		const trips = tripsOf(route.stops, id => this.port(id))
 		const loaded = (leg: number) => trips.some(({ from, to }) => (from < to ? from <= leg && leg < to : leg >= from || leg < to))
-		let sailing = 0
 		let exposure = 0
-		legs.forEach((leg, i) => {
+		const times = legs.map((leg, i) => {
+			let sailing = 0
 			const gold = route.stops.some((s, k) => s.collect && k > 0 && k <= i)
 			const speed = light * underLoad(loaded(i) ? 1 : 0)
 			let at = berths[i]
@@ -133,15 +142,58 @@ export class Fleet {
 				}
 				at = to
 			}
+			return sailing
 		})
+		const smuggling = route.stops.some(s => this.port(s.portId).owner === 'enemy')
 		const plan = {
 			legs,
-			seconds: sailing + legs.length * MIN_STOP,
+			times,
+			seconds: this.lasting(route.stops, times),
 			chance: Math.min(0.99, Math.exp(-exposure)),
-			quiet: exposure === 0,
+			quiet: exposure === 0 && !smuggling,
 		}
 		this.plans.set(route, { key, plan })
 		return plan
+	}
+
+	/** Durata di un giro. Chi fa contrabbando a volte aspetta prima di partire: si fa la media di qualche giorno. */
+	private lasting(stops: Stop[], times: number[]) {
+		const ROUNDS = 6
+		const visits = new Map<number, number>()
+		let t = 0
+		let first = 0
+		for (let round = 0; round <= ROUNDS; round++) {
+			if (round === 1) first = t
+			times.forEach((time, i) => {
+				const next = (i + 1) % stops.length
+				const last = visits.get(next)
+				t += MIN_STOP
+				t += this.patience(stops, i, t, time, last === undefined ? 0 : last + doseOf(stops[next]) * RENEWAL - t) + time
+				visits.set(next, t)
+			})
+		}
+		return (t - first) / ROUNDS
+	}
+
+	/**
+	 * Quanto aspettare alla tappa `i` prima di andare in un porto nemico: che sia di nuovo rifornito, tra `restock`
+	 * secondi, e che ci si arrivi col buio se così è stato chiesto. Tornare prima vorrebbe dire rischiare per niente.
+	 */
+	private patience(stops: Stop[], i: number, time: number, travel: number, restock: number) {
+		const next = stops[(i + 1) % stops.length]
+		const goal = this.port(next.portId)
+		// Fermarsi ad aspettare in un porto nemico sarebbe peggio.
+		if (goal.owner !== 'enemy' || this.port(stops[i].portId).owner === 'enemy') return 0
+		const ready = Math.max(0, restock - travel)
+		return next.dark && seaIn(this.harbour.world, goal.dock).rule !== 'night' ? ready + untilDark(time + ready, travel) : ready
+	}
+
+	/** Secondi che una nave in un porto del giocatore aspetta ancora prima di andare da un nemico, 0 se non aspetta. */
+	lingers(route: Route) {
+		const { stops, next, waiting } = route
+		if (waiting === null || stops.length < 2 || !this.shipOf(route)) return 0
+		const goal = this.port(stops[(next + 1) % stops.length].portId)
+		return this.patience(stops, next, this.harbour.world.time, this.plan(route).times[next], noticeOf(goal) * RENEWAL)
 	}
 
 	/** Vero se in quel punto un mercantile può essere avvistato. */
@@ -205,12 +257,17 @@ export class Fleet {
 		}
 
 		route.waiting += dt
+		if (port.owner === 'enemy') {
+			// Lo scambio si fa appena arrivati: poi si va via senza dare nell'occhio.
+			if (route.waiting >= MIN_STOP) this.depart(route, ship)
+			return
+		}
 		const { maxHp } = statsFor(ship)
 		ship.hp = Math.min(maxHp, ship.hp + maxHp * REPAIR * dt)
 		if (route.stops.length < 2) return
 		this.load(route, ship)
-		if (route.waiting < MIN_STOP || ship.hp < maxHp || this.awaited(route)) return
-		if (stop.load && !stop.least && route.waiting < MAX_STOP && cargoUsed(ship.cargo) < statsFor(ship).hold / 2) return
+		if (route.waiting < MIN_STOP || ship.hp < maxHp || this.awaited(route) || this.lingers(route)) return
+		if (stop.load && !stop.least && route.waiting < MAX_STOP && cargoUsed(ship.cargo) < statsFor(ship).hold / 2 && unitsOf(ship.cargo, stop.load) < this.cap(route.stops, route.next)) return
 		this.depart(route, ship)
 	}
 
@@ -230,6 +287,7 @@ export class Fleet {
 	private deliver(route: Route, ship: Ship) {
 		const { stops, next } = route
 		const port = this.port(stops[next].portId)
+		if (port.owner === 'enemy') return this.smuggle(route, ship, port)
 		let gold = 0
 		let chests = 0
 		if (!next) {
@@ -261,6 +319,72 @@ export class Fleet {
 		this.harbour.world.events.push({ type: 'sold', gold, chests: chests > gold / 2, portId: port.id, at: { x: ship.x, z: ship.z } })
 	}
 
+	/** Uno scambio di nascosto in un porto nemico: si vende, si compra, e si spera che nessuno se ne accorga. */
+	private smuggle(route: Route, ship: Ship, port: Port) {
+		const { world, random, purse, earn } = this.harbour
+		const { stops, next } = route
+		const stop = stops[next]
+		const dose = doseOf(stop)
+		const { contact } = port
+		const portOf = (id: number) => this.port(id)
+		let earned = 0
+		for (const good of GOOD_IDS) {
+			const units = unitsOf(ship.cargo, good)
+			if (!units || fateAt(stops, next, good, portOf) !== 'sell') continue
+			const amount = Math.min(Math.ceil(units / salesFrom(stops, next, good, portOf)), roomAt(port, 'sold', dose, good))
+			ship.cargo[good] = Math.max(0, ship.cargo[good] - amount)
+			contact.sold += amount * GOODS[good].size
+			earned += amount * smuggledPrice(good, port)
+		}
+		earned = Math.floor(earned)
+		let paid = 0
+		let bought: { good: GoodId; amount: number } | null = null
+		const good = stop.load
+		if (good && offersOf(port).includes(good) && this.carries(stops, next)) {
+			const price = smuggledCost(good, port)
+			const space = Math.floor((statsFor(ship).hold - cargoUsed(ship.cargo)) / GOODS[good].size)
+			const amount = Math.min(space, roomAt(port, 'bought', dose, good), Math.floor(purse() / price))
+			if (amount > 0) {
+				paid = Math.min(purse(), Math.ceil(amount * price))
+				bought = { good, amount }
+				contact.bought += amount * GOODS[good].size
+				ship.cargo[good] += amount
+			}
+		}
+		// Una nave che non ha trattato niente è solo di passaggio.
+		if (!bought && !earned) return
+		earn(-paid)
+		const at = { x: ship.x, z: ship.z }
+		if (random() < riskOf(noticeOf(port), nightIn(world.time, seaIn(world, port.dock)))) {
+			const lost = cargoUsed(ship.cargo)
+			ship.cargo = { ...NO_GOODS }
+			route.earned -= paid
+			disgrace(contact)
+			world.events.push({ type: 'caught', portId: port.id, shipId: ship.id, lost, paid, chased: this.harbour.chase(port, ship) })
+			// Via subito: finita la fuga riprende dalla tappa dopo, non torna da chi l'ha scoperto.
+			this.depart(route, ship)
+			return
+		}
+		earn(earned)
+		route.earned += earned - paid
+		const before = standingOf(port)
+		reward(contact)
+		const after = standingOf(port)
+		world.events.push({ type: 'smuggled', portId: port.id, bought, paid, earned, standing: after === before ? null : after.name, at })
+	}
+
+	/** Quanta merce ha senso caricare a una tappa: un porto nemico ne prende poca, e quella in più rischierebbe per niente. */
+	cap(stops: Stop[], i: number) {
+		const good = stops[i].load
+		if (!good) return Infinity
+		return tripsOf(stops, id => this.port(id))
+			.filter(t => t.from === i)
+			.reduce((sum, { to }) => {
+				const port = this.port(stops[to].portId)
+				return sum + (port.owner === 'enemy' ? Math.floor((limitOf(port) * doseOf(stops[to])) / GOODS[good].size + 1e-6) : Infinity)
+			}, 0)
+	}
+
 	/** Vero se la merce che si carica a quella tappa interessa a qualcuno: altrimenti resterebbe in stiva per sempre. */
 	private carries(stops: Stop[], i: number) {
 		return !!stops[i].load && tripsOf(stops, id => this.port(id)).some(t => t.from === i)
@@ -271,11 +395,11 @@ export class Fleet {
 		const { stops, next, waiting } = route
 		const { load: good, least } = stops[next]
 		const ship = this.shipOf(route)
-		if (!ship || waiting === null || stops.length < 2 || !good || !least || !this.carries(stops, next)) return null
+		if (!ship || waiting === null || stops.length < 2 || !good || !least || this.port(stops[next].portId).owner === 'enemy' || !this.carries(stops, next)) return null
 		const aboard = unitsOf(ship.cargo, good)
 		// Più di così in stiva non entra: con la nave piena si parte comunque.
 		const room = Math.max(0, Math.floor((statsFor(ship).hold - cargoUsed(ship.cargo)) / GOODS[good].size))
-		const need = Math.min(least, aboard + room)
+		const need = Math.min(least, aboard + room, this.cap(stops, next))
 		return aboard < need ? { good, aboard, need } : null
 	}
 
@@ -286,7 +410,7 @@ export class Fleet {
 		if (!stop.load || !this.carries(stops, next)) return
 		const { stock } = port
 		// Ciò che serve qui per il prossimo miglioramento non parte.
-		const amount = Math.min(Math.floor(stock[stop.load] - reserveOf(port, stop.load)), Math.floor((statsFor(ship).hold - cargoUsed(ship.cargo)) / GOODS[stop.load].size))
+		const amount = Math.min(this.cap(stops, next) - unitsOf(ship.cargo, stop.load), Math.floor(stock[stop.load] - reserveOf(port, stop.load)), Math.floor((statsFor(ship).hold - cargoUsed(ship.cargo)) / GOODS[stop.load].size))
 		if (amount <= 0) return
 		stock[stop.load] -= amount
 		ship.cargo[stop.load] += amount

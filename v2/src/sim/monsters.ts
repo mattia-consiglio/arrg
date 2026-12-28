@@ -8,7 +8,9 @@ import type { BeastId, EnemySpawn, Lair, Point, Ship, World } from './types'
 
 /** Un giorno dura otto minuti, di cui tre di notte. */
 export const DAY = 480
-const DUSK = 300 / DAY
+/** Secondi dall'alba al tramonto. */
+export const NIGHTFALL = 300
+const DUSK = NIGHTFALL / DAY
 const LAIRS = 10
 /** Quanti in più nel mare dei mostri. */
 const MORE_LAIRS = 6

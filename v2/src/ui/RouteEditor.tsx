@@ -3,7 +3,8 @@ import { GOODS } from '../sim/data'
 import { loadsAt, madeWith, makesHere, needs, tripsOf } from '../sim/itinerary'
 import { balanceOf } from '../sim/production'
 import { sellPrice } from '../sim/progress'
-import type { Reason } from '../sim/advice'
+import { forecast, type Reason } from '../sim/advice'
+import { limitOf, noticeOf, offersOf, smuggledCost, smuggledPrice, wantsOf } from '../sim/smuggling'
 import { lackingOf } from '../sim/materials'
 import type { GoodId, Port, Stop } from '../sim/types'
 import { IconButton, Stepper } from './controls'
@@ -16,6 +17,7 @@ import { ShipDeals } from './ShipDeals'
 import { GoodGrid } from './Search'
 import { Odds } from './RoutePanels'
 import { Select, type Option } from './Select'
+import { Bazaar, Caution, DealLines, DealSheet, percent, Trust } from './Smuggling'
 import type { CargoPick, Hud, Session } from './session'
 
 const lower = (id: GoodId) => GOODS[id].name.toLowerCase()
@@ -31,11 +33,12 @@ function storyOf(stops: Stop[], portOf: (id: number) => Port) {
 			const made = madeWith(at(to), load)
 			return fate === 'sell' ? null : made ? `a ${at(to).name}, che ne fa ${lower(made)}` : `a ${at(to).name}, in magazzino`
 		})
-		const sold = mine.filter(t => t.fate === 'sell').map(t => at(t.to).name)
+		const enemy = (port: Port) => port.owner === 'enemy'
+		const sold = mine.filter(t => t.fate === 'sell').map(t => `${at(t.to).name}${enemy(at(t.to)) ? ' (contrabbando)' : ''}`)
 		if (sold.length) ends.push(`a ${listed(sold)}, dove si vende${sold.length > 1 ? ' in parti uguali' : ''}`)
-		const stocked = mine.filter(t => t.fate === 'sell' && stops[t.to].deliver === 'auto' && lackingOf(at(t.to), load)).map(t => at(t.to).name)
+		const stocked = mine.filter(t => t.fate === 'sell' && !enemy(at(t.to)) && stops[t.to].deliver === 'auto' && lackingOf(at(t.to), load)).map(t => at(t.to).name)
 		const { least } = stops[from]
-		return [`Porta ${lower(load)} da ${at(from).name} ${listed(ends.filter(e => !!e) as string[])}.${least ? ` Parte solo con almeno ${least} a bordo.` : ''}${stocked.length ? ` Prima ne lascia la scorta per i miglioramenti a ${listed(stocked)}.` : ''}`]
+		return [`${enemy(at(from)) ? `Compra ${lower(load)} di contrabbando a ${at(from).name} e ne porta` : `Porta ${lower(load)} da ${at(from).name}`} ${listed(ends.filter(e => !!e) as string[])}.${least && !enemy(at(from)) ? ` Parte solo con almeno ${least} a bordo.` : ''}${stocked.length ? ` Prima ne lascia la scorta per i miglioramenti a ${listed(stocked)}.` : ''}`]
 	})
 	const chests = stops.filter((s, i) => s.collect && i > 0).map(s => portOf(s.portId).name)
 	if (chests.length)
@@ -87,6 +90,12 @@ export function RouteEditor({ route, hud, session }: EditorProps) {
 			Indietro
 		</IconButton>
 	)
+	if (hud.pick?.to !== undefined)
+		return (
+			<Side title="Contrabbando" action={back(() => session.startPick(null))}>
+				<DealSheet session={session} />
+			</Side>
+		)
 	if (hud.pick)
 		return (
 			<Side title={GOODS[hud.pick.good].name} action={back(() => session.startPick(null))}>
@@ -116,9 +125,12 @@ export function RouteEditor({ route, hud, session }: EditorProps) {
 
 /** Le merci che si possono caricare in un porto del giocatore. */
 const loadable = (session: Session) => session.goods.filter(id => session.sourcesOf(id).length > 0)
+/** Quelle che nessun suo porto ha, ma che un porto nemico vende di nascosto. */
+const smuggled = (session: Session) => session.goods.filter(id => !session.sourcesOf(id).length && session.smugglersOf(id).length > 0)
 
 const CargoGrid = ({ session }: { session: Session }) => (
-	<GoodGrid
+	<>
+		<GoodGrid
 		goods={loadable(session)}
 		act={id => session.startPick(id)}
 		note={id => {
@@ -126,6 +138,21 @@ const CargoGrid = ({ session }: { session: Session }) => (
 			return sources.length > 1 ? `da ${sources.length} porti` : `da ${sources[0].name}`
 		}}
 	/>
+	{smuggled(session).length > 0 && (
+		<>
+			<h3>Di contrabbando, dai porti nemici</h3>
+			<p className="lead">Costa di più e si rischia, ma è merce che i tuoi porti non hanno.</p>
+			<GoodGrid
+				goods={smuggled(session)}
+				act={id => session.startPick(id)}
+				note={id => {
+					const [cheapest] = session.smugglersOf(id)
+					return `a ${decimal(smuggledCost(id, cheapest))} oro da ${cheapest.name}`
+				}}
+			/>
+		</>
+	)}
+	</>
 )
 
 /** Un mercantile fermo: si parte dalla merce, oppure da un giro già pronto. */
@@ -196,7 +223,7 @@ function why({ kind, port, amount }: Reason, good: GoodId) {
 		case 'works':
 			return `${port.name} ne fa ${lower(madeWith(port, good)!)}`
 		case 'sell':
-			return `${port.name} paga ${decimal(sellPrice(good, port))} oro l'unità`
+			return `${port.name} paga ${decimal(port.owner === 'enemy' ? smuggledPrice(good, port) : sellPrice(good, port))} oro l'unità`
 	}
 }
 
@@ -208,10 +235,11 @@ function Suggested({ pick: { good, from }, route, session }: { pick: CargoPick; 
 	return (
 		<>
 			<h3>Rotte suggerite</h3>
-			{list.map(({ from, to, reasons, back, seconds, chance, gold, later, served }) => (
+			{list.map(({ from, to, reasons, back, seconds, chance, gold, later, served, caught }) => (
 				<div className="row suggested" key={`${from} ${to}`}>
 					<span className="name">
 						{portOf(from).name} ► {portOf(to).name}
+						{caught > 0 && <small className="bad">Contrabbando: {percent(caught)} di essere scoperto</small>}
 						{reasons.map(reason => (
 							<small key={reason.kind}>{why(reason, good)}</small>
 						))}
@@ -229,12 +257,12 @@ function Suggested({ pick: { good, from }, route, session }: { pick: CargoPick; 
 								<Icon name="danger" size={20} /> {Math.round((1 - chance) * 100)}% di rischio
 							</span>
 							<span title={later ? 'Contando ciò che il porto ne ricava lavorandola' : undefined}>
-								<Icon name="gold" size={20} /> circa {gold} a giro{later && ', dopo la lavorazione'}
+								<Icon name="gold" size={20} /> {gold < 0 ? `costa circa ${-gold}` : `circa ${gold}`} a giro{later && ', dopo la lavorazione'}
 							</span>
 						</small>
 					</span>
 					<button className="fire" onClick={() => session.carry(good, from, to)} aria-label={`Imposta la rotta da ${portOf(from).name} a ${portOf(to).name}`}>
-						Imposta
+						{caught > 0 ? 'Valuta' : 'Imposta'}
 					</button>
 				</div>
 			))}
@@ -251,9 +279,10 @@ function Picker({ pick: { good, from }, session }: { pick: CargoPick; session: S
 				{port.name}
 				<small>{text}</small>
 			</span>
-			{port.owner === 'player' && <button onClick={() => session.pickPort(port.id)}>Scegli</button>}
+			<button onClick={() => session.pickPort(port.id)}>Scegli</button>
 		</div>
 	)
+	const smugglers = session.smugglersOf(good)
 	if (from === null)
 		return (
 			<>
@@ -261,30 +290,33 @@ function Picker({ pick: { good, from }, session }: { pick: CargoPick; session: S
 					<b>Da dove la prendi?</b> Tocca un porto evidenziato sulla mappa, o scegli qui.
 				</p>
 				{session.sourcesOf(good).map(p => choose(p, makesHere(p).includes(good) ? 'la produce' : `${Math.floor(p.stock[good])} in magazzino`))}
+				{smugglers.length > 0 && <h3>Di contrabbando</h3>}
+				{smugglers.map(p => choose(p, `nemico, la vende a ${decimal(smuggledCost(good, p))} oro`))}
 			</>
 		)
 	const others = session.dealers(good).filter(d => d.port.id !== from && d.buys)
 	const own = others.filter(d => d.port.owner === 'player').sort((a, b) => sellPrice(good, b.port) - sellPrice(good, a.port))
 	const works = own.filter(d => madeWith(d.port, good))
 	const buys = own.filter(d => !madeWith(d.port, good))
-	const enemy = others.filter(d => d.port.owner === 'enemy')
+	const start = session.game.world.ports.find(p => p.id === from)!
+	const enemy = start.owner === 'enemy' ? [] : others.filter(d => d.port.owner === 'enemy' && wantsOf(d.port).includes(good)).sort((a, b) => smuggledPrice(good, b.port) - smuggledPrice(good, a.port))
 	return (
 		<>
 			<p className="lead">
-				Si carica a {session.game.world.ports.find(p => p.id === from)!.name}. <b>Dove la porti?</b> Tocca un porto evidenziato sulla mappa, o scegli qui.
+				{start.owner === 'enemy' ? 'Si compra di contrabbando' : 'Si carica'} a {start.name}. <b>Dove la porti?</b> Tocca un porto evidenziato sulla mappa, o scegli qui.
 			</p>
 			{works.length > 0 && <h3>La lavorano</h3>}
 			{works.map(d => choose(d.port, dealText(d, good)))}
 			{buys.length > 0 && <h3>La comprano</h3>}
 			{buys.map(d => choose(d.port, dealText(d, good)))}
-			{buys.length > 1 && (
+			{buys.length > 1 && start.owner === 'player' && (
 				<button className="with-icon" onClick={() => session.distribute(good, from)}>
 					<Icon name="route" size={22} /> A tutti, in parti uguali
 				</button>
 			)}
 			{!own.length && <p className="lead">Per ora nessun altro tuo porto vuole questa merce.</p>}
-			{enemy.length > 0 && <h3>Da conquistare</h3>}
-			{enemy.map(d => choose(d.port, dealText(d, good)))}
+			{enemy.length > 0 && <h3>Di contrabbando</h3>}
+			{enemy.map(d => choose(d.port, `nemico, la compra a ${decimal(smuggledPrice(good, d.port))} oro`))}
 		</>
 	)
 }
@@ -296,6 +328,8 @@ export function PortSheet({ portId, hud, session }: { portId: number; hud: Hud; 
 	const editing = hud.editing !== null
 	if (!session.game.vision.knows(port.dock)) return <p className="lead">Un porto mai visto da vicino: avvicinati per sapere cosa fa.</p>
 	const tradable = port.buys.filter(id => session.goods.includes(id))
+	/** Merci del giocatore che un porto nemico compra di nascosto. */
+	const sellable = editing && !info ? wantsOf(port).filter(id => session.goods.includes(id) && session.sourcesOf(id).length > 0) : []
 	const bring = editing && info ? tradable.filter(id => session.sourcesOf(id).some(p => p.id !== portId) && !makesHere(port).includes(id)) : []
 	return (
 		<>
@@ -304,9 +338,21 @@ export function PortSheet({ portId, hud, session }: { portId: number; hud: Hud; 
 					<PortName port={info} />
 				</div>
 			) : (
-				<p className="lead">
-					<b>{port.name}</b> è nemico, difesa di livello {port.defence.level}. Prima va conquistato.
-				</p>
+				<>
+					<p className="lead">
+						<b>{port.name}</b> è nemico, difesa di livello {port.defence.level}. {editing ? 'Puoi commerciarci di contrabbando.' : 'Va conquistato, ma un tuo mercantile può commerciarci di contrabbando.'}
+					</p>
+					<Trust port={port} />
+				</>
+			)}
+			{!info && !editing && <Bazaar port={port} session={session} />}
+			{editing && !info && (
+				<>
+					<h3>Cosa compri qui?</h3>
+					<GoodGrid goods={offersOf(port).filter(id => session.goods.includes(id))} act={id => session.startPick(id, portId)} note={id => `a ${decimal(smuggledCost(id, port))} oro l'una`} />
+					{sellable.length > 0 && <h3>O cosa ci vendi?</h3>}
+					<GoodGrid goods={sellable} act={id => session.carry(id, session.sourcesOf(id)[0].id, portId)} note={id => `a ${decimal(smuggledPrice(id, port))} oro l'una`} />
+				</>
 			)}
 			{editing && info && loadsAt(port).length > 0 && (
 				<>
@@ -336,13 +382,13 @@ export function PortSheet({ portId, hud, session }: { portId: number; hud: Hud; 
 					<Outlets port={port} session={session} />
 				</>
 			)}
-			{!editing && (
+			{!editing && info && (
 				<>
 					<h3>Cosa compra</h3>
 					<Wants port={port} session={session} />
 				</>
 			)}
-			{editing && <p className="lead">Compra: {listed(tradable.map(lower))}.</p>}
+			{editing && info && <p className="lead">Compra: {listed(tradable.map(lower))}.</p>}
 			{info && (
 				<>
 					<h3>Navi che passano di qui</h3>
@@ -357,7 +403,8 @@ export function PortSheet({ portId, hud, session }: { portId: number; hud: Hud; 
 function Least({ route, place, port, session }: { route: RouteInfo; place: number; port: Port; session: Session }) {
 	const { load, least = 0 } = route.stops[place]
 	if (!load) return null
-	const most = Math.floor(route.hold / GOODS[load].size)
+	// A un porto nemico se ne vende poca: caricarne di più non serve.
+	const most = Math.min(Math.floor(route.hold / GOODS[load].size), session.game.fleet.cap(route.stops, place))
 	const now = Math.min(least, most)
 	const set = (amount: number) => session.setLeast(route.id, place, Math.max(0, Math.min(most, amount)))
 	const made = balanceOf(port).find(b => b.good === load)
@@ -384,6 +431,42 @@ function Least({ route, place, port, session }: { route: RouteInfo; place: numbe
 	)
 }
 
+/** Una tappa di contrabbando: cosa si scambia, quanto costa e quanto si rischia. */
+function EnemyStop({ route, place, session, patch, remove }: { route: RouteInfo; place: number; session: Session; patch: (next: Partial<Stop>) => void; remove: () => void }) {
+	const { game } = session
+	const { stops } = route
+	const stop = stops[place]
+	const port = game.world.ports.find(p => p.id === stop.portId)!
+	const ship = game.ship(route.shipId)
+	const deal = ship && forecast(game, ship, stops, route.seconds).deals.find(d => d.portId === port.id)
+	const canWait = game.world.ports.find(p => p.id === stops[(place + stops.length - 1) % stops.length].portId)?.owner === 'player'
+	const notice = noticeOf(port)
+	return (
+		<li className="smuggling">
+			<div className="row">
+				<Icon name="danger" size={36} />
+				<span className="name">
+					<b className="number">{place + 1}</b> {port.name} <small className="inline bad">nemico, contrabbando</small>
+					<small>{notice > 0.05 ? `Trattato da poco: ${percent(Math.min(1, notice))} dei suoi ${limitOf(port)} di stiva. Si rifornisce in 5 minuti` : 'Pronto a trattare'}</small>
+				</span>
+				<IconButton icon="close" label={`Togli ${port.name} dalla rotta`} act={remove} />
+			</div>
+			{deal ? <DealLines deal={deal} dark={!!stop.dark && canWait} /> : <p className="lead bad">Qui non si scambia niente: scegli cosa comprare, o porta qualcosa che il porto compra.</p>}
+			<label className="buying">
+				Cosa compra qui
+				<Select
+					label="Merce da comprare di contrabbando"
+					value={stop.load ?? ''}
+					options={[{ value: '', label: 'Niente' }, ...offersOf(port).map(id => ({ value: id, label: GOODS[id].name, icon: id }))]}
+					change={id => patch({ load: (id || null) as GoodId | null })}
+				/>
+			</label>
+			<Caution stop={stop} canWait={canWait} change={patch} />
+			<Trust port={port} />
+		</li>
+	)
+}
+
 /** Il giro già composto: cosa succede a ogni tappa, e come continua. */
 function Round({ route, hud, session }: EditorProps) {
 	const { stops } = route
@@ -399,7 +482,7 @@ function Round({ route, hud, session }: EditorProps) {
 	const [more, setMore] = useState(false)
 	// Una tappa che riparte vuota può portare via ciò che produce, se qualcuno lo vuole.
 	const ideas = stops.flatMap(({ portId, load }) =>
-		load ? [] : makesHere(portOf(portId)).filter(id => hud.ports.some(p => p.id !== portId && portOf(p.id).buys.includes(id) && !makesHere(portOf(p.id)).includes(id))).map(good => ({ good, portId })),
+		load ? [] : makesHere(portOf(portId)).filter(id => portOf(portId).owner === 'player' && hud.ports.some(p => p.id !== portId && portOf(p.id).buys.includes(id) && !makesHere(portOf(p.id)).includes(id))).map(good => ({ good, portId })),
 	)
 	return (
 		<>
@@ -415,7 +498,8 @@ function Round({ route, hud, session }: EditorProps) {
 			<ol className="cards">
 				{stops.map((stop, i) => {
 					const port = hud.ports.find(p => p.id === stop.portId)
-					if (!port) return null
+					const remove = () => reorder(stops.filter((_, k) => k !== i))
+					if (!port) return <EnemyStop key={stop.portId} route={route} place={i} session={session} patch={next => patch(i, next)} remove={remove} />
 					const here = portOf(stop.portId)
 					const arriving = trips.filter(t => t.to === i)
 					const loads = stop.load && trips.some(t => t.from === i)
@@ -425,7 +509,7 @@ function Round({ route, hud, session }: EditorProps) {
 						<li key={stop.portId}>
 							<div className="row">
 								<PortName port={port} place={i + 1} />
-								<IconButton icon="close" label={`Togli ${port.name} dalla rotta`} act={() => reorder(stops.filter((_, k) => k !== i))} />
+								<IconButton icon="close" label={`Togli ${port.name} dalla rotta`} act={remove} />
 							</div>
 							<div className="duty">
 								<span>Lascia</span>

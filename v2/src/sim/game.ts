@@ -64,11 +64,13 @@ import {
 	xpToNext,
 } from './progress'
 import { approachTo, berthAt, besidePier, fromPier, openSide, pierLand } from './quay'
+import { homeFirst } from './itinerary'
 import { lackingOf, materialsFor, farGoods, shipBill, storedIn, takeFrom, worksGold, worksMaterials, type Material } from './materials'
 import { produce, qualities, storeSpace, worksLevel } from './production'
 import { nextRandom } from './random'
 import { BOSS_PORTS, inSuite, paceIn, seaIn } from './seas'
 import { Sieges, truceFrom } from './sieges'
+import { calm, NO_CONTACT, WELCOME } from './smuggling'
 import { Squadron } from './squadron'
 import { FOG_CELL, Vision } from './vision'
 import { Yard } from './yard'
@@ -78,6 +80,7 @@ import type {
 	CategoryId,
 	Tally,
 	Circle,
+	Contact,
 	EnemySpawn,
 	Garrison,
 	GearId,
@@ -207,7 +210,11 @@ export interface SavedGame {
 	tally?: Tally
 	/** I difensori dei porti nemici, colpiti o affondati. Chi manca dall'elenco sta bene. */
 	guards?: SavedGuard[]
+	/** Il contrabbando: i porti nemici con cui si è trattato, e quelli conquistati dove ci si ricorda del giocatore. */
+	contacts?: SavedContact[]
 }
+
+export type SavedContact = Contact & Pick<Port, 'id' | 'welcome'>
 
 export type SavedWarship = Pick<Ship, 'x' | 'z' | 'heading' | 'hp' | 'level' | 'points'> & { category: WarshipId; post: Post }
 
@@ -297,6 +304,10 @@ export class Game {
 			// `owner` manca nelle partite di prima degli assalti: allora era sempre il giocatore.
 			if (port) Object.assign(port, { owner: 'player' }, old, { chest: Math.min(port.chestSize, old.chest), stock: { ...old.stock }, levels: { ...port.levels, ...old.levels }, garrison: { ...port.garrison, ...old.garrison } })
 		}
+		for (const { id, welcome, ...contact } of saved?.contacts ?? []) {
+			const port = this.world.ports.find(p => p.id === id)
+			if (port) Object.assign(port, { contact: { ...port.contact, ...contact }, welcome: port.owner === 'player' ? welcome : 1 })
+		}
 		this.gradeGoods()
 		this.vision = new Vision(this.world.bounds)
 		for (const { number, explored } of seas ?? []) if (explored) this.vision.fill(explored, SEA_CELLS, boundsOf(number, number))
@@ -334,6 +345,13 @@ export class Game {
 			earn: gold => {
 				const captain = this.player ?? this.fallen
 				if (captain) captain.gold += gold
+			},
+			purse: () => Math.floor((this.player ?? this.fallen)?.gold ?? 0),
+			random: () => this.random(),
+			chase: (port, ship) => {
+				const guards = this.guardsOf(port.id).filter(g => g.category !== 'tower')
+				for (const guard of guards) this.provoke(guard, ship.id)
+				return guards.length > 0
 			},
 			escorts: route => this.squadron.mates({ kind: 'escort', id: route.id }).length,
 			dash: ship => this.startDash(ship),
@@ -784,6 +802,7 @@ export class Game {
 			for (const port of ports) this.runPort(port, dt, t)
 			this.fleet.awayStep(dt, timers, routes)
 		}
+		for (const port of this.world.ports) if (port.owner === 'enemy' && (!sea || port.sea === sea)) calm(port, total)
 		for (const port of this.world.ports) port.pace = paceIn(this.world.time, this.world.seas[port.sea - 1])
 		this.world.events.length = 0
 		return { seconds: total, sold: (this.player?.gold ?? 0) - before }
@@ -792,8 +811,8 @@ export class Game {
 	private updatePorts(dt: number) {
 		const { world } = this
 		for (const port of world.ports)
-			if (port.owner === 'player')
-				this.runPort(port, dt)
+			if (port.owner === 'player') this.runPort(port, dt)
+			else calm(port, dt)
 
 		// In porto si ritira l'oro intero, gli spiccioli restano in cassa.
 		const { port } = this
@@ -811,6 +830,9 @@ export class Game {
 		const port = this.prize
 		if (!port) return false
 		port.owner = 'player'
+		// Dove il giocatore era Socio la gente lavora più volentieri.
+		port.welcome = port.contact.friend ? WELCOME : 1
+		port.contact = { ...NO_CONTACT }
 		this.gradeGoods()
 		port.truceUntil = truceFrom(Date.now())
 		// La cassa del nemico è il bottino, si ritira subito.
@@ -835,6 +857,7 @@ export class Game {
 		port.chest = 0
 		port.stock = { ...NO_GOODS }
 		port.levels.tower = 0
+		port.welcome = 1
 		this.gradeGoods()
 		this.placeGuards(port)
 		if (player?.dockPort === port.id) Object.assign(player, { docked: false, dockPort: null })
@@ -844,7 +867,7 @@ export class Game {
 			const left = route.stops.filter(s => s.portId !== port.id).map(s => ({ ...s, via: [] }))
 			const stops = left.filter((s, i) => i === 0 || s.portId !== left[i - 1].portId)
 			if (stops.length > 2 && stops[0].portId === stops[stops.length - 1].portId) stops.pop()
-			this.setStops(route.id, stops.length ? stops : [{ portId: this.nearestPort().id, deliver: 'auto', load: null, via: [] }])
+			this.setStops(route.id, stops.some(s => this.owns(s.portId)) ? stops : [{ portId: this.nearestPort().id, deliver: 'auto', load: null, via: [] }])
 		}
 		for (const ship of this.squadron.mates({ kind: 'guard', id: port.id })) this.squadron.reassign(ship)
 		world.events.push({ type: 'lost', portId: port.id })
@@ -1126,7 +1149,7 @@ export class Game {
 	mooredAt(ship: Ship): Port | undefined {
 		const { ports, routes } = this.world
 		const route = routes.find(r => r.shipId === ship.id)
-		if (route) return route.waiting === null ? undefined : ports.find(p => p.id === route.stops[route.next].portId)
+		if (route) return route.waiting === null ? undefined : ports.find(p => p.id === route.stops[route.next].portId && p.owner === 'player')
 		return ports.find(p => p.owner === 'player' && distance(p.dock, ship) <= p.safeRadius)
 	}
 
@@ -1224,11 +1247,22 @@ export class Game {
 		return true
 	}
 
+	private owns(portId: number) {
+		return this.world.ports.some(p => p.id === portId && p.owner === 'player')
+	}
+
+	/** Vero se con quel porto nemico si può fare contrabbando: basta averlo visto. */
+	smuggles(portId: number) {
+		return this.world.ports.some(p => p.id === portId && p.owner === 'enemy' && this.vision.knows(p.dock))
+	}
+
 	/** Cambia le tappe di una rotta. La nave riparte dal punto più vicino. Con una tappa sola va lì e si ferma. */
 	setStops(routeId: number, stops: Stop[]) {
 		const route = this.world.routes.find(r => r.id === routeId)
-		const own = (id: number) => this.world.ports.some(i => i.id === id && i.owner === 'player')
-		if (!route || !stops.length || !stops.every(s => own(s.portId))) return false
+		if (!route || !stops.every(s => this.owns(s.portId) || this.smuggles(s.portId))) return false
+		const round = homeFirst(stops, id => this.world.ports.find(p => p.id === id)!)
+		if (!round) return false
+		stops = round
 		if (stops.length > 1 && stops.some((s, i) => s.portId === stops[(i + 1) % stops.length].portId)) return false
 		route.stops = stops
 		// Con una rotta nuova la nave non è più in vendita.
@@ -2072,6 +2106,10 @@ export class Game {
 		ship.hp -= amount
 		this.world.events.push({ type: 'hit', shipId: ship.id, fromId, at, damage: amount, look })
 		if (ship.owner === 'enemy' && this.ship(fromId)) this.alarm(ship, fromId)
+		// Chi attacca un porto non ci commercia più: solo la scorta di un mercantile inseguito è scusata.
+		const attacker = this.ship(fromId)
+		const attacked = ship.guards !== null && attacker?.owner === 'player' && attacker.post?.kind !== 'escort' && this.world.ports.find(p => p.id === ship.guards)
+		if (attacked) attacked.contact.trust = 0
 		if (this.trials.heal && ship.id === this.world.playerId) ship.hp = Math.max(1, ship.hp)
 		if (ship.hp > 0) return
 		// Chi segue il giocatore combatte per lui: esperienza e barili sono suoi.

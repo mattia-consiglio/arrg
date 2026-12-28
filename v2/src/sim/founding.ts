@@ -3,6 +3,7 @@ import { idIn, ISLANDS_EACH, LAIRS_EACH, moved, originOf, PORTS_EACH } from './c
 import { AGGRESSIVE_LEVEL, NO_GOODS } from './data'
 import { placeLairs } from './monsters'
 import { farIslandNames, farPortNames, islandNames, portNames } from './names'
+import { NO_CONTACT } from './smuggling'
 import { mapOfSea, portInSea, seaOf } from './seas'
 import type { EnemySpawn, Island, Lair, Port, Sea } from './types'
 
@@ -66,6 +67,8 @@ export function foundSea(number: number, firstMap: number, open: boolean, saved?
 			quality: {},
 			truceUntil: 0,
 			garrison: { ward: 0, bomb: 0, level: 1, losses: 0 },
+			contact: { ...NO_CONTACT },
+			welcome: 1,
 		})),
 		dwellers: () => ({
 			// La posa dei covi si calcola attorno al centro, com'è sempre stata: così non si spostano nelle partite già cominciate.

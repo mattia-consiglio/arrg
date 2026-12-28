@@ -15,7 +15,8 @@ import {
 	xpToNext,
 	type Trade,
 } from '../sim/progress'
-import { loadsAt, madeWith, makesHere, tripsOf, withTrip } from '../sim/itinerary'
+import { homeFirst, loadsAt, madeWith, makesHere, tripsOf, withTrip } from '../sim/itinerary'
+import { offersOf, smuggledCost, smuggledPrice, wantsOf } from '../sim/smuggling'
 import { dealers, enemyShips, lairs, type FoundLair, type FoundShip } from '../sim/finder'
 import { openSide } from '../sim/quay'
 import { SETBACKS, type YardState } from '../sim/yard'
@@ -25,7 +26,7 @@ import { beastUrl, iconUrl } from './Icon'
 import { listen } from './input'
 import { RouteHandles } from './routeHandles'
 import { FACTIONS } from '../sim/factions'
-import { suggestRoutes } from '../sim/advice'
+import { forecast, suggestRoutes, type Forecast } from '../sim/advice'
 import { GATE, originOf, PITCH, seaAt } from '../sim/chart'
 import { goodsIn, seaIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
 import { Cloud } from './cloud'
@@ -106,6 +107,10 @@ export interface Hud {
 		maxHp: number
 		seconds: number
 		chance: number
+		/** Probabilità che in un giro il contrabbando venga scoperto, null se non tocca porti nemici. */
+		caught: number | null
+		/** Aspetta il momento buono per il contrabbando: secondi alla partenza, 0 se non aspetta. */
+		lingers: number
 		quiet: boolean
 		earned: number
 		renew: boolean
@@ -251,6 +256,24 @@ export interface Hud {
 export interface CargoPick {
 	good: GoodId
 	from: number | null
+	/** Scelta anche la meta: è contrabbando, e prima di partire si guarda quanto costa e quanto si rischia. */
+	to?: number
+}
+/** Un contrabbando da confermare. */
+export interface Offer {
+	good: GoodId
+	from: Port
+	to: Port
+	/** Il porto nemico dei due, e la sua tappa. */
+	port: Port
+	stop: Stop
+	/** La tappa prima è un porto del giocatore, dove aspettare il buio. */
+	canWait: boolean
+	told: Forecast
+	seconds: number
+	chance: number
+	/** Il porto ha navi di guardia che possono inseguire. */
+	chases: boolean
 }
 export interface Search {
 	kind: 'goods' | 'ships' | 'beasts'
@@ -424,7 +447,7 @@ export class Session {
 	}
 	/** Chiude ciò che stava accanto alla mappa. */
 	private putAway() {
-		Object.assign(this, { editing: null, pick: null, chosen: null, search: null })
+		Object.assign(this, { editing: null, pick: null, draft: null, chosen: null, search: null })
 		this.view.beside = false
 	}
 	center = () => {
@@ -534,9 +557,17 @@ export class Session {
 		const far = (port: Port) => Math.hypot(port.dock.x - at.x, port.dock.z - at.z)
 		return this.game.world.ports.filter(p => p.owner === 'player' && loadsAt(p).includes(good)).sort((a, b) => far(a) - far(b))
 	}
+	/** I porti nemici conosciuti che vendono una merce di contrabbando, dal meno caro. */
+	smugglersOf(good: GoodId) {
+		return this.game.world.ports
+			.filter(p => this.game.smuggles(p.id) && offersOf(p).includes(good))
+			.sort((a, b) => smuggledCost(good, a) - smuggledCost(good, b))
+	}
 	/** Comincia ad assegnare una merce alla rotta aperta. */
 	startPick = (good: GoodId | null, from: number | null = null) => {
-		const sources = good ? this.sourcesOf(good) : []
+		const own = good ? this.sourcesOf(good) : []
+		const sources = good && !own.length ? this.smugglersOf(good) : own
+		this.draft = null
 		this.pick = good && { good, from: from ?? (sources.length === 1 ? sources[0].id : null) }
 		this.chosen = null
 		this.publish()
@@ -548,28 +579,82 @@ export class Session {
 		if (!pick || !route) return
 		const port = this.portById(portId)
 		const name = GOODS[pick.good].name.toLowerCase()
-		if (port.owner !== 'player') return this.say(this.game.vision.knows(port.dock) ? `${port.name} è nemico: prima va conquistato` : 'Questo porto non l\'hai ancora esplorato', 3)
+		const enemy = port.owner !== 'player'
+		if (enemy && !this.game.smuggles(portId)) return this.say('Questo porto non l\'hai ancora esplorato', 3)
+		if (pick.to !== undefined) return
 		if (pick.from === null) {
 			if (!loadsAt(port).includes(pick.good)) return this.say(`${port.name} non ha ${name} da caricare`, 3)
 			return this.startPick(pick.good, portId)
 		}
 		if (portId === pick.from) return this.say(`${port.name} è già la partenza: ora tocca dove portarla`, 3)
-		if (!port.buys.includes(pick.good)) return this.say(`${port.name} non compra ${name}`, 3)
+		if (enemy && this.portById(pick.from).owner !== 'player') return this.say('Uno dei due porti deve essere tuo', 3)
+		if (!(enemy ? wantsOf(port) : port.buys).includes(pick.good)) return this.say(`${port.name} non compra ${name}`, 3)
 		this.carry(pick.good, pick.from, portId)
 	}
 	/** Le rotte migliori per una merce, con il mercantile indicato. */
 	suggest(routeId: number, good: GoodId, from: number | null) {
-		const sources = this.sourcesOf(good).filter(p => from === null || p.id === from)
+		const own = this.sourcesOf(good)
+		// Dai nemici si compra se non c'è altro modo, o se lo si è scelto.
+		const sources = from === null ? (own.length ? own : this.smugglersOf(good)) : [this.portById(from)]
 		return suggestRoutes(this.game, this.routeById(routeId)!, good, sources)
 	}
 	/** Aggiunge un trasporto alla rotta aperta. */
 	carry = (good: GoodId, from: number, to: number) => {
 		const route = this.routeById(this.editing)
 		if (!route) return
-		this.pick = null
 		this.chosen = null
+		if ([from, to].some(id => this.portById(id).owner === 'enemy')) return this.propose(route, { good, from, to })
+		this.pick = null
 		this.setStops(route.id, withTrip(route.stops, good, from, to, this.portById))
 		this.frameRoute()
+	}
+	/** Il giro com'è se si conferma il contrabbando: si vede sulla mappa, ma la nave non lo segue ancora. */
+	private draft: Route | null = null
+	private propose(route: Route, pick: CargoPick & { from: number; to: number }, caution?: Pick<Stop, 'dose' | 'dark'>) {
+		const { good, from, to } = pick
+		const foe = this.portById(from).owner === 'enemy' ? from : to
+		const stops = homeFirst(
+			withTrip(route.stops, good, from, to, this.portById).map(s => (s.portId === foe ? { ...s, ...caution } : s)),
+			this.portById,
+		)
+		if (!stops) return
+		this.pick = pick
+		this.draft = { ...route, stops }
+		this.frameRoute()
+		this.publish()
+	}
+	/** Quanta merce e a che ora, prima di confermare. */
+	setCaution = (patch: Pick<Stop, 'dose' | 'dark'>) => {
+		const { offer, pick } = this
+		const route = this.routeById(this.editing)
+		if (offer && route && pick?.from && pick.to) this.propose(route, { good: pick.good, from: pick.from, to: pick.to }, { dose: offer.stop.dose, dark: offer.stop.dark, ...patch })
+	}
+	/** Il contrabbando da confermare, con i suoi numeri. */
+	get offer(): Offer | null {
+		const { draft, pick, game } = this
+		if (!draft || !pick?.from || !pick.to) return null
+		const [from, to] = [pick.from, pick.to].map(this.portById)
+		const port = from.owner === 'enemy' ? from : to
+		const ship = game.fleet.shipOf(draft)
+		// Il porto può cambiare padrone mentre si decide.
+		if (port.owner !== 'enemy' || !ship) return null
+		const { stops } = draft
+		const i = stops.findIndex(s => s.portId === port.id)
+		const { seconds, chance } = game.fleet.plan(draft)
+		return {
+			good: pick.good, from, to, port, stop: stops[i], seconds, chance,
+			canWait: this.portById(stops[(i + stops.length - 1) % stops.length].portId).owner === 'player',
+			told: forecast(game, ship, stops, seconds),
+			chases: game.guardsOf(port.id).some(g => g.category !== 'tower'),
+		}
+	}
+	confirmOffer = () => {
+		const { draft } = this
+		this.draft = null
+		this.pick = null
+		if (draft) this.setStops(draft.id, draft.stops)
+		this.frameRoute()
+		this.publish()
 	}
 	/** Porta una merce a tutti i porti che la comprano. */
 	distribute = (good: GoodId, from: number) => {
@@ -768,8 +853,9 @@ export class Session {
 		const { world, fleet } = this.game
 		const route = world.routes.find(r => r.id === this.editing)
 		if (!route) return
-		this.view.editing = route
-		this.view.showRoute([...fleet.plan(route).legs.flat(), ...world.ports.filter(p => p.owner === 'player').map(p => p.dock)])
+		const shown = this.draft ?? route
+		this.view.editing = shown
+		this.view.showRoute([...fleet.plan(shown).legs.flat(), ...world.ports.filter(p => p.owner === 'player').map(p => p.dock)])
 	}
 	closeAway = () => {
 		this.awayReport = null
@@ -918,6 +1004,14 @@ export class Session {
 				this.save()
 			}
 			if (event.type === 'sold') this.say(event.chests ? `Raccolta arrivata a ${this.portName(event.portId)}: +${event.gold} oro, ora è tuo` : `+${event.gold} oro da una rotta`, event.chests ? 4 : undefined)
+			if (event.type === 'smuggled') {
+				const name = this.portName(event.portId)
+				if (event.standing) this.say(`${name} si fida di più: ora sei ${event.standing}. Prezzi migliori`, 5)
+				else if (event.bought) this.say(`Contrabbando a ${name}: ${event.bought.amount} ${GOODS[event.bought.good].name.toLowerCase()} per ${event.paid} oro${event.earned ? `, venduta merce per ${event.earned}` : ''}`)
+				else this.say(`Contrabbando a ${name}: +${event.earned} oro`)
+			}
+			if (event.type === 'caught')
+				this.say(`Contrabbando scoperto a ${this.portName(event.portId)}! Carico perduto${event.paid ? ` con ${event.paid} oro` : ''}, la fiducia cala${event.chased ? '. Lo inseguono!' : ''}`, 7)
 			if (event.type === 'built')
 				this.say(`Il cantiere ha varato ${event.category === 'cargo' ? 'un mercantile' : CATEGORIES[event.category].name.toLowerCase()} per ${this.portName(event.portId)}`, 4)
 			if (event.type === 'suspended')
@@ -970,9 +1064,11 @@ export class Session {
 		const selected = this.game.ship(this.view.selectedId)
 		if (!selected || !this.game.sees(selected)) this.view.selectedId = null
 		const edited = this.game.world.routes.find(r => r.id === this.editing) ?? null
-		this.view.editing = edited
+		const draft = edited && this.draft
+		this.view.editing = draft ?? edited
 		this.view.render(dt)
-		this.handles.sync(edited)
+		// Il percorso si devia dopo aver confermato.
+		this.handles.sync(draft ? null : edited)
 		this.placeLabels()
 		this.placePrize(dt)
 		if (this.view.mapProgress < 0.5) this.damages.update(dt)
@@ -1271,6 +1367,7 @@ export class Session {
 	private readRoute(route: Route): Hud['routes'][number] {
 		const ship = this.game.fleet.shipOf(route)
 		const { seconds, chance, quiet } = this.game.fleet.plan(route)
+		const smuggling = !!ship && route.stops.some(s => this.portById(s.portId).owner === 'enemy')
 		const stats = ship && statsFor(ship)
 		return {
 			id: route.id,
@@ -1286,6 +1383,8 @@ export class Session {
 			cargo: { ...(ship?.cargo ?? NO_GOODS) },
 			seconds,
 			chance,
+			caught: smuggling ? forecast(this.game, ship, route.stops, seconds).caught : null,
+			lingers: this.game.fleet.lingers(route),
 			quiet,
 			earned: route.earned,
 			renew: route.renew,
@@ -1423,7 +1522,7 @@ export class Session {
 			if (detail.textContent !== state) detail.textContent = state
 			this.place(el, lair, 0)
 		}
-		const stops = this.game.world.routes.find(r => r.id === this.editing)?.stops ?? []
+		const stops = (this.editing === null ? null : (this.draft ?? this.routeById(this.editing)))?.stops ?? []
 		// Prima le tappe, poi i porti propri: se manca posto sono gli altri a restare solo un'icona.
 		const rank = (port: Port) => (part.get(port.id)?.fit || stops.some(s => s.portId === port.id) ? 0 : port.owner === 'player' ? 1 : 2)
 		const part = new Map(ports.map(port => [port.id, this.partOf(port)]))
@@ -1577,9 +1676,13 @@ export class Session {
 		const name = GOODS[good].name.toLowerCase()
 		const from = this.pick?.from ?? null
 		const has = loadsAt(port).includes(good) || port.step?.to === good
-		const source = this.pick ? (from === null ? has && port.owner === 'player' : port.id === from) : has
-		if (source) return { fit: true, source, text: this.pick && from !== null ? `carica ${name}` : `ha ${name}` }
-		if ((this.pick && from === null) || !port.buys.includes(good)) return { fit: false, source, text: '' }
+		const enemy = port.owner === 'enemy'
+		const source = this.pick && from !== null ? port.id === from : has
+		if (source) return { fit: true, source, text: this.pick && from !== null ? `carica ${name}` : this.pick && enemy ? `vende ${name} a ${decimal(smuggledCost(good, port))}` : `ha ${name}` }
+		// Uno dei due porti di un trasporto è sempre del giocatore.
+		const barred = this.pick && enemy && from !== null && this.portById(from).owner === 'enemy'
+		if ((this.pick && from === null) || barred || !(this.pick && enemy ? wantsOf(port) : port.buys).includes(good)) return { fit: false, source, text: '' }
+		if (this.pick && enemy) return { fit: true, source, text: `la compra a ${decimal(smuggledPrice(good, port))}` }
 		const made = madeWith(port, good)
 		return { fit: true, source, text: made ? `ne fa ${GOODS[made].name.toLowerCase()}` : `compra ${name}` }
 	}

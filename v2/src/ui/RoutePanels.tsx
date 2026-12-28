@@ -18,6 +18,9 @@ import type { Hud, Session } from './session'
 
 type RouteInfo = Hud['routes'][number]
 
+/** Chi compra di contrabbando può aver speso più di quanto ha incassato. */
+const gained = (gold: number) => (gold < 0 ? `−${-gold}` : `+${gold}`)
+
 /** Durata di un giro e probabilità che fili liscio. */
 export const Odds = ({ route }: { route: RouteInfo }) => (
 	<>
@@ -36,6 +39,14 @@ export const Odds = ({ route }: { route: RouteInfo }) => (
 				{Math.round(route.chance * 100)}% <small>senza attacchi</small>
 			</span>
 		</span>
+		{route.caught !== null && (
+			<span className="coins bad" title="Probabilità che in un giro il contrabbando venga scoperto">
+				<Icon name="danger" size={22} />
+				<span>
+					{Math.round(route.caught * 100)}% <small>scoperto</small>
+				</span>
+			</span>
+		)}
 	</>
 )
 
@@ -135,7 +146,7 @@ export function RouteCard({ route, hud, session, close, edit, openPort }: Props 
 				<span className="coins" title="Guadagno totale">
 					<Icon name="gold" size={22} />
 					<span>
-						+{route.earned} <small>finora</small>
+						{gained(route.earned)} <small>finora</small>
 					</span>
 				</span>
 			</div>
@@ -253,7 +264,7 @@ export function TraderCard({ route, trader, session, openRoutes }: TraderProps) 
 	const facts: [IconName, string, string | number][] = [
 		['attack', 'attacco', route.attack],
 		['sails', 'velocità', route.speed.toLocaleString('it', { maximumFractionDigits: 1 })],
-		['gold', 'guadagnati', `+${route.earned}`],
+		['gold', 'guadagnati', gained(route.earned)],
 	]
 	return (
 		<section className="target trader-card" aria-label="Mercantile selezionato">

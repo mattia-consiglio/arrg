@@ -5,9 +5,10 @@ import { DAWN_HOUR } from '../sim/monsters'
 import { lackingOf } from '../sim/materials'
 import { balanceOf, missingFor, outputOf, portLevel, stepOf, stockUsed, storeSize, towardsNext, WORKS_PER_LEVEL, worksLevel, type Output } from '../sim/production'
 import { sellPrice } from '../sim/progress'
+import { smuggledPrice, wantsOf } from '../sim/smuggling'
 import type { GoodId, Port, WorksId } from '../sim/types'
 import { Gold, IconButton, Tabs } from './controls'
-import { decimal, listed } from './format'
+import { clock, decimal, listed } from './format'
 import { Icon, type IconName } from './Icon'
 import { Improvements, Market, Panel, Store, Yard, type Props } from './Panels'
 import { RouteCard } from './RoutePanels'
@@ -383,7 +384,7 @@ export function Outlets({ port, session, close, openPort }: MarketProps) {
 	return goods.map(good => {
 		const takers = session
 			.dealers(good)
-			.filter(d => d.buys && d.port.id !== port.id && !makesHere(d.port).includes(good))
+			.filter(d => (d.port.owner === 'enemy' ? wantsOf(d.port).includes(good) : d.buys) && d.port.id !== port.id && !makesHere(d.port).includes(good))
 			.sort((a, b) => Number(b.port.owner === 'player') - Number(a.port.owner === 'player') || Number(!!madeWith(b.port, good)) - Number(!!madeWith(a.port, good)) || sellPrice(good, b.port) - sellPrice(good, a.port))
 		return (
 			<div className="deal" key={good}>
@@ -400,11 +401,11 @@ export function Outlets({ port, session, close, openPort }: MarketProps) {
 									<PortLink port={to} open={openPort} />
 									<small>
 										{to.owner === 'enemy'
-											? 'nemico, prima va conquistato'
+											? `nemico, di contrabbando la paga ${decimal(smuggledPrice(good, to))} oro`
 											: [made ? `ne fa ${lower(made)}` : `paga ${decimal(sellPrice(good, to))} oro l'unità`, shipsText(carriers(session, good, port.id, to.id))].filter(Boolean).join(', ')}
 									</small>
 								</span>
-								{to.owner === 'player' && (
+								{(to.owner === 'player' || session.game.smuggles(to.id)) && (
 									<IconButton icon="route" label={`Nuova rotta: ${lower(good)} da ${port.name} a ${to.name}`} act={() => session.routeFor(good, port.id, to.id) && close?.()}>
 										Rotta
 									</IconButton>
@@ -518,12 +519,14 @@ export function Callers({ port, hud, session, act }: { port: Port; hud: Hud; ses
 }
 
 type RouteInfo = Hud['routes'][number]
-export const stateOf = ({ state, place, awaits, selling }: RouteInfo) =>
+export const stateOf = ({ state, place, awaits, selling, lingers }: RouteInfo) =>
 	selling
 		? `Va a ${place}, dove sarà venduto`
 		: awaits
 			? `A ${place}, aspetta il carico: ${awaits.aboard} di ${awaits.need} ${lower(awaits.good)}`
-			: {
+			: lingers
+				? `A ${place}, aspetta il momento buono per il contrabbando: salpa tra ${clock(lingers)}`
+				: {
 					lost: "Nave affondata: comprane un'altra al cantiere",
 					fleeing: 'In fuga da un nemico',
 					idle: `Fermo a ${place}, senza rotta`,

@@ -2160,3 +2160,80 @@ div.node {
 	justify-content: flex-start;
 	margin: 0;
 }
+
+/* Contrabbando con i porti nemici: ogni riga ha il suo numero a destra. */
+.deal-lines {
+	display: grid;
+	gap: 6px;
+	margin: 6px 0;
+	padding: 8px 10px;
+	background: #fff3d6;
+	line-height: 1.1;
+}
+.deal-lines > span,
+.panel .total {
+	display: grid;
+	grid-template-columns: 24px 1fr auto;
+	align-items: center;
+	gap: 8px;
+}
+.panel .total {
+	grid-template-columns: 24px 1fr;
+	margin: 8px 0;
+	line-height: 1.1;
+}
+.deal-lines b,
+.total b,
+.trust b,
+.peril b {
+	font-weight: 400;
+}
+.deal-lines b {
+	max-width: 150px;
+	text-align: right;
+}
+.total small,
+.trust small,
+.trust span {
+	display: block;
+}
+.panel .trust {
+	margin: 8px 0;
+	padding-left: 10px;
+	border-left: 4px solid var(--gold);
+	line-height: 1.15;
+}
+.panel .peril {
+	margin: 8px 0;
+	padding: 8px 10px;
+	border: 3px solid var(--red);
+	line-height: 1.15;
+}
+.caution {
+	display: grid;
+	gap: 6px;
+	margin: 8px 0;
+}
+.caution label,
+.buying {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+.cards li.smuggling {
+	border-color: var(--red);
+}
+/* La conferma resta sempre in vista, anche quando i numeri scorrono. */
+.panel .actions.stay {
+	position: sticky;
+	bottom: 0;
+	margin: 0;
+	padding: 6px 0;
+	background: var(--paper);
+	/* Copre anche il margine del pannello: sotto i pulsanti non spunta altro. */
+	box-shadow: 0 24px 0 var(--paper);
+}
+.deal-lines small {
+	display: block;
+}

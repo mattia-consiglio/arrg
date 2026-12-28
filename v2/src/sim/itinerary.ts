@@ -1,6 +1,7 @@
 import { GOOD_IDS } from './data'
 import { reserveOf } from './materials'
 import { outputOf, stepOf } from './production'
+import { offersOf, wantsOf } from './smuggling'
 import type { GoodId, Port, Stop } from './types'
 
 /** Cosa succede alle merci lungo un giro. Lo stesso conto muove le navi e scrive le frasi delle schede. */
@@ -24,6 +25,7 @@ export const makesHere = (port: Port): GoodId[] => [outputOf(port), stepOf(port)
 
 /** Ciò che una nave può caricare lì: quello che il porto produce e quello che ha in magazzino da parte. */
 export const loadsAt = (port: Port): GoodId[] => {
+	if (port.owner === 'enemy') return offersOf(port)
 	const made = makesHere(port)
 	return [...made, ...GOOD_IDS.filter(id => !made.includes(id) && port.stock[id] - reserveOf(port, id) >= 1 && !needs(port, id))]
 }
@@ -32,12 +34,17 @@ export const loadsAt = (port: Port): GoodId[] => {
 export const stopAt = (port: Port): Stop => ({ portId: port.id, deliver: 'auto', load: productOf(port), via: [] })
 
 /** Vero se una merce portata lì ci resta, comprata o messa in magazzino. */
-const accepts = ({ deliver, load, portId }: Stop, good: GoodId, portOf: PortOf) =>
-	deliver === 'store' || (deliver !== 'keep' && load !== good && portOf(portId).buys.includes(good))
+const accepts = ({ deliver, load, portId }: Stop, good: GoodId, portOf: PortOf) => {
+	const port = portOf(portId)
+	if (port.owner === 'enemy') return deliver !== 'keep' && load !== good && wantsOf(port).includes(good)
+	return deliver === 'store' || (deliver !== 'keep' && load !== good && port.buys.includes(good))
+}
 
 /** Cosa fa una nave con una merce che porta alla tappa `i`. */
 export function fateAt(stops: Stop[], i: number, good: GoodId, portOf: PortOf): Fate {
 	const { deliver, load, portId } = stops[i]
+	// In un porto nemico non c'è un magazzino del giocatore: o si vende, o resta a bordo.
+	if (portOf(portId).owner === 'enemy') return accepts(stops[i], good, portOf) ? 'sell' : 'keep'
 	if (deliver === 'store' || deliver === 'keep') return deliver
 	const port = portOf(portId)
 	// Una merce che nessuna tappa vuole si lascia in magazzino, invece di occupare la stiva per sempre.
@@ -111,7 +118,14 @@ export function withTrip(stops: Stop[], good: GoodId, fromId: number, toId: numb
 	if (!next.some(s => s.portId === toId)) next.splice(from + 1, 0, empty(toId))
 	const to = next.find(s => s.portId === toId)!
 	if (to.load === good) to.load = null
-	const back = productOf(portOf(toId))
-	if (!to.load && !to.collect && back && portOf(fromId).buys.includes(back) && !makesHere(portOf(fromId)).includes(back)) to.load = back
+	// Da un porto nemico non si compra niente senza averlo chiesto.
+	const back = portOf(toId).owner === 'enemy' ? null : productOf(portOf(toId))
+	if (!to.load && !to.collect && back && (portOf(fromId).owner === 'enemy' ? wantsOf(portOf(fromId)) : portOf(fromId).buys).includes(back) && !makesHere(portOf(fromId)).includes(back)) to.load = back
 	return next
+}
+
+/** Il giro comincia sempre da un porto del giocatore: lì l'oro raccolto diventa suo. Null se non ne tocca nessuno. */
+export function homeFirst(stops: Stop[], portOf: PortOf): Stop[] | null {
+	const home = stops.findIndex(s => portOf(s.portId).owner === 'player')
+	return home < 0 ? null : [...stops.slice(home), ...stops.slice(0, home)]
 }
