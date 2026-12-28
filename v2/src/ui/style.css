@@ -1287,23 +1287,127 @@ ul.crew.known {
 	opacity: 0.45;
 	cursor: default;
 }
-.materials,
-.row .name .materials {
+.costs {
+	min-width: 190px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: 16px;
+	line-height: 1.15;
+}
+.costs li {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.costs b {
+	font-weight: 400;
+	margin-left: auto;
+	padding-left: 10px;
+	white-space: nowrap;
+}
+.costs .short {
+	color: var(--red);
+}
+.costs .got {
+	color: #2c6e3f;
+}
+.offer {
+	padding: 6px 0;
+}
+.offer > button {
+	min-width: 116px;
+}
+/* Dove la riga è stretta il prezzo va sotto la descrizione. */
+.columns .offer {
+	flex-wrap: wrap;
+}
+.columns .offer .costs {
+	order: 1;
+	flex: 1 1 100%;
+	margin-left: 42px;
+}
+
+/* Ciò che manca per costruire, davanti alla scheda da cui si è partiti. */
+.lacking {
+	position: absolute;
+	inset: 0;
+	z-index: 5;
+	background: #0a1c2a99;
+	outline: none;
+	pointer-events: auto;
+}
+.lacking .panel {
+	width: min(560px, calc(100% - 24px));
+}
+.lacking .row {
+	padding: 6px 0;
+}
+.lacking b {
+	margin-left: 6px;
+	font-weight: 400;
+}
+
+/* Un mercantile nella lista: a sinistra cosa fa e cosa porta, a destra la sua rotta. */
+.voyage {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	margin-bottom: 4px;
+}
+.voyage > div {
+	flex: 1;
+	min-width: 0;
+}
+.aboard {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 2px 8px;
+	gap: 2px 14px;
+	padding: 4px 0;
 }
-
-.materials span {
-	white-space: nowrap;
+.aboard span {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
 }
-.materials .short {
-	color: var(--red);
+.aboard b {
+	font-weight: 400;
 }
-.materials .got {
-	color: #2c6e3f;
-	font-weight: 700;
+.route-map {
+	flex: none;
+	width: 190px;
+	height: 124px;
+	background: #2b7a96;
+	border: 3px solid var(--ink);
+}
+.route-map .shore {
+	fill: #e6d29a;
+}
+.route-map .land {
+	fill: var(--green);
+}
+.route-map polyline {
+	fill: none;
+	stroke: #fff6dc;
+	stroke-width: 2;
+	stroke-dasharray: 5 3;
+}
+.route-map .under {
+	stroke: var(--sea);
+	stroke-width: 4;
+	stroke-dasharray: none;
+	opacity: 0.45;
+}
+.route-map .stop {
+	fill: var(--gold);
+	stroke: var(--ink);
+	stroke-width: 2;
+}
+.route-map .ship {
+	fill: var(--red);
+	stroke: #fff;
+	stroke-width: 1.5;
 }
 
 /* Scelta della rotta, accanto alla mappa */
@@ -1562,6 +1666,21 @@ ul.crew.known {
 	font-size: 12px;
 	white-space: pre-wrap;
 	user-select: text;
+}
+/* Con i comandi bloccati le dita non devono nemmeno ingrandire la pagina. */
+body.testing {
+	touch-action: none;
+	overscroll-behavior: none;
+}
+.diagnosis p {
+	margin: 6px 0 0;
+}
+/* Durante la prova sotto sforzo conta lo schermo: del rapporto si vede solo la parte in corso. */
+.diagnosis.slim {
+	width: min(420px, 60vw);
+}
+.diagnosis.slim pre {
+	max-height: 5.2em;
 }
 .warning {
 	color: #a83222;

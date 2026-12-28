@@ -1,10 +1,11 @@
 import { ABILITIES, CATEGORIES, GOODS, WARSHIP_IDS, WARSHIPS } from '../sim/data'
 import { GUARD_LIMIT } from '../sim/squadron'
 import type { Post } from '../sim/types'
-import { Gold, IconButton, Stepper } from './controls'
+import { IconButton, Stepper } from './controls'
 import { PortName } from './PortCards'
+import { listed } from './format'
 import { Icon } from './Icon'
-import { Materials, type Props } from './Panels'
+import { Costs, type Props } from './Panels'
 import { Select } from './Select'
 import { ShipDeals } from './ShipDeals'
 import type { Hud, Session } from './session'
@@ -29,18 +30,16 @@ function Orders({ ship, hud, session }: { ship: Warship; hud: Hud; session: Sess
 function Upgrade({ ship, hud, session }: { ship: Warship; hud: Hud; session: Session }) {
 	if (ship.level >= hud.level) return <small>Livello massimo per ora: non può superare il tuo ({hud.level}).</small>
 	const bill = session.game.shipQuote(ship)
-	const { cost, ready } = bill
 	return (
 		<>
 			<IconButton
-			icon={ship.category}
-			label={`Porta la nave al livello ${ship.level + 1} per ${cost} oro`}
-			disabled={hud.gold < cost || !ready}
-			act={() => session.upgradeWarship(ship.id)}
-		>
-			Livello {ship.level + 1} <Gold value={cost} />
+				icon={ship.category}
+				label={`Porta la nave al livello ${ship.level + 1}`}
+				act={() => session.afford(bill, () => session.upgradeWarship(ship.id))}
+			>
+				Migliora al livello {ship.level + 1}
 			</IconButton>
-			<Materials bill={bill} />
+			<Costs bill={bill} gold={hud.gold} />
 		</>
 	)
 }
@@ -97,7 +96,7 @@ export const YardLine = ({ yard }: Pick<Hud, 'yard'>) =>
 		<p className="lead with-icon">
 			<Icon name={yard.category === 'cargo' ? 'ship' : yard.category} size={24} />
 			Il cantiere {yard.left === null ? 'aspetta' : 'prepara'} {CATEGORIES[yard.category].name.toLowerCase()} Liv {yard.level} per {yard.port}:{' '}
-			{yard.left === null ? `mancano ${yard.short} oro` : `${yard.cost} oro, tra ${yard.left} s`}
+			{yard.left === null ? `mancano ${listed([...yard.missing.map(([good, amount]) => `${amount} ${GOODS[good].name.toLowerCase()}`), ...(yard.short ? [`${yard.short} oro`] : [])])}` : `${yard.cost} oro, tra ${yard.left} s`}
 		</p>
 	)
 

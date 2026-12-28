@@ -26,9 +26,9 @@ export function GoodSheet({ good, session, show, leave, openPort }: SheetProps) 
 	const carried = routes.filter(r => r.stops.some(s => s.load === good)).length
 	const groups: [string, Dealer[]][] = [
 		['Chi la produce', all.filter(d => d.makes)],
-		['Chi la lavora', all.filter(d => !d.makes && d.works)],
-		['Chi la compra e basta', all.filter(d => !d.makes && !d.works && d.buys)],
-		['Solo in magazzino', all.filter(d => !d.makes && !d.works && !d.buys)],
+		['Chi ce l\'ha in magazzino', all.filter(d => !d.makes && d.stock)],
+		['Chi la lavora', all.filter(d => !d.makes && !d.stock && d.works)],
+		['Chi la compra e basta', all.filter(d => !d.makes && !d.stock && !d.works && d.buys)],
 	]
 	const canCarry = session.sourcesOf(good).length > 0
 	return (

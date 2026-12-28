@@ -9,7 +9,7 @@ import type { BeastId, Circle, GameEvent, HitLook, Lair, Point, Port, Route, Shi
 import { Acid, Bolts } from './assaults'
 import { BeastRig } from './beastRig'
 import { createBeastMaterials, prepareSkin, type BeastMaterials } from './beastMaterial'
-import { beastGeometry, beastScale, GLOWS, LURE, sculptAll } from './beastModel'
+import { BEASTS, beastGeometry, beastScale, GLOWS, LURE } from './beastModel'
 import { Diagnosis, nameOf, type Scene as TestScene } from './diagnosis'
 import { GraphicsTrail } from './trail'
 import { HullWater } from './hullWater'
@@ -58,6 +58,8 @@ const SHADOW_SPAN = 70
 /** Quanta mezza mappa deve restare dentro il mondo da vicino: il resto può sporgere, così si arriva bene fino ai bordi. */
 const INSIDE = 0.7
 /** Millisecondi per fotogramma da spendere a costruire i mari che ancora non si vedono, nel gioco e sulla mappa. */
+/** Secondi tra un modello e l'altro, per le navi nate fuori vista. */
+const MODEL_EVERY = 0.4
 const BUILDING = { game: 3, map: 9 }
 /** Quanto in fretta cambia la luce passando in un mare dove è sempre notte. */
 const DUSK = 0.6
@@ -428,13 +430,18 @@ export class View {
 		const first = this.building[0]
 		while (!first.next().done) yield { what: 'Alzo le isole dal mare', share: here.built * 0.35 }
 		this.building.shift()
+		// Tutti subito: scolpirne uno a gioco avviato lo fermerebbe per un attimo.
+		for (const [i, kind] of BEASTS.entries()) {
+			beastGeometry(kind)
+			prepareSkin(kind)
+			yield { what: 'Sveglio i mostri', share: 0.35 + ((i + 1) / BEASTS.length) * 0.15 }
+		}
 		let made = 0
 		for (const ship of world.ships) {
 			this.ships.set(ship.id, this.makeShip(ship))
-			yield { what: 'Varo navi e mostri', share: 0.35 + (++made / world.ships.length) * 0.25 }
+			yield { what: 'Varo le navi', share: 0.5 + (++made / world.ships.length) * 0.15 }
 		}
 		if (!this.diagnosis) yield* this.lightUp()
-		sculptAll(prepareSkin)
 	}
 
 	/** Disegna fotogrammi con un materiale in più alla volta, finché si vede tutto. */
@@ -474,7 +481,7 @@ export class View {
 						off.delete(o)
 					}
 			}
-			yield { what: 'Accendo luci, acqua e colori', share: 0.6 + (on.size / (all.size + this.tilesLeft + 1)) * 0.4 }
+			yield { what: 'Accendo luci, acqua e colori', share: 0.65 + (on.size / (all.size + this.tilesLeft + 1)) * 0.35 }
 		}
 		this.veil = null
 		for (const o of off) o.layers.mask = 1
@@ -984,11 +991,19 @@ export class View {
 		return { group, mesh, lights, level: ship.level, category: ship.category, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, lean: 0, heading: ship.heading, glow, lure: lureLight, stroke: ship.id * 1.7, hide, rig, sunken, fading: new Fading(mesh, skin), wear: 0 }
 	}
 
+	/** Quando si può preparare il prossimo modello di chi non si vede. */
+	private nextModel = 0
+
 	private syncShips(dt: number) {
 		const alive = new Set<number>()
 		for (const ship of this.game.world.ships) {
 			alive.add(ship.id)
 			let view = this.ships.get(ship.id)
+			// Un modello nuovo costa vari fotogrammi: chi è ancora nella nebbia aspetta il suo turno.
+			if (!view && !this.game.sees(ship)) {
+				if (this.time < this.nextModel) continue
+				this.nextModel = this.time + MODEL_EVERY
+			}
 			if (!view) this.ships.set(ship.id, (view = this.makeShip(ship)))
 			view.group.visible = this.game.sees(ship) || (ship.category === 'tower' && this.game.vision.knows(ship))
 			if (view.glow) view.glow.mesh.visible = view.group.visible
