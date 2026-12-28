@@ -72,21 +72,38 @@ def hairm(p):
     sm=lambda a,b,x:(lambda q:q*q*(3-2*q))(min(1,max(0,(x-a)/(b-a))))
     # davanti all'orecchio scende una basetta, dietro si arriva alla nuca
     side=sm(-.082,-.062,p.y+.25*max(0,p.z-1.55))*sm(1.523,1.54,p.z); back=sm(EARY+.012,EARY+.03,p.y)*sm(1.468,1.488,p.z); return max(side,back)
+def frontm(p): # davanti si vede un dito di capelli sotto il foulard
+    if p.y>-.02 or p.z>1.62: return 0
+    q=min(1,max(0,(p.z+.12*abs(p.x)+.0012*math.sin(p.x*420)+.0016*math.sin(p.x*173+1)-1.5795)/.013)); return q*q*(3-2*q)
 ears=[p for p in P if 1.46<p.z<1.58 and abs(p.x)>max(abs(q.x) for q in P if 1.46<q.z<1.58)-.012]; EARY=sum(p.y for p in ears)/len(ears); EARZ=sum(p.z for p in ears)/len(ears); print('orecchio',EARY,EARZ)
-for nme,f in (('capelli',lambda v:hairm(v.co)),('labbra',lambda v:lipm(v.co)),('rossore',lambda v:redm(v.co)),('unghie',nailm)):
+for nme,f in (('capelli',lambda v:max(hairm(v.co),frontm(v.co))),('labbra',lambda v:lipm(v.co)),('rossore',lambda v:redm(v.co)),('unghie',nailm)):
     a=me.attributes.new(nme,'FLOAT','POINT'); a.data.foreach_set('value',[float(f(v)) for v in me.vertices])
 # stoffe
-def cloth(name,cols,dens,rough=.85,stripes=None,bumpst=.35,uv='UV',wrinkle=.0):
+def cloth(name,cols,dens,rough=.85,stripes=None,bumpst=.35,uv='UV',wrinkle=.0,quadri=None):
     m,n,l,b=mat(name); t=T(m); u=t.add('ShaderNodeUVMap',uv_map=uv).outputs[0]; sx=t.add('ShaderNodeSeparateXYZ',{0:u}); X,Y=sx.outputs[0],sx.outputs[1]
     wob=t.math('MULTIPLY',t.noise(u,35,2),.006); a=t.math('SINE',t.math('MULTIPLY',t.math('ADD',X,wob),dens*math.pi)); bb=t.math('SINE',t.math('MULTIPLY',t.math('ADD',Y,wob),dens*math.pi)); w=t.math('MULTIPLY',a,bb) # tela: ordito sopra, trama sotto
     th=t.math('ADD',t.math('MULTIPLY',t.math('ABSOLUTE',a),t.math('GREATER_THAN',w,0)),t.math('MULTIPLY',t.math('ABSOLUTE',bb),t.math('LESS_THAN',w,0)))
     c=t.mix(t.noise(u,7,5),hx(cols[0]),hx(cols[1])); sl=t.add('ShaderNodeMapping',{0:u,3:(12,320,1)}).outputs[0]; c=t.mix(t.math('MULTIPLY',t.noise(sl,3,3),.45),c,hx(cols[2]))
     if stripes:
         for lo,hi,col in stripes: c=t.mix(t.math('MULTIPLY',t.math('GREATER_THAN',Y,lo),t.math('LESS_THAN',Y,hi)),c,hx(col))
+    if quadri: # righe chiare incrociate, tessute: una larga e una sottile accanto
+        ps,col=quadri; ln=lambda q,lo,hi:t.math('MULTIPLY',t.math('GREATER_THAN',q,lo),t.math('LESS_THAN',q,hi))
+        for ax in (X,Y): q=t.math('FRACT',t.math('DIVIDE',t.math('ADD',ax,5),ps)); c=t.mix(t.math('MULTIPLY',t.math('ADD',ln(q,.1,.26),ln(q,.36,.41)),.72),c,hx(col))
     c=t.mix(t.math('MULTIPLY',t.math('SUBTRACT',1,th),.35),c,(.02,.015,.012)); l.new(c,b.inputs['Base Color']); b.inputs['Roughness'].default_value=rough; b.inputs['Sheen Weight'].default_value=.07; b.inputs['Sheen Roughness'].default_value=.5; b.inputs['Specular IOR Level'].default_value=.25
     n1=t.bump(t.noise(u,18,4),.25,.004); l.new(t.bump(th,bumpst,.0005,n1),b.inputs['Normal']); return m
 shirt=bpy.data.objects['Camicia']; uvn=shirt.data.uv_layers[0].name
-M={'Camicia':cloth('Lino chiaro',(0xe2d8c2,0xd2c4a8,0xb8a888),900,uv=uvn),'Gonna':cloth('Lana rossa',(0x7a3228,0x8a4034,0x5a241e),620,stripes=((.045,.06,0xd9c49a),(.072,.08,0xd9c49a),(.092,.107,0x2f4a4c))),'Fascia':cloth('Cotone ocra',(0xb98a3c,0xa87830,0x8a5f24),800),'Foulard':cloth('Cotone verde acqua',(0x2f5f63,0x3a7074,0x224648),760)}
+M={'Camicia':cloth('Lino chiaro',(0xe2d8c2,0xd2c4a8,0xb8a888),900,uv=uvn),'Gonna':cloth('Lana rossa',(0x7a3228,0x8a4034,0x5a241e),620,stripes=((.045,.06,0xd9c49a),(.072,.08,0xd9c49a),(.092,.107,0x2f4a4c))),'Fascia':cloth('Cotone ocra',(0xb98a3c,0xa87830,0x8a5f24),800),'Foulard':cloth('Cotone rosso a righe',(0x96301f,0xa63a26,0x74241a),760,quadri=(.027,0xe6d8b8))}
+# il foulard: mappa in metri dalla cima, orlo ripiegato e pieghe che corrono verso il nodo
+pi_=math.pi; sf=bpy.data.objects['Foulard'].data; AZ,EL=240,90; C_=V((0,.012,1.545)); co=[v.co.copy() for v in sf.vertices]; cu=[]
+for i_,q in enumerate(co):
+    k,i=divmod(i_,AZ); a=2*pi_*i/AZ; d=q-C_; th_=math.acos(max(-1,min(1,d.z/d.length))); r=.105*2*math.sin(th_/2); cu.append((math.sin(a)*r,-math.cos(a)*r))
+    t_=k/EL; bk_=(1-math.cos(a))/2; w_=max(0,min(1,(t_-.62)/.14))*max(0,min(1,(.93-bk_)/.2)); s_=a if a<pi_ else 2*pi_-a
+    u_=t_*7.5-s_*1.15; f_=(u_%1); rib=(f_/.72 if f_<.72 else (1-f_)/.28)
+    hem=max(0,min(1,(t_-.86)/.012)); sf.vertices[i_].co=q+d.normalized()*w_*max(0,min(1,(math.hypot(q.x,q.y+.04)-.073)/.008))*(.0034*rib**.8*(1-hem)+.0012*hem)-d.normalized()*.0035*max(0,min(1,(t_-.88)/.12))*max(0,min(1,(.8-bk_)/.3))
+ul=sf.uv_layers[0].data
+for p_ in sf.polygons:
+    for l_ in p_.loop_indices: ul[l_].uv=cu[sf.loops[l_].vertex_index]
+sf.update()
 M['Nodo']=M['Code']=M['Foulard']; M['Cercine']=cloth('Canapa',(0xb9a88a,0xa08d6c,0x7d6c4e),420)
 for k,v in M.items(): bpy.data.objects[k].data.materials.clear(); bpy.data.objects[k].data.materials.append(v)
 # vimini
@@ -131,6 +148,14 @@ while len(it)<5200 and tries<90000: # capelli corti tirati verso il nodo
         g=(K_-q); g=(g-no*g.dot(no)); g=g.normalized()+V((0,0,rnd.uniform(-.12,.12))); pts.append(q+no*(.0004+.0006*k/5+rnd.uniform(0,.0004))); q=q+g*L/5; hh=bv.find_nearest(q); q,no=hh[0],hh[1]
     if min((x.y-EARY)**2/.028**2+(x.z-EARZ)**2/.04**2 if abs(x.x)>.066 else 9 for x in pts)<1: continue
     it.append((pts,rnd.uniform(.00006,.0001)))
+r2=random.Random(5); n0=len(it); tries=0
+while len(it)<n0+2600 and tries<60000: # sulla fronte: pettinati in su e indietro, sotto il foulard
+    tries+=1; a=r2.uniform(-1.15,1.15); d=V((math.sin(a),-math.cos(a),0)); z=r2.uniform(1.565,1.6); h=bv.ray_cast(V((0,.0,z))+d*.3,-d)
+    if not h[0] or frontm(h[0])<r2.uniform(.05,.75): continue
+    q,no=h[0],h[1]; L=r2.uniform(.012,.02); pts=[]
+    for k in range(6):
+        g=V((r2.uniform(-.1,.1)+q.x*6,.35,1)); g=(g-no*g.dot(no)).normalized(); pts.append(q+no*(.0004+.0006*k/5)); hh=bv.find_nearest(q+g*L/5); q,no=hh[0],hh[1]
+    it.append((pts,r2.uniform(.00006,.0001)))
 strands('Capelli',it,None,hm); print('capelli',len(it))
 # ---------- sandali
 lm,_,_,b=mat('Cuoio'); t=T(lm); o=t.add('ShaderNodeTexCoord').outputs['Object']; lm.node_tree.links.new(t.mix(t.noise(o,30,5),hx(0x5a3820),hx(0x7d5230)),b.inputs['Base Color']); lm.node_tree.links.new(t.bump(t.noise(o,350,4),.35,.0008),b.inputs['Normal']); b.inputs['Roughness'].default_value=.55

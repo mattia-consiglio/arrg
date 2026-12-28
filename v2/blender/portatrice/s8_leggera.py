@@ -166,7 +166,7 @@ for o,L,_ in LOW:
                     ends=lambda q,e:{tuple(round(c,5) for c in z[lay].uv) for z in q.loops if z.vert in e.verts}
                     if ends(x,l.edge)==ends(y,l.edge): seen.add(y); st.append(y)
         cz=sum(x.calc_center_median().z for x in isl)/len(isl); xx=sum(abs(x.calc_center_median().x) for x in isl)/len(isl); n=o.name[2:]
-        s={'Gonna':.75,'Camicia':.75,'Cesta':.95,'Occhio.L':2.2,'Occhio.R':2.2}.get(n,.8)
+        s={'Gonna':.75,'Camicia':.75,'Cesta':.95,'Occhio.L':2.2,'Occhio.R':2.2,'Foulard':1.7,'Nodo':1.2,'Code':1.2}.get(n,.8)
         if n=='Corpo': s=1.9 if cz>hz-.03 and xx<.12 else 1.0
         for x in isl:
             for l in x.loops: l[lay].uv*=s
