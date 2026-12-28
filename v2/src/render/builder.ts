@@ -87,6 +87,8 @@ export class Builder {
 	readonly index: number[] = []
 	/** Ciò che di notte si accende: quadrati, quattro punti l'uno. */
 	readonly lamps: number[] = []
+	/** Luci che non si vedono: il chiarore di una brace, che la brace da sola già mostra. */
+	readonly glows: number[] = []
 	/** Per i vestiti: a quali ossa si tiene ogni punto, e quanto. Vale finché non cambia. */
 	rig: Rig | null = null
 	readonly bones: number[] = []
@@ -476,12 +478,17 @@ export class Builder {
 			}
 	}
 
+	/** Un fuoco che di notte rischiara attorno, verso `z`: come `lamp`, ma senza vetro da vedere. */
+	glow(at: P, w: number, h: number) {
+		this.lamp(at, w, h, this.glows)
+	}
+
 	/** Un quadrato che di notte fa luce, rivolto verso `z`. */
-	lamp([x, y, z]: P, w: number, h: number) {
+	lamp([x, y, z]: P, w: number, h: number, into = this.lamps) {
 		for (const [a, b] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) {
 			this.p.set(x + a * w, y + b * h, z)
 			if (this.frame) this.p.applyMatrix4(this.frame)
-			this.lamps.push(this.p.x, this.p.y, this.p.z)
+			into.push(this.p.x, this.p.y, this.p.z)
 		}
 	}
 
@@ -494,7 +501,7 @@ export class Builder {
 		}
 		const [s, c] = [Math.sin(yaw), Math.cos(yaw)]
 		const base = this.positions.length / 3
-		const { positions, normals, colors, skins, wind, index, lamps } = model
+		const { positions, normals, colors, skins, wind, index } = model
 		for (let i = 0, j = 0; i < positions.length; i += 3, j += 2) {
 			const px = x + (positions[i] * c + positions[i + 2] * s) * scale
 			const py = y + positions[i + 1] * scale
@@ -508,7 +515,7 @@ export class Builder {
 			this.wind.push(wind[j] * scale, wind[j + 1])
 		}
 		for (const i of index) this.index.push(base + i)
-		for (let i = 0; i < lamps.length; i += 3) this.lamps.push(x + (lamps[i] * c + lamps[i + 2] * s) * scale, y + lamps[i + 1] * scale, z + (lamps[i + 2] * c - lamps[i] * s) * scale)
+		for (const [lamps, into] of [[model.lamps, this.lamps], [model.glows, this.glows]]) for (let i = 0; i < lamps.length; i += 3) into.push(x + (lamps[i] * c + lamps[i + 2] * s) * scale, y + lamps[i + 1] * scale, z + (lamps[i + 2] * c - lamps[i] * s) * scale)
 	}
 
 	geometry() {
@@ -527,12 +534,14 @@ export class Builder {
 		return geometry
 	}
 
-	/** Le luci della notte, null se non ce ne sono. */
+	/** I vetri accesi. In fondo ci sono anche i chiarori: fanno luce (`sourcesOf`), ma non si disegnano. */
 	lampGeometry() {
-		if (!this.lamps.length) return null
+		const all = [...this.lamps, ...this.glows]
+		if (!all.length) return null
 		const geometry = new THREE.BufferGeometry()
-		geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.lamps, 3))
-		geometry.setIndex(Array.from({ length: this.lamps.length / 12 }, (_, i) => [0, 1, 2, 0, 2, 3].map(k => i * 4 + k)).flat())
+		geometry.setAttribute('position', new THREE.Float32BufferAttribute(all, 3))
+		geometry.setIndex(Array.from({ length: all.length / 12 }, (_, i) => [0, 1, 2, 0, 2, 3].map(k => i * 4 + k)).flat())
+		geometry.setDrawRange(0, this.lamps.length / 2)
 		geometry.computeBoundingSphere()
 		return geometry
 	}

@@ -773,7 +773,7 @@ function fireplace(b: Builder, w: number, h: number, lit = true) {
 	b.box([0, h + side * 0.8, 0.2], [w + side * 1.6, 0.3, 0.42], { ...STONE, color: 0x857d72 })
 	if (!lit) return
 	b.at(0, floor + 0.05, deep * 0.52, 0, () => coals(b, w * 0.86, deep * 0.85, Math.round(w * 10)))
-	b.lamp([0, floor + 0.12, deep + 0.02], w * 0.6, 0.12)
+	b.glow([0, floor + 0.12, deep + 0.02], w * 0.6, 0.12)
 }
 
 /** Un'incudine: corno, piano, vita stretta e base. */
