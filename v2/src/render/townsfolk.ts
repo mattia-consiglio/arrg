@@ -49,7 +49,7 @@ const DEAD = [0xb5732e, 0xc9973c, 0x8f5a2c, 0xa8442c]
 const FALLEN = 26
 const DUST = 0xcdb48c
 const DROPS = 0x9fd4e6
-const INGOT: Load = { part: 'casting', color: 0xaab4bc, hold: 'arms' }
+const INGOT = loadOf('ingot')
 
 /** Ciò che si può fare, un gesto dopo l'altro. */
 type Act =

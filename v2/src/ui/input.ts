@@ -44,7 +44,8 @@ export function listen(canvas: HTMLCanvasElement, view: View, { tap }: Taps) {
 		pinch ??= startPinch()
 		const ratio = pinch.wide / Math.max(1, spread())
 		const wanted = ratio < 1 ? ratio ** pinch.gain : ratio
-		view.zoomBy(wanted / pinch.done)
+		const [a, b] = [...fingers.values()]
+		view.zoomBy(wanted / pinch.done, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 		pinch.done = wanted
 		// Passando tra mappa e gioco lo stesso gesto continua, contato da qui.
 		if (view.mapOpen !== pinch.onMap) pinch = startPinch()
@@ -82,7 +83,7 @@ export function listen(canvas: HTMLCanvasElement, view: View, { tap }: Taps) {
 	}
 	const wheel = (e: WheelEvent) => {
 		e.preventDefault()
-		view.zoomBy(Math.exp(e.deltaY * 0.0012))
+		view.zoomBy(Math.exp(e.deltaY * 0.0015), { x: e.clientX, y: e.clientY })
 	}
 
 	canvas.addEventListener('pointerdown', down)

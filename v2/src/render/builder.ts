@@ -78,6 +78,8 @@ const balls = [0, 1, 2, 4, 7].map(detail => {
 
 /** Costruisce modelli in unità di mondo: `x` di lato, `y` in alto, `z` verso la facciata. */
 export class Builder {
+	/** Con le scatole chiuse anche sotto, dove non si vede: serve a misurare cosa sta dentro a cosa. */
+	static sealed = false
 	readonly positions: number[] = []
 	readonly normals: number[] = []
 	readonly colors: number[] = []
@@ -151,7 +153,7 @@ export class Builder {
 		this.poly([[x1, y, z1], [x1, y, z0], [x1, y1, z0], [x1, y1, z1]], paint, lie([0, 0, -1]))
 		this.poly([[x0, y, z0], [x0, y, z1], [x0, y1, z1], [x0, y1, z0]], paint, lie([0, 0, 1]))
 		this.poly([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], top, grain === 'z' ? [0, 0, 1] : [1, 0, 0])
-		if (bottom) this.poly([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], paint)
+		if (bottom || Builder.sealed) this.poly([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], paint)
 	}
 
 	/** Una pietra squadrata a mano: spigoli smussati, misure mai uguali e un colore suo. */

@@ -4,7 +4,7 @@ import { bars, boxed, GOLD, rings } from '../render/cargo'
 import type { Builder } from '../render/builder'
 import { BEASTS } from '../render/beastModel'
 import { ANVIL, loadOf, RIM } from '../render/figures'
-import { BODY, FIST, HOLD, LIP, type Grip } from '../render/body'
+import { FIST, HANDLE, HANDS, HOLD, HOLDS, LIP, type Grip } from '../render/body'
 import { forearm } from '../render/clothes'
 import { bush, cropModel, flotsam, stump, tree, tuft, type CropId, type TreeId } from '../render/flora'
 import type { SkinId } from '../render/islandSkin'
@@ -129,17 +129,20 @@ people('Chi spinge il carrello', 'Dalla miniera al deposito', s => { s.person(ma
 people('Chi porta la cesta a due mani', 'Una mano per lato', s => s.person(man({ hat: null, manner: 0.2 }), { load: loadOf('food'), speed: 1.1 }))
 people('Mani', 'Distesa, a riposo, su un manico, sotto una cassa, sull’orlo di una cesta', s => {
 	s.land = { top: 'plank' }
-	const row = (['open', 'rest', 'fist', 'hook', 'rim'] as Grip[]).map((grip, i) => ({ grip, x: (i - 2) * 0.19 }))
+	const row = (['open', 'rest', 'fist', 'crate', 'basket'] as Grip[]).map((grip, i) => ({ grip, x: (i - 2) * 0.19, hold: HOLDS[`${grip}R`] }))
 	/** Le mani stanno in su: ciò che pende dal polso qui sale. */
 	const raised = (b: Builder, x: number, draw: () => void) => b.at(x, 0.36, 0, 0, draw, [0, Math.PI])
 	const skin = new THREE.Color(0xc98f66)
-	const { geometry } = s.prop(b => { for (const { grip, x } of row) raised(b, x, () => { forearm(b, 1); BODY[`${grip}R`](b) }) }, 0, 0, Math.PI / 4)
+	const { geometry } = s.prop(b => { for (const { grip, x } of row) raised(b, x, () => { forearm(b, 1); HANDS[`${grip}R`](b) }) }, 0, 0, Math.PI / 4)
 	const tint = geometry.getAttribute('color')
 	for (let i = 0; i < tint.count; i++) tint.setXYZ(i, tint.getX(i) * skin.r, tint.getY(i) * skin.g, tint.getZ(i) * skin.b)
 	s.prop(b => {
-		raised(b, row[2].x, () => b.tube([[-FIST.out, -FIST.down, -0.16], [-FIST.out, -FIST.down, 0.16]], () => 0.025, 10, 1, { skin: 'plank', color: 0x8a6238 }))
-		raised(b, row[3].x, () => b.box([-HOLD.out - 0.06, -HOLD.up, 0], [0.12, 0.2, 0.2], { skin: 'plank', color: 0xb08a58 }, 'y', true))
-		raised(b, row[4].x, () => b.tube([[-LIP.out, -LIP.down, -0.14], [-LIP.out, -LIP.down, 0.14]], () => 0.027, 10, 1, { skin: 'bark', color: 0xcaa062 }))
+		const [, , fist, crate, basket] = row
+		const [x, y] = [-FIST.out - fist.hold.out, fist.hold.down - FIST.down]
+		raised(b, fist.x, () => b.tube([[x, y, -0.16], [x, y, 0.16]], () => HANDLE, 10, 1, { skin: 'plank', color: 0x8a6238 }))
+		raised(b, crate.x, () => b.box([-HOLD.out - crate.hold.out - 0.06, crate.hold.down - HOLD.up - 0.022, 0], [0.12, 0.2, 0.2], { skin: 'plank', color: 0xb08a58 }, 'y', true))
+		const rim = [-LIP.out - basket.hold.out, basket.hold.down - LIP.down]
+		raised(b, basket.x, () => b.tube([[rim[0], rim[1], -0.14], [rim[0], rim[1], 0.14]], () => 0.022, 10, 1, { skin: 'bark', color: 0xcaa062 }))
 	}, 0, 0, Math.PI / 4)
 })
 

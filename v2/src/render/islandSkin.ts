@@ -342,8 +342,8 @@ function reliefTexture() {
 	known = new THREE.DataArrayTexture(data, SIZE, SIZE, names.length)
 	known.format = THREE.RGBAFormat
 	known.wrapS = known.wrapT = THREE.RepeatWrapping
-	// Come nel mare e sui mostri: da vicino quadretti piccoli, da lontano tutto si fonde.
-	known.magFilter = THREE.NearestFilter
+	// Ci si può avvicinare molto: da vicino i puntini si fondono invece di diventare quadretti.
+	known.magFilter = THREE.LinearFilter
 	// La camera è quasi sempre alla stessa distanza: sfumare anche tra due grandezze costa il doppio e non si vede.
 	known.minFilter = THREE.LinearMipmapNearestFilter
 	known.generateMipmaps = true
