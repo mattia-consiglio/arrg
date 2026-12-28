@@ -1,7 +1,7 @@
-import { FAR_GOODS, LABOUR, MAKER_NEEDS, MATERIALS_FROM, PORT_NEEDS, PRICES, RECIPES, SHIP_NEEDS, WARSHIPS, type WarshipId } from './data'
+import { AMMO_IDS, FAR_GOODS, isAmmo, LABOUR, MAKER_NEEDS, MATERIALS_FROM, PORT_NEEDS, PRICES, RECIPES, SHIP_NEEDS, WARSHIPS, type WarshipId } from './data'
 import { worksCost } from './production'
 import { TRADER_PRICE, traderUpgradeCost, warshipUpgradeCost } from './progress'
-import type { GoodId, Port, Ship, WorksId } from './types'
+import type { AmmoId, GoodId, Port, Ship, WorksId } from './types'
 
 /** I materiali che servono per migliorare porti e navi, e quanto oro fanno risparmiare. */
 
@@ -58,9 +58,13 @@ export const worksGold = (id: WorksId, port: Site & Pick<Port, 'levels'>) => gol
 const newShip = (kind: 'cargo' | WarshipId) => materialsFor(RECIPES[kind === 'cargo' ? 'trader' : kind], 1)
 const NEW_SHIPS = (['cargo', 'ward', 'bomb'] as const).flatMap(newShip)
 
-/** Quanto tenere da parte di una merce per il miglioramento, o la nave, che ne chiede di più. */
-export const reserveOf = (port: Site & Pick<Port, 'levels' | 'shipyard'>, good: GoodId) =>
-	Math.max(0, ...[...WORKS.flatMap(id => worksMaterials(id, port)), ...(port.shipyard ? NEW_SHIPS : [])].map(([id, amount]) => (id === good ? amount : 0)))
+/** Quante palle di un tipo tenere da parte: quelle uguali o migliori contano già per la scorta. */
+const ammoReserve = ({ goal, stock }: Pick<Port, 'goal' | 'stock'>, good: AmmoId) =>
+	Math.max(0, goal - AMMO_IDS.slice(0, AMMO_IDS.indexOf(good)).reduce((sum, id) => sum + Math.floor(stock[id]), 0))
+
+/** Quanto tenere da parte di una merce: per il miglioramento, o la nave, che ne chiede di più, e per la difesa. */
+export const reserveOf = (port: Site & Pick<Port, 'levels' | 'shipyard' | 'goal' | 'stock'>, good: GoodId) =>
+	isAmmo(good) ? ammoReserve(port, good) : Math.max(0, ...[...WORKS.flatMap(id => worksMaterials(id, port)), ...(port.shipyard ? NEW_SHIPS : [])].map(([id, amount]) => (id === good ? amount : 0)))
 
 /** Quanto manca alla scorta: per questo c'è sempre posto, anche a magazzino pieno. */
 export const lackingOf = (port: Port, good: GoodId) => Math.max(0, Math.ceil(reserveOf(port, good) - port.stock[good]))

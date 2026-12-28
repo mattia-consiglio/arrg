@@ -268,7 +268,7 @@ describe('crescita', () => {
 		const game = inPort()
 		game.player!.gold = 1000
 		expect(game.pointsProblem({ life: maxPerStat(1) + 1, attack: 0, hold: 2 })).toBe('invalid')
-		expect(game.trade({ ...NO_TRADE, water: 20 })).toBe(true)
+		expect(game.trade({ ...NO_TRADE, water: 12 })).toBe(true)
 		expect(game.pointsProblem({ life: 5, attack: 4, hold: 0 })).toBe('hold')
 	})
 })
@@ -1637,7 +1637,7 @@ describe('giri dei mercantili', () => {
 		expect(mill.turns).toMatchObject({ from: 'grain', to: 'flour' })
 		expect(mill.buys).toContain('grain')
 		expect(mill.buys).not.toContain('cane')
-		expect(mill.sells).toEqual(['food', 'water', 'rum'])
+		expect(mill.sells).toEqual(['food', 'water', 'rum', 'ball'])
 	})
 
 	it('scelta una merce e una meta il giro si compone da solo, e la merce lavorata prosegue', () => {

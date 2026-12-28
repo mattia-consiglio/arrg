@@ -11,6 +11,7 @@ import { RouteEditor } from './RouteEditor'
 import { SearchPanel } from './Search'
 import { PortPanel, type Links } from './PortPage'
 import { SettingsPanel, ShipPanel, type PanelName } from './Panels'
+import { AmmoButton, AmmoPanel } from './Ammo'
 import { DashButton, WarshipCard } from './FleetPanels'
 import { Lacking } from './Lacking'
 import { Bench } from './Bench'
@@ -149,7 +150,7 @@ function Panels({ session }: { session: Session }) {
 	const docked = canShop ? hud.ports.find(p => p.id === hud.port!.id) : undefined
 	// Salpando o affondando il pannello non ha più senso.
 	const portId = place ?? (canShop ? hud.port!.id : null)
-	if ((panel === 'shop' && !hud.ports.some(p => p.id === portId)) || (panel === 'ship' && hud.sunk)) setPanel(null)
+	if ((panel === 'shop' && !hud.ports.some(p => p.id === portId)) || ((panel === 'ship' || panel === 'ammo') && hud.sunk)) setPanel(null)
 
 	const gear = <Tool icon="settings" label="Impostazioni" on={panel === 'settings'} act={() => toggle('settings')} />
 
@@ -239,7 +240,12 @@ function Panels({ session }: { session: Session }) {
 			{!panel && !editing && warship && (
 				<WarshipCard ship={warship} hud={hud} session={session} openFleet={() => openFleet('fleet')} />
 			)}
-			{!panel && !editing && !hud.mapOpen && hud.dash && !hud.sunk && <DashButton dash={hud.dash} act={session.dash} />}
+			{!panel && !editing && !hud.mapOpen && !hud.sunk && (
+				<div className="deck">
+					{hud.dash && <DashButton dash={hud.dash} act={session.dash} />}
+					<AmmoButton ammo={hud.ammo} act={() => toggle('ammo')} />
+				</div>
+			)}
 			{!panel && !editing && !hud.search && !hud.target && !hud.quarry && !trader && !warship && hud.port && (
 				<section className="target port" aria-label="Porto">
 					<div>
@@ -316,6 +322,7 @@ function Panels({ session }: { session: Session }) {
 				// Livello e punti confermati fanno ripartire la bozza da capo.
 				<ShipPanel key={`${hud.level} ${Object.values(hud.points)}`} hud={hud} session={session} close={close} />
 			)}
+			{panel === 'ammo' && !hud.sunk && <AmmoPanel hud={hud} session={session} close={close} />}
 			{panel === 'shop' && portId !== null && <PortPanel key={portId} portId={portId} hud={hud} session={session} close={close} {...links} />}
 			{panel === 'harbours' && <HarbourPanel hud={hud} session={session} close={close} />}
 			{panel === 'settings' && <SettingsPanel hud={hud} session={session} close={close} />}
@@ -510,7 +517,7 @@ function Target({ hud, session }: { hud: Hud; session: Session }) {
 				<div className="bar enemy" style={{ '--hp': target.hp / target.maxHp } as React.CSSProperties}>
 					<span>
 						{target.hp}/{target.maxHp}
-						{target.engaged && ` · ${hud.safe ? 'Sei in zona sicura' : !target.inRange ? 'Fuori tiro' : target.abeam ? 'A tiro' : 'Mostra il fianco'}`}
+						{target.engaged && ` · ${hud.safe ? 'Sei in zona sicura' : hud.ammo.dry ? 'Palle finite' : !target.inRange ? 'Fuori tiro' : target.abeam ? 'A tiro' : 'Mostra il fianco'}`}
 					</span>
 				</div>
 				{target.arms && (

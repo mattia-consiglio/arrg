@@ -8,7 +8,7 @@ import type { Hud, Session } from './session'
 const HELPS: [keyof Trials, string, string][] = [
 	['heal', 'Vita infinita', 'Tutta la vita torna ogni secondo'],
 	['hold', 'Stiva infinita', 'Spegnendola il carico resta a bordo'],
-	['supplies', 'Provviste ferme', 'Cibo, acqua e rum non calano'],
+	['supplies', 'Provviste ferme', 'Cibo, acqua, rum e palle non calano'],
 ]
 const TOP_LEVEL = 30
 /** Le ore in cui cambia qualcosa: alba, mezzogiorno, tramonto, notte fonda. */

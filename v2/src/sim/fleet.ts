@@ -1,4 +1,4 @@
-import { GOOD_IDS, HUNT_MARGIN, isHunter, GOODS, statsFor, underLoad } from './data'
+import { GOOD_IDS, HUNT_MARGIN, isHunter, GOODS, isAmmo, statsFor, underLoad } from './data'
 import { fateAt, makesHere, salesFrom, stopAt, trimmed, tripsOf } from './itinerary'
 import { lackingOf, reserveOf } from './materials'
 import { huntRate } from './monsters'
@@ -249,7 +249,7 @@ export class Fleet {
 			ship.cargo[id] -= kept
 			port.stock[id] += kept
 			const left = units - kept
-			const amount = fate === 'sell' ? Math.ceil(left / salesFrom(stops, next, id, id => this.port(id))) : Math.min(left, Math.floor(roomFor(port, id)))
+			const amount = fate === 'stock' ? 0 : fate === 'sell' ? Math.ceil(left / salesFrom(stops, next, id, id => this.port(id))) : Math.min(left, Math.floor(roomFor(port, id)))
 			ship.cargo[id] = Math.max(0, ship.cargo[id] - amount)
 			if (fate === 'sell') gold += amount * sellPrice(id, port)
 			else port.stock[id] += amount
@@ -274,19 +274,29 @@ export class Fleet {
 		if (!ship || waiting === null || stops.length < 2 || !good || !least || !this.carries(stops, next)) return null
 		const aboard = unitsOf(ship.cargo, good)
 		// Più di così in stiva non entra: con la nave piena si parte comunque.
-		const room = Math.max(0, Math.floor((statsFor(ship).hold - cargoUsed(ship.cargo)) / GOODS[good].size))
+		const room = Math.max(0, this.roomFor(route, ship, good))
 		const need = Math.min(least, aboard + room)
 		return aboard < need ? { good, aboard, need } : null
 	}
 
-	private load({ stops, next }: Route, ship: Ship) {
+	/** Quanto si può ancora caricare di una merce. Di palle solo quante ne mancano alle tappe dopo, o la stiva resterebbe sempre piena. */
+	private roomFor({ stops, next }: Route, ship: Ship, good: GoodId) {
+		const space = Math.floor((statsFor(ship).hold - cargoUsed(ship.cargo)) / GOODS[good].size)
+		if (!isAmmo(good)) return space
+		const trips = tripsOf(stops, id => this.port(id)).filter(t => t.from === next)
+		if (trips.some(t => t.fate !== 'stock')) return space
+		return Math.min(space, trips.reduce((sum, t) => sum + lackingOf(this.port(stops[t.to].portId), good), 0) - ship.cargo[good])
+	}
+
+	private load(route: Route, ship: Ship) {
+		const { stops, next } = route
 		const stop = stops[next]
 		const port = this.port(stop.portId)
 		if (stop.collect && next) this.collect(port, ship)
 		if (!stop.load || !this.carries(stops, next)) return
 		const { stock } = port
 		// Ciò che serve qui per il prossimo miglioramento non parte.
-		const amount = Math.min(Math.floor(stock[stop.load] - reserveOf(port, stop.load)), Math.floor((statsFor(ship).hold - cargoUsed(ship.cargo)) / GOODS[stop.load].size))
+		const amount = Math.min(Math.floor(stock[stop.load] - reserveOf(port, stop.load)), this.roomFor(route, ship, stop.load))
 		if (amount <= 0) return
 		stock[stop.load] -= amount
 		ship.cargo[stop.load] += amount

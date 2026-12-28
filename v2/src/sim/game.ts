@@ -1,3 +1,4 @@
+import { ammoIn, ballsFor, FOE_OUTFIT, HULL_LEAST, HULL_PRICE, OUTFIT, pickAmmo, QUOTA, restock, runArms, SCRAPPED } from './ammo'
 import { boundsOf, PITCH, seaAt, seasShown } from './chart'
 import {
 	chaseSeconds,
@@ -65,14 +66,15 @@ import {
 } from './progress'
 import { approachTo, berthAt, besidePier, fromPier, openSide, pierLand } from './quay'
 import { lackingOf, materialsFor, farGoods, shipBill, storedIn, takeFrom, worksGold, worksMaterials, type Material } from './materials'
-import { produce, qualities, storeSpace, worksLevel } from './production'
+import { produce, qualities, storeSpace, worksCost, worksLevel } from './production'
 import { nextRandom } from './random'
-import { BOSS_PORTS, inSuite, paceIn, seaIn } from './seas'
+import { BOSS_PORTS, inSuite, learn, paceIn, seaIn } from './seas'
 import { Sieges, truceFrom } from './sieges'
 import { Squadron } from './squadron'
 import { FOG_CELL, Vision } from './vision'
 import { Yard } from './yard'
 import type {
+	AmmoId,
 	Barrel,
 	BeastId,
 	CategoryId,
@@ -82,6 +84,7 @@ import type {
 	Garrison,
 	GearId,
 	GoodId,
+	Goods,
 	Port,
 	Point,
 	Post,
@@ -93,6 +96,7 @@ import type {
 	ShotLook,
 	StatPoints,
 	Stop,
+	WorkshopId,
 	WorksId,
 	World,
 	Trials,
@@ -125,6 +129,10 @@ const ARRIVE = 2.5
 const VOLLEY = 0.7
 /** Livello dell'ammiraglio nel primo mare. */
 const BOSS_LEVEL = 10
+/** Fin dove una nave della flotta prende le palle dalla stiva di chi segue. */
+const HANDING = 60
+/** Secondi per passare da una lavorazione a un'altra. */
+export const REFIT = 120
 const NO_TALLY: Tally = { seconds: 0, sunk: 0, beasts: 0, conquered: 0, lost: 0 }
 /** Le navi che portano la bandiera di una fazione. */
 const isWarring = (category: CategoryId) => category === 'flagship' || category === 'bomb' || category === 'ward'
@@ -180,10 +188,14 @@ export type SavedPlayer = Pick<
 	| 'mood'
 	| 'freeRespec'
 	| 'dockPort'
+	| 'prefers'
+	| 'quota'
 >
 
 /** `owner` manca nelle partite di prima degli assalti: allora era sempre il giocatore. */
-export type SavedPort = Pick<Port, 'id' | 'chest' | 'stock'> & {
+export type SavedPort = Pick<Port, 'id' | 'chest' | 'stock'> & Partial<Pick<Port, 'refit' | 'shelf' | 'goal' | 'workshop'>> & {
+	/** La seconda lavorazione scelta. Se manca è quella con cui il porto nasce. */
+	craft?: GoodId
 	levels: Omit<Port['levels'], 'tower' | 'step'> & { tower?: number; step?: number }
 	share?: number
 	owner?: Port['owner']
@@ -207,9 +219,11 @@ export interface SavedGame {
 	tally?: Tally
 	/** I difensori dei porti nemici, colpiti o affondati. Chi manca dall'elenco sta bene. */
 	guards?: SavedGuard[]
+	/** Manca nelle partite di prima delle munizioni: allora le palle non finivano mai, e si parte con una scorta. */
+	armed?: boolean
 }
 
-export type SavedWarship = Pick<Ship, 'x' | 'z' | 'heading' | 'hp' | 'level' | 'points'> & { category: WarshipId; post: Post }
+export type SavedWarship = Pick<Ship, 'x' | 'z' | 'heading' | 'hp' | 'level' | 'points'> & { cargo?: Goods; category: WarshipId; post: Post }
 
 /** Un difensore si riconosce dal suo posto. Ha `hp` se è in piedi, `left` secondi al ritorno se è affondato. */
 export type SavedGuard = Point & { port: number } & ({ hp: number } | { left: number })
@@ -292,10 +306,12 @@ export class Game {
 		let open = 1
 		while (beaten(open)) open++
 		this.found(seasShown(open), open, seas)
-		for (const { id, ...old } of saved?.ports ?? []) {
+		for (const { id, craft, ...old } of saved?.ports ?? []) {
 			const port = this.world.ports.find(p => p.id === id)
 			// `owner` manca nelle partite di prima degli assalti: allora era sempre il giocatore.
 			if (port) Object.assign(port, { owner: 'player' }, old, { chest: Math.min(port.chestSize, old.chest), stock: { ...old.stock }, levels: { ...port.levels, ...old.levels }, garrison: { ...port.garrison, ...old.garrison } })
+			const step = port?.crafts.find(c => c.to === craft)
+			if (port && step) learn(port, step)
 		}
 		this.gradeGoods()
 		this.vision = new Vision(this.world.bounds)
@@ -420,6 +436,7 @@ export class Game {
 			seen: p => this.vision.sees(p),
 			busy: () => this.inBattle || !!this.player?.docked,
 		})
+		if (saved && !saved.armed) this.issue()
 		for (const shore of this.shores) if (shore.sea.open) this.populate(shore, saved?.guards)
 		this.vision.look(this.eyes(), this.landfalls())
 		for (const { number, owed } of seas ?? []) if (owed) this.away(owed, number)
@@ -770,6 +787,7 @@ export class Game {
 		port.pace = paceIn(this.world.time + ahead, this.world.seas[port.sea - 1])
 		port.chest = Math.min(port.chestSize, port.chest + (port.income * seconds) / 60)
 		produce(port, seconds)
+		runArms(port, seconds)
 	}
 
 	/** Recupera il tempo passato a gioco chiuso, al massimo un giorno. Con `sea` solo in quel mare. */
@@ -787,6 +805,107 @@ export class Game {
 		for (const port of this.world.ports) port.pace = paceIn(this.world.time, this.world.seas[port.sea - 1])
 		this.world.events.length = 0
 		return { seconds: total, sold: (this.player?.gold ?? 0) - before }
+	}
+
+	// --- Munizioni ---
+
+	/** Da dove una nave o una torre del giocatore prende le palle, in ordine. */
+	private magazines(ship: Ship): Goods[] {
+		const { post } = ship
+		const list = ship.category === 'tower' ? [] : [ship.cargo]
+		const base = this.garrisoned(ship)
+		if (base) list.push(base.stock)
+		// Chi segue o scorta prende dalla stiva di chi accompagna.
+		const lead = post && this.squadron.leader(post)
+		if (lead && distance(lead, ship) < HANDING) list.push(lead.cargo)
+		return list
+	}
+
+	/** Il porto che una torre o una nave difende, se è lì. */
+	private garrisoned(ship: Ship): Port | undefined {
+		const id = ship.category === 'tower' ? ship.guards : ship.post?.kind === 'guard' ? ship.post.id : null
+		return id === null ? undefined : this.world.ports.find(p => p.id === id && p.owner === 'player')
+	}
+
+	/** Le palle della prossima bordata, null se non ce ne sono più. `store` è null quando non si toglie niente da nessuna parte. */
+	private supplyOf(ship: Ship): { kind: AmmoId; store: Goods | null; hull?: true } | null {
+		if (ship.id === this.world.playerId && this.trials.supplies) return { kind: ship.prefers ?? 'ball', store: null }
+		for (const store of this.magazines(ship)) {
+			const kind = pickAmmo(store, ship.prefers)
+			if (kind) return { kind, store }
+		}
+		// Un porto non resta mai indifeso: a terra qualcosa da sparare, anche se debole, si trova sempre.
+		if (this.garrisoned(ship)) return { kind: 'scrap', store: null }
+		const { maxHp } = statsFor(ship)
+		if (ship.stripping && ship.hp - maxHp * HULL_PRICE >= maxHp * HULL_LEAST) return { kind: 'scrap', store: null, hull: true }
+		return null
+	}
+
+	/** Vero se la nave del giocatore non ha più niente da sparare. */
+	get dry() {
+		return !!this.player && !this.supplyOf(this.player)
+	}
+
+	/** Vero se si possono strappare pezzi di scafo: solo in mare, a palle finite, e finché la nave regge. */
+	get canStrip() {
+		const { player } = this
+		if (!player || ammoIn(player.cargo) || this.inSafeWater(player)) return false
+		const { maxHp } = statsFor(player)
+		return player.hp - maxHp * HULL_PRICE >= maxHp * HULL_LEAST
+	}
+
+	strip(on: boolean) {
+		if (!this.player || (on && !this.canStrip)) return false
+		this.player.stripping = on
+		return true
+	}
+
+	/** Trasforma una merce della stiva in palle di fortuna: quella merce è persa. */
+	scrap(good: GoodId, units: number) {
+		const { player } = this
+		const made = SCRAPPED[good]
+		if (!player || !made) return 0
+		const used = Math.max(0, Math.min(units, Math.floor(player.cargo[good])))
+		player.cargo[good] -= used
+		player.cargo[made.to] += used * made.many
+		return used * made.many
+	}
+
+	prefer(kind: AmmoId | undefined) {
+		if (this.player) this.player.prefers = kind
+	}
+
+	/** Bordate da caricare entrando in un proprio porto. Se si è già in porto si carica subito. */
+	setQuota(volleys: number) {
+		if (!this.player) return
+		this.player.quota = Math.max(0, Math.round(volleys))
+		this.refill(this.player, this.port)
+	}
+
+	/** Riempie una nave dal magazzino del porto, fino alla sua dotazione. */
+	private refill(ship: Ship, port: Port | undefined) {
+		if (!port) return 0
+		const space = Math.floor((statsFor(ship).hold - cargoUsed(ship.cargo)) / GOODS.ball.size)
+		return restock(port.stock, ship.cargo, ballsFor(ship, ship.quota ?? QUOTA), Math.max(0, space))
+	}
+
+	private refillLeft = 0
+	/** Tiene pronte le navi: ognuna sa con cosa sparerebbe, e quelle della flotta si riforniscono nelle acque dei propri porti. */
+	private arm(dt: number) {
+		const { player } = this
+		if (player?.stripping && (ammoIn(player.cargo) || this.inSafeWater(player))) player.stripping = false
+		for (const ship of this.awake) if (ship.owner === 'player' && ship.category !== 'cargo') ship.ammo = this.supplyOf(ship)?.kind
+		this.refillLeft -= dt
+		if (this.refillLeft > 0) return
+		this.refillLeft = 1
+		for (const ship of this.squadron.ships) if (ship.post?.kind !== 'guard') this.refill(ship, this.mooredAt(ship))
+	}
+
+	/** La scorta per chi ha cominciato quando le palle non finivano mai: a bordo, in porto e nella flotta. */
+	private issue() {
+		const { ships, ports, playerId } = this.world
+		for (const ship of ships) if (ship.id === playerId || (ship.owner === 'player' && isWarship(ship))) ship.cargo.ball = Math.max(ship.cargo.ball, ballsFor(ship, QUOTA))
+		for (const port of ports) if (port.owner === 'player') port.stock.ball = Math.max(port.stock.ball, port.goal * 2)
 	}
 
 	private updatePorts(dt: number) {
@@ -835,6 +954,7 @@ export class Game {
 		port.chest = 0
 		port.stock = { ...NO_GOODS }
 		port.levels.tower = 0
+		port.refit = 0
 		this.gradeGoods()
 		this.placeGuards(port)
 		if (player?.dockPort === port.id) Object.assign(player, { docked: false, dockPort: null })
@@ -902,6 +1022,7 @@ export class Game {
 		if (!player || !this.port || !canTrade(player, trade, this.port)) return false
 		player.gold -= tradeCost(trade, this.port)
 		for (const id of GOOD_IDS) player.cargo[id] = Math.max(0, player.cargo[id] + trade[id])
+		this.port.shelf -= Math.max(0, trade.ball)
 		return true
 	}
 
@@ -983,6 +1104,32 @@ export class Game {
 
 	private raiseShip(ship: Ship) {
 		return this.settle(this.shipQuote(ship), this.world.ports.filter(p => p.owner === 'player'), true)
+	}
+
+	/** Il prezzo per passare a un'altra lavorazione. Finché non se ne è costruita una si sceglie gratis. */
+	craftCost(port: Port) {
+		return port.levels.step ? Math.round(worksCost('step', port.levels.step) / 2) : 0
+	}
+
+	/** Sceglie la seconda lavorazione del porto in cui si è. Il livello resta, ma per un po' non si produce. */
+	chooseCraft(good: GoodId) {
+		const { port, player } = this
+		const step = port?.crafts.find(c => c.to === good)
+		if (!port || !player || !step || port.step?.to === good || (GOODS[good].level ?? 1) > player.level) return false
+		if (!this.pay(this.craftCost(port))) return false
+		learn(port, step)
+		if (port.levels.step) port.refit = REFIT
+		this.gradeGoods()
+		return true
+	}
+
+	/** Come un porto del giocatore pensa alle palle: quante tenerne, e con cosa farne di fortuna. Si decide anche da lontano. */
+	setArms(portId: number, arms: { goal?: number; workshop?: WorkshopId | null }) {
+		const port = this.world.ports.find(p => p.id === portId && p.owner === 'player')
+		if (!port) return false
+		if (arms.goal !== undefined) port.goal = Math.max(0, Math.round(arms.goal))
+		if (arms.workshop !== undefined) port.workshop = arms.workshop
+		return true
 	}
 
 	upgrade(id: WorksId) {
@@ -1075,7 +1222,8 @@ export class Game {
 
 	private addWarship(category: WarshipId, at: Point & { level: number }) {
 		const ship = this.addShip('player', { category, level: at.level, home: at, roam: 0 })
-		ship.cargo = { ...NO_GOODS }
+		// Si vara armata: poi si rifornisce nei porti.
+		ship.cargo = { ...NO_GOODS, ball: ballsFor(ship, OUTFIT) }
 		ship.mood = 50
 		return ship
 	}
@@ -1310,6 +1458,8 @@ export class Game {
 			const extra = cargoUsed(player.cargo) - statsFor(player).hold
 			if (extra > 0) player.cargo[id] = Math.max(0, Math.ceil(player.cargo[id]) - Math.ceil(extra / GOODS[id].size))
 		}
+		const space = Math.floor((statsFor(player).hold - cargoUsed(player.cargo)) / GOODS.ball.size)
+		player.cargo.ball += Math.max(0, Math.min(space, ballsFor(player, QUOTA) - ammoIn(player.cargo)))
 		return true
 	}
 
@@ -1452,6 +1602,7 @@ export class Game {
 		this.followLead(dt)
 		this.seek()
 		this.rollCall(dt)
+		this.arm(dt)
 		for (const ship of this.awake) {
 			if (ship.category === 'tower') this.watch(ship)
 			else {
@@ -1551,6 +1702,8 @@ export class Game {
 		}
 		ship.hp = statsFor(ship).maxHp
 		if (owner === 'enemy' && ship.category === 'cargo') this.stow(ship)
+		// Una nave da guerra affondata lascia una parte delle sue palle.
+		if (owner === 'enemy' && (ship.category === 'boss' || isWarring(ship.category))) ship.cargo.ball = ballsFor(ship, FOE_OUTFIT)
 		this.world.ships.push(ship)
 		return ship
 	}
@@ -1772,6 +1925,8 @@ export class Game {
 		} else if (ship.dockPort !== null && !ship.docked) {
 			ship.docked = true
 			this.world.events.push({ type: 'docked', portId: ship.dockPort })
+			const amount = this.refill(ship, this.port)
+			if (amount) this.world.events.push({ type: 'restocked', amount, portId: ship.dockPort })
 		}
 		if (ship.docked) {
 			ship.speed = 0
@@ -1986,6 +2141,9 @@ export class Game {
 		return ship.category === 'tower' || (isBeast(ship.category) ? ahead > FRONT : Math.abs(ahead) < BROADSIDE)
 	}
 
+	/** Il giocatore sa già di aver finito le palle. */
+	private warned = false
+
 	private shoot(ship: Ship, dt: number) {
 		ship.reloadLeft = Math.max(0, ship.reloadLeft - dt)
 		if (isBeast(ship.category)) return this.assaults.step(ship, dt)
@@ -1996,8 +2154,20 @@ export class Game {
 		const stats = statsFor(ship)
 		const d = distance(ship, target)
 		if (d > stats.range || !this.bears(ship, target)) return
+		const own = ship.owner === 'player' ? this.supplyOf(ship) : undefined
+		if (own === null) {
+			if (ship.id === this.world.playerId && !this.warned) this.world.events.push({ type: 'dry' })
+			this.warned ||= ship.id === this.world.playerId
+			return
+		}
+		if (ship.id === this.world.playerId) this.warned = false
 		ship.reloadLeft = stats.reload
-		for (let i = 0; i < stats.cannons; i++) this.launch(ship, target, 'ball', (i * VOLLEY) / Math.max(5, stats.cannons), ((i + 0.5) / stats.cannons) * 2 - 1)
+		// Con poche palle spara solo una parte dei cannoni.
+		const fired = own?.store ? Math.min(stats.cannons, Math.floor(own.store[own.kind])) : stats.cannons
+		if (own?.store) own.store[own.kind] -= fired
+		if (own?.hull) ship.hp -= stats.maxHp * HULL_PRICE
+		// Anche la prima aspetta un attimo: il lampo e il rumore si vedono alla fine dell'attesa.
+		for (let i = 0; i < fired; i++) this.launch(ship, target, 'ball', ((i + 0.2) * VOLLEY) / Math.max(5, stats.cannons), ((i + 0.5) / stats.cannons) * 2 - 1)
 	}
 
 	/** Qualcosa che vola verso dove sarà il bersaglio, con un po' di errore. */
@@ -2168,7 +2338,8 @@ export class Game {
 		ship.points = pointsFor(ship.category, ship.level)
 		ship.freeRespec = ship.level > 1
 		for (const id of GEAR_IDS) ship.gear[id] = Math.min(ship.gear[id], ship.level)
-		ship.cargo = { ...STARTING_GOODS }
+		ship.cargo = { ...STARTING_GOODS, ball: Math.max(STARTING_GOODS.ball, ballsFor(ship, OUTFIT)) }
+		ship.stripping = false
 		ship.mood = STARTING_MOOD
 	}
 

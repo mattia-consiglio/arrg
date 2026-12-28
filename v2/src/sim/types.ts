@@ -19,7 +19,9 @@ export interface StatPoints {
 	hold: number
 }
 
-export type GoodId = 'food' | 'water' | 'rum' | 'cane' | 'wood' | 'iron' | MadeId | RareId
+/** Ciò che sparano i cannoni: di fortuna, rinforzate e di cannone. */
+export type AmmoId = 'scrap' | 'bound' | 'ball'
+export type GoodId = 'food' | 'water' | 'rum' | 'cane' | 'wood' | 'iron' | AmmoId | MadeId | RareId
 /** Nate dalle filiere: nessun porto le vende, si producono. */
 export type MadeId = 'cotton' | 'cloth' | 'nugget' | 'bullion' | 'jewel' | 'grain' | 'flour' | 'biscuit' | 'plank' | 'ingot' | 'cannon' | 'ration'
 /** Una per ogni mostro: non si compra, si trova. */
@@ -105,6 +107,14 @@ export interface Ship {
 	assault?: Assault
 	/** Per le prove: la stiva non finisce mai. */
 	boundless?: boolean
+	/** Le palle con cui sparerebbe adesso: contano per danno e gittata. Manca ai nemici e a chi non ne ha. */
+	ammo?: AmmoId
+	/** Le palle da usare per prime, finché ce ne sono. Se manca si usano le migliori. */
+	prefers?: AmmoId
+	/** Bordate da avere a bordo uscendo da un porto. Se manca vale `QUOTA`. */
+	quota?: number
+	/** Finite le palle si sparano pezzi del proprio scafo. */
+	stripping?: boolean
 }
 
 /** Aiuti per provare il gioco, spenti in una partita normale. */
@@ -113,7 +123,7 @@ export interface Trials {
 	heal: boolean
 	/** Stiva senza limiti. */
 	hold: boolean
-	/** Le provviste non calano. */
+	/** Provviste e palle di cannone non calano. */
 	supplies: boolean
 	/** L'ora del giorno resta ferma. */
 	clock: boolean
@@ -251,6 +261,16 @@ export interface Port {
 	turns: { from: GoodId; to: GoodId; ratio: number; perMinute: number } | null
 	/** Passaggio successivo della filiera, più lento: si costruisce a parte e lavora sul posto. */
 	step: Step | null
+	/** Tutto ciò che si può scegliere come passaggio successivo, per primo quello con cui il porto nasce. */
+	crafts: Step[]
+	/** Secondi prima che la lavorazione appena scelta cominci, 0 se è pronta. */
+	refit: number
+	/** Palle di cannone in vendita: le portano altri mercanti, e tornano piano piano. */
+	shelf: number
+	/** Palle da tenere sempre in magazzino: i mercantili riempiono fin qui e caricano solo ciò che avanza. */
+	goal: number
+	/** Con cosa si fanno qui le palle di fortuna, null se non se ne fanno. */
+	workshop: WorkshopId | null
 	/** Quanto lavora il passaggio successivo: 0 fermo, 1 al massimo. */
 	share: number
 	/** Ritmo di lavoro in questo momento: 1 di giorno, meno di notte. */
@@ -269,6 +289,9 @@ export interface Port {
 
 /** Ciò che si può potenziare in un porto, ognuno con il suo livello. */
 export type WorksId = 'store' | 'work' | 'step' | 'tower'
+
+/** Le palle di fortuna si fanno con quello che c'è. */
+export type WorkshopId = 'wood' | 'iron' | 'both'
 
 export interface Step {
 	/** Quanto serve di ogni ingrediente per una unità. */
@@ -349,6 +372,10 @@ export type GameEvent =
 	| { type: 'sold'; gold: number; /** Vero se è soprattutto oro raccolto dalle casse. */ chests: boolean; portId: number; at: Point }
 	| { type: 'shipSold'; gold: number; portId: number }
 	| { type: 'ranOut'; supply: GoodId }
+	/** Il giocatore ha provato a sparare senza palle. */
+	| { type: 'dry' }
+	/** Palle caricate da sole entrando in un proprio porto. */
+	| { type: 'restocked'; amount: number; portId: number }
 	| { type: 'lostInterest'; shipId: number }
 	/** Chi si andava a cercare è in vista, e l'attacco è cominciato. */
 	| { type: 'spotted'; shipId: number }

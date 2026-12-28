@@ -104,6 +104,7 @@ export const CHAINS: GoodId[][] = [
 	['grain', 'flour', 'biscuit', 'ration'],
 	['wood', 'plank'],
 	['iron', 'ingot', 'cannon'],
+	['iron', 'ingot', 'ball'],
 	['water'],
 	['cotton', 'cloth'],
 	['nugget', 'bullion', 'jewel'],
@@ -111,9 +112,10 @@ export const CHAINS: GoodId[][] = [
 
 /** Da cosa si ricava una merce, ovunque la si lavori. */
 export function recipeOf(game: Game, good: GoodId): GoodId[] {
-	for (const { turns, step } of game.world.ports) {
+	for (const { turns, step, crafts } of game.world.ports) {
 		if (turns?.to === good) return [turns.from]
-		if (step?.to === good) return Object.keys(step.from) as GoodId[]
+		const craft = [step, ...crafts].find(c => c?.to === good)
+		if (craft) return Object.keys(craft.from) as GoodId[]
 	}
 	return []
 }

@@ -1,6 +1,7 @@
 import { ABILITIES, CATEGORIES, GOODS, WARSHIP_IDS, WARSHIPS } from '../sim/data'
 import { GUARD_LIMIT } from '../sim/squadron'
 import type { Post } from '../sim/types'
+import { FEW } from './Ammo'
 import { IconButton, Stepper } from './controls'
 import { PortName } from './PortCards'
 import { listed } from './format'
@@ -67,6 +68,9 @@ export function FleetTab({ hud, session, close }: Props) {
 						</span>
 						<span className="coins" title="Attacco">
 							<Icon name="attack" size={22} /> {ship.attack}
+						</span>
+						<span className={`coins ${ship.volleys <= FEW ? 'low' : ''}`} title="Bordate a bordo">
+							<Icon name="ball" size={22} /> {ship.volleys}
 						</span>
 					</div>
 					<div className="row">
@@ -226,6 +230,9 @@ export function WarshipCard({ ship, hud, session, openFleet }: { ship: Warship; 
 				<p className="facts-line">
 					<span>
 						<Icon name="attack" size={20} /> {ship.attack} <small>attacco</small>
+					</span>
+					<span className={ship.volleys <= FEW ? 'low' : ''}>
+						<Icon name="ball" size={20} /> {ship.volleys} <small>bordate</small>
 					</span>
 				</p>
 			</div>

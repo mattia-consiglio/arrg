@@ -388,7 +388,9 @@ body,
 	gap: 4px;
 	white-space: nowrap;
 }
-.crew .low {
+.crew .low,
+.coins.low,
+.facts-line .low {
 	color: #a52a17;
 }
 .icon {
@@ -432,6 +434,15 @@ body,
 }
 .cannon {
 	--good: #4a4f58;
+}
+.ball {
+	--good: #33363d;
+}
+.bound {
+	--good: #7a6a58;
+}
+.scrap {
+	--good: #9a7350;
 }
 .ration {
 	--good: #b5763f;
@@ -1230,12 +1241,22 @@ ul.crew.known {
 		transform: scale(1.05);
 	}
 }
-.hud .dash {
+.deck {
 	position: absolute;
 	left: max(12px, env(safe-area-inset-left));
 	bottom: max(12px, env(safe-area-inset-bottom));
-	min-width: 104px;
+	display: flex;
+	gap: 8px;
+}
+.deck button {
 	min-height: 52px;
+	padding: 0 10px;
+}
+.deck .dash {
+	min-width: 104px;
+}
+.deck .ammo.few {
+	color: #a52a17;
 }
 .hud .dash.on {
 	background: var(--gold);
@@ -2002,10 +2023,10 @@ ul.crew.known {
 		right: calc(max(12px, env(safe-area-inset-right)) + 54px);
 	}
 	/* La scheda del proprio porto è larga quasi quanto lo schermo. */
-	.hud:has(> .target.port button) .dash {
+	.hud:has(> .target.port button) .deck {
 		bottom: 104px;
 	}
-	.hud:has(> .dash) .trader-card {
+	.hud:has(> .deck) .trader-card {
 		left: calc(max(12px, env(safe-area-inset-left)) + 118px);
 	}
 	.trader-card .facts-line {

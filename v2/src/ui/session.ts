@@ -2,7 +2,8 @@ import { Sound } from '../audio/sound'
 import { View } from '../render/view'
 import { beastHeight } from '../render/beastModel'
 import { shipHeight } from '../render/shipModel'
-import { ABILITIES, shipLength, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, NO_GOODS, statsFor, GOODS, GOOD_IDS, knowsHow } from '../sim/data'
+import { ammoIn, pickAmmo, QUOTA, SCRAPPED } from '../sim/ammo'
+import { ABILITIES, AMMO_IDS, cannonsOf, shipLength, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, NO_GOODS, statsFor, GOODS, GOOD_IDS, knowsHow } from '../sim/data'
 import { Game, type AwayReport, type Bill } from '../sim/game'
 import { dayTime, type DayTime } from '../sim/monsters'
 import { SEIZE_SECONDS } from '../sim/sieges'
@@ -19,7 +20,7 @@ import { loadsAt, madeWith, makesHere, tripsOf, withTrip } from '../sim/itinerar
 import { dealers, enemyShips, lairs, type FoundLair, type FoundShip } from '../sim/finder'
 import { openSide } from '../sim/quay'
 import { SETBACKS, type YardState } from '../sim/yard'
-import type { BeastId, Garrison, Gear, GearId, Point, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId, Tally } from '../sim/types'
+import type { AmmoId, BeastId, Garrison, Gear, GearId, Point, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Step, Stop, WorkshopId, WorksId, Tally } from '../sim/types'
 import { clock, decimal, upper } from './format'
 import { beastUrl, iconUrl } from './Icon'
 import { listen } from './input'
@@ -82,6 +83,23 @@ export interface Hud {
 	speed: number
 	range: number
 	safe: boolean
+	/** Le palle a bordo. */
+	ammo: {
+		/** Con cosa si sparerebbe adesso, null se è finito tutto. */
+		kind: AmmoId | null
+		count: number
+		/** Palle di una bordata intera, e quante bordate restano. */
+		volley: number
+		volleys: number
+		kinds: { id: AmmoId; count: number }[]
+		/** Le merci in stiva che si possono sacrificare, e cosa ne esce. */
+		makings: { good: GoodId; have: number; to: AmmoId; many: number }[]
+		dry: boolean
+		stripping: boolean
+		canStrip: boolean
+		quota: number
+		prefers: AmmoId | null
+	}
 	target: {
 		id: number
 		name: string
@@ -138,6 +156,8 @@ export interface Hud {
 		maxHp: number
 		attack: number
 		post: Post
+		/** Bordate a bordo. */
+		volleys: number
 		fighting: boolean
 	}[]
 	fleetMost: number
@@ -215,6 +235,12 @@ export interface Hud {
 		/** Si lavora a metà ritmo perché è notte. */
 		night: boolean
 		step: { built: boolean; output: Output; next: number; share: number } | null
+		/** Le lavorazioni tra cui scegliere, quanto costa cambiare e quanto manca a un cambio in corso. */
+		crafts: Step[]
+		craftCost: number
+		refit: number
+		/** Palle in vendita. */
+		shelf: number
 		quality: Port['quality']
 		/** Spazio e produzione dopo il prossimo miglioramento. */
 		next: { storeSize: number; perMinute: number }
@@ -505,6 +531,12 @@ export class Session {
 	buyGear = (id: GearId) => this.settle(this.game.buyGear(id))
 	moveGoods = (id: GoodId, amount: number) => this.settle(this.game.moveGoods(id, amount))
 	setShare = (share: number) => this.settle(this.game.setShare(share))
+	scrap = (good: GoodId, units: number) => this.settle(this.game.scrap(good, units))
+	strip = (on: boolean) => this.settle(this.game.strip(on))
+	prefer = (kind: AmmoId | undefined) => this.settle(this.game.prefer(kind))
+	setQuota = (volleys: number) => this.settle(this.game.setQuota(volleys))
+	setArms = (portId: number, arms: { goal?: number; workshop?: WorkshopId | null }) => this.settle(this.game.setArms(portId, arms))
+	chooseCraft = (good: GoodId) => this.settle(this.game.chooseCraft(good))
 	upgrade = (id: WorksId) => this.settle(this.game.upgrade(id))
 	upgradeTrader = (routeId: number) => this.settle(this.game.upgradeTrader(routeId))
 	upgradeWarship = (id: number) => this.settle(this.game.upgradeWarship(id))
@@ -935,6 +967,8 @@ export class Session {
 				)
 			if (event.type === 'ranOut')
 				this.say(`${GOODS[event.supply].name}: scorta finita, l'umore cala`, 4)
+			if (event.type === 'dry') this.say('Palle finite! Tocca il pulsante delle palle per farne altre', 6)
+			if (event.type === 'restocked') this.say(`+${event.amount} palle dal magazzino di ${this.portName(event.portId)}`, 3)
 			if (event.type === 'repelled') this.say(`${this.portName(event.portId)} è salvo!`, 5)
 			if (event.type === 'lost') this.say(`Hai perso ${this.portName(event.portId)}. Puoi riconquistarlo`, 7)
 			if (event.type === 'lair') {
@@ -1058,6 +1092,7 @@ export class Session {
 			speed: shown.speed,
 			range: shown.range,
 			safe: this.game.sheltered,
+			ammo: this.readAmmo(ship),
 			target: target
 				? {
 						id: target.id,
@@ -1134,9 +1169,13 @@ export class Session {
 						step: port.step && {
 							built: port.levels.step > 0,
 							output: stepOf(port, Math.max(1, port.levels.step))!,
-							next: stepOf({ ...port, share: 1 }, port.levels.step + 1)!.perMinute,
+							next: stepOf({ ...port, share: 1, refit: 0 }, port.levels.step + 1)!.perMinute,
 							share: port.share,
 						},
+						crafts: port.crafts,
+						craftCost: this.game.craftCost(port),
+						refit: port.refit,
+						shelf: port.shelf,
 						quality: port.quality,
 						guards: this.game.guardsOf(port.id).length,
 						towers: { standing: this.game.sieges.towersOf(port).length, most: port.defence.towers },
@@ -1211,6 +1250,29 @@ export class Session {
 		}
 	}
 
+	private readAmmo(ship: Ship): Hud['ammo'] {
+		const { cargo } = ship
+		const volley = cannonsOf(ship.category, ship.level)
+		const count = ammoIn(cargo)
+		return {
+			kind: pickAmmo(cargo, ship.prefers),
+			count,
+			volley,
+			volleys: Math.floor(count / volley),
+			kinds: AMMO_IDS.map(id => ({ id, count: Math.floor(cargo[id]) })),
+			makings: GOOD_IDS.flatMap(good => {
+				const made = SCRAPPED[good]
+				const have = Math.floor(cargo[good])
+				return made && have ? [{ good, have, ...made }] : []
+			}),
+			dry: this.game.dry,
+			stripping: !!ship.stripping,
+			canStrip: this.game.canStrip,
+			quota: ship.quota ?? QUOTA,
+			prefers: ship.prefers ?? null,
+		}
+	}
+
 	private readFleet(): Pick<Hud, 'fleet' | 'fleetMost' | 'posts'> {
 		const { squadron, world } = this.game
 		const post = (kind: Post['kind'], id: number, name: string) => ({ post: { kind, id }, name, ...squadron.room({ kind, id }) })
@@ -1223,6 +1285,7 @@ export class Session {
 				maxHp: statsFor(s).maxHp,
 				attack: attackOf(statsFor(s)),
 				post: s.post ?? { kind: 'follow', id: 0 },
+				volleys: Math.floor(ammoIn(s.cargo) / cannonsOf(s.category, s.level)),
 				fighting: s.targetId !== null,
 			})),
 			fleetMost: this.game.warshipLimit,

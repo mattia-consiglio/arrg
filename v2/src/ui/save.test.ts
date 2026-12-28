@@ -65,6 +65,35 @@ describe('partite salvate', () => {
 		expect(game.world.routes[0].earned).toBeGreaterThanOrEqual(9)
 	})
 
+	it('le partite di prima delle munizioni ripartono armate, e le scelte sulle palle si ritrovano riaprendo', () => {
+		const memory = new Map<string, string>()
+		vi.stubGlobal('localStorage', { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => memory.set(k, v), removeItem: (k: string) => memory.delete(k) })
+		const game = reopen(version5())
+		const player = game.player!
+		const [port] = game.world.ports.filter(p => p.owner === 'player')
+		expect(player.cargo.ball).toBeGreaterThan(0)
+		expect(port.stock.ball).toBe(port.goal * 2)
+		player.cargo.ball = 0
+		player.cargo.scrap = 7
+		Object.assign(player, { prefers: 'scrap', quota: 5 })
+		game.setLevel(4)
+		game.world.ports.forEach(p => (p.levels.step = p.id === port.id ? 2 : p.levels.step))
+		Object.assign(player, { gold: 10_000, dockPort: port.id, docked: true, x: port.dock.x, z: port.dock.z })
+		player.cargo.ball = 0
+		expect(game.chooseCraft('ball')).toBe(true)
+		game.setArms(port.id, { goal: 200, workshop: 'both' })
+		port.shelf = 3
+		game.squadron.ships[0].cargo.ball = 1
+		expect(writeSave(game, player)).toBe(true)
+		const again = new Game(1, parseSave(JSON.parse(memory.get('arrg2.save')!))!.game)
+		expect(again.player).toMatchObject({ prefers: 'scrap', quota: 5, cargo: { ball: 0 } })
+		const same = again.world.ports.find(p => p.id === port.id)!
+		expect(same).toMatchObject({ goal: 200, workshop: 'both', shelf: 3, step: { to: 'ball' }, levels: { step: 2 } })
+		expect(same.refit).toBeGreaterThan(0)
+		expect(same.buys).toContain('ingot')
+		expect(again.squadron.ships[0].cargo.ball).toBe(1)
+	})
+
 	it('i difensori affondati restano affondati ricaricando, e quelli colpiti restano colpiti', () => {
 		const memory = new Map<string, string>()
 		vi.stubGlobal('localStorage', { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => memory.set(k, v), removeItem: (k: string) => memory.delete(k) })

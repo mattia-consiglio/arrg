@@ -202,14 +202,20 @@ function mend(game: SavedGame): SavedGame {
 			gear: whole(player.gear),
 			cargo: goods(player.cargo),
 		},
-		ports: game.ports.map(port => ({ ...port, chest: orElse(port.chest, 0), stock: goods(port.stock) })),
+		ports: game.ports.map(({ shelf, goal, refit, ...port }) => ({
+			...port,
+			chest: orElse(port.chest, 0),
+			stock: goods(port.stock),
+			// Se mancano, valgono quelli con cui il porto nasce.
+			...Object.fromEntries(Object.entries({ shelf, goal, refit }).filter(([, value]) => Number.isFinite(value))),
+		})),
 		routes: game.routes.map(route => ({
 			...route,
 			stops: route.stops.map(stop => (stop.least === undefined ? stop : { ...stop, least: orElse(stop.least, 0) })),
 			earned: orElse(route.earned, 0),
 			ship: route.ship && { ...route.ship, hp: orElse(route.ship.hp, FULL), gold: orElse(route.ship.gold, 0), gear: whole(route.ship.gear), cargo: goods(route.ship.cargo) },
 		})),
-		fleet: game.fleet?.map(ship => ({ ...ship, hp: orElse(ship.hp, FULL) })),
+		fleet: game.fleet?.map(({ cargo, ...ship }) => ({ ...ship, hp: orElse(ship.hp, FULL), ...(cargo && { cargo: goods(cargo) }) })),
 	}
 }
 const FULL = 1e9
@@ -378,9 +384,9 @@ export function parseSave(from?: ReturnType<typeof read>): LoadedGame | undefine
 export function writeSave({ world, map, vision }: Game, ship: Ship) {
 	const { ports, routes, ships, time, lairs, seas, tally, respawns } = world
 	if (!ownsSave()) return false
-	const { x, z, heading, hp, gold, level, xp, points, gear, cargo, mood, freeRespec } = ship
+	const { x, z, heading, hp, gold, level, xp, points, gear, cargo, mood, freeRespec, prefers, quota } = ship
 	const player: SavedPlayer = {
-		x, z, heading, hp, gold, level, xp, points, gear, cargo, mood, freeRespec,
+		x, z, heading, hp, gold, level, xp, points, gear, cargo, mood, freeRespec, prefers, quota,
 		// Conta solo se è già in porto, non se ci sta andando.
 		dockPort: ship.docked ? ship.dockPort : null,
 	}
@@ -390,6 +396,7 @@ export function writeSave({ world, map, vision }: Game, ship: Ship) {
 			opened: OPENED,
 			at: Date.now(),
 			map,
+			armed: true,
 			time,
 			tally,
 			seas: seas.map(({ number, map, generated, beaten }) => ({
@@ -400,7 +407,9 @@ export function writeSave({ world, map, vision }: Game, ship: Ship) {
 			player,
 			ports: ports
 				.filter(i => i.owner === 'player' || i.levels.store > 1 || i.levels.work > 1 || i.levels.step > 0)
-				.map(({ id, owner, chest, stock, levels, share, truceUntil, garrison }): SavedPort => ({ id, owner, chest, stock, levels, share, truceUntil, garrison })),
+				.map(({ id, owner, chest, stock, levels, share, truceUntil, garrison, step, refit, shelf, goal, workshop }): SavedPort => ({
+					id, owner, chest, stock, levels, share, truceUntil, garrison, craft: step?.to, refit, shelf, goal, workshop,
+				})),
 			guards: [
 				...ships
 					.filter(s => s.owner === 'enemy' && s.guards && s.hp < statsFor(s).maxHp)
@@ -409,8 +418,8 @@ export function writeSave({ world, map, vision }: Game, ship: Ship) {
 			],
 			fleet: ships
 				.filter(s => s.owner === 'player' && isWarship(s))
-				.map(({ x, z, heading, hp, level, points, category, post }): SavedWarship => ({
-					x, z, heading, hp, level, points,
+				.map(({ x, z, heading, hp, level, points, category, post, cargo }): SavedWarship => ({
+					x, z, heading, hp, level, points, cargo,
 					category: category as WarshipId,
 					post: post?.kind === 'escort' ? { ...post, id: routes.findIndex(r => r.id === post.id) } : (post ?? { kind: 'follow', id: 0 }),
 				})),

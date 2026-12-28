@@ -72,7 +72,8 @@ export class Squadron {
 		if (!free) Object.assign(ship, { post: { kind: 'guard', id: ports[0].id }, targetId: null, chasing: false, path: [] })
 	}
 
-	private leader(post: Post): Ship | undefined {
+	/** Chi segue o scorta, undefined per chi difende un porto. */
+	leader(post: Post): Ship | undefined {
 		const { world } = this.realm
 		const id = post.kind === 'follow' ? world.playerId : world.routes.find(r => r.id === post.id)?.shipId
 		return post.kind === 'guard' ? undefined : world.ships.find(s => s.id === id)
