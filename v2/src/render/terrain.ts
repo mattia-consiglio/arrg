@@ -29,6 +29,10 @@ const BEACH = 4.5
 const PLOT = 1.6
 /** Quota del ponte dei moli. */
 export const DECK = 1.2
+/** Quanto il pontile entra nell'isola. */
+const LANDING = 5
+/** Quanto è largo il piano attorno a un laghetto. */
+const POOL = 7
 
 /** Cosa si fa in un porto: decide edifici, attrezzi e movimenti di chi ci lavora. */
 /** `craft` è una lavorazione: l'edificio dipende dalla merce che ne esce. */
@@ -152,6 +156,10 @@ export class Terrain {
 	readonly quarters: Quarter[]
 	/** Dove si costruisce il terreno è dolce. Con `site` ci si lavora, e non crescono alberi. */
 	private readonly flats: { x: number; z: number; r: number; site: boolean; port: Port | null; y?: number }[] = []
+	/** Attorno ai laghetti il terreno è proprio in piano, così l'erba non copre l'acqua e i sassi restano tutti fuori. */
+	private readonly pools: (Point & { y: number })[] = []
+	/** Sotto le case la spiaggia si alza, così le fondamenta non restano per aria. */
+	private readonly bases: (Point & { y: number })[] = []
 	private readonly lanes: Lane[] = []
 	/** Gli stessi sentieri, divisi per zona: il terreno guarda solo quelli vicini. */
 	private readonly laneMap = new Map<string, Lane[]>()
@@ -173,6 +181,8 @@ export class Terrain {
 		this.quarters = ports.filter(p => p.islandId === island.id).map(port => this.quarter(port))
 		for (const quarter of this.quarters) while (quarter.port.shipyard && quarter.slip < 18 && this.ground(quarter.at(quarter.slip - 4, SLIP_SIDE)) < 0.5) quarter.slip++
 		for (const quarter of this.quarters) this.annex(quarter)
+		for (const { work, site } of this.quarters) if (work === 'spring') this.pools.push({ ...site, y: this.ground(site) })
+		this.bases.push(...this.quarters.flatMap(q => this.homes(q)).map(({ x, z }) => ({ x, z, y: this.ground({ x, z }) })))
 		for (const quarter of this.quarters) this.pave(quarter)
 		for (const quarter of this.quarters) this.obstruct(quarter)
 		this.connect()
@@ -418,6 +428,22 @@ export class Terrain {
 		const crag = Math.max(cliff * smooth(0.2, 1.5, inland), smooth(8, 13, y)) * (1 - level)
 		if (crag > 0) y += crag * ((Math.abs(noise(x * 0.42, z * 0.42) * 2 - 1) - 0.4) * 1.7 + (noise(x * 1.1, z * 1.1) - 0.5) * 0.7)
 
+		for (const pool of this.pools) {
+			const d = away(pool, p)
+			if (d < POOL + 4.5) y = mix(pool.y, y, smooth(POOL, POOL + 4.5, d))
+		}
+		for (const base of this.bases)
+			if (Math.abs(base.x - x) < 6 && Math.abs(base.z - z) < 6) y = Math.max(y, Math.min(base.y - Math.max(0, away(base, p) - 3) * 0.4, inland * 0.45))
+		// Sotto il pontile la spiaggia resta più bassa delle assi, e ci arriva proprio dove si sale.
+		for (const { port } of this.quarters) {
+			const [dx, dz] = [port.dock.x - x, port.dock.z - z]
+			if (Math.abs(dx) > 24 || Math.abs(dz) > 24) continue
+			const [sin, cos] = [Math.sin(port.dockHeading), Math.cos(port.dockHeading)]
+			const back = dx * sin + dz * cos - 9 - LANDING
+			const aside = Math.max(0, Math.abs(dx * cos - dz * sin) - buildings.PIER.half - 0.5)
+			if (back < 5 && aside < 3) y = Math.min(y, DECK - 0.5 + 0.42 * smooth(-0.9, 0.7, back) + Math.max(0, back - 0.7) * 0.2 + aside * 0.45)
+		}
+
 		let soil = 0
 		for (const lane of this.laneMap.get(`${Math.floor(x / PATCH)},${Math.floor(z / PATCH)}`) ?? []) {
 			const d = toLane(lane, p)
@@ -496,7 +522,7 @@ export class Terrain {
 	private settle(quarter: Quarter) {
 		const { port, at } = quarter
 		const heading = port.dockHeading
-		const start = at(5, 0)
+		const start = at(LANDING, 0)
 		this.decor.push({
 			...start, y: 0, shade: { r: 0, k: 0 }, small: false,
 			draw: b => b.at(start.x, 0, start.z, heading, () => buildings.pier(b, DECK)),

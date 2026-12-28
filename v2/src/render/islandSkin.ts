@@ -6,10 +6,10 @@ import { POND_COMMON, POND_VERTEX, pondColor } from './pond'
 import { WIND_GLSL } from './wind'
 
 /** Di che cosa è fatta una superficie: ogni materia ha il suo rilievo, tutti nella stessa texture a strati. */
-export const SKIN = { plain: 0, grass: 1, sand: 2, rock: 3, soil: 4, plank: 5, stone: 6, tile: 7, leaf: 8, plaster: 9, bark: 10, molten: 11, block: 12 } as const
+export const SKIN = { plain: 0, grass: 1, sand: 2, rock: 3, soil: 4, plank: 5, stone: 6, tile: 7, leaf: 8, plaster: 9, bark: 10, molten: 11, block: 12, gravel: 13 } as const
 export type SkinId = keyof typeof SKIN
 /** Quante unità di mondo copre il disegno prima di ripetersi. */
-export const SPAN: Record<SkinId, number> = { plain: 8, grass: 13, sand: 15, rock: 9, soil: 9, plank: 3.6, stone: 4.2, tile: 3.4, leaf: 3.4, plaster: 6, bark: 2.4, molten: 2.6, block: 2.3 }
+export const SPAN: Record<SkinId, number> = { plain: 8, grass: 8, sand: 15, rock: 9, soil: 9, plank: 3.6, stone: 4.2, tile: 3.4, leaf: 3.4, plaster: 6, bark: 2.4, molten: 2.6, block: 2.3, gravel: 9 }
 
 const SIZE = 256
 const TAU = Math.PI * 2
@@ -90,22 +90,71 @@ function facets(n: number): Relief {
 	}
 }
 
-/** Tante foglioline o fili d'erba girati a caso, uno sopra l'altro. */
-function dabs(n: number, long: number, wide: number): Relief {
-	const all = Array.from({ length: n * n }, () => ({ x: Math.random(), y: Math.random(), turn: Math.random() * TAU, high: 0.35 + Math.random() * 0.65 }))
+/** Sassolini tondi sparsi: 0 dove non ce n'è. */
+function pebbles(n: number, chance: number): Relief {
+	const all = Array.from({ length: n * n }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() < chance ? 0.16 + Math.random() ** 2 * 0.3 : 0, long: 0.65 + Math.random() * 0.35, turn: Math.random() * TAU }))
 	return (u, v) => {
 		const [i, j] = [Math.floor(u * n), Math.floor(v * n)]
 		let high = 0
 		for (let b = -1; b <= 1; b++)
 			for (let a = -1; a <= 1; a++) {
-				const dab = all[fold(j + b, n) * n + fold(i + a, n)]
-				const [dx, dy] = [u * n - i - a - dab.x, v * n - j - b - dab.y]
-				const [s, c] = [Math.sin(dab.turn), Math.cos(dab.turn)]
-				const inside = 1 - Math.hypot((dx * c + dy * s) / long, (dy * c - dx * s) / wide)
-				if (inside > 0) high = Math.max(high, dab.high * (0.55 + 0.45 * Math.min(1, inside * 2)))
+				const { x, y, r, long, turn } = all[fold(j + b, n) * n + fold(i + a, n)]
+				if (!r) continue
+				const [dx, dy] = [u * n - i - a - x, v * n - j - b - y]
+				const [s, c] = [Math.sin(turn), Math.cos(turn)]
+				const inside = 1 - Math.hypot(dx * c + dy * s, (dy * c - dx * s) / long) / r
+				if (inside > 0) high = Math.max(high, Math.sqrt(inside))
 			}
 		return high
 	}
+}
+
+/**
+ * Erba in piedi, vista da una camera che non gira mai: ogni filo nasce scuro in basso, si piega e schiarisce in punta,
+ * e copre quelli dietro. `v` va verso il fondo della scena. Il prato sembra alto senza un triangolo in più.
+ */
+function blades(count: number): Relief {
+	const field = new Float32Array(SIZE * SIZE).fill(0.1)
+	const clumps = layered(4)
+	const all = Array.from({ length: count }, () => {
+		const [x, y] = [Math.random() * SIZE, Math.random() * SIZE]
+		// Ciuffi alti e radure basse.
+		const lush = clamp((clumps(x / SIZE, y / SIZE) - 0.3) * 2.4)
+		return { x, y, high: (9 + Math.random() * 12) * (0.6 + lush * 0.9), lean: (Math.random() - 0.45) * 15, wide: 1.1 + Math.random() * 1.1, tone: 0.72 + Math.random() * 0.28 + lush * 0.1 }
+	})
+	const copies = all.flatMap(o => [-SIZE, 0, SIZE].map(d => ({ ...o, y: o.y + d }))).filter(o => o.y > -40 && o.y < SIZE + 4)
+	// Dal fondo verso chi guarda: i fili davanti coprono gli altri.
+	for (const { x, y, high, lean, wide, tone } of copies.sort((a, b) => b.y - a.y))
+		for (let k = 0; k < high; k++) {
+			const row = Math.round(y + k)
+			if (row < 0 || row >= SIZE) continue
+			const t = k / high
+			const middle = x + lean * t * t
+			const half = wide * (1 - t * t * 0.85)
+			for (let px = Math.ceil(middle - half); px <= middle + half; px++) field[row * SIZE + (px & WRAP)] = clamp(tone * (0.16 + 0.78 * t ** 0.8) + ((px - middle) / half) * 0.07)
+		}
+	return (u, v) => field[(Math.floor(v * SIZE) & WRAP) * SIZE + (Math.floor(u * SIZE) & WRAP)]
+}
+
+/** Un rametto fitto di foglioline: puntano verso `v`, ognuna con la sua nervatura, e coprono quelle dietro lasciando il buio in mezzo. */
+function leaflets(count: number): Relief {
+	const field = new Float32Array(SIZE * SIZE).fill(0.04)
+	const all = Array.from({ length: count }, (_, i) => ({ x: Math.random() * SIZE, y: (1 - i / count) * SIZE, turn: (Math.random() - 0.5) * 2.1, long: 13 + Math.random() * 9, tone: 0.62 + Math.random() * 0.38 }))
+	for (const { x, y, turn, long, tone } of all) {
+		const [s, c] = [Math.sin(turn), Math.cos(turn)]
+		for (let dy = -long; dy <= long; dy++)
+			for (let dx = -long; dx <= long; dx++) {
+				const along = (dx * s + dy * c) / long
+				if (along < 0 || along > 1) continue
+				const half = Math.sin(Math.PI * along ** 0.75) * long * 0.27
+				const across = Math.abs(dx * c - dy * s)
+				if (across > half) continue
+				const rib = across < 0.7 ? 0.14 : 0
+				const edge = across > half - 1.1 ? 0.2 : 0
+				field[((Math.round(y + dy) + SIZE) & WRAP) * SIZE + ((Math.round(x + dx) + SIZE) & WRAP)] = clamp(tone * (0.3 + along * 0.66) + rib - edge)
+			}
+	}
+	return (u, v) => field[(Math.floor(v * SIZE) & WRAP) * SIZE + (Math.floor(u * SIZE) & WRAP)]
 }
 
 /** Altezza di ogni materia, da 0 a 1. */
@@ -114,10 +163,7 @@ const RELIEFS: Record<SkinId, () => Relief> = {
 		const grain = layered(16)
 		return (u, v) => 0.6 + (grain(u, v) - 0.5) * 0.25
 	},
-	grass: () => {
-		const [blades, clumps] = [dabs(52, 1.05, 0.2), layered(8)]
-		return (u, v) => blades(u, v) * 0.5 + clumps(u, v) * 0.62
-	},
+	grass: () => blades(3600),
 	sand: () => {
 		const [bend, grain, dunes] = [layered(4), layered(64), layered(8)]
 		return (u, v) => 0.5 + 0.13 * Math.sin((v * 17 + bend(u, v) * 3.2) * TAU) * dunes(u, v) + (grain(u, v) - 0.5) * 0.22 + (dunes(u, v) - 0.5) * 0.5
@@ -132,6 +178,15 @@ const RELIEFS: Record<SkinId, () => Relief> = {
 		}
 	},
 	soil: () => {
+		// Terra battuta: liscia e ondulata, con la grana fine, qualche sassolino, buchetti e crepe sottili.
+		const [rough, dents, fine, grit, stones, crumbs, cracks] = [layered(4), layered(16), layered(32), layered(64), pebbles(30, 0.1), pebbles(64, 0.2), layered(8)]
+		return (u, v) => {
+			const crack = Math.max(0, 1 - Math.abs(cracks(u, v) - 0.5) * 46) * Math.max(0, rough(v, u) - 0.42) * 0.8
+			const hollow = Math.max(0, dents(u, v) - 0.58) * 0.9
+			return clamp(0.3 + (rough(u, v) - 0.5) * 0.5 + (fine(u, v) - 0.5) * 0.3 + (grit(u, v) - 0.5) * 0.22 - crack - hollow + stones(u, v) * 0.34 + crumbs(u, v) * 0.14)
+		}
+	},
+	gravel: () => {
 		const [clods, rough] = [cells(26), layered(8)]
 		return (u, v) => Math.min(1, clods(u, v) * 1.8) * 0.4 + rough(u, v) * 0.6
 	},
@@ -210,10 +265,7 @@ const RELIEFS: Record<SkinId, () => Relief> = {
 			return here * (0.5 + 0.5 * Math.min(1, (1 - v * rows + row < 0.2 ? (1 - v * rows + row) / 0.2 : 1)))
 		}
 	},
-	leaf: () => {
-		const [big, small, clumps] = [dabs(17, 1.05, 0.42), dabs(31, 1, 0.42), layered(4)]
-		return (u, v) => Math.max(big(u, v), small(u, v) * 0.72) * 0.95 + clumps(u, v) * 0.12
-	},
+	leaf: () => leaflets(900),
 	plaster: () => {
 		const [rough, cracks] = [layered(8), cells(4)]
 		return (u, v) => 0.62 + (rough(u, v) - 0.5) * 0.55 - (cracks(u, v) < 0.018 ? 0.22 : 0)
@@ -321,14 +373,18 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 				'#include <color_fragment>',
 				`#include <color_fragment>
 				vec3 up = normalize(vUp);
-				vec4 meadow = ${at('grass', 'vAt.xz')};
+				// L'erba è disegnata in piedi, nel verso di chi guarda: a destra e verso il fondo della scena.
+				vec2 stand = vec2(vAt.x - vAt.z, -vAt.x - vAt.z) * 0.7071;
+				vec4 meadow = ${at('grass', 'stand')};
+				float patchy = texture(uRelief, vec3(vAt.zx / 27.0, 0.0)).a - 0.5;
 				float broad = texture(uRelief, vec3(vAt.xz / 71.0, 0.0)).a - 0.5;
 				// Ogni materia si legge solo dove c'è: su un prato la roccia non costa niente.
 				vec3 alongX = dFdx(vAt), alongY = dFdy(vAt);
 				vec4 beach = vec4(0.5), earth = vec4(0.5), cliff = vec4(0.5);
 				vec3 crag = vec3(0.0);
-				if (vGround.x > 0.02 || vAt.y < 1.2) beach = ${inside('sand', 'xz')};
+				if (vGround.x > 0.02 || vAt.y < 1.4) beach = ${inside('sand', 'xz')};
 				if (vGround.z > 0.02) earth = ${inside('soil', 'xz')};
+				vec4 chips = vec4(0.5);
 				if (vGround.y > 0.02 || vAt.y > 11.5) {
 				#ifdef USE_SHADOWMAP
 					vec3 facing = pow(abs(up), vec3(3.0));
@@ -338,6 +394,9 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 					vec4 cliffZ = ${inside('rock', 'xy')};
 					cliff = cliffX * facing.x + cliffY * facing.y + cliffZ * facing.z;
 					crag = vec3(0.0, cliffX.y - 0.5, cliffX.x - 0.5) * facing.x + vec3(cliffY.x - 0.5, 0.0, cliffY.y - 0.5) * facing.y + vec3(cliffZ.x - 0.5, cliffZ.y - 0.5, 0.0) * facing.z;
+					// Da vicino la roccia ha pori, scheggiature e vene: la stessa grana della pietra lavorata, più fitta.
+					chips = facing.y > 0.5 ? ${inside('block', 'xz')} : facing.x > facing.z ? ${inside('block', 'zy')} : ${inside('block', 'xy')};
+					cliff.b = clamp((cliff.b - 0.5) * 1.35 + 0.5 + (chips.b - 0.45) * 0.95, 0.0, 1.0);
 				#else
 					// Effetti ridotti: un solo disegno, visto dal lato a cui la parete è rivolta di più.
 					vec3 facing = abs(up);
@@ -346,20 +405,32 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 					else { cliff = ${inside('rock', 'xy')}; crag = vec3(cliff.x - 0.5, cliff.y - 0.5, 0.0); }
 				#endif
 				}
-				float ragged = (meadow.b - 0.5) * 0.7 + (meadow.a - 0.5) * 0.7;
+				float ragged = (meadow.b - 0.45) * 0.8 + patchy * 0.7;
 				// I confini sono frastagliati: un ciuffo qui, un sasso là.
-				float sandy = smoothstep(0.38, 0.62, vGround.x + ragged * 0.55);
-				float rocky = smoothstep(0.40, 0.58, vGround.y + (cliff.b - 0.5) * 0.7 + broad * 0.25);
-				float bare = smoothstep(0.34, 0.66, vGround.z + ragged * 0.6);
+				// Dove arriva la spuma l'erba non cresce, nemmeno tra gli scogli.
+				float sandy = smoothstep(0.38, 0.62, vGround.x + smoothstep(1.4, 0.7, vAt.y) + ragged * 0.55);
+				float rocky = smoothstep(0.40, 0.58, vGround.y + (cliff.b - 0.5) * 0.55 - (meadow.b - 0.45) * 0.45 + broad * 0.25);
+				float bare = smoothstep(0.34, 0.66, vGround.z + mix(ragged * 0.6, (earth.b - 0.5) * 0.5 + patchy * 0.3, max(sandy, rocky)));
 				float snowy = smoothstep(16.5, 18.5, vAt.y + (cliff.b - 0.5) * 5.0 + broad * 4.0) * smoothstep(0.45, 0.72, up.y);
 
-				vec3 grass = diffuseColor.rgb * (0.52 + meadow.b * 0.86);
-				grass = mix(grass, grass * vec3(1.32, 1.12, 0.72), smoothstep(0.0, 0.34, broad + (meadow.a - 0.5) * 0.5));
-				grass *= 1.0 - 0.3 * smoothstep(0.02, 0.32, -broad + (meadow.a - 0.5) * 0.4);
+				// Scura e fredda alla radice, chiara e calda in punta.
+				vec3 grass = diffuseColor.rgb * mix(vec3(0.40, 0.50, 0.42), vec3(1.34, 1.27, 0.98), smoothstep(0.1, 0.88, meadow.b + 0.3 * max(smoothstep(0.1, 0.5, vGround.x), smoothstep(0.15, 0.6, vGround.z) * 0.6)));
+				grass = mix(grass, grass * vec3(1.36, 1.12, 0.70), smoothstep(0.0, 0.34, broad + patchy * 0.5));
+				grass *= 1.0 - 0.3 * smoothstep(0.02, 0.32, -broad + patchy * 0.4);
+				#ifdef USE_SHADOWMAP
+				// Le folate piegano i fili e ne mostrano il lato chiaro.
+				float gust = texture(uRelief, vec3(vAt.xz / 33.0 - vec2(${WIND_GLSL}) * uTime * 0.045, 0.0)).a;
+				grass *= 0.93 + 0.3 * smoothstep(0.55, 0.85, gust) * meadow.b;
+				#endif
 				vec3 dry = vec3(0.800, 0.610, 0.330) * (0.72 + beach.b * 0.5) * (0.93 + (beach.a - 0.5) * 0.35);
-				vec3 clay = vec3(0.330, 0.205, 0.105) * (0.55 + earth.b * 0.85) * (0.9 + (earth.a - 0.5) * 0.5);
+				// Terra battuta: chiara e polverosa dove si passa, scura e umida verso l'erba, con i sassolini grigi.
+				vec3 clay = mix(vec3(0.235, 0.140, 0.072), vec3(0.430, 0.292, 0.168), smoothstep(0.55, 1.0, vGround.z + patchy * 0.5 + (earth.a - 0.5) * 0.35)) * (0.62 + earth.b * 0.9);
+				clay = mix(clay, vec3(0.36, 0.33, 0.28) * (0.4 + earth.b * 0.85), smoothstep(0.56, 0.68, earth.b) * 0.75);
 				float strata = 0.92 + 0.16 * sin(vAt.y * 3.1 + (cliff.a - 0.5) * 9.0);
 				vec3 stone = mix(vec3(0.255, 0.238, 0.215), vec3(0.150, 0.150, 0.155), smoothstep(0.35, 0.7, cliff.a)) * (0.42 + cliff.b * 1.25) * strata;
+				// Licheni a macchie, chiari e gialli, e una fascia scura di alghe dove arriva il mare.
+				stone = mix(stone, mix(vec3(0.36, 0.36, 0.30), vec3(0.40, 0.31, 0.10), step(0.5, chips.a)) * (0.5 + cliff.b), 0.6 * smoothstep(0.60, 0.72, cliff.a * 0.5 + chips.b * 0.6 + patchy * 0.3) * smoothstep(1.2, 2.2, vAt.y));
+				stone = mix(stone, vec3(0.062, 0.072, 0.042) * (0.5 + cliff.b), 0.8 * smoothstep(1.0, 0.45, vAt.y + (cliff.b - 0.5) * 0.7));
 				// Sul piano, tra i sassi, cresce il muschio.
 				stone = mix(stone, diffuseColor.rgb * 0.62, 0.55 * smoothstep(0.55, 0.85, up.y) * smoothstep(0.55, 0.40, cliff.b) * step(vAt.y, 14.0));
 
@@ -390,10 +461,11 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 			.replace('#include <specularmap_fragment>', 'float specularStrength = ((0.05 + snowy * 0.1) * (1.0 - rocky * 0.8) + wet * 0.9) * (1.0 - froth);')
 			.replace(
 				'#include <normal_fragment_maps>',
-				`vec2 flatSlope = (meadow.xy - 0.5) * 1.5 * (1.0 - sandy) + (beach.xy - 0.5) * 1.1 * sandy;
+				`vec2 blade = (meadow.xy - 0.5) * 1.1;
+				vec2 flatSlope = vec2(blade.x - blade.y, -blade.x - blade.y) * 0.7071 * (1.0 - sandy) + (beach.xy - 0.5) * 1.1 * sandy;
 				flatSlope = mix(flatSlope, (earth.xy - 0.5) * 1.8, bare * (1.0 - sandy)) * (1.0 - snowy * 0.8);
 				vec3 rough = vec3(flatSlope.x, 0.0, flatSlope.y) * (1.0 - rocky);
-				rough += crag * 4.2 * rocky;
+				rough += (crag * 4.2 + vec3(chips.x - 0.5, 0.0, chips.y - 0.5) * 1.5) * rocky;
 				normal = normalize(normal - normalMatrix * rough);`,
 			)
 	}
@@ -418,7 +490,7 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 				float molten = step(abs(layer - ${SKIN.molten.toFixed(1)}), 0.5), rocky = step(abs(layer - ${SKIN.rock.toFixed(1)}), 0.5);
 				vec4 relief = texture(uRelief, vec3(vSkin.x, vSkin.y - molten * uTime * 0.35, layer));
 				// La pietra lavorata ha anche una grana fine, che da vicino si stringe invece di sgranarsi in quadretti.
-				float hewn = step(abs(layer - ${SKIN.stone.toFixed(1)}), 0.5) + step(${SKIN.block - 0.5}, layer);
+				float hewn = step(abs(layer - ${SKIN.stone.toFixed(1)}), 0.5) + step(abs(layer - ${SKIN.block.toFixed(1)}), 0.5);
 				vec2 skinX = dFdx(vSkin.xy), skinY = dFdy(vSkin.xy);
 				if (hewn > 0.5) {
 					vec4 fine = textureGrad(uRelief, vec3(vSkin.yx * 3.7 + 0.31, ${SKIN.block.toFixed(1)}), skinX.yx * 3.7, skinY.yx * 3.7);
@@ -428,6 +500,12 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 					diffuseColor.rgb *= mix(vec3(1.12, 1.0, 0.84), vec3(0.88, 0.96, 1.05), smoothstep(0.25, 0.75, hue));
 					diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.34))) * vec3(0.98, 1.06, 0.72), 0.45 * smoothstep(0.62, 0.8, fine.a + (fine.b - 0.5) * 0.5));
 					diffuseColor.rgb *= mix(vec3(0.7, 0.62, 0.54), vec3(1.0), smoothstep(0.08, 0.36, relief.b));
+				}
+				if (rocky > 0.5) {
+					// La roccia naturale: la stessa grana, crepe più scure, licheni in alto e alghe al pelo dell'acqua.
+					vec4 fine = textureGrad(uRelief, vec3(vSkin.yx * 3.1 + 0.17, ${SKIN.block.toFixed(1)}), skinX.yx * 3.1, skinY.yx * 3.1);
+					relief.xyz += (fine.yxz - vec3(0.5, 0.5, 0.45)) * vec3(0.8, 0.8, 0.6);
+					diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.42, 0.42, 0.35), vec3(0.46, 0.36, 0.12), step(0.52, fine.a)), 0.5 * smoothstep(0.60, 0.72, relief.a * 0.55 + fine.b * 0.6));
 				}
 				if (abs(layer - ${SKIN.tile.toFixed(1)}) < 0.5) {
 					// Ogni coppo ha la sua cottura: chiari, scuri, e qualcuno dove la tinta è venuta via e torna fuori la terracotta.
@@ -443,9 +521,9 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 					diffuseColor.rgb = mix(diffuseColor.rgb, tint * vec3(0.95, 1.12, 0.62), 0.5 * smoothstep(0.6, 0.8, relief.a + (fine.a - 0.5) * 0.4));
 					diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.1, 0.34, relief.b));
 				}
-				// Le foglie sono già disegnate una per una: il rilievo dà solo le venature, e non sono mai lucide come plastica.
-				float leafy = step(abs(layer - ${SKIN.leaf.toFixed(1)}), 0.5);
-				diffuseColor.rgb *= mix(0.36 + relief.b * 1.08, 0.74 + relief.b * 0.42, leafy) * (0.86 + relief.a * 0.28);
+				// Ogni fronda è un rametto disegnato foglia per foglia, buio in mezzo. Non è mai lucida come plastica.
+				float leafy = step(abs(layer - ${SKIN.leaf.toFixed(1)}), 0.5) + step(abs(layer - ${SKIN.grass.toFixed(1)}), 0.5);
+				diffuseColor.rgb *= mix(0.36 + relief.b * 1.08, 0.2 + relief.b * 1.5, leafy) * (0.86 + relief.a * 0.28);
 				// La pietra non è mai di un colore solo: chiara dove sporge, bruna e umida nelle fessure.
 				diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.62, 0.55, 0.48), vec3(1.22, 1.18, 1.10), smoothstep(0.25, 0.75, relief.b + (relief.a - 0.5) * 0.6)), rocky);`,
 			)
