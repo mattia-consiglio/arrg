@@ -624,6 +624,8 @@ export class View {
 
 	/** Un pannello sta accanto alla mappa anche senza una rotta da modificare. */
 	beside = false
+	/** Di quanti pixel il pannello scosta la vista: cambia a poco a poco, così aprirlo o chiuderlo non dà scatti. */
+	private readonly shift = { x: 0, y: 0 }
 
 	/** Porta la mappa su un punto, abbastanza vicina da riconoscerlo, o da vedere `height` metri di mare. */
 	lookAt({ x, z }: Point, height = Math.min(this.mapHeight, 480)) {
@@ -662,7 +664,7 @@ export class View {
 		if (this.mapOpen) {
 			// Un gesto lento arriva a piccoli passi: oltre il limite si sommano.
 			const wanted = this.mapHeight * (this.mapHeight <= MIN_MAP ? this.pull : 1) * factor
-			this.pull = this.editing || this.beside ? 1 : Math.min(1, wanted / MIN_MAP)
+			this.pull = this.editing ? 1 : Math.min(1, wanted / MIN_MAP)
 			// Avvicinando ancora la mappa si entra nel gioco, nel punto che si stava guardando.
 			if (this.pull < 1 / PULL) this.dive()
 			else this.mapHeight = Math.max(MIN_MAP, Math.min(this.whole, wanted))
@@ -677,7 +679,7 @@ export class View {
 
 	/** Quanto conta allargare le dita: più la mappa è lontana più avvicina, così basta sempre un gesto per uscirne. */
 	get pinchGain() {
-		if (!this.mapOpen || this.editing || this.beside) return 1
+		if (!this.mapOpen || this.editing) return 1
 		return Math.max(1, Math.log((Math.min(this.whole, this.mapHeight) * PULL) / MIN_MAP) / Math.log(FULL_PINCH))
 	}
 
@@ -798,9 +800,12 @@ export class View {
 		const pitch = mix(ISO_PITCH, TOP_PITCH, t)
 		const yaw = mix(ISO_YAW, 0, t)
 		const jolt = this.shake * (1 - t)
-		const aside = (this.covered / 2 / this.height) * this.span
+		const settle = 1 - Math.exp(-dt * 8)
+		this.shift.x += (this.covered / 2 - this.shift.x) * settle
+		this.shift.y += (this.coveredBelow / 2 - this.shift.y) * settle
+		const aside = (this.shift.x / this.height) * this.span
 		const cx = mix(this.focus.x, this.mapCentre.x - aside, t) + (Math.random() - 0.5) * jolt
-		const below = (this.coveredBelow / 2 / this.height) * this.span
+		const below = (this.shift.y / this.height) * this.span
 		const cz = mix(this.focus.z, this.mapCentre.z + below, t) + (Math.random() - 0.5) * jolt
 		const flat = Math.cos(pitch) * 200
 		this.camera.position.set(cx + Math.sin(yaw) * flat, Math.sin(pitch) * 200, cz + Math.cos(yaw) * flat)

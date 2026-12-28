@@ -979,6 +979,11 @@ export class Session {
 		this.sound.step(dt, this.game.inBattle)
 		const selected = this.game.ship(this.view.selectedId)
 		if (!selected || !this.game.sees(selected)) this.view.selectedId = null
+		// Avvicinando la mappa durante la ricerca si torna al gioco: il pannello si chiude, la caccia in corso continua.
+		if (this.search && !this.view.mapOpen) {
+			this.putAway()
+			this.publish()
+		}
 		const edited = this.game.world.routes.find(r => r.id === this.editing) ?? null
 		this.view.editing = edited
 		this.view.hideouts = this.hideouts(this.view.mapOpen)
