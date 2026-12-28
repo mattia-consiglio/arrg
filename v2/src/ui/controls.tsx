@@ -19,7 +19,7 @@ interface TabsProps<T extends string> {
 export const Tabs = <T extends string>({ tabs, value, change }: TabsProps<T>) => (
 	<div className="tabs" role="tablist">
 		{(Object.keys(tabs) as T[]).map(name => (
-			<button key={name} className="with-icon" role="tab" aria-selected={value === name} onClick={() => change(name)}>
+			<button key={name} className="with-icon" role="tab" data-tab={name} aria-selected={value === name} onClick={() => change(name)}>
 				<Icon name={tabs[name].icon} size={24} /> {tabs[name].label}
 			</button>
 		))}

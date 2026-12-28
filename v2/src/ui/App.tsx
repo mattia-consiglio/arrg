@@ -13,6 +13,7 @@ import { PortPanel, type Links } from './PortPage'
 import { SettingsPanel, ShipPanel, type PanelName } from './Panels'
 import { DashButton, WarshipCard } from './FleetPanels'
 import { Bench } from './Bench'
+import { MissionCard, MissionsPanel, Party } from './Missions'
 import { capacity, clock, decimal, fixed } from './format'
 import { markLost } from './save'
 import { Victory } from './Seas'
@@ -48,6 +49,15 @@ export function App() {
 			<canvas ref={canvas} className="sea" />
 			<div ref={overlay} className="tags" aria-hidden="true" />
 			{session && <Panels session={session} />}
+			{/* Il dito che indica dove toccare sta davanti a tutto, anche ai pannelli. */}
+			{session && (
+				<div className="guide" ref={session.guide.hold} aria-hidden="true" hidden>
+					<i />
+					<span>
+						<img alt="" />
+					</span>
+				</div>
+			)}
 			{session?.diagnosing && <DiagnosisCard read={session.diagnosis} />}
 			{failed && <Failure />}
 		</>
@@ -263,6 +273,8 @@ function Panels({ session }: { session: Session }) {
 					)}
 				</section>
 			)}
+			{!panel && !editing && !hud.search && !hud.sunk && <MissionCard hud={hud} session={session} open={() => setPanel('missions')} />}
+			{hud.party && !panel && !editing && !hud.search && <Party key={hud.party.id} prize={hud.party} session={session} />}
 			{hud.siege && !panel && !editing && (
 				<button className={`siege with-icon ${hud.siege.arrived ? 'hot' : ''}`} onClick={() => session.defend(hud.siege!.portId)}>
 					<Icon name="danger" size={24} />
@@ -282,7 +294,7 @@ function Panels({ session }: { session: Session }) {
 				<LevelUp key={hud.levelUp.level} {...hud.levelUp} close={session.closeLevelUp} assign={() => setPanel('ship')} />
 			)}
 			<div className="messages" role="status">
-				{hud.message && !(hud.levelUp && !panel) && <p key={hud.message.id}>{hud.message.text}</p>}
+				{hud.message && !((hud.levelUp || hud.party) && !panel) && <p key={hud.message.id}>{hud.message.text}</p>}
 				{hud.sunk && <p className="lost">La tua nave è affondata</p>}
 			</div>
 			{panel === 'ship' && !hud.sunk && (
@@ -291,6 +303,7 @@ function Panels({ session }: { session: Session }) {
 			)}
 			{panel === 'shop' && portId !== null && <PortPanel key={portId} portId={portId} hud={hud} session={session} close={close} {...links} />}
 			{panel === 'harbours' && <HarbourPanel hud={hud} session={session} close={close} />}
+			{panel === 'missions' && <MissionsPanel hud={hud} session={session} close={close} />}
 			{panel === 'settings' && <SettingsPanel hud={hud} session={session} close={close} />}
 			{panel === 'routes' && (
 				<CompanyPanel

@@ -8,7 +8,7 @@
 		--foot: max(8px, env(safe-area-inset-bottom));
 		--edge: 10px;
 		padding: max(8px, env(safe-area-inset-top)) var(--edge) calc(var(--foot) + var(--bar) + 8px);
-		grid-template: auto 1fr auto auto / 1fr auto;
+		grid-template: auto 1fr auto auto auto / 1fr auto;
 		gap: 8px;
 	}
 
@@ -145,6 +145,19 @@
 		grid-area: 2 / 1 / auto / -1;
 		align-self: end;
 		justify-self: end;
+	}
+
+	/* La missione è la riga più vicina al pollice. */
+	.mission {
+		position: static;
+		grid-area: 5 / 1 / auto / -1;
+		max-width: none;
+	}
+	.hud:has(> .mission) .siege {
+		top: auto;
+	}
+	.party.plain {
+		inset: calc(max(8px, env(safe-area-inset-top)) + 140px) 0 auto;
 	}
 
 	/* I pannelli salgono dal basso: titolo in alto, linguette e chiusura in basso, sopra la barra. */

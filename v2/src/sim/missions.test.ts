@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest'
+import { GOODS, NO_GOODS, pointsFor, statsFor } from './data'
+import { Game, type SavedGame } from './game'
+import { MISSIONS, type Mission } from './missions'
+import { cargoUsed } from './progress'
+import type { GoodId } from './types'
+
+const run = (game: Game, seconds: number, each?: () => unknown) => {
+	for (let t = 0; t < seconds; t += 1 / 30) {
+		game.step(1 / 30)
+		if (each?.() === true) return
+	}
+}
+const mission = (id: string): Mission => MISSIONS.find(m => m.id === id)!
+const ids = (list: Mission[]) => list.map(m => m.id)
+
+/** Una partita di prima delle missioni, a un certo punto della storia. */
+const old = (level: number, patch: Partial<SavedGame> = {}): SavedGame => {
+	const { x, z, heading, hp, gold, xp, gear, cargo, mood, freeRespec } = new Game(1).player!
+	return {
+		map: 1, generated: true, routes: [],
+		player: { x, z, heading, hp, gold, xp, gear, cargo, mood, freeRespec, level, points: pointsFor('flagship', level), dockPort: null },
+		ports: [{ id: 1, chest: 0, stock: { ...NO_GOODS }, levels: { store: 1, work: 1 } }],
+		...patch,
+	}
+}
+
+describe('missioni', () => {
+	it('una partita nuova comincia dalla prima, e uscendo dal porto la compie', () => {
+		const game = new Game(3)
+		run(game, 1)
+		expect(game.missions.current?.id).toBe('salpa')
+		expect(game.missions.owed).toEqual([])
+		game.sailTo(game.missions.current!.aim!(game)!.at)
+		run(game, 30, () => game.missions.current?.id !== 'salpa')
+		expect(ids(game.missions.owed)).toEqual(['salpa'])
+		expect(game.world.events).toContainEqual({ type: 'mission', id: 'salpa' })
+	})
+
+	it('il premio arriva solo riscuotendolo, e una volta sola', () => {
+		const game = new Game(3)
+		game.missions.log.met.push('salpa')
+		run(game, 2)
+		expect(game.player!.gold).toBe(0)
+		expect(game.missions.claim('salpa')).toEqual(mission('salpa').reward)
+		expect(game.player!.gold).toBe(mission('salpa').reward.gold)
+		expect(game.missions.claim('salpa')).toBeNull()
+		expect(game.missions.claim('affonda')).toBeNull()
+	})
+
+	it('senza posto in stiva il premio aspetta tutto intero', () => {
+		const game = new Game(3)
+		const player = game.player!
+		game.missions.log.met.push('conquista')
+		player.cargo = { ...NO_GOODS, food: statsFor(player).hold - 15 }
+		expect(game.missions.problem(mission('conquista'))).toEqual({ kind: 'hold', need: 16, free: 15 })
+		expect(game.missions.claim('conquista')).toBeNull()
+		expect(player.gold).toBe(0)
+		player.cargo.food--
+		expect(game.missions.claim('conquista')).not.toBeNull()
+		expect(player.cargo.plank).toBe(8)
+		expect(cargoUsed(player.cargo)).toBe(statsFor(player).hold)
+	})
+
+	it('il cannone in regalo si monta sulla nave, senza superarne il livello', () => {
+		const game = new Game(3)
+		const player = game.player!
+		game.missions.log.met.push('livello-2')
+		player.gear.guns = 1
+		expect(game.missions.problem(mission('livello-2'))).toEqual({ kind: 'gear', level: 2 })
+		game.setLevel(2)
+		const { damage } = statsFor(player)
+		game.missions.claim('livello-2')
+		expect(player.gear.guns).toBe(2)
+		expect(statsFor(player).damage).toBeGreaterThan(damage)
+	})
+
+	it('chi ha già vinto un mare non riceve missioni da principiante, né i loro premi', () => {
+		const game = new Game(1, old(14, { sea: 1, beaten: true }))
+		const before = game.player!.gold
+		run(game, 2)
+		expect(game.missions.current?.id).toBe('altro-mare')
+		expect(game.missions.owed).toEqual([])
+		expect(game.player!.gold - before).toBeLessThan(30)
+		const away = new Game(1, old(14, { sea: 2 }))
+		run(away, 2)
+		expect(away.missions.current?.id).toBe('isola-lontana')
+		expect(away.missions.owed).toEqual([])
+		// Tornato nel primo mare, non deve ripartire per una seconda volta.
+		expect(new Game(1, old(14, { sea: 1, beaten: true, others: [{ sea: 2 }] })).missions.current?.id).toBe('isola-lontana')
+	})
+
+	it('una partita appena cominciata riprende da ciò che le manca', () => {
+		const game = new Game(1, old(3, { tally: { seconds: 9, sunk: 4, beasts: 0, conquered: 0, lost: 0 } }))
+		run(game, 1)
+		expect(game.missions.current?.id).toBe('salpa')
+		expect(game.missions.log.claimed).toEqual(expect.arrayContaining(['affonda', 'livello-2', 'punti']))
+		expect(game.missions.owed).toEqual([])
+		expect(new Game(1, old(5)).missions.current?.id).toBe('conquista')
+	})
+
+	it('ciò che è compiuto o da riscuotere resta anche riaprendo, e chi perde livelli non torna indietro', () => {
+		const log = { met: ['salpa', 'affonda', 'livello-2', 'una-tolta-dal-gioco'], claimed: ['salpa'], seen: ['loot' as const] }
+		const game = new Game(1, old(1, { missions: log }))
+		expect(ids(game.missions.owed)).toEqual(['affonda', 'livello-2'])
+		run(game, 1)
+		expect(game.missions.log.met).toContain('livello-2')
+		expect(ids(game.missions.owed)).toContain('bottino')
+	})
+
+	it('ogni missione ha un testo, un premio che entra in una stiva vuota e una meta dentro il mare', () => {
+		for (const seed of [1, 2, 3]) {
+			const game = new Game(seed)
+			run(game, 1)
+			for (const { id, text, reward, progress, aim } of MISSIONS) {
+				expect(text(game), id).not.toMatch(/undefined|null/)
+				const size = Object.entries(reward.goods ?? {}).reduce((sum, [good, n]) => sum + n * GOODS[good as GoodId].size, 0)
+				expect(size, id).toBeLessThanOrEqual(statsFor({ level: 1, category: 'flagship', points: pointsFor('flagship', 1) }).hold)
+				if (progress) expect(progress(game).every(Number.isFinite), id).toBe(true)
+				const at = aim?.(game)?.at
+				if (at) expect(Math.max(Math.abs(at.x), Math.abs(at.z)), id).toBeLessThan(game.world.size / 2)
+			}
+		}
+	})
+
+	it('conquistando porti si compiono le missioni di conquista', () => {
+		const game = new Game(2)
+		for (const port of game.world.ports) port.owner = 'player'
+		run(game, 1)
+		expect(ids(game.missions.owed)).toEqual(expect.arrayContaining(['conquista', 'cantiere', 'isola', 'due-isole']))
+		expect(game.missions.log.met).not.toContain('ammiraglio')
+	})
+})

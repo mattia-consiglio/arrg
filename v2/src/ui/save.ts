@@ -2,6 +2,7 @@ import { isWarship, type WarshipId, NO_GEAR, NO_GOODS, pointsFor, STARTING_MOOD,
 import type { Volumes } from '../audio/sound'
 import type { SavedGame, SavedGuard, SavedPlayer, SavedPort, SavedRoute, SavedWarship } from '../sim/game'
 import { mapOfSea } from '../sim/seas'
+import type { MissionLog } from '../sim/missions'
 import type { Gear, GoodId, Goods, Ship, Tally, Trials, World } from '../sim/types'
 import { fogCells } from '../sim/vision'
 
@@ -294,7 +295,7 @@ export const seasElsewhere = () => distant.map(({ sea, beaten, ports, at }) => (
 
 /** Porta il giocatore e la flotta che lo segue in un altro mare. Il mare di prima resta com'è, e continua a produrre. */
 export function sailAway(to: number) {
-	const { player, tally, fleet = [], ...here } = read()
+	const { player, tally, missions, fleet = [], ...here } = read()
 	delete here.others
 	delete here.arriving
 	const followers = fleet.filter((s: SavedWarship) => s.post.kind === 'follow')
@@ -319,6 +320,7 @@ export function sailAway(to: number) {
 		player: { ...player, dockPort: landing },
 		fleet: [...((target as { fleet?: SavedWarship[] }).fleet ?? []), ...followers],
 		tally: tally as Tally,
+		missions: missions as MissionLog,
 		others: [...distant.filter(s => s.sea !== to), left],
 		arriving: true,
 		opened: 0,
@@ -326,7 +328,7 @@ export function sailAway(to: number) {
 }
 
 /** Falso se questa finestra non può più salvare. */
-export function writeSave({ map, generated, ports, routes, ships, explored, time, lairs, sea, beaten, tally, respawns }: World, ship: Ship) {
+export function writeSave({ map, generated, ports, routes, ships, explored, time, lairs, sea, beaten, tally, respawns }: World, ship: Ship, missions?: MissionLog) {
 	if (!ownsSave()) return false
 	const { x, z, heading, hp, gold, level, xp, points, gear, cargo, mood, freeRespec } = ship
 	const player: SavedPlayer = {
@@ -346,6 +348,7 @@ export function writeSave({ map, generated, ports, routes, ships, explored, time
 			sea: sea.number,
 			beaten,
 			tally,
+			missions,
 			others: distant,
 			lairs: lairs.map(lair => (lair.shipId === null ? Math.max(0, lair.left) : 0)),
 			player,
@@ -389,6 +392,8 @@ export interface Settings {
 	cubeFog: boolean
 	/** I danni fatti e ricevuti, in numeri sopra le navi. */
 	damageNumbers: boolean
+	/** Le missioni compiute si festeggiano. Spento, basta un avviso. */
+	missionParties: boolean
 	/** Mostra gli strumenti per provare il gioco. */
 	debug: boolean
 	/** Gli aiuti accesi per le prove. */
@@ -405,6 +410,7 @@ export function loadSettings(): Settings {
 		richEffects: localStorage.getItem('arrg2.effects') !== 'low',
 		cubeFog: true,
 		damageNumbers: true,
+		missionParties: true,
 		debug: false,
 		trials: NO_TRIALS,
 		bench: false,

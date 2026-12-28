@@ -28,6 +28,9 @@ import { FACTIONS } from '../sim/factions'
 import { suggestRoutes } from '../sim/advice'
 import { goodsIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
 import { Cloud } from './cloud'
+import { CHAPTERS, MISSIONS, type Mission, type Reward } from '../sim/missions'
+import { Guide, stepsOf } from './guide'
+import type { IconName } from './Icon'
 import { Anchored, type Box } from './anchored'
 import { DamageNumbers } from './damageNumbers'
 import { sailAway, seasElsewhere, adoptSave, loadSave, loadSettings, markLost, NO_TRIALS, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
@@ -49,6 +52,12 @@ const COMPASS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'oves
 /** Secondi tra una copia su Drive e la successiva. */
 const CLOUD_EVERY = 120
 const MAX_FRAME = 0.1
+/** Quanto resta a schermo una missione compiuta: la festa, oppure il solo avviso. */
+const PARTY_SECONDS = 14
+const NOTICE_SECONDS = 8
+/** Entro questa distanza dal molo si è nel porto indicato, e entro l'altra ci si sta già andando. */
+const DOCK_REACH = 40
+const UNDER_WAY = 45
 const MAX_STEP = 1 / 30
 
 export interface Hud {
@@ -235,6 +244,22 @@ export interface Hud {
 	/** Appena salito di livello: la festa resta qualche secondo. */
 	levelUp: { level: number; points: number; abilities: { name: string; effect: string }[] } | null
 	message: { id: number; text: string } | null
+	/** La missione da fare adesso. */
+	mission: { id: string; title: string; text: string; icon: IconName; chapter: string; reward: Reward; progress: [number, number] | null } | null
+	owed: Owed[]
+	/** La missione appena compiuta, da festeggiare. */
+	party: Owed | null
+	missions: { done: number; all: number }
+}
+
+/** Una missione compiuta con il premio ancora da prendere. */
+export interface Owed {
+	id: string
+	title: string
+	icon: IconName
+	reward: Reward
+	/** Perché adesso non si può riscuotere. */
+	problem: string | null
 }
 
 export interface CargoPick {
@@ -864,6 +889,7 @@ export class Session {
 				const { player } = this.game
 				if (player) this.say(`Cannonate a ${COMPASS[Math.round(Math.atan2(event.at.x - player.x, player.z - event.at.z) / (Math.PI / 4) + 8) % 8]}: Marina e Bucanieri si danno battaglia`, 6)
 			}
+			if (event.type === 'mission') this.parties.push(event.id)
 			if (event.type === 'united') this.say('Marina e Bucanieri si alleano contro di te!', 5)
 			if (event.type === 'boss') this.say(`${upper(this.game.world.sea.admiral)} è in mare! Cerca la corona sulla mappa`, 9)
 			if (event.type === 'bossBeaten') {
@@ -890,6 +916,8 @@ export class Session {
 		this.handles.sync(edited)
 		this.placeLabels()
 		this.placePrize(dt)
+		this.pointOut(dt)
+		this.entertain(dt)
 		if (this.view.mapProgress < 0.5) this.damages.update(dt)
 		else this.damages.clear()
 
@@ -904,6 +932,118 @@ export class Session {
 		this.saveLeft -= dt
 		this.refreshCloud(dt)
 		if (this.saveLeft <= 0) this.save()
+	}
+
+	// --- Missioni ---
+
+	readonly guide = new Guide()
+	/** La missione di cui il giocatore ha chiesto dove si compie. */
+	private shown: string | null = null
+	/** Missioni compiute da annunciare, la prima è quella a schermo. */
+	private parties: string[] = []
+	private partyLeft = 0
+	get partying() {
+		return this.settings.missionParties
+	}
+
+	/** Porta la visuale dove si compie la missione, e da lì il dito indica cosa toccare. */
+	showMission = () => {
+		const { current } = this.game.missions
+		if (!current) return
+		this.shown = current.id
+		const aim = current.aim?.(this.game)
+		if (aim) {
+			if (this.view.mapOpen) this.view.lookAt(aim.at)
+			else this.view.visit(aim.at)
+			if (aim.shipId !== undefined) this.view.selectedId = aim.shipId
+		}
+		this.publish()
+	}
+
+	claim = (id: string) => {
+		const reward = this.settle(this.game.missions.claim(id))
+		if (reward) this.sound.rewarded()
+		return !!reward
+	}
+
+	closeParty = () => {
+		this.parties.shift()
+		this.partyLeft = 0
+		this.publish()
+	}
+
+	/** Una missione compiuta si annuncia quando non copre un combattimento o un'altra festa. */
+	private get canParty() {
+		return !this.levelUp && !this.victory && !this.awayReport && !!this.game.player && !this.game.inBattle
+	}
+	private entertain(dt: number) {
+		const [first] = this.parties
+		if (!first) return
+		// Riscossa dal forziere mentre aspettava: non c'è più niente da annunciare.
+		if (this.game.missions.log.claimed.includes(first)) return this.closeParty()
+		if (this.partyLeft > 0) {
+			if (this.canParty) this.partyLeft -= dt
+			// Chi non risponde ritrova il premio nel forziere.
+			if (this.partyLeft <= 0) this.closeParty()
+		} else if (this.canParty) {
+			this.partyLeft = this.partying ? PARTY_SECONDS : NOTICE_SECONDS
+			if (this.partying) this.sound.missionDone()
+			this.publish()
+		}
+	}
+
+	/** Nei primi due capitoli il dito c'è sempre, poi solo per chi tocca la missione. */
+	private pointOut(dt: number) {
+		const { game, view } = this
+		const { current } = game.missions
+		const { player } = game
+		if (!current || !player || this.editing !== null || this.search || this.superseded || (current.chapter > 1 && this.shown !== current.id)) return this.guide.update(dt, [], null)
+		const aim = current.aim?.(game)
+		const { taps = [], inside } = stepsOf(current.id)
+		const near = (p: { x: number; z: number }, d: number) => !!aim && Math.hypot(p.x - aim.at.x, p.z - aim.at.z) < d
+		const there = !inside || (player.docked && near(player, DOCK_REACH))
+		// Chi ci sta già andando, o combatte, sa cosa fare.
+		const goal = player.path[player.path.length - 1]
+		const busy = game.inBattle || player.targetId !== null || !!game.quarry || (player.docked && near(player, DOCK_REACH)) || (!!goal && near(goal, UNDER_WAY))
+		this.guide.update(dt, there ? taps : [], aim && !busy ? view.toScreen(aim.at) : null)
+	}
+
+	private readOwed(mission: Mission): Owed {
+		const { id, title, reward } = mission
+		const problem = this.game.missions.problem(mission)
+		return {
+			id, title, reward,
+			icon: stepsOf(id).icon,
+			problem: !problem
+				? null
+				: problem.kind === 'hold'
+					? `Servono ${problem.need} posti in stiva, liberi ${Math.floor(problem.free)}`
+					: problem.kind === 'gear'
+						? `Serve la nave al livello ${problem.level}`
+						: 'La tua nave è affondata',
+		}
+	}
+
+	private readMissions(): Pick<Hud, 'mission' | 'owed' | 'party' | 'missions'> {
+		const { missions } = this.game
+		const { current } = missions
+		const owed = missions.owed.map(m => this.readOwed(m))
+		return {
+			mission: current
+				? {
+						id: current.id,
+						title: current.title,
+						text: current.text(this.game),
+						icon: stepsOf(current.id).icon,
+						chapter: CHAPTERS[current.chapter].name,
+						reward: current.reward,
+						progress: current.progress?.(this.game) ?? null,
+					}
+				: null,
+			owed,
+			party: (this.partyLeft > 0 && this.canParty && owed.find(o => o.id === this.parties[0])) || null,
+			missions: { done: missions.log.met.length, all: MISSIONS.length },
+		}
 	}
 
 	private celebrate(level: number) {
@@ -1070,6 +1210,7 @@ export class Session {
 			superseded: this.superseded,
 			levelUp: this.levelUp,
 			message: this.message,
+			...this.readMissions(),
 		}
 	}
 
@@ -1237,7 +1378,7 @@ export class Session {
 
 	private save = () => {
 		this.saveLeft = 5
-		if (this.superseded || !this.game.player || writeSave(this.game.world, this.game.player)) return
+		if (this.superseded || !this.game.player || writeSave(this.game.world, this.game.player, this.game.missions.log)) return
 		this.superseded = true
 		this.publish()
 	}

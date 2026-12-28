@@ -36,6 +36,7 @@ import {
 import { Factions, FLAG_LEVEL } from './factions'
 import { ESCORTED, Fleet, LURE } from './fleet'
 import { angleDelta, Assaults, beastAndShip, gapTo, headingTo, swerve } from './assault'
+import { Missions, type MissionLog } from './missions'
 import { atHour, huntRate, LAIR_REST, Lairs, placeLairs } from './monsters'
 import { islandNames, portNames } from './names'
 import { distance, Navigator, shoreDistance, type Rock } from './path'
@@ -202,6 +203,10 @@ export interface SavedGame {
 	tally?: Tally
 	/** I difensori dei porti nemici, colpiti o affondati. Chi manca dall'elenco sta bene. */
 	guards?: SavedGuard[]
+	/** Manca nelle partite di prima delle missioni. */
+	missions?: MissionLog
+	/** I mari lasciati. */
+	others?: { sea: number }[]
 	/** Vero solo al primo avvio dopo un viaggio: la flotta al seguito compare accanto al giocatore. */
 	arriving?: boolean
 }
@@ -265,6 +270,7 @@ export class Game {
 	readonly yard: Yard
 	readonly factions: Factions
 	readonly vision: Vision
+	readonly missions = new Missions(this)
 
 	constructor(seed = 1, saved?: SavedGame) {
 		const map = saved?.map ?? seed
@@ -445,6 +451,7 @@ export class Game {
 		for (const port of this.world.ports) if (port.owner === 'enemy') this.placeGuards(port, saved?.guards)
 		this.summonBoss()
 		this.vision.look(this.eyes(), this.landfalls())
+		if (saved) this.missions.resume(saved.missions, (saved.others ?? []).some(s => s.sea > 1))
 	}
 
 	get boss() {
@@ -1222,8 +1229,14 @@ export class Game {
 		const player = this.player
 		if (!player || player.gear[id] >= player.level) return false
 		if (!this.build(id, player.gear[id])) return false
-		this.changeHull(player, () => player.gear[id]++)
+		this.fitGear(id)
 		return true
+	}
+
+	/** Monta un livello di equipaggiamento già pagato. */
+	fitGear(id: GearId) {
+		const { player } = this
+		if (player) this.changeHull(player, () => player.gear[id]++)
 	}
 
 	/** Oro per punto vita dove si trova la nave: in un porto amico il suo prezzo, altrove quello di mare. */
@@ -1445,6 +1458,7 @@ export class Game {
 		this.updateBarrels(dt)
 		this.updateRespawns(dt)
 		this.vision.step(dt, () => this.eyes(), () => this.landfalls())
+		this.missions.step(dt, world.events)
 	}
 
 	private help(dt: number) {

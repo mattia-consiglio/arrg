@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pointsFor, statsFor } from '../sim/data'
 import { Game } from '../sim/game'
-import { parseSave, writeSave } from './save'
+import { loadSave, parseSave, sailAway, writeSave } from './save'
 
 /** Prima delle corazze l'equipaggiamento aveva tre voci. */
 const OLD_GEAR = { hull: 1, guns: 0, sails: 0 }
@@ -96,6 +96,18 @@ describe('partite salvate', () => {
 		// Un numero rovinato vale come nessun minimo.
 		routes[0].stops[0].least = NaN
 		expect(parseSave(JSON.parse(JSON.stringify({ ...version5(), routes })))!.game.routes[0].stops[0].least).toBe(0)
+	})
+
+	it('le missioni e i premi da riscuotere restano salvati, anche cambiando mare', () => {
+		const memory = new Map<string, string>()
+		vi.stubGlobal('localStorage', { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => memory.set(k, v), removeItem: (k: string) => memory.delete(k) })
+		const game = new Game(5)
+		const log = { met: ['salpa', 'affonda'], claimed: ['salpa'], seen: ['loot'] }
+		Object.assign(game.missions.log, log)
+		writeSave(game.world, game.player!, game.missions.log)
+		expect(new Game(1, parseSave()!.game).missions.log).toEqual(log)
+		sailAway(2)
+		expect(new Game(1, loadSave()!.game).missions.log).toEqual(log)
 	})
 
 	afterEach(() => vi.unstubAllGlobals())
