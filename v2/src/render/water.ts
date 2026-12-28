@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { shoreDistance } from '../sim/path'
-import { GATE, PITCH, PORTS_EACH, WALL } from '../sim/chart'
+import { GATE, GATE_GAP, PITCH, PORTS_EACH, WALL } from '../sim/chart'
 import type { SeaInfo, SeaRule } from '../sim/seas'
 import type { Island, Point, Port } from '../sim/types'
 import { patched, SEA_NOISE, type Atmosphere, type Shader } from './materials'
@@ -201,7 +201,8 @@ const wavesOf = (uniforms: Record<string, THREE.IUniform>) => {
 				vec2 across = abs(vSea - uCenter);
 				float brim = ${(PITCH / 2).toFixed(1)} - max(across.x, across.y);
 				float wall = max(brim - ${WALL.toFixed(1)}, 0.0);
-				float aside = ${GATE.toFixed(1)} - min(across.x, across.y);
+				float along = min(across.x, across.y);
+				float aside = ${GATE.toFixed(1)} - min(along, abs(along - ${GATE_GAP.toFixed(1)}));
 				if (aside > 0.0) wall = length(vec2(wall, aside));
 				float shore = min(land, wall);
 				rocky = max(rocky, step(wall, land));

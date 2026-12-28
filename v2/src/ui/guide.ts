@@ -82,7 +82,7 @@ export const WEAK = 0.4
 const MY_SHIP = 'Hai punti da assegnare: finché non li usi, la nave non diventa più forte.'
 
 const STEPS: Record<string, Steps> = {
-	salpa: { icon: 'sails', there: { act: 'Tocca il mare qui', why: 'La nave ci va da sola. Dentro il cerchio verde nessuno ti attacca, fuori si combatte.' } },
+	salpa: { icon: 'sails', there: { act: 'Tocca il mare', why: 'La nave ci va da sola. Dentro il cerchio verde nessuno ti attacca, fuori si combatte.' } },
 	affonda: sink(1, true),
 	bottino: { icon: 'hold', there: { act: 'Passa sopra i barili', why: "Dentro ci sono l'oro e le merci della nave affondata. Le merci occupano posto nella stiva." } },
 	porto: { icon: 'port', there: { act: PORT_HOME, why: "In porto la nave si ripara, l'equipaggio si riposa e nessuno ti attacca." }, meanwhile: "Ferma al molo la nave si ripara e l'equipaggio si riposa" },

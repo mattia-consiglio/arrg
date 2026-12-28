@@ -83,21 +83,36 @@ function DiagnosisCard({ session }: { session: Session }) {
 	const { diagnosis: read, stress } = session
 	const [text, setText] = useState('')
 	const [copied, setCopied] = useState(false)
+	const card = useRef<HTMLElement>(null)
 	useEffect(() => {
-		const timer = window.setInterval(() => setText(read()), 500)
-		return () => window.clearInterval(timer)
-	}, [read])
+		// Finché la prova dura si può toccare solo questo riquadro: nave e telecamera le muove lei.
+		const lock = (on: boolean) => {
+			for (const el of card.current?.parentElement?.children ?? []) if (el !== card.current) el.toggleAttribute('inert', on)
+			document.body.classList.toggle('testing', on)
+		}
+		const refresh = () => {
+			setText(read())
+			lock(session.testing)
+		}
+		refresh()
+		const timer = window.setInterval(refresh, 500)
+		return () => {
+			window.clearInterval(timer)
+			lock(false)
+		}
+	}, [read, session])
 	const copy = () =>
 		navigator.clipboard.writeText(text).then(
 			() => setCopied(true),
 			() => setCopied(false),
 		)
 	return (
-		<section className={`diagnosis ${stress?.running ? 'slim' : ''}`} aria-label="Diagnosi della grafica">
+		<section ref={card} className={`diagnosis ${stress?.running ? 'slim' : ''}`} aria-label="Diagnosi della grafica">
 			<button onClick={copy}>{copied ? 'Copiata' : 'Copia la diagnosi'}</button>
 			{stress?.running && <button onClick={stress.stop}>Ferma</button>}
 			<a href="/v2/">Torna al gioco</a>
 			<pre>{stress?.running ? text.split('\n').find(line => line.startsWith('In corso')) : text}</pre>
+			{session.testing && <p>Durante la prova i comandi sono bloccati e lo schermo resta acceso.</p>}
 		</section>
 	)
 }
@@ -242,7 +257,9 @@ function Panels({ session }: { session: Session }) {
 							{hud.quarry.name} <small>Liv {hud.quarry.level}</small>
 						</h2>
 						<p>
-							{hud.quarry.far > 5 ? `In rotta, mancano ${hud.quarry.far} m` : `Torna tra ${clock(hud.quarry.left)}: si aspetta qui`}
+							{hud.quarry.left > 0 && hud.quarry.far <= 5
+								? `Torna tra ${clock(hud.quarry.left)}: si aspetta qui`
+								: `${hud.quarry.seen || hud.quarry.left > 0 ? 'Mancano' : 'Nella nebbia, mancano circa'} ${hud.quarry.far} m${hud.quarry.calm ? '' : ', poi si attacca'}`}
 						</p>
 					</div>
 					<IconButton icon="close" label="Rinuncia" act={session.release} />

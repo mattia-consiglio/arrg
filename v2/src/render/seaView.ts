@@ -68,19 +68,17 @@ export class SeaView {
 		this.built = 1
 	}
 
-	/** `clock` è l'ora del mondo. Dove è sempre notte si lavora a turni, e non ci si ferma mai. Restituisce quanti riquadri di isola ha costruito, al massimo `budget`. */
-	update(dt: number, time: number, focus: Point, detailed: boolean, dark: number, clock: number, frustum: THREE.Frustum, budget: number, ships: Ship[], knows: (p: Point) => boolean) {
+	/** `clock` è l'ora del mondo. Dove è sempre notte si lavora a turni, e non ci si ferma mai. I riquadri di isola si costruiscono fino all'istante `until`; con `whole` se ne finisce comunque uno. */
+	update(dt: number, time: number, focus: Point, detailed: boolean, dark: number, clock: number, frustum: THREE.Frustum, until: number, whole: boolean, ships: Ship[], knows: (p: Point) => boolean) {
 		const { x, z } = originOf(this.shore.sea.number)
 		const lively = detailed && Math.max(Math.abs(focus.x - x), Math.abs(focus.z - z)) < PITCH / 2 + NEAR
 		this.water.update()
-		let built = 0
 		const at = new THREE.Vector3(focus.x, 0, focus.z)
-		for (const island of this.islands) built += island.update(frustum, at, detailed, budget - built, knows)
+		for (const island of this.islands) island.update(frustum, at, detailed, until, whole, knows)
 		this.life?.update(time, dt, focus, lively, dark, { hour: dayTime(clock).hour, rest: this.shore.sea.rule !== 'night' && isNight(clock) }, lively ? ships : [], knows)
 		const ports = new Set(this.shore.ports.map(p => p.id))
 		this.surf?.update(time, focus, lively, lively ? ships.filter(s => s.guards !== null && s.category === 'tower' && ports.has(s.guards)) : [], knows)
 		this.buoys?.update(time, lively)
-		return built
 	}
 
 	/** Accende le luci di ciò che si vede di questo mare. */

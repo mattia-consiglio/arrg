@@ -8,7 +8,12 @@ import type { CategoryId, GoodId, Point, Port } from './types'
 
 export interface Found {
 	key: string
+	/** Il punto esatto, o il centro della zona in cui si trova. */
 	at: Point
+	/** Raggio della zona che lo contiene di sicuro, 0 se si sa il punto esatto. */
+	r: number
+	/** Qualcuno lo vede adesso. */
+	seen: boolean
 	level: number
 	/** Metri dalla nave del giocatore. */
 	far: number
@@ -16,8 +21,6 @@ export interface Found {
 export interface FoundShip extends Found {
 	category: CategoryId
 	shipId: number
-	/** Falso se adesso è nella nebbia: si indica la zona in cui naviga di solito. */
-	seen: boolean
 	/** Il porto che difende. */
 	guards: string | null
 }
@@ -43,10 +46,10 @@ export function enemyShips(game: Game): FoundShip[] {
 		ships.flatMap(ship => {
 			if (ship.owner !== 'enemy' || isBeast(ship.category)) return []
 			const seen = game.sees(ship)
-			if (!seen && !game.vision.knows(ship.home)) return []
-			const { x, z } = seen ? ship : ship.home
+			if (!seen && !game.vision.knows(ship.home) && !game.vision.knows(ship)) return []
+			const { x, z, r } = game.whereabouts(ship)
 			const guards = ports.find(p => p.id === ship.guards)?.name ?? null
-			return [{ key: `ship-${ship.id}`, at: { x, z }, level: ship.level, far: far({ x, z }), category: ship.category, shipId: ship.id, seen, guards }]
+			return [{ key: `ship-${ship.id}`, at: { x, z }, r, level: ship.level, far: far({ x, z }), category: ship.category, shipId: ship.id, seen, guards }]
 		}),
 	)
 }
@@ -58,13 +61,16 @@ export function lairs(game: Game): FoundLair[] {
 		game.world.lairs.flatMap(lair => {
 			if (!game.vision.knows(lair)) return []
 			const who = game.lairs.resident(lair)
-			const { x, z } = lair
+			const beast = game.ship(lair.shipId)
+			const { x, z, r } = beast ? game.whereabouts(beast) : { ...lair, r: 0 }
 			return [{
 				key: `lair-${lair.id}`,
 				lairId: lair.id,
 				at: { x, z },
+				r,
+				seen: !!beast && game.sees(beast),
 				level: who?.level ?? lair.next?.level ?? lair.level,
-				far: far(lair),
+				far: far({ x, z }),
 				category: who?.category ?? null,
 				left: lair.shipId === null ? Math.max(0, lair.left) : 0,
 			}]
