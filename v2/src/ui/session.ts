@@ -3,7 +3,7 @@ import { View } from '../render/view'
 import { beastHeight } from '../render/beastModel'
 import { shipHeight } from '../render/shipModel'
 import { ABILITIES, shipLength, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, NO_GOODS, statsFor, GOODS, GOOD_IDS, knowsHow } from '../sim/data'
-import { Game, type AwayReport } from '../sim/game'
+import { Game, type AwayReport, type Bill } from '../sim/game'
 import { dayTime, type DayTime } from '../sim/monsters'
 import { SEIZE_SECONDS } from '../sim/sieges'
 import { balanceOf, isWorking, missingFor, portLevel, type Balance, outputOf, stepOf, stockUsed, storeSize, worksLevel, type Output } from '../sim/production'
@@ -30,10 +30,12 @@ import { GATE, originOf, PITCH, seaAt } from '../sim/chart'
 import { goodsIn, seaIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
 import { Cloud } from './cloud'
 import { CHAPTERS, MISSIONS, type Mission, type Reward } from '../sim/missions'
-import { EXIT, Guide, MEND, WEAK, seekTaps, stepsOf } from './guide'
+import { COLLECT, EXIT, Guide, MEND, WEAK, seekTaps, stepsOf } from './guide'
 import type { IconName } from './Icon'
 import { Anchored, type Box } from './anchored'
 import { DamageNumbers } from './damageNumbers'
+import { describeCard } from '../render/trail'
+import { Stress } from './stress'
 import { adoptSave, clearBare, isBare, loadSave, peekSave, loadSettings, markLost, NO_TRIALS, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
 
 /** Da nord in senso orario: sullo schermo il nord è in alto. */
@@ -56,6 +58,8 @@ const TOUCH = 30
 const COMPASS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest']
 /** Secondi tra una copia su Drive e la successiva. */
 const CLOUD_EVERY = 120
+/** Millisecondi di lavoro tra una pausa e l'altra, durante il caricamento. */
+const SLICE = 24
 const MAX_FRAME = 0.1
 /** Quanto resta a schermo una missione compiuta: la festa, oppure il solo avviso. */
 const PARTY_SECONDS = 14
@@ -188,6 +192,8 @@ export interface Hud {
 	pick: CargoPick | null
 	/** Porto toccato sulla mappa mentre si sceglie o si cerca. */
 	chosen: number | null
+	/** Il conto che non si è potuto pagare: si mostra cosa manca. */
+	lacking: Bill | null
 	search: Search | null
 	/** Una rotta lunga in corso: secondi all'arrivo e velocità di adesso. */
 	voyage: { seconds: number; speed: number } | null
@@ -327,6 +333,7 @@ export class Session {
 	private pick: CargoPick | null = null
 	private chosen: number | null = null
 	private search: Search | null = null
+	private lacking: Bill | null = null
 	private loot: { item: Loot; left: number }[] = []
 	private awayReport: Hud['away'] = null
 	private hiddenAt = 0
@@ -335,6 +342,8 @@ export class Session {
 	private levelUp: Hud['levelUp'] = null
 	private levelUpLeft = 0
 	private frame = 0
+	/** Chiusa o senza più scheda video: non si disegna altro. */
+	private stopped = false
 	private lastTime = 0
 	private hudLeft = 0
 	private saveLeft = 5
@@ -343,7 +352,12 @@ export class Session {
 	private settings = loadSettings()
 	private readonly damages: DamageNumbers
 	/** Con `?prova` nell'indirizzo la grafica si accende un pezzo alla volta, su una copia della partita che non si salva. */
-	readonly diagnosing = new URLSearchParams(location.search).has('prova')
+	private readonly guided = new URLSearchParams(location.search).has('prova')
+	/** Con `?sforzo` il gioco si guida da solo e fa tutto ciò che pesa, anche questo su una copia. */
+	private readonly straining = new URLSearchParams(location.search).has('sforzo')
+	/** Una prova della grafica: la partita è una copia e non si salva nulla. */
+	readonly diagnosing = this.guided || this.straining
+	stress: Stress | null = null
 	private readonly sound = new Sound(this.settings.sound)
 
 	constructor(
@@ -354,8 +368,8 @@ export class Session {
 		this.game = new Game(Date.now() | 0, saved?.game)
 		if (saved) this.catchUp(saved.away)
 		this.applyTrials()
-		if (this.diagnosing) Object.assign(this.settings, { richEffects: true, cubeFog: false })
-		this.view = new View(canvas, this.game, this.settings.richEffects, this.diagnosing, isBare() && !this.diagnosing)
+		if (this.diagnosing) Object.assign(this.settings, { richEffects: true, cubeFog: this.straining })
+		this.view = new View(canvas, this.game, this.settings.richEffects, this.guided, isBare() && !this.diagnosing)
 		this.view.autoCenter = this.settings.autoCenter
 		this.view.setLayeredFog(this.settings.cubeFog)
 		canvas.addEventListener('webglcontextlost', this.contextLost)
@@ -374,13 +388,32 @@ export class Session {
 		window.addEventListener('keydown', this.sound.wake)
 		window.addEventListener('click', this.clicked)
 		document.addEventListener('visibilitychange', this.visibility)
-		this.frame = requestAnimationFrame(this.tick)
 		if (saved?.joined) this.say("Ora i mari sono un'unica mappa, divisi da mura: battendo l'ammiraglio si apre il varco verso il mare accanto", 12)
-		if (wasLost()) this.say('La scheda video si era interrotta: ora la grafica è più leggera. Puoi rialzarla dalle Impostazioni', 9)
+		if (!this.diagnosing && wasLost()) this.say('La scheda video si era interrotta: ora la grafica è più leggera. Puoi rialzarla dalle Impostazioni', 9)
+	}
+
+	/** Prepara la grafica lasciando respirare la pagina, poi il gioco comincia. Il tempo della partita intanto è fermo. */
+	async start(report: (what: string, share: number) => void) {
+		const work = this.view.prepare()
+		let rest = performance.now() + SLICE
+		for (let step = work.next(); !step.done; step = work.next()) {
+			if (this.stopped) return false
+			if (performance.now() < rest) continue
+			report(step.value.what, step.value.share)
+			// Un timer e non un fotogramma: così si carica anche con la finestra nascosta.
+			await new Promise(done => setTimeout(done))
+			rest = performance.now() + SLICE
+		}
+		if (this.stopped) return false
+		if (this.straining) this.stress = new Stress(this.game, this.view, describeCard(this.view.renderer.getContext()))
+		this.lastTime = performance.now()
+		this.frame = requestAnimationFrame(this.tick)
+		return true
 	}
 
 	/** Il browser ha tolto la scheda video alla pagina: si salva e si riparte, più leggeri se è successo mentre si giocava. */
 	private readonly contextLost = () => {
+		this.stopped = true
 		cancelAnimationFrame(this.frame)
 		if (this.diagnosing) return
 		this.save()
@@ -393,9 +426,10 @@ export class Session {
 		} else document.addEventListener('visibilitychange', restart, { once: true })
 	}
 
-	diagnosis = () => this.view.diagnosis?.report() ?? ''
+	diagnosis = () => this.stress?.report() ?? this.view.diagnosis?.report() ?? ''
 
 	dispose() {
+		this.stopped = true
 		this.view.renderer.domElement.removeEventListener('webglcontextlost', this.contextLost)
 		this.view.stopTrail()
 		cancelAnimationFrame(this.frame)
@@ -606,6 +640,16 @@ export class Session {
 		return true
 	}
 	/** Apre la ricerca accanto alla mappa, o la chiude. */
+	/** Costruisce se c'è tutto, altrimenti dice cosa manca. */
+	afford = (bill: Bill, act: () => void) => {
+		if (bill.ready && (this.game.player?.gold ?? 0) >= bill.cost) return act()
+		this.lacking = bill
+		this.publish()
+	}
+	closeLacking = () => {
+		this.lacking = null
+		this.publish()
+	}
 	openSearch = (search: Search | null) => {
 		this.putAway()
 		this.search = search
@@ -891,6 +935,7 @@ export class Session {
 	private tick = (now: number) => {
 		this.frame = requestAnimationFrame(this.tick)
 		const dt = Math.min(MAX_FRAME, (now - this.lastTime) / 1000 || 0)
+		this.stress?.step((now - this.lastTime) / 1000 || 0)
 		this.lastTime = now
 		for (let left = this.superseded ? 0 : dt; left > 0; left -= MAX_STEP) this.game.step(Math.min(left, MAX_STEP))
 		for (const event of this.game.world.events) {
@@ -1068,7 +1113,12 @@ export class Session {
 		}
 		const aim = current.aim?.(game)
 		const steps = this.stepsNow(current)
-		const { taps = [], inside, seek, there: hint } = steps
+		const { taps = [], inside, seek, there: hint, planks = 0 } = steps
+		const stored = player.cargo.plank + (game.port?.owner === 'player' ? game.port.stock.plank : 0)
+		if (stored < planks && missions.owed.some(m => m.reward.goods?.plank)) {
+			this.leaving = true
+			return this.guide.update(dt, COLLECT, null)
+		}
 		const near = (p: { x: number; z: number }, d: number) => !!aim && Math.hypot(p.x - aim.at.x, p.z - aim.at.z) < d
 		const there = !inside || (player.docked && near(player, DOCK_REACH))
 		// Chi ci sta già andando, o combatte, sa cosa fare.
@@ -1077,7 +1127,9 @@ export class Session {
 		// Il bersaglio si cerca sulla mappa, ma solo se la ricerca ne conosce uno.
 		const seeking = !!seek && !busy && (seek.always || !!this.search || aim?.shipId === undefined) && (seek.kind === 'beasts' ? lairs(game) : enemyShips(game)).some(f => seek.level === undefined || f.level === seek.level)
 		if (this.leaving) this.leaving = !!document.querySelector('.hud > .panel')
-		const offered = [...(!there || this.underWay ? [] : seeking ? [...taps, ...seekTaps(seek)] : taps), ...(this.leaving ? [EXIT] : [])]
+		const offered = !there || this.underWay ? [] : [...taps]
+		if (this.leaving) offered.push(EXIT)
+		if (seeking) offered.push(...seekTaps(seek))
 		// Con la ricerca aperta il mare lo si tocca per navigare: lì si indicano solo i suoi pulsanti.
 		this.guide.update(dt, offered, aim && !busy && !seeking && !this.search ? view.toScreen(aim.at) : null, hint)
 	}
@@ -1238,6 +1290,7 @@ export class Session {
 			pick: this.pick,
 			chosen: this.chosen,
 			search: this.search,
+			lacking: this.lacking,
 			voyage: this.readVoyage(),
 			quarry: this.readQuarry(),
 			loot: this.loot.map(({ item }) => item),

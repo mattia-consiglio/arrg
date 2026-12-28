@@ -19,6 +19,8 @@ interface Steps {
 	there?: Hint
 	/** Il bersaglio si trova dalla ricerca sulla mappa. `always` anche se è già in vista, per insegnarla. */
 	seek?: { kind: Search['kind']; level?: number; always?: boolean }
+	/** Assi che servono: se mancano ma sono in un premio, prima si riscuote quello. */
+	planks?: number
 	/** Mentre la nave ci va o combatte non c'è niente da toccare: cosa sta succedendo. */
 	meanwhile?: string
 }
@@ -31,6 +33,11 @@ const tool = (label: string) => `.tools [aria-label="${label}"]:not([aria-presse
 
 const ENTER = tap('.target.port button.fire', 'Entra nel porto', "Dentro spendi l'oro: potenzi la nave, migliori il porto e vendi le merci.")
 const YARD = tap(tab('yard'), 'Apri il Cantiere', 'Qui si potenzia la tua nave. Nei porti con cantiere navale se ne costruiscono altre.')
+/** Il riquadro che dice cosa manca per costruire sta davanti a tutto. */
+const LACKING = [
+	tap('.lacking [aria-label^="Trova sulla mappa"]', 'Trova ciò che manca', 'Per costruire non basta l\'oro, servono anche i materiali. Qui vedi quali porti li hanno.'),
+	tap('.lacking [aria-label="Chiudi"]', 'Chiudi', 'Ti manca ancora qualcosa. Affondando navi trovi oro e merci, poi torna qui.'),
+]
 const FIGHT = "La nave si avvicina e spara da sola, ma solo dai fianchi. Affondando un nemico guadagni esperienza e oro."
 const ATTACK = tap('.target [aria-label="Attacca"]', 'Attacca', FIGHT)
 const BATTLE = 'I cannoni sparano dai fianchi. Se la vita scende troppo, scappa in porto'
@@ -59,7 +66,14 @@ const assault = (why: string, icon: IconName = 'land'): Steps => ({
 })
 
 /** Chiude il pannello in cui si è appena compiuta una missione. */
-export const EXIT = tap('.hud > .panel header [aria-label^="Chiudi"]', 'Chiudi e torna in mare', 'Qui hai finito: il prossimo obiettivo è fuori da questo pannello.')
+export const EXIT = tap('.hud > .panel header [aria-label^="Chiudi"]', 'Chiudi questo pannello', 'Qui hai finito: il prossimo passo è fuori da qui.')
+
+/** Le assi che servono sono in un premio non ancora preso. */
+export const COLLECT = [
+	tap(usable('.panel .claim'), 'Riscuoti il premio', 'Le merci finiscono nella stiva: da lì si usano per costruire.'),
+	tap('.hud .chest', 'Apri il forziere', 'Tra i premi da riscuotere ci sono le assi che servono per costruire.'),
+	EXIT,
+]
 
 const PORT_HOME = 'Tocca il tuo porto'
 /** Con poca vita non si manda nessuno a combattere: prima si torna in porto. */
@@ -73,8 +87,8 @@ const STEPS: Record<string, Steps> = {
 	bottino: { icon: 'hold', there: { act: 'Passa sopra i barili', why: "Dentro ci sono l'oro e le merci della nave affondata. Le merci occupano posto nella stiva." } },
 	porto: { icon: 'port', there: { act: PORT_HOME, why: "In porto la nave si ripara, l'equipaggio si riposa e nessuno ti attacca." }, meanwhile: "Ferma al molo la nave si ripara e l'equipaggio si riposa" },
 	rinforza: {
-		icon: 'hull', inside: true,
-		taps: [tap(offer('Scafo rinforzato'), 'Compra lo scafo rinforzato', 'La nave ha più vita e resiste a più cannonate. Ogni livello costa di più.'), YARD, ENTER],
+		icon: 'hull', inside: true, planks: 2,
+		taps: [...LACKING, tap(offer('Scafo rinforzato'), 'Compra lo scafo rinforzato', 'La nave ha più vita e resiste a più cannonate. Costa oro e assi, che si tengono in stiva.'), YARD, ENTER],
 		there: { act: PORT_HOME, why: "L'oro si spende in porto: serve a rendere la nave più forte." },
 	},
 	'livello-2': grow(1),
@@ -96,6 +110,7 @@ const STEPS: Record<string, Steps> = {
 	migliora: {
 		icon: 'plus', inside: true,
 		taps: [
+			...LACKING,
 			tap(offer('Magazzino, livello'), 'Migliora il magazzino', 'Ci stanno più merci: quando è pieno, il porto smette di produrre.'),
 			tap(tab('port'), 'Apri la scheda Porto', 'Qui vedi cosa produce il porto e cosa puoi migliorare.'),
 			ENTER,
@@ -105,14 +120,15 @@ const STEPS: Record<string, Steps> = {
 	cantiere: assault('Ha un cantiere navale: solo lì si costruiscono navi nuove.', 'repair'),
 	mercantile: {
 		icon: 'ship', inside: true,
-		taps: [tap(offer('Mercantile, livello 1'), 'Costruisci un mercantile', 'Porta le merci da un tuo porto a un altro e le vende: guadagni anche mentre fai altro.'), YARD, ENTER],
+		taps: [...LACKING, tap(offer('Mercantile, livello 1'), 'Costruisci un mercantile', 'Porta le merci da un tuo porto a un altro e le vende: guadagni anche mentre fai altro.'), YARD, ENTER],
 		there: { act: PORT_HOME, why: 'Ha un cantiere navale: qui si costruiscono i mercantili.' },
 	},
 	'livello-4': grow(),
 	isola: assault("Con tutti i porti di un'isola, la nebbia attorno sparisce."),
 	guerra: {
-		icon: 'ward', inside: true,
+		icon: 'ward', inside: true, planks: 8,
 		taps: [
+			...LACKING,
 			...['Vascello, livello 1', 'Bombarda, livello 1'].map(name => tap(offer(name), 'Costruisci una nave da guerra', 'Può combattere al tuo fianco, difendere un porto o scortare un mercantile.')),
 			YARD,
 			ENTER,
@@ -136,9 +152,11 @@ const TAB_WHY = {
 }
 /** Dalla mappa al bersaglio, dall'ultimo passo al primo. */
 export function seekTaps({ kind, level }: NonNullable<Steps['seek']>): Tap[] {
-	const ready = level === undefined ? '.panel' : `.panel:has(.levels [aria-label="Livello ${level}"][aria-pressed="true"])`
+	// Anche il pannello di un porto ha una scheda con le navi.
+	const panel = '[aria-label="Cerca sulla mappa"]'
+	const ready = level === undefined ? panel : `${panel}:has(.levels [aria-label="Livello ${level}"][aria-pressed="true"])`
 	return [
-		tap(tab(kind), kind === 'beasts' ? 'Scegli Mostri' : 'Scegli Nemici', TAB_WHY[kind]),
+		tap(`${panel} [data-tab="${kind}"]:not([aria-selected="true"])`, kind === 'beasts' ? 'Scegli Mostri' : 'Scegli Nemici', TAB_WHY[kind]),
 		...(level === undefined ? [] : [tap(`.levels [aria-label="Livello ${level}"]:not([aria-pressed="true"])`, `Scegli il livello ${level}`, 'Il livello dice quanto è forte un nemico: molto sopra il tuo, ti affonda lui.')]),
 		tap(`${ready} .row.foe:not(.picked) [aria-label="Vai ad attaccare"]`, 'Attacca il più vicino', 'La nave ci va da sola e appena lo vede spara. Con la vela, invece, ci va senza attaccare.'),
 		tap('.hud .seek', 'Tocca Cerca', 'Trova nemici, mostri e merci nel mare che hai già esplorato.'),

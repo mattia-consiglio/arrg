@@ -160,6 +160,20 @@ describe('missioni', () => {
 		expect(young.log.met).toEqual(met)
 	})
 
+	it('il premio del ritorno in porto basta per il primo rinforzo', () => {
+		const game = new Game(3)
+		const player = game.player!
+		game.missions.log.met.push('salpa', 'affonda', 'bottino', 'porto')
+		for (const id of ['salpa', 'affonda', 'porto']) expect(game.missions.claim(id), id).not.toBeNull()
+		const port = game.nearestPort()
+		game.teleport(port.dock)
+		game.dockAt(port.id)
+		run(game, 20, () => !!game.port && player.docked)
+		const bill = game.quote('hull')
+		expect(bill.ready).toBe(true)
+		expect(player.gold).toBeGreaterThanOrEqual(bill.cost)
+	})
+
 	it('la prima nave da affondare è in vista dal porto, è la prima che si trova cercando, e si batte', () => {
 		for (const seed of [1, 2, 3, 4, 5, 6]) {
 			const game = new Game(seed)

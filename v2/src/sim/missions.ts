@@ -192,15 +192,16 @@ export const MISSIONS: Mission[] = [
 		aim: barrel,
 	},
 	{
-		id: 'porto', chapter: 0, title: 'Torna in porto', reward: { gold: 40 },
+		id: 'porto', chapter: 0, title: 'Torna in porto', reward: { gold: 40, goods: { plank: 3 } },
 		text: game => `Attracca a ${game.nearestPort().name}: la nave si ripara da sola`,
 		met: ({ player, port }) => !!player && !!port && player.hp >= statsFor(player).maxHp - 0.5,
 		aim: aimHome,
 	},
 	{
 		id: 'rinforza', chapter: 0, title: 'Rinforza la nave', reward: { gold: 50 },
-		text: () => 'In porto, dal Cantiere, compra lo scafo rinforzato',
-		met: ({ player }) => !!player && GEAR_IDS.some(id => player.gear[id] > 0),
+		text: () => 'In porto, dal Cantiere: servono oro e assi',
+		// Chi ha venduto le assi del premio non deve restare fermo qui: all'inizio non saprebbe dove trovarne altre.
+		met: game => level(game) > 2 || (!!game.player && GEAR_IDS.some(id => game.player!.gear[id] > 0)),
 		aim: aimHome,
 	},
 	{
