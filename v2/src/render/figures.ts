@@ -13,6 +13,8 @@ import { ANKLE, footAt, hipAt, hoofAt, SHIN, THIGH, TROT, type March } from './g
 const HIP = 0.86
 const SHOULDER = 1.36
 const SIDES = [-1, 1]
+/** Dalla spalla al palmo. */
+const ARM = 0.6
 const WHITE = 0xffffff
 const WOOD: Paint = { skin: 'plank', color: 0x7a5c3c }
 
@@ -220,7 +222,7 @@ const PARTS = {
 }
 export type Part = keyof typeof PARTS
 /** Quanti se ne vedono insieme, al massimo. */
-const MOST: Partial<Record<Part, number>> = { thigh: 440, shin: 440, shoe: 440, arm: 440, torso: 220, head: 220, sheaf: 400, hoof: 64, wheel: 32, beast: 16, muzzle: 16, horse: 16, wagon: 16, gull: 40, wing: 80, cart: 12, ore: 12, casting: 96, doorway: 40, dead: 240 }
+const MOST: Partial<Record<Part, number>> = { thigh: 440, shin: 440, shoe: 440, arm: 440, torso: 220, head: 220, sheaf: 400, hoof: 64, wheel: 32, beast: 16, muzzle: 16, horse: 16, wagon: 16, gull: 40, wing: 80, cart: 12, ore: 32, casting: 96, doorway: 40, dead: 240 }
 const USUAL = 130
 /** Troppo piccoli perché l'ombra si noti. */
 const SHADELESS = new Set<Part>(['hair', 'bun', 'beard', 'apron', 'hammer', 'doorway', 'dead', 'heap', 'casting'])
@@ -428,24 +430,33 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 		limb(load.part, upper, 0, 1.06, 0.46, 0, 0, load.color)
 		return arms(-1.05, -1.05, 0.22)
 	}
-	const both = (tool: Part, angle: number) => {
-		limb(tool, upper, 0.08, SHOULDER - 0.05, 0.05, angle, 0, WHITE)
-		arms(angle - Math.PI / 2, angle - Math.PI / 2, 0.3)
+	/** Porta una mano in un punto: il braccio punta lì, e si accorcia o si allunga di poco perché le dita ci arrivino. */
+	const reach = (s: number, px: number, py: number, pz: number) => {
+		const [dx, dy, dz] = [px - s * 0.33, py - SHOULDER, pz]
+		const far = Math.hypot(dx, dy, dz)
+		piece.makeRotationFromEuler(swing.set(-Math.acos(-dy / far), Math.atan2(dx, dz), 0, 'YXZ'))
+		cast.put('arm', piece.multiply(spin.makeScale(1, Math.max(0.7, Math.min(1.25, far / ARM)), 1)).setPosition(s * 0.33, SHOULDER, 0).premultiply(upper), look.skin)
 	}
-	if (gesture === 'pick' || gesture === 'axe') both(gesture, 0.75 - strike * 1.9)
+	/** Un attrezzo tenuto con le mani sul manico: ogni presa è un punto dell'attrezzo. */
+	const wield = (tool: Part, [ox, oy, oz]: P, angle: number, right: [number, number, number], left: [number, number, number] | null) => {
+		limb(tool, upper, ox, oy, oz, angle, 0, WHITE)
+		const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
+		for (const [s, grip] of [[1, right], [-1, left]] as const)
+			if (grip) reach(s, ox + grip[0], oy + grip[1] * cos - grip[2] * sin, oz + grip[1] * sin + grip[2] * cos)
+	}
+	const other = (pitch: number) => limb('arm', upper, -0.33, SHOULDER, 0, pitch, 0.15, look.skin)
+	if (gesture === 'pick' || gesture === 'axe') wield(gesture, [0.04, SHOULDER - 0.05, 0.05], 0.75 - strike * 1.9, [0, 0, 0.62], [0, 0, 0.42])
 	else if (gesture === 'hammer') {
-		limb('hammer', upper, 0.28, SHOULDER - 0.05, 0.05, 0.75 - strike * 1.25, 0, WHITE)
-		arms(-0.9, 0.75 - strike * 1.25 - Math.PI / 2, 0.15)
-	} else if (gesture === 'scythe' || gesture === 'broom' || gesture === 'ladle') {
-		limb(gesture, upper, 0, SHOULDER - 0.35, 0.16, 0, 0, WHITE)
-		arms(-0.85, -0.55, 0.3)
-	} else if (gesture === 'can') {
-		limb('can', upper, 0.16, SHOULDER - 0.28, 0, 0.42, 0, WHITE)
-		arms(-0.5, -1.15, 0.15)
-	} else if (gesture === 'rod') {
-		limb('rod', upper, 0.12, SHOULDER - 0.35, 0.2, wave * 0.05, 0, WHITE)
-		arms(-0.75, -0.95, 0.3)
-	} else if (gesture === 'gather') arms(-0.75 + wave * 0.4, -0.75 - wave * 0.4, 0.1)
+		wield('hammer', [0.28, SHOULDER - 0.05, 0.05], 0.75 - strike * 1.25, [0, 0, 0.5], null)
+		other(-0.9)
+	} else if (gesture === 'scythe') wield('scythe', [0, SHOULDER - 0.35, 0.06], 0, [0.07, 0.22, 0.3], [0.05, 0.12, 0.44])
+	else if (gesture === 'broom') wield('broom', [0, SHOULDER - 0.35, 0.16], 0, [0, 0.235, 0.116], [0, 0.004, 0.274])
+	else if (gesture === 'ladle') wield('ladle', [0, SHOULDER - 0.35, 0.02], 0, [0, 0.09, 0.28], [0, 0, 0.52])
+	else if (gesture === 'can') {
+		wield('can', [0.16, SHOULDER - 0.28, 0], 0.42, [0, 0.32, 0.56], null)
+		other(-0.2)
+	} else if (gesture === 'rod') wield('rod', [0.12, SHOULDER - 0.35, 0.08], wave * 0.05, [0, 0, 0.32], [0, 0.11, 0.46])
+	 else if (gesture === 'gather') arms(-0.75 + wave * 0.4, -0.75 - wave * 0.4, 0.1)
 	else if (gesture === 'lift') arms(-0.6 - 0.5 * Math.sin(Math.PI * turn), -0.6 - 0.5 * Math.sin(Math.PI * turn), 0.15)
 	else if (gesture === 'talk') arms(-0.25, -0.5 - Math.max(0, wave) * 0.8, 0.2)
 	else if (gesture === 'drive' || gesture === 'push') arms(-0.95, -0.95, 0.15)

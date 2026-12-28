@@ -585,9 +585,10 @@ export function arsenal(b: Builder) {
 }
 
 /** La brace dentro una bocca di forno, che di notte illumina. */
-function embers(b: Builder, w: number, h: number) {
+function embers(b: Builder, w: number, h: number, lit = true) {
 	b.box([0, 0, 0], [w + 0.5, h + 0.35, 0.16], { ...STONE, color: 0x7d766c })
 	b.box([0, 0.08, 0.06], [w, h, 0.12], { skin: 'plain', color: 0x1b1210 })
+	if (!lit) return
 	b.box([0, 0.08, 0.1], [w * 0.8, h * 0.42, 0.12], { skin: 'plain', color: 0xff8b32 })
 	b.lamp([0, 0.08, 0.23], w * 0.8, h * 0.42)
 }
@@ -618,6 +619,16 @@ function bench(b: Builder, w: number, d: number) {
 
 /** Dove stanno le quattro forme in cui si cola il metallo, di lato. */
 export const MOLDS = [-2.96, -2.32, -1.68, -1.04]
+/** Il fuoco nella bocca dell'altoforno: braci e lingue di fiamma. */
+export function fire(b: Builder) {
+	const hot: Paint = { skin: 'molten', color: 0xff7a22 }
+	b.box([-2, 0.18, 2.2], [1.04, 0.5, 0.12], hot)
+	for (let i = 0; i < 5; i++) {
+		const x = -2.42 + i * 0.21
+		const tall = 0.42 + hash(i, 4) * 0.4
+		b.poly([[x - 0.12, 0.66, 2.24], [x + 0.12, 0.66, 2.24], [x + (hash(i, 7) - 0.5) * 0.12, 0.66 + tall, 2.22]], { ...hot, color: i % 2 ? 0xffb040 : 0xff7a22 })
+	}
+}
 /** Il metallo fuso: dalla bocca del forno scende nel canale e si allarga davanti alle forme. */
 export function pour(b: Builder) {
 	const metal: Paint = { skin: 'molten', color: 0xff8a2a }
@@ -634,7 +645,8 @@ export function smelter(b: Builder) {
 	b.lathe([-2, -ROOTS, -0.4], [[2.75, 0], [2.6, ROOTS + 0.8], [2.35, ROOTS + 1], [1.35, ROOTS + 6.4], [1.6, ROOTS + 6.8], [1.6, ROOTS + 7.3]], 14, brick, false)
 	mouth(b, [-2, 7.3, -0.4], 1.6, 1.15)
 	for (const y of [2.6, 4.6]) b.lathe([-2, y, -0.4], [[2.5 - y * 0.185, 0], [2.47 - y * 0.185, 0.22]], 14, IRON, false)
-	b.at(-2, 0.1, 2.1, 0, () => embers(b, 1.3, 1.3))
+	b.at(-2, 0.1, 2.1, 0, () => embers(b, 1.3, 1.3, false))
+	// Il fuoco nella bocca lo accende `Forge` quando si lavora.
 	// Il canale in discesa, che si apre sulle forme. Il metallo che ci cola dentro lo disegna `Forge`, come i lingotti sotto la tettoia.
 	const clay: Paint = { ...STONE, color: 0x6d665e }
 	for (const s of SIDES) b.beam([-2 + s * 0.27, 0.62, 2.3], [-2 + s * 0.27, 0.32, 4.3], 0.16, 0.3, clay)

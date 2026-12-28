@@ -1,14 +1,14 @@
 import * as THREE from 'three'
 import type { Point } from '../sim/types'
 import { Builder } from './builder'
-import { MOLDS, pour } from './buildings'
+import { fire, MOLDS, pour } from './buildings'
 import type { Cast } from './figures'
 import type { Particles } from './particles'
 import { smooth } from './sculpt'
 
 /** Secondi per riempire una forma, e perché il metallo diventi abbastanza freddo da prenderlo. */
-const FILL = 11
-const COOL = 25
+const FILL = 16
+const COOL = 28
 const HOT = new THREE.Color(0xffa838)
 const COLD = new THREE.Color(0xaab4bc)
 /** Quanti lingotti stanno sotto la tettoia, e quanti per strato. */
@@ -20,6 +20,8 @@ export const PILE = { x: 4.3, z: 0.1 }
 /** La colata di una fonderia: le forme si riempiono una alla volta, si raffreddano e aspettano chi le svuoti. */
 export class Forge {
 	readonly metal: THREE.Mesh
+	readonly flames: THREE.Mesh
+	private lit = false
 	/** Da quanti secondi c'è metallo in ogni forma. Null se è vuota. */
 	private readonly molds: (number | null)[] = MOLDS.map((_, i) => COOL - i * 6)
 	/** La forma che si sta riempiendo. */
@@ -32,15 +34,21 @@ export class Forge {
 	private readonly shade = new THREE.Color()
 
 	constructor(private readonly at: THREE.Matrix4, material: THREE.Material, private readonly particles: Particles) {
-		const b = new Builder()
-		pour(b)
-		this.metal = new THREE.Mesh(b.geometry(), material)
-		this.metal.applyMatrix4(at)
-		this.metal.visible = false
+		const part = (draw: (b: Builder) => void) => {
+			const b = new Builder()
+			draw(b)
+			const mesh = new THREE.Mesh(b.geometry(), material)
+			mesh.applyMatrix4(at)
+			mesh.visible = false
+			return mesh
+		}
+		this.metal = part(pour)
+		this.flames = part(fire)
 	}
 
 	/** `lit` è falso quando il forno è spento: il metallo già colato si raffredda lo stesso. */
 	tick(dt: number, lit: boolean) {
+		this.lit = lit
 		this.molds.forEach((age, i) => age !== null && (this.molds[i] = age + dt))
 		if (this.filling !== null && this.molds[this.filling]! >= FILL) this.filling = null
 		if (this.filling === null && lit) {
@@ -74,6 +82,7 @@ export class Forge {
 
 	draw(cast: Cast, dt: number) {
 		this.metal.visible = this.filling !== null
+		this.flames.visible = this.lit
 		this.molds.forEach((age, i) => {
 			if (age === null) return
 			const fill = smooth(0, 1, age / FILL)

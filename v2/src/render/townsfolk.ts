@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import type { GoodId, Point } from '../sim/types'
-import { doorstep, garden, MOLDS } from './buildings'
+import { climb, doorstep, garden, MOLDS, RAILS } from './buildings'
 import { Crop } from './crops'
 import { drawPerson, loadOf, lookOf, PACE, type Cast, type Gesture, type Load, type Look, type Pose } from './figures'
+import { Minecart, SPILL, STOP, TIPPING } from './minecart'
 import { Forge, PILE as INGOTS } from './forge'
 import { March } from './gait'
 import type { IslandMaterials } from './islandSkin'
@@ -163,6 +164,8 @@ export class Townsfolk {
 	readonly people: Person[] = []
 	/** La fonderia, se il porto ne ha una. */
 	private forge: Forge | null = null
+	/** Il carrello, se il porto ha una miniera. */
+	private cart: Minecart | null = null
 	private forgeJob: 'work' | 'step' = 'work'
 	/** Le foglie cadute davanti a una porta, in attesa della scopa. */
 	private leaves: { x: number; z: number; since: number; turn: number }[] = []
@@ -213,9 +216,11 @@ export class Townsfolk {
 		} else if (work === 'spring') {
 			for (let i = 0; i < 4; i++) this.hire(me => this.fetch(me, i % 2 ? front(4.4, 4.6) : front(-1.5 - i, 5.4), i % 2 ? front(6, 2.6) : front(-1, 0)))
 		} else if (work === 'mine') {
-			for (const side of [-1, 1]) this.hire(me => this.dig(me, side))
-			for (const side of [-1, 1]) this.hire(me => this.fetch(me, front(side * 2.3, 8.6), front(side * 0.6, 7.6)))
-			this.hire(me => this.stand(me, 'pick', front(5.2, 5.4), front(6.6, 3.6), 'work', 0xb9c6cf))
+			this.cart = new Minecart(new THREE.Matrix4().makeRotationY(yaw).setPosition(site.x, terrain.ground(site), site.z), port.makes?.good === 'nugget' ? 0xe6b840 : 0x8f7a68)
+			for (const side of [-1, 1]) this.hire(me => this.dig(me, this.cart!, side))
+			for (const ahead of [-0.9, 0.9]) this.hire(me => this.scoop(me, this.cart!, front(SPILL.x - 1.5, SPILL.z + ahead), front(SPILL.x, SPILL.z)))
+			// Chi stacca la vena a cielo aperto batte sulla parete, accanto all'ingresso.
+			this.hire(me => this.stand(me, 'pick', front(6, 3.1), front(4.8, 1.6), 'work', 0xb9c6cf))
 		} else if (work === 'craft') {
 			const raw = port.turns ? [port.turns.from] : []
 			if (this.good === 'ingot') this.smelt(site, yaw, raw, 'work', materials)
@@ -264,11 +269,13 @@ export class Townsfolk {
 		this.tick(dt, true)
 		this.draw(cast)
 		this.forge?.draw(cast, dt)
+		this.cart?.draw(cast)
 	}
 
 	private tick(dt: number, live: boolean) {
 		this.clock += dt
 		for (const crop of this.crops) crop.update(this.clock, dt)
+		this.cart?.tick(dt)
 		this.forge?.tick(dt, this.hour.working[this.forgeJob])
 		for (const person of this.people) person.update(dt, this.reach, this.floor, live ? this.chip : null)
 	}
@@ -306,7 +313,14 @@ export class Townsfolk {
 		const { dock, dockHeading } = port
 		const [sin, cos] = [Math.sin(dockHeading), Math.cos(dockHeading)]
 		const [dx, dz] = [p.x - dock.x, p.z - dock.z]
-		const ground = this.terrain.ground(p)
+		let ground = this.terrain.ground(p)
+		if (this.cart) {
+			// Dentro la galleria il pavimento sale.
+			const { site, yaw } = this.quarter
+			const [mx, mz] = [p.x - site.x, p.z - site.z]
+			const deep = mx * Math.sin(yaw) + mz * Math.cos(yaw)
+			if (deep < 2.3 && Math.abs(mx * Math.cos(yaw) - mz * Math.sin(yaw)) < 1.5) ground += climb(deep)
+		}
 		if (-(dx * sin + dz * cos) - 9 < 5.2 && Math.abs(dx * cos - dz * sin) < 1.8) return Math.max(ground, DECK)
 		return depot && Math.hypot(p.x - depot.spot.x, p.z - depot.spot.z) < 2.4 ? ground + 0.22 : ground
 	}
@@ -337,8 +351,8 @@ export class Townsfolk {
 	private smelt(spot: Point, yaw: number, raw: GoodId[], job: 'work' | 'step', { solid }: IslandMaterials) {
 		const forge = (this.forge = new Forge(new THREE.Matrix4().makeRotationY(yaw).setPosition(spot.x, this.terrain.ground(spot), spot.z), solid, this.particles))
 		this.forgeJob = job
-		this.group.add(forge.metal)
-		this.hire(me => this.supply(me, forge.place(-4.6, 6.2), forge.place(-4.6, 3), raw, null, job))
+		this.group.add(forge.metal, forge.flames)
+		this.hire(me => this.supply(me, forge.place(-5.6, 6.6), forge.place(-4.8, 3), raw, null, job))
 		this.hire(me => this.stand(me, 'ladle', forge.place(-4.9, 5), forge.place(-3, 4.55), job), true)
 		this.hire(me => this.unmold(me, forge), true)
 		for (let i = 0; i < 2; i++) this.hire(me => this.clear(me, forge, i))
@@ -546,18 +560,60 @@ export class Townsfolk {
 		yield* this.store(me, null)
 	}
 
-	/** Entra nella galleria, scava al buio e torna a respirare. */
-	private *dig(me: Person, side: number): Routine {
+	/** Aspetta il compagno: il carrello si muove solo in due. */
+	private *together(me: Person, cart: Minecart, inside: boolean, face?: Point): Routine {
+		const now = cart.arrive(me, this.hour.working.work)
+		while (cart.beat === now) {
+			// Se il compagno non arriva, perché si è fatta notte, si torna fuori.
+			if (inside && !this.hour.working.work) {
+				cart.leave(me)
+				return
+			}
+			yield inside ? { inside: 0.1 } : { do: 'wait', secs: 0.1, face }
+		}
+	}
+
+	/** Entra a piedi nella galleria, scava al buio ed esce con il compagno spingendo il carrello pieno; poi lo riporta dentro. */
+	private *dig(me: Person, cart: Minecart, side: number): Routine {
 		if (!this.hour.working.work) return yield* this.idle(me)
 		const { site, yaw } = this.quarter
-		const at = (ahead: number) => facing(site, yaw, side * 1.12, ahead)
-		yield { to: at(5) }
-		yield { along: [at(5), at(-3.6)], pace: 1.6 }
-		yield { inside: 14 + me.luck * 12 }
-		yield { along: [at(-3.6), at(5)], pace: 1.6 }
-		const heap = facing(site, yaw, side * 5.4, 5)
-		yield { to: heap }
-		yield { do: 'pick', secs: 9 + me.luck * 6, face: facing(site, yaw, side * 7, 3.4), chips: 0xb9c6cf }
+		const at = (x: number, z: number) => facing(site, yaw, side * x, z)
+		/** Quanto si sta dietro al carrello, e di lato. */
+		const [back, half] = [1.55, 0.34]
+		const deep = [at(1.12, -3), at(half, RAILS.in - back)]
+		yield { to: at(1.12, 6) }
+		yield { along: [at(1.12, 6), ...deep], pace: 1.5 }
+		for (let trip = 0; trip < 4; trip++) {
+			yield { inside: 5 + me.luck * 2 }
+			const beat = cart.beat
+			yield* this.together(me, cart, true)
+			if (cart.beat === beat || !cart.more) break
+			cart.full = 1
+			yield { along: [at(half, RAILS.in - back), at(half, STOP - back)], pace: 1.15, gesture: 'push', each: gone => (cart.z = Math.max(cart.z, RAILS.in + gone)) }
+			yield* this.together(me, cart, false, at(0, STOP))
+			cart.tip()
+			yield { do: 'push', secs: TIPPING, face: at(0, STOP) }
+			// Un giro attorno al carrello, e lo si riporta dentro spingendo dall'altra parte.
+			yield { along: [at(half, STOP - back), at(1.25, STOP - 1.1), at(1.25, STOP + 1.1), at(half, STOP + back)] }
+			yield* this.together(me, cart, false, at(0, STOP))
+			yield { along: [at(half, STOP + back), at(half, RAILS.in + back)], pace: 1.3, gesture: 'push', each: gone => (cart.z = Math.min(cart.z, STOP - gone)) }
+			yield { along: [at(half, RAILS.in + back), at(half, RAILS.in - back)] }
+		}
+		yield { along: [at(half, RAILS.in - back), at(1.12, -3), at(1.12, 6)], pace: 1.5 }
+		yield { to: at(3.4, 7.5) }
+		yield { do: 'wait', secs: 5 + me.luck * 5 }
+	}
+
+	/** Prende il minerale dal mucchio accanto ai binari e lo porta in magazzino. */
+	private *scoop(me: Person, cart: Minecart, spot: Point, face: Point): Routine {
+		if (!this.hour.working.work) return yield* this.idle(me)
+		if (Math.hypot(me.x - spot.x, me.z - spot.z) > 0.5) yield { to: spot }
+		if (cart.heap < 1) return yield { do: 'wait', secs: 1.5, face }
+		yield { do: 'gather', secs: 3.5 + me.luck * 2, face }
+		if (cart.heap < 1) return
+		cart.heap--
+		me.load = loadOf(this.good ?? 'iron')
+		yield* this.store(me, null)
 	}
 
 	/** Lavora fermo al suo posto, e ogni tanto tira il fiato. */

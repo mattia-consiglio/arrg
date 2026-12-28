@@ -1,16 +1,14 @@
 import * as THREE from 'three'
 import { isStepWorking, isWorking, missingFor, outputOf, stepOf, type Output } from '../sim/production'
 import type { GoodId, Point, Port, Ship } from '../sim/types'
-import { climb, CRAFTS, hearth, LAMP_HEIGHT, MILL, millArms, RAILS } from './buildings'
+import { CRAFTS, hearth, LAMP_HEIGHT, MILL, millArms } from './buildings'
 import { Builder } from './builder'
-import { Cast, drawPerson, lookOf, type Look } from './figures'
-import { March } from './gait'
+import { Cast } from './figures'
 import type { IslandMaterials } from './islandSkin'
 import { LAMPLIGHT, type Lights } from './lights'
 import { GLOW_ORDER } from './night'
 import type { Particles } from './particles'
 import { pondMesh } from './pond'
-import { smooth } from './sculpt'
 import { MILL_AT, type Quarter, type Terrain } from './terrain'
 import { Townsfolk } from './townsfolk'
 import { hash } from './voxel'
@@ -109,7 +107,6 @@ interface Settlement {
 	/** I camini delle botteghe, poi quelli delle case. */
 	chimneys: { at: THREE.Vector3; job: 'work' | 'step' | null; wait: number }[]
 	/** Le officine con qualcosa che si muove, e a che punto è ognuna. */
-	mine: { at: THREE.Matrix4; ore: number; clock: number; look: Look; march: March; z: number } | null
 }
 
 const made = (draw: (b: Builder) => void) => {
@@ -118,8 +115,6 @@ const made = (draw: (b: Builder) => void) => {
 	return b.geometry()
 }
 
-/** Dalla miniera il carrello esce pieno, si svuota in fondo ai binari e torna dentro: secondi per ogni parte. */
-const TRIP = { inside: 3, out: 7, empty: 3.5, back: 6 }
 /** Le ore in cui si cucina: a pranzo e a cena. */
 const MEALS = [[11.5, 13.5], [18, 20]]
 
@@ -148,7 +143,6 @@ export class IslandLife {
 	private readonly turn = new THREE.Quaternion()
 	private readonly place = new THREE.Vector3()
 	private readonly one = new THREE.Vector3(1, 1, 1)
-	private readonly shade = new THREE.Color()
 	private readonly up = new THREE.Vector3(0, 1, 0)
 	private readonly mirror = new THREE.Matrix4().makeScale(-1, 1, 1)
 
@@ -183,7 +177,6 @@ export class IslandLife {
 		const shop = (spot: Point) => new THREE.Matrix4().makeRotationY(yaw).setPosition(spot.x, terrain.ground(spot), spot.z)
 		const settlement: Settlement = {
 			quarter, terrain, folk: new Townsfolk(quarter, terrain, this.materials, this.particles), chimneys,
-			mine: work === 'mine' ? { at: shop(site), clock: port.id * 3.7, look: lookOf(port.id * 17 + 5), march: new March(), z: RAILS.in, ore: port.makes?.good === 'nugget' ? 0xe6b840 : 0x8f7a68 } : null,
 		}
 		this.settlements.push(settlement)
 		this.group.add(settlement.folk.group)
@@ -232,7 +225,6 @@ export class IslandLife {
 			const { dock } = port
 			const ship = ships.some(s => s.speed < 0.3 && s.category !== 'tower' && Math.hypot(s.x - dock.x, s.z - dock.z) < MOORED)
 			folk.update(time, dt, { rest, working, ship }, this.cast)
-			if (settlement.mine) this.drawCart(settlement.mine, dt, awake)
 			// In casa il fuoco è acceso tutta la notte, e di giorno solo per cucinare.
 			const cooking = !awake || MEALS.some(([from, to]) => hour > from && hour < to)
 			for (const chimney of chimneys) {
@@ -276,41 +268,6 @@ export class IslandLife {
 				lights.add({ x: x + sin * far, y: 0, z: z + cos * far, floor: 0, reach: 7 + 14 * t, color: BEAMLIGHT, power: power * 0.42 * Math.sin(Math.PI * (0.12 + t * 0.8)) })
 			}
 		}
-	}
-
-	/** Il carrello della miniera, con chi lo spinge fuori e lo riporta dentro. Di notte finisce il giro e aspetta dentro, al buio. */
-	private drawCart(mine: NonNullable<Settlement['mine']>, dt: number, awake: boolean) {
-		const { at, ore, look, march } = mine
-		const { inside, out, empty, back } = TRIP
-		mine.clock %= inside + out + empty + back
-		if (awake || mine.clock > inside) mine.clock += dt
-		let t = mine.clock
-		const long = RAILS.out - 1.3 - RAILS.in
-		let [gone, full, tip] = [0, 1, 0]
-		if ((t -= inside) > 0) gone = smooth(0, 1, t / out)
-		if ((t -= out) > 0) {
-			// Si ribalta di lato, e il minerale rotola giù.
-			tip = smooth(0, 0.25, t / empty) * (1 - smooth(0.7, 1, t / empty))
-			full = 1 - smooth(0.2, 0.5, t / empty)
-		}
-		if ((t -= empty) > 0) gone = 1 - smooth(0, 1, t / back)
-		const z = RAILS.in + long * gone
-		if (gone > 0.02) {
-			// Sta sempre dalla parte della galleria: esce spingendo, rientra tirando.
-			const home = mine.clock > inside + out + empty
-			const { x, y, z: wz } = this.place.set(0, climb(z - 1.5), z - 1.55).applyMatrix4(at)
-			const yaw = Math.atan2(at.elements[8], at.elements[10])
-			march.step(Math.abs(z - mine.z), dt, look.size)
-			drawPerson(this.cast, look, { x, y, z: wz, heading: yaw + (home ? Math.PI : 0), march, gesture: home ? null : 'push', beat: 0, load: null })
-		}
-		mine.z = z
-		// Ogni giunto dei binari è un sobbalzo.
-		const jolt = gone > 0 && gone < 1 ? Math.abs(Math.sin(z * 4.4)) * 0.025 : 0
-		this.matrix.makeRotationZ(tip * 0.75).setPosition(tip * -0.35, 0.16 + climb(z) + jolt + tip * 0.3, z).premultiply(at)
-		// Nella galleria la luce cala.
-		const light = smooth(-1.6, 1.9, z)
-		this.cast.put('cart', this.matrix, this.shade.setScalar(light).getHex())
-		if (full > 0.02) this.cast.put('ore', this.local.makeScale(1, full, 1).setPosition(0, (1 - full) * 0.4, 0).premultiply(this.matrix), this.shade.setHex(ore).multiplyScalar(light).getHex())
 	}
 
 	/** Gabbiani in cerchio sopra la costa. */

@@ -224,6 +224,9 @@ export class Terrain {
 		block(at(6, 13), 2.4)
 		if (port.shipyard) block(at(slip, SLIP_SIDE), 5.6)
 		if (annex) block(annex.spot, 5)
+		// Attorno alle forme della fonderia si gira: dentro c'è metallo rovente.
+		if (annex?.good === 'ingot') block(facing(annex.spot, yaw, -2, 5), 3.2)
+		if (work === 'craft' && port.turns?.to === 'ingot') block(facing(site, yaw, -2, 5), 3.2)
 		if (work === 'craft') block(site, 4.4)
 		else if (work === 'spring') block(site, 5.6)
 		else if (work === 'lumber') block(site, 4.6)
