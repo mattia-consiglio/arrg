@@ -1,4 +1,5 @@
 import type { Builder, Paint, Ring } from './builder'
+import { add, cross, unit, type P } from './sculpt'
 
 /**
  * I pezzi di una persona di taglia 1, che guarda verso `z`. Busto, bacino e testa sono disegnati già al loro posto;
@@ -25,26 +26,84 @@ const hairy = (color: Paint['color'] = WHITE): Paint => ({ skin: 'coat', color }
 const hide = (color: Paint['color'] = WHITE): Paint => ({ skin: 'hide', color })
 const ring = (y: number, rx: number, rz: number, z = 0, light = 1): Ring => ({ y, rx, rz, z, light })
 
-/** Come sta una mano: aperta, chiusa su un manico, o con le dita piegate oltre un bordo. */
-export type Grip = 'open' | 'fist' | 'hook'
+/** Come sta una mano: distesa, abbandonata, chiusa su un manico, con le dita piegate sotto uno spigolo, o oltre un orlo. */
+export type Grip = 'open' | 'rest' | 'fist' | 'hook' | 'rim'
 /** Dal polso al centro del manico stretto nel pugno: in fuori dal palmo e lungo le dita. */
-export const FIST = { out: 0.046, down: 0.1 }
+export const FIST = { out: 0.04, down: 0.094 }
 /** Dal polso al punto del palmo che appoggia. */
-export const PRESS = { out: 0.03, down: 0.05 }
+export const PRESS = { out: 0.02, down: 0.06 }
 /** Dallo spigolo in basso di una cassa al polso, con il palmo sul fianco e le dita piegate sotto il fondo. */
-export const HOLD = { out: 0.028, up: 0.114 }
+export const HOLD = { out: 0.024, up: 0.087 }
+/** Dal centro di un orlo tondo al polso, con le dita che ci passano sopra. */
+export const LIP = { out: 0.042, down: 0.137 }
 
-/** Le dita di una mano: il palmo è tutt'uno con l'avambraccio, in `clothes.ts`. L'origine è il polso, le dita vanno in giù e il palmo guarda verso il corpo; `s` è il lato. Un manico nel pugno corre lungo `z`. */
+/**
+ * Le ossa di ogni dito, dall'indice al mignolo: le tre falangi, quanto è grosso e quanto la nocca sta avanti. Non cambiano mai:
+ * una mano si piega, non si allunga. In tutto è lunga 19 centimetri, metà palmo e metà dita, come quella di chi è alto un metro e 85.
+ */
+const FINGERS = [[0.043, 0.027, 0.022, 0.0102, 0.09], [0.047, 0.031, 0.023, 0.0105, 0.093], [0.044, 0.029, 0.022, 0.01, 0.09], [0.034, 0.021, 0.019, 0.0088, 0.083]] as const
+/** Quanto si piega ogni giuntura, in gradi, e quanto cresce verso il mignolo. */
+const CURLED: Record<Grip, [number, number, number, number]> = { open: [8, 12, 9, 0], rest: [15, 25, 16, 3], fist: [58, 72, 44, 0], hook: [78, 16, 2, 0], rim: [0, 44, 48, 0] }
+/** Il pollice parte accanto al polso e ha una falange in meno. */
+const THUMB: Record<'free' | 'fist', P[]> = {
+	free: [[0.002, -0.012, 0.014], [0.006, -0.042, 0.043], [0.01, -0.066, 0.058], [0.014, -0.09, 0.066]],
+	fist: [[0.002, -0.012, 0.016], [0.02, -0.036, 0.044], [0.05, -0.05, 0.053], [0.077, -0.069, 0.051]],
+}
+const NAIL = 0xffe2d6
+const mixed = (p: P, q: P, k: number) => p.map((v, i) => v + (q[i] - v) * k) as P
+
+/** Le giunture delle quattro dita, dalla nocca alla punta, e quanto sono grosse. */
+export function fingersOf(s: number, grip: Grip) {
+	const [first, second, third, more] = CURLED[grip]
+	return FINGERS.map(([a, c, d, r, knuckle], i) => {
+		const z = (1.5 - i) * 0.0212
+		const fan = (1.5 - i) * (grip === 'open' ? 0.07 : grip === 'rest' ? 0.03 : 0)
+		let [bend, x, y, across] = [0, 0, -knuckle, z]
+		const joints: P[] = [[0, -knuckle + 0.014, z * 0.94], [0, -knuckle, z]]
+		for (const [long, turn] of [[a, first], [c, second], [d, third]]) {
+			bend += ((turn + more * i) * Math.PI) / 180
+			x -= s * Math.sin(bend) * long
+			y -= Math.cos(bend) * long
+			across += fan * Math.cos(bend) * long
+			joints.push([x, y, across])
+		}
+		return { joints, r }
+	})
+}
+/** Le dita di una mano: il palmo è tutt'uno con l'avambraccio, in `clothes.ts`. L'origine è il polso, le dita vanno in giù e il palmo guarda verso il corpo; `s` è il lato, e il pollice sta davanti. Un manico nel pugno corre lungo `z`. */
 const hand = (s: number, grip: Grip) => (b: Builder) => {
-	for (let i = 0; i < 4; i++) {
-		const z = (i - 1.5) * 0.0215
-		const long = 0.062 - Math.abs(i - 1.3) * 0.008
-		if (grip === 'fist') b.tube([[0, -0.088, z], [-s * 0.012, -0.134, z], [-s * 0.052, -0.15, z], [-s * 0.092, -0.128, z], [-s * 0.092, -0.086, z], [-s * 0.07, -0.064, z]], t => 0.0145 - t * 0.003, 6, 8, flesh(0xf2ebe6))
-		else if (grip === 'hook') b.tube([[0, -0.09, z], [-s * 0.004, -0.118, z], [-s * 0.034, -0.13, z], [-s * (0.03 + long), -0.122, z]], t => 0.0135 - t * 0.003, 5, 5, flesh(0xf2ebe6))
-		else b.tube([[0, -0.095, z], [-s * 0.003, -0.105 - long * 0.6, z * 1.12], [-s * 0.014, -0.105 - long, z * 1.15]], t => 0.0135 - t * 0.004, 5, 3, flesh(0xf2ebe6))
+	/** Un dito tondo in punta, con le nocche appena più grosse e l'unghia sul dorso dell'ultima falange. `back` dice da che parte sta il dorso all'inizio. */
+	const digit = (joints: P[], r: number, back: P) => {
+		const bones = joints.slice(1).map((q, i) => unit(add(q, joints[i], -1)))
+		// Il dito si piega attorno a un asse solo: da lì viene il dorso di ogni falange, senza torcersi.
+		const hinge = unit(cross(bones[0], back))
+		const backs = bones.map(d => unit(cross(hinge, d)))
+		const last = bones.length - 1
+		const rows: { at: P; along: P; back: P; k: number }[] = []
+		for (const [i, along] of bones.entries()) {
+			const joint = i ? { along: unit(add(bones[i - 1], along)), back: unit(add(backs[i - 1], backs[i])) } : { along, back: backs[0] }
+			rows.push({ at: joints[i], ...joint, k: i ? 1.04 : 0.95 })
+			if (i === last) rows.push({ at: mixed(joints[i], joints[i + 1], 0.45), along, back: backs[i], k: 0.98 })
+		}
+		for (const [t, k] of [[0.78, 0.86], [0.94, 0.58], [1, 0.12]]) rows.push({ at: mixed(joints[last], joints[last + 1], t), along: bones[last], back: backs[last], k })
+		b.fabric(rows.map(({ at, along, back, k }, i) => {
+			const wide = cross(along, back)
+			return { light: i ? 1 : 0.8, points: Array.from({ length: 7 }, (_, j): P => {
+				const [c, w] = [Math.cos((j / 7) * Math.PI * 2) * r * k * 0.94, Math.sin((j / 7) * Math.PI * 2) * r * k]
+				return at.map((v, n) => v + back[n] * c + wide[n] * w) as P
+			}) }
+		}), flesh(0xf8f0ec))
+		const [base, along, up] = [mixed(joints[last], joints[last + 1], 0.42), bones[last], backs[last]]
+		const [wide, long] = [cross(along, up), Math.hypot(...add(joints[last + 1], joints[last], -1))]
+		const nail = (k: number, w: number, high: number) => base.map((v, n) => v + along[n] * k * long + wide[n] * w * r + up[n] * high * r) as P
+		for (const w of [-1, 1]) {
+			const quad = [nail(0, 0, 0.95), nail(0, w * 0.58, 0.76), nail(0.5, w * 0.5, 0.6), nail(0.5, 0, 0.76)]
+			b.leaf(quad, up, 'flesh', NAIL, [0, 0, 0, 0])
+		}
 	}
-	if (grip === 'fist') b.tube([[0, -0.035, 0.032], [-s * 0.03, -0.055, 0.056], [-s * 0.075, -0.08, 0.05], [-s * 0.098, -0.108, 0.034]], t => 0.0175 - t * 0.005, 6, 5, flesh())
-	else b.tube([[0, -0.03, 0.03], [-s * 0.004, -0.07, 0.06], [-s * 0.01, -0.105, 0.068]], t => 0.0165 - t * 0.005, 5, 3, flesh())
+	for (const { joints, r } of fingersOf(s, grip)) digit(joints, r, [s, 0, 0])
+	const thumb = THUMB[grip === 'fist' ? 'fist' : 'free'].map(([x, y, z]): P => [-s * x, y, z])
+	digit(thumb, 0.0122, grip === 'fist' ? [-s * 0.5, 0.8, 0.3] : [s * 0.55, 0.25, 0.79])
 }
 
 export const BODY = {
@@ -112,6 +171,10 @@ export const BODY = {
 	openR: hand(1, 'open'),
 	fistL: hand(-1, 'fist'),
 	fistR: hand(1, 'fist'),
+	restL: hand(-1, 'rest'),
+	restR: hand(1, 'rest'),
+	rimL: hand(-1, 'rim'),
+	rimR: hand(1, 'rim'),
 	hookL: hand(-1, 'hook'),
 	hookR: hand(1, 'hook'),
 	/** Lo scarpone fino a dove si piegano le dita: gambale, tomaia, suola e tacco. L'origine è la caviglia. */

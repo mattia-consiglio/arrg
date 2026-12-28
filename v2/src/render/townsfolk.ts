@@ -110,6 +110,8 @@ class Person implements Pose, Body {
 	push = 0
 	/** Per quanto ancora chiede strada. */
 	private urge = 0
+	/** Da dove, e da quanto, insiste senza avanzare; e per quanto poi lascia passare tutti. */
+	private readonly held = { x: 0, z: 0, secs: 0, truce: 0 }
 	/** Da che parte gira attorno a chi incontra. */
 	private veer = 1
 	private readonly disc: Disc = { x: 0, z: 0, r: 0, core: 0 }
@@ -133,6 +135,7 @@ class Person implements Pose, Body {
 		const { floor, open } = ground
 		this.room()
 		if ((this.urge -= dt) <= 0) this.push = 0
+		this.relent(dt)
 		if (!this.act) this.begin(ground.reach)
 		const act = this.act!
 		let aim = this.heading
@@ -280,7 +283,19 @@ class Person implements Pose, Body {
 		return false
 	}
 
+	/** Chi insiste a lungo e non si muove ha davanti qualcuno che non può spostarsi: smette per un po', così la calca si scioglie da un'altra parte. */
+	private relent(dt: number) {
+		const { held } = this
+		held.truce -= dt
+		if (!this.push || Math.hypot(this.x - held.x, this.z - held.z) > 1.5) Object.assign(held, { x: this.x, z: this.z, secs: 0 })
+		else if ((held.secs += dt) > 9) {
+			Object.assign(held, { secs: 0, truce: 5 + this.luck * 8 })
+			this.push = 0
+		}
+	}
+
 	private insist(push: number) {
+		if (this.held.truce > 0) return
 		this.push = Math.max(this.push, push)
 		this.urge = 2
 	}

@@ -191,28 +191,33 @@ export function gem(b: Builder, [x, y, z]: P, size: number, color: number, cut: 
 	}
 }
 
+/** L'orlo della cesta: quanto è largo e quanto sta sopra l'origine. */
+export const BRIM = { wide: 0.33, high: 0.125 }
+/** Ciò che riempie una cesta è disegnato per una più fonda: qui scende fino al fondo di questa. */
+const heap = (draw: (b: Builder) => void) => (b: Builder) => b.at(0, -0.12, 0, 0, () => draw(b))
+
 /** I pezzi che si caricano. Le parti bianche prendono il colore di ciò che contengono. */
 export const CARGO = {
-	/** Una cesta di vimini, intrecciata davvero: un giro sopra e uno sotto a ogni stecca. */
+	/** Una cesta di vimini larga e bassa, intrecciata davvero: un giro sopra e uno sotto a ogni stecca. */
 	basket: (b: Builder) => {
-		const [rows, ribs] = [7, 20]
-		const at = (t: number) => 0.2 + 0.15 * Math.sin((t * Math.PI) / 2.2) ** 0.9
+		const [rows, ribs] = [5, 22]
+		const at = (t: number) => 0.2 + 0.13 * Math.sin((t * Math.PI) / 2) ** 0.8
 		const wicker = [0xb98d54, 0xa97c46, 0xc89e64]
 		for (let r = 0; r < rows; r++)
 			for (let i = 0; i < ribs; i++) {
 				const out = (i + r) % 2 ? 0.012 : -0.008
-				const [y0, y1] = [r, r + 1].map(k => -0.06 + (k / rows) * 0.3)
+				const [y0, y1] = [r, r + 1].map(k => -0.06 + (k / rows) * 0.18)
 				const p = (k: number, y: number, t: number, push: number): P => [Math.sin((k / ribs) * TAU) * (at(t) + push), y, Math.cos((k / ribs) * TAU) * (at(t) + push)]
 				const paint: Paint = { skin: 'bark', color: wicker[Math.floor(hash(i, r) * 3)], foot: (i + r) % 2 ? 0.95 : 0.6 }
 				b.poly([p(i, y0, r / rows, -0.004), p(i + 0.5, y0, r / rows, out), p(i + 0.5, y1, (r + 1) / rows, out), p(i, y1, (r + 1) / rows, -0.004)], paint)
 				b.poly([p(i + 0.5, y0, r / rows, out), p(i + 1, y0, r / rows, -0.004), p(i + 1, y1, (r + 1) / rows, -0.004), p(i + 0.5, y1, (r + 1) / rows, out)], paint)
 			}
-		b.lathe([0, -0.06, 0], [[0.2, 0], [0.195, 0.01], [at(0.5) - 0.02, 0.15], [at(1) - 0.02, 0.3]], 14, { skin: 'bark', color: 0x6e4f2c, foot: 0.5 }, false)
+		b.lathe([0, -0.06, 0], [[0.004, 0.016], [0.195, 0.012], [at(0.5) - 0.02, 0.09], [at(1) - 0.02, 0.18]], 14, { skin: 'bark', color: 0x6e4f2c, foot: 0.5 }, false)
 		// L'orlo a treccia.
-		for (const k of [0, 1]) b.tube(Array.from({ length: 13 }, (_, i): P => { const a = (i / 12) * TAU; const o = Math.cos(a * 9 + k * Math.PI) * 0.01; return [Math.sin(a) * (at(1) + o), 0.245 + Math.sin(a * 9 + k * Math.PI) * 0.01, Math.cos(a) * (at(1) + o)] }), () => 0.018, 5, 36, { skin: 'bark', color: k ? 0xcaa062 : 0xb48850 })
+		for (const k of [0, 1]) b.tube(Array.from({ length: 13 }, (_, i): P => { const a = (i / 12) * TAU; const o = Math.cos(a * 9 + k * Math.PI) * 0.01; return [Math.sin(a) * (at(1) + o), BRIM.high + Math.sin(a * 9 + k * Math.PI) * 0.01, Math.cos(a) * (at(1) + o)] }), () => 0.018, 5, 36, { skin: 'bark', color: k ? 0xcaa062 : 0xb48850 })
 	},
 	/** Frutta delle isole: un ananas, un casco di banane, arance, mango e una noce di cocco. */
-	fruit: (b: Builder) => {
+	fruit: heap(b => {
 		// Un letto di foglie, così tra un frutto e l'altro non si vede il buio.
 		for (let i = 0; i < 14; i++) {
 			const a = (i / 14) * TAU
@@ -273,9 +278,9 @@ export const CARGO = {
 			}
 			b.blob([-0.142, 0.064, 0], [0.026, 0.022, 0.03], 1, 0.1, 1, { skin: 'bark', color: 0x6a5a2a })
 		})
-	},
+	}),
 	/** Cotone appena colto: batuffoli gonfi, con qualche guscio secco ancora attaccato. */
-	bolls: (b: Builder) => {
+	bolls: heap(b => {
 		for (let i = 0; i < 15; i++) {
 			const [a, r] = [i * 2.4, 0.25 * Math.sqrt(i / 15)]
 			const at: P = [Math.sin(a) * r, 0.33 - r * r * 1.6, Math.cos(a) * r]
@@ -284,9 +289,9 @@ export const CARGO = {
 			const [s, c] = [Math.sin(a), Math.cos(a)]
 			for (const q of [-0.6, 0, 0.6]) b.leaf([[at[0] + s * 0.05, at[1] - 0.03, at[2] + c * 0.05], [at[0] + Math.sin(a + q) * 0.09, at[1] + 0.02, at[2] + Math.cos(a + q) * 0.09], [at[0] + Math.sin(a + q) * 0.085, at[1] + 0.055, at[2] + Math.cos(a + q) * 0.085]], [s, 1, c], 'plain', 0x7a5636, [0, 0, 0], [0.7, 1, 1.1])
 		}
-	},
+	}),
 	/** Gallette tonde e piatte, buttate alla rinfusa: bordo più cotto e i buchi della forchetta. */
-	biscuits: (b: Builder) => {
+	biscuits: heap(b => {
 		for (let i = 0; i < 17; i++) {
 			const [a, r] = [i * 2.4, 0.24 * Math.sqrt(i / 17)]
 			const color = [0xd8a45a, 0xc98f46, 0xe2b36c][i % 3]
@@ -296,24 +301,24 @@ export const CARGO = {
 				for (let k = 0; k < 5; k++) b.box([k ? Math.sin(k * 1.57) * 0.035 : 0, 0.036, k ? Math.cos(k * 1.57) * 0.035 : 0], [0.01, 0.002, 0.01], { skin: 'plain', color: 0x6d431c })
 			}, [0.2 + hash(i, 2) * 0.9, (hash(i, 3) - 0.5) * 0.8])
 		}
-	},
+	}),
 	/** Minerale: sassi spaccati, a spigoli vivi. */
-	rocks: (b: Builder) => {
+	rocks: heap(b => {
 		for (let i = 0; i < 16; i++) {
 			const [a, r, size] = [i * 2.4, 0.24 * Math.sqrt(i / 16), 0.075 + hash(i, 4) * 0.045]
 			b.blob([Math.sin(a) * r, 0.27 - r * r * 1.5, Math.cos(a) * r], [size, size * 0.8, size * 0.9], 0, 0.45, i, { skin: i % 4 ? 'rock' : 'iron', color: [0xb08a72, 0x8f6a56, 0xa89a90, 0x6d5a52][i % 4], foot: 0.55 })
 		}
-	},
+	}),
 	/** Pepite: bitorzolute, lucide, tra qualche scheggia di quarzo. */
-	nuggets: (b: Builder) => {
+	nuggets: heap(b => {
 		for (let i = 0; i < 24; i++) {
 			const [a, r, size] = [i * 2.4, 0.25 * Math.sqrt(i / 24), 0.045 + hash(i, 4) * 0.035]
 			const quartz = i % 6 === 5
 			b.blob([Math.sin(a) * r, 0.26 - r * r * 1.4 + hash(i, 6) * 0.02, Math.cos(a) * r], [size, size * 0.75, size * (0.8 + hash(i, 5) * 0.5)], quartz ? 0 : 1, quartz ? 0.3 : 0.5, i, quartz ? { skin: 'rock', color: 0xe8e2d8 } : { ...GOLD, foot: 0.6 })
 		}
-	},
+	}),
 	/** Foglie secche raccolte dalla scopa. */
-	litter: (b: Builder) => {
+	litter: heap(b => {
 		for (let i = 0; i < 34; i++) {
 			const [a, r] = [i * 2.4, 0.27 * Math.sqrt(i / 34)]
 			const [x, z, y] = [Math.sin(a) * r, Math.cos(a) * r, 0.3 - r * r * 1.5 + hash(i, 2) * 0.03]
@@ -321,7 +326,7 @@ export const CARGO = {
 			const [s, c] = [Math.sin(turn) * 0.09, Math.cos(turn) * 0.09]
 			b.leaf([[x - s, y, z - c], [x + c * 0.45, y + 0.03, z - s * 0.45], [x + s, y + 0.02, z + c], [x - c * 0.45, y + 0.03, z + s * 0.45]], [hash(i, 7) - 0.5, 1, hash(i, 8) - 0.5], 'plain', [0xa8662c, 0xc08a34, 0x8a4f28][i % 3], [0, 0, 0, 0], [0.7, 1, 1.1, 0.9])
 		}
-	},
+	}),
 	/** Un sacco pieno coricato lungo `z`: si affloscia ai capi, uno è legato con lo spago. */
 	sack: (b: Builder) => {
 		const o = (y: number, rx: number, rz: number, z: number, light = 1): Ring => ({ y, rx, rz, z, light })
