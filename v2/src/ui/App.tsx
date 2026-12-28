@@ -14,9 +14,7 @@ import { SettingsPanel, ShipPanel, type PanelName } from './Panels'
 import { DashButton, WarshipCard } from './FleetPanels'
 import { Bench } from './Bench'
 import { capacity, clock, decimal, fixed } from './format'
-import { markLost } from './save'
 import { Victory } from './Seas'
-import { lastReport } from '../render/diagnosis'
 import { Session, type Hud } from './session'
 
 const HINT_KEY = 'arrg2.hint'
@@ -33,7 +31,6 @@ export function App() {
 			created = new Session(canvas.current!, overlay.current!)
 		} catch (error) {
 			console.error(error)
-			markLost()
 			setFailed(true)
 			return
 		}
@@ -75,23 +72,32 @@ function DiagnosisCard({ read }: { read: () => string }) {
 	)
 }
 
-/** La grafica non parte: quasi sempre il browser l'ha bloccata dopo un errore della scheda video. */
-const lastDiagnosis = () => lastReport() ?? ''
+/** Secondi: Chrome toglie il blocco due minuti dopo l'errore. */
+const BLOCKED_FOR = 125
 
+/** La grafica non parte: quasi sempre il browser l'ha bloccata dopo un errore della scheda video. */
 function Failure() {
+	const [left, setLeft] = useState(BLOCKED_FOR)
+	useEffect(() => {
+		const until = Date.now() + BLOCKED_FOR * 1000
+		const timer = window.setInterval(() => {
+			setLeft(Math.max(0, Math.ceil((until - Date.now()) / 1000)))
+			if (Date.now() >= until) location.reload()
+		}, 1000)
+		return () => window.clearInterval(timer)
+	}, [])
 	return (
 		<section className="hint" role="alertdialog" aria-label="La grafica 3D non parte">
 			<h1>La grafica 3D non parte</h1>
 			<ul>
 				<li>La partita è al sicuro: i progressi sono salvati.</li>
-				<li>Di solito il browser ha bloccato la scheda video dopo un errore. Chiudi tutte le finestre del browser e riaprilo.</li>
-				<li>Il blocco di solito dura qualche minuto. Se succede ancora, apri <a href="?diagnosi">la diagnosi</a> e copia quello che dice.</li>
+				<li>Dopo due errori della scheda video il browser la blocca per due minuti. Lascia aperta questa finestra: riprovo da solo.</li>
+				<li>Se succede ancora, apri <a href="/diagnosi.html">la diagnosi</a> e copia quello che dice. Funziona anche senza grafica 3D.</li>
 				<li>Se non basta, controlla che nelle impostazioni del browser sia attiva l'accelerazione grafica.</li>
 			</ul>
 			<button className="fire" onClick={() => location.reload()}>
-				Riprova con la grafica leggera
+				Riprova adesso ({left} s)
 			</button>
-			{lastReport() && <DiagnosisCard read={lastDiagnosis} />}
 		</section>
 	)
 }

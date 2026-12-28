@@ -10,7 +10,8 @@ import { Acid, Bolts } from './assaults'
 import { BeastRig } from './beastRig'
 import { createBeastMaterials, prepareSkin, type BeastMaterials } from './beastMaterial'
 import { beastGeometry, beastScale, GLOWS, LURE, sculptAll } from './beastModel'
-import { Diagnosis } from './diagnosis'
+import { Diagnosis, type Scene as TestScene } from './diagnosis'
+import { GraphicsTrail } from './trail'
 import { HullWater } from './hullWater'
 import { merge } from './islandLife'
 import { createIslandMaterials, type IslandMaterials } from './islandSkin'
@@ -198,6 +199,8 @@ export class View {
 	private readonly raycaster = new THREE.Raycaster()
 	/** Solo quando si cerca un problema della scheda video. */
 	readonly diagnosis: Diagnosis | null = null
+	/** Cosa la grafica ha appena cominciato a disegnare, da rileggere se la scheda video cade. */
+	private readonly trail: GraphicsTrail | null = null
 	private mapBlend = 0
 	private time = 0
 	private shake = 0
@@ -211,12 +214,14 @@ export class View {
 		canvas: HTMLCanvasElement,
 		private readonly game: Game,
 		richEffects: boolean,
-		diagnose = false,
+		testing = false,
+		/** Dopo due cadute di fila: niente bordi levigati e niente effetti sull'acqua. */
+		bare = false,
 	) {
 		this.renderer = new THREE.WebGLRenderer({
 			canvas,
-			antialias: true,
-			powerPreference: 'high-performance',
+			antialias: !bare,
+			powerPreference: bare ? 'default' : 'high-performance',
 		})
 		this.renderer.shadowMap.type = THREE.PCFShadowMap
 		this.scene.background = new THREE.Color(0x0a3550)
@@ -311,10 +316,65 @@ export class View {
 		sculptAll(prepareSkin)
 		this.layOut()
 		this.setRichEffects(richEffects)
-		if (diagnose) this.diagnosis = new Diagnosis(this.renderer, this.scene)
+		if (bare) for (const mesh of [this.wakes.mesh, this.hullWater.mesh, this.splashes.mesh, ...this.particles.meshes]) mesh.layers.disableAll()
+		if (testing) this.diagnosis = new Diagnosis(this.renderer, this.scene, this.testScenes())
+		else this.trail = new GraphicsTrail(this.renderer, () => this.situation(bare))
 		this.resize()
 		const player = game.player
 		if (player) Object.assign(this.focus, { x: player.x, z: player.z })
+	}
+
+	/** Una riga per il diario: cosa c'è adesso sullo schermo. */
+	private situation(bare: boolean) {
+		const { world, player } = this.game
+		const { mapBlend, pixelRatio, clouds, ships, balls } = this
+		return [
+			bare ? 'grafica minima' : this.renderer.shadowMap.enabled ? 'effetti ricchi' : 'effetti ridotti',
+			clouds.enabled ? 'nebbia' : 'senza nebbia',
+			mapBlend > 0.5 ? 'mappa' : 'gioco',
+			`livello ${player?.level ?? '-'}`,
+			`mari ${world.seas.length}`,
+			`navi ${ships.size}`,
+			`palle ${balls.count}`,
+			`risoluzione ${pixelRatio.toFixed(2)}`,
+			`buio ${this.dark.toFixed(1)}`,
+		].join(', ')
+	}
+
+	/** Le situazioni della prova guidata: succedono in una copia della partita che non si salva. */
+	private testScenes(): TestScene[] {
+		const { game } = this
+		const smoke = () => {
+			const at = game.player ?? this.focus
+			for (let i = 0; i < 20; i++) {
+				this.particles.muzzle(at.x + i * 0.3 - 3, 1.5, at.z, 1, 0)
+				this.particles.impact(at.x + 6, 1.5, at.z + i * 0.3 - 3, -1, 0)
+			}
+		}
+		const hurt = (share: number) => () => {
+			for (const ship of game.world.ships) ship.hp = Math.max(1, statsFor(ship).maxHp * share)
+		}
+		const near = () => {
+			const { player } = game
+			const others = game.world.ships.filter(s => s !== player && s.category !== 'tower')
+			const kinds = [...new Set(others.map(s => s.category))]
+			if (player) kinds.forEach((kind, i) => Object.assign(others.find(s => s.category === kind)!, { x: player.x + Math.sin(i) * 14, z: player.z + Math.cos(i) * 14 }))
+		}
+		return [
+			{ name: 'cannonate, fumo e schegge', frames: 90, begin: smoke },
+			{ name: 'una nave o un mostro di ogni tipo', frames: 90, begin: near },
+			{ name: 'navi danneggiate', frames: 60, begin: hurt(0.5) },
+			{ name: 'navi in fiamme', frames: 90, begin: hurt(0.2) },
+			{ name: 'notte', frames: 60, begin: () => game.setHour(23) },
+			{ name: 'nebbia', frames: 90, begin: () => this.setLayeredFog(true) },
+			{ name: 'mappa', frames: 150, begin: () => (this.mapOpen = true) },
+			{ name: 'ritorno al gioco', frames: 150, begin: () => (this.mapOpen = false) },
+			{ name: 'effetti ridotti', frames: 60, begin: () => this.setRichEffects(false) },
+		]
+	}
+
+	stopTrail() {
+		this.trail?.dispose()
 	}
 
 	/** Le isole di tutti i mari, anche di quelli chiusi: nella nebbia se ne vede la sagoma. */
@@ -695,6 +755,7 @@ export class View {
 		this.diagnosis?.before()
 		this.renderer.render(this.scene, this.camera)
 		this.diagnosis?.after()
+		this.trail?.after(dt)
 		this.adaptQuality(dt)
 	}
 
