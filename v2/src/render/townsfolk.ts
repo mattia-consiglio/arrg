@@ -424,6 +424,8 @@ export class Townsfolk {
 
 	/** Senza lavoro c'è sempre qualcosa da fare: le piante di casa, la spesa, due chiacchiere se c'è con chi. */
 	private *idle(me: Person): Routine {
+		// Calata la sera non si comincia più niente: si va a casa.
+		if (this.hour.rest) return
 		const host = [...this.lonely].find(p => p !== me)
 		if (host) {
 			this.lonely.delete(host)
@@ -441,6 +443,7 @@ export class Townsfolk {
 		}
 		if (luck < 0.8) {
 			yield* this.store(me, loadOf('food'))
+			if (this.hour.rest) return
 			yield { to: home.door }
 			yield* this.cross(mine, [home.door, home.inner])
 			me.load = null

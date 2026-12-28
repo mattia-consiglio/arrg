@@ -13,7 +13,7 @@ import { PortPanel, type Links } from './PortPage'
 import { SettingsPanel, ShipPanel, type PanelName } from './Panels'
 import { DashButton, WarshipCard } from './FleetPanels'
 import { Bench } from './Bench'
-import { capacity, decimal } from './format'
+import { capacity, clock, decimal } from './format'
 import { markLost } from './save'
 import { Victory } from './Seas'
 import { lastReport } from '../render/diagnosis'
@@ -199,6 +199,19 @@ function Panels({ session }: { session: Session }) {
 				</div>
 			)}
 			{!panel && !editing && <Target hud={hud} session={session} />}
+			{!panel && !editing && !hud.search && !hud.target && !trader && !warship && hud.quarry && (
+				<section className="target" aria-label="Caccia in corso">
+					<div>
+						<h2>
+							{hud.quarry.name} <small>Liv {hud.quarry.level}</small>
+						</h2>
+						<p>
+							{hud.quarry.far > 5 ? `In rotta, mancano ${hud.quarry.far} m` : `Torna tra ${clock(hud.quarry.left)}: si aspetta qui`}
+						</p>
+					</div>
+					<IconButton icon="close" label="Rinuncia" act={session.release} />
+				</section>
+			)}
 			{!panel && !editing && trader && (
 				<TraderCard route={trader} trader={hud.trader!} session={session} openRoutes={() => session.editRoute(trader.id)} />
 			)}
@@ -206,7 +219,7 @@ function Panels({ session }: { session: Session }) {
 				<WarshipCard ship={warship} hud={hud} session={session} openFleet={() => openFleet('fleet')} />
 			)}
 			{!panel && !editing && !hud.mapOpen && hud.dash && !hud.sunk && <DashButton dash={hud.dash} act={session.dash} />}
-			{!panel && !editing && !hud.search && !hud.target && !trader && !warship && hud.port && (
+			{!panel && !editing && !hud.search && !hud.target && !hud.quarry && !trader && !warship && hud.port && (
 				<section className="target port" aria-label="Porto">
 					<div>
 						<h2>

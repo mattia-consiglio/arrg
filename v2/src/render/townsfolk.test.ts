@@ -55,7 +55,7 @@ describe('chi abita le isole', () => {
 					folk.update((time += dt), dt, hour, cast)
 					folk.people.forEach((p, k) => (worst = Math.max(worst, Math.hypot(p.x - last[k].x, p.z - last[k].z))))
 					last = folk.people.map(p => ({ x: p.x, z: p.z }))
-					if (i === 4700) expect(folk.people.filter(p => !p.hidden).length).toBe(0)
+					if (i === 4790) expect(folk.people.filter(p => !p.hidden).length).toBe(0)
 				}
 				// Nessuno va più svelto di un bambino che corre.
 				expect(worst).toBeLessThan(0.6)

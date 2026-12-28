@@ -177,6 +177,8 @@ export interface Hud {
 	/** Porto toccato sulla mappa mentre si sceglie o si cerca. */
 	chosen: number | null
 	search: Search | null
+	/** Chi si sta andando a cercare, finché non è in vista. */
+	quarry: { name: string; level: number; far: number; /** Secondi al suo ritorno nel covo. */ left: number } | null
 	/** Ciò che si è appena ripescato, dal più vecchio. */
 	loot: Loot[]
 	away: (AwayReport & { chests: number }) | null
@@ -243,6 +245,8 @@ export interface Search {
 	good: GoodId | null
 	/** Livello esatto, null per tutti. */
 	level: number | null
+	/** Il nemico toccato sulla mappa. */
+	picked?: string
 }
 export interface Loot {
 	id: number
@@ -572,6 +576,63 @@ export class Session {
 		const all = search.kind === 'ships' ? enemyShips(this.game) : lairs(this.game)
 		return all.filter(f => f.level === search.level)
 	}
+	/** I segni sulla mappa: anche il nemico toccato, qualunque livello si stia cercando. */
+	private marked() {
+		const found = this.found()
+		const picked = this.picked()
+		return picked && !found.some(f => f.key === picked.key) ? [...found, picked] : found
+	}
+	/** Il nemico toccato sulla mappa mentre si cerca. */
+	picked() {
+		const key = this.search?.picked
+		return key ? [...enemyShips(this.game), ...lairs(this.game)].find(f => f.key === key) : undefined
+	}
+	/** Chiude la mappa e va ad attaccare chi si è trovato: subito se è in vista, altrimenti appena lo si vede. */
+	hunt = (prey: FoundShip | FoundLair) => {
+		if (!this.game.hunt(prey)) return
+		this.putAway()
+		this.view.selectedId = null
+		this.view.mapOpen = false
+		this.view.center()
+		this.publish()
+	}
+	/** Un tocco sulla mappa mentre si cerca: un nemico o un porto si aprono, il mare è una meta. */
+	private tapSearch(search: Search, x: number, y: number) {
+		const near = (at: { x: number; z: number }) => {
+			const p = this.view.toScreen(at)
+			return Math.hypot(p.x - x, p.y - y)
+		}
+		const mark = this.found()
+			.map(f => ({ key: f.key, d: near(f.at) }))
+			.filter(f => f.d < 30)
+			.sort((a, b) => a.d - b.d)[0]
+		const port = mark ? null : this.view.stopAt(x, y)
+		const ship = mark || port !== null ? null : this.view.shipAt(x, y)
+		const lair = ship && isBeast(ship.category) ? this.game.world.lairs.find(l => l.shipId === ship.id) : undefined
+		const picked = mark?.key ?? (lair ? `lair-${lair.id}` : ship?.owner === 'enemy' ? `ship-${ship.id}` : undefined)
+		this.search = { ...search, picked }
+		this.choosePort(port)
+		if (picked || port !== null) return
+		const sea = this.view.seaAt(x, y)
+		if (!sea || !this.game.player) return
+		this.view.markTap(x, y)
+		this.game.sailTo(sea)
+		this.say('Si salpa verso quel punto')
+		this.publish()
+	}
+	private readQuarry(): Hud['quarry'] {
+		const { quarry, player } = this.game
+		if (!quarry || !player) return null
+		const lair = 'lairId' in quarry ? this.game.world.lairs.find(l => l.id === quarry.lairId) : undefined
+		const who = lair ? this.game.lairs.resident(lair) : 'shipId' in quarry ? this.game.ship(quarry.shipId) : undefined
+		const end = player.path[player.path.length - 1] ?? player
+		return {
+			name: who ? CATEGORIES[who.category].name : 'Mostro',
+			level: who?.level ?? lair?.level ?? 0,
+			far: Math.round(Math.hypot(end.x - player.x, end.z - player.z)),
+			left: lair && lair.shipId === null ? Math.max(0, lair.left) : 0,
+		}
+	}
 	dropRoute = (id: number) => this.settle(this.game.dropRoute(id))
 	sellShip = (id: number) => {
 		if (this.settle(this.game.sellShip(id))) return
@@ -703,7 +764,7 @@ export class Session {
 			return
 		}
 		if (this.search) {
-			this.choosePort(this.view.stopAt(x, y))
+			this.tapSearch(this.search, x, y)
 			return
 		}
 		if (this.leaping) {
@@ -813,6 +874,10 @@ export class Session {
 				this.victory = { sea: seaOf(event.sea), next: seaOf(event.sea + 1), finale: event.sea === CAMPAIGN, tally: { ...this.game.world.tally } }
 				this.view.celebrate()
 				this.save()
+			}
+			if (event.type === 'spotted') {
+				this.view.selectedId = event.shipId
+				this.say('Nemico in vista: si attacca!', 4)
 			}
 			if (event.type === 'lostInterest') this.say('Ha smesso di inseguirti')
 			if (event.type === 'respawn')
@@ -955,6 +1020,7 @@ export class Session {
 			pick: this.pick,
 			chosen: this.chosen,
 			search: this.search,
+			quarry: this.readQuarry(),
 			loot: this.loot.map(({ item }) => item),
 			away: this.awayReport,
 			following: this.view.following && this.view.watchedId === null,
@@ -1302,9 +1368,9 @@ export class Session {
 		}
 		if (!map) this.placeSigns(used)
 		if (map)
-			for (const { key, at, level } of this.found()) {
+			for (const { key, at, level } of this.marked()) {
 				const el = this.label(`found-${key}`, used)
-				el.className = 'found'
+				el.className = key === this.search?.picked ? 'found picked' : 'found'
 				if (el.textContent !== String(level)) el.textContent = String(level)
 				const p = this.view.toScreen(at)
 				el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -50%)`

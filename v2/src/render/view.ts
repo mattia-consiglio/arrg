@@ -3,6 +3,7 @@ import { isBeast, knowsHow, shipLength, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
 import { TEMPO } from '../sim/assault'
 import { darkness } from '../sim/monsters'
+import { berthAt } from '../sim/quay'
 import { seaIn, skyTime } from '../sim/seas'
 import type { BeastId, GameEvent, HitLook, Lair, Point, Port, Route, Ship, Shot, ShotLook } from '../sim/types'
 import { Acid, Bolts } from './assaults'
@@ -1164,7 +1165,9 @@ export class View {
 			const size = this.onMap(1 / 84)
 			let at: Point = player
 			let offset = gap - ((this.time * 2.5) % gap)
-			for (const next of player.path) {
+			// Chi va ad attraccare vede la rotta fino al posto accanto al molo, non solo fin dove comincia la manovra.
+			const port = this.game.world.ports.find(p => p.id === player.dockPort)
+			for (const next of port ? [...player.path, berthAt(this.game.world.islands, port, player)] : player.path) {
 				const length = Math.hypot(next.x - at.x, next.z - at.z)
 				for (; offset < length && n < MAX_DASHES - 5; offset += gap) {
 					const t = offset / length
