@@ -62,12 +62,12 @@ describe('chi abita le isole', () => {
 			})
 	}
 
-	it('nessuno cammina attraverso le cose', () => {
+	it('nessuno cammina attraverso le cose, né dentro qualcun altro', () => {
 		for (const island of islands) {
 			const terrain = new Terrain(island, ports)
 			for (const quarter of terrain.quarters) {
 				const folk = new Townsfolk(quarter, terrain, materials, particles)
-				let [walked, through] = [0, 0]
+				let [walked, through, merged] = [0, 0, 0]
 				for (let i = 0; i < 2000; i++) {
 					folk.update(i * 0.1, 0.1, { rest: false, working: { work: true, step: true }, ship: true }, cast)
 					// Dentro gli edifici si entra apposta, lungo una linea; chi va da un posto all'altro gira attorno a tutto.
@@ -75,10 +75,12 @@ describe('chi abita le isole', () => {
 						if (p.hidden || !p['act'] || !('to' in p['act'])) continue
 						walked++
 						if (terrain.obstacles.hit(p.x, p.z, 0.15)) through++
+						if (folk.people.some(o => o !== p && !o.hidden && Math.hypot(o.x - p.x, o.z - p.z) < 0.3)) merged++
 					}
 				}
 				expect(walked).toBeGreaterThan(200)
 				expect(through / walked).toBeLessThan(0.01)
+				expect(merged / walked).toBeLessThan(0.02)
 			}
 		}
 	})

@@ -91,11 +91,11 @@ const PARTS = {
 		}, [Math.PI / 2, 0])
 	},
 	log: (b: Builder) => {
-		b.tube([[0, 0, -1.15], [0, 0, 0], [0, 0, 1.15]], () => 0.14, 7, 1, { skin: 'bark', color: 0x8a6a4a })
-		for (const s of SIDES) b.blob([0, 0, s * 1.15], [0.13, 0.13, 0.02], 0, 0, 1, { skin: 'plain', color: 0xe0b983, foot: 1 })
+		b.tube([[0, 0, -0.8], [0, 0, 0], [0, 0, 0.8]], () => 0.13, 7, 1, { skin: 'bark', color: 0x8a6a4a })
+		for (const s of SIDES) b.blob([0, 0, s * 0.8], [0.12, 0.12, 0.02], 0, 0, 1, { skin: 'plain', color: 0xe0b983, foot: 1 })
 	},
 	planks: (b: Builder) => {
-		for (let i = 0; i < 3; i++) b.box([0.02 * i, -0.1 + i * 0.08, 0], [0.34, 0.06, 2.3], { skin: 'plank', color: i % 2 ? 0xd2aa74 : 0xc39a64 }, 'z', true)
+		for (let i = 0; i < 3; i++) b.box([0.02 * i, -0.1 + i * 0.08, 0], [0.3, 0.05, 1.7], { skin: 'plank', color: i % 2 ? 0xd2aa74 : 0xc39a64 }, 'z', true)
 	},
 	/** Un covone: spighe o canne legate in mezzo. */
 	sheaf: (b: Builder) => {

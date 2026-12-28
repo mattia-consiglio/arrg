@@ -20,6 +20,8 @@ const PUSH = 4
 const BLADE = 1.35
 /** Quanto si tiene la destra sui sentieri, per non venirsi addosso. */
 const RIGHT = 0.5
+/** Quanto spazio resta tra due persone: più vicine, si scostano. */
+const APART = 0.78
 /** Covoni a terra al massimo: oltre, chi falcia si ferma a portarli via. */
 const PILE = 9
 /** Dopo un'assenza si rifanno in fretta gli ultimi secondi, così nessuno compare dal nulla. */
@@ -88,6 +90,8 @@ class Person implements Pose {
 	/** Dove sarebbe senza farsi da parte, e quanto si è scostato: lo scarto cambia sempre piano, anche nelle curve strette. */
 	private readonly line: Point = { x: 0, z: 0 }
 	private readonly aside: Point = { x: 0, z: 0 }
+	/** Dove lo spingono gli altri, troppo vicini. */
+	readonly push: Point = { x: 0, z: 0 }
 	private act: Act | null = null
 	private course: Course | null = null
 	private gone = 0
@@ -136,6 +140,8 @@ class Person implements Pose {
 			if ('each' in act) act.each?.(this.gone)
 			if (this.gone >= course.long - 1e-4) this.act = null
 		}
+		// Chi lavora con un attrezzo resta al suo posto: sono gli altri a girargli attorno.
+		if (!this.busy) [ax, az] = [ax + this.push.x, az + this.push.z]
 		const ease = Math.min(1, dt * 2.5)
 		this.aside.x += (ax - this.aside.x) * ease
 		this.aside.z += (az - this.aside.z) * ease
@@ -147,6 +153,10 @@ class Person implements Pose {
 		this.march.step(Math.hypot(this.x - was[0], this.z - was[1]) + Math.min(0.02, Math.abs(this.heading - was[2]) * 0.12), dt, this.look.size)
 		const y = floor(this)
 		this.y += (y - this.y) * Math.min(1, dt * 9)
+	}
+
+	get busy() {
+		return this.gesture !== null && this.gesture !== 'talk' && this.gesture !== 'wait' && this.gesture !== 'lift'
 	}
 
 	/** Messo in un punto da zero, senza strascichi. */
@@ -293,7 +303,34 @@ export class Townsfolk {
 		for (const crop of this.crops) crop.update(this.clock, dt)
 		this.cart?.tick(dt)
 		this.forge?.tick(dt, this.hour.working[this.forgeJob])
+		this.spread()
 		for (const person of this.people) person.update(dt, this.ground, live ? this.chip : null)
+	}
+
+	/** Nessuno sta dentro qualcun altro: chi si trova troppo vicino si scosta un poco, se di là è libero. */
+	private spread() {
+		for (const { push } of this.people) push.x = push.z = 0
+		this.people.forEach((a, i) => {
+			if (a.hidden) return
+			for (let j = i + 1; j < this.people.length; j++) {
+				const b = this.people[j]
+				if (b.hidden) continue
+				let [dx, dz] = [a.x - b.x, a.z - b.z]
+				const far = Math.hypot(dx, dz)
+				if (far > APART) continue
+				// Uno esattamente sull'altro: si va dalla parte del più fortunato.
+				if (far < 0.02) [dx, dz] = [Math.sin(a.luck * 6), Math.cos(a.luck * 6)]
+				const by = (APART - far) / Math.max(far, 0.02)
+				for (const [p, way] of [[a, 1], [b, -1]] as const) {
+					p.push.x += dx * by * way
+					p.push.z += dz * by * way
+				}
+			}
+			const { push } = a
+			const long = Math.hypot(push.x, push.z)
+			if (long > 0.6) [push.x, push.z] = [(push.x / long) * 0.6, (push.z / long) * 0.6]
+			if (long && this.terrain.obstacles.hit(a.x + push.x, a.z + push.z, 0.25)) push.x = push.z = 0
+		})
 	}
 
 	private draw(cast: Cast) {
