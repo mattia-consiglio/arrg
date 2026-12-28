@@ -152,9 +152,9 @@ export class Waters {
 		return this.toPoint(this.freeCell(inside))
 	}
 
-	/** Vero se si può andare dritti da un punto all'altro senza toccare la costa. */
-	clear(from: Point, to: Point) {
-		return lineIsClear(this.islands, from, to, CLEARANCE - 1)
+	/** Vero se si può andare dritti da un punto all'altro senza toccare la costa né ciò che ingombra. */
+	clear(from: Point, to: Point, rocks: Rock[] = []) {
+		return lineIsClear(this.islands, from, to, CLEARANCE - 1) && rocks.every(c => fromLine(c, from, to) >= c.r - 0.1)
 	}
 
 	/** `rocks`: ciò che ingombra il mare per un po', come le torri, con lo spazio che serve attorno. */
@@ -162,8 +162,7 @@ export class Waters {
 		// Chi ci è già dentro deve poterne uscire.
 		const round = rocks.filter(c => distance(c, from) > c.r)
 		const goal = this.nearestSea(rocks.reduce(pushOut, to))
-		const free = (a: Point, b: Point) =>
-			lineIsClear(this.islands, a, b, CLEARANCE - 1) && round.every(c => fromLine(c, a, b) >= c.r - 0.1)
+		const free = (a: Point, b: Point) => this.clear(a, b, round)
 		if (free(from, goal)) return [goal]
 
 		const { n } = this
@@ -297,10 +296,10 @@ export class Navigator {
 	}
 
 	/** Vero se si può andare dritti da un punto all'altro senza toccare coste né mura. */
-	clear(from: Point, to: Point) {
+	clear(from: Point, to: Point, rocks: Rock[] = []) {
 		const [a, b] = [seaAt(from), seaAt(to)]
 		if (!this.joined(a, b)) return false
-		if (a === b) return this.seas.get(a)!.clear(from, to)
+		if (a === b) return this.seas.get(a)!.clear(from, to, rocks)
 		const side = sidesOf(a).find(s => s.beyond === b)
 		if (!side) return false
 		const { x, z } = originOf(a)
@@ -311,7 +310,7 @@ export class Navigator {
 			[PITCH / 2 - WALL, PITCH / 2 + WALL].every(depth => {
 				const t = Math.max(0, Math.min(1, (depth - out(from)) / (out(to) - out(from) || 1)))
 				return Math.abs(along(from) + (along(to) - along(from)) * t) < GATE - JAMB
-			}) && this.seas.get(a)!.clear(from, to) && this.seas.get(b)!.clear(from, to)
+			}) && this.seas.get(a)!.clear(from, to, rocks) && this.seas.get(b)!.clear(from, to, rocks)
 		)
 	}
 
@@ -336,10 +335,10 @@ export class Navigator {
 		return tour
 	}
 
-	/** Una rotta che aggira le isole e passa dai varchi, senza il punto di partenza. `rocks`: ciò che ingombra il mare per un po', come le torri. */
+	/** Una rotta che aggira le isole e passa dai varchi, senza il punto di partenza. `rocks` come in `Waters.find`. */
 	find(from: Point, to: Point, rocks: Rock[] = []): Point[] {
-		const within = (sea: number) => rocks.filter(c => seaAt(c) === sea)
 		const [start, end] = [this.home(from), this.home(to)]
+		const within = (sea: number) => rocks.filter(c => seaAt(c) === sea)
 		if (start === end) return this.seas.get(start)!.find(from, to, within(start))
 		const path: Point[] = []
 		let at = from
@@ -352,7 +351,7 @@ export class Navigator {
 			at = path[path.length - 1]
 		}
 		path.push(...this.seas.get(end)!.find(at, to, within(end)))
-		return this.straighten(from, path, rocks)
+		return this.straighten(from, path, rocks.filter(c => distance(c, from) > c.r))
 	}
 
 	/** Salta i punti di cui si può fare a meno: chi passa già in linea con un varco non fa deviazioni. */
@@ -360,8 +359,7 @@ export class Navigator {
 		const short: Point[] = []
 		let at = from
 		for (let i = 0; i < path.length; i++) {
-			const next = path[i + 1]
-			if (next && this.clear(at, next) && rocks.every(c => distance(c, at) <= c.r || fromLine(c, at, next) >= c.r - 0.1)) continue
+			if (i < path.length - 1 && this.clear(at, path[i + 1], rocks)) continue
 			short.push((at = path[i]))
 		}
 		return short

@@ -1,4 +1,4 @@
-import { GOOD_IDS, HUNT_MARGIN, isHunter, GOODS, statsFor } from './data'
+import { GOOD_IDS, HUNT_MARGIN, isHunter, GOODS, statsFor, underLoad } from './data'
 import { fateAt, makesHere, salesFrom, stopAt, trimmed, tripsOf } from './itinerary'
 import { lackingOf, reserveOf } from './materials'
 import { huntRate } from './monsters'
@@ -105,19 +105,23 @@ export class Fleet {
 		const known = this.plans.get(route)
 		if (known?.key === key) return known.plan
 
-		const speed = ship ? statsFor(ship).speed : statsFor({ level, category: 'cargo', points: { life: 0, attack: 0, hold: 0 } }).speed
+		// Si conta a stiva piena ogni tratto con merce a bordo: quanta ce ne sarà davvero non si sa.
+		const light = ship ? statsFor({ ...ship, cargo: undefined }).speed : statsFor({ level, category: 'cargo', points: { life: 0, attack: 0, hold: 0 } }).speed
 		const berths = route.stops.map(s => this.berth(this.port(s.portId), route))
 		const legs = route.stops.map((stop, i) =>
 			this.chain(berths[i], [...stop.via, berths[(i + 1) % berths.length]]),
 		)
-		let length = 0
+		const trips = tripsOf(route.stops, id => this.port(id))
+		const loaded = (leg: number) => trips.some(({ from, to }) => (from < to ? from <= leg && leg < to : leg >= from || leg < to))
+		let sailing = 0
 		let exposure = 0
 		legs.forEach((leg, i) => {
 			const gold = route.stops.some((s, k) => s.collect && k > 0 && k <= i)
+			const speed = light * underLoad(loaded(i) ? 1 : 0)
 			let at = berths[i]
 			for (const to of leg) {
 				const d = distance(at, to)
-				length += d
+				sailing += d / speed
 				const steps = Math.max(1, Math.ceil(d / 3))
 				for (let k = 0; k < steps; k++) {
 					const t = (k + 0.5) / steps
@@ -132,7 +136,7 @@ export class Fleet {
 		})
 		const plan = {
 			legs,
-			seconds: length / speed + legs.length * MIN_STOP,
+			seconds: sailing + legs.length * MIN_STOP,
 			chance: Math.min(0.99, Math.exp(-exposure)),
 			quiet: exposure === 0,
 		}

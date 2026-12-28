@@ -113,6 +113,8 @@ const GUARD_RESPAWN = 240
 /** Oltre il bordo della visuale normale. */
 const RESPAWN_DISTANCE = 70
 const PLAYER_RESPAWN = 4
+/** Secondi in cui chi è appena tornato in mare non può essere colpito. */
+export const SHELTER = 45
 /** Quota di vita al secondo in un porto amico. Alta apposta: è un prototipo. */
 /** Quanti porti amici, i più vicini, fanno il prezzo delle riparazioni in mare. */
 const REPAIR_PORTS = 3
@@ -121,6 +123,8 @@ const DOCK_REPAIR = 0.02
 const MOOD_AT_SEA = 0.4
 const MOOD_IN_PORT = 2
 const ARRIVE = 2.5
+/** Quanto dura una bordata: i cannoni sparano uno dopo l'altro, da poppa a prua. */
+const VOLLEY = 0.7
 /** Livello dell'ammiraglio nel primo mare. */
 const BOSS_LEVEL = 10
 const NO_TALLY: Tally = { seconds: 0, sunk: 0, beasts: 0, conquered: 0, lost: 0 }
@@ -147,6 +151,8 @@ const LOOKOUT_ROOM = 30
 /** Chi è più lontano di così da ogni nave del giocatore, e fuori dalla vista dei suoi porti, resta fermo: il mondo è grande. */
 const WAKING = 300
 const HARBOUR_WAKING = 140
+/** Lo stesso attorno a un mercantile nemico: basta che chi gli sta sulla strada si faccia evitare. */
+const PASSER_WAKING = 60
 /** Secondi tra un controllo e l'altro di chi è lontano. */
 const ROLL_CALL = 0.5
 /** Chi segue il giocatore ed è rimasto più lontano di così, per esempio in un altro mare, ricompare accanto a lui. */
@@ -305,7 +311,7 @@ export class Game {
 			random: () => this.random(),
 			spawn: spawn => this.addShip('enemy', spawn),
 			ship: id => this.ship(id),
-			isSafe: p => this.isSafe(p),
+			isSafe: p => this.isSafe(p) || this.ignored(p),
 			provoke: (ship, targetId) => this.provoke(ship, targetId),
 		})
 		this.assaults = new Assaults({
@@ -402,6 +408,7 @@ export class Game {
 			travel: (ship, to) => (ship.path = this.navigator.find(ship, to)),
 			provoke: (ship, targetId) => this.provoke(ship, targetId),
 			seen: p => this.vision.sees(p),
+			ignored: ship => this.ignored(ship),
 			fall: port => this.losePort(port),
 		})
 		this.factions = new Factions({
@@ -712,8 +719,11 @@ export class Game {
 	}
 
 	/** Il porto amico più vicino. */
-	nearestPort(from: Point | null = this.player ?? this.fallen): Port {
-		const own = this.world.ports.filter(i => i.owner === 'player')
+	/** Il porto proprio più vicino. Quello da evitare vale solo se non ce n'è un altro. */
+	nearestPort(from: Point | null = this.player ?? this.fallen, avoid?: number): Port {
+		const all = this.world.ports.filter(i => i.owner === 'player')
+		const quiet = all.filter(i => i.id !== avoid)
+		const own = quiet.length ? quiet : all
 		if (!from) return own[0]
 		return own.reduce((a, b) => (distance(b.dock, from) < distance(a.dock, from) ? b : a))
 	}
@@ -726,6 +736,19 @@ export class Game {
 
 	isPrize(port: Port) {
 		return port.owner === 'enemy' && !this.guardsOf(port.id).length
+	}
+
+	/** Secondi alla meta del giocatore con l'andatura di adesso, 0 se non ne ha una. */
+	get arrival() {
+		const { player } = this
+		if (!player?.path.length) return 0
+		let length = 0
+		let at: Point = player
+		for (const next of player.path) {
+			length += distance(at, next)
+			at = next
+		}
+		return length / statsFor(player).speed
 	}
 
 	/** I porti del giocatore dal più vicino, con la strada da fare e il tempo che serve. */
@@ -1437,6 +1460,8 @@ export class Game {
 		const { world } = this
 		if (!this.trials.clock) world.time += dt
 		this.help(dt)
+		this.shelter = Math.max(0, this.shelter - dt)
+		if (!this.shelter) this.unnoticed = false
 		world.tally.seconds += dt
 		this.fleet.step(dt)
 		this.sellArrived()
@@ -1446,8 +1471,8 @@ export class Game {
 		this.squadron.step(dt)
 		this.yard.step(dt)
 		this.followLead(dt)
-		this.rollCall(dt)
 		this.seek()
+		this.rollCall(dt)
 		for (const ship of this.awake) {
 			if (ship.category === 'tower') this.watch(ship)
 			else {
@@ -1481,7 +1506,7 @@ export class Game {
 			this.rollLeft = ROLL_CALL
 			this.asleep.clear()
 			const roams = (s: Ship) => s.raids !== null || s.brawler || s.targetId !== null || (s.owner === 'player' ? s.category !== 'tower' : s.category === 'cargo')
-			const near = ships.filter(s => roams(s) && (s.owner === 'player' || s.category !== 'cargo')).map(({ x, z }) => ({ x, z, r: WAKING }))
+			const near = ships.filter(roams).map(({ x, z, owner, category }) => ({ x, z, r: owner === 'enemy' && category === 'cargo' ? PASSER_WAKING : WAKING }))
 			for (const { owner, dock } of ports) if (owner === 'player') near.push({ ...dock, r: HARBOUR_WAKING })
 			for (const ship of ships) if (!roams(ship) && !near.some(c => distance(c, ship) < c.r)) this.asleep.add(ship.id)
 		}
@@ -1643,6 +1668,7 @@ export class Game {
 	}
 
 	private provoke(ship: Ship, targetId: number) {
+		if (this.unnoticed && targetId === this.world.playerId) return
 		ship.targetId = targetId
 		ship.chasing = true
 		ship.aggro = chaseSeconds(ship.level)
@@ -1992,7 +2018,7 @@ export class Game {
 		const d = distance(ship, target)
 		if (d > stats.range || !this.bears(ship, target)) return
 		ship.reloadLeft = stats.reload
-		for (let i = 0; i < stats.cannons; i++) this.launch(ship, target, 'ball', i * 0.13, ((i + 0.5) / stats.cannons) * 2 - 1)
+		for (let i = 0; i < stats.cannons; i++) this.launch(ship, target, 'ball', (i * VOLLEY) / Math.max(5, stats.cannons), ((i + 0.5) / stats.cannons) * 2 - 1)
 	}
 
 	/** Qualcosa che vola verso dove sarà il bersaglio, con un po' di errore. */
@@ -2059,6 +2085,11 @@ export class Game {
 	}
 
 	private damage(ship: Ship, { damage: amount, fromId, end: at, look }: { damage: number; fromId: number; end: Point; look: HitLook }) {
+		if (this.shelter && ship.id === this.world.playerId) {
+			this.world.events.push({ type: 'splash', at })
+			return
+		}
+		if (fromId === this.world.playerId) this.unnoticed = false
 		ship.hp -= amount
 		this.world.events.push({ type: 'hit', shipId: ship.id, fromId, at, damage: amount, look })
 		if (ship.owner === 'enemy' && this.ship(fromId)) this.alarm(ship, fromId)
@@ -2163,6 +2194,13 @@ export class Game {
 	}
 
 	private fallen: Ship | null = null
+	/** Secondi di protezione rimasti dopo una rinascita, 0 se non c'è. */
+	shelter = 0
+	/** Appena rinato nessuno lo cerca, finché non è lui a colpire. */
+	private unnoticed = false
+	private ignored(p: Point) {
+		return this.unnoticed && p === this.player
+	}
 
 	private updateBarrels(dt: number) {
 		const { world } = this
@@ -2229,8 +2267,8 @@ export class Game {
 		if (world.playerRespawn === null) return
 		world.playerRespawn -= dt
 		if (world.playerRespawn > 0 || !this.fallen) return
-		const port = this.nearestPort()
 		const ship = this.fallen
+		const port = this.nearestPort(ship, world.siege?.portId)
 		Object.assign(ship, approachTo(port, ship, openSide(world.islands, port)), {
 			hp: statsFor(ship).maxHp,
 			heading: port.dockHeading,
@@ -2244,6 +2282,8 @@ export class Game {
 		world.ships.push(ship)
 		this.fallen = null
 		world.playerRespawn = null
+		this.shelter = SHELTER
+		this.unnoticed = true
 		world.events.push({ type: 'respawn' })
 	}
 }
