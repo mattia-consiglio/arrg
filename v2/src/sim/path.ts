@@ -18,6 +18,24 @@ export function shoreDistance(islands: Land[], p: Point): number {
 	return best
 }
 
+export type Rock = Point & { r: number }
+
+/** Quanto passa lontano da un punto il tratto da `a` a `b`. */
+function fromLine(p: Point, a: Point, b: Point) {
+	const dx = b.x - a.x
+	const dz = b.z - a.z
+	const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)))
+	return Math.hypot(a.x + dx * t - p.x, a.z + dz * t - p.z)
+}
+
+/** Il punto spostato sul bordo dello spazio che serve attorno a un ingombro, se ci cade dentro. */
+function pushOut(p: Point, rock: Rock): Point {
+	const d = distance(rock, p)
+	if (d >= rock.r) return p
+	const [nx, nz] = d > 0.01 ? [(p.x - rock.x) / d, (p.z - rock.z) / d] : [1, 0]
+	return { x: rock.x + nx * (rock.r + 0.5), z: rock.z + nz * (rock.r + 0.5) }
+}
+
 function lineIsClear(islands: Land[], a: Point, b: Point, clearance: number) {
 	const dx = b.x - a.x
 	const dz = b.z - a.z
@@ -136,9 +154,14 @@ export class Navigator {
 		return lineIsClear(this.islands, from, to, CLEARANCE - 1)
 	}
 
-	find(from: Point, to: Point): Point[] {
-		const goal = this.nearestSea(to)
-		if (lineIsClear(this.islands, from, goal, CLEARANCE - 1)) return [goal]
+	/** `rocks`: ciò che ingombra il mare per un po', come le torri, con lo spazio che serve attorno. */
+	find(from: Point, to: Point, rocks: Rock[] = []): Point[] {
+		// Chi ci è già dentro deve poterne uscire.
+		const round = rocks.filter(c => distance(c, from) > c.r)
+		const goal = this.nearestSea(rocks.reduce(pushOut, to))
+		const free = (a: Point, b: Point) =>
+			lineIsClear(this.islands, a, b, CLEARANCE - 1) && round.every(c => fromLine(c, a, b) >= c.r - 0.1)
+		if (free(from, goal)) return [goal]
 
 		const { n } = this
 		const start = this.freeCell(from)
@@ -160,7 +183,8 @@ export class Navigator {
 					const nz = z + dz
 					if ((!dx && !dz) || nx < 0 || nz < 0 || nx >= n || nz >= n) continue
 					const j = nz * n + nx
-					if (this.blocked[j]) continue
+					// Accanto alla meta il centro della cella può cadere nell'ingombro anche se la meta è fuori.
+					if (this.blocked[j] || (round.length && j !== end && round.some(c => distance(c, this.toPoint(j)) < c.r))) continue
 					const c = cost[i] + Math.hypot(dx, dz)
 					if (c < cost[j] - 1e-4) {
 						cost[j] = c
@@ -169,7 +193,8 @@ export class Navigator {
 					}
 				}
 		}
-		if (previous[end] < 0) return [goal]
+		// Se gli ingombri chiudono ogni passaggio contano solo le isole.
+		if (previous[end] < 0) return round.length ? this.find(from, goal) : [goal]
 
 		const cells: Point[] = [goal]
 		for (let i = previous[end]; i !== start && i >= 0; i = previous[i])
@@ -182,7 +207,7 @@ export class Navigator {
 		while (k < cells.length) {
 			let far = k
 			for (let j = cells.length - 1; j > k; j--)
-				if (lineIsClear(this.islands, at, cells[j], CLEARANCE - 1)) {
+				if (free(at, cells[j])) {
 					far = j
 					break
 				}

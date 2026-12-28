@@ -38,7 +38,7 @@ import { ESCORTED, Fleet, LURE } from './fleet'
 import { angleDelta, Assaults, beastAndShip, gapTo, headingTo, swerve } from './assault'
 import { atHour, huntRate, LAIR_REST, Lairs, placeLairs } from './monsters'
 import { islandNames, portNames } from './names'
-import { distance, Navigator, shoreDistance } from './path'
+import { distance, Navigator, shoreDistance, type Rock } from './path'
 import {
 	canTrade,
 	cargoUsed,
@@ -244,13 +244,19 @@ export interface AwayReport {
 /** Quanto resta indietro chi segue una nave. */
 const ESCORT_GAP = 13
 
+/** Raggio della virata più larga che passa ancora per un punto: più veloce di così gli si gira attorno per sempre. */
+function turningRoom(ship: Ship, to: Point) {
+	const turn = Math.min(Math.PI / 2, Math.abs(angleDelta(ship.heading, headingTo(ship, to))))
+	return (distance(ship, to) / (2 * Math.max(0.05, Math.sin(turn)))) * 0.85
+}
+
 /**
  * Le regole del gioco, senza grafica né browser. Avanza con `step` e segnala
  * ciò che è successo in `world.events`, che la grafica legge e svuota.
  */
 export class Game {
 	readonly world: World
-	private readonly navigator: Navigator
+	readonly navigator: Navigator
 	readonly fleet: Fleet
 	readonly squadron: Squadron
 	readonly lairs: Lairs
@@ -575,9 +581,25 @@ export class Game {
 	/** La rotta di una nave: se è ormeggiata esce prima dritta, senza girarsi contro il pontile. */
 	private course(ship: Ship, to: Point) {
 		const port = this.world.ports.find(p => besidePier(p, ship))
-		if (!port) return this.navigator.find(ship, to)
+		// Le torri si aggirano, e una meta troppo vicina a una torre si sposta: altrimenti la nave le girerebbe attorno.
+		const room = radiusOf(ship) + PASSING + 0.5
+		const towers = this.world.ships.filter(s => s.category === 'tower').map(({ x, z, ...tower }) => ({ x, z, r: radiusOf(tower) + room }))
+		if (!port) {
+			const near = towers.find(t => distance(t, ship) < t.r)
+			const exit = near && this.wayRound(ship, near, to)
+			return exit ? [exit, ...this.navigator.find(exit, to, towers)] : this.navigator.find(ship, to, towers)
+		}
 		const out = approachTo(port, ship, fromPier(port, ship).side || openSide(this.world.islands, port))
-		return [out, ...this.navigator.find(out, to)]
+		return [out, ...this.navigator.find(out, to, towers)]
+	}
+
+	/** Da dove uscire quando si è stretti tra una torre e la costa: il punto più comodo attorno alla torre. */
+	private wayRound(ship: Ship, rock: Rock, to: Point) {
+		const length = (p: Point) => distance(ship, p) + distance(p, to)
+		return Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8)
+			.map(a => ({ x: rock.x + Math.sin(a) * (rock.r + 1), z: rock.z + Math.cos(a) * (rock.r + 1) }))
+			.filter(p => distance(ship, p) < rock.r && distance(this.navigator.nearestSea(p), p) < 0.1)
+			.sort((a, b) => length(a) - length(b))[0]
 	}
 
 	/** Naviga in scia a una propria nave finché non riceve un altro ordine. */
@@ -749,6 +771,9 @@ export class Game {
 		world.tally.conquered++
 		this.summonBoss()
 		this.gainXp(player, conquestXp(port.defence.level))
+		// Chi stava già andando verso il molo ora ci può attraccare.
+		const goal = player.path.at(-1)
+		if (goal && !player.chasing && this.berthNear(goal) === port) this.dockAt(port.id)
 		return true
 	}
 
@@ -1671,7 +1696,9 @@ export class Game {
 			wanted = stats.speed * calm * Math.max(0.25, Math.cos(turn))
 			if (!clear) wanted *= 0.15
 			if (last) wanted = Math.min(wanted, distance(ship, next) * 0.9 + 0.8)
-			const maxTurn = Math.max(0.6, 1.5 - ship.level * 0.05) * dt
+			const agility = Math.max(0.6, 1.5 - ship.level * 0.05)
+			const maxTurn = agility * dt
+			if (!ship.chasing && !isBeast(ship.category)) wanted = Math.min(wanted, agility * turningRoom(ship, next))
 			if (isBeast(ship.category)) swerve(ship, turn, dt)
 			else ship.heading += Math.max(-maxTurn, Math.min(maxTurn, turn))
 		} else if (ship.chasing) {
@@ -1741,10 +1768,14 @@ export class Game {
 	private reached(ship: Ship, to: Point) {
 		const d = distance(ship, to)
 		if (d < ARRIVE) return true
-		if (ship.path.length > 1 || d > 20 || this.elbows(ship, to)) return false
+		if (ship.path.length > 1 || d > 20) return false
+		const elbows = this.elbows(ship, to)
 		return this.world.ships.some(other => {
 			if (other === ship || other.speed > 1) return false
 			const gap = radiusOf(ship) + radiusOf(other)
+			// Le torri non si scostano per nessuno, e chi naviga se ne tiene più lontano.
+			if (other.category === 'tower') return distance(other, to) < gap + PASSING && distance(other, ship) < gap + PASSING + 1.5
+			if (elbows) return false
 			return distance(other, to) < gap && distance(other, ship) < gap + PASSING + 1
 		})
 	}
