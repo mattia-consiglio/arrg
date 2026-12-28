@@ -5,7 +5,7 @@ import { TEMPO } from '../sim/assault'
 import { darkness } from '../sim/monsters'
 import { berthAt } from '../sim/quay'
 import { seaIn, skyTime } from '../sim/seas'
-import type { BeastId, GameEvent, HitLook, Lair, Point, Port, Route, Ship, Shot, ShotLook } from '../sim/types'
+import type { BeastId, Circle, GameEvent, HitLook, Lair, Point, Port, Route, Ship, Shot, ShotLook } from '../sim/types'
 import { Acid, Bolts } from './assaults'
 import { BeastRig } from './beastRig'
 import { createBeastMaterials, prepareSkin, type BeastMaterials } from './beastMaterial'
@@ -43,6 +43,8 @@ const LARGEST_ON_MAP = 1.5
 const MIN_MAP = 260
 /** Quanto bisogna insistere oltre il limite prima che si apra la mappa. */
 const PULL = 1.12
+/** Quanto bisogna allargare due dita, in un gesto solo, per tornare dalla mappa al gioco. */
+const FULL_PINCH = 2.4
 /** Punti disegnati a ogni fotogramma, al massimo. */
 const MOST_PIXELS = 3_400_000
 /** Prima il mare, poi ciò che ci sta sotto, poi il resto del mondo. */
@@ -79,6 +81,7 @@ const SHOTS: Record<ShotLook, THREE.Color> = {
 /** Quanto forte si sente un colpo, sulla nave e nell'inquadratura. */
 const FORCE: Record<HitLook, number> = { ball: 1, venom: 0.7, spit: 0.7, shock: 0.5, claw: 1.1, bite: 1, ram: 1.6, slap: 1.7 }
 const LAIR_COLOR = 0xb26bff
+const HIDEOUT_COLOR = 0xe0402a
 /** Fin dove arriva la luce di un mostro di livello 1. */
 const GLOW_REACH = 10
 const RISKY_ROUTE = new THREE.Color(0xff7a55)
@@ -144,6 +147,8 @@ export class View {
 	private pull = 1
 	/** La mappa ha centro e zoom propri. */
 	private readonly mapFocus = { x: 0, z: 0 }
+	/** Il centro che si vede: da lontano la mappa resta sul mondo, e avvicinandola torna su `mapFocus`. */
+	private readonly mapCentre = { x: 0, z: 0 }
 	private mapHeight = 560
 	selectedId: number | null = null
 	/** Rotta aperta sulla mappa: mostra anche le zone di caccia. */
@@ -197,6 +202,11 @@ export class View {
 	private readonly routeDashes: THREE.InstancedMesh
 	private readonly dangerZones = new THREE.Group()
 	private readonly zoneMaterial = new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.16, depthWrite: false })
+	/** Le zone di mare in cui si nasconde chi si sta cercando. */
+	hideouts: Circle[] = []
+	private readonly hideoutZones = new THREE.Group()
+	private readonly hideoutEdge = new THREE.MeshBasicMaterial({ color: HIDEOUT_COLOR, transparent: true, opacity: 0.9, depthWrite: false })
+	private readonly hideoutFill = new THREE.MeshBasicMaterial({ color: HIDEOUT_COLOR, transparent: true, opacity: 0.2, depthWrite: false })
 	private readonly lairFill = new THREE.MeshBasicMaterial({ color: LAIR_COLOR, transparent: true, opacity: 0.2, depthWrite: false })
 	private readonly lairEdge = new THREE.MeshBasicMaterial({ color: LAIR_COLOR, transparent: true, opacity: 0.5, depthWrite: false })
 	private readonly safeMaterial = new THREE.MeshBasicMaterial({ color: 0xa8f0c0, transparent: true, opacity: 0.4 })
@@ -285,7 +295,7 @@ export class View {
 		this.routeDashes.setColorAt(0, SAFE_ROUTE)
 		this.dangerZones.visible = false
 		this.scene.add(this.dangerZones)
-		this.scene.add(this.lairZones, this.night.mesh, this.lights.haze, this.clouds.mesh)
+		this.scene.add(this.hideoutZones, this.lairZones, this.night.mesh, this.lights.haze, this.clouds.mesh)
 		for (const m of [this.balls, this.dashes, this.blindDashes, this.routeDashes]) {
 			m.frustumCulled = false
 			m.count = 0
@@ -549,6 +559,7 @@ export class View {
 
 	toggleMap() {
 		this.mapOpen = !this.mapOpen
+		this.pull = 1
 		if (!this.mapOpen) return
 		// Chi l'ha chiusa avvicinandola non la ritrova al limite.
 		this.mapHeight = Math.max(this.mapHeight, MIN_MAP * 1.8)
@@ -591,7 +602,8 @@ export class View {
 
 	private dive() {
 		const { player } = this.game
-		const { x, z } = this.mapFocus
+		const { x, z } = this.mapCentre
+		this.pull = 1
 		this.mapOpen = false
 		this.watchedId = null
 		this.following = !!player && Math.hypot(player.x - x, player.z - z) < MAX_VIEW * 0.5
@@ -621,6 +633,8 @@ export class View {
 
 	/** Un pannello sta accanto alla mappa anche senza una rotta da modificare. */
 	beside = false
+	/** Di quanti pixel il pannello scosta la vista: cambia a poco a poco, così aprirlo o chiuderlo non dà scatti. */
+	private readonly shift = { x: 0, y: 0 }
 
 	/** Porta la mappa su un punto, abbastanza vicina da riconoscerlo, o da vedere `height` metri di mare. */
 	lookAt({ x, z }: Point, height = Math.min(this.mapHeight, 480)) {
@@ -657,16 +671,25 @@ export class View {
 
 	zoomBy(factor: number) {
 		if (this.mapOpen) {
-			const wanted = this.mapHeight * factor
+			// Un gesto lento arriva a piccoli passi: oltre il limite si sommano.
+			const wanted = this.mapHeight * (this.mapHeight <= MIN_MAP ? this.pull : 1) * factor
+			this.pull = this.editing ? 1 : Math.min(1, wanted / MIN_MAP)
 			// Avvicinando ancora la mappa si entra nel gioco, nel punto che si stava guardando.
-			if (wanted < MIN_MAP * 0.92 && !this.editing && !this.beside) this.dive()
+			if (this.pull < 1 / PULL) this.dive()
 			else this.mapHeight = Math.max(MIN_MAP, Math.min(this.whole, wanted))
 			return
 		}
 		// Allontanando ancora, oltre il limite, si apre la mappa.
-		this.pull = this.viewHeight >= MAX_VIEW && factor > 1 ? this.pull * factor : 1
+		const wanted = this.viewHeight * (this.viewHeight >= MAX_VIEW ? this.pull : 1) * factor
+		this.pull = Math.max(1, wanted / MAX_VIEW)
 		if (this.pull > PULL) return this.climb()
-		this.viewHeight = Math.max(MIN_VIEW, Math.min(MAX_VIEW, this.viewHeight * factor))
+		this.viewHeight = Math.max(MIN_VIEW, Math.min(MAX_VIEW, wanted))
+	}
+
+	/** Quanto conta allargare le dita: più la mappa è lontana più avvicina, così basta sempre un gesto per uscirne. */
+	get pinchGain() {
+		if (!this.mapOpen || this.editing) return 1
+		return Math.max(1, Math.log((Math.min(this.whole, this.mapHeight) * PULL) / MIN_MAP) / Math.log(FULL_PINCH))
 	}
 
 	panBetween(from: { x: number; y: number }, to: { x: number; y: number }) {
@@ -674,7 +697,7 @@ export class View {
 		const b = this.seaAt(to.x, to.y)
 		if (!a || !b) return
 		const { x, z, width, depth } = this.game.world.bounds
-		const focus = this.mapOpen ? this.mapFocus : this.focus
+		const focus = this.mapOpen ? Object.assign(this.mapFocus, this.mapCentre) : this.focus
 		if (!this.mapOpen) this.following = false
 		focus.x = Math.max(x, Math.min(x + width, focus.x + a.x - b.x))
 		focus.z = Math.max(z, Math.min(z + depth, focus.z + a.z - b.z))
@@ -755,8 +778,8 @@ export class View {
 			const slack = Math.max(0, long / 2 - reach * inside)
 			return Math.max(from + long / 2 - slack, Math.min(from + long / 2 + slack, v))
 		}
-		this.mapFocus.x = within(this.mapFocus.x, x, width, (half * this.width) / this.height)
-		this.mapFocus.z = within(this.mapFocus.z, z, depth, half)
+		this.mapCentre.x = within(this.mapFocus.x, x, width, (half * this.width) / this.height)
+		this.mapCentre.z = within(this.mapFocus.z, z, depth, half)
 	}
 
 	private placeCamera(dt: number) {
@@ -779,14 +802,20 @@ export class View {
 			this.focus.x += (x - this.focus.x) * k
 			this.focus.z += (z - this.focus.z) * k
 		}
-		if (this.mapOpen && !this.covered && !this.coveredBelow) this.keepWorldInView()
+		if (this.mapOpen) {
+			if (this.covered || this.coveredBelow) Object.assign(this.mapCentre, this.mapFocus)
+			else this.keepWorldInView()
+		}
 		const pitch = mix(ISO_PITCH, TOP_PITCH, t)
 		const yaw = mix(ISO_YAW, 0, t)
 		const jolt = this.shake * (1 - t)
-		const aside = (this.covered / 2 / this.height) * this.span
-		const cx = mix(this.focus.x, this.mapFocus.x - aside, t) + (Math.random() - 0.5) * jolt
-		const below = (this.coveredBelow / 2 / this.height) * this.span
-		const cz = mix(this.focus.z, this.mapFocus.z + below, t) + (Math.random() - 0.5) * jolt
+		const settle = 1 - Math.exp(-dt * 8)
+		this.shift.x += (this.covered / 2 - this.shift.x) * settle
+		this.shift.y += (this.coveredBelow / 2 - this.shift.y) * settle
+		const aside = (this.shift.x / this.height) * this.span
+		const cx = mix(this.focus.x, this.mapCentre.x - aside, t) + (Math.random() - 0.5) * jolt
+		const below = (this.shift.y / this.height) * this.span
+		const cz = mix(this.focus.z, this.mapCentre.z + below, t) + (Math.random() - 0.5) * jolt
 		const flat = Math.cos(pitch) * 200
 		this.camera.position.set(cx + Math.sin(yaw) * flat, Math.sin(pitch) * 200, cz + Math.cos(yaw) * flat)
 		this.camera.lookAt(cx, 0, cz)
@@ -1315,6 +1344,7 @@ export class View {
 			// Un porto nemico senza più difensori mostra fin dove bisogna arrivare per prenderlo.
 			this.safeRing(port).visible = port.owner === 'player' || (this.game.isPrize(port) && this.game.vision.knows(port.dock))
 
+		this.syncHideouts()
 		this.syncRoutes()
 
 		// La rotta è una fila di trattini che scorre verso la meta.
@@ -1349,6 +1379,29 @@ export class View {
 		}
 		this.dashes.count = this.blindDashes.count = n
 		this.dashes.instanceMatrix.needsUpdate = true
+	}
+
+	private syncHideouts() {
+		const { children } = this.hideoutZones
+		while (children.length < this.hideouts.length) {
+			const zone = new THREE.Group()
+			const edge = (inner: number) => new THREE.Mesh(new THREE.RingGeometry(inner, 1, 96), this.hideoutEdge)
+			// Il bordo spesso serve solo sulla mappa, dove il cerchio è piccolo.
+			zone.add(new THREE.Mesh(new THREE.CircleGeometry(1, 96), this.hideoutFill), edge(0.99), edge(0.96))
+			zone.rotation.x = -Math.PI / 2
+			// Sopra la nebbia, che altrimenti la coprirebbe.
+			for (const part of zone.children) part.renderOrder = 3
+			this.hideoutZones.add(zone)
+		}
+		for (const [i, zone] of children.entries()) {
+			const area = this.hideouts[i]
+			zone.visible = !!area
+			if (!area) continue
+			zone.position.set(area.x, 0.2, area.z)
+			zone.scale.set(area.r, area.r, 1)
+			zone.children[1].visible = this.mapBlend <= 0.5
+			zone.children[2].visible = this.mapBlend > 0.5
+		}
 	}
 
 	private safeRing({ id, dock, safeRadius }: Port) {

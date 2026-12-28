@@ -243,7 +243,9 @@ function Panels({ session }: { session: Session }) {
 							{hud.quarry.name} <small>Liv {hud.quarry.level}</small>
 						</h2>
 						<p>
-							{hud.quarry.far > 5 ? `In rotta, mancano ${hud.quarry.far} m` : `Torna tra ${clock(hud.quarry.left)}: si aspetta qui`}
+							{hud.quarry.left > 0 && hud.quarry.far <= 5
+								? `Torna tra ${clock(hud.quarry.left)}: si aspetta qui`
+								: `${hud.quarry.seen || hud.quarry.left > 0 ? 'Mancano' : 'Nella nebbia, mancano circa'} ${hud.quarry.far} m${hud.quarry.calm ? '' : ', poi si attacca'}`}
 						</p>
 					</div>
 					<IconButton icon="close" label="Rinuncia" act={session.release} />

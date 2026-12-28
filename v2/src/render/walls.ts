@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { GATE, originOf, PITCH, sidesOf } from '../sim/chart'
+import { GATE, GATE_GAP, GATES, originOf, PITCH, sidesOf } from '../sim/chart'
 import type { Point } from '../sim/types'
 import { Builder, type Paint } from './builder'
 import { ensign } from './buildings'
@@ -14,10 +14,9 @@ const SIDES = [-1, 1]
 /** Raggio dei torrioni ai lati di un varco: il muro comincia dietro di loro. */
 const KEEP = 5
 const START = GATE + KEEP
-/** Tratti di muro da un varco all'angolo, e quanti se ne disegnano insieme. */
-const PIECES = 24
-const LONG = (PITCH / 2 - START) / PIECES
-const TOGETHER = 6
+/** Tratti di muro ai due fianchi di ogni varco, disegnati insieme: arrivano all'angolo, o a metà strada verso il varco vicino. */
+const PIECES = 8
+const LONG = (GATE_GAP / 2 - START) / PIECES
 const TALL = 7.4
 /** Secondi che ci mette lo sbarramento a calare, e di quanto. */
 const SINKING = 7
@@ -152,15 +151,16 @@ const barrage = once(() => {
 /** Sulla mappa le mura sono una sola striscia per lato, con le torri. */
 const distant = once(() => {
 	const b = new Builder()
-	for (const s of SIDES) {
-		b.box([(s * (START + PITCH / 2)) / 2, -1, 0], [PITCH / 2 - START, 1 + TALL, 8], { ...EDGE, foot: 1 })
-		for (let i = 0; i <= PIECES; i += 4) b.box([s * (START + i * LONG), -1, 0], i ? [10, 11, 10] : [14, 14, 14], { ...EDGE, foot: 1 })
-	}
+	for (const gate of GATES)
+		for (const s of SIDES) {
+			b.box([gate + s * (START + (PIECES * LONG) / 2), -1, 0], [PIECES * LONG, 1 + TALL, 8], { ...EDGE, foot: 1 })
+			for (let i = 0; i <= PIECES; i += 4) b.box([gate + s * (START + i * LONG), -1, 0], i ? [10, 11, 10] : [14, 14, 14], { ...EDGE, foot: 1 })
+		}
 	return b.geometry()
 })
 const distantBar = once(() => {
 	const b = new Builder()
-	b.box([0, -1, 0], [GATE * 2, 6, 5], { ...TIMBER, foot: 1 })
+	for (const gate of GATES) b.box([gate, -1, 0], [GATE * 2, 6, 5], { ...TIMBER, foot: 1 })
 	return b.geometry()
 })
 const pieces = [once(() => piece(1)), once(() => piece(2))]
@@ -168,20 +168,20 @@ const gates = { open: once(() => keeps(true)), closed: once(() => keeps(false)) 
 
 /** Un lato di un mare, visto da entrambe le parti. */
 interface Edge {
-	/** Il centro del varco. */
-	at: Point
+	/** I centri dei varchi. */
+	at: Point[]
 	between: [number, number]
 	near: THREE.Group
 	far: THREE.Group
-	keep: THREE.Mesh
-	lamps: THREE.Mesh
+	keeps: THREE.Mesh[]
+	lamps: THREE.Mesh[]
 	bars: THREE.Mesh[]
 	open: boolean
-	/** Quanto è calato lo sbarramento, da 0 a 1. */
+	/** Quanto sono calati gli sbarramenti, da 0 a 1. */
 	sunk: number
 }
 
-/** Le mura tra un mare e l'altro, con un varco per lato che si apre insieme al mare che c'è oltre. */
+/** Le mura tra un mare e l'altro, con tre varchi per lato che si aprono insieme al mare che c'è oltre. */
 export class Walls {
 	readonly group = new THREE.Group()
 	private readonly edges = new Map<string, Edge>()
@@ -229,22 +229,26 @@ export class Walls {
 			near.add(mesh)
 		}
 		for (const s of SIDES)
-			for (let from = 0; from < PIECES; from += TOGETHER) {
-				const all = Array.from({ length: TOGETHER }, (_, i) => ({ x: s * (START + (from + i + 0.5) * LONG), n: from + i, flip: hash(from + i, at.x + at.z, s) > 0.5 }))
+			for (const gate of GATES) {
+				const all = Array.from({ length: PIECES }, (_, n) => ({ x: gate + s * (START + (n + 0.5) * LONG), n, flip: hash(n, at.x + at.z + gate, s) > 0.5 }))
 				pieces.forEach((geometry, k) => crowd(geometry(), all.filter(({ n }) => n % 2 === k)))
-				const posts = all.filter(({ n }) => n % 4 === 3).map(({ n }) => ({ x: s * (START + (n + 1) * LONG), n }))
-				// All'angolo si incontrano quattro muri: la torre è una sola.
-				crowd(turret(), posts.filter(({ x, n }) => n < PIECES - 1 || this.corner(at, upright, x)).map(({ x }) => ({ x, flip: false })))
+				const posts = all.filter(({ n }) => n % 4 === 3).map(({ n }) => ({ x: gate + s * (START + (n + 1) * LONG), n }))
+				// All'angolo si incontrano quattro muri, a metà strada tra due varchi due tratti: la torre è una sola.
+				crowd(turret(), posts.filter(({ x, n }) => n < PIECES - 1 || (Math.abs(x) < PITCH / 2 - 1 ? s > 0 : this.corner(at, upright, x))).map(({ x }) => ({ x, flip: false })))
 			}
 		const open = this.joined(...between)
 		const model = open ? gates.open() : gates.closed()
-		const keep = this.mesh(model.body, near)
-		const lamps = new THREE.Mesh(model.lamps, this.light)
-		lamps.renderOrder = GLOW_ORDER
-		near.add(lamps)
+		const along = <T extends THREE.Object3D>(gate: number, part: T) => {
+			part.position.x = gate
+			return part
+		}
+		const keeps = GATES.map(gate => along(gate, this.mesh(model.body, near)))
+		const lamps = GATES.map(gate => along(gate, new THREE.Mesh(model.lamps, this.light)))
+		for (const lamp of lamps) lamp.renderOrder = GLOW_ORDER
+		near.add(...lamps)
 		this.mesh(distant(), far)
-		const bars = [this.mesh(barrage(), near), this.mesh(distantBar(), far)]
-		const edge = { at, between, near, far, keep, lamps, bars, open, sunk: open ? 1 : 0 }
+		const bars = [...GATES.map(gate => along(gate, this.mesh(barrage(), near))), this.mesh(distantBar(), far)]
+		const edge = { at: GATES.map(gate => ({ x: at.x + (upright ? 0 : gate), z: at.z + (upright ? gate : 0) })), between, near, far, keeps, lamps, bars, open, sunk: open ? 1 : 0 }
 		this.settle(edge)
 		return edge
 	}
@@ -269,34 +273,32 @@ export class Walls {
 			edge.near.visible = detailed
 			edge.far.visible = !detailed
 			edge.far.scale.z = thick
-			edge.lamps.visible = this.light.visible && knows(edge.at)
+			edge.lamps.forEach((lamp, i) => (lamp.visible = this.light.visible && knows(edge.at[i])))
 			if (!edge.open && this.joined(...edge.between)) {
 				edge.open = true
-				edge.keep.geometry = gates.open().body
+				for (const keep of edge.keeps) keep.geometry = gates.open().body
 			}
 			if (!edge.open || edge.sunk >= 1) continue
 			edge.sunk = Math.min(1, edge.sunk + dt / SINKING)
 			this.settle(edge)
-			// Mentre cala l'acqua ribolle tutto lungo il varco.
+			// Mentre calano l'acqua ribolle tutto lungo i varchi.
 			if (!detailed || Math.random() > dt * 30) continue
 			const along = (Math.random() * 2 - 1) * GATE
 			const upright = edge.near.rotation.y !== 0
-			stir({ x: edge.at.x + (upright ? 0 : along), z: edge.at.z + (upright ? along : 0) })
+			for (const { x, z } of edge.at) stir({ x: x + (upright ? 0 : along), z: z + (upright ? along : 0) })
 		}
 	}
 
-	/** I torrioni rischiarano l'acqua del varco. */
+	/** I torrioni rischiarano l'acqua dei varchi. */
 	shine(lights: Lights, power: number, time: number, focus: Point, reach: number) {
 		for (const { at, near, lamps } of this.edges.values()) {
-			if (!near.visible || !lamps.visible || Math.hypot(at.x - focus.x, at.z - focus.z) > reach + GATE) continue
-			lamps.updateWorldMatrix(true, false)
-			lights.addSources(sourcesOf(lamps.geometry), lamps.matrixWorld, 0.1, power, time)
+			if (!near.visible) continue
+			lamps.forEach((lamp, i) => {
+				if (!lamp.visible || Math.hypot(at[i].x - focus.x, at[i].z - focus.z) > reach + GATE) return
+				lamp.updateWorldMatrix(true, false)
+				lights.addSources(sourcesOf(lamp.geometry), lamp.matrixWorld, 0.1, power, time)
+			})
 		}
-	}
-
-	/** I varchi, per scriverci sopra. */
-	get passages() {
-		return [...this.edges.values()].map(({ at, between, open }) => ({ at, between, open }))
 	}
 }
 
