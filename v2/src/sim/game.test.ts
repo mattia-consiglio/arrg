@@ -1,6 +1,6 @@
 import { FIRST_ATLAS, generateAtlas } from './atlas'
 import { describe, expect, it } from 'vitest'
-import { CATEGORIES, isBeast, ISLANDS, NO_GOODS, PORTS, pointsFor, shipLength, statsFor, totalPoints, visionOf, WORLD_SIZE } from './data'
+import { CATEGORIES, GOODS, isBeast, ISLANDS, NO_GOODS, PORTS, pointsFor, shipLength, statsFor, totalPoints, visionOf, WORLD_SIZE } from './data'
 import { Game } from './game'
 import {
 	autoAssign,
@@ -46,6 +46,42 @@ describe('punti statistica', () => {
 				const p = pointsFor(category, level)
 				expect(p.life + p.attack + p.hold).toBe(totalPoints(level))
 			}
+	})
+})
+
+describe('peso', () => {
+	it('la nave rallenta con il carico, un decimo a stiva piena e mai di più', () => {
+		const ship = { level: 5, category: 'flagship' as const, points: pointsFor('flagship', 5) }
+		const { speed, hold } = statsFor(ship)
+		const units = hold / GOODS.food.size
+		const at = (food: number) => statsFor({ ...ship, cargo: { ...NO_GOODS, food } }).speed / speed
+		expect(at(0)).toBe(1)
+		expect(at(units / 2)).toBeCloseTo(0.95, 2)
+		expect(at(units)).toBeCloseTo(0.9, 5)
+		expect(at(units * 3)).toBeCloseTo(0.9, 5)
+	})
+
+	it('il tempo all\'arrivo previsto è quello vero, anche a pieno carico', () => {
+		const game = new Game(1)
+		game.setTrials({ heal: true, hold: false, supplies: true, clock: true })
+		const player = game.player!
+		game.world.ships = [player]
+		expect(game.arrival).toBe(0)
+		const trip = (food: number) => {
+			player.cargo = { ...NO_GOODS, food }
+			Object.assign(player, { x: -300, z: 60, path: [], speed: 0 })
+			game.sailTo({ x: -300, z: -140 })
+			const guess = game.arrival
+			let seconds = 0
+			run(game, 90, () => {
+				seconds += 1 / 30
+				return !player.path.length
+			})
+			expect(Math.abs(seconds - guess)).toBeLessThan(6)
+			return guess
+		}
+		const light = trip(0)
+		expect(trip(statsFor(player).hold / GOODS.food.size) / light).toBeCloseTo(1 / 0.9, 1)
 	})
 })
 

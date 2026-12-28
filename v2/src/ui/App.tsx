@@ -14,7 +14,7 @@ import { SettingsPanel, ShipPanel, type PanelName } from './Panels'
 import { DashButton, WarshipCard } from './FleetPanels'
 import { Lacking } from './Lacking'
 import { Bench } from './Bench'
-import { capacity, clock, decimal } from './format'
+import { capacity, clock, decimal, fixed } from './format'
 import { markLost } from './save'
 import { Victory } from './Seas'
 import { lastReport } from '../render/diagnosis'
@@ -429,6 +429,16 @@ function Status({ hud, openShip, repair }: QuickProps) {
 				</li>
 			</ul>
 			<HoldBar cargo={hud.cargo} hold={hud.hold} />
+			{hud.voyage && (
+				<ul className="crew voyage">
+					<li aria-label="Tempo all'arrivo">
+						<Icon name="clock" size={20} /> Arrivo tra {clock(hud.voyage.seconds)}
+					</li>
+					<li aria-label="Velocità">
+						<Icon name="sails" size={20} /> {fixed(hud.voyage.speed)}
+					</li>
+				</ul>
+			)}
 			<Quick hud={hud} openShip={openShip} repair={repair} />
 		</section>
 	)

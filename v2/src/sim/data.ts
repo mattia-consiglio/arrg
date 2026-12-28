@@ -290,6 +290,24 @@ export const radiusOf = ({ category, level }: { category: CategoryId; level: num
 /** Per le prove: una stiva che non si riempie mai. */
 export const ENDLESS_HOLD = 1_000_000
 
+/** Spazio occupato dal carico, a unità intere come in stiva. */
+const weightOf = (cargo: Goods) => GOOD_IDS.reduce((sum, id) => sum + (cargo[id] > 0 ? Math.ceil(cargo[id]) * GOODS[id].size : 0), 0)
+
+/** Quanto rallenta una nave con la stiva piena. */
+const HEAVIEST = 0.1
+
+/** La parte di velocità che resta con questo carico: a stiva piena un decimo in meno. */
+export const underLoad = (load: number) => 1 - HEAVIEST * Math.min(1, Math.max(0, load))
+
+/** Cannoni su ogni fianco, dalla barca al vascello a tre ponti. Oltre l'ultimo aspetto della nave non aumentano. */
+const BROADSIDES = [2, 3, 4, 5, 6, 7, 10, 12, 18, 21]
+
+/** Quanti cannoni ha una nave per fianco: gli stessi che si vedono sul modello e che sparano insieme. I mercantili ne portano la metà. */
+export const cannonsOf = (category: CategoryId, level: number) => {
+	const most = BROADSIDES[Math.min(level, MAX_LOOK_LEVEL) - 1]
+	return category === 'cargo' ? Math.ceil(most / 2) : most
+}
+
 export function statsFor(ship: {
 	level: number
 	category: CategoryId
@@ -297,22 +315,28 @@ export function statsFor(ship: {
 	gear?: Gear
 	mood?: number
 	boundless?: boolean
+	/** Ciò che ha a bordo: più pesa, più la nave è lenta. */
+	cargo?: Goods
 }): ShipStats {
-	const { level, points, category, gear = NO_GEAR, mood = 50 } = ship
+	const { level, points, category, gear = NO_GEAR, mood = 50, cargo } = ship
 	const spirit = moodFactor(mood)
 	const { beast } = CATEGORIES[category]
-	const cannons = 2 + Math.floor(level / 3)
+	/** Quanto pesa una bordata intera: con più cannoni si divide in più colpi. */
+	const battery = 2 + Math.floor(level / 3)
+	const cannons = category === 'tower' ? battery : cannonsOf(category, level)
 	const range = 22.5 + Math.min(level, 10) * 1.5
+	const room = 20 + points.hold * 10
 	return {
 		maxHp: Math.round((60 + points.life * 14) * gearBonus('hull', gear.hull) * gearBonus('armour', gear.armour) * (beast?.tough ?? CATEGORIES[category].tough ?? 1)),
-		damage: (4 + points.attack) * gearBonus('guns', gear.guns) * (beast ? (cannons * beast.might) / beast.shots : 1),
+		damage: (4 + points.attack) * gearBonus('guns', gear.guns) * ((battery * (beast?.might ?? 1)) / (beast?.shots ?? cannons)),
 		cannons: beast?.shots ?? cannons,
-		hold: ship.boundless ? ENDLESS_HOLD : 20 + points.hold * 10,
+		hold: ship.boundless ? ENDLESS_HOLD : room,
 		speed:
 			(8.65 + Math.min(level, 10) * 0.1) *
 			CATEGORIES[category].speed *
 			gearBonus('sails', gear.sails) *
-			spirit,
+			spirit *
+			(cargo && !beast ? underLoad(weightOf(cargo) / room) : 1),
 		range: range * (beast?.reach ?? 1) + (category === 'tower' ? 6 : 0),
 		radius: radiusOf(ship),
 		reload: 2.6 / spirit,
