@@ -30,8 +30,8 @@ type Act = Partial<Omit<Pose, 'march'>> & { turn?: number; speed?: number; sat?:
 export const GAME_VIEW = new THREE.Vector3(1, Math.SQRT2 / Math.sqrt(3), 1).normalize()
 
 /** Una persona qualunque, sempre la stessa: ciò che conta si cambia. */
-export const man = (own: Partial<Look> = {}): Look => ({ ...lookOf(3), size: 1, broad: 1, skin: 0xc98f66, hair: 0x4a3020, shirt: 0x4a7098, cloth: 0x54443a, skirt: false, hat: 'straw', hatColor: 0xb5503c, bun: false, beard: false, apron: null, vest: null, manner: 0.7, ...own })
-export const woman = (own: Partial<Look> = {}) => man({ skirt: true, hat: 'scarf', bun: true, cloth: 0x7a3f3a, shirt: 0xe6dcc6, ...own })
+export const man = (own: Partial<Look> = {}): Look => ({ ...lookOf(3), size: 1, broad: 1, skin: 0xc98f66, hair: 0x4a3020, shirt: 0x4a7098, cloth: 0x54443a, skirt: false, hat: 'straw', hatColor: 0xb5503c, bun: false, woman: false, beard: false, apron: null, vest: null, manner: 0.7, ...own })
+export const woman = (own: Partial<Look> = {}) => man({ skirt: true, woman: true, hat: 'scarf', bun: true, cloth: 0x7a3f3a, shirt: 0xe6dcc6, ...own })
 
 /** Su cosa poggia un modello: terra vera o mare. `dirt` è quanta parte del prato è battuta, da 0 a 1. */
 export type Land = { top: SkinId | 'sea'; dirt?: number }
@@ -79,6 +79,8 @@ export class Stage {
 	private readonly middle = new THREE.Vector3()
 	private half = 1
 	time = 0
+	/** Quanti secondi dura un giro dell'animazione, prima che ricominci: null se il modello sta fermo. */
+	loop: number | null = null
 
 	constructor(canvas: HTMLCanvasElement) {
 		this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
@@ -110,6 +112,7 @@ export class Stage {
 		this.helper = null
 		this.buoys = []
 		this.land = { top: 'grass' }
+		this.loop = null
 		const frame = make(this)
 		if (frame) this.frames.push(frame)
 		this.time = 0
@@ -176,8 +179,11 @@ export class Stage {
 		this.sun.shadow.camera.updateProjectionMatrix()
 	}
 
+	/** Manda avanti il tempo, o indietro se `dt` è negativo. */
 	tick(dt: number) {
 		this.time += dt
+		// Tornando prima dell'inizio si ricomincia dalla fine del giro, che è uguale.
+		if (this.time < 0) this.time += this.loop ?? -this.time
 		this.atmosphere.time.value += dt
 		this.cast.begin()
 		for (const frame of this.frames) frame(this.time, dt)
@@ -318,13 +324,19 @@ export class Stage {
 		const march = new March()
 		for (let i = 0; i < 90; i++) march.step(speed / 60, 1 / 60, look.size)
 		this.people.push({ x, z, size: look.size })
+		// Un giro del passo è lungo mezzo metro più quello che si fa in mezzo secondo.
+		const walk = speed ? (0.5 + (0.5 * speed) / look.size) / (speed / look.size) : Infinity
+		this.loop ??= pose.gesture ? 1 / PACE[pose.gesture] : speed ? walk : null
 		this.frames.push((time, dt) => {
+			// Il passo è già regolare: per tornare indietro basta riavvolgerlo.
+			if (dt < 0) march.phase = (((march.phase + dt / walk) % 1) + 1) % 1
 			for (let i = 0, n = Math.ceil(dt * 60); i < n; i++) march.step((speed * dt) / n, dt / n, look.size)
 			drawPerson(this.cast, look, { gesture: null, load: null, ...pose, x, y, z, heading: Math.PI / 4 + turn, march: sat ? null : march, beat: pose.gesture ? time * PACE[pose.gesture] : 0 })
 		})
 	}
 
 	beast(beast: Beast, x = 0, z = 0, heading = 0, speed = 1.1) {
+		if (speed) this.loop ??= 1 / speed
 		this.frames.push(time => drawBeast(this.cast, beast, { x, y: 0, z }, heading, 0, time * speed, speed ? 1 : 0, time))
 	}
 
@@ -396,10 +408,11 @@ export class Stage {
 		mesh.customDepthMaterial = hide.shadow
 		mesh.frustumCulled = false
 		this.trash.push(rig, hide.solid, hide.sunken, hide.shadow)
+		this.loop = 4
 		const ship = { id: 1, category: kind, level: 1, x: 0, z: 0, heading: 0, assault: null } as unknown as Ship
 		this.frames.push((time, dt) => {
 			hide.uniforms.uStroke.value = time * 1.6
-			rig.update(dt, time, ship, null, mesh)
+			rig.update(Math.max(0, dt), time, ship, null, mesh)
 		})
 	}
 }

@@ -53,8 +53,8 @@ function sleeve(b: Builder, s: number) {
 	const along = (t: number): [number, number] => [SHOULDERS + ARM[0] * t, SHOULDER + ARM[1] * t]
 	const rows: [[number, number], number, number, number, number, number][] = [
 		[[0.118, 1.262], 0.16, 0.104, 0.094, 1, 0],
-		[[0.152, 1.273], 0.34, 0.114, 0.104, 1, 0.12],
-		[[0.183, 1.288], 0.5, 0.101, 0.098, 1, 0.34],
+		[[0.152, 1.273], 0.34, 0.104, 0.1, 1, 0.12],
+		[[0.183, 1.288], 0.5, 0.096, 0.096, 1, 0.34],
 		[[0.204, 1.3], 0.72, 0.086, 0.09, 1, 0.6],
 		...([[0.07, 0.074, 0.083, 1, 0.84], [0.125, 0.069, 0.077, 0.96, 1], [0.153, 0.064, 0.069, 0.84, 1], [0.175, 0.07, 0.074, 1, 1], [0.196, 0.061, 0.064, 0.8, 1], [0.206, 0.055, 0.057, 0.7, 1], [0.21, 0.063, 0.065, 1.02, 1], [0.237, 0.063, 0.065, 0.95, 1], [0.24, 0.05, 0.051, 0.6, 1]] as const).map(([t, ru, rv, light, far]): (typeof rows)[number] => [along(t), down, ru, rv, light, far]),
 	]
@@ -136,45 +136,75 @@ function bareArm(b: Builder, s: number) {
 	b.rig = null
 }
 
+/** Il busto di una donna: il seno tende la stoffa davanti, che tra i due lati resta un po' tesa e sotto ricade, e la vita è più stretta. */
+const figure = ([x, y, z]: P): P => {
+	const waist = 1 - 0.075 * Math.exp(-(((y - 1.07) / 0.055) ** 2))
+	const up = y - 1.225
+	const swell = Math.exp(-((up / (up > 0 ? 0.095 : 0.062)) ** 2)) * SIDES.reduce((sum, s) => sum + Math.exp(-(((x - s * 0.08) / 0.066) ** 2)), 0)
+	return [x * waist, y, z * waist + 0.056 * swell * smooth(0.02, 0.1, z)]
+}
+/** Un busto da donna ha bisogno di più anelli e più lati, per essere tondo. */
+const shaped = (woman: boolean, rings: Ring[], sides: number) => {
+	if (!woman) return { rings, sides }
+	const between = (a: Ring, b: Ring, k: number) => ring(mix(a.y, b.y, k), mix(a.rx, b.rx, k), mix(a.rz, b.rz, k), mix(a.z ?? 0, b.z ?? 0, k), mix(a.light ?? 1, b.light ?? 1, k))
+	const fine = rings.flatMap((r, i) => {
+		const next = rings[i + 1]
+		if (!next || next.y < 1.1 || r.y > 1.33) return [r]
+		const n = Math.max(1, Math.round((next.y - r.y) / 0.03))
+		return Array.from({ length: n }, (_, k) => between(r, next, k / n))
+	})
+	return { rings: fine, sides: Math.round(sides * 1.6), shape: figure }
+}
+
+/** La camicia: rimborsa sulla cintura, si allarga sul petto e copre le spalle con le maniche cucite. */
+const shirt = (woman: boolean) => (b: Builder) => {
+	b.rig = waisted
+	const { shape, sides, rings } = shaped(woman, [ring(0.925, 0.158, 0.118, 0, 0.62), ring(0.965, 0.186, 0.14, 0.004, 0.8), ring(1.0, 0.187, 0.141, 0.004, 0.88), ring(1.04, 0.183, 0.137, 0.004, 0.94), ring(1.09, 0.187, 0.139, 0.006), ring(1.14, 0.193, 0.143, 0.008), ring(1.24, 0.197, 0.147, 0.008), ring(1.31, 0.192, 0.135, 0.002), ring(1.36, 0.18, 0.118, -0.004), ring(1.4, 0.146, 0.097, -0.008), ring(1.428, 0.104, 0.08, -0.007), ring(1.445, 0.072, 0.066, -0.006)], 18)
+	b.loft(rings, sides, flat(), { folds: 0.035, waves: 7, shape })
+	// Il colletto aperto, e i bottoni.
+	b.loft([ring(1.405, 0.098, 0.088, 0.002, 0.8), ring(1.468, 0.092, 0.084, 0.004, 1.06)], 10, flat(), { arc: [0.45, Math.PI * 2 - 0.45] })
+	for (const s of SIDES) b.leaf([[s * 0.014, 1.425, 0.098], [s * 0.088, 1.452, 0.05], [s * 0.082, 1.376, 0.124]], [s * 0.3, 0.5, 1], 'cloth', WHITE, [0, 0, 0], [1.1, 1.05, 1.12])
+	for (let i = 0; i < 4; i++) {
+		const at: P = [0, 1.05 + i * 0.09, 0.153 - i * 0.004]
+		b.blob(woman ? figure(at) : at, [0.009, 0.009, 0.006], 0, 0, 1, flat(0x6a5a48))
+	}
+	b.rig = null
+	for (const s of SIDES) sleeve(b, s)
+}
+/** Un gilè di panno aperto davanti. */
+const vest = (woman: boolean) => rigged(waisted, b => {
+	const { shape, sides, rings } = shaped(woman, [ring(0.88, 0.208, 0.166, -0.004, 0.7), ring(0.97, 0.206, 0.161, 0.004), ring(1.05, 0.203, 0.157, 0.006), ring(1.14, 0.208, 0.16, 0.008), ring(1.25, 0.212, 0.163, 0.008), ring(1.32, 0.202, 0.149, 0.002), ring(1.375, 0.184, 0.13, -0.004), ring(1.42, 0.138, 0.103, -0.008), ring(1.45, 0.095, 0.083, -0.006)], 16)
+	b.loft(rings, sides, flat(), { arc: [0.42, Math.PI * 2 - 0.42], shape })
+	for (const s of SIDES) b.box([s * 0.125, 1.02, 0.128], [0.062, 0.012, 0.012], flat(0x9a9a9a))
+})
+/** Il grembiule: la pettorina, e il telo che scende fin sotto le ginocchia. */
+const apron = (woman: boolean) => (b: Builder) => {
+	b.rig = waisted
+	const { shape, sides, rings } = shaped(woman, [ring(0.965, 0.193, 0.15, 0.004, 0.9), ring(1.05, 0.194, 0.15, 0.006), ring(1.14, 0.2, 0.154, 0.008), ring(1.29, 0.2, 0.153, 0.006)], 8)
+	b.loft(rings, sides, flat(), { arc: [-0.62, 0.62], shape })
+	b.loft([ring(0.945, 0.196, 0.155, 0.002, 0.7), ring(0.972, 0.196, 0.155, 0.002, 0.8)], 14, flat())
+	b.rig = draped
+	b.loft([ring(0.34, 0.292, 0.285, 0.006, 0.85), ring(0.45, 0.272, 0.262, 0.006, 0.9), ring(0.56, 0.25, 0.235, 0.006, 0.93), ring(0.68, 0.228, 0.205, 0.006, 0.96), ring(0.8, 0.208, 0.177, 0.004), ring(0.965, 0.194, 0.152, 0.004)], 14, flat(), { arc: [-0.95, 0.95], folds: 0.03, waves: 9 })
+	b.box([0, 0.69, 0.208], [0.15, 0.1, 0.014], flat(0xdcdcdc))
+	b.rig = null
+}
+
 export const CLOTHES = {
 	arms: (b: Builder) => {
 		for (const s of SIDES) bareArm(b, s)
 	},
-	/** La camicia: rimborsa sulla cintura, si allarga sul petto e copre le spalle con le maniche cucite. */
-	shirt: (b: Builder) => {
-		b.rig = waisted
-		b.loft(
-			[ring(0.925, 0.158, 0.118, 0, 0.62), ring(0.965, 0.186, 0.14, 0.004, 0.8), ring(1.0, 0.187, 0.141, 0.004, 0.88), ring(1.04, 0.183, 0.137, 0.004, 0.94), ring(1.09, 0.187, 0.139, 0.006), ring(1.14, 0.193, 0.143, 0.008), ring(1.24, 0.197, 0.147, 0.008), ring(1.31, 0.188, 0.135, 0.002), ring(1.36, 0.17, 0.116, -0.004), ring(1.4, 0.132, 0.094, -0.008), ring(1.445, 0.072, 0.066, -0.006)],
-			18, flat(), { folds: 0.035, waves: 7 },
-		)
-		// Il colletto aperto, e i bottoni.
-		b.loft([ring(1.405, 0.098, 0.088, 0.002, 0.8), ring(1.468, 0.092, 0.084, 0.004, 1.06)], 10, flat(), { arc: [0.45, Math.PI * 2 - 0.45] })
-		for (const s of SIDES) b.leaf([[s * 0.014, 1.425, 0.098], [s * 0.088, 1.452, 0.05], [s * 0.082, 1.376, 0.124]], [s * 0.3, 0.5, 1], 'cloth', WHITE, [0, 0, 0], [1.1, 1.05, 1.12])
-		for (let i = 0; i < 4; i++) b.blob([0, 1.05 + i * 0.09, 0.153 - i * 0.004], [0.009, 0.009, 0.006], 0, 0, 1, flat(0x6a5a48))
-		b.rig = null
-		for (const s of SIDES) sleeve(b, s)
-	},
+	shirt: shirt(false),
+	blouse: shirt(true),
 	trousers,
-	/** Un gilè di panno aperto davanti. */
-	vest: rigged(waisted, b => {
-		b.loft([ring(0.88, 0.208, 0.166, -0.004, 0.7), ring(0.97, 0.206, 0.161, 0.004), ring(1.05, 0.203, 0.157, 0.006), ring(1.14, 0.208, 0.16, 0.008), ring(1.25, 0.212, 0.163, 0.008), ring(1.32, 0.196, 0.149, 0.002), ring(1.375, 0.172, 0.127, -0.004), ring(1.42, 0.128, 0.1, -0.008), ring(1.45, 0.095, 0.083, -0.006)], 16, flat(), { arc: [0.42, Math.PI * 2 - 0.42] })
-		for (const s of SIDES) b.box([s * 0.125, 1.02, 0.128], [0.062, 0.012, 0.012], flat(0x9a9a9a))
-	}),
+	vest: vest(false),
+	bodice: vest(true),
 	/** La gonna cade a pieghe fino alle caviglie, e le gambe la spingono. */
 	skirt: rigged(draped, b => {
 		const { knee, hem } = DRAPE
 		b.loft([ring(hem.y, 0.315, hem.z, 0, 0.62), ring(hem.y + 0.014, 0.32, hem.z + 0.004, 0, 0.8), ring(0.25, 0.3, 0.284, 0, 0.84), ring(0.35, 0.277, 0.262, 0, 0.87), ring(knee.y, 0.256, knee.z, 0, 0.9), ring(0.56, 0.235, 0.215, 0, 0.93), ring(0.68, 0.214, 0.188, 0, 0.96), ring(0.78, 0.2, 0.166, -0.002), ring(0.87, 0.186, 0.148, -0.004), ring(0.95, 0.164, 0.126, -0.002)], 44, flat(), { folds: 0.075, waves: 11 })
 	}),
-	/** Il grembiule: la pettorina, e il telo che scende fin sotto le ginocchia. */
-	apron: (b: Builder) => {
-		b.rig = waisted
-		b.loft([ring(0.965, 0.193, 0.15, 0.004, 0.9), ring(1.05, 0.194, 0.15, 0.006), ring(1.14, 0.2, 0.154, 0.008), ring(1.29, 0.2, 0.153, 0.006)], 8, flat(), { arc: [-0.62, 0.62] })
-		b.loft([ring(0.945, 0.196, 0.155, 0.002, 0.7), ring(0.972, 0.196, 0.155, 0.002, 0.8)], 14, flat())
-		b.rig = draped
-		b.loft([ring(0.34, 0.292, 0.285, 0.006, 0.85), ring(0.45, 0.272, 0.262, 0.006, 0.9), ring(0.56, 0.25, 0.235, 0.006, 0.93), ring(0.68, 0.228, 0.205, 0.006, 0.96), ring(0.8, 0.208, 0.177, 0.004), ring(0.965, 0.194, 0.152, 0.004)], 14, flat(), { arc: [-0.95, 0.95], folds: 0.03, waves: 9 })
-		b.box([0, 0.69, 0.208], [0.15, 0.1, 0.014], flat(0xdcdcdc))
-		b.rig = null
-	},
+	apron: apron(false),
+	pinafore: apron(true),
 }
 /** Dove sta la spalla nel disegno, e dove finisce la manica. */
 export const SLEEVE = { x: SHOULDERS, y: SHOULDER, long: UPPER }

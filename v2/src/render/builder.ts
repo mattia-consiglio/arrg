@@ -297,9 +297,9 @@ export class Builder {
 
 	/**
 	 * Un solido morbido fatto di anelli ovali, dal basso in alto: corpi, teste, vestiti. `arc` lo lascia aperto, da un angolo
-	 * all'altro partendo dal davanti; `folds` increspa la stoffa, sempre di più verso il primo anello.
+	 * all'altro partendo dal davanti; `folds` increspa la stoffa, sempre di più verso il primo anello; `shape` sposta i punti.
 	 */
-	loft(rings: Ring[], sides: number, paint: Paint, { arc = [0, Math.PI * 2], folds = 0, waves = 0, top = false }: { arc?: [number, number]; folds?: number; waves?: number; top?: boolean } = {}) {
+	loft(rings: Ring[], sides: number, paint: Paint, { arc = [0, Math.PI * 2], folds = 0, waves = 0, top = false, shape = p => p }: { arc?: [number, number]; folds?: number; waves?: number; top?: boolean; shape?: (p: P) => P } = {}) {
 		const [layer, span, c] = [SKIN[paint.skin], SPAN[paint.skin], rgbOf(paint.color)]
 		/** Gli anelli elencati dall'alto in basso guarderebbero in dentro. */
 		const down = rings[rings.length - 1].y < rings[0].y
@@ -307,7 +307,7 @@ export class Builder {
 			Array.from({ length: sides + 1 }, (_, j): P => {
 				const a = arc[0] + (arc[1] - arc[0]) * (j / sides)
 				const k = 1 + folds * Math.cos(a * waves) * (1 - i / (rings.length - 1))
-				return [x + Math.sin(a) * rx * k, y, z + Math.cos(a) * rz * k]
+				return shape([x + Math.sin(a) * rx * k, y, z + Math.cos(a) * rz * k])
 			}),
 		)
 		const base = this.positions.length / 3
