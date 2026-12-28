@@ -19,18 +19,19 @@ import { loadsAt, madeWith, makesHere, tripsOf, withTrip } from '../sim/itinerar
 import { dealers, enemyShips, lairs, type FoundLair, type FoundShip } from '../sim/finder'
 import { openSide } from '../sim/quay'
 import { SETBACKS, type YardState } from '../sim/yard'
-import type { BeastId, Garrison, Gear, GearId, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId, Tally } from '../sim/types'
+import type { BeastId, Garrison, Gear, GearId, Point, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId, Tally } from '../sim/types'
 import { clock, decimal, upper } from './format'
 import { beastUrl, iconUrl } from './Icon'
 import { listen } from './input'
 import { RouteHandles } from './routeHandles'
 import { FACTIONS } from '../sim/factions'
 import { suggestRoutes } from '../sim/advice'
-import { goodsIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
+import { GATE, originOf, PITCH, seaAt } from '../sim/chart'
+import { goodsIn, seaIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
 import { Cloud } from './cloud'
 import { Anchored, type Box } from './anchored'
 import { DamageNumbers } from './damageNumbers'
-import { sailAway, seasElsewhere, adoptSave, loadSave, loadSettings, markLost, NO_TRIALS, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
+import { adoptSave, loadSave, loadSettings, markLost, NO_TRIALS, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
 
 /** Da nord in senso orario: sullo schermo il nord è in alto. */
 /** Quanto dentro la terra, dal molo, sta il pulsante per conquistare. */
@@ -40,6 +41,8 @@ const VILLAGE = 15
 const SIGN_HEIGHT = 3
 /** Quanto si scosta dal lato in cui si ormeggia. */
 const ASIDE = 9
+/** Pixel per metro sotto cui sulla mappa si leggono solo i nomi dei mari. */
+const CROWDED = 0.27
 /** Sotto questa lunghezza in pixel una nave sulla mappa si riconosce solo da una freccetta. */
 const TINY = 30
 /** Quanto restano a schermo le righe del bottino, e quante al massimo. */
@@ -221,8 +224,6 @@ export interface Hud {
 	siege: { portId: number; name: string; arrived: boolean; enemies: number; towers: number; seizing: number } | null
 	sea: SeaInfo
 	seas: SeaCard[]
-	/** Vero se si può partire adesso per un altro mare. */
-	canLeave: boolean
 	/** Appena battuto l'ammiraglio di questo mare. */
 	victory: { sea: SeaInfo; next: SeaInfo; finale: boolean; tally: Tally } | null
 	/** Che ore sono nel mondo di gioco. */
@@ -270,7 +271,6 @@ export interface SeaCard extends SeaInfo {
 	/** Quanti porti ha qui il giocatore, null se non c'è mai stato. */
 	owned: number | null
 	open: boolean
-	followers: number
 }
 
 
@@ -338,6 +338,7 @@ export class Session {
 		window.addEventListener('click', this.clicked)
 		document.addEventListener('visibilitychange', this.visibility)
 		this.frame = requestAnimationFrame(this.tick)
+		if (saved?.joined) this.say("Ora i mari sono un'unica mappa, divisi da mura: battendo l'ammiraglio si apre il varco verso il mare accanto", 12)
 		if (wasLost()) this.say('La scheda video si era interrotta: ora la grafica è più leggera. Puoi rialzarla dalle Impostazioni', 9)
 	}
 
@@ -642,7 +643,9 @@ export class Session {
 		if (foe) return this.goThere(foe.at, foe.category ? CATEGORIES[foe.category].name : 'il covo')
 		if (port !== null) return this.goThere({ portId: port }, this.portById(port).name)
 		const sea = this.view.seaAt(x, y)
-		if (sea) this.goThere(sea)
+		if (!sea) return
+		this.goThere(sea)
+		this.warnOfWalls(sea)
 	}
 	/** Si mostra solo per le rotte lunghe, ma poi fino all'arrivo. */
 	private voyaging = false
@@ -821,9 +824,26 @@ export class Session {
 			const port = this.view.portAt(x, y) ?? (sea && this.game.berthNear(sea)?.id) ?? null
 			this.view.markTap(x, y)
 			if (port !== null) this.game.dockAt(port)
-			else if (sea) this.game.sailTo(sea)
+			else if (sea) {
+				this.game.sailTo(sea)
+				this.warnOfWalls(sea)
+			}
 		}
 		this.publish()
+	}
+
+	/** Chi tocca un mare ancora chiuso arriva fino alle mura: gli si dice come si apre. */
+	private warnOfWalls(p: Point) {
+		const { seas } = this.game.world
+		const closed = seaAt(p)
+		if (seas[closed - 1]?.open) return
+		const next = seas.find(sea => !sea.open)!
+		this.say(
+			closed === next.number
+				? `${next.name}: il varco è chiuso. Si apre battendo ${seas[closed - 2].admiral}`
+				: `Oltre queste mura non si passa ancora. Il prossimo mare ad aprirsi è il ${next.name}`,
+			5,
+		)
 	}
 
 	// --- Ciclo ---
@@ -885,10 +905,9 @@ export class Session {
 				if (player) this.say(`Cannonate a ${COMPASS[Math.round(Math.atan2(event.at.x - player.x, player.z - event.at.z) / (Math.PI / 4) + 8) % 8]}: Marina e Bucanieri si danno battaglia`, 6)
 			}
 			if (event.type === 'united') this.say('Marina e Bucanieri si alleano contro di te!', 5)
-			if (event.type === 'boss') this.say(`${upper(this.game.world.sea.admiral)} è in mare! Cerca la corona sulla mappa`, 9)
+			if (event.type === 'boss') this.say(`${upper(seaOf(event.sea).admiral)} è in mare! Cerca la corona sulla mappa`, 9)
 			if (event.type === 'bossBeaten') {
-				const { sea, tally } = this.game.world
-				this.victory = { sea, next: seaOf(sea.number + 1), finale: sea.number === CAMPAIGN, tally: { ...tally } }
+				this.victory = { sea: seaOf(event.sea), next: seaOf(event.sea + 1), finale: event.sea === CAMPAIGN, tally: { ...this.game.world.tally } }
 				this.view.celebrate()
 				this.save()
 			}
@@ -996,7 +1015,7 @@ export class Session {
 			target: target
 				? {
 						id: target.id,
-						name: target.category === 'boss' ? upper(world.sea.admiral) : CATEGORIES[target.category].name,
+						name: target.category === 'boss' ? upper(seaIn(world, target.home).admiral) : CATEGORIES[target.category].name,
 						flag: target.faction && FACTIONS[target.faction].name,
 						level: target.level,
 						hp: Math.ceil(target.hp),
@@ -1079,11 +1098,10 @@ export class Session {
 				: null,
 			prize: this.game.prize?.name ?? null,
 			siege: this.readSiege(),
-			sea: world.sea,
+			sea: this.sea,
 			seas: this.readSeas(),
-			canLeave: !!player?.docked && port?.owner === 'player' && !world.siege,
 			victory: this.victory,
-			day: dayTime(skyTime(world), world.sea.rule === 'night'),
+			day: dayTime(skyTime(world.time, this.sea), this.sea.rule === 'night'),
 			lair: (player && this.game.lairs.around(player)?.level) ?? null,
 			leaping: this.leaping,
 			sunk: !player,
@@ -1094,29 +1112,34 @@ export class Session {
 		}
 	}
 
-	/** I mari visitati, quello di adesso e il primo ancora da aprire. */
-	private readSeas(): SeaCard[] {
-		const { world, squadron } = this.game
-		const visited = [
-			...seasElsewhere(),
-			{ sea: world.sea.number, beaten: world.beaten, ports: world.ports.filter(p => p.owner === 'player').length },
-		].sort((a, b) => a.sea - b.sea)
-		const last = visited[visited.length - 1]
-		const followers = squadron.mates({ kind: 'follow', id: 0 }).length
-		return [
-			...visited.map(({ sea, beaten, ports }) => ({ ...seaOf(sea), here: sea === world.sea.number, beaten, owned: ports, open: true, followers })),
-			{ ...seaOf(last.sea + 1), here: false, beaten: false, owned: null, open: last.beaten, followers },
-		]
+	/** Il mare in cui sta la nave. */
+	private get sea() {
+		return seaIn(this.game.world, this.game.player ?? this.view.focus)
 	}
 
-	/** Le merci che esistono in questo mare. */
+	/** I mari che si vedono sulla mappa, aperti e chiusi. */
+	private readSeas(): SeaCard[] {
+		const { seas, ports } = this.game.world
+		return seas.map(({ number, open, beaten }) => ({
+			...seaOf(number),
+			open,
+			beaten,
+			here: number === this.sea.number,
+			owned: open ? ports.filter(p => p.sea === number && p.owner === 'player').length : null,
+		}))
+	}
+
+	/** Le merci che esistono nei mari aperti. */
 	get goods() {
 		return goodsIn(this.game.world)
 	}
 
-	sailToSea = (number: number) => {
-		if (!this.hud.canLeave || !this.hud.seas.some(s => s.number === number && s.open && !s.here)) return
-		this.changeGame(() => sailAway(number))
+	/** Mostra un mare sulla mappa, tutto intero. */
+	showSea = (number: number) => {
+		if (!this.view.mapOpen) this.view.toggleMap()
+		this.putAway()
+		this.view.lookAt(originOf(number), PITCH * 1.05)
+		this.publish()
 	}
 	closeVictory = () => {
 		this.victory = null
@@ -1258,7 +1281,7 @@ export class Session {
 
 	private save = () => {
 		this.saveLeft = 5
-		if (this.superseded || !this.game.player || writeSave(this.game.world, this.game.player)) return
+		if (this.superseded || !this.game.player || writeSave(this.game, this.game.player)) return
 		this.superseded = true
 		this.publish()
 	}
@@ -1278,7 +1301,7 @@ export class Session {
 			}
 			const trader = ship.owner === 'player' && ship.id !== this.game.world.playerId
 			const beast = isBeast(ship.category) && !map && ship.category
-			const kind = beast ? `${CATEGORIES[beast].name} · Liv` : ship.category === 'boss' ? `${upper(this.game.world.sea.admiral)} · Liv` : ship.category === 'tower' ? 'Torre' : trader ? (map ? 'Mio · Liv' : ship.category === 'cargo' ? 'Mio mercantile · Liv' : `${CATEGORIES[ship.category].name} · Liv`) : ship.faction && !map ? `${FACTIONS[ship.faction].name} · Liv` : 'Liv'
+			const kind = beast ? `${CATEGORIES[beast].name} · Liv` : ship.category === 'boss' ? `${upper(seaIn(this.game.world, ship.home).admiral)} · Liv` : ship.category === 'tower' ? 'Torre' : trader ? (map ? 'Mio · Liv' : ship.category === 'cargo' ? 'Mio mercantile · Liv' : `${CATEGORIES[ship.category].name} · Liv`) : ship.faction && !map ? `${FACTIONS[ship.faction].name} · Liv` : 'Liv'
 			const level = `${kind} ${ship.level}`
 			const title = el.querySelector('b')!
 			if (title.textContent !== level) title.textContent = level
@@ -1300,7 +1323,8 @@ export class Session {
 		}
 		const { islands, ports } = this.game.world
 		const written: Box[] = []
-		for (const island of map && !this.editing ? islands : []) {
+		this.nameSeas(map, written, used)
+		for (const island of map && !this.editing && this.view.scale > CROWDED ? islands : []) {
 			if (!ports.some(p => p.islandId === island.id && this.game.vision.knows(p.dock))) continue
 			const el = this.label(`island-${island.id}`, used)
 			if (!el.firstChild) el.innerHTML = '<b></b><small></small>'
@@ -1317,13 +1341,14 @@ export class Session {
 			const half = island.name.length * 5.5
 			written.push({ left: x - half, right: x + half, top: y - 40, bottom: y })
 		}
-		const { boss, world } = this.game
-		if (map && boss && !this.editing) {
-			const el = this.label('boss', used)
+		for (const { bossId, admiral, number } of map && !this.editing ? this.game.world.seas : []) {
+			const boss = this.game.ship(bossId)
+			if (!boss) continue
+			const el = this.label(`boss-${number}`, used)
 			if (!el.firstChild) {
 				el.innerHTML = '<img alt=""><b></b>'
 				el.querySelector('img')!.src = iconUrl('crown')
-				el.querySelector('b')!.textContent = upper(world.sea.admiral)
+				el.querySelector('b')!.textContent = upper(admiral)
 			}
 			el.className = 'tag port enemy boss'
 			this.place(el, boss.home, 0)
@@ -1394,6 +1419,46 @@ export class Session {
 				el.remove()
 				this.labels.delete(key)
 			}
+	}
+
+	/** Il nome di ogni mare sulla mappa, e un lucchetto sul varco che si aprirà. */
+	private nameSeas(map: boolean, written: Box[], used: Set<string>) {
+		const { seas, ports } = this.game.world
+		const next = seas.find(sea => !sea.open)
+		if (next) {
+			const { x, z } = originOf(next.number)
+			const from = originOf(next.number - 1)
+			const at = { x: (x + from.x) / 2, z: (z + from.z) / 2 }
+			const near = Math.hypot(at.x - this.view.focus.x, at.z - this.view.focus.z) < GATE * 3
+			if (map ? !this.editing : near) {
+				const el = this.label('gate', used)
+				if (!el.firstChild) el.innerHTML = '<img alt=""><b>Varco chiuso</b><small></small>'
+				el.querySelector('img')!.src = iconUrl('lock')
+				el.querySelector('small')!.textContent = `si apre battendo ${seas[next.number - 2].admiral}`
+				el.className = 'tag port gate'
+				this.place(el, at, map ? 0 : 9)
+				const p = this.view.toScreen(at)
+				if (map) written.push({ left: p.x - 80, right: p.x + 80, top: p.y - 66, bottom: p.y })
+			}
+		}
+		// Da vicino basta il nome delle isole.
+		if (!map || this.editing || this.view.mapClose) return
+		for (const { number, name, open } of seas) {
+			const el = this.label(`sea-${number}`, used)
+			if (!el.firstChild) el.innerHTML = '<b></b><small></small>'
+			el.className = `tag island realm ${open ? '' : 'closed'}`
+			const [title, detail] = el.children
+			const state = open ? `Porti tuoi: ${ports.filter(p => p.sea === number && p.owner === 'player').length} di ${ports.filter(p => p.sea === number).length}` : 'ancora chiuso'
+			if (title.textContent !== name) title.textContent = name
+			if (detail.textContent !== state) detail.textContent = state
+			const { x, z } = originOf(number)
+			// Sotto la scritta del varco chiuso serve un po' di posto.
+			const top = { x, z: this.view.scale > CROWDED ? z - PITCH * (number === next?.number ? 0.36 : 0.44) : z }
+			this.place(el, top, 0)
+			const p = this.view.toScreen(top)
+			const half = name.length * 5.5
+			written.push({ left: p.x - half, right: p.x + half, top: p.y - 48, bottom: p.y })
+		}
 	}
 
 	/** Le icone delle merci di un porto, con quanta se ne fa se c'è posto per scriverlo. */

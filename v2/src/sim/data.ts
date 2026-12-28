@@ -361,19 +361,19 @@ export const chaseSeconds = (level: number) => 6 + level * 3
 export const visionOf = (ship: { level: number; category: CategoryId }) =>
 	(50 + 2.5 * Math.min(ship.level, 12)) * (ship.category === 'cargo' ? 0.8 : 1)
 
-type IslandData = Omit<Island, 'name' | 'radius' | 'land'> & {
+type IslandData = Omit<Island, 'name' | 'sea' | 'radius' | 'land'> & {
 	/** Cerchi di terra rispetto al centro: x, z, raggio. */
 	shape: [number, number, number][]
 }
 
-export const makeIsland = ({ shape, ...data }: IslandData): Omit<Island, 'name'> => ({
+export const makeIsland = ({ shape, ...data }: IslandData): Omit<Island, 'name' | 'sea'> => ({
 	...data,
 	radius: Math.max(...shape.map(([x, z, r]) => Math.hypot(x, z) + r)),
 	land: shape.map(([x, z, r]): Circle => ({ x: data.center.x + x, z: data.center.z + z, r })),
 })
 
-/** I nomi propri arrivano da `names.ts` quando nasce la partita. */
-export const ISLANDS: Omit<Island, 'name'>[] = [
+/** Nomi e posto nel mondo arrivano quando nasce la partita. */
+export const ISLANDS: Omit<Island, 'name' | 'sea'>[] = [
 	makeIsland({
 		id: 1,
 		biome: 'farm',
@@ -401,7 +401,7 @@ export const ISLANDS: Omit<Island, 'name'>[] = [
 ]
 
 /** Il molo sta appena al largo della costa, nella direzione data dal centro dell'isola. */
-export function dockAt(isle: Omit<Island, 'name'>, bearing: number): Point {
+export function dockAt(isle: Omit<Island, 'name' | 'sea'>, bearing: number): Point {
 	const at = (r: number) => ({
 		x: isle.center.x + Math.sin(bearing) * r,
 		z: isle.center.z + Math.cos(bearing) * r,
@@ -411,13 +411,13 @@ export function dockAt(isle: Omit<Island, 'name'>, bearing: number): Point {
 	return at(r)
 }
 
-type PortData = Omit<Port, 'far' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'pace' | 'quality' | 'dock' | 'dockHeading' | 'safeRadius' | 'vision' | 'buys' | 'sells'> &
+type PortData = Omit<Port, 'far' | 'sea' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'pace' | 'quality' | 'dock' | 'dockHeading' | 'safeRadius' | 'vision' | 'buys' | 'sells'> &
 	Partial<Pick<Port, 'safeRadius' | 'vision'>> & {
 		/** Direzione del molo vista dal centro dell'isola: 0 verso +z, cresce verso +x. */
 		bearing: number
 	}
 
-const port = ({ bearing, ...data }: PortData): Omit<Port, 'far' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'pace' | 'quality' | 'buys' | 'sells'> => ({
+const port = ({ bearing, ...data }: PortData): Omit<Port, 'far' | 'sea' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'pace' | 'quality' | 'buys' | 'sells'> => ({
 	safeRadius: SAFE_RADIUS,
 	vision: 80,
 	...data,

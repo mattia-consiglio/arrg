@@ -309,7 +309,7 @@ function Panels({ session }: { session: Session }) {
 					{...links}
 				/>
 			)}
-			{hud.victory && <Victory victory={hud.victory} session={session} openSeas={() => openFleet('seas')} />}
+			{hud.victory && <Victory victory={hud.victory} session={session} />}
 			{hud.away && <AwayPanel away={hud.away} close={session.closeAway} />}
 			{!session.diagnosing && <Hint />}
 			{hud.superseded && (
