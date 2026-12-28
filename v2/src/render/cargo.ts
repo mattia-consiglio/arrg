@@ -493,7 +493,7 @@ export const CARGO = {
 }
 
 function stacked(b: Builder, paint: Paint) {
-	for (const z of SIDES) b.box([0, -0.2, z * 0.12], [0.5, 0.05, 0.08], BOARD, 'x', true)
+	for (const z of [-0.115, 0, 0.115]) b.box([0, -0.2, z], [0.5, 0.05, 0.112], BOARD, 'x', true)
 	for (let row = 0; row < 3; row++)
 		for (let i = 0; i < 4 - row; i++) ingot(b, [(i - (3 - row) / 2) * 0.125, -0.15 + row * 0.082, (hash(row, i) - 0.5) * 0.03], 0.118, 0.08, 0.36, paint)
 	for (const z of SIDES) b.tube([[-0.262, -0.15, z * 0.09], [-0.2, -0.06, z * 0.09], [-0.08, 0.1, z * 0.09], [0.08, 0.1, z * 0.09], [0.2, -0.06, z * 0.09], [0.262, -0.15, z * 0.09]], () => 0.009, 4, 12, TWINE)

@@ -481,8 +481,10 @@ const SHOULDERED: Partial<Record<Part, [number, number, number, number, number, 
 	sheaf: [0.235, 1.525, -0.05, -1.85, 0.088, 0.5, 0.16], canes: [0.275, 1.575, -0.05, -1.8, 0.14, 0.75, 0.16], sack: [0.32, 1.56, -0.06, 0.02, 0.16, 0.95, 0.2], keg: [0.34, 1.62, 0, -0.06, 0.205, 1.15, 0.18], bolts: [0.31, 1.6, -0.06, -0.1, 0.17, 1.2, 0.2],
 	log: [0.27, 1.53, -0.06, -0.08, 0.115, 0.5, 0.2], planks: [0.3, 1.54, -0.06, -0.08, 0.14, 0.9, 0.2], gunbarrel: [0.29, 1.54, -0.04, -0.12, 0.11, 0.5, 0.2],
 }
-/** Metà larghezza di ciò che si porta tra le braccia: i palmi stanno sui fianchi. */
-const WIDTHS: Partial<Record<Part, number>> = { rations: 0.262, ingots: 0.25, bullion: 0.25, chest: 0.212, crate: 0.25 }
+/** Ciò che si porta tra le braccia: metà larghezza, e quanto il fondo sta sotto l'origine. Le mani lo reggono da lì. */
+const CRADLED: Partial<Record<Part, [number, number]>> = { rations: [0.262, 0.21], ingots: [0.25, 0.2], bullion: [0.25, 0.2], chest: [0.212, 0.185], crate: [0.25, 0.215] }
+/** A che altezza sta il fondo di ciò che si porta tra le braccia, in metri. */
+const CRADLE = 0.94
 /** L'incudine davanti al fabbro: quanto è alta e quanto è avanti, in metri. */
 export const ANVIL = { high: 0.945, ahead: 0.98 }
 /** L'orlo del carrello della miniera, visto da chi spinge: quanto è avanti e quanto è alto, in metri. */
@@ -744,9 +746,10 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 		}
 		// Lo scrigno sta un po' più avanti: il coperchio aperto non deve toccare il petto.
 		const ahead = load.part === 'chest' ? 0.43 : 0.37
-		put(load.part, upper, 0, 1.0, ahead, 0, 0, load.color)
-		const wide = WIDTHS[load.part] ?? 0.25
-		for (const s of SIDES) press(s, { x: s * wide, y: 0.915, z: ahead - 0.04 }, { x: s, y: 0, z: 0 }, { x: 0, y: -0.45, z: 0.9 })
+		const [wide, deep] = CRADLED[load.part] ?? [0.25, 0.21]
+		put(load.part, upper, 0, CRADLE + deep, ahead, 0, 0, load.color)
+		// Le mani stanno sotto, a cucchiaio: palmo in su, dita verso il centro, e l'avambraccio scende lungo il fianco.
+		for (const s of SIDES) press(s, { x: s * wide, y: CRADLE, z: ahead - 0.05 }, { x: 0, y: -1, z: 0 }, { x: -s * 0.85, y: 0, z: 0.5 }, 'open', [0.8, -0.4, -0.5])
 		return
 	}
 	/** Un attrezzo messo in `at`, girato di `pitch` e `yaw` rispetto al busto; ogni mano stringe un punto del manico, sempre lo stesso. */
