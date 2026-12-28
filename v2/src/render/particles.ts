@@ -109,17 +109,17 @@ export class Particles {
 		}
 	}
 
-	/** Una cannonata: vampata, getto di fumo che si gonfia e si ferma, scintille di polvere ancora accesa. `size` cresce con la nave. */
-	muzzle(x: number, y: number, z: number, dx: number, dz: number, size = 1) {
+	/** Una cannonata: vampata, getto di fumo che si gonfia e si ferma, scintille di polvere ancora accesa. `size` cresce con la nave, `share` cala se sparano in tanti. */
+	muzzle(x: number, y: number, z: number, dx: number, dz: number, size = 1, share = 1) {
 		this.puffs.add({ x: x + dx * 0.35, y, z: z + dz * 0.35, from: 1.5 * size, to: 1.9 * size, life: 0.13, color: 0xff9a3a, kind: FLASH })
-		this.smoke(3, (r, i) => ({ x: x + dx * (0.2 + i), y: y + r() * 0.08, z: z + dz * (0.2 + i), vx: dx * 9, vz: dz * 9, drag: 9, from: 0.35 * size, to: 0.5 * size, life: 0.16 + i * 0.05, color: 0xff8a2a, kind: FLASH }))
+		this.smoke(3 * share, (r, i) => ({ x: x + dx * (0.2 + i), y: y + r() * 0.08, z: z + dz * (0.2 + i), vx: dx * 9, vz: dz * 9, drag: 9, from: 0.35 * size, to: 0.5 * size, life: 0.16 + i * 0.05, color: 0xff8a2a, kind: FLASH }))
 		// Il getto: i primi sbuffi arrivano lontano, gli ultimi restano davanti alla bocca.
-		this.smoke(8, (r, i) => ({
+		this.smoke(8 * share, (r, i) => ({
 			x: x + dx * 0.25, y, z: z + dz * 0.25,
 			vx: (dx * (15 - i * 11) + r() * 1.3) * size ** 0.5, vy: r() * 0.7, vz: (dz * (15 - i * 11) + r() * 1.3) * size ** 0.5,
 			drag: 4.2, rise: 0.22 + Math.random() * 0.25, from: 0.22 * size, to: (0.95 + Math.random() * 0.5) * size, life: 1.7 + Math.random() * 1.5, color: pick([0xc6c0b4, 0xb4aea4, 0xa19b92]), thick: 0.78,
 		}))
-		this.burst(7, r => ({ x: x + dx * 0.4, y, z: z + dz * 0.4, vx: dx * (8 + Math.random() * 9) + r() * 2.2, vy: r() * 1.6 + 0.8, vz: dz * (8 + Math.random() * 9) + r() * 2.2, drag: 2.5, gravity: 7, size: 0.07, life: 0.45, color: 0xffd76a, to: 0xe2501e, glow: 2.4 }))
+		this.burst(7 * share, r => ({ x: x + dx * 0.4, y, z: z + dz * 0.4, vx: dx * (8 + Math.random() * 9) + r() * 2.2, vy: r() * 1.6 + 0.8, vz: dz * (8 + Math.random() * 9) + r() * 2.2, drag: 2.5, gravity: 7, size: 0.07, life: 0.45, color: 0xffd76a, to: 0xe2501e, glow: 2.4 }))
 	}
 
 	/** Il filo di fumo che una palla si lascia dietro. */
@@ -264,11 +264,11 @@ export class Particles {
 	}
 
 	/** Una palla che sfonda lo scafo: legno che salta verso `dx`, `dz`, polvere e un lampo breve. */
-	impact(x: number, y: number, z: number, dx = 0, dz = 0) {
+	impact(x: number, y: number, z: number, dx = 0, dz = 0, share = 1) {
 		this.puffs.add({ x: x + dx * 0.3, y, z: z + dz * 0.3, from: 0.9, to: 1.2, life: 0.11, color: 0xffb060, kind: FLASH })
-		this.splinters(20, x, y, z, 1, dx, dz)
-		this.smoke(6, r => ({ x: x + dx * 0.2, y, z: z + dz * 0.2, vx: dx * 3.5 + r() * 2, vy: 0.8 + r(), vz: dz * 3.5 + r() * 2, drag: 4, rise: 0.4, from: 0.2, to: 0.7 + Math.random() * 0.4, life: 0.9 + Math.random() * 0.8, color: pick([0x8d7a66, 0xa8957e, 0x5d534a]), thick: 0.75 }))
-		this.burst(6, r => ({ x, y, z, vx: dx * 5 + r() * 4, vy: 2 + Math.random() * 4, vz: dz * 5 + r() * 4, gravity: 13, size: 0.06, life: 0.6, color: 0xffd76a, to: 0xe2501e, glow: 2.2 }))
+		this.splinters(20 * share, x, y, z, 1, dx, dz)
+		this.smoke(6 * share, r => ({ x: x + dx * 0.2, y, z: z + dz * 0.2, vx: dx * 3.5 + r() * 2, vy: 0.8 + r(), vz: dz * 3.5 + r() * 2, drag: 4, rise: 0.4, from: 0.2, to: 0.7 + Math.random() * 0.4, life: 0.9 + Math.random() * 0.8, color: pick([0x8d7a66, 0xa8957e, 0x5d534a]), thick: 0.75 }))
+		this.burst(6 * share, r => ({ x, y, z, vx: dx * 5 + r() * 4, vy: 2 + Math.random() * 4, vz: dz * 5 + r() * 4, gravity: 13, size: 0.06, life: 0.6, color: 0xffd76a, to: 0xe2501e, glow: 2.2 }))
 	}
 
 	/** Una nave che affonda: scoppi in fila lungo lo scafo, tavole ovunque, poi l'onda d'urto. */

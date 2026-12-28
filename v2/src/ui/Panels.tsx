@@ -112,7 +112,7 @@ export function ShipPanel({ hud, session, close }: Props) {
 	const slowed = Math.round((1 - underLoad(hud.loaded / hud.hold)) * 100)
 	const facts: [IconName, string, string | number][] = [
 		['life', 'Vita', `${hud.hp}/${hud.maxHp}`],
-		['attack', 'Attacco a bordata', hud.attack],
+		['attack', `Attacco, ${stats.cannons} cannoni per lato`, hud.attack],
 		['sails', 'Velocità', slowed ? `${decimal(hud.speed)} (carico −${slowed}%)` : decimal(hud.speed)],
 		['range', 'Raggio di tiro', hud.range],
 		['mood', 'Umore', `${hud.mood}%`],

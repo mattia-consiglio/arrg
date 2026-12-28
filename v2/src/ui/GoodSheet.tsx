@@ -56,6 +56,14 @@ export function GoodSheet({ good, session, show, leave, openPort }: SheetProps) 
 										<PortLink port={dealer.port} open={openPort} /> {dealer.port.owner === 'enemy' && <small className="inline bad">nemico</small>}
 										<small>{dealText(dealer, good)}</small>
 									</span>
+									{!session.boundFor(dealer.port.id) && (
+										<IconButton icon="sails" label={`Vai a ${dealer.port.name}`} act={() => {
+											session.goThere({ portId: dealer.port.id }, dealer.port.name)
+											leave?.()
+										}}>
+											Vai lì
+										</IconButton>
+									)}
 									{show && (
 										<IconButton icon="center" label={`Mostra ${dealer.port.name} sulla mappa`} act={() => show(dealer.port.dock)} />
 									)}

@@ -55,7 +55,7 @@ const AUTO_CENTER_AFTER = 2.5
 /** Secondi in più da dare a chi guarda l'obiettivo di una missione. */
 const VISIT = 8
 const SHADOW_SPAN = 70
-const MAX_BALLS = 160
+const MAX_BALLS = 320
 const MAX_DASHES = 220
 const MAX_ROUTE_DASHES = 1600
 const COURSE = 0xfff3cf
@@ -177,6 +177,8 @@ export class View {
 	private readonly sinking: Sinking[] = []
 	private readonly ring: THREE.Mesh
 	private readonly rangeRing: THREE.LineSegments
+	/** Attorno alla nave appena tornata in mare, finché nessuno può colpirla. */
+	private readonly shelterRing: THREE.Mesh
 	private readonly routeDashes: THREE.InstancedMesh
 	private readonly dangerZones = new THREE.Group()
 	private readonly buoys: Buoys
@@ -310,7 +312,14 @@ export class View {
 			new THREE.LineBasicMaterial({ color: 0xfff3cf, transparent: true, opacity: 0.45 }),
 		)
 		this.rangeRing.visible = false
-		this.scene.add(this.ring, this.rangeRing)
+		this.shelterRing = new THREE.Mesh(
+			new THREE.RingGeometry(0.86, 1, 48),
+			new THREE.MeshBasicMaterial({ color: 0x9fe8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }),
+		)
+		this.shelterRing.rotation.x = -Math.PI / 2
+		this.shelterRing.renderOrder = 2
+		this.shelterRing.visible = false
+		this.scene.add(this.ring, this.rangeRing, this.shelterRing)
 
 		const safeMaterial = new THREE.MeshBasicMaterial({ color: 0xa8f0c0, transparent: true, opacity: 0.4 })
 		for (const port of ports) {
@@ -459,13 +468,13 @@ export class View {
 	}
 
 	/** Il porto amico toccato mentre si sceglie una rotta: va bene anche vicino al molo o al suo nome. */
-	stopAt(px: number, py: number): number | null {
+	stopAt(px: number, py: number, reach = 52): number | null {
 		const near = this.game.world.ports
 			.filter(p => this.game.vision.knows(p.dock))
 			.map(p => ({ id: p.id, at: this.toScreen(p.dock) }))
 			.map(({ id, at }) => ({ id, d: Math.hypot(at.x - px, at.y - py) }))
 			.sort((a, b) => a.d - b.d)[0]
-		return near && near.d < 52 ? near.id : this.portAt(px, py)
+		return near && near.d < reach ? near.id : this.portAt(px, py)
 	}
 
 	/** La mappa è abbastanza vicina da leggere i nomi dei porti. */
@@ -1097,6 +1106,13 @@ export class View {
 			const engaged = player?.targetId === selected.id
 			;(this.ring.material as THREE.MeshBasicMaterial).color.setHex(selected.owner === 'player' ? 0x8be0a0 : engaged ? 0xff5a3c : 0xffc94a)
 		}
+		const { shelter } = this.game
+		// Negli ultimi secondi lampeggia: la protezione sta per finire.
+		this.shelterRing.visible = !!player && shelter > 0 && (shelter > 8 || this.time % 0.5 < 0.32)
+		if (player && this.shelterRing.visible) {
+			this.shelterRing.position.set(player.x, 0.24, player.z)
+			this.shelterRing.scale.setScalar(shipLength(player.level) * (0.85 + Math.sin(this.time * 3) * 0.04) * Math.max(this.shipScale, this.onMap(1 / 420)))
+		}
 		this.rangeRing.visible = selected?.owner === 'enemy' && !!player
 		if (player) {
 			this.rangeRing.position.set(player.x, 0.2, player.z)
@@ -1245,18 +1261,18 @@ export class View {
 			if (ship.category === 'tower') view.mesh.localToWorld(from.copy(towerMuzzle(Math.atan2(dx, dz) - view.group.rotation.y)))
 			else if (isBeast(ship.category)) view.rig?.mouth(view.group, from)
 			else {
-				const gun = muzzleOf(ship, side, event.shot.along, event.shot.id)
+				const gun = muzzleOf(ship, side, event.shot.along)
 				view.group.updateMatrixWorld()
 				view.mesh.localToWorld(from.set(gun.x, gun.y, gun.z))
 			}
 			this.muzzles.set(event.shot, from)
-			if (look === 'ball') this.particles.muzzle(from.x, from.y, from.z, dx, dz, ship.category === 'tower' ? 1.1 : Math.min(1.2, 0.7 + ship.level * 0.05))
+			if (look === 'ball') this.particles.muzzle(from.x, from.y, from.z, dx, dz, ship.category === 'tower' ? 1.1 : Math.min(1.2, 0.7 + ship.level * 0.05), shareOf(ship))
 			else this.particles.gush(from.x, from.y, from.z, dx, dz)
-			if (!isBeast(ship.category)) view.kickSpeed += side * 0.5
+			if (!isBeast(ship.category)) view.kickSpeed += side * 0.5 * shareOf(ship)
 		}
 		if (event.type === 'hit') {
 			const { at, look } = event
-			const force = FORCE[look]
+			const force = FORCE[look] * (look === 'ball' ? shareOf(this.game.ship(event.fromId)) : 1)
 			const view = this.ships.get(event.shipId)
 			const ship = this.game.ship(event.shipId)
 			if (look === 'ball') {
@@ -1267,8 +1283,8 @@ export class View {
 					const side = (from.x - ship.x) * cos - (from.z - ship.z) * sin > 0 ? 1 : -1
 					const along = Math.max(-0.4, Math.min(0.4, ((at.x - ship.x) * sin + (at.z - ship.z) * cos) / shipLength(ship.level))) * shipLength(ship.level)
 					const beam = shipBeam(ship.category, ship.level) * 0.9 * side
-					this.particles.impact(ship.x + sin * along + cos * beam, 0.4 + Math.random() * deckHeight(ship.level), ship.z + cos * along - sin * beam, cos * side, -sin * side)
-				} else this.particles.impact(at.x, 1.6, at.z)
+					this.particles.impact(ship.x + sin * along + cos * beam, 0.4 + Math.random() * deckHeight(ship.level), ship.z + cos * along - sin * beam, cos * side, -sin * side, shareOf(from))
+				} else this.particles.impact(at.x, 1.6, at.z, 0, 0, shareOf(from))
 			}
 			else if (look === 'venom') this.particles.corrode(at.x, 1.8, at.z)
 			else if (look === 'shock') this.particles.zap(at.x, 2, at.z)
@@ -1308,6 +1324,9 @@ export class View {
 		if (event.type === 'respawn') this.following = true
 	}
 }
+
+/** Quanto pesa un colpo solo nella sua bordata: con venti cannoni ognuno fa meno fumo, schegge e scossoni che con cinque. */
+const shareOf = (ship: Ship | undefined) => (ship ? Math.min(1, 6 / statsFor(ship).cannons) : 1)
 
 /** I focolai di una nave che brucia: quanto avanti sulla sua lunghezza, quanto di lato. Il primo fuma già quando è solo danneggiata. */
 const BLAZES = [[0.06, 0.35], [-0.26, -0.2], [0.27, -0.25]]
