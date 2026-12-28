@@ -31,7 +31,13 @@ interface Chunk {
 	bounds: THREE.Sphere
 	far: Model
 	near: Model | null
+	/** Da rifare: l'isola è cambiata. */
+	farOld: boolean
+	nearOld: boolean
 }
+
+/** Quanto lontano si preparano i riquadri che non si vedono ancora. */
+const SOON = 130
 
 /** Disegna un'isola: semplice sulla mappa, con ogni filo d'erba nel gioco. */
 export class IslandMesh {
@@ -55,11 +61,11 @@ export class IslandMesh {
 		const to = (v: number) => Math.floor((v + radius + 8) / CHUNK)
 		for (let z = from(center.z); z <= to(center.z); z++)
 			for (let x = from(center.x); x <= to(center.x); x++) {
-				const far = this.build(x * CHUNK, z * CHUNK, false)
+				const far = yield* this.build(x * CHUNK, z * CHUNK, false)
 				yield
 				if (!far) continue
 				const middle = new THREE.Vector3((x + 0.5) * CHUNK, 6, (z + 0.5) * CHUNK)
-				this.chunks.push({ x, z, bounds: new THREE.Sphere(middle, REACH), far, near: null })
+				this.chunks.push({ x, z, bounds: new THREE.Sphere(middle, REACH), far, near: null, farOld: false, nearOld: false })
 			}
 	}
 
@@ -68,14 +74,13 @@ export class IslandMesh {
 		return this.chunks.flatMap(({ near, far }) => (near?.group.visible ? near : far).solids)
 	}
 
-	/** Ricostruisce tutto, per esempio quando un porto cambia bandiera. */
+	/** Ricostruisce tutto un po' per volta, per esempio quando un porto cambia bandiera. Finché il nuovo non è pronto resta il vecchio. */
 	refresh() {
 		this.built = this.terrain.built
+		this.work = null
 		for (const chunk of this.chunks) {
-			if (chunk.near) this.drop(chunk.near)
-			chunk.near = null
-			this.drop(chunk.far)
-			chunk.far = this.build(chunk.x * CHUNK, chunk.z * CHUNK, false)!
+			chunk.farOld = true
+			chunk.nearOld = !!chunk.near
 		}
 	}
 
@@ -84,30 +89,49 @@ export class IslandMesh {
 		for (const mesh of [...solids, lamps]) mesh?.geometry.dispose()
 	}
 
-	/** Costruisce al massimo `budget` riquadri tra quelli inquadrati e restituisce quanti ne ha fatti. `knows` dice dove si è già stati. */
 	/** Quanti riquadri inquadrati aspettano ancora di essere costruiti. */
 	waiting = 0
+	/** Il riquadro che si sta costruendo, un pezzetto a fotogramma. */
+	private work: { chunk: Chunk; detailed: boolean; steps: Generator<void, Model | null> } | null = null
 
-	update(frustum: THREE.Frustum, focus: THREE.Vector3, detailed: boolean, budget: number, knows: (p: THREE.Vector3) => boolean) {
+	/** Costruisce i riquadri inquadrati fino all'istante `until`; con `whole` ne finisce comunque uno. `knows` dice dove si è già stati. */
+	update(frustum: THREE.Frustum, focus: THREE.Vector3, detailed: boolean, until: number, whole: boolean, knows: (p: THREE.Vector3) => boolean) {
 		// Una lavorazione appena costruita prende il posto del lotto vuoto.
 		if (this.built !== this.terrain.built) this.refresh()
-		let built = 0
+		const away = (chunk: Chunk) => chunk.bounds.center.distanceTo(focus)
 		const waiting: Chunk[] = []
 		for (const chunk of this.chunks) {
-			const seen = detailed && frustum.intersectsSphere(chunk.bounds)
-			if (seen && !chunk.near) waiting.push(chunk)
+			if (detailed && (!chunk.near || chunk.nearOld) && frustum.intersectsSphere(chunk.bounds)) waiting.push(chunk)
 			// Quelli lontani si buttano: la memoria di un telefono è poca.
-			if (chunk.near && chunk.bounds.center.distanceTo(focus) > 260) {
+			if (chunk.near && away(chunk) > 260) {
 				this.drop(chunk.near)
 				chunk.near = null
+				chunk.nearOld = false
 			}
 		}
-		waiting.sort((a, b) => a.bounds.center.distanceTo(focus) - b.bounds.center.distanceTo(focus))
-		for (const chunk of waiting.slice(0, budget)) {
-			chunk.near = this.build(chunk.x * CHUNK, chunk.z * CHUNK, true)
-			built++
+		this.waiting = waiting.length
+		const next = () => {
+			const close = waiting.filter(c => !c.near || c.nearOld).sort((a, b) => away(a) - away(b))[0]
+			// Senza altro da fare si preparano quelli attorno, prima che entrino nell'inquadratura.
+			const soon = () => (detailed ? this.chunks.filter(c => !c.near && away(c) < SOON).sort((a, b) => away(a) - away(b))[0] : undefined)
+			const near = close ?? soon()
+			const chunk = near ?? this.chunks.find(c => c.farOld)
+			return chunk ? { chunk, detailed: !!near, steps: this.build(chunk.x * CHUNK, chunk.z * CHUNK, !!near) } : null
 		}
-		this.waiting = waiting.length - built
+		while (performance.now() < until || (whole && this.waiting === waiting.length)) {
+			this.work ??= next()
+			if (!this.work) break
+			const { chunk, steps } = this.work
+			const { done, value } = steps.next()
+			if (!done) continue
+			const near = this.work.detailed
+			const old = near ? chunk.near : chunk.far
+			if (old) this.drop(old)
+			if (near) Object.assign(chunk, { near: value, nearOld: false })
+			else Object.assign(chunk, { far: value, farOld: false })
+			this.work = null
+			if (waiting.includes(chunk) && near) this.waiting--
+		}
 		for (const { far, near, bounds } of this.chunks) {
 			far.group.visible = !detailed || !near
 			if (!near) continue
@@ -115,7 +139,6 @@ export class IslandMesh {
 			// Le finestre accese non devono tradire un'isola mai vista.
 			if (near.lamps) near.lamps.visible = this.lamps.visible && knows(bounds.center)
 		}
-		return built
 	}
 
 	/** Accende le finestre e le lanterne dei riquadri inquadrati. */
@@ -132,13 +155,20 @@ export class IslandMesh {
 		return y
 	}
 
-	/** null se nel riquadro c'è solo mare. */
-	private build(x0: number, z0: number, detailed: boolean): Model | null {
+	/** Si ferma spesso, così il gioco non aspetta. null se nel riquadro c'è solo mare. */
+	private *build(x0: number, z0: number, detailed: boolean): Generator<void, Model | null> {
 		const things = new Builder()
-		for (const d of this.terrain.decorIn(x0, z0, x0 + CHUNK, z0 + CHUNK)) if (detailed || !d.small) d.draw(things, detailed)
-		const ground = this.ground(x0, z0, detailed ? FINE : COARSE, detailed ? things : null)
+		for (const d of [...this.terrain.decorIn(x0, z0, x0 + CHUNK, z0 + CHUNK)]) {
+			if (!detailed && d.small) continue
+			d.draw(things, detailed)
+			yield
+		}
+		const ground = yield* this.ground(x0, z0, detailed ? FINE : COARSE, detailed ? things : null)
 		if (!ground && !things.index.length) return null
 
+		yield
+		const model = things.index.length ? things.geometry() : null
+		yield
 		const group = new THREE.Group()
 		const solids: THREE.Mesh[] = []
 		const place = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
@@ -151,7 +181,7 @@ export class IslandMesh {
 		}
 		// Il terreno si disegna dopo: sotto case e alberi non si calcola nemmeno.
 		if (ground) place(ground, this.materials.ground).renderOrder = 1
-		if (things.index.length) place(things.geometry(), this.materials.solid).customDepthMaterial = this.materials.shadow
+		if (model) place(model, this.materials.solid).customDepthMaterial = this.materials.shadow
 		const lights = detailed ? things.lampGeometry() : null
 		const lamps = lights && new THREE.Mesh(lights, this.lamps)
 		if (lamps) {
@@ -164,12 +194,16 @@ export class IslandMesh {
 	}
 
 	/** La pelle del terreno, e se c'è `litter` anche l'erba, i sassi e ciò che porta il mare. */
-	private ground(x0: number, z0: number, steps: number, litter: Builder | null) {
+	private *ground(x0: number, z0: number, steps: number, litter: Builder | null): Generator<void, THREE.BufferGeometry | null> {
 		const { terrain } = this
 		const cell = CHUNK / steps
 		// Un giro di punti in più, per pendenze che combaciano con il riquadro accanto.
 		const side = steps + 3
-		const points = Array.from({ length: side * side }, (_, i) => terrain.surface(x0 + ((i % side) - 1) * cell, z0 + (Math.floor(i / side) - 1) * cell))
+		const points: ReturnType<Terrain['surface']>[] = []
+		for (let j = 0; j < side; j++) {
+			for (let i = 0; i < side; i++) points.push(terrain.surface(x0 + (i - 1) * cell, z0 + (j - 1) * cell))
+			yield
+		}
 		if (points.every(p => p.y < DROWNED)) return null
 		const shades = [...terrain.decorIn(x0, z0, x0 + CHUNK, z0 + CHUNK, 8)].filter(d => d.shade.r)
 		const wide = steps + 1
@@ -178,7 +212,8 @@ export class IslandMesh {
 		const colors = new Float32Array(wide * wide * 3)
 		const kinds = new Float32Array(wide * wide * 4)
 		const normal = new THREE.Vector3()
-		for (let j = 0; j < wide; j++)
+		for (let j = 0; j < wide; j++) {
+			yield
 			for (let i = 0; i < wide; i++) {
 				const at = (j + 1) * side + i + 1
 				const here = points[at]
@@ -209,6 +244,7 @@ export class IslandMesh {
 				} else if (here.sand > 0.8 && here.y > 0.35 && luck < 0.045) flotsam(litter, lx, ly(), lz, seed)
 				else if (here.cliff > 0.45 && Math.abs(here.inland - 0.3) < 1.6 && luck < 0.2) boulder(litter, lx, ly() - 0.15, lz, seed, 1.3)
 			}
+		}
 		const index: number[] = []
 		for (let j = 0; j < steps; j++)
 			for (let i = 0; i < steps; i++) {

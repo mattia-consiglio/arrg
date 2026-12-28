@@ -56,9 +56,11 @@ const SHADOW_SPAN = 70
 /** Quanta mezza mappa deve restare dentro il mondo da vicino: il resto può sporgere, così si arriva bene fino ai bordi. */
 const INSIDE = 0.7
 /** Millisecondi per fotogramma da spendere a costruire i mari che ancora non si vedono, nel gioco e sulla mappa. */
+/** Millisecondi a fotogramma per i dettagli delle isole che si avvicinano. */
+const TILES = 5
 /** Secondi tra un modello e l'altro, per le navi nate fuori vista. */
 const MODEL_EVERY = 0.4
-const BUILDING = { game: 3, map: 9 }
+const BUILDING = { game: 3, map: 6 }
 /** Quanto in fretta cambia la luce passando in un mare dove è sempre notte. */
 const DUSK = 0.6
 const MAX_BALLS = 320
@@ -902,8 +904,8 @@ export class View {
 		this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
 		const detailed = this.mapBlend < 0.5
 		const knows = (p: Point) => this.game.vision.knows(p)
-		let budget = 1
-		for (const sea of this.seas) budget -= sea.update(dt, this.time, this.focus, detailed, this.lamps.opacity, this.game.world.time, this.frustum, budget, this.game.world.ships, knows)
+		const until = performance.now() + TILES
+		for (const sea of this.seas) sea.update(dt, this.time, this.focus, detailed, this.lamps.opacity, this.game.world.time, this.frustum, until, !!this.veil, this.game.world.ships, knows)
 		this.walls.update(dt, detailed, Math.max(1, Math.min(4, this.span / 420)), knows, at => this.particles.bubbles(at.x, at.z))
 	}
 

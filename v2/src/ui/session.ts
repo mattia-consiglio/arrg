@@ -902,6 +902,7 @@ export class Session {
 
 	private tick = (now: number) => {
 		this.frame = requestAnimationFrame(this.tick)
+		const began = performance.now()
 		const dt = Math.min(MAX_FRAME, (now - this.lastTime) / 1000 || 0)
 		this.stress?.step((now - this.lastTime) / 1000 || 0)
 		this.lastTime = now
@@ -996,6 +997,7 @@ export class Session {
 		this.saveLeft -= dt
 		this.refreshCloud(dt)
 		if (this.saveLeft <= 0) this.save()
+		this.stress?.worked(performance.now() - began)
 	}
 
 	private celebrate(level: number) {

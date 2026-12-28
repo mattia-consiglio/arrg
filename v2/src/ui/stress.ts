@@ -1,3 +1,4 @@
+import { Pace } from './pace'
 import { isBeast, pointsFor, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
 import type { Point, Ship } from '../sim/types'
@@ -15,6 +16,8 @@ interface Stage {
 	begin?: () => void
 	/** A ogni fotogramma: `t` va da 0 a 1, `dt` è in secondi. */
 	each?: (t: number, dt: number) => void
+	/** La visuale scorre a velocità costante: si misura se il movimento è regolare. */
+	pans?: boolean
 	/** Tante volte al secondo. */
 	beat?: [times: number, act: (n: number) => void]
 }
@@ -32,8 +35,9 @@ export class Stress {
 	private at = -1
 	private time = 0
 	private beats = 0
-	private frames = 0
-	private slowest = 0
+	private readonly pace = new Pace()
+	/** Il punto di mare al centro dello schermo nel fotogramma prima. */
+	private middle: Point | null = null
 	private written = 0
 	private outcome = ''
 	/** Chi combatte contro il giocatore, senza mai arrendersi. */
@@ -59,10 +63,11 @@ export class Stress {
 		const { game, view } = this
 		const { ports, lairs } = game.world
 		const swing = (speed: number) => (t: number, dt: number) => view.zoomBy(Math.exp(Math.cos(t * Math.PI * 2 * speed) * dt * 2.4))
-		const drag = (n: number) => {
-			const [w, h] = [innerWidth, innerHeight]
-			const angle = n * 0.35
-			view.panBetween({ x: w / 2, y: h / 2 }, { x: w / 2 + Math.sin(angle) * w * 0.12, y: h / 2 + Math.cos(angle) * h * 0.12 })
+		/** Come un dito che gira in tondo, `speed` schermi al secondo. */
+		const drag = (speed: number) => (t: number, dt: number) => {
+			const [w, h] = [innerWidth / 2, innerHeight / 2]
+			const far = Math.min(w, h) * 2 * speed * dt
+			view.panBetween({ x: w, y: h }, { x: w + Math.sin(t * 25) * far, y: h + Math.cos(t * 25) * far })
 		}
 		const visit = (places: Point[]) => (n: number) => {
 			if (game.teleport(places[n % places.length])) view.leap()
@@ -88,11 +93,13 @@ export class Stress {
 			{ name: 'zoom avanti e indietro', seconds: 8, begin: home, each: swing(4) },
 			{ name: 'mappa aperta e chiusa', seconds: 9, beat: [1.2, () => view.toggleMap()] },
 			{ name: 'zoom della mappa', seconds: 6, begin: () => void (view.mapOpen = true), each: (t, dt) => (view.mapOpen ? view.zoomBy(Math.exp(Math.cos(t * 18) * dt * 1.8)) : view.toggleMap()) },
-			{ name: 'visuale trascinata nella nebbia', seconds: 8, begin: plain, beat: [30, drag] },
+			{ name: 'visuale trascinata nella nebbia', seconds: 8, begin: plain, pans: true, each: drag(2.5) },
 			{ name: 'salto da un porto all’altro', seconds: 12, begin: plain, beat: [1, visit(ports.map(p => p.dock))] },
 			{ name: 'salto da un covo all’altro', seconds: 8, beat: [1, visit(lairs)] },
 			{ name: 'dettagli accesi e spenti', seconds: 10, begin: plain, beat: [1.5, details] },
 			{ name: 'battaglia affollata di giorno', seconds: 14, begin: () => { plain(); this.gather(false) } },
+			{ name: 'visuale trascinata sopra la battaglia', seconds: 8, pans: true, each: drag(1) },
+			{ name: 'mappa trascinata sopra la battaglia', seconds: 8, begin: () => void (view.mapOpen = true), pans: true, each: drag(0.6) },
 			{ name: 'tutti i mostri insieme, di notte', seconds: 12, begin: () => { plain(); game.setHour(23); this.gather(true) } },
 			{ name: 'navi danneggiate e in fiamme', seconds: 10, begin: () => { plain(); this.gather(false); for (const ship of this.crowd) ship.hp = statsFor(ship).maxHp * 0.25 } },
 			{ name: 'un giorno intero in pochi secondi', seconds: 8, begin: plain, beat: [12, n => game.setHour((n / 4) % 24)] },
@@ -157,8 +164,7 @@ export class Stress {
 			for (const ship of this.crowd) if (ship.hp > 0) Object.assign(ship, { targetId: player.id, chasing: true, aggro: 60 })
 			if (this.crowd.length && player.targetId === null) player.targetId = this.crowd.find(s => s.hp > 0 && this.game.ship(s.id))?.id ?? null
 		}
-		this.frames++
-		this.slowest = Math.max(this.slowest, dt)
+		this.pace.frame(dt, stage.pans ? this.shift() : null)
 		this.time += dt
 		stage.each?.(Math.min(1, this.time / stage.seconds), Math.min(dt, 0.05))
 		if (stage.beat) for (; this.beats < this.time * stage.beat[0]; this.beats++) stage.beat[1](this.beats)
@@ -167,11 +173,24 @@ export class Stress {
 		else if (performance.now() - this.written > 1000) this.write()
 	}
 
+	/** Di quanti pixel si è spostata la scena dall'ultimo fotogramma. */
+	private shift() {
+		const { view, middle } = this
+		const [x, y] = [innerWidth / 2, innerHeight / 2]
+		const was = middle && view.toScreen(middle)
+		this.middle = view.seaAt(x, y)
+		return was ? Math.hypot(was.x - x, was.y - y) : null
+	}
+
+	worked(ms: number) {
+		if (!this.outcome) this.pace.worked(ms)
+	}
+
 	private next() {
 		if (this.at >= 0) {
 			const { render, memory, programs } = this.view.renderer.info
 			this.lines.push(
-				`ok giro ${this.round}, ${this.stages[this.at].name}: ${Math.round(this.frames / this.time)} fps, il più lento ${Math.round(this.slowest * 1000)} ms, ${render.calls} disegni, ${Math.round(render.triangles / 1000)} mila triangoli, ${memory.geometries} forme, ${memory.textures} texture, ${programs?.length ?? 0} shader`,
+				`ok giro ${this.round}, ${this.stages[this.at].name}: ${this.pace.take()}; ${render.calls} disegni, ${Math.round(render.triangles / 1000)} mila triangoli, ${memory.geometries} forme, ${memory.textures} texture, ${programs?.length ?? 0} shader, risoluzione ${this.view.renderer.getPixelRatio().toFixed(2)}`,
 			)
 		}
 		if (++this.at >= this.stages.length) {
@@ -182,7 +201,8 @@ export class Stress {
 			this.round++
 			this.at = 0
 		}
-		this.time = this.beats = this.frames = this.slowest = 0
+		this.time = this.beats = 0
+		this.middle = null
 		// Prima si scrive e poi si comincia: se cade subito, il nome c'è già.
 		this.write()
 		this.stages[this.at].begin?.()
