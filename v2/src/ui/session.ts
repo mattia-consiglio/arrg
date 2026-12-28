@@ -31,7 +31,7 @@ import { goodsIn, seaIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/s
 import { Cloud } from './cloud'
 import { Anchored, type Box } from './anchored'
 import { DamageNumbers } from './damageNumbers'
-import { adoptSave, loadSave, loadSettings, markLost, NO_TRIALS, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
+import { adoptSave, clearBare, isBare, loadSave, peekSave, loadSettings, markLost, NO_TRIALS, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
 
 /** Da nord in senso orario: sullo schermo il nord è in alto. */
 /** Quanto dentro la terra, dal molo, sta il pulsante per conquistare. */
@@ -302,25 +302,23 @@ export class Session {
 	private message: Hud['message'] = null
 	private messageLeft = 0
 	private settings = loadSettings()
-	/** Con `?diagnosi` nell'indirizzo si accende tutta la grafica e si annota cosa la mette in difficoltà. */
 	private readonly damages: DamageNumbers
-	readonly diagnosing = new URLSearchParams(location.search).has('diagnosi')
+	/** Con `?prova` nell'indirizzo la grafica si accende un pezzo alla volta, su una copia della partita che non si salva. */
+	readonly diagnosing = new URLSearchParams(location.search).has('prova')
 	private readonly sound = new Sound(this.settings.sound)
 
 	constructor(
 		canvas: HTMLCanvasElement,
 		private readonly overlay: HTMLElement,
 	) {
-		const saved = loadSave()
+		const saved = this.diagnosing ? peekSave() : loadSave()
 		this.game = new Game(Date.now() | 0, saved?.game)
 		if (saved) this.catchUp(saved.away)
 		this.applyTrials()
 		if (this.diagnosing) Object.assign(this.settings, { richEffects: true, cubeFog: false })
-		this.view = new View(canvas, this.game, this.settings.richEffects, this.diagnosing)
+		this.view = new View(canvas, this.game, this.settings.richEffects, this.diagnosing, isBare() && !this.diagnosing)
 		this.view.autoCenter = this.settings.autoCenter
 		this.view.setLayeredFog(this.settings.cubeFog)
-		// Nella diagnosi la nebbia arriva per ultima: se è lei a dare problemi, si vede.
-		if (this.diagnosing) window.setTimeout(() => this.view.setLayeredFog(true), 5000)
 		canvas.addEventListener('webglcontextlost', this.contextLost)
 		this.handles = new RouteHandles(overlay, this.view, this.game.fleet, (route, stops) =>
 			this.setStops(route.id, stops),
@@ -345,8 +343,9 @@ export class Session {
 	/** Il browser ha tolto la scheda video alla pagina: si salva e si riparte, più leggeri se è successo mentre si giocava. */
 	private readonly contextLost = () => {
 		cancelAnimationFrame(this.frame)
+		if (this.diagnosing) return
 		this.save()
-		if (this.superseded || this.diagnosing) return
+		if (this.superseded) return
 		const restart = () => window.setTimeout(() => location.reload(), 1500)
 		if (!document.hidden) {
 			markLost()
@@ -359,6 +358,7 @@ export class Session {
 
 	dispose() {
 		this.view.renderer.domElement.removeEventListener('webglcontextlost', this.contextLost)
+		this.view.stopTrail()
 		cancelAnimationFrame(this.frame)
 		this.stopInput()
 		window.removeEventListener('resize', this.resize)
@@ -402,6 +402,7 @@ export class Session {
 		this.settings = { ...this.settings, ...patch }
 		writeSettings(this.settings)
 		this.view.autoCenter = this.settings.autoCenter
+		if (patch.richEffects) clearBare()
 		if (patch.sound) this.sound.set(patch.sound)
 		this.applyTrials()
 		if (patch.cubeFog !== undefined) this.view.setLayeredFog(patch.cubeFog)
@@ -439,7 +440,7 @@ export class Session {
 	}
 	/** Una volta collegati, la copia si aggiorna da sola finché vale il permesso di Google. */
 	private refreshCloud(dt: number) {
-		if (!this.cloud.connected || this.superseded) return
+		if (!this.cloud.connected || this.superseded || this.diagnosing) return
 		this.cloudLeft -= dt
 		if (this.cloudLeft > 0) return
 		void this.syncCloud().then(result => {
@@ -1281,7 +1282,7 @@ export class Session {
 
 	private save = () => {
 		this.saveLeft = 5
-		if (this.superseded || !this.game.player || writeSave(this.game, this.game.player)) return
+		if (this.diagnosing || this.superseded || !this.game.player || writeSave(this.game, this.game.player)) return
 		this.superseded = true
 		this.publish()
 	}
