@@ -180,9 +180,9 @@ for t,(sx,L,wd) in enumerate(((1,.25,.085),(-1,.205,.08))):
     ff+=[(o+v*(NU+1)+u,o+v*(NU+1)+u+1,o+(v+1)*(NU+1)+u+1,o+(v+1)*(NU+1)+u) for v in range(NV) for u in range(NU)]
 tails=link('Code',vv,ff,lambda p,k:((p.vertices[k]%(NU+1))/NU*.09,(p.vertices[k]//(NU+1))/NV*.25)); onhead(tails); ps=set(pin); group(tails,'fermo',lambda c,i:1 if i in ps else 0)
 # cercine
-crown=max(v[2] for v in vs); path=[]; RR=.062
+crown=max(v[2] for v in vs); path=[]; RR=.052
 for i in range(161):
-    a=2*math.pi*i/160; path.append(V((RR*math.cos(a),.012+RR*math.sin(a),crown+.0045+.002*math.sin(a*3))))
+    a=2*math.pi*i/160; path.append(V((RR*math.cos(a),-.04+RR*math.sin(a),0)))
 seg=36; vv=[]
 for i in range(160):
     a=2*math.pi*i/160; o=V((math.cos(a),math.sin(a),0))
@@ -192,9 +192,13 @@ ff=[(i*seg+j,((i+1)%160)*seg+j,((i+1)%160)*seg+(j+1)%seg,i*seg+(j+1)%seg) for i 
 pad=link('Cercine',vv,ff,lambda p,k:((p.vertices[k]//seg)/160*.5,(p.vertices[k]%seg)/seg*.12)); 
 # si schiaccia tra il foulard e il fondo della cesta
 sb=BVHTree.FromPolygons([V(v) for v in vs],[p.vertices for p in scarf.data.polygons]); zc=bpy.data.objects['Cesta'].matrix_world.translation.z
+# sotto prende la forma della testa tutto intorno, sopra fa un piano per la cesta
+top=zc-.0045
 for v in pad.data.vertices:
-    h=sb.ray_cast(V((v.co.x,v.co.y,2.2)),V((0,0,-1)))
-    if h[0] and v.co.z<h[0].z+.0015: v.co.z=h[0].z+.0015
-    v.co.z=min(v.co.z,zc-.0045)
+    j=v.index%seg; q=2*math.pi*j/seg; a=2*math.pi*(v.index//seg)/160
+    h=sb.ray_cast(V((v.co.x,v.co.y,2.2)),V((0,0,-1)))[0]; lo=h.z+.0009
+    k=.5+.5*max(-1,min(1,(math.sin(q)*1.12))); rope=.0022*abs(math.sin((q*3-a*9)))*(1-abs(2*k-1))
+    r=math.hypot(v.co.x,v.co.y+.04)-RR; v.co.x+=math.cos(a)*(rope*(1 if r>0 else -1)); v.co.y+=math.sin(a)*(rope*(1 if r>0 else -1))
+    v.co.z=lo+(top-lo)*k
 onhead(pad); print('crown',crown,'fondo cesta',zc)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('work/4_vesti.blend'))

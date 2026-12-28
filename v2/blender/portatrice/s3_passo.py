@@ -65,7 +65,7 @@ def fix(v): # v: fase del piede, 0 = tocca terra
 def foot(s,u):
     a,df,db=RAW(s,u); a.y+=fix(u if s=='_l' else u+.5); return a,df,db
 CROWN=REST['Head']@V((0,LEN['Head'],0))
-CESTO=Matrix.Translation(V((0,.012,CROWN.z+.026)))@Matrix.Rotation(math.radians(20),4,'Z')
+CESTO=Matrix.Translation(V((0,-.04,CROWN.z+.0155)))@Matrix.Rotation(math.radians(20),4,'Z')
 basket=cesta.build(); basket.matrix_world=CESTO; bpy.context.view_layer.update()
 dg=bpy.context.evaluated_depsgraph_get()
 bv=BVHTree.FromPolygons([CESTO@v.co for v in basket.data.vertices],[p.vertices for p in basket.data.polygons])
