@@ -2041,6 +2041,7 @@ export class Game {
 		const winner = own ? this.player : undefined
 		this.sink(ship, !!winner && knowsHow(winner, 'salvage'))
 		if (winner) this.world.tally[isBeast(ship.category) ? 'beasts' : 'sunk']++
+		if (winner && !isBeast(ship.category) && ship.category !== 'tower') this.missions.count(`sunk-${ship.level}`)
 		if (winner) this.gainXp(winner, (isBeast(ship.category) ? xpForBeast : xpForSinking)(ship.level))
 	}
 
@@ -2151,6 +2152,7 @@ export class Game {
 			}
 			if (barrel.good) return this.takeLoot(player, barrel)
 			player.gold += barrel.gold
+			this.missions.count('barrels')
 			world.events.push({ type: 'pickup', at: { x: barrel.x, z: barrel.z }, gold: barrel.gold })
 			return false
 		})
@@ -2165,6 +2167,8 @@ export class Game {
 		// Mentre si resta sopra il barile l'avviso di stiva piena compare una volta sola.
 		if (taken > 0 || !barrel.refused) this.world.events.push({ type: 'loot', good: id, amount: Math.max(0, taken), full })
 		barrel.good!.amount -= Math.max(0, taken)
+		// Un barile preso a metà si conta quando è vuoto.
+		if (!full) this.missions.count('barrels')
 		barrel.drawn = false
 		barrel.refused = full
 		return full

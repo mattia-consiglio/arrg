@@ -2,7 +2,7 @@ import { useRef, type CSSProperties } from 'react'
 import { rewardItems, type Reward } from '../sim/missions'
 import { iconUrl, Icon } from './Icon'
 import { Panel, type Props } from './Panels'
-import type { Hud, Owed, Session } from './session'
+import type { Goal, Hud, Owed, Session } from './session'
 
 /** I premi in fila: icona e quantità. */
 const Prizes = ({ reward, size = 24, names = false }: { reward: Reward; size?: number; names?: boolean }) => (
@@ -16,14 +16,17 @@ const Prizes = ({ reward, size = 24, names = false }: { reward: Reward; size?: n
 	</ul>
 )
 
-/** L'obiettivo di adesso, sempre in vista. Toccandolo la visuale va dove si compie. */
+/** Quante secondarie si vedono mentre si gioca: le altre stanno nell'elenco. */
+const SIDES_SHOWN = 2
+
+/** La missione principale, sempre in vista, e sotto le secondarie più vicine alla fine. Toccandolo la visuale va dove si compie. */
 export function MissionCard({ hud, session, open }: { hud: Hud; session: Session; open: () => void }) {
-	const { mission, owed } = hud
-	if (!mission && !owed.length) return null
+	const { mission, sides, owed } = hud
+	if (!mission && !sides.length && !owed.length) return null
 	return (
 		<section className="mission" aria-label="Missione">
 			{mission && (
-				<button key={mission.id} className="goal" onClick={session.showMission} aria-label={`Missione: ${mission.title}. ${mission.text}. Tocca per vedere dove`}>
+				<button key={mission.id} className="goal" onClick={() => session.showMission(mission.id)} aria-label={`Missione: ${mission.title}. ${mission.text}. Tocca per vedere dove`}>
 					<Icon name={mission.icon} size={30} />
 					<span>
 						{mission.title}
@@ -42,6 +45,13 @@ export function MissionCard({ hud, session, open }: { hud: Hud; session: Session
 				<Icon name="chest" size={30} />
 				{owed.length > 0 && <em>{owed.length}</em>}
 			</button>
+			{sides.slice(0, SIDES_SHOWN).map(({ id, icon, title, progress }) => (
+				<button key={id} className="side" onClick={() => session.showMission(id)} aria-label={`Missione secondaria: ${title}, ${progress?.join(' di ')}. Tocca per vedere dove`}>
+					<Icon name={icon} size={20} />
+					<span>{title}</span>
+					<b>{progress?.join('/')}</b>
+				</button>
+			))}
 		</section>
 	)
 }
@@ -137,7 +147,25 @@ export function Party({ prize, session }: { prize: Owed; session: Session }) {
 
 /** I premi che aspettano e la missione in corso. */
 export function MissionsPanel({ hud, session, close }: Props) {
-	const { mission, owed, missions } = hud
+	const { mission, sides, owed, missions } = hud
+	const row = ({ id, icon, title, text, reward, progress }: Goal) => (
+		<div className="row" key={id}>
+			<Icon name={icon} size={32} />
+			<span className="name">
+				{title} {progress && <small className="inline">{progress.join(' di ')}</small>}
+				<small>{text}</small>
+				<Prizes reward={reward} />
+			</span>
+			<button
+				onClick={() => {
+					close()
+					session.showMission(id)
+				}}
+			>
+				Dove
+			</button>
+		</div>
+	)
 	return (
 		<Panel title={<>Missioni <small>{missions.done} di {missions.all}</small></>} name="Missioni" close={close}>
 			<>
@@ -155,26 +183,11 @@ export function MissionsPanel({ hud, session, close }: Props) {
 				))}
 				{owed.length > 0 && <p className="lead">I premi ti aspettano: le merci entrano in stiva solo quando le riscuoti.</p>}
 				<h3>Adesso{mission && `: ${mission.chapter.toLowerCase()}`}</h3>
-				{mission ? (
-					<div className="row">
-						<Icon name={mission.icon} size={32} />
-						<span className="name">
-							{mission.title}
-							<small>{mission.text}</small>
-							<Prizes reward={mission.reward} />
-						</span>
-						<button
-							onClick={() => {
-								close()
-								session.showMission()
-							}}
-						>
-							Dove
-						</button>
-					</div>
-				) : (
-					<p className="lead">Hai compiuto tutte le missioni. Il mare è tuo.</p>
+				{mission ? row(mission) : (
+					<p className="lead">Hai compiuto tutte le missioni principali. Il mare è tuo.</p>
 				)}
+				{sides.length > 0 && <h3>Intanto</h3>}
+				{sides.map(row)}
 			</>
 		</Panel>
 	)

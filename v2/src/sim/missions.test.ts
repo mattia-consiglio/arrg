@@ -100,7 +100,7 @@ describe('missioni', () => {
 	})
 
 	it('ciò che è compiuto o da riscuotere resta anche riaprendo, e chi perde livelli non torna indietro', () => {
-		const log = { met: ['salpa', 'affonda', 'livello-2', 'una-tolta-dal-gioco'], claimed: ['salpa'], seen: ['loot' as const] }
+		const log = { met: ['salpa', 'affonda', 'livello-2', 'una-tolta-dal-gioco'], claimed: ['salpa'], counts: { barrels: 1 }, known: MISSIONS.map(m => m.id) }
 		const game = new Game(1, old(1, { missions: log }))
 		expect(ids(game.missions.owed)).toEqual(['affonda', 'livello-2'])
 		run(game, 1)
@@ -121,6 +121,41 @@ describe('missioni', () => {
 				if (at) expect(Math.max(Math.abs(at.x), Math.abs(at.z)), id).toBeLessThan(game.world.size / 2)
 			}
 		}
+	})
+
+	it('una quantità corre accanto alla principale, e la prima nave conta già', () => {
+		const game = new Game(3)
+		const sink = (level: number) => {
+			const ship = game.world.ships.find(s => s.owner === 'enemy' && !s.guards && s.category === 'cargo' && s.level === level)!
+			Object.assign(game.player!, { gold: 0 })
+			ship.hp = 0.1
+			game.teleport({ x: ship.x + 12, z: ship.z })
+			game.attack(ship.id)
+			const before = game.world.tally.sunk
+			run(game, 60, () => game.world.tally.sunk > before)
+			expect(game.world.tally.sunk).toBe(before + 1)
+			run(game, 0.5)
+		}
+		game.setTrials({ heal: true, hold: false, supplies: true, clock: true })
+		run(game, 1)
+		expect(game.missions.sides).toEqual([])
+		sink(1)
+		expect(ids(game.missions.sides)).toContain('cinque-1')
+		expect(mission('cinque-1').progress!(game)).toEqual([1, 5])
+		game.missions.log.counts['sunk-1'] = 5
+		run(game, 1)
+		expect(ids(game.missions.owed)).toContain('cinque-1')
+		expect(ids(game.missions.sides)).not.toContain('cinque-1')
+		expect(ids(game.missions.sides)).not.toContain('dieci-2')
+	})
+
+	it('una missione aggiunta al gioco non torna a chi l\'ha già superata, ma arriva a chi no', () => {
+		const known = MISSIONS.map(m => m.id).filter(id => id !== 'affonda-2')
+		const met = ['salpa', 'affonda']
+		const log = { met, claimed: met, counts: {}, known }
+		expect(new Game(1, old(14, { beaten: true, missions: { ...log, met: known, claimed: known } })).missions.current).toBeUndefined()
+		const young = new Game(1, old(2, { missions: log })).missions
+		expect(young.log.met).toEqual(met)
 	})
 
 	it('conquistando porti si compiono le missioni di conquista', () => {

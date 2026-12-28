@@ -6,8 +6,8 @@ import type { Game } from './game'
 import type { GameEvent, GearId, GoodId, Island, Point, Port, Ship } from './types'
 
 /**
- * Le missioni sono righe di `MISSIONS`: aggiungerne una non chiede altre regole. Una alla volta si propone la prima
- * non ancora compiuta; ciò che si fa in anticipo vale lo stesso. I premi aspettano finché il giocatore non li riscuote.
+ * Le missioni sono righe di `MISSIONS`: aggiungerne una non chiede altre regole. La principale è la prima non ancora
+ * compiuta; accanto corrono quelle secondarie, che chiedono una quantità. Ciò che si fa in anticipo vale lo stesso. I premi aspettano finché il giocatore non li riscuote.
  */
 
 export interface Reward {
@@ -23,11 +23,14 @@ export interface MissionLog {
 	met: string[]
 	/** Quelle di cui si è già preso il premio. */
 	claimed: string[]
-	/** Fatti di un istante, da ricordare fino a quando servono. */
-	seen: Feat[]
+	/** Quante volte è successo ciò che non lascia traccia nel mondo. */
+	counts: Counts
+	/** Le missioni che esistevano: quelle aggiunte dopo si danno per fatte a chi le ha già superate. */
+	known: string[]
 }
-/** Ciò che non lascia traccia nel mondo: si riconosce solo quando succede. */
-type Feat = 'loot'
+/** `sunk-2` sono le navi di livello 2 affondate dal giocatore o da chi lo segue. */
+type Count = 'barrels' | `sunk-${number}`
+type Counts = Partial<Record<Count, number>>
 
 /** Dove si compie una missione. */
 export interface Aim {
@@ -42,7 +45,9 @@ export interface Mission {
 	title: string
 	text: (game: Game) => string
 	reward: Reward
-	met: (game: Game, seen: Feat[]) => boolean
+	met: (game: Game) => boolean
+	/** Secondaria: si affianca alla principale quando quest'altra è compiuta. */
+	after?: string
 	/** A che punto si è, e quanto serve. */
 	progress?: (game: Game) => [now: number, goal: number]
 	aim?: (game: Game) => Aim | undefined
@@ -103,12 +108,12 @@ const aimYard = (game: Game): Aim | undefined => {
 	return yard && { at: yard.dock }
 }
 
-/** Una nave in mare aperto alla portata del giocatore: la più debole, poi la più vicina. */
-const prey = (game: Game): Aim | undefined => {
+/** Una nave in mare aperto alla portata del giocatore: la più debole, poi la più vicina. Con `level` solo di quel livello. */
+const prey = (game: Game, level?: number): Aim | undefined => {
 	const { player, world } = game
 	const picked = player && game.ship(player.targetId)
 	const from = here(game)
-	const roaming = world.ships.filter(s => s.owner === 'enemy' && !s.guards && s.raids === null && !s.brawler && !isBeast(s.category) && s.category !== 'boss')
+	const roaming = world.ships.filter(s => s.owner === 'enemy' && !s.guards && s.raids === null && !s.brawler && !isBeast(s.category) && s.category !== 'boss' && (level === undefined || s.level === level))
 	// Finché ne insegue una si resta su quella.
 	const best = picked && roaming.includes(picked) ? picked : roaming.sort((a, b) => a.level - b.level || distance(a.home, from) - distance(b.home, from) || a.id - b.id)[0]
 	return best && atSea(game, best)
@@ -144,7 +149,19 @@ const reach = (goal: number): Pick<Mission, 'met' | 'progress' | 'aim'> => ({
 		// Verso il livello dopo si contano i punti esperienza, altrimenti i livelli.
 		return player && player.level === goal - 1 ? [player.xp, xpToNext(player.level)] : [level(game), goal]
 	},
-	aim: prey,
+	aim: game => prey(game),
+})
+const tallyOf = (game: Game, what: Count) => game.missions.log.counts[what] ?? 0
+/** Un obiettivo di quantità. */
+const amount = (goal: number, now: (game: Game) => number): Pick<Mission, 'met' | 'progress'> => ({
+	met: game => now(game) >= goal,
+	progress: game => [Math.min(goal, now(game)), goal],
+})
+const sinkOf = (level: number, goal: number): Pick<Mission, 'met' | 'progress' | 'aim' | 'title' | 'text'> => ({
+	title: `Affonda ${goal} navi di livello ${level}`,
+	text: () => 'Contano anche quelle affondate da chi ti segue',
+	...amount(goal, game => tallyOf(game, `sunk-${level}`)),
+	aim: game => prey(game, level),
 })
 /** Un porto si nomina solo se si è già visto. */
 const nameOf = (game: Game, port: Port | undefined) => (port && game.vision.knows(port.dock) ? port.name : 'un porto nemico')
@@ -157,15 +174,15 @@ export const MISSIONS: Mission[] = [
 		aim: openSea,
 	},
 	{
-		id: 'affonda', chapter: 0, title: 'Affonda una nave', reward: { gold: 60 },
+		id: 'affonda', chapter: 0, title: 'Affonda la tua prima nave', reward: { gold: 60 },
 		text: () => 'Tocca un nemico, poi Attacca',
 		met: ({ world }) => world.tally.sunk > 0,
-		aim: prey,
+		aim: game => prey(game),
 	},
 	{
 		id: 'bottino', chapter: 0, title: 'Raccogli il bottino', reward: { goods: { food: 6, water: 6 } },
 		text: () => 'Passa sopra i barili delle navi affondate',
-		met: (_, seen) => seen.includes('loot'),
+		met: game => tallyOf(game, 'barrels') > 0,
 		aim: barrel,
 	},
 	{
@@ -191,9 +208,30 @@ export const MISSIONS: Mission[] = [
 		met: ({ player }) => !!player && player.level > 1 && freePoints(player) === 0,
 	},
 	{
+		id: 'affonda-2', chapter: 0, title: 'Affonda una nave di livello 2', reward: { gold: 80 },
+		text: () => 'Più forte, ma ora lo sei anche tu',
+		met: game => tallyOf(game, 'sunk-2') > 0,
+		aim: game => prey(game, 2),
+	},
+	{ id: 'cinque-1', chapter: 0, after: 'affonda', reward: { gold: 100 }, ...sinkOf(1, 5) },
+	{
+		id: 'dieci-barili', chapter: 0, after: 'bottino', title: 'Raccogli 10 barili', reward: { gold: 80, goods: { rum: 6 } },
+		text: () => 'Li lasciano le navi che affondi',
+		...amount(10, game => tallyOf(game, 'barrels')),
+		aim: barrel,
+	},
+	{ id: 'dieci-2', chapter: 0, after: 'affonda-2', reward: { gold: 250, goods: { plank: 4 } }, ...sinkOf(2, 10) },
+	{
 		id: 'conquista', chapter: 1, title: 'Conquista un porto', reward: { gold: 100, goods: { plank: 8 } },
 		text: game => `Batti le difese di ${nameOf(game, weakestPort(game))}, poi tocca Conquista`,
 		met: game => mine(game).length > 1,
+		aim: game => aimAtPort(game, weakestPort(game)),
+	},
+	{
+		id: 'tre-porti', chapter: 1, after: 'conquista', title: 'Conquista 3 porti', reward: { gold: 200, goods: { ingot: 2 } },
+		text: () => 'Più porti hai, più mercantili puoi avere',
+		// Quello di partenza non conta.
+		...amount(3, game => mine(game).length - 1),
 		aim: game => aimAtPort(game, weakestPort(game)),
 	},
 	{
@@ -245,6 +283,12 @@ export const MISSIONS: Mission[] = [
 		aim: lair,
 	},
 	{
+		id: 'cinque-mostri', chapter: 2, after: 'mostro', title: 'Batti 5 mostri', reward: { gold: 500, goods: { cannon: 1 } },
+		text: () => 'Ognuno lascia un trofeo che si vende bene',
+		...amount(5, ({ world }) => world.tally.beasts),
+		aim: lair,
+	},
+	{
 		id: 'livello-8', chapter: 3, title: 'Arriva al livello 8', reward: { gold: 400, goods: { cannon: 2 } },
 		text: () => 'Le navi più lontane da casa valgono di più',
 		...reach(8),
@@ -293,7 +337,7 @@ export type ClaimProblem = { kind: 'sunk' } | { kind: 'hold'; need: number; free
 const EVERY = 0.25
 
 export class Missions {
-	readonly log: MissionLog = { met: [], claimed: [], seen: [] }
+	readonly log: MissionLog = { met: [], claimed: [], counts: {}, known: MISSIONS.map(m => m.id) }
 	private left = 0
 
 	constructor(private readonly game: Game) {}
@@ -303,25 +347,36 @@ export class Missions {
 	 * `travelled` se è già stata oltre il primo mare.
 	 */
 	resume(log: MissionLog | undefined, travelled = false) {
-		const known = (id: string) => MISSIONS.some(m => m.id === id)
-		if (log) {
-			this.log.met = (log.met ?? []).filter(known)
-			this.log.claimed = (log.claimed ?? []).filter(known)
-			this.log.seen = log.seen ?? []
-			return
-		}
+		const exists = (id: string) => MISSIONS.some(m => m.id === id)
+		this.log.met = (log?.met ?? []).filter(exists)
+		this.log.claimed = (log?.claimed ?? []).filter(exists)
+		this.log.counts = { ...log?.counts }
 		const { game } = this
 		const veteran = travelled || admiralsBeaten(game) > 0
-		const done = MISSIONS.filter(
-			({ chapter, met, id }) => (veteran && chapter < 4) || (travelled && id === 'altro-mare') || level(game) >= CHAPTERS[chapter].outgrown || (id !== 'salpa' && met(game, [])),
-		).map(m => m.id)
-		this.log.met = done
-		this.log.claimed = [...done]
+		const added = MISSIONS.filter(m => !log?.known?.includes(m.id) && !this.log.met.includes(m.id))
+		const done = added.filter(
+			({ chapter, met, id }) => (veteran && chapter < 4) || (travelled && id === 'altro-mare') || level(game) >= CHAPTERS[chapter].outgrown || (id !== 'salpa' && met(game)),
+		)
+		for (const { id } of done) {
+			this.log.met.push(id)
+			this.log.claimed.push(id)
+		}
 	}
 
-	/** La missione da fare adesso. */
+	/** La missione principale. */
 	get current(): Mission | undefined {
-		return MISSIONS.find(m => !this.log.met.includes(m.id))
+		return MISSIONS.find(m => !m.after && !this.log.met.includes(m.id))
+	}
+
+	/** Le secondarie in corso. */
+	get sides(): Mission[] {
+		const { met } = this.log
+		return MISSIONS.filter(m => m.after && met.includes(m.after) && !met.includes(m.id))
+	}
+
+	count(what: Count) {
+		const { counts } = this.log
+		counts[what] = (counts[what] ?? 0) + 1
 	}
 
 	/** Le missioni compiute con il premio ancora da prendere. */
@@ -330,13 +385,12 @@ export class Missions {
 	}
 
 	step(dt: number, events: GameEvent[]) {
-		const { met, seen } = this.log
-		if (!seen.includes('loot') && events.some(e => e.type === 'pickup' || (e.type === 'loot' && e.amount > 0))) seen.push('loot')
+		const { met } = this.log
 		this.left -= dt
 		if (this.left > 0) return
 		this.left = EVERY
 		for (const mission of MISSIONS) {
-			if (met.includes(mission.id) || !mission.met(this.game, seen)) continue
+			if (met.includes(mission.id) || (mission.after && !met.includes(mission.after)) || !mission.met(this.game)) continue
 			met.push(mission.id)
 			events.push({ type: 'mission', id: mission.id })
 		}

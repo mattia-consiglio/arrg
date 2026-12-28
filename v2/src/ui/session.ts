@@ -55,6 +55,7 @@ const MAX_FRAME = 0.1
 /** Quanto resta a schermo una missione compiuta: la festa, oppure il solo avviso. */
 const PARTY_SECONDS = 14
 const NOTICE_SECONDS = 8
+const share = ({ progress }: Goal) => (progress ? progress[0] / progress[1] : 0)
 /** Entro questa distanza dal molo si è nel porto indicato, e entro l'altra ci si sta già andando. */
 const DOCK_REACH = 40
 const UNDER_WAY = 45
@@ -245,11 +246,24 @@ export interface Hud {
 	levelUp: { level: number; points: number; abilities: { name: string; effect: string }[] } | null
 	message: { id: number; text: string } | null
 	/** La missione da fare adesso. */
-	mission: { id: string; title: string; text: string; icon: IconName; chapter: string; reward: Reward; progress: [number, number] | null } | null
+	mission: Goal | null
+	/** Le missioni secondarie in corso, dalla più vicina alla fine. */
+	sides: Goal[]
 	owed: Owed[]
 	/** La missione appena compiuta, da festeggiare. */
 	party: Owed | null
 	missions: { done: number; all: number }
+}
+
+/** Una missione in corso. */
+export interface Goal {
+	id: string
+	title: string
+	text: string
+	icon: IconName
+	chapter: string
+	reward: Reward
+	progress: [now: number, goal: number] | null
 }
 
 /** Una missione compiuta con il premio ancora da prendere. */
@@ -947,11 +961,13 @@ export class Session {
 	}
 
 	/** Porta la visuale dove si compie la missione, e da lì il dito indica cosa toccare. */
-	showMission = () => {
-		const { current } = this.game.missions
-		if (!current) return
-		this.shown = current.id
-		const aim = current.aim?.(this.game)
+	showMission = (id: string) => {
+		const { current, sides } = this.game.missions
+		const mission = [current, ...sides].find(m => m?.id === id)
+		if (!mission) return
+		this.shown = id
+		const aim = mission.aim?.(this.game)
+		if (mission.after && !aim) this.say('Adesso non ce ne sono in giro: torneranno tra poco', 4)
 		if (aim) {
 			if (this.view.mapOpen) this.view.lookAt(aim.at)
 			else this.view.visit(aim.at)
@@ -995,8 +1011,9 @@ export class Session {
 	/** Nei primi due capitoli il dito c'è sempre, poi solo per chi tocca la missione. */
 	private pointOut(dt: number) {
 		const { game, view } = this
-		const { current } = game.missions
-		const { player } = game
+		const { missions, player } = game
+		// Una secondaria si indica solo a chi l'ha chiesto, e fino a quando non è compiuta.
+		const current = missions.sides.find(m => m.id === this.shown) ?? missions.current
 		if (!current || !player || this.editing !== null || this.search || this.superseded || (current.chapter > 1 && this.shown !== current.id)) return this.guide.update(dt, [], null)
 		const aim = current.aim?.(game)
 		const { taps = [], inside } = stepsOf(current.id)
@@ -1024,22 +1041,17 @@ export class Session {
 		}
 	}
 
-	private readMissions(): Pick<Hud, 'mission' | 'owed' | 'party' | 'missions'> {
+	private readGoal({ id, title, text, chapter, reward, progress }: Mission): Goal {
+		return { id, title, text: text(this.game), icon: stepsOf(id).icon, chapter: CHAPTERS[chapter].name, reward, progress: progress?.(this.game) ?? null }
+	}
+
+	private readMissions(): Pick<Hud, 'mission' | 'sides' | 'owed' | 'party' | 'missions'> {
 		const { missions } = this.game
 		const { current } = missions
 		const owed = missions.owed.map(m => this.readOwed(m))
 		return {
-			mission: current
-				? {
-						id: current.id,
-						title: current.title,
-						text: current.text(this.game),
-						icon: stepsOf(current.id).icon,
-						chapter: CHAPTERS[current.chapter].name,
-						reward: current.reward,
-						progress: current.progress?.(this.game) ?? null,
-					}
-				: null,
+			mission: current ? this.readGoal(current) : null,
+			sides: missions.sides.map(m => this.readGoal(m)).sort((a, b) => share(b) - share(a)),
 			owed,
 			party: (this.partyLeft > 0 && this.canParty && owed.find(o => o.id === this.parties[0])) || null,
 			missions: { done: missions.log.met.length, all: MISSIONS.length },

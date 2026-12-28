@@ -151,7 +151,20 @@
 	.mission {
 		position: static;
 		grid-area: 5 / 1 / auto / -1;
-		max-width: none;
+		width: auto;
+	}
+	/* Affiancate, più alte per il pollice. Con una scheda aperta lasciano il posto. */
+	.hud .mission .side {
+		flex: 1 1 calc(50% - 3px);
+		order: -1;
+		min-height: 42px;
+		padding-inline: 6px 8px;
+	}
+	.side span {
+		white-space: normal;
+	}
+	.hud:has(> .target) .mission .side {
+		display: none;
 	}
 	.hud:has(> .mission) .siege {
 		top: auto;
