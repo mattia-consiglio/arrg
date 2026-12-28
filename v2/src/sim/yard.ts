@@ -1,6 +1,6 @@
 import { WARSHIP_IDS, type WarshipId } from './data'
 import { distance } from './path'
-import { rebuildBill, storedIn, takeFrom, type Material } from './materials'
+import { farGoods, rebuildBill, storedIn, takeFrom, type Material } from './materials'
 import type { Squadron } from './squadron'
 import type { Port, Route, Ship, World } from './types'
 
@@ -80,7 +80,7 @@ export class Yard {
 	/** Una nave persa si rifà con oro e materiali, presi da tutti i porti del giocatore. */
 	private bill({ category, level }: Job) {
 		const stores = this.realm.world.ports.filter(p => p.owner === 'player')
-		const { gold, materials } = rebuildBill(category, level, stores.some(p => p.far))
+		const { gold, materials } = rebuildBill(category, level, farGoods(stores))
 		const missing = materials.flatMap(([good, need]): Material[] => {
 			const lacking = need - storedIn(stores, good)
 			return lacking > 0 ? [[good, lacking]] : []

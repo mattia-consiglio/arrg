@@ -2,10 +2,10 @@ import { recipeOf } from './finder'
 import { describe, expect, it } from 'vitest'
 import { FAR_GOODS, GOODS, NO_GOODS, PORTS, RECIPES, SHIP_NEEDS } from './data'
 import { Game } from './game'
-import { lackingOf, materialsFor, reserveOf, worksGold, worksMaterials } from './materials'
+import { farGoods, lackingOf, materialsFor, reserveOf, worksGold, worksMaterials } from './materials'
 import { storeSize, worksCost } from './production'
 import { paceIn, portInSea, seaOf } from './seas'
-import type { GoodId, WorksId } from './types'
+import type { GoodId, Port, WorksId } from './types'
 
 const WORKS: WorksId[] = ['store', 'work', 'step', 'tower']
 const portsOf = (sea: number) =>
@@ -60,7 +60,7 @@ describe('materiali per crescere', () => {
 						for (const [good] of worksMaterials(id, { ...port, levels: { ...port.levels, [id]: level } })) expect(made, `mare ${sea}, porto ${port.id}, ${id} ${level}`).toContain(good)
 			}
 			for (const needs of [RECIPES.hull, RECIPES.guns, RECIPES.sails, ...Object.values(SHIP_NEEDS)])
-				for (const [good] of materialsFor(needs, 40, sea > 1)) expect(made).toContain(good)
+				for (const [good] of materialsFor(needs, 40, sea > 1 ? FAR_GOODS : [])) expect(made).toContain(good)
 		}
 	})
 
@@ -71,7 +71,7 @@ describe('materiali per crescere', () => {
 		}
 		expect(at(1).some(good => FAR_GOODS.includes(good))).toBe(false)
 		expect(at(2)).toEqual(['plank', 'cloth', 'bullion'])
-		expect(materialsFor(RECIPES.sails, 5, true).map(([good]) => good)).toContain('cloth')
+		expect(materialsFor(RECIPES.sails, 5, FAR_GOODS).map(([good]) => good)).toContain('cloth')
 	})
 
 	it('il magazzino può sempre contenere ciò che serve per ingrandirsi, e il prezzo in oro non aumenta mai', () => {
@@ -118,6 +118,18 @@ describe('materiali per crescere', () => {
 		expect(home.stock.plank).toBe(need)
 		expect(mill.stock.plank).toBe(keep)
 		expect(ship.cargo.plank).toBe(0)
+	})
+})
+
+describe('merci dei mari lontani', () => {
+	it('un solo porto oltre il varco non fa chiedere tela: serve chi la fa', () => {
+		const ports = portsOf(2).map(p => ({ ...p, owner: 'enemy' }) as unknown as Port)
+		const mill = ports.find(p => p.makes?.good === 'cotton')!
+		const other = ports.find(p => !['cotton', 'nugget'].includes(p.makes?.good ?? ''))!
+		other.owner = 'player'
+		expect(farGoods(ports)).toEqual([])
+		mill.owner = 'player'
+		expect(farGoods(ports)).toEqual(['cotton', 'cloth'])
 	})
 })
 

@@ -64,7 +64,7 @@ import {
 	xpToNext,
 } from './progress'
 import { approachTo, berthAt, besidePier, fromPier, openSide, pierLand } from './quay'
-import { lackingOf, materialsFor, shipBill, storedIn, takeFrom, worksGold, worksMaterials, type Material } from './materials'
+import { lackingOf, materialsFor, farGoods, shipBill, storedIn, takeFrom, worksGold, worksMaterials, type Material } from './materials'
 import { produce, qualities, storeSpace, worksLevel } from './production'
 import { nextRandom } from './random'
 import { BOSS_PORTS, inSuite, paceIn, seaIn } from './seas'
@@ -936,9 +936,9 @@ export class Game {
 		return true
 	}
 
-	/** Vero da quando il giocatore ha un porto nei mari dove ci sono tela e oro. */
-	private get reachedFar() {
-		return this.world.ports.some(p => p.far && p.owner === 'player')
+	/** Tela, oro e gioielli si chiedono solo quando i porti del giocatore sanno farli. */
+	private get farGoods() {
+		return farGoods(this.world.ports)
 	}
 
 	/** Il conto di una costruzione. I materiali si cercano nei magazzini indicati e, se si è in porto, a bordo. */
@@ -953,7 +953,7 @@ export class Game {
 		const { port } = this
 		const full =
 			id === 'trader' ? TRADER_PRICE : id === 'ward' || id === 'bomb' ? WARSHIPS[id].price : gearCost(id, owned, port)
-		const bill = this.bill(Math.round(full * LABOUR), materialsFor(RECIPES[id], owned + 1, this.reachedFar), port ? [port] : [])
+		const bill = this.bill(Math.round(full * LABOUR), materialsFor(RECIPES[id], owned + 1, this.farGoods), port ? [port] : [])
 		// Il primo mercantile si può comprare: senza, chi non ha assi non saprebbe come farle arrivare.
 		return id === 'trader' && !bill.ready && !this.traders ? { cost: full, materials: [], ready: true } : bill
 	}
@@ -965,7 +965,7 @@ export class Game {
 
 	/** Il prossimo livello di una nave della flotta: i materiali arrivano da tutti i porti del giocatore. */
 	shipQuote(ship: Pick<Ship, 'category' | 'level'>): Bill {
-		const { gold, materials } = shipBill(ship, this.reachedFar)
+		const { gold, materials } = shipBill(ship, this.farGoods)
 		return this.bill(gold, materials, this.world.ports.filter(p => p.owner === 'player'))
 	}
 

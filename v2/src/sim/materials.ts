@@ -9,10 +9,10 @@ type Needs = typeof PORT_NEEDS.store
 type Site = Pick<Port, 'makes' | 'turns' | 'step' | 'far'>
 export type Material = [good: GoodId, amount: number]
 
-/** Materiali per arrivare al livello `target`. `far`: ci sono anche quelli del secondo mare. */
-export const materialsFor = (needs: Needs, target: number, far = false): Material[] =>
+/** Materiali per arrivare al livello `target`. `far`: quali si possono chiedere tra quelli dal secondo mare in poi. */
+export const materialsFor = (needs: Needs, target: number, far: GoodId[] = []): Material[] =>
 	needs
-		.filter(([good, , from = 1]) => target >= from && (far || !FAR_GOODS.includes(good)))
+		.filter(([good, , from = 1]) => target >= from && (far.includes(good) || !FAR_GOODS.includes(good)))
 		.map(([good, amount]) => [good, Math.ceil((amount * (target + 1)) / 2)])
 
 const needsOf = (id: WorksId, { makes, turns, step }: Site): Needs => {
@@ -21,15 +21,31 @@ const needsOf = (id: WorksId, { makes, turns, step }: Site): Needs => {
 	return (good && MAKER_NEEDS[good]) || []
 }
 
+const farAt = ({ far }: Site) => (far ? FAR_GOODS : [])
+
+/**
+ * Le merci lontane che i porti del giocatore sanno fare da soli, dalla materia prima in poi.
+ * Un solo porto oltre il varco non basta: chiederle prima fermerebbe tutta la flotta.
+ */
+export function farGoods(ports: Port[]): GoodId[] {
+	const own = ports.filter(p => p.owner === 'player')
+	const can = (good: GoodId): boolean =>
+		own.some(
+			({ makes, turns, step }) =>
+				makes?.good === good || (turns?.to === good && can(turns.from)) || (step?.to === good && (Object.keys(step.from) as GoodId[]).every(can)),
+		)
+	return FAR_GOODS.filter(can)
+}
+
 const WORKS: WorksId[] = ['store', 'work', 'step', 'tower']
 
 /** Tutto ciò che un porto può chiedere per crescere. */
-export const buildsWith = (port: Site) => [...new Set(WORKS.flatMap(id => materialsFor(needsOf(id, port), Infinity, port.far).map(([good]) => good)))]
+export const buildsWith = (port: Site) => [...new Set(WORKS.flatMap(id => materialsFor(needsOf(id, port), Infinity, farAt(port)).map(([good]) => good)))]
 
 /** Materiali per il prossimo livello di una struttura del porto: i primi due livelli costano solo oro. */
 export function worksMaterials(id: WorksId, port: Site & Pick<Port, 'levels'>): Material[] {
 	const target = port.levels[id] + 1
-	return target < MATERIALS_FROM ? [] : materialsFor(needsOf(id, port), target, port.far)
+	return target < MATERIALS_FROM ? [] : materialsFor(needsOf(id, port), target, farAt(port))
 }
 
 /** Il valore dei materiali si toglie dal prezzo in oro, ma il lavoro si paga sempre. */
@@ -50,14 +66,14 @@ export const reserveOf = (port: Site & Pick<Port, 'levels' | 'shipyard'>, good: 
 export const lackingOf = (port: Port, good: GoodId) => Math.max(0, Math.ceil(reserveOf(port, good) - port.stock[good]))
 
 /** Oro e materiali per far salire di un livello una nave della flotta. */
-export function shipBill({ category, level }: Pick<Ship, 'category' | 'level'>, far: boolean) {
+export function shipBill({ category, level }: Pick<Ship, 'category' | 'level'>, far: GoodId[]) {
 	const kind = category as 'cargo' | WarshipId
 	const materials = level + 1 < MATERIALS_FROM ? [] : materialsFor(SHIP_NEEDS[kind], level + 1, far)
 	return { materials, gold: goldWith((kind === 'cargo' ? traderUpgradeCost : warshipUpgradeCost)(level), materials) }
 }
 
 /** Oro e materiali per rifare una nave perduta, con tutti i suoi livelli. */
-export function rebuildBill(kind: 'cargo' | WarshipId, level: number, far: boolean) {
+export function rebuildBill(kind: 'cargo' | WarshipId, level: number, far: GoodId[]) {
 	const total = new Map<GoodId, number>()
 	const add = (materials: Material[]) => materials.forEach(([good, amount]) => total.set(good, (total.get(good) ?? 0) + amount))
 	add(newShip(kind))
