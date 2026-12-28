@@ -1,6 +1,8 @@
 import type { Builder, Paint } from './builder'
 import { bush } from './flora'
+import { POND } from './pond'
 import type { GoodId } from '../sim/types'
+import { SPAN } from './islandSkin'
 import type { P } from './sculpt'
 import { hash } from './voxel'
 
@@ -51,7 +53,25 @@ function gable(b: Builder, w: number, d: number, y: number, rise: number, roof: 
 			b.poly(k * s > 0 ? board.reverse() : board, OLD_PLANK, [0, slope, -s])
 		}
 	}
-	b.tube([[-x, top + thick, 0], [0, top + thick + 0.01, 0], [x, top + thick, 0]], () => 0.11, 6, 1, { ...roof, foot: 1 })
+	if (roof.skin === 'tile') {
+		// Il disegno dei coppi lo fa la superficie; sul bordo e sul colmo sono veri, uno per uno.
+		const long = Math.hypot(1, slope)
+		const step = SPAN.tile / 9
+		for (const s of SIDES) {
+			const up: P = [0, 1 / long, (s * slope) / long]
+			for (let k = Math.ceil(-x / step); (k + 1) * step <= x + 0.02; k++) {
+				const at = (k + 0.5) * step
+				const down = 0.05 + hash(k, s + 3, 2) * 0.05
+				const from = 0.34
+				b.coppo([at, low + thick + from * slope, s * (z - from)], [at, low + thick - down * slope, s * (z + down)], up, step * 0.42, step * 0.5, k * 5 + s, roof.color)
+			}
+		}
+		const n = Math.round((x * 2) / 0.42)
+		for (let i = 0; i < n; i++) {
+			const [a, c] = [i, i + 1.12].map(k => -x + (k / n) * x * 2)
+			b.coppo([a, top + thick - 0.05, 0], [c, top + thick - 0.01, 0], [0, 1, 0], 0.15, 0.19, i * 7 + 1, roof.color)
+		}
+	} else b.tube([[-x, top + thick, 0], [0, top + thick + 0.01, 0], [x, top + thick, 0]], () => 0.11, 6, 1, { ...roof, foot: 1 })
 	for (const k of SIDES) {
 		const face: P[] = [[(k * w) / 2, y, (k * d) / 2], [(k * w) / 2, y, (-k * d) / 2], [(k * w) / 2, top, 0]]
 		b.poly(face, { ...wall, foot: 1 })
@@ -74,7 +94,7 @@ function door(b: Builder, w: number, h: number) {
 	for (const s of SIDES) b.box([s * (w / 2 + 0.05), 0, 0.03], [0.12, h + 0.1, 0.14], TIMBER, 'y')
 	b.box([0, h, 0.03], [w + 0.3, 0.13, 0.16], TIMBER)
 	for (const y of [0.2, 0.72]) b.box([0, h * y, 0.07], [w * 0.9, 0.05, 0.03], IRON)
-	b.box([0, -0.3, 0.32], [w + 0.35, 0.34, 0.55], STONE)
+	for (const s of SIDES) b.stone([s * (w + 0.35) * 0.25, -0.3, 0.32], [(w + 0.35) / 2, 0.35, 0.55], w * 40 + s, 0xaaa397)
 }
 
 /** Botte in piedi, con i cerchi di ferro. */
@@ -99,6 +119,12 @@ function measures(seed: number) {
 export function hearth(seed: number): P {
 	const { d, tall, off } = measures(seed)
 	return [-off * 1.5, tall + d * 0.54 + 0.6, -d * 0.22]
+}
+
+/** Dove una casa ha le sue piante: i fiori sotto la finestra, oppure il cespuglio di fianco. Da dove si annaffia e verso dove. */
+export function garden(seed: number): { stand: [number, number]; face: [number, number] } {
+	const { w, d, off } = measures(seed)
+	return seed % 3 === 2 ? { stand: [-off * 1.15, d / 2 + 1.35], face: [-off * 1.15, d / 2] } : { stand: [w / 2 + 1.1, 1.1 - d / 2 + 0.7], face: [w / 2 + 0.5, 0.5 - d / 2] }
 }
 
 /** La porta di una casa: quanto sta di lato e quanto in avanti. */
@@ -149,7 +175,8 @@ export function house(b: Builder, seed: number, side: Side) {
 	const { w, d, tall, off } = measures(seed)
 	const wall: Paint = { skin: 'plaster', color: [0xeadcbd, 0xe2cba0, 0xd9b48c, 0xe6e0d0][seed % 4], foot: 0.68 }
 	const shutters = [0x4c7a78, 0x8a4a38, 0x5c7048, 0x4a6488][(seed >> 1) % 4]
-	b.box([0, -ROOTS, 0], [w + 0.18, ROOTS + 0.38, d + 0.18], STONE)
+	b.box([0, -ROOTS, 0], [w + 0.1, ROOTS + 0.36, d + 0.1], STONE)
+	b.course(-0.12, [w + 0.02, 0.5, d + 0.02], 0.22, 1, w * 10 + d, 0xaaa397)
 	b.box([0, 0.38, 0], [w, tall - 0.38, d], wall)
 	for (const sx of SIDES) for (const sz of SIDES) b.box([(sx * w) / 2, 0.38, (sz * d) / 2], [0.2, tall - 0.38, 0.2], TIMBER, 'y')
 	for (const s of SIDES) {
@@ -166,12 +193,18 @@ export function house(b: Builder, seed: number, side: Side) {
 	for (const s of SIDES) b.at((s * w) / 2, 1.02, 0.1, (s * Math.PI) / 2, () => pane(b, 0.66, 0.78, shutters))
 	const flue = hearth(seed)
 	const [fx, fy, fz] = flue
-	b.box([fx, tall, fz], [0.55, fy - tall - 0.1, 0.55], { ...STONE, color: 0x9d8d7c })
+	// Il comignolo è fatto a mano: due pietre per corso, incrociate a quello sotto, e in cima una corona più larga.
+	const [root, layers] = [tall + 0.45, Math.round((fy - tall - 0.57) / 0.24)]
+	b.box([fx, tall, fz], [0.46, fy - tall - 0.12, 0.46], { ...STONE, color: 0x6d6257 })
+	for (let i = 0; i < layers; i++) {
+		const [y, h, lie] = [root + (i * (fy - 0.12 - root)) / layers, (fy - 0.12 - root) / layers, i % 2 ? 'x' : 'z'] as const
+		for (const s of SIDES) b.stone(lie === 'x' ? [fx, y, fz + s * 0.145] : [fx + s * 0.145, y, fz], [0.58, h + 0.01, 0.29], seed * 9 + i * 2 + s, 0x9d8d7c, lie)
+	}
 	// La canna è vuota: quattro spallette attorno al buio.
 	b.box([fx, fy - 0.1, fz], [0.4, 0.02, 0.4], SOOTY)
 	for (const s of SIDES) {
-		b.box([fx + s * 0.27, fy - 0.12, fz], [0.16, 0.26, 0.7], STONE, 'z')
-		b.box([fx, fy - 0.12, fz + s * 0.27], [0.4, 0.26, 0.16], STONE)
+		b.stone([fx + s * 0.28, fy - 0.12, fz], [0.74, 0.26, 0.18], seed + s, 0xaaa397, 'z')
+		b.stone([fx, fy - 0.12, fz + s * 0.28], [0.4, 0.25, 0.18], seed + s + 9, 0xaaa397)
 	}
 	// Qualcosa accanto alla porta: ogni casa ha la sua vita.
 	const beside = -Math.sign(off) * (w / 2 - 0.2)
@@ -188,11 +221,17 @@ export function house(b: Builder, seed: number, side: Side) {
 	bush(b, w / 2 + 0.5, 0, -d / 2 + 0.5, hash(seed, 9), 0.6)
 }
 
+/** Un merlo: due pietre sotto e una sopra, un po' più stretta. */
+export function merlon(b: Builder, [w, h, d]: P, seed: number) {
+	for (const s of SIDES) b.stone([s * w * 0.25, 0, 0], [w / 2, h * 0.52, d], seed * 3 + s, 0xa69f93)
+	b.stone([0, h * 0.52, 0], [w * 0.96, h * 0.48, d * 0.96], seed * 3 + 40, 0xb3ab9d)
+}
+
 /** Un cerchio di merli. */
 function merlons(b: Builder, y: number, r: number, n: number, size: P) {
 	for (let i = 0; i < n; i++) {
 		const a = (i / n) * TAU
-		b.at(Math.sin(a) * r, y, Math.cos(a) * r, a, () => b.box([0, 0, 0], size, { ...STONE, foot: 0.8 }))
+		b.at(Math.sin(a) * r, y, Math.cos(a) * r, a, () => merlon(b, size, i))
 	}
 }
 
@@ -385,14 +424,40 @@ export function sawmill(b: Builder) {
 
 /** Una pozza di acqua dolce tra i sassi, con il pozzo e il secchio. */
 export function spring(b: Builder) {
-	const shape = (a: number) => 4.4 + Math.sin(a * 2 + 1) * 0.6 + Math.sin(a * 3) * 0.45
+	const shape = POND.shore
+	// Da lontano bastano le macchie; da vicino sopra ci passa l'acqua vera, di `pondMesh`.
 	const ring = (k: number, y: number) => Array.from({ length: 28 }, (_, i): P => [Math.sin((i / 28) * TAU) * shape((i / 28) * TAU) * k * 1.15, y, Math.cos((i / 28) * TAU) * shape((i / 28) * TAU) * k])
 	for (const [k, y, color] of [[1, 0.1, 0x5f7f68], [0.9, 0.12, 0x4f9a94], [0.7, 0.14, 0x37848c], [0.42, 0.16, 0x246674]]) b.poly(ring(k, y), { skin: 'plain', color }, [1, 0, 0])
-	for (let i = 0; i < 26; i++) {
-		const a = (i / 26) * TAU
-		const r = shape(a) * (1.02 + hash(i, 3) * 0.08)
-		const s = 0.28 + hash(i, 4) * 0.42
-		b.blob([Math.sin(a) * r * 1.15, 0.06, Math.cos(a) * r], [s, s * 0.7, s], 1, 0.6, i, { skin: 'rock', color: i % 3 ? 0x99948a : 0x7f8276 })
+	const by = (a: number, k: number, y: number): P => [Math.sin(a) * shape(a) * k * POND.wide, y, Math.cos(a) * shape(a) * k]
+	for (let i = 0; i < 46; i++) {
+		const a = ((i + hash(i, 2) * 0.7) / 46) * TAU
+		const s = 0.24 + hash(i, 4) ** 2 * 0.62
+		b.blob(by(a, 1.02 + hash(i, 3) * 0.05 + s * 0.06, 0.05), [s * (0.9 + hash(i, 8) * 0.5), s * 0.72, s], 1, 0.6, i, { skin: 'rock', color: [0x99948a, 0x7f8276, 0x8a8068][i % 3], foot: 0.6 })
+		// Sui sassi più grandi cresce il muschio.
+		if (s > 0.55) b.blob(by(a, 1.03 + s * 0.06, 0.05 + s * 0.5), [s * 0.5, s * 0.2, s * 0.46], 1, 0.5, i + 50, { skin: 'plaster', color: 0x5d7a34, foot: 0.7 })
+	}
+	// Ghiaia sparsa, dentro l'acqua bassa e fuori.
+	for (let i = 0; i < 60; i++) {
+		const s = 0.07 + hash(i, 14) * 0.1
+		b.blob(by(hash(i, 12) * TAU, 0.9 + hash(i, 13) * 0.26, 0.16), [s, s * 0.6, s], 0, 0.5, i, { skin: 'rock', color: i % 2 ? 0xa39c8c : 0x77736a })
+	}
+	// Ninfee: foglie a galla con lo spicchio aperto, qualcuna in fiore.
+	for (let i = 0; i < 15; i++) {
+		const a = (i < 9 ? 4.4 : 0.9) + (hash(i, 21) - 0.5) * 1.3
+		const [x, , z] = by(a, 0.52 + hash(i, 22) * 0.34, 0)
+		const [r, turn] = [0.24 + hash(i, 23) * 0.2, hash(i, 24) * TAU]
+		const pad = Array.from({ length: 10 }, (_, k): P => {
+			const t = turn + 0.25 + (k / 9) * (TAU - 0.5)
+			return [x + Math.sin(t) * r, POND.level + 0.035 + (k % 2) * 0.012, z + Math.cos(t) * r]
+		})
+		b.leaf([[x, POND.level + 0.025, z], ...pad], [0, 1, 0], 'plain', [0x5d8f3c, 0x4b7d38, 0x7a9a42][i % 3], new Array(11).fill(0), [0.7, ...new Array(10).fill(1.05)])
+		if (i % 4 === 1)
+			for (let k = 0; k < 9; k++) {
+				const t = k * 2.4
+				const [s, c, out, up] = [Math.sin(t), Math.cos(t), k < 5 ? 0.17 : 0.09, k < 5 ? 0.1 : 0.17]
+				const y = POND.level + 0.05
+				b.leaf([[x, y, z], [x + s * out * 0.6 + c * 0.05, y + up * 0.6, z + c * out * 0.6 - s * 0.05], [x + s * out, y + up, z + c * out], [x + s * out * 0.6 - c * 0.05, y + up * 0.6, z + c * out * 0.6 + s * 0.05]], [s * 0.4, 1, c * 0.4], 'plain', i % 8 === 1 ? 0xf4b8c8 : 0xfaf3ea, [0, 0, 0, 0], [0.75, 1, 1.15, 1])
+			}
 	}
 	for (let i = 0; i < 16; i++) {
 		const a = 2.6 + hash(i, 5) * 2.2
@@ -570,7 +635,7 @@ export function smelter(b: Builder) {
 	mouth(b, [-2, 7.3, -0.4], 1.6, 1.15)
 	for (const y of [2.6, 4.6]) b.lathe([-2, y, -0.4], [[2.5 - y * 0.185, 0], [2.47 - y * 0.185, 0.22]], 14, IRON, false)
 	b.at(-2, 0.1, 2.1, 0, () => embers(b, 1.3, 1.3))
-	// Il canale in discesa, che si apre sulle forme. Il metallo che ci cola dentro lo disegna `IslandLife`.
+	// Il canale in discesa, che si apre sulle forme. Il metallo che ci cola dentro lo disegna `Forge`, come i lingotti sotto la tettoia.
 	const clay: Paint = { ...STONE, color: 0x6d665e }
 	for (const s of SIDES) b.beam([-2 + s * 0.27, 0.62, 2.3], [-2 + s * 0.27, 0.32, 4.3], 0.16, 0.3, clay)
 	b.beam([-2, 0.44, 2.3], [-2, 0.14, 4.3], 0.5, 0.12, { ...clay, color: 0x2a2422 })
@@ -584,10 +649,7 @@ export function smelter(b: Builder) {
 		shed(b, 4.6, 4.2, 2.9, { skin: 'tile', color: 0x51535a })
 		b.lathe([-0.6, 0, 0.8], [[0.36, 0], [0.3, 0.55]], 8, { skin: 'bark', color: 0x6a5039 })
 		b.box([-0.6, 0.55, 0.8], [0.85, 0.28, 0.32], IRON)
-		bars(b, [1.2, 0, 0.4], 4, 0xb4bec6)
 	})
-	bars(b, [2, 0, 4.2], 5, 0xc4cdd4)
-	bars(b, [3.7, 0, 4.4], 3, 0xb4bec6)
 	for (let i = 0; i < 8; i++) b.blob([-5.4 + hash(i, 1) * 1.5, 0.2 + hash(i, 2) * 0.35, 2 + hash(i, 3) * 1.6], [0.5, 0.42, 0.5], 1, 0.7, i, { skin: 'rock', color: i % 3 ? 0x6f7a84 : 0xb07a4e })
 }
 
@@ -697,14 +759,15 @@ export function lumberyard(b: Builder) {
 /** Un lotto pronto: le fondamenta, i picchetti e il materiale. Qui si può costruire una lavorazione. */
 export function plot(b: Builder) {
 	for (const s of SIDES) {
-		b.box([0, -0.6, s * 2.3], [7.4, 0.95, 0.5], STONE)
-		b.box([s * 3.5, -0.6, 0], [0.5, 0.95, 4.2], STONE)
+		b.box([0, -0.6, s * 2.3], [7.3, 0.7, 0.42], STONE)
+		b.box([s * 3.5, -0.6, 0], [0.42, 0.7, 4.2], STONE)
 		for (const x of SIDES) b.box([x * 4.3, -0.4, s * 3.1], [0.12, 1.5, 0.12], TIMBER, 'y')
 		b.beam([-4.3, 0.95, s * 3.1], [4.3, 0.95, s * 3.1], 0.04, 0.04, { skin: 'plain', color: 0xd8c08a })
 		b.beam([s * 4.3, 0.95, -3.1], [s * 4.3, 0.95, 3.1], 0.04, 0.04, { skin: 'plain', color: 0xd8c08a })
 	}
 	for (let i = 0; i < 5; i++) b.box([-1.2, i * 0.13, 0.2], [3, 0.1, 1.1 - (i % 2) * 0.1], { ...PLANK, color: i % 2 ? 0xd2aa74 : 0xc39a64 })
-	for (let i = 0; i < 7; i++) b.box([1.7 + (i % 3) * 0.55, Math.floor(i / 3) * 0.35, -0.2 + (i % 2) * 0.1], [0.5, 0.34, 0.6], STONE)
+	for (let i = 0; i < 7; i++) b.stone([1.7 + (i % 3) * 0.56, Math.floor(i / 3) * 0.33, -0.2 + (i % 2) * 0.1], [0.52, 0.32, 0.6], i + 3, 0xaaa397)
+	b.course(-0.25, [7, 0.62, 4.6], 0.5, 2, 5, 0xaaa397)
 }
 
 interface Craft {

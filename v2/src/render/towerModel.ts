@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Owner } from '../sim/types'
 import { Builder, type Paint } from './builder'
-import { ensign } from './buildings'
+import { ensign, merlon } from './buildings'
 import type { P } from './sculpt'
 import { hash } from './voxel'
 
@@ -31,7 +31,7 @@ export function towerGeometry(owner: Owner) {
 	b.lathe([0, 7, 0], [[2.6, 0], [2.6, 0.04]], 16, { skin: 'plank', color: 0x8d6d4a })
 	for (let i = 0; i < 12; i++) {
 		const a = (i / 12) * TAU
-		b.at(Math.sin(a) * 2.84, 7, Math.cos(a) * 2.84, a, () => b.box([0, 0, 0], [0.86, 0.85, 0.48], { ...STONE, foot: 0.8 }))
+		b.at(Math.sin(a) * 2.84, 7, Math.cos(a) * 2.84, a, () => merlon(b, [0.86, 0.85, 0.48], i))
 	}
 	// Bocche dei cannoni a metà altezza, su tutti i lati.
 	for (let i = 0; i < GUNS; i++) {

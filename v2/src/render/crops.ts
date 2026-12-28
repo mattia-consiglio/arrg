@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Point } from '../sim/types'
-import { cropModel, FIELD, FURROW, sown, type CropId } from './flora'
+import { cropModel, FIELD, FURROW, sown, type Area, type CropId } from './flora'
 import type { IslandMaterials } from './islandSkin'
 
 /** Secondi perché una fila falciata torni alta. */
@@ -40,11 +40,11 @@ export class Crop {
 	private readonly sin: number
 	private readonly cos: number
 
-	constructor(readonly kind: CropId, readonly middle: Point, yaw: number, seed: number, base: number, lift: (x: number, z: number) => number, { solid, shadow }: IslandMaterials) {
+	constructor(readonly kind: CropId, readonly middle: Point, yaw: number, seed: number, base: number, lift: (x: number, z: number) => number, readonly area: Area, { solid, shadow }: IslandMaterials) {
 		this.stubble = STUBBLE[kind]
 		this.sin = Math.sin(yaw)
 		this.cos = Math.cos(yaw)
-		const plants = sown(kind, seed, lift)
+		const plants = sown(kind, seed, lift, area)
 		const meshes = [0, 1, 2].map(variant => {
 			const mesh = new THREE.InstancedMesh(cropModel(kind, variant), solid, Math.max(1, plants.filter(p => p.variant === variant).length))
 			mesh.count = 0
@@ -62,6 +62,11 @@ export class Crop {
 			this.set(plant, 1)
 		}
 		for (const mesh of meshes) mesh.computeBoundingSphere()
+	}
+
+	/** La striscia libera tra il campo e la recinzione: `side` è -1 o 1, `z` la profondità, che se manca è fuori dal lato aperto. */
+	margin(side: number, z = this.area.z1 + 1.4): Point {
+		return { x: side < 0 ? this.area.x0 - 0.25 : this.area.x1 + 0.25, z }
 	}
 
 	/** Dal campo al mondo: `x` lungo il solco, `z` tra un solco e l'altro. */

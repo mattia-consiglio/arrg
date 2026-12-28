@@ -12,7 +12,7 @@ describe('chi abita le isole', () => {
 	const { islands, ports } = new Game(3).world
 	const plain = new THREE.MeshBasicMaterial()
 	const materials = { solid: plain, shadow: plain } as unknown as IslandMaterials
-	const particles = { add: () => {} } as unknown as Particles
+	const particles = { add: () => {}, chimney: () => {}, sparks: () => {} } as unknown as Particles
 	const cast = new Cast(materials)
 
 	for (const island of islands) {
@@ -61,4 +61,33 @@ describe('chi abita le isole', () => {
 				expect(worst).toBeLessThan(0.6)
 			})
 	}
+
+	it('chi falcia si ferma alla fine del campo', () => {
+		let seen = 0
+		for (const island of islands) {
+			const terrain = new Terrain(island, ports)
+			for (const quarter of terrain.quarters) {
+				const plots = terrain.plots(quarter)
+				if (!plots.length) continue
+				const folk = new Townsfolk(quarter, terrain, materials, particles)
+				for (let i = 0; i < 3000; i++) {
+					folk.update(i * 0.1, 0.1, { rest: false, working: { work: true, step: true }, ship: false }, cast)
+					for (const p of folk.people) {
+						if (p.gesture !== 'scythe') continue
+						seen++
+						// La recinzione sta a 0,6 dal bordo.
+						const inside = plots.some(({ middle, yaw, area }) => {
+							const [dx, dz] = [p.x - middle.x, p.z - middle.z]
+							const [x, z] = [dx * Math.cos(yaw) - dz * Math.sin(yaw), dx * Math.sin(yaw) + dz * Math.cos(yaw)]
+							return x > area.x0 - 0.5 && x < area.x1 + 0.5 && z > area.z0 && z < area.z1
+						})
+						// E mai nell'acqua.
+						expect(terrain.ground(p)).toBeGreaterThan(0.6)
+						expect(inside).toBe(true)
+					}
+				}
+			}
+		}
+		expect(seen).toBeGreaterThan(500)
+	})
 })

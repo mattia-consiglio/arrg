@@ -2,13 +2,14 @@ import * as THREE from 'three'
 import { fold } from './beastMaterial'
 import { patched, SEA_NOISE, type Atmosphere, type Shader } from './materials'
 import { SURF } from './surfShader'
+import { POND_COMMON, POND_VERTEX, pondColor } from './pond'
 import { WIND_GLSL } from './wind'
 
 /** Di che cosa è fatta una superficie: ogni materia ha il suo rilievo, tutti nella stessa texture a strati. */
-export const SKIN = { plain: 0, grass: 1, sand: 2, rock: 3, soil: 4, plank: 5, stone: 6, tile: 7, leaf: 8, plaster: 9, bark: 10, molten: 11 } as const
+export const SKIN = { plain: 0, grass: 1, sand: 2, rock: 3, soil: 4, plank: 5, stone: 6, tile: 7, leaf: 8, plaster: 9, bark: 10, molten: 11, block: 12 } as const
 export type SkinId = keyof typeof SKIN
 /** Quante unità di mondo copre il disegno prima di ripetersi. */
-export const SPAN: Record<SkinId, number> = { plain: 8, grass: 13, sand: 15, rock: 9, soil: 9, plank: 3.6, stone: 4.2, tile: 3.4, leaf: 3.4, plaster: 6, bark: 2.4, molten: 2.6 }
+export const SPAN: Record<SkinId, number> = { plain: 8, grass: 13, sand: 15, rock: 9, soil: 9, plank: 3.6, stone: 4.2, tile: 3.4, leaf: 3.4, plaster: 6, bark: 2.4, molten: 2.6, block: 2.3 }
 
 const SIZE = 256
 const TAU = Math.PI * 2
@@ -148,35 +149,65 @@ const RELIEFS: Record<SkinId, () => Relief> = {
 		}
 	},
 	stone: () => {
-		const rows = 9
-		const rough = layered(16)
-		const cuts = Array.from({ length: rows }, () => Array.from({ length: 5 }, (_, i) => (i + (Math.random() - 0.5) * 0.45) / 5))
-		const tone = Array.from({ length: rows * 5 }, Math.random)
+		// Pietre squadrate a mano: file storte, pezzi di lunghezza diversa, spigoli mangiati e malta incassata.
+		const rows = 8
+		const [rough, chips, grit] = [layered(8), layered(16), layered(64)]
+		const cuts = Array.from({ length: rows }, () => Array.from({ length: 5 }, (_, i) => (i + (Math.random() - 0.5) * 0.5) / 5))
+		const stones = Array.from({ length: rows * 5 }, () => ({ tone: Math.random(), lean: (Math.random() - 0.5) * 0.35, tilt: (Math.random() - 0.5) * 0.3 }))
 		return (u, v) => {
-			const row = Math.min(rows - 1, Math.floor(v * rows))
-			const across = v * rows - row
+			const y = fold(v + (rough(u, v) - 0.5) * 0.028, 1) * rows
+			const row = Math.min(rows - 1, Math.floor(y))
+			const across = y - row
 			const line = cuts[row]
-			const at = fold(u + (rough(u, v) - 0.5) * 0.02, 1)
+			const at = fold(u + (rough(v, u) - 0.5) * 0.03, 1)
 			let i = line.findIndex((cut, k) => at >= cut && at < (line[k + 1] ?? line[0] + 1))
 			if (i < 0) i = 4
 			const from = at < line[0] ? line[4] - 1 : line[i]
 			const to = from === line[4] - 1 ? line[0] : (line[i + 1] ?? line[0] + 1)
-			const edge = Math.min((at - from) * 5, (to - at) * 5, across * 0.9, (1 - across) * 0.9)
-			return Math.min(1, edge * 7) * (0.5 + tone[row * 5 + i] * 0.3 + (rough(u, v) - 0.5) * 0.5) + 0.05
+			// Distanza dal bordo in metà altezze di fila, con gli angoli arrotondati.
+			const [left, right] = [(at - from) * rows * 1.1, (to - at) * rows * 1.1]
+			const [dx, dy] = [Math.max(0, 0.3 - Math.min(left, right)), Math.max(0, 0.3 - Math.min(across, 1 - across))]
+			const inside = 0.3 - Math.hypot(dx, dy) - 0.035 - (chips(u, v) - 0.5) * 0.13
+			if (inside <= 0) return 0.1 + (grit(u, v) - 0.5) * 0.22
+			const { tone, lean, tilt } = stones[row * 5 + i]
+			const face = 0.5 + tone * 0.24 + ((at - from) / (to - from) - 0.5) * lean + (across - 0.5) * tilt
+			return clamp(0.12 + Math.min(1, inside * 7) * (face - 0.1 + (chips(u, v) - 0.5) * 0.42 + (grit(u, v) - 0.5) * 0.3))
+		}
+	},
+	block: () => {
+		// Una pietra sola, senza fughe: scalpellata, con pori, scheggiature e qualche vena.
+		const [slabs, rough, veins, grit] = [facets(9), layered(8), layered(4), layered(64)]
+		return (u, v) => {
+			const pit = Math.max(0, grit(v, u) - 0.62) * 1.6
+			const vein = Math.max(0, 1 - Math.abs(veins(u, v) - 0.5) * 34) * 0.16
+			return clamp(0.34 + slabs(u, v) * 0.3 + (rough(u, v) - 0.5) * 0.42 + (grit(u, v) - 0.5) * 0.4 - pit - vein)
 		}
 	},
 	tile: () => {
+		// Coppi veri: bombati, stretti in alto e larghi in basso, dove il bordo tondo copre la fila sotto e le fa ombra.
 		const [rows, n] = [8, 9]
-		const rough = layered(16)
-		const tone = Array.from({ length: rows * n }, Math.random)
+		const [rough, chips, grit] = [layered(16), layered(8), layered(64)]
+		const all = Array.from({ length: rows * n }, () => ({ tone: Math.random(), slip: (Math.random() - 0.5) * 0.16, broken: Math.random() < 0.12 }))
+		const high = (u: number, v: number, row: number) => {
+			const x = u * n + (fold(row, rows) % 2) * 0.5
+			const { tone, slip, broken } = all[fold(row, rows) * n + fold(Math.floor(x), n)]
+			const across = (x - Math.floor(x) - 0.5) * 2
+			const down = 1 - (v * rows - row)
+			const wide = 0.84 + down * 0.14
+			const bulge = 1 - (across / wide) ** 2
+			// Il bordo in basso è tondo, un po' storto, e a volte scheggiato.
+			const end = 1.1 + slip - across * across * 0.16 - (chips(u, v) - 0.5) * 0.14 - (broken ? 0.16 * Math.max(0, across + 0.3) : 0)
+			if (bulge <= 0 || down > end) return null
+			return 0.24 + Math.sqrt(bulge) * 0.36 + down * 0.2 + (tone - 0.5) * 0.12 + (rough(u, v) - 0.5) * 0.14 + (grit(u, v) - 0.5) * 0.13 - Math.max(0, down - end + 0.09) * 1.6
+		}
 		return (u, v) => {
 			const row = Math.min(rows - 1, Math.floor(v * rows))
-			const down = 1 - (v * rows - row)
-			const x = u * n + (row % 2) * 0.5
-			const across = x - Math.floor(x) - 0.5
-			// Ogni coppo è bombato, e in basso sporge sopra la fila sotto.
-			const bulge = Math.sqrt(Math.max(0, 1 - (across * 2) ** 2))
-			return (0.2 + bulge * 0.42 + down * 0.22) * Math.min(1, (1 - down) * 9 + 0.35) + tone[row * n + fold(Math.floor(x), n)] * 0.2 + (rough(u, v) - 0.5) * 0.15
+			// La fila sopra sporge su questa: se c'è, è lei che si vede.
+			const over = high(u, v, row + 1)
+			if (over !== null) return over
+			const here = high(u, v, row)
+			if (here === null) return 0.06
+			return here * (0.5 + 0.5 * Math.min(1, (1 - v * rows + row < 0.2 ? (1 - v * rows + row) / 0.2 : 1)))
 		}
 	},
 	leaf: () => {
@@ -384,13 +415,39 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 				'#include <color_fragment>',
 				`#include <color_fragment>
 				float layer = floor(vSkin.z + 0.5);
-				float molten = step(${SKIN.molten - 0.5}, layer), rocky = step(abs(layer - ${SKIN.rock.toFixed(1)}), 0.5);
+				float molten = step(abs(layer - ${SKIN.molten.toFixed(1)}), 0.5), rocky = step(abs(layer - ${SKIN.rock.toFixed(1)}), 0.5);
 				vec4 relief = texture(uRelief, vec3(vSkin.x, vSkin.y - molten * uTime * 0.35, layer));
+				// La pietra lavorata ha anche una grana fine, che da vicino si stringe invece di sgranarsi in quadretti.
+				float hewn = step(abs(layer - ${SKIN.stone.toFixed(1)}), 0.5) + step(${SKIN.block - 0.5}, layer);
+				vec2 skinX = dFdx(vSkin.xy), skinY = dFdy(vSkin.xy);
+				if (hewn > 0.5) {
+					vec4 fine = textureGrad(uRelief, vec3(vSkin.yx * 3.7 + 0.31, ${SKIN.block.toFixed(1)}), skinX.yx * 3.7, skinY.yx * 3.7);
+					relief.xyz += (fine.yxz - vec3(0.5, 0.5, 0.56)) * vec3(0.55, 0.55, 0.5);
+					// Mai un grigio solo: pietre brune e pietre fredde, un velo di licheni sulle parti alte e umido nelle fughe.
+					float hue = relief.a + (fine.a - 0.5) * 0.5;
+					diffuseColor.rgb *= mix(vec3(1.12, 1.0, 0.84), vec3(0.88, 0.96, 1.05), smoothstep(0.25, 0.75, hue));
+					diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.34))) * vec3(0.98, 1.06, 0.72), 0.45 * smoothstep(0.62, 0.8, fine.a + (fine.b - 0.5) * 0.5));
+					diffuseColor.rgb *= mix(vec3(0.7, 0.62, 0.54), vec3(1.0), smoothstep(0.08, 0.36, relief.b));
+				}
+				if (abs(layer - ${SKIN.tile.toFixed(1)}) < 0.5) {
+					// Ogni coppo ha la sua cottura: chiari, scuri, e qualcuno dove la tinta è venuta via e torna fuori la terracotta.
+					vec2 grid = vec2(vSkin.x * 9.0, vSkin.y * 8.0);
+					grid.x += mod(floor(grid.y), 2.0) * 0.5;
+					vec2 one = floor(grid);
+					float luck = fract(sin(dot(one, vec2(12.99, 78.23))) * 437.58), age = fract(luck * 57.3);
+					vec4 fine = textureGrad(uRelief, vec3(vSkin.yx * 2.9 + luck, ${SKIN.block.toFixed(1)}), skinX.yx * 2.9, skinY.yx * 2.9);
+					relief.xyz += (fine.yxz - vec3(0.5, 0.5, 0.56)) * vec3(0.4, 0.4, 0.42);
+					float tint = dot(diffuseColor.rgb, vec3(0.4, 0.4, 0.2));
+					diffuseColor.rgb *= 0.74 + luck * 0.5;
+					diffuseColor.rgb = mix(diffuseColor.rgb, tint * vec3(2.5, 0.98, 0.52), clamp(smoothstep(0.93, 0.97, age) * 0.85 + smoothstep(0.7, 0.86, fine.b + age * 0.12) * 0.6, 0.0, 0.85));
+					diffuseColor.rgb = mix(diffuseColor.rgb, tint * vec3(0.95, 1.12, 0.62), 0.5 * smoothstep(0.6, 0.8, relief.a + (fine.a - 0.5) * 0.4));
+					diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.1, 0.34, relief.b));
+				}
 				diffuseColor.rgb *= (0.36 + relief.b * 1.08) * (0.86 + relief.a * 0.28);
 				// La pietra non è mai di un colore solo: chiara dove sporge, bruna e umida nelle fessure.
 				diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.62, 0.55, 0.48), vec3(1.22, 1.18, 1.10), smoothstep(0.25, 0.75, relief.b + (relief.a - 0.5) * 0.6)), rocky);`,
 			)
-			.replace('#include <specularmap_fragment>', 'float specularStrength = (0.03 + relief.b * relief.b * 0.34) * (1.0 - rocky * 0.93) * (1.0 - molten);')
+			.replace('#include <specularmap_fragment>', 'float specularStrength = (0.03 + relief.b * relief.b * 0.34) * (1.0 - max(rocky, hewn) * 0.93) * (1.0 - molten);')
 			// Le foglie sono piatte ma prendono la luce come la chioma intera: la normale non si gira mai.
 			.replace('#include <normal_fragment_begin>', `vec3 normal = normalize(vNormal);
 				#ifdef USE_SHADOWMAP
@@ -403,19 +460,31 @@ export function createIslandMaterials(atmosphere: Atmosphere) {
 				'#include <normal_fragment_maps>',
 				`#ifdef USE_SHADOWMAP
 				vec3 across = dFdx(-vViewPosition), down = dFdy(-vViewPosition);
-				vec2 du = dFdx(vSkin.xy), dv = dFdy(vSkin.xy);
+				vec2 du = skinX, dv = skinY;
 				vec3 sideA = cross(down, normal), sideB = cross(normal, across);
 				vec3 tangent = sideA * du.x + sideB * dv.x, bitangent = sideA * du.y + sideB * dv.y;
 				float longest = max(dot(tangent, tangent), dot(bitangent, bitangent));
-				if (longest > 0.0) normal = normalize(normal - (tangent * (relief.x - 0.5) + bitangent * (relief.y - 0.5)) * inversesqrt(longest) * (2.0 + rocky * 1.2));
+				if (longest > 0.0) normal = normalize(normal - (tangent * (relief.x - 0.5) + bitangent * (relief.y - 0.5)) * inversesqrt(longest) * (2.0 + max(rocky, hewn) * 1.2));
 				#endif`,
 			)
 			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += molten * diffuseColor.rgb * 0.9;')
+	}
+	const pond = (shader: Shader) => {
+		share(shader)
+		shader.vertexShader = shader.vertexShader
+			.replace('#include <common>', `#include <common>\n${POND_VERTEX.common}`)
+			.replace('#include <begin_vertex>', `#include <begin_vertex>\n${POND_VERTEX.begin}`)
+		shader.fragmentShader = shader.fragmentShader
+			.replace('#include <common>', `#include <common>\nprecision highp sampler2DArray;\nuniform float uTime;\nuniform mat3 normalMatrix;\nuniform sampler2DArray uRelief;\n${SEA_NOISE}\n${POND_COMMON}`)
+			.replace('#include <color_fragment>', `#include <color_fragment>\n${pondColor()}`)
+			.replace('#include <specularmap_fragment>', 'float specularStrength = smoothstep(0.05, 0.2, lap);')
+			.replace('#include <normal_fragment_maps>', 'normal = normalize(normal - normalMatrix * vec3(slope.x, 0.0, slope.y) * 0.55);')
 	}
 	const phong = (name: string, side: THREE.Side) => new THREE.MeshPhongMaterial({ name, vertexColors: true, side, shadowSide: side, ...LUMINOUS })
 	return {
 		ground: patched(phong('isole', THREE.FrontSide), ground, atmosphere.fog),
 		solid: patched(phong('cose sulle isole', THREE.DoubleSide), solid, atmosphere.fog),
+		pond: patched(new THREE.MeshPhongMaterial({ name: 'laghetto', shininess: 160, specular: 0xfff2d8 }), pond, atmosphere.fog),
 		/** Le torri scoperte non svaniscono nella nebbia. */
 		tower: patched(phong('torri', THREE.DoubleSide), solid),
 		shadow: patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), sway),

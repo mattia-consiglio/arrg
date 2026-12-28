@@ -5,6 +5,7 @@ import { cart, casting, ore } from './buildings'
 import type { IslandMaterials } from './islandSkin'
 import type { P } from './sculpt'
 import { hash } from './voxel'
+import { ANKLE, footAt, hipAt, hoofAt, SHIN, THIGH, TROT, type March } from './gait'
 
 /** I corpi di chi vive sulle isole: persone, asini, carretti e gabbiani, fatti di pezzi disegnati tutti insieme. */
 
@@ -54,9 +55,15 @@ const PARTS = {
 		b.poly([[-0.17, 0.45, 0.31], [0.17, 0.45, 0.31], [0.15, 0.9, 0.26], [-0.15, 0.9, 0.26]], { skin: 'plaster', color: WHITE, foot: 0.8 })
 		b.poly([[-0.15, 0.9, 0.26], [0.15, 0.9, 0.26], [0.11, 1.26, 0.3], [-0.11, 1.26, 0.3]], { skin: 'plaster', color: WHITE })
 	},
-	leg: (b: Builder) => {
-		b.tube([[0, 0, 0], [0, -0.4, 0.02], [0, -0.72, 0]], t => 0.115 - t * 0.035, 7, 3, { skin: 'plaster', color: WHITE })
-		b.box([0, -HIP, 0.05], [0.15, 0.15, 0.29], { skin: 'plain', color: 0x8a7364 })
+	// Le gambe hanno il ginocchio: coscia, stinco e scarpa si muovono ognuno per conto suo.
+	thigh: (b: Builder) => b.tube([[0, 0.04, 0], [0, -0.2, 0.012], [0, -THIGH, 0]], t => 0.115 - t * 0.022, 7, 3, { skin: 'plaster', color: WHITE }),
+	shin: (b: Builder) => {
+		b.blob([0, 0, 0], [0.093, 0.09, 0.093], 1, 0, 1, { skin: 'plaster', color: WHITE })
+		b.tube([[0, 0, 0], [0, -0.18, -0.014], [0, -SHIN, 0]], t => 0.09 - t * 0.02, 7, 3, { skin: 'plaster', color: WHITE })
+	},
+	shoe: (b: Builder) => {
+		b.tube([[0, 0.09, 0], [0, -0.03, 0]], () => 0.082, 7, 2, { skin: 'plain', color: 0x5c4332 })
+		b.box([0, -ANKLE / 2, 0.05], [0.15, ANKLE, 0.29], { skin: 'plain', color: 0x4f3a2c })
 	},
 	arm: (b: Builder) => {
 		b.tube([[0, 0, 0], [0, -0.28, -0.02], [0, -0.54, 0.02]], t => 0.07 - t * 0.02, 6, 3, { skin: 'plain', color: 0xf4f4f4 })
@@ -80,10 +87,26 @@ const PARTS = {
 		b.tube([[0.1, 0.35, 0.1], [0, -0.05, 0.7], [0.05, -0.5, 1.3]], () => 0.032, 5, 5, WOOD)
 		b.tube([[0.05, -0.52, 1.32], [-0.35, -0.53, 1.45], [-0.85, -0.52, 1.25]], t => 0.055 * (1 - t * 0.85), 4, 7, { skin: 'plain', color: 0xd0d9de })
 	},
+	/** Una scopa di saggina: manico dritto, legatura rossa e un ventaglio largo di setole. */
 	broom: (b: Builder) => {
-		b.beam([0, 0.35, 0.15], [0, -0.7, 0.8], 0.045, 0.045, WOOD)
-		b.lathe([0, -1.05, 0.93], [[0.17, 0], [0.12, 0.2], [0.04, 0.42]], 7, { skin: 'plank', color: 0xc9a55c, foot: 0.7 })
+		b.beam([0, 0.55, -0.1], [0, -0.5, 0.62], 0.05, 0.05, WOOD)
+		b.tube([[0, -0.4, 0.55], [0, -0.52, 0.63], [0, -0.6, 0.69]], t => 0.07 + t * 0.03, 7, 3, { skin: 'plain', color: 0x9a3a2a })
+		for (let i = 0; i < 15; i++) {
+			const side = (i / 14 - 0.5) * 0.74
+			const back = (i % 3) * 0.05 - 0.05
+			b.tube([[side * 0.2, -0.55, 0.66 + back * 0.5], [side * 0.7, -0.78, 0.82 + back], [side, -1.02 + Math.abs(side) * 0.12, 0.97 + back * 1.6]], t => 0.036 - t * 0.012, 4, 3, { skin: 'plank', color: i % 2 ? 0xe0b85e : 0xc99a44, foot: 0.75 })
+		}
 	},
+	/** L'annaffiatoio, con il becco in avanti. */
+	can: (b: Builder) => {
+		const tin: Paint = { skin: 'plain', color: 0x7f8f96 }
+		b.lathe([0, -0.2, 0.62], [[0.15, 0], [0.16, 0.05], [0.13, 0.32], [0.04, 0.34]], 9, tin)
+		b.tube([[0, -0.12, 0.74], [0, 0.02, 0.95], [0, 0.2, 1.12]], t => 0.045 - t * 0.012, 6, 4, tin)
+		b.lathe([0, 0.18, 1.12], [[0.03, 0], [0.09, 0.06]], 7, tin)
+		b.tube([[0, 0.1, 0.5], [0, 0.32, 0.56], [0, 0.14, 0.72]], () => 0.022, 5, 6, tin)
+	},
+	/** Una foglia secca. */
+	dead: (b: Builder) => b.leaf([[-0.13, 0, 0], [0, 0.03, -0.07], [0.15, 0.05, 0], [0, 0.02, 0.07]], [0, 1, 0], 'plain', WHITE, [0, 0, 0, 0], [0.8, 1, 1.15, 0.95]),
 	ladle: (b: Builder) => {
 		b.beam([0, 0.1, 0.25], [0, -0.45, 1.75], 0.045, 0.045, { skin: 'plain', color: 0x4a4d53 })
 		b.lathe([0, -0.6, 1.85], [[0.06, 0], [0.16, 0.12], [0.15, 0.13], [0.05, 0.06]], 8, { skin: 'plain', color: 0x4a4d53 })
@@ -197,10 +220,10 @@ const PARTS = {
 }
 export type Part = keyof typeof PARTS
 /** Quanti se ne vedono insieme, al massimo. */
-const MOST: Partial<Record<Part, number>> = { leg: 440, arm: 440, torso: 220, head: 220, sheaf: 400, hoof: 64, wheel: 32, beast: 16, muzzle: 16, horse: 16, wagon: 16, gull: 40, wing: 80, cart: 12, ore: 12, casting: 48, doorway: 40 }
+const MOST: Partial<Record<Part, number>> = { thigh: 440, shin: 440, shoe: 440, arm: 440, torso: 220, head: 220, sheaf: 400, hoof: 64, wheel: 32, beast: 16, muzzle: 16, horse: 16, wagon: 16, gull: 40, wing: 80, cart: 12, ore: 12, casting: 96, doorway: 40, dead: 240 }
 const USUAL = 130
 /** Troppo piccoli perché l'ombra si noti. */
-const SHADELESS = new Set<Part>(['hair', 'bun', 'beard', 'apron', 'hammer', 'doorway', 'heap', 'casting'])
+const SHADELESS = new Set<Part>(['hair', 'bun', 'beard', 'apron', 'hammer', 'doorway', 'dead', 'heap', 'casting'])
 
 const made = (draw: (b: Builder) => void) => {
 	const b = new Builder()
@@ -306,16 +329,14 @@ const LOADS: Partial<Record<GoodId, Load>> = {
 /** Come si porta a mano una merce. Quelle rare stanno in una cassa. */
 export const loadOf = (good: GoodId): Load => LOADS[good] ?? { part: 'crate', color: 0xb5763f, hold: 'arms' }
 
-export type Gesture = 'pick' | 'axe' | 'hammer' | 'scythe' | 'broom' | 'ladle' | 'rod' | 'gather' | 'lift' | 'talk' | 'wait' | 'drive'
+export type Gesture = 'pick' | 'axe' | 'hammer' | 'scythe' | 'broom' | 'ladle' | 'can' | 'push' | 'rod' | 'gather' | 'lift' | 'talk' | 'wait' | 'drive'
 /** Quante volte al secondo si ripete ogni gesto. */
-export const PACE: Record<Gesture, number> = { pick: 0.75, axe: 0.85, hammer: 1.6, scythe: 0.62, broom: 0.8, ladle: 0.3, rod: 0.12, gather: 0.7, lift: 0.5, talk: 0.35, wait: 0.15, drive: 0.5 }
+export const PACE: Record<Gesture, number> = { pick: 0.75, axe: 0.85, hammer: 1.6, scythe: 0.62, broom: 0.8, ladle: 0.3, can: 0.4, push: 0.5, rod: 0.12, gather: 0.7, lift: 0.5, talk: 0.35, wait: 0.15, drive: 0.5 }
 
 export interface Pose extends THREE.Vector3Like {
 	heading: number
-	/** Quanto ha camminato, che muove le gambe. */
-	walked: number
-	/** Da 0 fermo a 1 a passo pieno. */
-	gait: number
+	/** Il passo: null se sta seduto. */
+	march: March | null
 	gesture: Gesture | null
 	/** A che punto è il gesto, in giri. */
 	beat: number
@@ -327,13 +348,15 @@ const upper = new THREE.Matrix4()
 const piece = new THREE.Matrix4()
 const spin = new THREE.Matrix4()
 const swing = new THREE.Euler()
+const foot = { z: 0, y: 0, tip: 0 }
 
 /** Disegna una persona nella sua posa. */
-export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, walked, gait, gesture, beat, load }: Pose) {
-	const step = Math.sin(walked * Math.PI * 0.92) * gait
+export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, gesture, beat, load }: Pose) {
+	// Le braccia vanno al contrario delle gambe.
+	const step = march ? Math.cos(march.phase * Math.PI * 2) * march.reach * 2.2 : 0
 	const turn = beat % 1
 	// La vita si piega in avanti, le gambe restano a terra.
-	let [bend, twist] = [0.04 * gait, 0]
+	let [bend, twist] = [march ? 0.05 * march.reach + (march.duty < 0.5 ? 0.14 : 0) : 0, step * 0.12]
 	const strike = turn < 0.68 ? turn / 0.68 : 1 - (turn - 0.68) / 0.32
 	const wave = Math.sin(turn * Math.PI * 2)
 	if (gesture === 'scythe') [bend, twist] = [0.34, wave * 0.62]
@@ -342,12 +365,14 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, walked, g
 	else if (gesture === 'gather') bend = 0.75 + wave * 0.18
 	else if (gesture === 'lift') bend = 0.95 * Math.sin(Math.PI * turn)
 	else if (gesture === 'broom') [bend, twist] = [0.16, wave * 0.35]
+	else if (gesture === 'push') bend = 0.38
+	else if (gesture === 'can') [bend, twist] = [0.12, wave * 0.3]
 	else if (gesture === 'ladle') bend = 0.2 + wave * 0.06
 	else if (gesture === 'wait' || gesture === 'talk') twist = wave * 0.12
 
 	const { size, broad } = look
-	const sit = gesture === 'drive'
-	frame.makeRotationY(heading).setPosition(x, y + (0.02 - Math.abs(step) * 0.05 - (sit ? 0.28 : 0)) * size, z)
+	const hip = march ? hipAt(march) : HIP - 0.28
+	frame.makeRotationY(heading).setPosition(x, y + (hip - HIP) * size, z)
 	frame.multiply(piece.makeScale(size * broad, size, size * broad))
 	upper.copy(frame).multiply(piece.makeTranslation(0, HIP, 0)).multiply(spin.makeRotationFromEuler(swing.set(bend, twist, 0, 'YXZ'))).multiply(piece.makeTranslation(0, -HIP, 0))
 	cast.put('torso', upper, look.shirt)
@@ -357,11 +382,33 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, walked, g
 	if (look.bun) cast.put('bun', upper, look.hair)
 	if (look.beard) cast.put('beard', upper, look.hair)
 	if (look.apron !== null) cast.put('apron', upper, look.apron)
-	if (look.skirt) cast.put('skirt', frame, look.cloth)
+	if (look.skirt) {
+		// La stoffa segue la gamba che va avanti.
+		piece.makeRotationFromEuler(swing.set(-Math.abs(step) * 0.07, step * 0.16, 0, 'YXZ'))
+		cast.put('skirt', piece.setPosition(0, 0.01, 0).premultiply(frame), look.cloth)
+	}
 
 	const limb = (part: Part, base: THREE.Matrix4, dx: number, dy: number, dz: number, pitch: number, yaw: number, hex: number, roll = 0) =>
 		cast.put(part, piece.makeRotationFromEuler(swing.set(pitch, yaw, roll, 'YXZ')).setPosition(dx, dy, dz).premultiply(base), hex)
-	for (const s of SIDES) limb('leg', frame, s * 0.12, HIP, 0, sit ? -1.35 : s * step * (look.skirt ? 0.42 : 0.6), 0, look.skirt ? look.skin : look.cloth)
+	for (const s of SIDES) {
+		let [thigh, shin, tip] = [1.32, 0.2, 0]
+		if (march) {
+			footAt(march.phase + (s < 0 ? 0.5 : 0), march, foot)
+			const down = hip - foot.y
+			const far = Math.min(THIGH + SHIN - 0.002, Math.hypot(foot.z, down))
+			// Il ginocchio si piega in avanti quanto serve perché la caviglia arrivi lì.
+			thigh = Math.atan2(foot.z, down) + Math.acos((THIGH ** 2 + far ** 2 - SHIN ** 2) / (2 * THIGH * far))
+			shin = Math.atan2(foot.z - Math.sin(thigh) * THIGH, down - Math.cos(thigh) * THIGH)
+			tip = foot.tip
+		}
+		const knee = [HIP - Math.cos(thigh) * THIGH, Math.sin(thigh) * THIGH]
+		// Sotto una gonna si vedono solo le scarpe: il ginocchio bucherebbe la stoffa.
+		if (!look.skirt) {
+			limb('thigh', frame, s * 0.12, HIP, 0, -thigh, 0, look.cloth)
+			limb('shin', frame, s * 0.12, knee[0], knee[1], -shin, 0, look.cloth)
+		}
+		limb('shoe', frame, s * 0.12, knee[0] - Math.cos(shin) * SHIN, knee[1] + Math.sin(shin) * SHIN, tip, 0, WHITE)
+	}
 
 	const arms = (left: number, right: number, inward = 0) => {
 		limb('arm', upper, -0.33, SHOULDER, 0, left, inward, look.skin)
@@ -392,14 +439,17 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, walked, g
 	} else if (gesture === 'scythe' || gesture === 'broom' || gesture === 'ladle') {
 		limb(gesture, upper, 0, SHOULDER - 0.35, 0.16, 0, 0, WHITE)
 		arms(-0.85, -0.55, 0.3)
+	} else if (gesture === 'can') {
+		limb('can', upper, 0.16, SHOULDER - 0.28, 0, 0.42, 0, WHITE)
+		arms(-0.5, -1.15, 0.15)
 	} else if (gesture === 'rod') {
 		limb('rod', upper, 0.12, SHOULDER - 0.35, 0.2, wave * 0.05, 0, WHITE)
 		arms(-0.75, -0.95, 0.3)
 	} else if (gesture === 'gather') arms(-0.75 + wave * 0.4, -0.75 - wave * 0.4, 0.1)
 	else if (gesture === 'lift') arms(-0.6 - 0.5 * Math.sin(Math.PI * turn), -0.6 - 0.5 * Math.sin(Math.PI * turn), 0.15)
 	else if (gesture === 'talk') arms(-0.25, -0.5 - Math.max(0, wave) * 0.8, 0.2)
-	else if (gesture === 'drive') arms(-0.95, -0.95, 0.15)
-	else arms(-step * 0.5, step * 0.5)
+	else if (gesture === 'drive' || gesture === 'push') arms(-0.95, -0.95, 0.15)
+	else arms(-step * 0.62, step * 0.62)
 }
 
 /** Una bestia da tiro: `walked` muove le zampe, `pitch` la inclina in salita. */
@@ -409,13 +459,16 @@ export interface Beast {
 	size: number
 }
 export function drawBeast(cast: Cast, { horse, coat, size }: Beast, { x, y, z }: THREE.Vector3Like, heading: number, pitch: number, walked: number, gait: number, time: number) {
-	const trot = (walked * 2.2) / size
-	frame.makeRotationFromEuler(swing.set(pitch, heading, 0, 'YXZ')).setPosition(x, y + Math.abs(Math.sin(trot)) * 0.03 * gait, z).multiply(piece.makeScale(size, size, size))
+	const trot = walked / (TROT * size)
+	frame.makeRotationFromEuler(swing.set(pitch, heading, 0, 'YXZ')).setPosition(x, y + (Math.cos(trot * Math.PI * 4) - 1) * 0.012 * gait, z).multiply(piece.makeScale(size, size, size))
 	cast.put('beast', frame, coat)
 	// La testa segue il passo, e da fermo ogni tanto si abbassa.
 	const nod = (1 - gait) * Math.max(0, Math.sin(time * 0.3 + coat)) * 0.5
-	cast.put(horse ? 'horse' : 'muzzle', piece.makeRotationX(Math.sin(trot) * 0.09 * gait + nod).setPosition(0, 1.7 - nod * 0.1, 1.02).premultiply(frame), coat)
-	HOOVES.forEach(([sx, sz, turn]) => cast.put('hoof', piece.makeRotationX(Math.sin(trot + turn) * 0.42 * gait).setPosition(sx, 0.94, sz).premultiply(frame), coat))
+	cast.put(horse ? 'horse' : 'muzzle', piece.makeRotationX(Math.sin(trot * Math.PI * 4) * 0.05 * gait + nod).setPosition(0, 1.7 - nod * 0.1, 1.02).premultiply(frame), coat)
+	for (const [sx, sz, turn] of HOOVES) {
+		const { lean, long } = hoofAt(trot + turn, 0.94, gait)
+		cast.put('hoof', piece.makeRotationX(-lean).multiply(spin.makeScale(1, long, 1)).setPosition(sx, 0.94, sz).premultiply(frame), coat)
+	}
 }
-/** Dove sono attaccate le zampe, e chi si muove con chi. */
-const HOOVES = [[-0.16, 0.5, 0], [0.16, 0.5, Math.PI], [-0.17, -0.62, Math.PI], [0.17, -0.62, 0]]
+/** Dove sono attaccate le zampe, e l'ordine in cui si alzano: dietro, davanti, poi l'altro lato. */
+const HOOVES = [[-0.16, 0.5, 0.25], [0.16, 0.5, 0.75], [-0.17, -0.62, 0], [0.17, -0.62, 0.5]]

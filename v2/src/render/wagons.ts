@@ -83,7 +83,7 @@ export class Wagon {
 	private count: number
 	private readonly beast: Beast
 	private readonly look: Look
-	private readonly driver = { x: 0, y: 0, z: 0, heading: 0, walked: 0, gait: 0, gesture: 'drive', beat: 0, load: null } as Pose & Point & { y: number }
+	private readonly driver = { x: 0, y: 0, z: 0, heading: 0, march: null, gesture: 'drive', beat: 0, load: null } as Pose & Point & { y: number }
 	private readonly frame = new THREE.Matrix4()
 	private readonly piece = new THREE.Matrix4()
 	private readonly tilt = new THREE.Euler()

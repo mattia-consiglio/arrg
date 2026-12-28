@@ -143,6 +143,8 @@ const inField = ({ middle, sin, cos }: Field, p: Point) => {
 	const [dx, dz] = [p.x - middle.x, p.z - middle.z]
 	return Math.abs(dx * cos - dz * sin) < flora.FIELD.x + 1.1 && Math.abs(dx * sin + dz * cos) < flora.FIELD.z + 1.1
 }
+/** Quanto un campo sta lontano dalla riva: lì arrivano onde e scogli. */
+const SEASIDE = 3.5
 const DRY: Surface = { y: -2, sand: 1, soil: 0, cliff: 0, inland: -9 }
 
 /** La forma di un'isola e ciò che ci sta sopra, da cui nascono i modelli da vicino e da lontano. */
@@ -513,6 +515,30 @@ export class Terrain {
 		})
 	}
 
+	/** Il rettangolo più largo di un campo dove la terra è tutta buona, recinzione compresa. Si accorcia dal lato che ne ha di meno. */
+	private arable(good: (x: number, z: number) => boolean) {
+		const { x, z } = flora.FIELD
+		const area: flora.Area = { x0: -x, x1: x, z0: -z, z1: z }
+		const bad = (x0: number, x1: number, z0: number, z1: number) => {
+			let count = 0
+			for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6; j++) if (!good(x0 + ((x1 - x0) * i) / 6, z0 + ((z1 - z0) * j) / 6)) count++
+			return count
+		}
+		const { FURROW } = flora
+		while (area.x1 - area.x0 > 1 && area.z1 - area.z0 > FURROW) {
+			const [a, b, c, d] = [area.x0 - 0.9, area.x1 + 0.9, area.z0 - 0.9, area.z1 + 1.6]
+			if (!bad(a, b, c, d)) break
+			// Quanta terra cattiva c'è lungo ogni lato: si toglie dal peggiore.
+			const sides = [bad(a, a + 1.6, c, d), bad(b - 1.6, b, c, d), bad(a, b, c, c + 1.6), bad(a, b, d - 1.6, d)]
+			const worst = sides.indexOf(Math.max(...sides))
+			if (worst === 0) area.x0 += 0.5
+			else if (worst === 1) area.x1 -= 0.5
+			else if (worst === 2) area.z0 += FURROW
+			else area.z1 -= FURROW
+		}
+		return area
+	}
+
 	/** I campi di un porto agricolo. `lift` è la quota del terreno rispetto al centro. */
 	plots({ port, work, at }: Pick<Quarter, 'port' | 'work' | 'at'>) {
 		if (!isField(work)) return []
@@ -526,20 +552,24 @@ export class Terrain {
 				const p = { x: middle.x + x * cos + z * sin, z: middle.z + z * cos - x * sin }
 				return taken.some(f => inField(f, p)) ? Infinity : this.ground(p) - base
 			}
-			return { kind: work, middle, base, yaw: port.dockHeading, seed: hash(inland, side), lift }
-		})
+			const area = this.arable((x, z) => {
+				const p = { x: middle.x + x * cos + z * sin, z: middle.z + z * cos - x * sin }
+				return this.coast(p.x, p.z).inland > SEASIDE && !taken.some(f => inField(f, p))
+			})
+			return { kind: work, middle, base, yaw: port.dockHeading, seed: hash(inland, side), lift, area }
+		}).filter(({ area: { x0, x1, z0, z1 } }) => x1 - x0 > 4 && z1 - z0 > flora.FURROW * 3)
 	}
 
 	private build({ port, work, site, at, yaw }: Quarter) {
 		const heading = port.dockHeading
 		if (isField(work)) {
-			for (const { middle, lift } of this.plots({ port, work, at })) {
+			for (const { middle, lift, area } of this.plots({ port, work, at })) {
 				this.add(middle, heading, { r: 6.5, k: 0.1 }, (b, detailed) => {
-					flora.field(b, work, lift, detailed)
+					flora.field(b, work, lift, area, detailed)
 					if (!detailed) return
-					const { x, z } = flora.FIELD
+					const { x0, x1, z0, z1 } = area
 					const corner = (cx: number, cz: number): [number, number, number] => [cx, lift(cx, cz), cz]
-					const edge = [corner(-x - 0.6, z + 0.6), corner(-x - 0.6, -z - 0.6), corner(x + 0.6, -z - 0.6), corner(x + 0.6, z + 0.6)]
+					const edge = [corner(x0 - 0.6, z1 + 0.6), corner(x0 - 0.6, z0 - 0.6), corner(x1 + 0.6, z0 - 0.6), corner(x1 + 0.6, z1 + 0.6)]
 					const middleOf = (i: number) => lift((edge[i][0] + edge[i + 1][0]) / 2, (edge[i][2] + edge[i + 1][2]) / 2)
 					for (let i = 0; i < 3; i++) if (Math.max(...[edge[i][1], edge[i + 1][1], middleOf(i)].map(Math.abs)) < 0.9) buildings.fence(b, edge[i], edge[i + 1])
 				})

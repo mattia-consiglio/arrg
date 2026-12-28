@@ -117,6 +117,60 @@ export class Builder {
 		if (bottom) this.poly([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], paint)
 	}
 
+	/** Una pietra squadrata a mano: spigoli smussati, misure mai uguali e un colore suo. */
+	stone([x, y, z]: P, [w, h, d]: P, seed: number, color: Paint['color'], along: 'x' | 'z' = 'x') {
+		if (along === 'z') return this.at(x, y, z, Math.PI / 2, () => this.stone([0, 0, 0], [w, h, d], seed, color))
+		const r = (i: number) => hash(seed * 7.3, i, 5) - 0.5
+		const [a, c, up] = [w / 2 - 0.012, d / 2 + r(1) * 0.05, h + r(2) * 0.04]
+		const cut = Math.min(w, d, h) * 0.13
+		const plan = [[-a + cut, c], [a - cut, c], [a, c - cut], [a, -c + cut], [a - cut, -c], [-a + cut, -c], [-a, -c + cut], [-a, c - cut]]
+		const ring = (level: number, inset: number) => plan.map(([px, pz], i): P => [x + px * (1 - inset / a) + r(i + 10) * 0.03, y + level + (level ? r((i >> 1) + 20) * 0.035 : 0), z + pz * (1 - inset / c) + r(i + 30) * 0.03])
+		const rings = [ring(0, 0), ring(up - cut, 0), ring(up, cut)]
+		const shade = 0.86 + hash(seed, 3, 9) * 0.26
+		const tint = rgbOf(color).map(v => v * shade) as Rgb
+		for (let k = 0; k < 2; k++)
+			for (let i = 0; i < 8; i++) {
+				const j = (i + 1) % 8
+				this.poly([rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]], { skin: 'block', color: tint, foot: k ? 1 : 0.7 })
+			}
+		this.poly(rings[2], { skin: 'block', color: tint })
+	}
+
+	/** Un coppo: mezzo tubo che si allarga verso `to`, dove si vede lo spessore. `up` è verso il cielo. */
+	coppo(from: P, to: P, up: P, r0: number, r1: number, seed: number, color: Paint['color']) {
+		const axis = unit(sub(to, from))
+		const side = cross(axis, up)
+		const ends = [from, to].map((at, end) =>
+			Array.from({ length: 6 }, (_, i): P => {
+				const a = (i / 5) * Math.PI
+				const [c, h] = [Math.cos(a) * (end ? r1 : r0), Math.sin(a) * (end ? r1 : r0) * 0.8]
+				return [0, 1, 2].map(k => at[k] + side[k] * c + up[k] * h) as P
+			}),
+		)
+		const shade = 0.82 + hash(seed, 5, 3) * 0.36
+		const tint = rgbOf(color).map(v => v * shade) as Rgb
+		for (let i = 0; i < 5; i++) this.poly([ends[0][i], ends[1][i], ends[1][i + 1], ends[0][i + 1]], { skin: 'block', color: tint }, axis)
+		this.poly(ends[1], { skin: 'block', color: tint, foot: 0.45 })
+	}
+
+	/** Un muretto di pietre vere tutto attorno a un rettangolo, a corsi sfalsati. */
+	course(y: number, [w, h, d]: P, thick: number, layers: number, seed: number, color: number) {
+		for (let layer = 0; layer < layers; layer++)
+			for (const s of [-1, 1])
+				for (const along of ['x', 'z'] as const) {
+					// A ogni corso gli angoli si incrociano al contrario.
+					const whole = (along === 'x') === (layer % 2 === 0)
+					const long = (along === 'x' ? w : d) + (whole ? thick : -thick)
+					const n = Math.max(1, Math.round(long / 0.72))
+					const cuts = Array.from({ length: n + 1 }, (_, i) => (i === 0 || i === n ? i / n : (i + (hash(i, seed + s, layer + (along === 'x' ? 40 : 60)) - 0.5) * 0.4) / n))
+					for (let i = 0; i < n; i++) {
+						const middle = ((cuts[i] + cuts[i + 1]) / 2 - 0.5) * long
+						const size: P = [(cuts[i + 1] - cuts[i]) * long, h / layers, thick]
+						this.stone(along === 'x' ? [middle, y + (layer * h) / layers, (s * d) / 2] : [(s * w) / 2, y + (layer * h) / layers, middle], size, seed + i * 3 + layer * 31 + (s + 1) * 50 + (along === 'x' ? 0 : 200), color, along)
+					}
+				}
+	}
+
 	/** Una trave da un punto a un altro. */
 	beam(from: P, to: P, wide: number, thick: number, paint: Paint) {
 		const along = sub(to, from)
