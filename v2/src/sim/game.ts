@@ -696,6 +696,19 @@ export class Game {
 		return port.owner === 'enemy' && !this.guardsOf(port.id).length
 	}
 
+	/** Secondi alla meta del giocatore con l'andatura di adesso, 0 se non ne ha una. */
+	get arrival() {
+		const { player } = this
+		if (!player?.path.length) return 0
+		let length = 0
+		let at: Point = player
+		for (const next of player.path) {
+			length += distance(at, next)
+			at = next
+		}
+		return length / statsFor(player).speed
+	}
+
 	/** I porti del giocatore dal più vicino, con la strada da fare e il tempo che serve. */
 	harbours() {
 		const ship = this.player ?? this.fallen

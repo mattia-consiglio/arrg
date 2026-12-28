@@ -174,6 +174,8 @@ export interface Hud {
 	/** Porto toccato sulla mappa mentre si sceglie o si cerca. */
 	chosen: number | null
 	search: Search | null
+	/** Una rotta lunga in corso: secondi all'arrivo e velocità di adesso. */
+	voyage: { seconds: number; speed: number } | null
 	/** Chi si sta andando a cercare, finché non è in vista. */
 	quarry: { name: string; level: number; far: number; /** Secondi al suo ritorno nel covo. */ left: number } | null
 	/** Ciò che si è appena ripescato, dal più vecchio. */
@@ -247,6 +249,9 @@ export interface Search {
 	/** Il nemico toccato sulla mappa. */
 	picked?: string
 }
+/** Da quanti secondi in su una rotta è lunga. */
+const LONG_VOYAGE = 15
+
 export interface Loot {
 	id: number
 	icon: GoodId | 'gold'
@@ -618,6 +623,15 @@ export class Session {
 		this.game.sailTo(sea)
 		this.say('Si salpa verso quel punto')
 		this.publish()
+	}
+	/** Si mostra solo per le rotte lunghe, ma poi fino all'arrivo. */
+	private voyaging = false
+	private readVoyage(): Hud['voyage'] {
+		const { arrival, player, escorting } = this.game
+		// Chi insegue o segue qualcuno cambia meta di continuo: conta solo quanto è lontana adesso.
+		const settled = !player?.chasing && escorting === null
+		this.voyaging = arrival >= LONG_VOYAGE || (this.voyaging && settled && arrival > 0)
+		return player && this.voyaging ? { seconds: arrival, speed: player.speed } : null
 	}
 	private readQuarry(): Hud['quarry'] {
 		const { quarry, player } = this.game
@@ -1003,6 +1017,7 @@ export class Session {
 			pick: this.pick,
 			chosen: this.chosen,
 			search: this.search,
+			voyage: this.readVoyage(),
 			quarry: this.readQuarry(),
 			loot: this.loot.map(({ item }) => item),
 			away: this.awayReport,
