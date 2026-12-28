@@ -396,6 +396,7 @@ function NextStep({ hud, session }: Omit<Props, 'close'>) {
 				bill={billFor(session, 'step')}
 				gold={hud.gold}
 				locked={locked}
+				afford={session.afford}
 				act={() => session.upgrade('step')}
 			/>
 			{built && (
@@ -435,6 +436,7 @@ export function Improvements({ hud, session }: Omit<Props, 'close'>) {
 					bill={billFor(session, 'work')}
 					gold={hud.gold}
 					locked={false}
+					afford={session.afford}
 					act={() => session.upgrade('work')}
 				/>
 			)}
@@ -446,6 +448,7 @@ export function Improvements({ hud, session }: Omit<Props, 'close'>) {
 				bill={billFor(session, 'store')}
 				gold={hud.gold}
 				locked={false}
+				afford={session.afford}
 				act={() => session.upgrade('store')}
 			/>
 		</>
@@ -552,6 +555,7 @@ function Shipyard({ hud, session }: Omit<Props, 'close'>) {
 			bill={quote}
 			gold={hud.gold}
 			locked={!!blocked}
+			afford={session.afford}
 			act={session.buyTrader}
 		/>
 	)
@@ -569,6 +573,7 @@ function Warships({ hud, session }: Omit<Props, 'close'>) {
 			bill={session.game.quote(id)}
 			gold={hud.gold}
 			locked={full}
+			afford={session.afford}
 			act={() => session.buyWarship(id)}
 		/>
 	))
@@ -594,6 +599,7 @@ function Towers({ hud, session }: Omit<Props, 'close'>) {
 			bill={billFor(session, 'tower')}
 			gold={hud.gold}
 			locked={locked}
+			afford={session.afford}
 			act={() => session.upgrade('tower')}
 		/>
 	)
@@ -619,6 +625,7 @@ export function Yard({ hud, session }: Omit<Props, 'close'>) {
 					bill={{ cost: hud.repairCost, materials: [], ready: true }}
 					gold={hud.gold}
 					locked={!hud.repairCost}
+					afford={session.afford}
 					act={session.repairNow}
 				/>
 				{GEAR_IDS.map(id => {
@@ -634,6 +641,7 @@ export function Yard({ hud, session }: Omit<Props, 'close'>) {
 							bill={quote}
 							gold={hud.gold}
 							locked={level >= hud.level}
+							afford={session.afford}
 							act={() => session.buyGear(id)}
 						/>
 					)
@@ -652,6 +660,8 @@ interface OfferProps {
 	bill: Bill
 	gold: number
 	locked: boolean
+	/** Con ciò che serve costruisce, altrimenti mostra cosa manca. */
+	afford: Session['afford']
 	act: () => void
 }
 
@@ -674,7 +684,7 @@ export function Costs({ bill: { cost, materials }, gold }: { bill: Bill; gold: n
 	)
 }
 
-const Offer = ({ icon, name, detail, verb = 'Migliora', bill, gold, locked, act }: OfferProps) => (
+const Offer = ({ icon, name, detail, verb = 'Migliora', bill, gold, locked, afford, act }: OfferProps) => (
 	<div className="row offer">
 		<Icon name={icon} size={32} />
 		<span className="name">
@@ -682,7 +692,7 @@ const Offer = ({ icon, name, detail, verb = 'Migliora', bill, gold, locked, act 
 			<small>{detail}</small>
 		</span>
 		<Costs bill={bill} gold={gold} />
-		<button disabled={locked || gold < bill.cost || !bill.ready} onClick={act} aria-label={`${verb}: ${name}`}>
+		<button disabled={locked} onClick={() => afford(bill, act)} aria-label={`${verb}: ${name}`}>
 			{verb}
 		</button>
 	</div>

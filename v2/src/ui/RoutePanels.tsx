@@ -226,14 +226,12 @@ function Upgrade({ route, hud, session }: { route: RouteInfo; hud: Hud; session:
 	if (route.level >= hud.level)
 		return <small>Nave al livello massimo per ora: non può superare il tuo ({hud.level}).</small>
 	const bill = session.game.shipQuote({ category: 'cargo', level: route.level })
-	const { cost, ready } = bill
 	return (
 		<>
 			<IconButton
 				icon="ship"
-				label={`Porta il mercantile al livello ${route.level + 1} per ${cost} oro`}
-				disabled={hud.gold < cost || !ready}
-				act={() => session.upgradeTrader(route.id)}
+				label={`Porta il mercantile al livello ${route.level + 1}`}
+				act={() => session.afford(bill, () => session.upgradeTrader(route.id))}
 			>
 				Migliora al livello {route.level + 1}
 			</IconButton>

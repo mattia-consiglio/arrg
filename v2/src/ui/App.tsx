@@ -12,6 +12,7 @@ import { SearchPanel } from './Search'
 import { PortPanel, type Links } from './PortPage'
 import { SettingsPanel, ShipPanel, type PanelName } from './Panels'
 import { DashButton, WarshipCard } from './FleetPanels'
+import { Lacking } from './Lacking'
 import { Bench } from './Bench'
 import { capacity, clock, decimal } from './format'
 import { markLost } from './save'
@@ -301,6 +302,19 @@ function Panels({ session }: { session: Session }) {
 					close={close}
 					good={good}
 					{...links}
+				/>
+			)}
+			{hud.lacking && (
+				<Lacking
+					bill={hud.lacking}
+					hud={hud}
+					session={session}
+					close={session.closeLacking}
+					find={search => {
+						session.closeLacking()
+						close()
+						session.openSearch(search)
+					}}
 				/>
 			)}
 			{hud.victory && <Victory victory={hud.victory} session={session} openSeas={() => openFleet('seas')} />}

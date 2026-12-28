@@ -1,3 +1,4 @@
+import { recipeOf } from './finder'
 import { describe, expect, it } from 'vitest'
 import { FAR_GOODS, GOODS, NO_GOODS, PORTS, RECIPES, SHIP_NEEDS } from './data'
 import { Game } from './game'
@@ -117,6 +118,16 @@ describe('materiali per crescere', () => {
 		expect(home.stock.plank).toBe(need)
 		expect(mill.stock.plank).toBe(keep)
 		expect(ship.cargo.plank).toBe(0)
+	})
+})
+
+describe('dove si trova un materiale', () => {
+	it('di ogni materiale lavorato si sa da cosa si ricava', () => {
+		const game = new Game(3)
+		expect(recipeOf(game, 'plank')).toEqual(['wood'])
+		expect(recipeOf(game, 'ingot')).toEqual(['iron'])
+		expect(recipeOf(game, 'cannon')).toEqual(['ingot'])
+		expect(recipeOf(game, 'wood')).toEqual([])
 	})
 })
 

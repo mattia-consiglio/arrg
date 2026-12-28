@@ -30,14 +30,12 @@ function Orders({ ship, hud, session }: { ship: Warship; hud: Hud; session: Sess
 function Upgrade({ ship, hud, session }: { ship: Warship; hud: Hud; session: Session }) {
 	if (ship.level >= hud.level) return <small>Livello massimo per ora: non può superare il tuo ({hud.level}).</small>
 	const bill = session.game.shipQuote(ship)
-	const { cost, ready } = bill
 	return (
 		<>
 			<IconButton
 				icon={ship.category}
-				label={`Porta la nave al livello ${ship.level + 1} per ${cost} oro`}
-				disabled={hud.gold < cost || !ready}
-				act={() => session.upgradeWarship(ship.id)}
+				label={`Porta la nave al livello ${ship.level + 1}`}
+				act={() => session.afford(bill, () => session.upgradeWarship(ship.id))}
 			>
 				Migliora al livello {ship.level + 1}
 			</IconButton>

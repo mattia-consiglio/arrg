@@ -249,6 +249,9 @@
 		justify-content: flex-start;
 	}
 	/* Prima la merce, sotto i tasti per cambiarne la quantità. */
+	.lacking .panel {
+		width: 100%;
+	}
 	/* Il testo tiene tutta la larghezza, e la rotta sta sotto. */
 	.voyage {
 		flex-direction: column;

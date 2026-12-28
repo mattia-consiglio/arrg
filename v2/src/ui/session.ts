@@ -3,7 +3,7 @@ import { View } from '../render/view'
 import { beastHeight } from '../render/beastModel'
 import { shipHeight } from '../render/shipModel'
 import { ABILITIES, shipLength, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, NO_GOODS, statsFor, GOODS, GOOD_IDS, knowsHow } from '../sim/data'
-import { Game, type AwayReport } from '../sim/game'
+import { Game, type AwayReport, type Bill } from '../sim/game'
 import { dayTime, type DayTime } from '../sim/monsters'
 import { SEIZE_SECONDS } from '../sim/sieges'
 import { balanceOf, isWorking, missingFor, portLevel, type Balance, outputOf, stepOf, stockUsed, storeSize, worksLevel, type Output } from '../sim/production'
@@ -173,6 +173,8 @@ export interface Hud {
 	pick: CargoPick | null
 	/** Porto toccato sulla mappa mentre si sceglie o si cerca. */
 	chosen: number | null
+	/** Il conto che non si è potuto pagare: si mostra cosa manca. */
+	lacking: Bill | null
 	search: Search | null
 	/** Chi si sta andando a cercare, finché non è in vista. */
 	quarry: { name: string; level: number; far: number; /** Secondi al suo ritorno nel covo. */ left: number } | null
@@ -279,6 +281,7 @@ export class Session {
 	private pick: CargoPick | null = null
 	private chosen: number | null = null
 	private search: Search | null = null
+	private lacking: Bill | null = null
 	private loot: { item: Loot; left: number }[] = []
 	private awayReport: Hud['away'] = null
 	private hiddenAt = 0
@@ -556,6 +559,16 @@ export class Session {
 		return true
 	}
 	/** Apre la ricerca accanto alla mappa, o la chiude. */
+	/** Costruisce se c'è tutto, altrimenti dice cosa manca. */
+	afford = (bill: Bill, act: () => void) => {
+		if (bill.ready && (this.game.player?.gold ?? 0) >= bill.cost) return act()
+		this.lacking = bill
+		this.publish()
+	}
+	closeLacking = () => {
+		this.lacking = null
+		this.publish()
+	}
 	openSearch = (search: Search | null) => {
 		this.putAway()
 		this.search = search
@@ -1003,6 +1016,7 @@ export class Session {
 			pick: this.pick,
 			chosen: this.chosen,
 			search: this.search,
+			lacking: this.lacking,
 			quarry: this.readQuarry(),
 			loot: this.loot.map(({ item }) => item),
 			away: this.awayReport,

@@ -1309,6 +1309,26 @@ ul.crew.known {
 	margin-left: 42px;
 }
 
+/* Ciò che manca per costruire, davanti alla scheda da cui si è partiti. */
+.lacking {
+	position: absolute;
+	inset: 0;
+	z-index: 5;
+	background: #0a1c2a99;
+	outline: none;
+	pointer-events: auto;
+}
+.lacking .panel {
+	width: min(560px, calc(100% - 24px));
+}
+.lacking .row {
+	padding: 6px 0;
+}
+.lacking b {
+	margin-left: 6px;
+	font-weight: 400;
+}
+
 /* Un mercantile nella lista: a sinistra cosa fa e cosa porta, a destra la sua rotta. */
 .voyage {
 	display: flex;
