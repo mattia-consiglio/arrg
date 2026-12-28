@@ -42,7 +42,7 @@ export const POND_VERTEX = {
 	vEye = normalize(transpose(mat3(modelMatrix)) * vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));`,
 }
 
-const layer = (name: 'soil' | 'sand', at: string, size: number) => `texture(uRelief, vec3((${at}) * ${(size / SPAN[name]).toFixed(3)}, ${SKIN[name].toFixed(1)}))`
+const layer = (name: 'gravel' | 'sand', at: string, size: number) => `texture(uRelief, vec3((${at}) * ${(size / SPAN[name]).toFixed(3)}, ${SKIN[name].toFixed(1)}))`
 
 export const POND_COMMON = `
 varying vec2 vPond;
@@ -103,7 +103,7 @@ export const pondColor = () => `
 	deep = (deep + hollow(vPond + lean * deep) * 1.5) * 0.5;
 	#endif
 	vec2 bed = vPond + lean * deep;
-	vec4 gravel = ${layer('soil', 'bed', 3.4)}, silt = ${layer('sand', 'bed + 1.3', 5.0)};
+	vec4 gravel = ${layer('gravel', 'bed', 3.4)}, silt = ${layer('sand', 'bed + 1.3', 5.0)};
 	float weed = smoothstep(0.5, 0.72, seaNoise(bed * 0.85 + 2.0) + (gravel.a - 0.5) * 0.4) * smoothstep(0.15, 0.6, deep);
 	vec3 pebble = mix(vec3(0.40, 0.33, 0.22), vec3(0.26, 0.27, 0.25), smoothstep(0.35, 0.65, seaNoise(bed * 5.0))) * (0.35 + gravel.b * 1.25);
 	vec3 floorColor = mix(pebble, vec3(0.34, 0.29, 0.17) * (0.6 + silt.b * 0.8), smoothstep(0.35, 1.0, deep) * 0.75);

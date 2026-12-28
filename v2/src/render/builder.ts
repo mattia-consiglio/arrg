@@ -317,7 +317,9 @@ export class Builder {
 		const foot = paint.foot ?? 0.55
 		shape.forEach((p, i) => {
 			const q: P = [p[0] + x, p[1] + y, p[2] + z]
-			this.vertex(q, unit(normals[i]), c, foot + (1 - foot) * (points[i][1] * 0.5 + 0.5), q[0] / span, q[1] / span, layer, paint.sway?.(q))
+			// Il disegno della roccia è steso dal lato di chi guarda: su nessuna faccia in vista si stira.
+			const [u, v] = stony ? [(q[0] - q[2]) * 1.1, q[1] * 1.27 - (q[0] + q[2]) * 0.64] : q
+			this.vertex(q, unit(normals[i]), c, foot + (1 - foot) * (points[i][1] * 0.5 + 0.5), u / span, v / span, layer, paint.sway?.(q))
 		})
 		for (const i of index) this.index.push(base + i)
 	}
@@ -349,13 +351,13 @@ export class Builder {
 		for (const v of kept) this.index.push(v)
 	}
 
-	/** Una foglia o un filo d'erba: triangoli sottili che prendono la luce da `normal`. `sway` vale per ogni punto. */
-	leaf(points: P[], normal: P, skin: SkinId, color: number | Rgb, sway: number[], shade: number[] = []) {
+	/** Una foglia o un filo d'erba: triangoli sottili che prendono la luce da `normal`. `sway` vale per ogni punto, e così `drawn`, il punto del disegno. */
+	leaf(points: P[], normal: P, skin: SkinId, color: number | Rgb, sway: number[], shade: number[] = [], drawn?: [number, number][]) {
 		const c = rgbOf(color)
 		const n = unit(normal)
 		const base = this.positions.length / 3
 		points.forEach((p, i) => {
-			this.vertex(p, n, c, shade[i] ?? 1, p[0] / SPAN[skin], p[2] / SPAN[skin], SKIN[skin], sway[i])
+			this.vertex(p, n, c, shade[i] ?? 1, drawn?.[i][0] ?? p[0] / SPAN[skin], drawn?.[i][1] ?? p[2] / SPAN[skin], SKIN[skin], sway[i])
 		})
 		for (let i = 1; i < points.length - 1; i++) this.index.push(base, base + i, base + i + 1)
 	}

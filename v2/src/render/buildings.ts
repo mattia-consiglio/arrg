@@ -251,7 +251,7 @@ export function watchtower(b: Builder) {
 }
 
 /** Lunghezza e metà larghezza del pontile, e i suoi pali: di lato, in cima, e quanto lontano dalla riva. */
-const PIER = { long: 17.8, half: 1.62 }
+export const PIER = { long: 17.8, half: 1.62 }
 export const pierPosts = (deck: number): P[] =>
 	Array.from({ length: 6 }, (_, i) => SIDES.map((s): P => [s * (PIER.half - 0.02), deck + 0.62 + hash(i, s + 2) * 0.16, 0.5 + i * 3.1])).flat()
 
