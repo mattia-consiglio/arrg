@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { isStepWorking, isWorking, missingFor, outputOf, stepOf, type Output } from '../sim/production'
 import type { GoodId, Point, Port, Ship } from '../sim/types'
 import { CRAFTS, hearth, LAMP_HEIGHT, MILL, millArms } from './buildings'
@@ -21,13 +22,21 @@ const NEAR = 110
 /** Quanto una nave ferma può stare lontana dal molo per dirla ormeggiata. */
 const MOORED = 24
 
-/** Il fascio del faro: quanto arriva lontano, quanto si allarga e quanto scende verso il mare. */
-const BEAM = { long: 80, from: 1.3, to: 23, drop: 15 }
+/** Il fascio del faro: quanto arriva lontano, quanto si allarga e quanto scende verso il mare. `back` è quanto è lungo quello sul retro. */
+const BEAM = { long: 84, from: 1.2, to: 25, drop: 15, back: 0.62, halo: 10 }
 const BEAMLIGHT = new THREE.Color().setRGB(1, 0.86, 0.55, THREE.LinearSRGBColorSpace)
 
 /**
- * Un raggio pieno di luce. È un quadrato solo, steso lungo il fascio e girato verso chi guarda:
- * in ogni punto conta quanta aria illuminata si attraversa, tanta al centro e niente ai lati.
+ * Tre quadrati in uno, distinti dalla `z`: 0 il fascio, 1 quello tenue sul lato opposto, 2 il bagliore attorno alla lampada.
+ */
+const beamShape = () => {
+	const quads = [0, 1, 2].map(kind => new THREE.PlaneGeometry(2, kind === 2 ? 2 : 1).translate(0, kind === 2 ? 0 : 0.5, kind))
+	return mergeGeometries(quads)
+}
+
+/**
+ * Luce nell'aria, non un solido: vicino alla lampada è tutta raccolta e abbaglia, poi la stessa luce si spande su un cono
+ * sempre più largo e quindi si fa tenue. I lati non hanno un bordo, si perdono nel buio.
  */
 const beamMaterial = () =>
 	new THREE.ShaderMaterial({
@@ -36,16 +45,25 @@ const beamMaterial = () =>
 		vertexShader: `
 		varying vec2 vAt;
 		varying float vToward;
-		const float FROM = ${BEAM.from.toFixed(1)}, TO = ${BEAM.to.toFixed(1)};
+		varying float vKind;
+		const float FROM = ${BEAM.from.toFixed(1)}, TO = ${BEAM.to.toFixed(1)}, BACK = ${BEAM.back.toFixed(2)};
 		void main() {
+			vKind = position.z;
 			vec4 lamp = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-			vec4 end = modelViewMatrix * vec4(0.0, ${(-BEAM.drop).toFixed(1)}, ${BEAM.long.toFixed(1)}, 1.0);
+			float way = vKind < 0.5 ? 1.0 : -BACK;
+			vec4 end = modelViewMatrix * vec4(0.0, ${(-BEAM.drop).toFixed(1)} * abs(way), ${BEAM.long.toFixed(1)} * way, 1.0);
 			vec3 along = end.xyz - lamp.xyz;
 			vToward = normalize(along).z;
+			if (vKind > 1.5) {
+				// Il bagliore guarda sempre chi gioca, un po' davanti alla torre perché il tetto non lo tagli.
+				vAt = position.xy;
+				gl_Position = projectionMatrix * (lamp + vec4(position.xy * ${BEAM.halo.toFixed(1)}, 4.0, 0.0));
+				return;
+			}
 			vec2 side = normalize(vec2(-along.y, along.x));
 			float t = position.y;
 			// In metri dall'asse: la larghezza cambia, e solo così la luce resta dritta su tutto il quadrato.
-			vAt = vec2(position.x * mix(FROM, TO, t), t);
+			vAt = vec2(position.x * mix(FROM, TO * abs(way), t), t);
 			vec4 at = mix(lamp, end, t);
 			at.xy += side * vAt.x;
 			// Il foglio di luce resta parallelo al mare: dritto davanti a chi guarda, il lato basso finirebbe sott'acqua e si vedrebbe il taglio.
@@ -57,7 +75,8 @@ const beamMaterial = () =>
 		uniform float uPower, uTime;
 		varying vec2 vAt;
 		varying float vToward;
-		const float FROM = ${BEAM.from.toFixed(1)}, TO = ${BEAM.to.toFixed(1)}, LONG = ${BEAM.long.toFixed(1)};
+		varying float vKind;
+		const float FROM = ${BEAM.from.toFixed(1)}, TO = ${BEAM.to.toFixed(1)}, LONG = ${BEAM.long.toFixed(1)}, BACK = ${BEAM.back.toFixed(2)};
 		float dot3(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 		float noise(vec2 p) {
 			vec2 i = floor(p), f = fract(p);
@@ -65,24 +84,36 @@ const beamMaterial = () =>
 			return mix(mix(dot3(i), dot3(i + vec2(1, 0)), f.x), mix(dot3(i + vec2(0, 1)), dot3(i + vec2(1, 1)), f.x), f.y);
 		}
 		void main() {
-			float t = vAt.y;
-			float x = vAt.x / mix(FROM, TO, t);
-			// Un cono pieno: tanta luce in tutto il corpo, che solo verso i lati si perde piano.
-			float round = max(0.0, 1.0 - x * x);
-			float body = smoothstep(1.0, 0.25, abs(x)) * 0.75 + exp(-x * x * 9.0) * 0.35;
-			// L'aria si mangia la luce poco per volta, e in fondo non resta una riga.
-			float far = exp(-t * 1.05) * smoothstep(1.0, 0.4, t) * smoothstep(0.0, 0.015, t);
-			// Pulviscolo che passa nel raggio: velature larghe, e lame sottili che partono dalla lampada.
-			vec2 at = vec2(vAt.x, t * LONG);
-			float veil = noise(at * vec2(0.22, 0.10) + vec2(uTime * 0.35, -uTime * 0.6)) * 0.62 + noise(at * vec2(0.55, 0.24) - vec2(uTime * 0.5, uTime * 0.9)) * 0.38;
-			float blades = noise(vec2(x * 7.0 + 20.0, uTime * 0.5 + t * 1.5));
-			float air = mix(1.0, 0.5 + 0.9 * veil, smoothstep(0.03, 0.3, t)) * (0.8 + 0.4 * blades);
-			// La lampada abbaglia, di più quando punta verso chi guarda.
-			float glare = exp(-t * 16.0) * 0.55 * round;
-			float light = (body * far * air + glare) * uPower * (1.0 + 0.45 * max(vToward, 0.0));
-			// Dove è più intensa schiarisce verso il bianco.
-			light = 1.0 - exp(-light * 1.25);
-			gl_FragColor = vec4(mix(vec3(1.0, 0.80, 0.48), vec3(1.0, 0.95, 0.80), light) * light, 1.0);
+			float light, warm;
+			if (vKind > 1.5) {
+				float r = length(vAt), rim = max(0.0, 1.0 - r);
+				light = (exp(-r * r * 60.0) * 0.9 + rim * rim * rim * 0.34) * (1.0 + 0.35 * abs(vToward));
+				warm = r * 1.6;
+			} else {
+				bool back = vKind > 0.5;
+				float t = vAt.y, size = back ? BACK : 1.0;
+				float x = vAt.x / mix(FROM, TO * size, t);
+				float rim = max(0.0, 1.0 - x * x);
+				// Una campana morbida, con il centro appena più vivo: nessun punto in cui il cono "finisce".
+				float body = exp(-x * x * 6.0) * rim * rim;
+				float core = exp(-x * x * 60.0) * exp(-t * 5.0);
+				// Raggi sottili dalle lenti, larghi e stretti, che si sciolgono con la distanza.
+				float rays = mix(0.55 + 0.9 * noise(vec2(x * 9.0 + 20.0, uTime * 0.25)), 1.0, smoothstep(0.1, 0.75, t));
+				// La luce si divide su un cono sempre più largo, e l'aria si beve il resto.
+				float far = 1.0 / (1.0 + t * 4.2) * pow(1.0 - t, 1.15) * smoothstep(0.0, 0.012, t);
+				// L'umidità nell'aria: grandi velature lente, che si notano appena.
+				vec2 at = vec2(vAt.x, t * LONG * size);
+				float veil = noise(at * vec2(0.13, 0.06) + vec2(uTime * 0.2, -uTime * 0.35)) * 0.65 + noise(at * vec2(0.34, 0.15) - vec2(uTime * 0.3, uTime * 0.5)) * 0.35;
+				float air = mix(1.0, 0.55 + 0.9 * veil, smoothstep(0.05, 0.5, t));
+				light = (body * rays * air * 1.25 + core * 0.8) * far * (back ? 0.38 : 1.0) * (1.0 + 0.5 * max(vToward, 0.0));
+				warm = t * 2.2;
+			}
+			light = 1.0 - exp(-light * uPower * 1.3);
+			// Bianca e calda alla lampada, dorata subito dopo, e lontano prende il colore freddo della notte.
+			vec3 tint = mix(mix(vec3(1.0, 0.95, 0.80), vec3(1.0, 0.83, 0.52), smoothstep(0.0, 0.5, warm)), vec3(0.80, 0.86, 0.92), smoothstep(0.6, 2.0, warm) * (vKind > 1.5 ? 0.0 : 1.0));
+			// Un nulla di grana, perché una sfumatura così lunga non si veda a gradini.
+			light = max(0.0, light + (dot3(gl_FragCoord.xy) - 0.5) / 255.0 * step(0.001, light));
+			gl_FragColor = vec4(tint * light, 1.0);
 		}`,
 		blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
 		transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -200,7 +231,7 @@ export class IslandLife {
 		if (work === 'lighthouse') wind(quarter.at(...MILL_AT), 'work')
 		if (annex?.good === 'flour') wind(annex.spot, 'step')
 		if (work === 'lighthouse') {
-			const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 1, 1, 1).translate(0, 0.5, 0), this.beam)
+			const mesh = new THREE.Mesh(beamShape(), this.beam)
 			mesh.frustumCulled = false
 			mesh.renderOrder = GLOW_ORDER
 			mesh.position.set(site.x, base + LAMP_HEIGHT, site.z)
@@ -262,11 +293,13 @@ export class IslandLife {
 			const { x, y, z } = mesh.position
 			lights.add({ x, y, z, floor: ground, reach: 17, color: LAMPLIGHT, power: power * 0.6 })
 			const [sin, cos] = [Math.sin(mesh.rotation.y), Math.cos(mesh.rotation.y)]
+			// Sull'acqua il fascio lascia un chiarore largo che cresce dove il cono la tocca; dietro la torre, appena un'ombra di luce.
 			for (let i = 0; i < 6; i++) {
 				const t = (i + 1.2) / 6.2
 				const far = BEAM.long * t
-				lights.add({ x: x + sin * far, y: 0, z: z + cos * far, floor: 0, reach: 7 + 14 * t, color: BEAMLIGHT, power: power * 0.42 * Math.sin(Math.PI * (0.12 + t * 0.8)) })
+				lights.add({ x: x + sin * far, y: 0, z: z + cos * far, floor: 0, reach: 8 + 16 * t, color: BEAMLIGHT, power: power * 0.15 * Math.sin(Math.PI * (0.05 + t * 0.85)) })
 			}
+			lights.add({ x: x - sin * 30, y: 0, z: z - cos * 30, floor: 0, reach: 15, color: BEAMLIGHT, power: power * 0.05 })
 		}
 	}
 
