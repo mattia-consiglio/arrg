@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boundsOf, GATE, moved, originOf, PITCH, seaAt, sidesOf, WALL, wallDistance } from './chart'
+import { boundsOf, GATE, GATE_GAP, GATES, moved, originOf, PITCH, seaAt, sidesOf, WALL, wallDistance } from './chart'
 import { FIRST_ATLAS, generateAtlas } from './atlas'
 import { distance, Navigator, shoreDistance } from './path'
 import type { Point } from './types'
@@ -49,6 +49,11 @@ describe('la mappa dei mari', () => {
 		expect(wallDistance({ x: edge, z: 0 }, open)).toBeCloseTo(GATE)
 		expect(wallDistance({ x: edge, z: GATE + 8 }, open)).toBeLessThan(0)
 		expect(wallDistance({ x: edge - WALL - 3, z: 300 }, open)).toBeCloseTo(3)
+		for (const z of GATES) {
+			expect(wallDistance({ x: -edge, z }, open)).toBeCloseTo(GATE)
+			expect(wallDistance({ x: z, z: edge }, open)).toBeCloseTo(GATE)
+			expect(wallDistance({ x: edge, z }, shut)).toBeLessThan(0)
+		}
 	})
 })
 
@@ -71,6 +76,23 @@ describe('rotte tra i mari', () => {
 				expect(tightest(wide, from, path)).toBeGreaterThan(2)
 			}
 	}, 30_000)
+
+	it('si passa dal varco più comodo, e davanti a nessuno c\'è un\'isola', () => {
+		const { navigator } = world(1, 2)
+		for (const z of GATES) {
+			const path = navigator.find({ x: 560, z: z + 30 }, { x: 640, z: z + 30 })
+			expect(Math.max(...path.map(p => Math.abs(p.z - z)))).toBeLessThan(31)
+		}
+		expect(navigator.clear({ x: 560, z: GATE_GAP }, { x: 640, z: GATE_GAP })).toBe(true)
+		expect(navigator.clear({ x: 560, z: 0 }, { x: 640, z: GATE_GAP })).toBe(false)
+		const pushed = { x: 600, z: GATE_GAP + GATE }
+		navigator.offWall(pushed, 2.5)
+		expect(pushed.z).toBeCloseTo(GATE_GAP + GATE - 2.5)
+		for (const atlas of [FIRST_ATLAS, ...Array.from({ length: 60 }, (_, i) => generateAtlas(i + 1))])
+			for (const gate of GATES)
+				for (const s of [-1, 1])
+					for (const at of [{ x: (s * PITCH) / 2, z: gate }, { x: gate, z: (s * PITCH) / 2 }]) expect(shoreDistance(atlas.islands, at)).toBeGreaterThan(80)
+	})
 
 	it('chi è già in linea con il varco tira dritto', () => {
 		const { navigator } = world(1, 2)

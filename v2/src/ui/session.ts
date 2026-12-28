@@ -26,7 +26,7 @@ import { listen } from './input'
 import { RouteHandles } from './routeHandles'
 import { FACTIONS } from '../sim/factions'
 import { suggestRoutes } from '../sim/advice'
-import { GATE, originOf, PITCH, seaAt } from '../sim/chart'
+import { GATE, GATE_GAP, GATES, originOf, PITCH, seaAt } from '../sim/chart'
 import { goodsIn, seaIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
 import { Cloud } from './cloud'
 import { Anchored, type Box } from './anchored'
@@ -338,7 +338,7 @@ export class Session {
 		window.addEventListener('click', this.clicked)
 		document.addEventListener('visibilitychange', this.visibility)
 		this.frame = requestAnimationFrame(this.tick)
-		if (saved?.joined) this.say("Ora i mari sono un'unica mappa, divisi da mura: battendo l'ammiraglio si apre il varco verso il mare accanto", 12)
+		if (saved?.joined) this.say("Ora i mari sono un'unica mappa, divisi da mura: battendo l'ammiraglio si aprono i varchi verso il mare accanto", 12)
 		if (wasLost()) this.say('La scheda video si era interrotta: ora la grafica è più leggera. Puoi rialzarla dalle Impostazioni', 9)
 	}
 
@@ -840,7 +840,7 @@ export class Session {
 		const next = seas.find(sea => !sea.open)!
 		this.say(
 			closed === next.number
-				? `${next.name}: il varco è chiuso. Si apre battendo ${seas[closed - 2].admiral}`
+				? `${next.name}: i varchi sono chiusi. Si aprono battendo ${seas[closed - 2].admiral}`
 				: `Oltre queste mura non si passa ancora. Il prossimo mare ad aprirsi è il ${next.name}`,
 			5,
 		)
@@ -1421,24 +1421,30 @@ export class Session {
 			}
 	}
 
-	/** Il nome di ogni mare sulla mappa, e un lucchetto sul varco che si aprirà. */
+	/** Il nome di ogni mare sulla mappa, e un lucchetto sui varchi che si apriranno. */
 	private nameSeas(map: boolean, written: Box[], used: Set<string>) {
 		const { seas, ports } = this.game.world
 		const next = seas.find(sea => !sea.open)
 		if (next) {
 			const { x, z } = originOf(next.number)
 			const from = originOf(next.number - 1)
-			const at = { x: (x + from.x) / 2, z: (z + from.z) / 2 }
-			const near = Math.hypot(at.x - this.view.focus.x, at.z - this.view.focus.z) < GATE * 3
-			if (map ? !this.editing : near) {
-				const el = this.label('gate', used)
-				if (!el.firstChild) el.innerHTML = '<img alt=""><b>Varco chiuso</b><small></small>'
+			for (const gate of GATES) {
+				const at = { x: (x + from.x) / 2 + (x === from.x ? gate : 0), z: (z + from.z) / 2 + (x === from.x ? 0 : gate) }
+				const near = Math.hypot(at.x - this.view.focus.x, at.z - this.view.focus.z) < GATE * 3
+				// Da lontano i lucchetti di lato finirebbero sulla scritta di quello in mezzo.
+				const crowded = !!gate && (GATE_GAP * window.innerHeight) / this.view.reach < 130
+				if (map ? this.editing || crowded : !near) continue
+				const el = this.label(`gate${gate}`, used)
+				if (!el.firstChild) el.innerHTML = '<img alt=""><b></b><small></small>'
 				el.querySelector('img')!.src = iconUrl('lock')
-				el.querySelector('small')!.textContent = `si apre battendo ${seas[next.number - 2].admiral}`
+				// Sulla mappa la scritta sta solo sul varco di mezzo, sugli altri basta il lucchetto.
+				const told = !map || !gate
+				el.querySelector('b')!.textContent = !told ? '' : map ? 'Varchi chiusi' : 'Varco chiuso'
+				el.querySelector('small')!.textContent = told ? `${map ? 'si aprono' : 'si apre'} battendo ${seas[next.number - 2].admiral}` : ''
 				el.className = 'tag port gate'
 				this.place(el, at, map ? 0 : 9)
 				const p = this.view.toScreen(at)
-				if (map) written.push({ left: p.x - 80, right: p.x + 80, top: p.y - 66, bottom: p.y })
+				if (map && told) written.push({ left: p.x - 80, right: p.x + 80, top: p.y - 66, bottom: p.y })
 			}
 		}
 		// Da vicino basta il nome delle isole.
