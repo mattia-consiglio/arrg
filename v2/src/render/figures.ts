@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { GoodId } from '../sim/types'
-import { BODY, FIST, FORE, HIP, HIPS, NECK, PRESS, SHOULDER, SHOULDERS, UPPER, type Grip } from './body'
+import { BODY, FIST, FORE, HIP, HIPS, HOLD, NECK, PRESS, SHOULDER, SHOULDERS, UPPER, type Grip } from './body'
 import { Builder, type Paint, type Ring } from './builder'
 import { anvil, cart, casting, ore } from './buildings'
 import { CARGO, rings } from './cargo'
@@ -484,7 +484,7 @@ const SHOULDERED: Partial<Record<Part, [number, number, number, number, number, 
 /** Ciò che si porta tra le braccia: metà larghezza, e quanto il fondo sta sotto l'origine. Le mani lo reggono da lì. */
 const CRADLED: Partial<Record<Part, [number, number]>> = { rations: [0.262, 0.21], ingots: [0.25, 0.2], bullion: [0.25, 0.2], chest: [0.212, 0.185], crate: [0.25, 0.215] }
 /** A che altezza sta il fondo di ciò che si porta tra le braccia, in metri. */
-const CRADLE = 0.94
+const CRADLE = 0.87
 /** L'incudine davanti al fabbro: quanto è alta e quanto è avanti, in metri. */
 export const ANVIL = { high: 0.945, ahead: 0.98 }
 /** L'orlo del carrello della miniera, visto da chi spinge: quanto è avanti e quanto è alto, in metri. */
@@ -748,8 +748,13 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 		const ahead = load.part === 'chest' ? 0.43 : 0.37
 		const [wide, deep] = CRADLED[load.part] ?? [0.25, 0.21]
 		put(load.part, upper, 0, CRADLE + deep, ahead, 0, 0, load.color)
-		// Le mani stanno sotto, a cucchiaio: palmo in su, dita verso il centro, e l'avambraccio scende lungo il fianco.
-		for (const s of SIDES) press(s, { x: s * wide, y: CRADLE, z: ahead - 0.05 }, { x: 0, y: -1, z: 0 }, { x: -s * 0.85, y: 0, z: 0.5 }, 'open', [0.8, -0.4, -0.5])
+		// Il palmo sta sul fianco e le dita, piegate alle nocche, reggono il fondo da sotto.
+		for (const s of SIDES) {
+			palm.set(s * (wide + HOLD.out), CRADLE + HOLD.up, ahead - 0.04)
+			away.set(s, 0, 0)
+			nail.set(0, -1, 0.22).normalize()
+			arm(s, 'hook', [0.7, -0.5, -0.6])
+		}
 		return
 	}
 	/** Un attrezzo messo in `at`, girato di `pitch` e `yaw` rispetto al busto; ogni mano stringe un punto del manico, sempre lo stesso. */

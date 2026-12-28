@@ -31,10 +31,12 @@ export type Grip = 'open' | 'fist' | 'hook'
 export const FIST = { out: 0.046, down: 0.1 }
 /** Dal polso al punto del palmo che appoggia. */
 export const PRESS = { out: 0.03, down: 0.05 }
+/** Dallo spigolo in basso di una cassa al polso, con il palmo sul fianco e le dita piegate sotto il fondo. */
+export const HOLD = { out: 0.028, up: 0.114 }
 
 /** Una mano: il palmo, quattro dita e il pollice in avanti. L'origine è il polso, le dita vanno in giù e il palmo guarda verso il corpo; `s` è il lato. Un manico nel pugno corre lungo `z`. */
 const hand = (s: number, grip: Grip) => (b: Builder) => {
-	b.loft([ring(-0.105, 0.022, 0.038), ring(-0.085, 0.027, 0.046), ring(-0.04, 0.026, 0.041), ring(0.005, 0.0245, 0.028), ring(0.03, 0.027, 0.03)], 8, flesh())
+	b.loft([ring(-0.105, 0.022, 0.038), ring(-0.085, 0.027, 0.046), ring(-0.04, 0.026, 0.041), ring(-0.004, 0.0245, 0.028), ring(0.012, 0.022, 0.024), ring(0.024, 0.012, 0.013)], 8, flesh())
 	for (let i = 0; i < 4; i++) {
 		const z = (i - 1.5) * 0.0215
 		const long = 0.062 - Math.abs(i - 1.3) * 0.008
