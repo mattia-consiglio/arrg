@@ -265,6 +265,21 @@ export interface Port {
 	/** Ora vera fino a cui nessuno può attaccarlo. */
 	truceUntil: number
 	garrison: Garrison
+	/** I rapporti di contrabbando, finché il porto è nemico. */
+	contact: Contact
+	/** Quanto rende in più un porto conquistato dove il giocatore era già conosciuto: 1 è normale. */
+	welcome: number
+}
+
+/** Come va il contrabbando con un porto nemico. */
+export interface Contact {
+	/** Consegne riuscite, meno quelle finite male. */
+	trust: number
+	/** Spazio di merce comprata e venduta da poco: cala con il tempo. */
+	bought: number
+	sold: number
+	/** Il giocatore è stato Socio: la gente se ne ricorda anche dopo un attacco. */
+	friend: boolean
 }
 
 /** Ciò che si può potenziare in un porto, ognuno con il suo livello. */
@@ -286,6 +301,9 @@ export interface Stop {
 	least?: number
 	/** Svuota la cassa del porto. L'oro diventa del giocatore arrivando alla prima tappa. */
 	collect?: boolean
+	/** In un porto nemico: quanta parte della sua quantità usare, e se arrivarci solo col buio. */
+	dose?: number
+	dark?: boolean
 	/** Punti di navigazione verso la tappa successiva. */
 	via: Point[]
 }
@@ -347,6 +365,10 @@ export type GameEvent =
 	| { type: 'built'; category: CategoryId; portId: number }
 	| { type: 'suspended'; what: 'route' | 'garrison'; portId: number }
 	| { type: 'sold'; gold: number; /** Vero se è soprattutto oro raccolto dalle casse. */ chests: boolean; portId: number; at: Point }
+	/** Uno scambio di contrabbando riuscito. `standing`: la fiducia è salita di un gradino. */
+	| { type: 'smuggled'; portId: number; bought: { good: GoodId; amount: number } | null; paid: number; earned: number; standing: string | null; at: Point }
+	/** Contrabbando scoperto. `chased`: le navi di guardia inseguono il mercantile. */
+	| { type: 'caught'; portId: number; shipId: number; lost: number; paid: number; chased: boolean }
 	| { type: 'shipSold'; gold: number; portId: number }
 	| { type: 'ranOut'; supply: GoodId }
 	| { type: 'lostInterest'; shipId: number }

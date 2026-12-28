@@ -62,6 +62,12 @@ export function traderBerth(islands: Land[], port: Quay, index: number) {
 	return index ? place(port, (index % 2 ? 14 : -14) * open, 22 + 13 * Math.floor((index - 1) / 2)) : place(port, -11 * open, 4)
 }
 
+/** Una cala appartata, lontana dal molo e dai cannoni delle torri: qui i contrabbandieri aspettano le barche del porto. */
+export function coveBerth(islands: Land[], port: Quay, index: number) {
+	const open = openSide(islands, port)
+	return place(port, -(40 + 13 * index) * open, 14)
+}
+
 /** Al largo del pontile, in linea con il posto di ormeggio: da qui si entra di poppa e si esce di prua. */
 export const approachTo = (port: Quay, ship: Hull, side: number) =>
 	place(port, Math.sign(side) * offside(ship), PIER.end + shipLength(ship.level) / 2 + 3)

@@ -2,7 +2,7 @@ import { boundsOf, idIn, moved, originOf, PORTS_EACH } from '../sim/chart'
 import { isWarship, type WarshipId, NO_GEAR, NO_GOODS, pointsFor, STARTING_MOOD, STARTING_GOODS, statsFor, WORLD_SIZE } from '../sim/data'
 import type { SavedSea } from '../sim/founding'
 import type { Volumes } from '../audio/sound'
-import { SEA_CELLS, type Game, type SavedGame, type SavedGuard, type SavedPlayer, type SavedPort, type SavedRoute, type SavedWarship } from '../sim/game'
+import { SEA_CELLS, type Game, type SavedGame, type SavedContact, type SavedGuard, type SavedPlayer, type SavedPort, type SavedRoute, type SavedWarship } from '../sim/game'
 import type { Gear, GoodId, Goods, Ship, Trials } from '../sim/types'
 import { FOG_CELL } from '../sim/vision'
 
@@ -209,6 +209,14 @@ function mend(game: SavedGame): SavedGame {
 			earned: orElse(route.earned, 0),
 			ship: route.ship && { ...route.ship, hp: orElse(route.ship.hp, FULL), gold: orElse(route.ship.gold, 0), gear: whole(route.ship.gear), cargo: goods(route.ship.cargo) },
 		})),
+		contacts: game.contacts?.map(({ id, friend, ...contact }) => ({
+			id,
+			friend: !!friend,
+			trust: orElse(contact.trust, 0),
+			bought: orElse(contact.bought, 0),
+			sold: orElse(contact.sold, 0),
+			welcome: orElse(contact.welcome, 1),
+		})),
 		fleet: game.fleet?.map(ship => ({ ...ship, hp: orElse(ship.hp, FULL) })),
 	}
 }
@@ -407,6 +415,9 @@ export function writeSave({ world, map, vision }: Game, ship: Ship) {
 					.map(({ guards, home, hp }): SavedGuard => ({ ...home, port: guards!, hp })),
 				...respawns.filter(r => r.spawn.guards).map(({ spawn, left }): SavedGuard => ({ ...spawn.home, port: spawn.guards!, left })),
 			],
+			contacts: ports
+				.filter(({ contact, welcome }) => welcome !== 1 || contact.friend || contact.trust || contact.bought || contact.sold)
+				.map(({ id, contact, welcome }): SavedContact => ({ ...contact, id, welcome })),
 			fleet: ships
 				.filter(s => s.owner === 'player' && isWarship(s))
 				.map(({ x, z, heading, hp, level, points, category, post }): SavedWarship => ({

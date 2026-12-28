@@ -25,7 +25,7 @@ function whereabouts(good: GoodId, session: Session): { text: string; search?: S
 		const built = mine.some(p => p.step?.to !== good || p.levels.step)
 		return { text: `Porti tuoi che possono farne: ${listed(mine.map(p => p.name))}${built ? '' : '. La lavorazione è ancora da costruire'}`, search }
 	}
-	if (makers.length) return { text: `Porti nemici che possono farne: ${listed(makers.map(p => p.name))}. Prima vanno conquistati`, search }
+	if (makers.length) return { text: `Porti nemici che possono farne: ${listed(makers.map(p => p.name))}. Vanno conquistati, oppure un mercantile la compra lì di contrabbando`, search }
 	const from = recipeOf(session.game, good)
 	return { text: `Nessun porto conosciuto ce l'ha. ${from.length ? `Si fa lavorando ${listed(from.map(lower))}: esplora` : 'Esplora'} per trovare chi lo produce` }
 }

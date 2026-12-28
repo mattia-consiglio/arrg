@@ -75,7 +75,7 @@ export const seaIn = ({ seas }: Pick<World, 'seas'>, p: Point): Sea => seas[seaA
 /** Quanto si lavora a una certa ora. Dove il sole non sorge mai si fanno i turni, e il ritmo non cala. */
 export const paceIn = (time: number, sea: Pick<SeaInfo, 'rule'>) => (sea.rule !== 'night' && nightIn(time, sea) ? NIGHT_PACE : 1)
 
-type PortPlan = Omit<Port, 'far' | 'sea' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'share' | 'pace' | 'quality' | 'buys' | 'sells'>
+type PortPlan = Omit<Port, 'far' | 'sea' | 'name' | 'chest' | 'stock' | 'levels' | 'truceUntil' | 'garrison' | 'contact' | 'welcome' | 'share' | 'pace' | 'quality' | 'buys' | 'sells'>
 
 /** Dal secondo mare in poi alcuni porti lavorano cotone e oro invece della canna da zucchero. */
 const FAR_PORTS: Record<number, Partial<PortPlan>> = {

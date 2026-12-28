@@ -30,7 +30,7 @@ export function GoodSheet({ good, session, show, leave, openPort }: SheetProps) 
 		['Chi la lavora', all.filter(d => !d.makes && !d.stock && d.works)],
 		['Chi la compra e basta', all.filter(d => !d.makes && !d.stock && !d.works && d.buys)],
 	]
-	const canCarry = session.sourcesOf(good).length > 0
+	const canCarry = session.sourcesOf(good).length > 0 || session.smugglersOf(good).length > 0
 	return (
 		<>
 			<div className="row">

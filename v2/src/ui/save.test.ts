@@ -153,5 +153,27 @@ describe('partite salvate', () => {
 		expect(parseSave(JSON.parse(JSON.stringify({ ...version5(), routes })))!.game.routes[0].stops[0].least).toBe(0)
 	})
 
+	it('la fiducia dei porti nemici e le tappe di contrabbando restano salvate, e chi non le ha riparte da sconosciuto', () => {
+		const memory = new Map<string, string>()
+		vi.stubGlobal('localStorage', { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => memory.set(k, v), removeItem: (k: string) => memory.delete(k) })
+		const game = reopen(version5())
+		const at = (id: number) => game.world.ports.find(p => p.id === id)!
+		expect(at(6).contact).toEqual({ trust: 0, bought: 0, sold: 0, friend: false })
+		expect(at(1).welcome).toBe(1)
+		at(6).contact = { trust: 7, bought: 3, sold: 0, friend: false }
+		at(2).welcome = 1.1
+		game.world.routes[0].stops = [{ portId: 1, deliver: 'auto', load: null, via: [] }, { portId: 6, deliver: 'auto', load: 'plank', dose: 1, dark: true, via: [] }]
+		writeSave(game, game.player!)
+		const { game: saved } = parseSave()!
+		const again = new Game(1, saved)
+		expect(again.world.ports.find(p => p.id === 6)!.contact.trust).toBe(7)
+		expect(again.world.ports.find(p => p.id === 2)!.welcome).toBe(1.1)
+		expect(again.world.routes[0].stops[1]).toMatchObject({ portId: 6, load: 'plank', dose: 1, dark: true })
+		// Un numero rovinato vale zero, e la partita si apre lo stesso.
+		saved.contacts![0].trust = NaN
+		const broken = parseSave(JSON.parse(JSON.stringify({ ...JSON.parse(memory.get('arrg2.save')!), contacts: saved.contacts })))
+		expect(broken!.game.contacts![0].trust).toBe(0)
+	})
+
 	afterEach(() => vi.unstubAllGlobals())
 })
