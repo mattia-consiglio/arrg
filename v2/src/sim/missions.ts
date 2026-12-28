@@ -220,7 +220,7 @@ export const MISSIONS: Mission[] = [
 		...reach(4),
 	},
 	{
-		id: 'isola', chapter: 2, title: "Prendi un'isola intera", reward: { gold: 250, goods: { plank: 8, ingot: 3 } },
+		id: 'isola', chapter: 2, title: "Prendi un'isola intera", reward: { gold: 250, goods: { plank: 10, ingot: 3 } },
 		text: game => {
 			const island = closestToWhole(game)
 			return island && held(game, island) ? `Conquista tutti i porti di ${island.name}` : "Conquista tutti i porti di un'isola grande"
