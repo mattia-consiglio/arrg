@@ -5,7 +5,7 @@ import { TEMPO } from '../sim/assault'
 import { darkness } from '../sim/monsters'
 import { berthAt } from '../sim/quay'
 import { seaIn, skyTime } from '../sim/seas'
-import type { BeastId, GameEvent, HitLook, Lair, Point, Port, Route, Ship, Shot, ShotLook } from '../sim/types'
+import type { BeastId, Circle, GameEvent, HitLook, Lair, Point, Port, Route, Ship, Shot, ShotLook } from '../sim/types'
 import { Acid, Bolts } from './assaults'
 import { BeastRig } from './beastRig'
 import { createBeastMaterials, prepareSkin, type BeastMaterials } from './beastMaterial'
@@ -73,6 +73,7 @@ const SHOTS: Record<ShotLook, THREE.Color> = {
 /** Quanto forte si sente un colpo, sulla nave e nell'inquadratura. */
 const FORCE: Record<HitLook, number> = { ball: 1, venom: 0.7, spit: 0.7, shock: 0.5, claw: 1.1, bite: 1, ram: 1.6, slap: 1.7 }
 const LAIR_COLOR = 0xb26bff
+const HIDEOUT_COLOR = 0xe0402a
 /** Fin dove arriva la luce di un mostro di livello 1. */
 const GLOW_REACH = 10
 const RISKY_ROUTE = new THREE.Color(0xff7a55)
@@ -188,6 +189,11 @@ export class View {
 	private readonly routeDashes: THREE.InstancedMesh
 	private readonly dangerZones = new THREE.Group()
 	private readonly zoneMaterial = new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.16, depthWrite: false })
+	/** Le zone di mare in cui si nasconde chi si sta cercando. */
+	hideouts: Circle[] = []
+	private readonly hideoutZones = new THREE.Group()
+	private readonly hideoutEdge = new THREE.MeshBasicMaterial({ color: HIDEOUT_COLOR, transparent: true, opacity: 0.9, depthWrite: false })
+	private readonly hideoutFill = new THREE.MeshBasicMaterial({ color: HIDEOUT_COLOR, transparent: true, opacity: 0.2, depthWrite: false })
 	private readonly lairFill = new THREE.MeshBasicMaterial({ color: LAIR_COLOR, transparent: true, opacity: 0.2, depthWrite: false })
 	private readonly lairEdge = new THREE.MeshBasicMaterial({ color: LAIR_COLOR, transparent: true, opacity: 0.5, depthWrite: false })
 	private readonly safeMaterial = new THREE.MeshBasicMaterial({ color: 0xa8f0c0, transparent: true, opacity: 0.4 })
@@ -270,7 +276,7 @@ export class View {
 		this.routeDashes.setColorAt(0, SAFE_ROUTE)
 		this.dangerZones.visible = false
 		this.scene.add(this.dangerZones)
-		this.scene.add(this.lairZones, this.night.mesh, this.clouds.mesh)
+		this.scene.add(this.hideoutZones, this.lairZones, this.night.mesh, this.clouds.mesh)
 		for (const m of [this.balls, this.dashes, this.blindDashes, this.routeDashes]) {
 			m.frustumCulled = false
 			m.count = 0
@@ -1135,6 +1141,7 @@ export class View {
 			// Un porto nemico senza più difensori mostra fin dove bisogna arrivare per prenderlo.
 			this.safeRing(port).visible = port.owner === 'player' || (this.game.isPrize(port) && this.game.vision.knows(port.dock))
 
+		this.syncHideouts()
 		this.syncRoutes()
 
 		// La rotta è una fila di trattini che scorre verso la meta.
@@ -1169,6 +1176,29 @@ export class View {
 		}
 		this.dashes.count = this.blindDashes.count = n
 		this.dashes.instanceMatrix.needsUpdate = true
+	}
+
+	private syncHideouts() {
+		const { children } = this.hideoutZones
+		while (children.length < this.hideouts.length) {
+			const zone = new THREE.Group()
+			const edge = (inner: number) => new THREE.Mesh(new THREE.RingGeometry(inner, 1, 96), this.hideoutEdge)
+			// Il bordo spesso serve solo sulla mappa, dove il cerchio è piccolo.
+			zone.add(new THREE.Mesh(new THREE.CircleGeometry(1, 96), this.hideoutFill), edge(0.99), edge(0.96))
+			zone.rotation.x = -Math.PI / 2
+			// Sopra la nebbia, che altrimenti la coprirebbe.
+			for (const part of zone.children) part.renderOrder = 3
+			this.hideoutZones.add(zone)
+		}
+		for (const [i, zone] of children.entries()) {
+			const area = this.hideouts[i]
+			zone.visible = !!area
+			if (!area) continue
+			zone.position.set(area.x, 0.2, area.z)
+			zone.scale.set(area.r, area.r, 1)
+			zone.children[1].visible = this.mapBlend <= 0.5
+			zone.children[2].visible = this.mapBlend > 0.5
+		}
 	}
 
 	private safeRing({ id, dock, safeRadius }: Port) {
