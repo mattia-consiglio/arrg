@@ -278,6 +278,9 @@ export interface LoadedGame {
 	joined: boolean
 }
 
+/** La partita salvata, solo da guardare: a salvare resta la finestra che la sta giocando. */
+export const peekSave = () => parseSave()
+
 /** La partita salvata e i secondi passati da allora. Da qui in poi è questa finestra a salvare. */
 export function loadSave(): LoadedGame | undefined {
 	const saved = parseSave()
@@ -468,9 +471,15 @@ export function writeSettings(settings: Settings) {
 }
 
 const LOST_KEY = 'arrg2.gpuLost'
+const BARE_KEY = 'arrg2.bare'
+
+/** La scheda video è caduta anche con gli effetti ridotti: si toglie tutto il superfluo. */
+export const isBare = () => localStorage.getItem(BARE_KEY) !== null
+export const clearBare = () => localStorage.removeItem(BARE_KEY)
 
 /** La scheda video si è interrotta: al prossimo avvio si parte leggeri, e si spiega perché. */
 export function markLost() {
+	if (!loadSettings().richEffects) localStorage.setItem(BARE_KEY, 'yes')
 	writeSettings({ ...loadSettings(), richEffects: false, cubeFog: false })
 	localStorage.setItem(LOST_KEY, 'yes')
 }

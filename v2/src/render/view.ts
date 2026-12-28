@@ -10,12 +10,14 @@ import { Acid, Bolts } from './assaults'
 import { BeastRig } from './beastRig'
 import { createBeastMaterials, prepareSkin, type BeastMaterials } from './beastMaterial'
 import { beastGeometry, beastScale, GLOWS, LURE, sculptAll } from './beastModel'
-import { Diagnosis } from './diagnosis'
+import { Diagnosis, nameOf, type Scene as TestScene } from './diagnosis'
+import { GraphicsTrail } from './trail'
 import { HullWater } from './hullWater'
 import { merge } from './islandLife'
 import { createIslandMaterials, type IslandMaterials } from './islandSkin'
 import { Atmosphere, patched } from './materials'
 import { Clouds } from './clouds'
+import { Lights, sourcesOf } from './lights'
 import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
 import { towerGeometry, towerMuzzle } from './towerModel'
@@ -155,7 +157,8 @@ export class View {
 	private readonly bolts = new Bolts()
 	private readonly acid = new Acid()
 	private readonly facing = new THREE.Vector3()
-	private readonly night = new Night()
+	private readonly lights = new Lights()
+	private readonly night = new Night(this.lights.map.texture)
 	private readonly clouds: Clouds
 	/** La rotta nel mare mai visto, disegnata sopra le nuvole. */
 	private readonly blindDashes: THREE.InstancedMesh
@@ -163,6 +166,8 @@ export class View {
 	private readonly muzzles = new WeakMap<Shot, THREE.Vector3>()
 	/** Finestre e fanali di tutte le navi. */
 	private readonly lamps = lampMaterial()
+	/** Vero finché l'immagine delle luci non è tornata nera. */
+	private lit = true
 	private readonly lairZones = new THREE.Group()
 	private readonly balls: THREE.InstancedMesh
 	private readonly dashes: THREE.InstancedMesh
@@ -204,6 +209,10 @@ export class View {
 	private readonly raycaster = new THREE.Raycaster()
 	/** Solo quando si cerca un problema della scheda video. */
 	readonly diagnosis: Diagnosis | null = null
+	/** Cosa la grafica ha appena cominciato a disegnare, da rileggere se la scheda video cade. */
+	private readonly trail: GraphicsTrail | null = null
+	/** Durante il caricamento nasconde i materiali non ancora accesi. */
+	private veil: (() => void) | null = null
 	private mapBlend = 0
 	private time = 0
 	private shake = 0
@@ -217,12 +226,14 @@ export class View {
 		canvas: HTMLCanvasElement,
 		private readonly game: Game,
 		richEffects: boolean,
-		diagnose = false,
+		testing = false,
+		/** Dopo due cadute di fila: niente bordi levigati e niente effetti sull'acqua. */
+		bare = false,
 	) {
 		this.renderer = new THREE.WebGLRenderer({
 			canvas,
-			antialias: true,
-			powerPreference: 'high-performance',
+			antialias: !bare,
+			powerPreference: bare ? 'default' : 'high-performance',
 		})
 		this.renderer.shadowMap.type = THREE.PCFShadowMap
 		this.scene.background = new THREE.Color(0x0a3550)
@@ -276,7 +287,7 @@ export class View {
 		this.routeDashes.setColorAt(0, SAFE_ROUTE)
 		this.dangerZones.visible = false
 		this.scene.add(this.dangerZones)
-		this.scene.add(this.hideoutZones, this.lairZones, this.night.mesh, this.clouds.mesh)
+		this.scene.add(this.hideoutZones, this.lairZones, this.night.mesh, this.lights.haze, this.clouds.mesh)
 		for (const m of [this.balls, this.dashes, this.blindDashes, this.routeDashes]) {
 			m.frustumCulled = false
 			m.count = 0
@@ -314,13 +325,67 @@ export class View {
 		this.scene.add(this.ring, this.rangeRing, this.shelterRing)
 
 		this.barrelGeometry = barrelGeometry()
-		sculptAll(prepareSkin)
 		this.layOut()
 		this.setRichEffects(richEffects)
-		if (diagnose) this.diagnosis = new Diagnosis(this.renderer, this.scene)
+		if (bare) for (const mesh of [this.wakes.mesh, this.hullWater.mesh, this.splashes.mesh, ...this.particles.meshes]) mesh.layers.disableAll()
+		if (testing) this.diagnosis = new Diagnosis(this.renderer, this.scene, this.testScenes())
+		else this.trail = new GraphicsTrail(this.renderer, () => this.situation(bare))
 		this.resize()
 		const player = game.player
 		if (player) Object.assign(this.focus, { x: player.x, z: player.z })
+	}
+
+	/** Una riga per il diario: cosa c'è adesso sullo schermo. */
+	private situation(bare: boolean) {
+		const { world, player } = this.game
+		const { mapBlend, pixelRatio, clouds, ships, balls } = this
+		return [
+			bare ? 'grafica minima' : this.renderer.shadowMap.enabled ? 'effetti ricchi' : 'effetti ridotti',
+			clouds.enabled ? 'nebbia' : 'senza nebbia',
+			mapBlend > 0.5 ? 'mappa' : 'gioco',
+			`livello ${player?.level ?? '-'}`,
+			`mari ${world.seas.length}`,
+			`navi ${ships.size}`,
+			`palle ${balls.count}`,
+			`risoluzione ${pixelRatio.toFixed(2)}`,
+			`buio ${this.dark.toFixed(1)}`,
+		].join(', ')
+	}
+
+	/** Le situazioni della prova guidata: succedono in una copia della partita che non si salva. */
+	private testScenes(): TestScene[] {
+		const { game } = this
+		const smoke = () => {
+			const at = game.player ?? this.focus
+			for (let i = 0; i < 20; i++) {
+				this.particles.muzzle(at.x + i * 0.3 - 3, 1.5, at.z, 1, 0)
+				this.particles.impact(at.x + 6, 1.5, at.z + i * 0.3 - 3, -1, 0)
+			}
+		}
+		const hurt = (share: number) => () => {
+			for (const ship of game.world.ships) ship.hp = Math.max(1, statsFor(ship).maxHp * share)
+		}
+		const near = () => {
+			const { player } = game
+			const others = game.world.ships.filter(s => s !== player && s.category !== 'tower')
+			const kinds = [...new Set(others.map(s => s.category))]
+			if (player) kinds.forEach((kind, i) => Object.assign(others.find(s => s.category === kind)!, { x: player.x + Math.sin(i) * 14, z: player.z + Math.cos(i) * 14 }))
+		}
+		return [
+			{ name: 'cannonate, fumo e schegge', frames: 90, begin: smoke },
+			{ name: 'una nave o un mostro di ogni tipo', frames: 90, begin: near },
+			{ name: 'navi danneggiate', frames: 60, begin: hurt(0.5) },
+			{ name: 'navi in fiamme', frames: 90, begin: hurt(0.2) },
+			{ name: 'notte', frames: 60, begin: () => game.setHour(23) },
+			{ name: 'nebbia', frames: 90, begin: () => this.setLayeredFog(true) },
+			{ name: 'mappa', frames: 150, begin: () => (this.mapOpen = true) },
+			{ name: 'ritorno al gioco', frames: 150, begin: () => (this.mapOpen = false) },
+			{ name: 'effetti ridotti', frames: 60, begin: () => this.setRichEffects(false) },
+		]
+	}
+
+	stopTrail() {
+		this.trail?.dispose()
 	}
 
 	/** Le isole di tutti i mari, anche di quelli chiusi: nella nebbia se ne vede la sagoma. */
@@ -333,7 +398,7 @@ export class View {
 		return darkness(skyTime(this.game.world.time, seaIn(this.game.world, this.game.player ?? this.focus)))
 	}
 
-	/** Mette al loro posto i mari nuovi. Quello del giocatore si costruisce subito, gli altri un po' per volta. */
+	/** Mette al loro posto i mari nuovi, che poi si costruiscono un po' per volta: per primo quello del giocatore. */
 	private layOut() {
 		const { shores, world, player } = this.game
 		const here = player && seaIn(world, player).number
@@ -344,9 +409,76 @@ export class View {
 			this.scene.add(sea.group)
 			this.walls.surround(shore.sea.number)
 			const work = sea.raise()
-			if (shore.sea.number !== here) this.building.push(work)
-			else while (!work.next().done);
+			if (shore.sea.number === here) this.building.unshift(work)
+			else this.building.push(work)
 		}
+	}
+
+	/**
+	 * Tutto ciò che serve per il primo fotogramma, un pezzo per volta: a ogni passo dice cosa sta facendo e
+	 * quanto ne è fatto. Gli shader si accendono uno alla volta, così la scheda video non riceve tutto insieme.
+	 */
+	*prepare(): Generator<{ what: string; share: number }> {
+		const { player, world } = this.game
+		const here = this.seas[player ? seaIn(world, player).number - 1 : 0]
+		const first = this.building[0]
+		while (!first.next().done) yield { what: 'Alzo le isole dal mare', share: here.built * 0.35 }
+		this.building.shift()
+		let made = 0
+		for (const ship of world.ships) {
+			this.ships.set(ship.id, this.makeShip(ship))
+			yield { what: 'Varo navi e mostri', share: 0.35 + (++made / world.ships.length) * 0.25 }
+		}
+		if (!this.diagnosis) yield* this.lightUp()
+		sculptAll(prepareSkin)
+	}
+
+	/** Disegna fotogrammi con un materiale in più alla volta, finché si vede tutto. */
+	private *lightUp() {
+		const on = new Set<string>()
+		const off = new Set<THREE.Object3D>()
+		const names = () => {
+			const seen = new Set<string>()
+			this.scene.traverseVisible(o => {
+				const name = nameOf(o)
+				if (name) seen.add(name)
+			})
+			return seen
+		}
+		// Subito prima di disegnare: così resta spento anche ciò che è nato in questo fotogramma.
+		this.veil = () =>
+			this.scene.traverse(o => {
+				const name = nameOf(o)
+				if (!name || on.has(name) || !o.layers.mask) return
+				o.layers.mask = 0
+				off.add(o)
+			})
+		for (;;) {
+			const { tilesLeft } = this
+			this.render(0)
+			const all = names()
+			const next = [...all].find(name => !on.has(name))
+			if (!next && this.tilesLeft === 0) break
+			// Senza più materiali nuovi restano solo i riquadri di isola inquadrati.
+			if (!next && tilesLeft === this.tilesLeft) break
+			if (next) {
+				this.trail?.announce(next)
+				on.add(next)
+				for (const o of off)
+					if (nameOf(o) === next) {
+						o.layers.mask = 1
+						off.delete(o)
+					}
+			}
+			yield { what: 'Accendo luci, acqua e colori', share: 0.6 + (on.size / (all.size + this.tilesLeft + 1)) * 0.4 }
+		}
+		this.veil = null
+		for (const o of off) o.layers.mask = 1
+	}
+
+	/** Riquadri di isola inquadrati e non ancora costruiti da vicino. */
+	private get tilesLeft() {
+		return this.seas.reduce((sum, sea) => sum + sea.islands.reduce((n, island) => n + island.waiting, 0), 0)
 	}
 
 	private build() {
@@ -698,10 +830,41 @@ export class View {
 		this.wakes.update(this.time, 1 - ease(this.mapBlend))
 		this.particles.update(dt)
 		this.tapMarks.update(dt, this.facing)
+		this.shine()
 		this.diagnosis?.before()
+		this.veil?.()
 		this.renderer.render(this.scene, this.camera)
 		this.diagnosis?.after()
+		this.trail?.after(dt)
 		this.adaptQuality(dt)
+	}
+
+	/** Di notte ogni lampada rischiara ciò che ha vicino. */
+	private shine() {
+		const { lights } = this
+		// Sulla mappa le case sono troppo piccole: le luci si spengono piano.
+		const power = this.lamps.opacity * (1 - ease(this.mapBlend))
+		lights.haze.visible = false
+		if (power < 0.01 && !this.lit) return
+		this.lit = power >= 0.01
+		lights.begin()
+		if (this.lit) {
+			const reach = this.span * 1.6
+			for (const sea of this.seas) sea.shine(lights, this.frustum, power, this.time, this.focus, reach)
+			this.walls.shine(lights, power, this.time, this.focus, reach)
+			for (const { group, lights: panes, glow, fading } of this.ships.values()) {
+				if (!group.visible) continue
+				if (panes) {
+					panes.updateWorldMatrix(true, false)
+					lights.addSources(sourcesOf(panes.geometry), panes.matrixWorld, 0.1, power * fading.share * 0.8, this.time)
+				}
+				if (glow) {
+					const { position: { x, y, z }, scale } = glow.mesh
+					lights.add({ x, y, z, floor: 0, reach: scale.x * 1.5, color: glow.material.color, power: Math.min(1, glow.material.opacity * 1.3) })
+				}
+			}
+		}
+		lights.render(this.renderer, this.camera)
 	}
 
 	/** I covi si vedono dove il mare è esplorato: pieni sulla mappa, solo il bordo da vicino. */
@@ -739,7 +902,7 @@ export class View {
 		const detailed = this.mapBlend < 0.5
 		const knows = (p: Point) => this.game.vision.knows(p)
 		let budget = 1
-		for (const sea of this.seas) budget -= sea.update(dt, this.time, this.focus, detailed, this.lamps.opacity, this.frustum, budget, this.game.world.ships, knows)
+		for (const sea of this.seas) budget -= sea.update(dt, this.time, this.focus, detailed, this.lamps.opacity, this.game.world.time, this.frustum, budget, this.game.world.ships, knows)
 		this.walls.update(dt, detailed, Math.max(1, Math.min(4, this.span / 420)), knows, at => this.particles.bubbles(at.x, at.z))
 	}
 
