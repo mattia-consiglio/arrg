@@ -32,6 +32,7 @@ import { Cloud } from './cloud'
 import { Anchored, type Box } from './anchored'
 import { DamageNumbers } from './damageNumbers'
 import { describeCard } from '../render/trail'
+import { NORMAL, qualityOf } from '../render/quality'
 import { keepAwake } from './awake'
 import { Stress } from './stress'
 import { adoptSave, clearBare, isBare, loadSave, peekSave, loadSettings, markLost, NO_TRIALS, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
@@ -330,10 +331,9 @@ export class Session {
 		this.game = new Game(Date.now() | 0, saved?.game)
 		if (saved) this.catchUp(saved.away)
 		this.applyTrials()
-		if (this.diagnosing) Object.assign(this.settings, { richEffects: true, cubeFog: this.straining })
-		this.view = new View(canvas, this.game, this.settings.richEffects, this.guided, isBare() && !this.diagnosing, this.settings.smoothing)
+		if (this.guided) Object.assign(this.settings, NORMAL, { cubeFog: false })
+		this.view = new View(canvas, this.game, qualityOf(this.settings), this.guided, isBare() && !this.diagnosing)
 		this.view.autoCenter = this.settings.autoCenter
-		this.view.setLayeredFog(this.settings.cubeFog)
 		canvas.addEventListener('webglcontextlost', this.contextLost)
 		this.handles = new RouteHandles(overlay, this.view, this.game.fleet, (route, stops) =>
 			this.setStops(route.id, stops),
@@ -443,12 +443,10 @@ export class Session {
 		this.settings = { ...this.settings, ...patch }
 		writeSettings(this.settings)
 		this.view.autoCenter = this.settings.autoCenter
-		if (patch.richEffects) clearBare()
+		if (patch.richEffects || patch.shadows) clearBare()
 		if (patch.sound) this.sound.set(patch.sound)
 		this.applyTrials()
-		if (patch.cubeFog !== undefined) this.view.setLayeredFog(patch.cubeFog)
-		if (patch.richEffects !== undefined) this.view.setRichEffects(patch.richEffects)
-		if (patch.smoothing !== undefined) this.view.setSmoothing(patch.smoothing)
+		if (Object.keys(patch).some(key => key in NORMAL)) this.view.setQuality(qualityOf(this.settings))
 		this.publish()
 	}
 	private readonly clicked = ({ target }: MouseEvent) => {

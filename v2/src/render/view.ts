@@ -1,5 +1,4 @@
 import { footShade } from './figures'
-import type { Smoothing } from '../ui/save'
 import * as THREE from 'three'
 import { isBeast, knowsHow, shipLength, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
@@ -20,6 +19,9 @@ import { createIslandMaterials, type IslandMaterials } from './islandSkin'
 import { Atmosphere, patched } from './materials'
 import { Clouds } from './clouds'
 import { Lights, sourcesOf } from './lights'
+import { graded, lod } from './lod'
+import { LIGHT, type Quality } from './quality'
+import { Surf } from './surf'
 import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
 import { towerGeometry, towerMuzzle } from './towerModel'
@@ -57,6 +59,8 @@ const FACING = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0
 /** Secondi senza trascinare prima che la visuale torni sulla nave. */
 const AUTO_CENTER_AFTER = 2.5
 const SHADOW_SPAN = 70
+/** Quanti punti dello schermo può essere grande un particolare che si lascia perdere: con pochi dettagli, normali, tutti. */
+const SLACK = [4, 1.5, 0.45]
 /** Quanta mezza mappa deve restare dentro il mondo da vicino: il resto può sporgere, così si arriva bene fino ai bordi. */
 const INSIDE = 0.7
 /** Millisecondi per fotogramma da spendere a costruire i mari che ancora non si vedono, nel gioco e sulla mappa. */
@@ -157,6 +161,8 @@ export class View {
 	editing: Route | null = null
 
 	private readonly scene = new THREE.Scene()
+	/** Quanto si vedono le ombre del sole: sulla mappa e di notte non ci sono, e non si calcolano. */
+	private sunny = 1
 	private readonly sun = new THREE.DirectionalLight(0xfff0d0, 2.4)
 	private readonly water: Water
 	private readonly particles = new Particles()
@@ -221,6 +227,8 @@ export class View {
 	readonly diagnosis: Diagnosis | null = null
 	/** Cosa la grafica ha appena cominciato a disegnare, da rileggere se la scheda video cade. */
 	private readonly trail: GraphicsTrail | null = null
+	/** Il caricamento è finito. */
+	private ready = false
 	/** Durante il caricamento nasconde i materiali non ancora accesi. */
 	private veil: (() => void) | null = null
 	private mapBlend = 0
@@ -231,22 +239,19 @@ export class View {
 	private width = 1
 	private height = 1
 	private pixelRatio = 1
-	private mostRatio = 2
-	private smoothing: Smoothing = 1
 	private slowFrames = 0
 
 	constructor(
 		canvas: HTMLCanvasElement,
 		private readonly game: Game,
-		richEffects: boolean,
+		private quality: Quality,
 		testing = false,
 		/** Dopo due cadute di fila: niente bordi levigati e niente effetti sull'acqua. */
 		bare = false,
-		smoothing: Smoothing = 1,
 	) {
 		this.renderer = new THREE.WebGLRenderer({
 			canvas,
-			antialias: !bare && smoothing > 0,
+			antialias: !bare && quality.smoothing > 0,
 			powerPreference: bare ? 'default' : 'high-performance',
 		})
 		this.renderer.shadowMap.type = THREE.PCFShadowMap
@@ -341,8 +346,7 @@ export class View {
 
 		this.barrelGeometry = barrelGeometry()
 		this.layOut()
-		this.setRichEffects(richEffects)
-		this.setSmoothing(smoothing)
+		this.setQuality(quality)
 		if (bare) for (const mesh of [this.wakes.mesh, this.hullWater.mesh, this.splashes.mesh, ...this.particles.meshes]) mesh.layers.disableAll()
 		if (testing) this.diagnosis = new Diagnosis(this.renderer, this.scene, this.testScenes())
 		else this.trail = new GraphicsTrail(this.renderer, () => this.situation(bare))
@@ -357,6 +361,7 @@ export class View {
 		const { mapBlend, pixelRatio, clouds, ships, balls } = this
 		return [
 			bare ? 'grafica minima' : this.renderer.shadowMap.enabled ? 'effetti ricchi' : 'effetti ridotti',
+			`dettagli ${this.quality.detail}`,
 			clouds.enabled ? 'nebbia' : 'senza nebbia',
 			mapBlend > 0.5 ? 'mappa' : 'gioco',
 			`livello ${player?.level ?? '-'}`,
@@ -393,10 +398,10 @@ export class View {
 			{ name: 'navi danneggiate', frames: 60, begin: hurt(0.5) },
 			{ name: 'navi in fiamme', frames: 90, begin: hurt(0.2) },
 			{ name: 'notte', frames: 60, begin: () => game.setHour(23) },
-			{ name: 'nebbia', frames: 90, begin: () => this.setLayeredFog(true) },
+			{ name: 'nebbia', frames: 90, begin: () => this.setQuality({ ...this.quality, cubeFog: true }) },
 			{ name: 'mappa', frames: 150, begin: () => (this.mapOpen = true) },
 			{ name: 'ritorno al gioco', frames: 150, begin: () => (this.mapOpen = false) },
-			{ name: 'effetti ridotti', frames: 60, begin: () => this.setRichEffects(false) },
+			{ name: 'effetti ridotti', frames: 60, begin: () => this.setQuality(LIGHT) },
 		]
 	}
 
@@ -451,9 +456,11 @@ export class View {
 			this.ships.set(ship.id, this.makeShip(ship))
 			yield { what: 'Varo le navi', share: 0.5 + (++made / world.ships.length) * 0.15 }
 		}
-		if (this.diagnosis) return
-		yield* this.lightUp()
-		if (!bare) yield* this.warmUp()
+		if (!this.diagnosis) {
+			yield* this.lightUp()
+			if (!bare) yield* this.warmUp()
+		}
+		this.ready = true
 	}
 
 	/** Tenuti da parte: uno shader si butta quando nessun materiale lo usa più, e andrebbe rifatto. */
@@ -592,42 +599,55 @@ export class View {
 		while (this.building.length && performance.now() < until) if (this.building[0].next().done) this.building.shift()
 	}
 
-	setLayeredFog(on: boolean) {
-		this.clouds.enabled = on
-	}
-
-	/** Bordi morbidi: 0 spenti, 1 normali, 2 massimi. L'ombra diventa più fitta e sfumata; al massimo si disegna più in grande di quanto si vede. */
-	setSmoothing(level: Smoothing) {
+	/** Cambia la grafica. Costa un attimo solo se si accendono o spengono le ombre: gli shader del mondo vanno rifatti. */
+	setQuality(quality: Quality) {
 		const { shadow } = this.sun
-		this.smoothing = level
-		shadow.mapSize.setScalar([1536, 2048, 3072][level])
-		shadow.radius = [0.5, 1.8, 2.6][level]
-		// La mappa vecchia ha la misura sbagliata: three la rifà da sé.
-		shadow.map?.dispose()
-		shadow.map = null
-		this.pixelRatio = this.mostRatio
-		this.resize()
-	}
+		const { detail, shadows, sea, lampShadows, smoothing, cubeFog, richEffects } = quality
+		this.quality = quality
+		lod.slack = SLACK[detail]
+		lod.shade = shadows === 1 ? 0.25 : detail === 2 ? 0 : 0.1
+		this.clouds.enabled = cubeFog
+		this.particles.setRich(richEffects)
+		this.lights.casting = lampShadows
+		this.water.setLevel(sea)
+		this.wakes.swell = Surf.spraying = sea > 0
 
-	setRichEffects(on: boolean) {
+		const size = shadows === 1 ? 1024 : [1536, 2048, 3072][smoothing]
+		// Più è leggera, meno punti ha: la sfumatura si misura in punti, quindi si stringe.
+		shadow.radius = [0.5, 1.8, 2.6][smoothing] * (shadows === 1 ? 0.6 : 1)
+		if (shadow.mapSize.x !== size) {
+			shadow.mapSize.setScalar(size)
+			// La mappa vecchia ha la misura sbagliata: three la rifà da sé.
+			shadow.map?.dispose()
+			shadow.map = null
+		}
+		const on = shadows > 0
 		// Senza le ombre vere, sotto ai piedi ne resta una leggera: nessuno sembra volare.
 		footShade.visible = !on
-		this.renderer.shadowMap.enabled = on
-		this.sun.castShadow = on
-		this.particles.setRich(on)
-		this.mostRatio = on ? 2 : 1.25
+		if (this.renderer.shadowMap.enabled !== on || this.sun.castShadow !== on) {
+			this.renderer.shadowMap.enabled = this.sun.castShadow = on
+			this.scene.traverse(o => {
+				if (o instanceof THREE.Mesh) o.material.needsUpdate = true
+			})
+		}
 		this.pixelRatio = this.mostRatio
-		this.scene.traverse(o => {
-			if (o instanceof THREE.Mesh) o.material.needsUpdate = true
-		})
 		this.resize()
+	}
+
+	/** La grafica in uso. */
+	get graphics() {
+		return this.quality
+	}
+
+	private get mostRatio() {
+		return this.quality.sharp ? 2 : 1.25
 	}
 
 	resize() {
 		this.width = window.innerWidth
 		this.height = window.innerHeight
 		// Su uno schermo molto grande si disegnano meno punti, e il browser li ingrandisce.
-		this.pixelRatio = Math.min(this.pixelRatio, window.devicePixelRatio * (this.smoothing === 2 ? 1.5 : 1), this.mostRatio, Math.max(0.75, Math.sqrt((MOST_PIXELS * (this.smoothing === 2 ? 2 : 1)) / (this.width * this.height))))
+		this.pixelRatio = Math.min(this.pixelRatio, window.devicePixelRatio * (this.quality.smoothing === 2 ? 1.5 : 1), this.mostRatio, Math.max(0.75, Math.sqrt((MOST_PIXELS * (this.quality.smoothing === 2 ? 2 : 1)) / (this.width * this.height))))
 		this.renderer.setPixelRatio(this.pixelRatio)
 		this.renderer.setSize(this.width, this.height, false)
 	}
@@ -941,7 +961,8 @@ export class View {
 		this.sun.position.set(sx + 35, 105, sz + 75)
 		this.sun.target.position.set(sx, 0, sz)
 		// Di notte il sole non c'è: le ombre le fanno le lampade.
-		this.sun.shadow.intensity = (1 - t) * (1 - this.dark)
+		this.sunny = (1 - t) * (1 - this.dark)
+		this.sun.shadow.intensity = this.sunny
 	}
 
 	// --- Fotogramma ---
@@ -977,7 +998,10 @@ export class View {
 		this.shine()
 		this.diagnosis?.before()
 		this.veil?.()
+		// Durante il caricamento sempre, così gli shader delle ombre sono pronti anche se si comincia di notte.
+		this.renderer.shadowMap.autoUpdate = this.sunny > 0.01 || !this.ready || !this.sun.shadow.map
 		this.renderer.render(this.scene, this.camera)
+		this.renderer.shadowMap.autoUpdate = true
 		this.diagnosis?.after()
 		this.trail?.after(dt)
 		this.adaptQuality(dt)
@@ -1042,11 +1066,14 @@ export class View {
 	/** Prepara i riquadri di isola inquadrati, uno per fotogramma, e fa muovere chi ci abita. */
 	private syncIslands(dt: number) {
 		const { camera } = this
+		lod.grain = (this.height * this.pixelRatio) / this.span
+		// Dal centro all'angolo dell'inquadratura, misurato sul mare che si vede di sbieco.
+		const sight = (this.span / 2) * Math.hypot(this.width / this.height, 1 / Math.sin(ISO_PITCH))
 		this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
 		const detailed = this.mapBlend < 0.5
 		const knows = (p: Point) => this.game.vision.knows(p)
 		const until = performance.now() + TILES
-		for (const sea of this.seas) sea.update(dt, this.time, this.focus, detailed, this.lamps.opacity, this.game.world.time, this.frustum, until, !!this.veil, this.game.world.ships, knows)
+		for (const sea of this.seas) sea.update(dt, this.time, this.focus, detailed, this.lamps.opacity, this.game.world.time, this.frustum, until, !!this.veil, sight, this.game.world.ships, knows)
 		this.walls.update(dt, detailed, Math.max(1, Math.min(4, this.span / 420)), knows, at => this.particles.bubbles(at.x, at.z))
 	}
 
@@ -1068,14 +1095,14 @@ export class View {
 		const rig = isBeast(ship.category) ? new BeastRig(ship.category) : null
 		const hide = rig && isBeast(ship.category) ? createBeastMaterials(this.atmosphere, ship.category, ship.id * 1.7, rig) : null
 		const skin = hide ?? this.shipMaterials[0]
-		const mesh = new THREE.Mesh(this.geometryOf(ship), ship.category === 'tower' ? this.islandMaterials.tower : skin.solid)
+		const mesh = graded(new THREE.Mesh(this.geometryOf(ship), ship.category === 'tower' ? this.islandMaterials.tower : skin.solid))
 		mesh.customDepthMaterial = ship.category === 'tower' ? this.islandMaterials.shadow : skin.shadow
 		mesh.castShadow = mesh.receiveShadow = true
 		const group = new THREE.Group()
 		group.add(mesh)
 		group.rotation.order = 'YXZ'
 		this.scene.add(group)
-		const sunken = hide && new THREE.Mesh(mesh.geometry, hide.sunken)
+		const sunken = hide && graded(new THREE.Mesh(mesh.geometry, hide.sunken))
 		if (sunken) {
 			sunken.renderOrder = SUNKEN_ORDER
 			// I tentacoli arrivano ben oltre la sagoma a riposo.

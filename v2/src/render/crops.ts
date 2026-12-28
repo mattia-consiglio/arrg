@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { Point } from '../sim/types'
 import { cropModel, FIELD, FURROW, sown, type Area, type CropId } from './flora'
 import type { IslandMaterials } from './islandSkin'
+import { graded } from './lod'
 
 /** Secondi perché una fila falciata torni alta. */
 const REGROW = 240
@@ -46,7 +47,7 @@ export class Crop {
 		this.cos = Math.cos(yaw)
 		const plants = sown(kind, seed, lift, area)
 		const meshes = [0, 1, 2].map(variant => {
-			const mesh = new THREE.InstancedMesh(cropModel(kind, variant), solid, Math.max(1, plants.filter(p => p.variant === variant).length))
+			const mesh = graded(new THREE.InstancedMesh(cropModel(kind, variant), solid, Math.max(1, plants.filter(p => p.variant === variant).length)))
 			mesh.count = 0
 			mesh.customDepthMaterial = shadow
 			mesh.castShadow = mesh.receiveShadow = true

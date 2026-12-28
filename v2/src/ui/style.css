@@ -190,6 +190,10 @@ body,
 	padding: 0;
 	border: 0;
 }
+.tuning summary {
+	padding: 10px 0;
+	cursor: pointer;
+}
 .row button {
 	min-width: 66px;
 	padding: 0 10px;

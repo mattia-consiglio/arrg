@@ -2,6 +2,7 @@ import { ear, rings } from './cargo'
 import type * as THREE from 'three'
 import { Builder, model, type Paint } from './builder'
 import { blend, rgb, type P } from './sculpt'
+import { grade, sparse } from './lod'
 import { hash } from './voxel'
 
 /** Alberi, cespugli, sassi e colture. Ogni pianta esiste in poche varianti, copiate girate e ingrandite. */
@@ -273,18 +274,30 @@ const FAR = {
 export type TreeId = keyof typeof FAR
 const NEAR: Record<TreeId, (() => Builder)[]> = { palm: PALM, pine: PINE, broad: BROAD }
 
-export function tree(b: Builder, kind: TreeId, x: number, y: number, z: number, seed: number, detailed: boolean) {
+export function tree(b: Builder, kind: TreeId, x: number, y: number, z: number, seed: number, detailed: boolean, simple = false) {
 	const grown = 0.82 + hash(seed * 1e4, 1) * 0.42
-	const made = detailed ? NEAR[kind][Math.floor(hash(seed * 1e4, 2) * VARIANTS)] : FAR[kind]
+	const made = detailed ? (simple ? MIDDLE : NEAR)[kind][Math.floor(hash(seed * 1e4, 2) * VARIANTS)] : FAR[kind]
 	b.stamp(made(), x, y, z, seed * TAU, grown, 0.86 + hash(seed * 1e4, 3) * 0.28)
 }
+
+/** Le stesse piante a media distanza: poche foglie più grandi, ricavate da quelle vere. Il primo numero dice ogni quante foglie ne resta una, il secondo quanto cresce, il terzo quanto si schiarisce. */
+const SPARSE: Record<TreeId | 'bush', [number, number, number]> = { palm: [1, 1, 1], pine: [3, 1.65, 1.05], broad: [4, 1.85, 1.25], bush: [5, 2.1, 1.35] }
+const loosened = (kind: keyof typeof SPARSE, list: (() => Builder)[]) =>
+	list.map(whole => {
+		let known: Builder | null = null
+		return () => (known ??= sparse(whole(), ...SPARSE[kind]))
+	})
+const MIDDLE: Record<TreeId, (() => Builder)[]> = { palm: loosened('palm', PALM), pine: loosened('pine', PINE), broad: loosened('broad', BROAD) }
 
 const scatter = (list: (() => Builder)[], small: number, big: number) => (b: Builder, x: number, y: number, z: number, seed: number, size = 1) => {
 	const pick = hash(seed * 1e5, 11)
 	b.stamp(list[Math.floor(pick * list.length)](), x, y, z, seed * 97, (small + hash(seed * 1e5, 12) * (big - small)) * size, 0.85 + hash(seed * 1e5, 13) * 0.3)
 }
 export const bush = scatter(BUSH, 0.8, 1.6)
+export const simpleBush = scatter(loosened('bush', BUSH), 0.8, 1.6)
 export const tuft = scatter(TUFT, 0.8, 1.5)
+/** Con quanti indici sono fatti i fili d'erba di un ciuffo: quelli dopo sono i fiori, che da lontano sono ciò che si nota. */
+export const BLADES = 18
 export const flotsam = scatter(FLOTSAM, 0.7, 1.2)
 export const stump = scatter([STUMP], 0.9, 1.3)
 
@@ -375,7 +388,7 @@ const cropGeometry = new Map<string, THREE.BufferGeometry>()
 export function cropModel(kind: CropId, variant: number) {
 	const name = kind + variant
 	let known = cropGeometry.get(name)
-	if (!known) cropGeometry.set(name, (known = CROPS[CROP_IDS.indexOf(kind)][variant]().geometry()))
+	if (!known) cropGeometry.set(name, (known = grade(CROPS[CROP_IDS.indexOf(kind)][variant]().geometry(), [0.06, 0.12])))
 	return known
 }
 

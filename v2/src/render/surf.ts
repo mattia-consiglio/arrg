@@ -40,6 +40,8 @@ export class Surf {
 	private readonly reefs: Reef[] = []
 	private readonly posts: { x: number; z: number; r: number }[]
 	private towers = -1
+	/** Le onde che si rompono sugli scogli alzano spruzzi. Vale per tutti i mari. */
+	static spraying = true
 	private readonly matrix = new THREE.Matrix4()
 
 	constructor(
@@ -92,7 +94,7 @@ export class Surf {
 	update(time: number, focus: Point, visible: boolean, towers: Point[], knows: (p: Point) => boolean) {
 		this.mesh.visible = visible
 		this.placeRings(towers)
-		if (!visible) return
+		if (!visible || !Surf.spraying) return
 		for (const reef of this.reefs) {
 			const turn = Math.floor(surfTurn(reef, time))
 			const arrived = turn !== reef.turn

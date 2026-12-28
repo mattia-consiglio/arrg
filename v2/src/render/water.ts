@@ -6,6 +6,7 @@ import type { Island, Point, Port } from '../sim/types'
 import { patched, SEA_NOISE, type Atmosphere, type Shader } from './materials'
 import { BREAKERS, SURF } from './surfShader'
 import type { Terrain } from './terrain'
+import type { Step } from './quality'
 
 const MAP = 1136
 /** Ogni quanti punti si misura la distanza dalla costa dove non serve essere precisi. */
@@ -123,6 +124,8 @@ export class Water {
 	readonly time = { value: 0 }
 	/** 0 nel gioco, 1 sulla mappa: da lontano le increspature sarebbero rumore. */
 	readonly far = { value: 0 }
+	private level: Step = 1
+	private readonly seas: SeaWater[] = []
 	private readonly waves = { value: waveTexture() }
 	/** Mare aperto dappertutto, finché non si sa dove sono le coste. */
 	private readonly open = finished(new THREE.DataTexture(new Uint8Array([255, 255, 0, 255]), 1, 1, THREE.RGBAFormat))
@@ -138,13 +141,23 @@ export class Water {
 
 	/** Il mare di un quadrato del mondo. La costa arriva dopo, con `chart`. */
 	sea(center: Point, ports: Port[], sea: SeaInfo) {
-		return new SeaWater(center, ports, sea, this.atmosphere, { uTime: this.time, uFar: this.far, uWaves: this.waves }, this.open)
+		const made = new SeaWater(center, ports, sea, this.atmosphere, { uTime: this.time, uFar: this.far, uWaves: this.waves }, this.open)
+		made.setLevel(this.level)
+		this.seas.push(made)
+		return made
+	}
+
+	/** 0 semplice, 1 normale, 2 con creste di schiuma e riflessi del sole. */
+	setLevel(level: Step) {
+		this.level = level
+		for (const sea of this.seas) sea.setLevel(level)
 	}
 }
 
 /** Il mare: a riva onde che si rompono sull'acqua bassa, al largo onde fitte su un fondale sempre più scuro. */
 export class SeaWater {
 	readonly mesh: THREE.Mesh
+	private readonly material: THREE.Material
 	private readonly uniforms
 
 	constructor(private readonly center: Point, private readonly ports: Port[], sea: SeaInfo, atmosphere: Atmosphere, common: Record<string, THREE.IUniform>, open: THREE.Texture) {
@@ -157,10 +170,18 @@ export class SeaWater {
 			uPorts: { value: ports.map(p => new THREE.Vector3(p.dock.x, p.dock.z, 0)) },
 		}
 		const material = patched(new THREE.MeshLambertMaterial({ name: 'mare' }), wavesOf({ ...common, ...this.uniforms }), atmosphere.fog)
+		this.material = material
 		this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(PITCH, PITCH), material)
 		this.mesh.rotation.x = -Math.PI / 2
 		this.mesh.position.set(center.x, 0, center.z)
 		this.mesh.receiveShadow = true
+	}
+
+	/** Il livello è scritto nello shader: ciò che non serve non viene nemmeno letto. */
+	setLevel(level: Step) {
+		if (this.material.defines?.SEA === level) return
+		this.material.defines = { ...this.material.defines, SEA: level }
+		this.material.needsUpdate = true
 	}
 
 	/** Disegna la costa delle isole. */
@@ -216,7 +237,11 @@ const wavesOf = (uniforms: Record<string, THREE.IUniform>) => {
 				// Tre treni di onde che si incrociano: lunghe, medie e increspature.
 				vec3 roll = texture2D(uWaves, (vSea + vec2(uTime * 1.5, uTime * 1.0)) / 83.0).rgb;
 				vec3 chop = texture2D(uWaves, (vSea.yx * vec2(1.0, -1.0) + vec2(-uTime * 0.9, uTime * 1.3)) / 37.0).rgb;
+				#if SEA > 0
 				vec3 fine = texture2D(uWaves, (vSea + vec2(uTime * 0.6, -uTime * 0.9)) / 17.0).rgb;
+				#else
+				vec3 fine = vec3(0.5);
+				#endif
 				vec2 slope = (roll.xy - 0.5) * 1.0 + (vec2(-chop.y, chop.x) - vec2(-0.5, 0.5)) * 0.8 + (fine.xy - 0.5) * 0.4;
 				float crest = roll.z * 0.5 + chop.z * 0.32 + fine.z * 0.18;
 				float open = smoothstep(5.0, 24.0, shore + depth * 0.2);
@@ -229,6 +254,16 @@ const wavesOf = (uniforms: Record<string, THREE.IUniform>) => {
 				deep += vec3(0.010, 0.085, 0.090) * smoothstep(0.52, 0.80, crest) * open * calm;
 				deep += vec3(0.24, 0.35, 0.39) * smoothstep(0.36, 0.80, lit) * open * calm;
 				vec3 sea = deep * tint;
+				#if SEA > 1
+				// Con il vento le creste più alte si rompono in schiuma, a chiazze.
+				float gusty = smoothstep(0.42, 0.75, swell);
+				float cap = smoothstep(0.735, 0.80, crest + (ripple - 0.5) * 0.10) * gusty * open * calm;
+				sea = mix(sea, vec3(0.80, 0.91, 0.90), cap * (0.45 + 0.45 * smoothstep(0.35, 0.65, seaNoise(vSea * 2.3 + uTime * 0.3))));
+				// Il sole si specchia solo dove l'onda è inclinata nel modo giusto: luccichii che si accendono e si spengono.
+				vec2 off = slope - vec2(0.24, 0.40);
+				float glint = exp(-dot(off, off) * 70.0) * smoothstep(0.55, 0.85, seaNoise(vSea * 3.1 + vec2(uTime * 1.7, -uTime * 1.3)));
+				sea += vec3(0.95, 0.88, 0.68) * glint * 0.75 * open * calm;
+				#endif
 				if (shore < 19.0) {
 					${BREAKERS}
 					// Sotto riva il fondo sale: prima turchese, poi verde chiaro, poi si vede la sabbia.

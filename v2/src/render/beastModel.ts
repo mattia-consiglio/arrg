@@ -4,6 +4,7 @@ import type { BeastId } from '../sim/types'
 import { restingArms, suppleness, TENTACLES, UNIT, type Chain } from './beastRig'
 import { blend, clamp, cloud, dim, mix, path, rgb, Sculpture, smooth, type P, type Rgb } from './sculpt'
 import { hash, Voxels } from './voxel'
+import { grade } from './lod'
 
 
 const TAU = Math.PI * 2
@@ -412,7 +413,7 @@ export function beastGeometry(kind: BeastId) {
 	if (!geometry) {
 		const sculpture = new Sculpture()
 		MODELS[kind](sculpture)
-		cache.set(kind, (geometry = sculpture.geometry(UNIT, LIFT[kind])))
+		cache.set(kind, (geometry = grade(sculpture.geometry(UNIT, LIFT[kind]), [0.1, 0.2, 0.4])))
 	}
 	return geometry
 }
@@ -430,7 +431,7 @@ export function beastVoxels(kind: BeastId) {
 	const v = new Voxels(w, h, d)
 	const [p, c] = [new THREE.Vector3(), new THREE.Color()]
 	const corners = [0, 1, 2].map(() => new THREE.Vector3())
-	for (let i = 0; i < index.count; i += 3) {
+	for (let i = 0; i < geometry.drawRange.count; i += 3) {
 		const at = [0, 1, 2].map(k => index.getX(i + k))
 		corners.forEach((corner, k) => corner.fromBufferAttribute(position, at[k]))
 		c.setRGB(color.getX(at[0]), color.getY(at[0]), color.getZ(at[0]))

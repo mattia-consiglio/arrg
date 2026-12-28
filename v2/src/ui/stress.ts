@@ -3,6 +3,7 @@ import { isBeast, pointsFor, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
 import type { Point, Ship } from '../sim/types'
 import type { View } from '../render/view'
+import { LIGHT, presetOf } from '../render/quality'
 
 /** La legge anche `public/diagnosi.html`. */
 const REPORT_KEY = 'arrg2.stress'
@@ -50,6 +51,7 @@ export class Stress {
 			card,
 			`Browser: ${navigator.userAgent}`,
 			`Prova sotto sforzo del ${new Date().toLocaleString('it-IT')}, versione ${import.meta.url.split('/').pop()}`,
+			`Grafica: ${presetOf(view.graphics) ?? 'su misura'} (${Object.entries(view.graphics).map(([key, value]) => `${key} ${Number(value)}`).join(', ')})`,
 			`Finestra: ${innerWidth}x${innerHeight}, pixel per punto ${devicePixelRatio}`,
 		]
 		game.setTrials({ heal: true, hold: false, supplies: true, clock: false })
@@ -62,6 +64,7 @@ export class Stress {
 	private plan(): Stage[] {
 		const { game, view } = this
 		const { ports, lairs } = game.world
+		const chosen = view.graphics
 		const swing = (speed: number) => (t: number, dt: number) => view.zoomBy(Math.exp(Math.cos(t * Math.PI * 2 * speed) * dt * 2.4))
 		/** Come un dito che gira in tondo, `speed` schermi al secondo. */
 		const drag = (speed: number) => (t: number, dt: number) => {
@@ -73,12 +76,10 @@ export class Stress {
 			if (game.teleport(places[n % places.length])) view.leap()
 		}
 		const details = (n: number) => {
-			view.setRichEffects(n % 2 === 1)
-			view.setLayeredFog(n % 4 < 2)
+			view.setQuality(n % 2 ? chosen : { ...LIGHT, cubeFog: n % 4 < 2 })
 		}
 		const plain = () => {
-			view.setRichEffects(true)
-			view.setLayeredFog(true)
+			view.setQuality(chosen)
 			view.mapOpen = false
 			this.dismiss()
 			game.setHour(12)
