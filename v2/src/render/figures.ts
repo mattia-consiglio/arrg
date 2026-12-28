@@ -274,7 +274,7 @@ const PARTS = {
 export type Part = keyof typeof PARTS
 export type Garment = keyof typeof CLOTHES
 /** Quanti se ne vedono insieme, al massimo. */
-const MOST: Partial<Record<Part, number>> = { boot: 440, toe: 440, fore: 440, openL: 220, openR: 220, fistL: 220, fistR: 220, belt: 220, head: 220, hair: 220, sheaf: 200, canes: 200, foreleg: 32, haunch: 32, shank: 64, wheel: 32, beast: 16, muzzle: 16, horse: 16, wagon: 16, gull: 40, wing: 80, cart: 12, ore: 32, casting: 96, doorway: 40, dead: 240 }
+const MOST: Partial<Record<Part, number>> = { boot: 440, toe: 440, openL: 220, openR: 220, fistL: 220, fistR: 220, belt: 220, head: 220, hair: 220, sheaf: 200, canes: 200, foreleg: 32, haunch: 32, shank: 64, wheel: 32, beast: 16, muzzle: 16, horse: 16, wagon: 16, gull: 40, wing: 80, cart: 12, ore: 32, casting: 96, doorway: 40, dead: 240 }
 const USUAL = 130
 /** Quante persone si vestono insieme, al massimo: una riga di ossa ciascuna. */
 const PEOPLE = 220
@@ -476,10 +476,24 @@ export interface Pose extends THREE.Vector3Like {
 	load: Load | null
 }
 
-/** Ciò che si porta in spalla: di lato, in alto, indietro, quanto pende in avanti, il raggio, e dove posa la mano: da che parte del giro (0 in cima, positivo in fuori) e quanto avanti. */
-const SHOULDERED: Partial<Record<Part, [number, number, number, number, number, number, number]>> = {
-	sheaf: [0.235, 1.525, -0.05, -1.85, 0.088, 0.5, 0.16], canes: [0.275, 1.575, -0.05, -1.8, 0.14, 0.75, 0.16], sack: [0.32, 1.56, -0.06, 0.02, 0.16, 0.95, 0.2], keg: [0.34, 1.62, 0, -0.06, 0.205, 1.15, 0.18], bolts: [0.31, 1.6, -0.06, -0.1, 0.17, 1.2, 0.2],
-	log: [0.27, 1.53, -0.06, -0.08, 0.115, 0.5, 0.2], planks: [0.3, 1.54, -0.06, -0.08, 0.14, 0.9, 0.2], gunbarrel: [0.29, 1.54, -0.04, -0.12, 0.11, 0.5, 0.2],
+/** Come sta un carico in spalla, e come lo regge il braccio, che gli gira attorno da fuori: mai attraverso. `grips.test.ts` lo misura. */
+interface Shouldered {
+	/** Di lato, in alto, indietro, e quanto pende in avanti. */
+	at: [number, number, number, number]
+	/** Dove posa la mano: distanza dal centro, da che parte del giro (0 in cima, positivo in fuori) e quanto avanti. */
+	hand: [number, number, number]
+	/** Dove sporge il gomito. */
+	pole: P
+}
+export const SHOULDERED: Partial<Record<Part, Shouldered>> = {
+	sheaf: { at: [0.235, 1.525, -0.05, -1.85], hand: [0.088, 1, 0.24], pole: [1, -0.9, 0.2] },
+	canes: { at: [0.275, 1.575, -0.05, -1.8], hand: [0.11, 1.25, 0.24], pole: [1, -0.5, -0.1] },
+	sack: { at: [0.34, 1.56, -0.06, 0.02], hand: [0.2, 1.57, 0.08], pole: [1, -0.5, -0.1] },
+	keg: { at: [0.34, 1.62, 0, -0.06], hand: [0.202, 1.57, 0.08], pole: [1, -0.2, 0.1] },
+	bolts: { at: [0.31, 1.6, -0.06, -0.1], hand: [0.2, 1.77, 0.16], pole: [1, -0.6, 0] },
+	log: { at: [0.27, 1.53, -0.06, -0.08], hand: [0.105, 1.4, 0.24], pole: [1, -0.2, 0.1] },
+	planks: { at: [0.3, 1.54, -0.06, -0.08], hand: [0.155, 1.4, 0.16], pole: [1, -0.5, -0.1] },
+	gunbarrel: { at: [0.31, 1.54, -0.04, -0.12], hand: [0.08, 1.4, 0.08], pole: [1, -0.9, 0.2] },
 }
 /** Ciò che si porta tra le braccia: metà larghezza, e quanto il fondo sta sotto l'origine. Le mani lo reggono da lì. */
 const CRADLED: Partial<Record<Part, [number, number]>> = { rations: [0.262, 0.21], ingots: [0.25, 0.2], bullion: [0.25, 0.2], chest: [0.212, 0.185], crate: [0.25, 0.215] }
@@ -501,7 +515,9 @@ const foot = { z: 0, y: 0, tip: 0, bend: 0 }
 const [root, joint, end, aim, side, front, socket, wrist, palm, nail, away, shaft] = Array.from({ length: 12 }, () => new THREE.Vector3())
 /** Bacino e busto rispetto alla persona, e il giro contrario. */
 const [hipsAt, chestAt, headAt, inward, tool] = Array.from({ length: 5 }, () => new THREE.Matrix4())
-const [lean, half] = [new THREE.Quaternion(), new THREE.Quaternion()]
+const [lean, part, half] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()]
+const joining = new THREE.Vector3()
+const palmAt = new THREE.Matrix4()
 const FLAT = new THREE.Quaternion()
 const ARMS = [-1, 1].map(s => new THREE.Vector3(ARM[0] * s, ARM[1], 0))
 const TAU = Math.PI * 2
@@ -603,6 +619,7 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 	const row = cast.dress()
 	cast.bone(row, BONE.chest, chestAt)
 	cast.bone(row, BONE.pelvis, hipsAt)
+	cast.wear('arms', row, frame, look.skin)
 	cast.wear('shirt', row, frame, look.shirt)
 	cast.wear(look.skirt ? 'skirt' : 'trousers', row, frame, look.cloth)
 	if (look.vest !== null) cast.wear('vest', row, frame, look.vest)
@@ -667,15 +684,33 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 		bent(s, pole)
 		const i = s > 0 ? 1 : 0
 		lean.setFromUnitVectors(ARMS[i], aim.subVectors(joint, root).normalize())
-		half.slerpQuaternions(FLAT, lean, 0.5)
-		for (const [bone, quaternion] of [[BONE.half, half], [BONE.arm, lean]] as const)
-			cast.bone(row, bone + i, piece.makeRotationFromQuaternion(quaternion).setPosition(root).multiply(spin.makeTranslation(-s * SHOULDERS, -SHOULDER, 0)).premultiply(chestAt))
-		front.set(s * 0.25, 0.25, 1)
-		bone(cast, 'fore', upper, joint, end, FORE, look.skin)
+		// La spalla gira un quarto alla volta, così la manica resta larga anche con il braccio alzato.
+		for (let k = 1; k <= 4; k++) {
+			part.slerpQuaternions(FLAT, lean, k / 4)
+			joining.set(s * SHOULDERS, SHOULDER, 0).lerp(root, k / 4)
+			cast.bone(row, BONE.shoulder + (k - 1) * 2 + i, piece.makeRotationFromQuaternion(part).setPosition(joining).multiply(spin.makeTranslation(-s * SHOULDERS, -SHOULDER, 0)).premultiply(chestAt))
+		}
 		side.copy(away).multiplyScalar(s)
 		aim.copy(nail).negate()
 		socket.crossVectors(side, aim)
-		cast.put(`${grip}${s < 0 ? 'L' : 'R'}`, piece.makeBasis(side, aim, socket).setPosition(end).premultiply(upper), look.skin)
+		palmAt.makeBasis(side, aim, socket)
+		// Il polso si piega in tre passi, dall'avambraccio alla mano, e la pelle gli va dietro.
+		side.subVectors(joint, end)
+		const long = side.length()
+		lean.setFromUnitVectors(aim, side.divideScalar(long))
+		for (let k = 0; k < 3; k++) {
+			piece.makeRotationFromQuaternion(part.slerpQuaternions(lean, FLAT, k / 2)).multiply(palmAt)
+			if (!k) piece.scale(socket.set(1, long / FORE, 1))
+			cast.bone(row, BONE.wrist + k * 2 + i, piece.setPosition(end).premultiply(chestAt))
+		}
+		// E il gomito in due, fino al braccio dentro la manica.
+		part.setFromUnitVectors(side, aim.subVectors(root, joint).normalize())
+		for (let k = 1; k < 3; k++) {
+			half.slerpQuaternions(FLAT, part, k / 2).multiply(lean)
+			piece.makeRotationFromQuaternion(half).multiply(palmAt).setPosition(joint).multiply(spin.makeTranslation(0, -FORE, 0))
+			cast.bone(row, BONE.wrist + 4 + k * 2 + i, piece.premultiply(chestAt))
+		}
+		cast.put(`${grip}${s < 0 ? 'L' : 'R'}`, piece.copy(palmAt).setPosition(end).premultiply(upper), look.skin)
 	}
 	/** Appoggia il palmo su un punto del busto: `out` è la faccia che tocca, `fingers` dove puntano le dita. */
 	const press = (s: number, at: THREE.Vector3Like, out: THREE.Vector3Like, fingers: THREE.Vector3Like, grip: Grip = 'open', pole = LOW) => {
@@ -733,15 +768,15 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 		}
 		if (load.hold === 'shoulder') {
 			// Poggia sulla spalla, accanto al collo; il braccio gira attorno al carico e la mano aperta lo tiene da sopra.
-			const [wide, high, back, pitch, r, around, ahead] = SHOULDERED[load.part] ?? [0.29, 1.56, -0.06, -0.08, 0.12, 0.8, 0.2]
+			const { at: [wide, high, back, pitch], hand: [r, around, ahead], pole } = (SHOULDERED[load.part] ?? SHOULDERED.log)!
 			put(load.part, upper, wide, high, back, pitch, 0, load.color)
 			const upright = load.part === 'sheaf' || load.part === 'canes'
 			const [uy, uz] = upright ? [-Math.cos(pitch), -Math.sin(pitch)] : [-Math.sin(pitch), Math.cos(pitch)]
 			const centre = { x: wide, y: high + uy * ahead, z: back + uz * ahead }
 			const [sin, cos] = [Math.sin(around), Math.cos(around)]
-			// I rotoli di tela si tengono per la corda.
-			if (load.part === 'bolts') grasp(1, { x: wide + 0.158, y: centre.y + 0.03, z: back + 0.262 }, { x: -0.35, y: 1, z: 0 }, [1, -0.5, 0.5])
-			else press(1, { x: wide + sin * r, y: centre.y + cos * r, z: centre.z }, { x: sin, y: cos, z: 0 }, { x: -cos, y: sin, z: 0.3 }, 'open', [1, -0.25, 0.55])
+			// I rotoli di tela si tengono per la corda che corre lungo il fianco.
+			if (load.part === 'bolts') grasp(1, { x: wide + sin * r, y: centre.y + cos * r, z: centre.z }, { x: 0, y: uy, z: uz }, pole)
+			else press(1, { x: wide + sin * r, y: centre.y + cos * r, z: centre.z }, { x: sin, y: cos, z: 0 }, { x: -cos, y: sin, z: 0.3 }, 'open', pole)
 			return stroll(-1)
 		}
 		// Lo scrigno sta un po' più avanti: il coperchio aperto non deve toccare il petto.

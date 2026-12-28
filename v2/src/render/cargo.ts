@@ -342,15 +342,16 @@ export const CARGO = {
 			b.poly([[x + 0.03, y + 0.082, -0.47], [x + 0.03, y + 0.082, 0.47], [x + 0.088, y + 0.05, 0.47], [x + 0.088, y + 0.05, -0.47]], { skin: 'cloth', color })
 		}
 		for (const z of [-0.26, 0.26]) b.tube([[-0.175, -0.05, z], [-0.09, -0.145, z], [0.09, -0.145, z], [0.175, -0.05, z], [0.075, 0.15, z], [0, 0.188, z], [-0.075, 0.15, z], [-0.175, -0.05, z]], () => 0.011, 4, 21, TWINE)
+		// La corda per portarli: va da una legatura all'altra lungo il fianco.
+		b.tube([[0.176, -0.05, -0.26], [0.196, -0.042, -0.12], [0.2, -0.04, 0.08], [0.196, -0.04, 0.2], [0.176, -0.05, 0.26]], () => 0.011, 5, 12, TWINE)
 	},
 	keg,
-	/** Due tronchetti, uno più grosso. */
+	/** Un tronco solo, con la corteccia e il moncone di un ramo: sta in equilibrio su una spalla senza che niente resti per aria. */
 	log: (b: Builder) => {
-		for (const [x, y, r, long, seed] of [[0, 0, 0.115, 0.8, 1], [0.13, 0.12, 0.07, 0.7, 2]] as const) {
-			b.tube([[x, y, -long], [x + 0.015, y + 0.01, -long / 3], [x - 0.01, y, long / 3], [x, y, long]], t => r * (1 + Math.sin(t * 9 + seed) * 0.05), 10, 6, { skin: 'bark', color: seed > 1 ? 0x7a5c3e : 0x8a6a4a })
-			for (const s of SIDES) rings(b, [x, y, s * long], r * 1.02, s)
-			b.tube([[x + r * 0.7, y, long * 0.2], [x + r * 1.5, y + 0.04, long * 0.25]], () => 0.022, 5, 1, { skin: 'bark', color: 0x6e5238 })
-		}
+		const [r, long] = [0.115, 0.8]
+		b.tube([[0, 0, -long], [0.015, 0.01, -long / 3], [-0.01, 0, long / 3], [0, 0, long]], t => r * (1 + Math.sin(t * 9 + 1) * 0.05), 14, 8, { skin: 'bark', color: 0x8a6a4a })
+		for (const s of SIDES) rings(b, [0, 0, s * long], r * 1.02, s)
+		b.tube([[0.03, r * 0.7, -0.42], [0.06, r * 1.55, -0.46]], () => 0.024, 6, 1, { skin: 'bark', color: 0x6e5238 })
 	},
 	planks: (b: Builder) => {
 		for (let i = 0; i < 5; i++) b.box([(hash(i, 1) - 0.5) * 0.05, -0.1 + i * 0.046, (hash(i, 2) - 0.5) * 0.12], [0.24 + hash(i, 3) * 0.05, 0.036, 1.6], { skin: 'plank', color: [0xd2aa74, 0xc39a64, 0xdcb684][i % 3], foot: 0.85 }, 'z', true)

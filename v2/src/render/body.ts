@@ -34,9 +34,8 @@ export const PRESS = { out: 0.03, down: 0.05 }
 /** Dallo spigolo in basso di una cassa al polso, con il palmo sul fianco e le dita piegate sotto il fondo. */
 export const HOLD = { out: 0.028, up: 0.114 }
 
-/** Una mano: il palmo, quattro dita e il pollice in avanti. L'origine è il polso, le dita vanno in giù e il palmo guarda verso il corpo; `s` è il lato. Un manico nel pugno corre lungo `z`. */
+/** Le dita di una mano: il palmo è tutt'uno con l'avambraccio, in `clothes.ts`. L'origine è il polso, le dita vanno in giù e il palmo guarda verso il corpo; `s` è il lato. Un manico nel pugno corre lungo `z`. */
 const hand = (s: number, grip: Grip) => (b: Builder) => {
-	b.loft([ring(-0.105, 0.022, 0.038), ring(-0.085, 0.027, 0.046), ring(-0.04, 0.026, 0.041), ring(-0.004, 0.0245, 0.028), ring(0.012, 0.022, 0.024), ring(0.024, 0.012, 0.013)], 8, flesh())
 	for (let i = 0; i < 4; i++) {
 		const z = (i - 1.5) * 0.0215
 		const long = 0.062 - Math.abs(i - 1.3) * 0.008
@@ -109,8 +108,6 @@ export const BODY = {
 		for (const s of SIDES) b.loft([ring(1.54, 0.101, 0.114, 0.014), ring(1.6, 0.114, 0.124, 0.006), ring(1.66, 0.117, 0.127, 0.003)], 4, hairy(), { arc: s < 0 ? [-1.62, -0.95] : [0.95, 1.62] })
 		b.tube([[-0.052, 1.572, 0.108], [0, 1.586, 0.132], [0.052, 1.572, 0.108]], t => 0.006 + 0.01 * Math.sin(Math.PI * t), 5, 6, hairy())
 	},
-	/** L'avambraccio nudo: grosso sotto il gomito, sottile al polso. */
-	fore: (b: Builder) => b.loft([ring(-FORE - 0.012, 0.0255, 0.029), ring(-0.2, 0.029, 0.034), ring(-0.1, 0.042, 0.043), ring(-0.03, 0.043, 0.044), ring(0.03, 0.036, 0.036, 0, 0.8)], 8, flesh()),
 	openL: hand(-1, 'open'),
 	openR: hand(1, 'open'),
 	fistL: hand(-1, 'fist'),

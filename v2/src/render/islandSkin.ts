@@ -372,7 +372,7 @@ vec3 breezy(vec3 p) {
 }`
 
 /** Ossa di una persona, e quanti punti dell'immagine occupa ognuna: le tre righe della sua matrice. */
-export const BONES = 14
+export const BONES = 28
 /**
  * I vestiti: un pezzo solo di stoffa che segue fino a quattro ossa. Le ossa di tutti stanno in un'immagine, una riga a persona;
  * `aRow` dice quale. Le normali si girano con i cofattori, così restano giuste anche dove la stoffa si allarga.

@@ -1,5 +1,5 @@
 import type { Builder, Paint, Rig, Ring, Row } from './builder'
-import { HIP, HIPS, SHOULDER, SHOULDERS, UPPER } from './body'
+import { FORE, HIP, HIPS, SHOULDER, SHOULDERS, UPPER } from './body'
 import { SHIN, THIGH } from './gait'
 import { mix, smooth, type P } from './sculpt'
 
@@ -8,8 +8,8 @@ import { mix, smooth, type P } from './sculpt'
  * le braccia un po' aperte; poi segue le ossa, e dove il corpo si piega la stoffa si piega con lui.
  */
 
-/** Le ossa: a destra stanno una posizione dopo che a sinistra. `HALF` è a metà strada tra il petto e il braccio; `KNEE` e `HEM` tirano gonne e grembiuli. */
-export const BONE = { chest: 0, half: 1, arm: 3, pelvis: 5, thigh: 6, shin: 8, knee: 10, hem: 12 } as const
+/** Le ossa: a destra stanno una posizione dopo che a sinistra. Le `shoulder` portano la spalla dal petto al braccio, un quarto di giro alla volta: con una sola la manica si schiaccerebbe quando il braccio è alzato. `KNEE` e `HEM` tirano gonne e grembiuli. Da `wrist` in poi, per lato: avambraccio, mezzo polso, mano, mezzo gomito e braccio nudo. */
+export const BONE = { chest: 0, shoulder: 1, arm: 7, pelvis: 9, thigh: 10, shin: 12, knee: 14, hem: 16, wrist: 18 } as const
 /** Verso dove pende il braccio nel disegno, dal lato destro. */
 export const ARM: P = [0.62, -0.7846, 0]
 /** Altezza e profondità della gonna al ginocchio e all'orlo. */
@@ -34,6 +34,12 @@ const draped: Rig = ([x, y]) => {
 	const at = 1 - high - low
 	return [[BONE.pelvis, high], ...[1 - right, right].flatMap((k, i): [number, number][] => (low ? [[BONE.knee + i, at * k], [BONE.hem + i, low * k]] : [[BONE.knee + i, at * k]]))]
 }
+/** Tra il petto e il braccio: `far` va da 0, cucito al busto, a 1, tutto braccio. */
+const armed = (s: number, far: number): [number, number][] => {
+	const step = Math.min(3, Math.floor(far * 4))
+	const bone = (i: number) => (i ? BONE.shoulder + (i - 1) * 2 + side(s) : BONE.chest)
+	return [[bone(step), step + 1 - far * 4], [bone(step + 1), far * 4 - step]]
+}
 const rigged = (rig: Rig, draw: (b: Builder) => void) => (b: Builder) => {
 	b.rig = rig
 	draw(b)
@@ -42,21 +48,21 @@ const rigged = (rig: Rig, draw: (b: Builder) => void) => (b: Builder) => {
 
 /** Una manica cucita al busto: il giromanica sta fermo sul petto, la spalla fa da ponte e il resto segue il braccio. */
 function sleeve(b: Builder, s: number) {
-	// Centro dell'anello, quanto guarda in giù, mezza altezza e mezza profondità, luce, peso di petto, spalla e braccio.
+	// Centro dell'anello, quanto guarda in giù, mezza altezza e mezza profondità, luce, quanto segue il braccio.
 	const down = Math.atan2(-ARM[1], ARM[0])
 	const along = (t: number): [number, number] => [SHOULDERS + ARM[0] * t, SHOULDER + ARM[1] * t]
-	const rows: [[number, number], number, number, number, number, [number, number, number]][] = [
-		[[0.135, 1.274], 0.12, 0.124, 0.108, 1, [1, 0, 0]],
-		[[0.158, 1.279], 0.3, 0.115, 0.104, 1, [0.82, 0.18, 0]],
-		[[0.183, 1.288], 0.5, 0.101, 0.098, 1, [0.4, 0.6, 0]],
-		[[0.204, 1.3], 0.72, 0.086, 0.09, 1, [0.08, 0.72, 0.2]],
-		...([[0.07, 0.074, 0.083, 1, 0.3], [0.125, 0.069, 0.077, 0.96, 0], [0.17, 0.064, 0.069, 0.84, 0], [0.205, 0.07, 0.074, 1, 0], [0.24, 0.061, 0.064, 0.8, 0], [0.255, 0.055, 0.057, 0.7, 0], [0.262, 0.063, 0.065, 1.02, 0], [0.305, 0.063, 0.065, 0.95, 0], [0.31, 0.05, 0.051, 0.6, 0]] as const).map(([t, ru, rv, light, half]): (typeof rows)[number] => [along(t), down, ru, rv, light, [0, half, 1 - half]]),
+	const rows: [[number, number], number, number, number, number, number][] = [
+		[[0.135, 1.274], 0.12, 0.124, 0.108, 1, 0],
+		[[0.158, 1.279], 0.3, 0.115, 0.104, 1, 0.12],
+		[[0.183, 1.288], 0.5, 0.101, 0.098, 1, 0.34],
+		[[0.204, 1.3], 0.72, 0.086, 0.09, 1, 0.6],
+		...([[0.07, 0.074, 0.083, 1, 0.84], [0.125, 0.069, 0.077, 0.96, 1], [0.153, 0.064, 0.069, 0.84, 1], [0.175, 0.07, 0.074, 1, 1], [0.196, 0.061, 0.064, 0.8, 1], [0.206, 0.055, 0.057, 0.7, 1], [0.21, 0.063, 0.065, 1.02, 1], [0.237, 0.063, 0.065, 0.95, 1], [0.24, 0.05, 0.051, 0.6, 1]] as const).map(([t, ru, rv, light, far]): (typeof rows)[number] => [along(t), down, ru, rv, light, far]),
 	]
 	const N = 14
 	b.fabric(
-		rows.map(([[x, y], tilt, ru, rv, light, [chest, half, arm]], i): Row => ({
+		rows.map(([[x, y], tilt, ru, rv, light, far], i): Row => ({
 			light,
-			rig: () => [[BONE.chest, chest], [BONE.half + side(s), half], [BONE.arm + side(s), arm]],
+			rig: () => armed(s, far),
 			points: Array.from({ length: N }, (_, j): P => {
 				const a = (j / N) * Math.PI * 2
 				const fold = i > 3 && i < 9 ? 1 + 0.035 * Math.cos(a * 4 + i * 1.3) : 1
@@ -112,7 +118,28 @@ function trousers(b: Builder) {
 /** La stessa fila percorsa nell'altro verso, con il bordo aperto ancora all'inizio. */
 const mirrored = ({ points, edge, ...row }: Row, out: number): Row => ({ ...row, edge, points: [...points.slice(0, out + 1).reverse(), ...points.slice(out + 1).reverse()] })
 
+/** Dal braccio, dentro la manica, al palmo: un pezzo solo di pelle, che al gomito e al polso si piega senza staccarsi. L'origine è il polso, le dita vanno in giù. */
+function bareArm(b: Builder, s: number) {
+	const bone = (i: number) => BONE.wrist + i * 2 + side(s)
+	b.rig = ([, y]) => {
+		if (y > 0.13) {
+			const up = smooth(FORE - 0.045, FORE + 0.045, y) * 2
+			return up < 1 ? [[bone(0), 1 - up], [bone(3), up]] : [[bone(3), 2 - up], [bone(4), up - 1]]
+		}
+		const far = smooth(0.05, -0.034, y) * 2
+		return far < 1 ? [[bone(0), 1 - far], [bone(1), far]] : [[bone(1), 2 - far], [bone(2), far - 1]]
+	}
+	b.loft(
+		[ring(-0.107, 0.012, 0.03, 0, 0.9), ring(-0.104, 0.022, 0.039), ring(-0.085, 0.027, 0.046), ring(-0.06, 0.027, 0.045), ring(-0.04, 0.0265, 0.04), ring(-0.026, 0.026, 0.035), ring(-0.012, 0.0255, 0.031), ring(0, 0.025, 0.029), ring(0.012, 0.025, 0.0285), ring(0.026, 0.0255, 0.029), ring(0.045, 0.027, 0.031), ring(0.08, 0.031, 0.036), ring(0.15, 0.041, 0.042), ring(FORE - 0.055, 0.0425, 0.044), ring(FORE - 0.03, 0.042, 0.043), ring(FORE - 0.012, 0.041, 0.042), ring(FORE + 0.012, 0.041, 0.042), ring(FORE + 0.03, 0.042, 0.043), ring(FORE + 0.06, 0.043, 0.044), ring(FORE + 0.12, 0.042, 0.043, 0, 0.7)],
+		10, { skin: 'flesh', color: WHITE },
+	)
+	b.rig = null
+}
+
 export const CLOTHES = {
+	arms: (b: Builder) => {
+		for (const s of SIDES) bareArm(b, s)
+	},
 	/** La camicia: rimborsa sulla cintura, si allarga sul petto e copre le spalle con le maniche cucite. */
 	shirt: (b: Builder) => {
 		b.rig = waisted
