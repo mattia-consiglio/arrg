@@ -3,7 +3,7 @@ import type * as THREE from 'three'
 /** Le stesse chiavi sono lette da `public/diagnosi.html`, che si apre anche quando il gioco non parte. */
 const TRAIL_KEY = 'arrg2.trail'
 const LOSSES_KEY = 'arrg2.losses'
-const KEEP_NOTES = 60
+const KEEP_NOTES = 120
 const KEEP_LOSSES = 4
 /** Secondi tra una riga di stato e l'altra. */
 const EVERY = 10
@@ -86,6 +86,11 @@ export class GraphicsTrail {
 		notes.push(`${((performance.now() - this.began) / 1000).toFixed(1)}s ${text}`)
 		if (notes.length > KEEP_NOTES) notes.splice(1, notes.length - KEEP_NOTES)
 		write(TRAIL_KEY, this.trail)
+	}
+
+	/** Durante il caricamento gli shader si annotano uno per uno, prima di usarli. */
+	announce(name: string) {
+		this.note(`accendo: ${name}`)
 	}
 
 	/** Dopo ogni fotogramma. Chiede qualcosa alla scheda video solo quando c'è uno shader nuovo. */

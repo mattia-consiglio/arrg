@@ -1,6 +1,8 @@
 import type { Builder, Paint } from './builder'
 import { bush } from './flora'
+import { POND } from './pond'
 import type { GoodId } from '../sim/types'
+import { SPAN } from './islandSkin'
 import type { P } from './sculpt'
 import { hash } from './voxel'
 
@@ -15,6 +17,7 @@ const STONE: Paint = { skin: 'stone', color: 0xaaa397, foot: 0.62 }
 const IRON: Paint = { skin: 'plain', color: 0x35373c }
 const COPPER: Paint = { skin: 'plain', color: 0xc67a43, foot: 0.6 }
 const GLASS: Paint = { skin: 'plain', color: 0x32505c }
+const SOOTY: Paint = { skin: 'plain', color: 0x0e0d0d }
 const THATCH = 0x9a7c48
 /** Quanto le fondamenta scendono sotto il terreno, per le case in pendenza. */
 const ROOTS = 1.7
@@ -50,7 +53,25 @@ function gable(b: Builder, w: number, d: number, y: number, rise: number, roof: 
 			b.poly(k * s > 0 ? board.reverse() : board, OLD_PLANK, [0, slope, -s])
 		}
 	}
-	b.tube([[-x, top + thick, 0], [0, top + thick + 0.01, 0], [x, top + thick, 0]], () => 0.11, 6, 1, { ...roof, foot: 1 })
+	if (roof.skin === 'tile') {
+		// Il disegno dei coppi lo fa la superficie; sul bordo e sul colmo sono veri, uno per uno.
+		const long = Math.hypot(1, slope)
+		const step = SPAN.tile / 9
+		for (const s of SIDES) {
+			const up: P = [0, 1 / long, (s * slope) / long]
+			for (let k = Math.ceil(-x / step); (k + 1) * step <= x + 0.02; k++) {
+				const at = (k + 0.5) * step
+				const down = 0.05 + hash(k, s + 3, 2) * 0.05
+				const from = 0.34
+				b.coppo([at, low + thick + from * slope, s * (z - from)], [at, low + thick - down * slope, s * (z + down)], up, step * 0.42, step * 0.5, k * 5 + s, roof.color)
+			}
+		}
+		const n = Math.round((x * 2) / 0.42)
+		for (let i = 0; i < n; i++) {
+			const [a, c] = [i, i + 1.12].map(k => -x + (k / n) * x * 2)
+			b.coppo([a, top + thick - 0.05, 0], [c, top + thick - 0.01, 0], [0, 1, 0], 0.15, 0.19, i * 7 + 1, roof.color)
+		}
+	} else b.tube([[-x, top + thick, 0], [0, top + thick + 0.01, 0], [x, top + thick, 0]], () => 0.11, 6, 1, { ...roof, foot: 1 })
 	for (const k of SIDES) {
 		const face: P[] = [[(k * w) / 2, y, (k * d) / 2], [(k * w) / 2, y, (-k * d) / 2], [(k * w) / 2, top, 0]]
 		b.poly(face, { ...wall, foot: 1 })
@@ -73,7 +94,7 @@ function door(b: Builder, w: number, h: number) {
 	for (const s of SIDES) b.box([s * (w / 2 + 0.05), 0, 0.03], [0.12, h + 0.1, 0.14], TIMBER, 'y')
 	b.box([0, h, 0.03], [w + 0.3, 0.13, 0.16], TIMBER)
 	for (const y of [0.2, 0.72]) b.box([0, h * y, 0.07], [w * 0.9, 0.05, 0.03], IRON)
-	b.box([0, -0.3, 0.32], [w + 0.35, 0.34, 0.55], STONE)
+	for (const s of SIDES) b.stone([s * (w + 0.35) * 0.25, -0.3, 0.32], [(w + 0.35) / 2, 0.35, 0.55], w * 40 + s, 0xaaa397)
 }
 
 /** Botte in piedi, con i cerchi di ferro. */
@@ -90,12 +111,72 @@ export function crate(b: Builder, [x, y, z]: P, size = 0.7, yaw = 0) {
 	})
 }
 
+/** Le misure di una casa del villaggio, e da che parte sta la porta. */
+function measures(seed: number) {
+	return { w: 3.9 + hash(seed, 1) * 0.7, d: 3.3 + hash(seed, 2) * 0.5, tall: 2.35 + hash(seed, 3) * 0.75, off: seed % 2 ? -0.8 : 0.8 }
+}
+/** La bocca del comignolo di una casa: da lì esce il fumo. */
+export function hearth(seed: number): P {
+	const { d, tall, off } = measures(seed)
+	return [-off * 1.5, tall + d * 0.54 + 0.6, -d * 0.22]
+}
+
+/** Dove una casa ha le sue piante: i fiori sotto la finestra, oppure il cespuglio di fianco. Da dove si annaffia e verso dove. */
+export function garden(seed: number): { stand: [number, number]; face: [number, number] } {
+	const { w, d, off } = measures(seed)
+	return seed % 3 === 2 ? { stand: [-off * 1.15, d / 2 + 1.35], face: [-off * 1.15, d / 2] } : { stand: [w / 2 + 1.1, 1.1 - d / 2 + 0.7], face: [w / 2 + 0.5, 0.5 - d / 2] }
+}
+
+/** La porta di una casa: quanto sta di lato e quanto in avanti. */
+export function doorstep(seed: number): [number, number] {
+	const { d, off } = measures(seed)
+	return [off, d / 2]
+}
+
+/** Il magazzino dell'isola: un fienile di assi su una base di pietra, il portone spalancato e la merce sotto gli occhi di tutti. */
+export function warehouse(b: Builder) {
+	const [w, d, tall] = [8.4, 5.6, 3.6]
+	const boards: Paint = { skin: 'plank', color: 0x9a6b45, foot: 0.62 }
+	const inside: Paint = { skin: 'plank', color: 0x2c1f16 }
+	const gate = 1.55
+	b.box([0, -ROOTS, -0.4], [w + 0.3, ROOTS + 0.22, d + 0.3], STONE)
+	// Le pareti hanno uno spessore: dal portone si vede dentro.
+	b.box([0, 0.2, -0.4 - d / 2 + 0.1], [w, tall - 0.2, 0.2], boards, 'y')
+	for (const s of SIDES) {
+		b.box([s * (w / 2 - 0.1), 0.2, -0.4], [0.2, tall - 0.2, d], boards, 'y')
+		b.box([s * (gate + (w / 2 - gate) / 2), 0.2, d / 2 - 0.5], [w / 2 - gate, tall - 0.2, 0.2], boards, 'y')
+		// I battenti aperti contro la facciata, con la croce di rinforzo.
+		b.box([s * (gate + 0.86), 0.25, d / 2 - 0.34], [1.6, 2.7, 0.1], { skin: 'plank', color: 0x7d4a30 }, 'y')
+		b.beam([s * (gate + 0.14), 0.4, d / 2 - 0.25], [s * (gate + 1.58), 2.8, d / 2 - 0.25], 0.14, 0.08, TIMBER)
+		for (const y of [0.4, 2.75]) b.box([s * (gate + 0.86), y, d / 2 - 0.26], [1.6, 0.14, 0.08], TIMBER)
+		for (const z of [-0.4 - d / 2 + 0.15, d / 2 - 0.5]) b.box([s * (w / 2 - 0.05), 0.1, z], [0.32, tall - 0.1, 0.32], TIMBER, 'y')
+		b.box([s * (gate + 0.02), 0.1, d / 2 - 0.45], [0.24, 3, 0.3], TIMBER, 'y')
+	}
+	b.box([0, 3, d / 2 - 0.45], [gate * 2 + 0.4, 0.28, 0.32], TIMBER)
+	b.box([0, 3.2, d / 2 - 0.5], [gate * 2, tall - 3.2, 0.2], boards, 'y')
+	b.box([0, 0.2, -0.4], [w - 0.3, 0.04, d - 0.3], inside, 'z')
+	for (const [x, z, k] of [[-1.1, -1.4, 0.9], [-0.1, -1.7, 1], [1, -1.3, 0.85], [-0.6, -1.6, 0.7]] as P[]) crate(b, [x, x === -0.6 ? 1.15 : 0.24, z], k, x)
+	b.at(0, 0, -0.4, 0, () => gable(b, w, d, tall, 2.3, { skin: 'tile', color: 0x7a5a48 }, boards, 0.6))
+	// La finestra del fienile, con l'argano per issare i sacchi.
+	b.at(w / 2, tall + 0.35, -0.4, Math.PI / 2, () => pane(b, 0.8, 0.8, null))
+	b.at(-w / 2, tall + 0.35, -0.4, -Math.PI / 2, () => pane(b, 0.8, 0.8, null))
+	b.lathe([gate + 0.05, 2.35, d / 2 - 0.1], [[0.13, 0], [0.13, 0.32]], 6, { skin: 'plain', color: 0xe8c46a })
+	for (let k = 0; k < 4; k++) b.at(gate + 0.05, 2.35, d / 2 - 0.1, (k * Math.PI) / 2, () => b.lamp([0, 0, 0.13], 0.2, 0.3))
+	// Fuori, ciò che aspetta di entrare.
+	for (const [x, z, k] of [[-3.6, 3.7, 0.95], [-2.7, 3.9, 0.8], [3.2, 3.6, 1]] as P[]) crate(b, [x, 0, z], k, x * 0.3)
+	crate(b, [-3.3, 0.95, 3.75], 0.7, 0.5)
+	for (const [i, x] of [4.1, 4.5, 4.3].entries()) sack(b, [x, i > 1 ? 0.5 : 0, 3.4 + (i % 2) * 0.5], i)
+	cask(b, [-4.6, 0, 3.3], 1.1)
+	cask(b, [-4.7, 0, 2.4], 1.1)
+}
+
 /** Una casa del villaggio: zoccolo di pietra, intonaco con i travi a vista e tetto di coppi. */
 export function house(b: Builder, seed: number, side: Side) {
-	const [w, d, tall] = [3.9 + hash(seed, 1) * 0.7, 3.3 + hash(seed, 2) * 0.5, 2.35 + hash(seed, 3) * 0.75]
+	const { w, d, tall, off } = measures(seed)
 	const wall: Paint = { skin: 'plaster', color: [0xeadcbd, 0xe2cba0, 0xd9b48c, 0xe6e0d0][seed % 4], foot: 0.68 }
 	const shutters = [0x4c7a78, 0x8a4a38, 0x5c7048, 0x4a6488][(seed >> 1) % 4]
-	b.box([0, -ROOTS, 0], [w + 0.18, ROOTS + 0.38, d + 0.18], STONE)
+	b.box([0, -ROOTS, 0], [w + 0.1, ROOTS + 0.36, d + 0.1], STONE)
+	b.course(-0.12, [w + 0.02, 0.5, d + 0.02], 0.22, 1, w * 10 + d, 0xaaa397)
 	b.box([0, 0.38, 0], [w, tall - 0.38, d], wall)
 	for (const sx of SIDES) for (const sz of SIDES) b.box([(sx * w) / 2, 0.38, (sz * d) / 2], [0.2, tall - 0.38, 0.2], TIMBER, 'y')
 	for (const s of SIDES) {
@@ -106,14 +187,25 @@ export function house(b: Builder, seed: number, side: Side) {
 	// Un trave in piedi nel timpano, e la finestrella del solaio.
 	for (const s of SIDES)
 		b.at((s * w) / 2, tall + 0.18, 0, (s * Math.PI) / 2, () => pane(b, 0.42, 0.46, null))
-	const off = seed % 2 ? -0.8 : 0.8
 	b.at(off, 0.38, d / 2, 0, () => door(b, 0.86, 1.5))
 	b.at(-off * 1.15, 1.02, d / 2, 0, () => pane(b, 0.7, 0.8, shutters))
 	for (const x of [-1.1, 1.1]) b.at(x, 1.02, -d / 2, Math.PI, () => pane(b, 0.66, 0.78, shutters))
 	for (const s of SIDES) b.at((s * w) / 2, 1.02, 0.1, (s * Math.PI) / 2, () => pane(b, 0.66, 0.78, shutters))
-	const flue: P = [-off * 1.5, tall + d * 0.12, -d * 0.22]
-	b.box(flue, [0.55, d * 0.42 + 0.5, 0.5], { ...STONE, color: 0x9d8d7c })
-	b.box([flue[0], flue[1] + d * 0.42 + 0.5, flue[2]], [0.68, 0.12, 0.62], STONE)
+	const flue = hearth(seed)
+	const [fx, fy, fz] = flue
+	// Il comignolo è fatto a mano: due pietre per corso, incrociate a quello sotto, e in cima una corona più larga.
+	const [root, layers] = [tall + 0.45, Math.round((fy - tall - 0.57) / 0.24)]
+	b.box([fx, tall, fz], [0.46, fy - tall - 0.12, 0.46], { ...STONE, color: 0x6d6257 })
+	for (let i = 0; i < layers; i++) {
+		const [y, h, lie] = [root + (i * (fy - 0.12 - root)) / layers, (fy - 0.12 - root) / layers, i % 2 ? 'x' : 'z'] as const
+		for (const s of SIDES) b.stone(lie === 'x' ? [fx, y, fz + s * 0.145] : [fx + s * 0.145, y, fz], [0.58, h + 0.01, 0.29], seed * 9 + i * 2 + s, 0x9d8d7c, lie)
+	}
+	// La canna è vuota: quattro spallette attorno al buio.
+	b.box([fx, fy - 0.1, fz], [0.4, 0.02, 0.4], SOOTY)
+	for (const s of SIDES) {
+		b.stone([fx + s * 0.28, fy - 0.12, fz], [0.74, 0.26, 0.18], seed + s, 0xaaa397, 'z')
+		b.stone([fx, fy - 0.12, fz + s * 0.28], [0.4, 0.25, 0.18], seed + s + 9, 0xaaa397)
+	}
 	// Qualcosa accanto alla porta: ogni casa ha la sua vita.
 	const beside = -Math.sign(off) * (w / 2 - 0.2)
 	if (seed % 3 === 0) {
@@ -129,20 +221,26 @@ export function house(b: Builder, seed: number, side: Side) {
 	bush(b, w / 2 + 0.5, 0, -d / 2 + 0.5, hash(seed, 9), 0.6)
 }
 
+/** Un merlo: due pietre sotto e una sopra, un po' più stretta. */
+export function merlon(b: Builder, [w, h, d]: P, seed: number) {
+	for (const s of SIDES) b.stone([s * w * 0.25, 0, 0], [w / 2, h * 0.52, d], seed * 3 + s, 0xa69f93)
+	b.stone([0, h * 0.52, 0], [w * 0.96, h * 0.48, d * 0.96], seed * 3 + 40, 0xb3ab9d)
+}
+
 /** Un cerchio di merli. */
 function merlons(b: Builder, y: number, r: number, n: number, size: P) {
 	for (let i = 0; i < n; i++) {
 		const a = (i / n) * TAU
-		b.at(Math.sin(a) * r, y, Math.cos(a) * r, a, () => b.box([0, 0, 0], size, { ...STONE, foot: 0.8 }))
+		b.at(Math.sin(a) * r, y, Math.cos(a) * r, a, () => merlon(b, size, i))
 	}
 }
 
 /** La torre del porto. La bandiera si vede da lontano: dice di chi è. */
 export function watchtower(b: Builder) {
-	b.lathe([0, -ROOTS, 0], [[1.9, 0], [1.75, ROOTS + 0.5], [1.6, ROOTS + 0.6], [1.42, 6.3], [1.78, 6.8], [1.78, 7.15]], 14, { ...STONE, foot: 0.5 })
+	b.masonry([0, -ROOTS, 0], [[1.9, 0], [1.75, ROOTS + 0.5], [1.6, ROOTS + 0.6], [1.42, 6.3], [1.78, 6.8], [1.78, 7.15]], { ...STONE, foot: 0.55 }, 2, 0.44, false)
 	merlons(b, 5.42, 1.62, 9, [0.62, 0.62, 0.36])
-	b.lathe([0, 5.3, 0], [[1.5, 0], [1.5, 0.15]], 14, OLD_PLANK)
-	b.at(0, 0.1, 1.62, 0, () => door(b, 0.8, 1.5))
+	b.lathe([0, 5.3, 0], [[1.7, 0], [1.7, 0.16]], 14, OLD_PLANK)
+	b.at(0, 0.1, 1.76, 0, () => door(b, 0.8, 1.5))
 	for (const [a, y] of [[0.8, 2.6], [2.4, 3.4], [-0.6, 3.8], [1.6, 4.1]])
 		b.at(Math.sin(a) * 1.5, y, Math.cos(a) * 1.5, a, () => {
 			b.box([0, 0, 0.02], [0.26, 0.8, 0.12], { skin: 'plain', color: 0x1f2023 })
@@ -226,12 +324,12 @@ function logs(b: Builder, [x, y, z]: P, yaw: number, wide: number, long: number)
 }
 
 /** Quanto è alto il perno delle pale, e quanto sporge dal centro della torre. */
-export const MILL = { hub: 6.6, out: 2.35, yaw: 0.55 }
+export const MILL = { hub: 6.6, out: 2.35 }
 /** Un mulino a vento di pietra e intonaco. Le pale girano, quindi le disegna `IslandLife`. */
 export function mill(b: Builder) {
-	b.at(0, 0, 0, MILL.yaw, () => {
+	{
 		const wall: Paint = { skin: 'plaster', color: 0xe8dfca, foot: 0.62 }
-		b.lathe([0, -ROOTS, 0], [[2.4, 0], [2.3, ROOTS + 0.9]], 14, STONE)
+		b.masonry([0, -ROOTS, 0], [[2.4, 0], [2.3, ROOTS + 0.9]], STONE, 5, 0.44)
 		b.lathe([0, 0.9, 0], [[2.18, 0], [1.6, 5.1]], 14, wall)
 		b.lathe([0, 6, 0], [[1.95, -0.12], [1.9, 0.1], [1.2, 1.1], [0.05, 2]], 14, { skin: 'tile', color: 0x86503a })
 		b.at(0, 0, 2.2, 0, () => door(b, 0.95, 1.7))
@@ -241,7 +339,7 @@ export function mill(b: Builder) {
 		}
 		b.beam([0, MILL.hub, 0.6], [0, MILL.hub, MILL.out], 0.3, 0.3, TIMBER)
 		for (let i = 0; i < 4; i++) b.blob([2.6 + (i % 2) * 0.5, 0.22 + (i > 2 ? 0.4 : 0), 1 - i * 0.55], [0.36, 0.26, 0.46], 1, 0.25, i, { skin: 'plaster', color: 0xd8c59a, foot: 0.6 })
-	})
+	}
 }
 
 /** Pale a traliccio con la tela, attorno al perno. */
@@ -259,13 +357,20 @@ export function millArms(b: Builder) {
 	b.lathe([0, 0, 0], [[0.05, -0.2], [0.28, -0.1], [0.28, 0.1], [0.05, 0.2]], 8, OLD_PLANK)
 }
 
+/** La bocca di una ciminiera: un orlo di mattoni e dentro il vuoto, nero di fuliggine. */
+function mouth(b: Builder, [x, y, z]: P, out: number, inside: number) {
+	b.lathe([x, y, z], [[out, 0], [inside, 0.04]], 16, { ...STONE, color: 0x6f645b }, false)
+	b.lathe([x, y, z], [[inside, 0.04], [inside * 0.96, -0.5]], 16, { skin: 'stone', color: 0x3a3230 }, false)
+	b.lathe([x, y - 0.5, z], [[inside, 0], [inside, 0.01]], 16, SOOTY)
+}
+
 /** Bocca del camino rispetto al centro della bottega: da lì esce il fumo. */
 const CHIMNEY = { x: -3, y: 9.6, z: -1.5 }
 function smokestack(b: Builder, color: number) {
 	const { x, y, z } = CHIMNEY
 	b.box([x, -0.6, z], [1.7, 4.2, 1.7], { skin: 'stone', color, foot: 0.6 })
-	b.lathe([x, 3.6, z], [[0.86, 0], [0.62, y - 4.2], [0.8, y - 4], [0.8, y - 3.6]], 10, { skin: 'stone', color, foot: 0.85 }, false)
-	b.lathe([x, y - 0.25, z], [[0.62, 0], [0.62, 0.02]], 10, { skin: 'plain', color: 0x17171a })
+	b.masonry([x, 3.6, z], [[0.86, 0], [0.62, y - 4.2], [0.8, y - 4], [0.8, y - 3.6]], { color, foot: 0.85 }, 4, 0.34, false)
+	mouth(b, [x, y, z], 0.8, 0.56)
 }
 
 function workshop(b: Builder, w: number, d: number, tall: number, wall: Paint, roof: number) {
@@ -319,14 +424,40 @@ export function sawmill(b: Builder) {
 
 /** Una pozza di acqua dolce tra i sassi, con il pozzo e il secchio. */
 export function spring(b: Builder) {
-	const shape = (a: number) => 4.4 + Math.sin(a * 2 + 1) * 0.6 + Math.sin(a * 3) * 0.45
+	const shape = POND.shore
+	// Da lontano bastano le macchie; da vicino sopra ci passa l'acqua vera, di `pondMesh`.
 	const ring = (k: number, y: number) => Array.from({ length: 28 }, (_, i): P => [Math.sin((i / 28) * TAU) * shape((i / 28) * TAU) * k * 1.15, y, Math.cos((i / 28) * TAU) * shape((i / 28) * TAU) * k])
 	for (const [k, y, color] of [[1, 0.1, 0x5f7f68], [0.9, 0.12, 0x4f9a94], [0.7, 0.14, 0x37848c], [0.42, 0.16, 0x246674]]) b.poly(ring(k, y), { skin: 'plain', color }, [1, 0, 0])
-	for (let i = 0; i < 26; i++) {
-		const a = (i / 26) * TAU
-		const r = shape(a) * (1.02 + hash(i, 3) * 0.08)
-		const s = 0.28 + hash(i, 4) * 0.42
-		b.blob([Math.sin(a) * r * 1.15, 0.06, Math.cos(a) * r], [s, s * 0.7, s], 1, 0.6, i, { skin: 'rock', color: i % 3 ? 0x99948a : 0x7f8276 })
+	const by = (a: number, k: number, y: number): P => [Math.sin(a) * shape(a) * k * POND.wide, y, Math.cos(a) * shape(a) * k]
+	for (let i = 0; i < 46; i++) {
+		const a = ((i + hash(i, 2) * 0.7) / 46) * TAU
+		const s = 0.24 + hash(i, 4) ** 2 * 0.62
+		b.blob(by(a, 1.02 + hash(i, 3) * 0.05 + s * 0.06, 0.05), [s * (0.9 + hash(i, 8) * 0.5), s * 0.72, s], 1, 0.6, i, { skin: 'rock', color: [0x99948a, 0x7f8276, 0x8a8068][i % 3], foot: 0.6 })
+		// Sui sassi più grandi cresce il muschio.
+		if (s > 0.55) b.blob(by(a, 1.03 + s * 0.06, 0.05 + s * 0.5), [s * 0.5, s * 0.2, s * 0.46], 1, 0.5, i + 50, { skin: 'plaster', color: 0x5d7a34, foot: 0.7 })
+	}
+	// Ghiaia sparsa, dentro l'acqua bassa e fuori.
+	for (let i = 0; i < 60; i++) {
+		const s = 0.07 + hash(i, 14) * 0.1
+		b.blob(by(hash(i, 12) * TAU, 0.9 + hash(i, 13) * 0.26, 0.16), [s, s * 0.6, s], 0, 0.5, i, { skin: 'rock', color: i % 2 ? 0xa39c8c : 0x77736a })
+	}
+	// Ninfee: foglie a galla con lo spicchio aperto, qualcuna in fiore.
+	for (let i = 0; i < 15; i++) {
+		const a = (i < 9 ? 4.4 : 0.9) + (hash(i, 21) - 0.5) * 1.3
+		const [x, , z] = by(a, 0.52 + hash(i, 22) * 0.34, 0)
+		const [r, turn] = [0.24 + hash(i, 23) * 0.2, hash(i, 24) * TAU]
+		const pad = Array.from({ length: 10 }, (_, k): P => {
+			const t = turn + 0.25 + (k / 9) * (TAU - 0.5)
+			return [x + Math.sin(t) * r, POND.level + 0.035 + (k % 2) * 0.012, z + Math.cos(t) * r]
+		})
+		b.leaf([[x, POND.level + 0.025, z], ...pad], [0, 1, 0], 'plain', [0x5d8f3c, 0x4b7d38, 0x7a9a42][i % 3], new Array(11).fill(0), [0.7, ...new Array(10).fill(1.05)])
+		if (i % 4 === 1)
+			for (let k = 0; k < 9; k++) {
+				const t = k * 2.4
+				const [s, c, out, up] = [Math.sin(t), Math.cos(t), k < 5 ? 0.17 : 0.09, k < 5 ? 0.1 : 0.17]
+				const y = POND.level + 0.05
+				b.leaf([[x, y, z], [x + s * out * 0.6 + c * 0.05, y + up * 0.6, z + c * out * 0.6 - s * 0.05], [x + s * out, y + up, z + c * out], [x + s * out * 0.6 - c * 0.05, y + up * 0.6, z + c * out * 0.6 + s * 0.05]], [s * 0.4, 1, c * 0.4], 'plain', i % 8 === 1 ? 0xf4b8c8 : 0xfaf3ea, [0, 0, 0, 0], [0.75, 1, 1.15, 1])
+			}
 	}
 	for (let i = 0; i < 16; i++) {
 		const a = 2.6 + hash(i, 5) * 2.2
@@ -348,33 +479,86 @@ export function spring(b: Builder) {
 	cask(b, [5.4, 0, 4.7])
 }
 
-/** Un'altura di roccia con la galleria puntellata, i binari, il carrello e i mucchi di minerale. */
+/** La galleria della miniera: metà larghezza, altezza, dove comincia e dove si perde nel buio. */
+const SHAFT = { half: 1.5, tall: 3.1, from: 1.7, to: -4.6 }
+/** Fin dove arrivano i binari fuori dalla miniera, e fin dove il carrello rientra per sparire. */
+export const RAILS = { out: 8, in: -5.8 }
+/** La galleria sale appena, come il terreno: altrimenti il prato coprirebbe i binari. */
+export const climb = (z: number) => Math.max(0, SHAFT.from + 0.6 - z) * 0.09
+
+/** Un'altura di roccia con la galleria scavata dentro, puntellata, i binari e i mucchi di minerale. Il carrello si muove, quindi lo disegna `IslandLife`. */
 export function mine(b: Builder, gold = false) {
-	const rock: Paint = { skin: 'rock', color: 0x77736d, foot: 0.4 }
-	for (const [i, [x, y, z, rx, ry, rz]] of [[0, 0.8, -5, 6.4, 5.4, 4.4], [-4.8, 0.2, -3.2, 3.6, 3.8, 3.4], [5, 0, -3.4, 3.7, 3.2, 3.4], [-1.9, 3.6, -2.8, 2.8, 2, 2.4], [2, 3.4, -2.7, 2.7, 1.8, 2.3], [-8, -0.4, -4.4, 2.4, 2, 2.2], [8, -0.5, -5, 2.6, 1.9, 2.4], [2.5, -0.4, -8.6, 4, 2.6, 2.6]].entries())
-		b.blob([x, y, z], [rx * 1.1, ry * 1.1, rz * 1.1], 3, 0.42, i * 1.7 + 2, rock)
-	b.box([0, -0.2, -0.6], [3, 3.6, 1.2], { skin: 'plain', color: 0x0d0c0c })
-	for (const z of [0.25, 1.35]) {
-		for (const s of SIDES) b.beam([s * 1.75, -0.5, z], [s * 1.5, 3.5, z], 0.34, 0.34, TIMBER)
-		b.box([0, 3.4, z], [3.9, 0.38, 0.4], TIMBER)
-	}
-	for (let i = 0; i < 6; i++) b.box([-1.6 + i * 0.64, 3.78, 0.8], [0.58, 0.1, 1.7], OLD_PLANK, 'z')
-	b.lathe([1.2, 2.6, 1.5], [[0.12, 0], [0.12, 0.3]], 6, { skin: 'plain', color: 0xe8c46a })
-	b.lamp([1.2, 2.6, 1.64], 0.22, 0.3)
-	for (let i = 0; i < 12; i++) b.box([0, -0.06, 0.4 + i * 0.72], [1.7, 0.12, 0.26], OLD_PLANK)
-	for (const s of SIDES) b.beam([s * 0.52, 0.11, 0], [s * 0.52, 0.11, 8.6], 0.08, 0.1, { skin: 'plain', color: 0x8b8f94 })
-	b.at(0, 0.2, 5.4, 0, () => {
-		b.box([0, 0.24, 0], [1.25, 0.8, 1.7], { ...OLD_PLANK, foot: 0.7 })
-		for (const y of [0.24, 0.92]) b.box([0, y, 0], [1.32, 0.1, 1.77], IRON)
-		for (const sx of SIDES) for (const z of [-0.5, 0.5]) b.at(sx * 0.55, 0.2, z, 0, () => b.lathe([0, 0, 0], [[0.24, -0.06], [0.24, 0.06]], 9, IRON), [0, Math.PI / 2])
-		b.blob([0, 1.05, 0], [0.58, 0.32, 0.8], 1, 0.7, 3, { skin: 'rock', color: gold ? 0xe0b040 : 0x7f8b96 })
+	const rock: Paint = { skin: 'rock', color: 0x7f7a73, foot: 0.4 }
+	const { half, tall, from, to } = SHAFT
+	const slabs: [P, P][] = [
+		[[0, 0.8, -5.4], [7, 6.2, 4.8]], [[-5.2, 0.2, -3.4], [4, 4.4, 3.8]], [[5.4, 0, -3.6], [4.1, 3.8, 3.8]], [[-2.3, 4, -3.2], [3.1, 2.4, 2.6]], [[2.4, 3.9, -3.1], [2.9, 2.2, 2.6]],
+		[[-8.6, -0.4, -4.4], [2.7, 2.3, 2.5]], [[8.6, -0.5, -5], [2.9, 2.2, 2.7]], [[2.5, -0.4, -9], [4.4, 3, 2.9]],
+		// Le spalle e il cappello di roccia che stringono l'ingresso: il legno sta dentro, non davanti.
+		[[-3.1, 0.4, 0.1], [2, 3.4, 2.3]], [[3.2, 0.3, 0], [2.1, 3, 2.2]], [[0.2, 4.3, -0.3], [2.9, 1.6, 2]], [[-4.6, -0.3, 1.7], [1.5, 1.5, 1.3]], [[4.8, -0.3, 1.5], [1.4, 1.2, 1.3]],
+	]
+	b.tunnel(half + 0.12, tall + 0.24, to - 0.3, () => {
+		for (const [i, [at, size]] of slabs.entries()) b.blob(at, size, i < 5 || (i > 7 && i < 11) ? 4 : 3, 0.34, i * 1.7 + 2, rock)
 	})
+	// Dentro: pareti di roccia e assi che si perdono nel buio, un tratto alla volta.
+	const steps = 6
+	for (let i = 0; i < steps; i++) {
+		const [z0, z1] = [i, i + 1].map(k => from + ((to - from) * k) / steps)
+		const light = Math.max(0.01, 1 - i / 3) ** 2
+		const dim = (color: P): P => color.map(v => v * light) as P
+		const wall: Paint = { skin: 'rock', color: dim([0.2, 0.18, 0.16]) }
+		for (const s of SIDES) {
+			const side: P[] = [[s * (half + 0.06), -0.3, z0], [s * (half + 0.06), -0.3, z1], [s * (half + 0.06), tall + 0.2, z1], [s * (half + 0.06), tall + 0.2, z0]]
+			b.poly(s > 0 ? side.reverse() : side, wall)
+		}
+		b.poly([[-half - 0.2, 0.03 + climb(z0), z0], [half + 0.2, 0.03 + climb(z0), z0], [half + 0.2, 0.03 + climb(z1), z1], [-half - 0.2, 0.03 + climb(z1), z1]], { skin: 'soil', color: dim([0.24, 0.16, 0.09]) })
+		b.poly([[-half - 0.2, tall + 0.2, z1], [half + 0.2, tall + 0.2, z1], [half + 0.2, tall + 0.2, z0], [-half - 0.2, tall + 0.2, z0]], wall)
+		if (i % 2 || i > 4) continue
+		// I puntelli, uno ogni due tratti: il primo regge l'ingresso.
+		const post: Paint = { skin: 'bark', color: dim([0.13, 0.075, 0.035]) }
+		for (const s of SIDES) b.beam([s * (half + 0.06), -0.4, z0 - 0.2], [s * (half - 0.12), tall, z0 - 0.2], 0.36, 0.36, post)
+		b.box([0, tall - 0.18, z0 - 0.2], [half * 2 + 0.5, 0.4, 0.4], post)
+	}
+	b.poly([[-half - 0.2, 0, to], [half + 0.2, 0, to], [half + 0.2, tall + 0.2, to], [-half - 0.2, tall + 0.2, to]], { skin: 'plain', color: 0x020202 })
+	// Le saette che rinforzano l'architrave, e i sassi franati ai lati.
+	for (const s of SIDES) b.beam([s * (half - 0.05), tall - 0.95, from - 0.18], [s * (half - 0.8), tall - 0.1, from - 0.18], 0.2, 0.2, TIMBER)
+	for (let i = 0; i < 16; i++) {
+		const s = i % 2 ? 1 : -1
+		const r = 0.2 + hash(i, 4) * 0.42
+		b.blob([s * (half + 0.5 + hash(i, 1) * 2.6), r * 0.3, from + 0.2 + hash(i, 2) * 1.7], [r * 1.2, r, r], 1, 0.3, i + 40, { ...rock, foot: 0.55 })
+	}
+	b.lathe([half - 0.42, tall - 0.85, from + 0.1], [[0.12, 0], [0.12, 0.3]], 6, { skin: 'plain', color: 0xe8c46a })
+	b.beam([half - 0.42, tall - 0.55, from + 0.1], [half - 0.42, tall - 0.18, from + 0.1], 0.04, 0.04, IRON)
+	b.lamp([half - 0.42, tall - 0.85, from + 0.24], 0.22, 0.3)
+	for (let z = to + 0.6; z < RAILS.out + 0.4; z += 0.72) b.box([0, climb(z) - 0.06, z], [1.7, 0.12, 0.26], z < 0.7 ? { ...OLD_PLANK, color: z < -0.4 ? 0x120d08 : 0x4a3827 } : OLD_PLANK)
+	for (const s of SIDES) {
+		b.beam([s * 0.52, 0.11, SHAFT.from + 0.6], [s * 0.52, 0.11, RAILS.out + 0.3], 0.08, 0.1, { skin: 'plain', color: 0x8b8f94 })
+		b.beam([s * 0.52, 0.11 + climb(to), to], [s * 0.52, 0.11, SHAFT.from + 0.6], 0.08, 0.1, { skin: 'plain', color: 0x24262a })
+		// Il fermo in fondo ai binari.
+		b.beam([s * 0.52, 0, RAILS.out + 0.75], [s * 0.52, 0.7, RAILS.out + 0.45], 0.16, 0.16, TIMBER)
+	}
+	b.box([0, 0.5, RAILS.out + 0.42], [1.5, 0.22, 0.2], TIMBER)
 	for (const [x, z, k] of [[6.4, 7, 1], [-7, 6.8, 0.85]])
 		for (let i = 0; i < 9; i++) {
 			const a = i * 2.4
 			const r = Math.sqrt(i) * 0.5 * k
 			b.blob([x + Math.sin(a) * r, 0.62 * k - r * 0.35, z + Math.cos(a) * r], [0.62 * k, 0.5 * k, 0.6 * k], 1, 0.7, i, { skin: 'rock', color: gold ? (i % 3 ? 0x8a7a5a : 0xe6b840) : i % 3 ? 0x6f7a84 : 0xb07a4e })
 		}
+}
+
+/** Il carrello della miniera, con le ruote sui binari. */
+export function cart(b: Builder) {
+	for (const s of SIDES) {
+		b.poly(s > 0 ? [[0.62, 0.95, 0.88], [0.62, 0.95, -0.88], [0.46, 0.3, -0.7], [0.46, 0.3, 0.7]].reverse() as P[] : [[-0.62, 0.95, 0.88], [-0.62, 0.95, -0.88], [-0.46, 0.3, -0.7], [-0.46, 0.3, 0.7]], { ...OLD_PLANK, foot: 0.75 }, [0, 0, 1])
+		b.poly(s > 0 ? [[-0.46, 0.3, 0.7], [0.46, 0.3, 0.7], [0.62, 0.95, 0.88], [-0.62, 0.95, 0.88]] : [[0.46, 0.3, -0.7], [-0.46, 0.3, -0.7], [-0.62, 0.95, -0.88], [0.62, 0.95, -0.88]], { ...OLD_PLANK, foot: 0.75 })
+		b.box([s * 0.62, 0.88, 0], [0.09, 0.12, 1.86], IRON, 'z', true)
+		b.box([0, 0.88, s * 0.88], [1.3, 0.12, 0.09], IRON, 'x', true)
+		for (const z of [-0.45, 0.45]) b.at(s * 0.52, 0.27, z, 0, () => b.lathe([0, 0, 0], [[0.02, -0.05], [0.22, -0.05], [0.22, 0.05], [0.02, 0.05]], 10, IRON), [0, Math.PI / 2])
+	}
+	b.box([0, 0.3, 0], [0.92, 0.06, 1.4], { ...OLD_PLANK, color: 0x4a3827 })
+}
+/** Il minerale nel carrello, bianco: prende il colore di ciò che si scava. */
+export const ore = (b: Builder) => {
+	for (let i = 0; i < 9; i++) b.blob([(hash(i, 1) - 0.5) * 0.75, 0.86 + hash(i, 2) * 0.24, (hash(i, 3) - 0.5) * 1.2], [0.3, 0.24, 0.3], 1, 0.3, i, { skin: 'rock', color: i % 3 ? 0xffffff : 0xc9b8a8, foot: 0.6 })
 }
 
 /** Un cannone sul suo affusto, puntato verso `z`. */
@@ -392,7 +576,7 @@ export function arsenal(b: Builder) {
 	smokestack(b, 0x857f77)
 	b.box([1.2, 0.3, 2.55], [2.4, 2.4, 0.3], { skin: 'plain', color: 0x1b1716 })
 	b.box([1.2, 0.4, 2.62], [1.6, 0.7, 0.3], { skin: 'plain', color: 0xff8b32 })
-	b.lamp([1.2, 0.4, 2.8], 2.2, 2.1)
+	b.lamp([1.2, 0.4, 2.8], 1.6, 0.7)
 	b.lathe([1.2, 0, 4], [[0.36, 0], [0.3, 0.55]], 8, { skin: 'bark', color: 0x6a5039 })
 	b.box([1.2, 0.55, 4], [0.85, 0.28, 0.32], IRON)
 	b.at(-2, 0.3, 2.6, 0, () => door(b, 1.2, 2.1))
@@ -401,11 +585,12 @@ export function arsenal(b: Builder) {
 }
 
 /** La brace dentro una bocca di forno, che di notte illumina. */
-function embers(b: Builder, w: number, h: number) {
+function embers(b: Builder, w: number, h: number, lit = true) {
 	b.box([0, 0, 0], [w + 0.5, h + 0.35, 0.16], { ...STONE, color: 0x7d766c })
 	b.box([0, 0.08, 0.06], [w, h, 0.12], { skin: 'plain', color: 0x1b1210 })
+	if (!lit) return
 	b.box([0, 0.08, 0.1], [w * 0.8, h * 0.42, 0.12], { skin: 'plain', color: 0xff8b32 })
-	b.lamp([0, 0.08, 0.2], w, h)
+	b.lamp([0, 0.08, 0.23], w * 0.8, h * 0.42)
 }
 
 /** Una tettoia aperta su quattro pali. */
@@ -432,25 +617,51 @@ function bench(b: Builder, w: number, d: number) {
 	b.box([0, 0.8, 0], [w, 0.12, d], PLANK)
 }
 
+/** Dove stanno le quattro forme in cui si cola il metallo, di lato. */
+export const MOLDS = [-2.96, -2.32, -1.68, -1.04]
+/** Il fuoco nella bocca dell'altoforno: braci e lingue di fiamma. */
+export function fire(b: Builder) {
+	const hot: Paint = { skin: 'molten', color: 0xff7a22 }
+	b.box([-2, 0.18, 2.2], [1.04, 0.5, 0.12], hot)
+	for (let i = 0; i < 5; i++) {
+		const x = -2.42 + i * 0.21
+		const tall = 0.42 + hash(i, 4) * 0.4
+		b.poly([[x - 0.12, 0.66, 2.24], [x + 0.12, 0.66, 2.24], [x + (hash(i, 7) - 0.5) * 0.12, 0.66 + tall, 2.22]], { ...hot, color: i % 2 ? 0xffb040 : 0xff7a22 })
+	}
+}
+/** Il metallo fuso: dalla bocca del forno scende nel canale e si allarga davanti alle forme. */
+export function pour(b: Builder) {
+	const metal: Paint = { skin: 'molten', color: 0xff8a2a }
+	b.poly([[-2.19, 0.38, 4.3], [-1.81, 0.38, 4.3], [-1.81, 0.68, 2.2], [-2.19, 0.68, 2.2]], metal)
+	b.poly([[-2.19, 0.14, 4.36], [-1.81, 0.14, 4.36], [-1.81, 0.38, 4.3], [-2.19, 0.38, 4.3]], metal)
+	b.poly([[-3.46, 0.14, 4.66], [-0.54, 0.14, 4.66], [-0.54, 0.14, 4.2], [-3.46, 0.14, 4.2]], metal)
+}
+/** Un lingotto nella forma, bianco: il colore dice quanto è ancora caldo. */
+export const casting = (b: Builder) => b.box([0, 0, 0], [0.46, 0.2, 1.1], { skin: 'plaster', color: 0xffffff, foot: 0.85 })
+
 /** Fonderia: un altoforno a cono con la colata, la tettoia dell'incudine e i lingotti in pila. */
 export function smelter(b: Builder) {
 	const brick: Paint = { skin: 'stone', color: 0x94705c, foot: 0.55 }
-	b.lathe([-2, -ROOTS, -0.4], [[2.75, 0], [2.6, ROOTS + 0.8], [2.35, ROOTS + 1], [1.35, ROOTS + 6.4], [1.6, ROOTS + 6.8], [1.6, ROOTS + 7.3]], 14, brick)
-	for (const y of [2.6, 4.6]) b.lathe([-2, y, -0.4], [[2.5 - y * 0.185, 0], [2.47 - y * 0.185, 0.22]], 14, IRON, false)
-	b.lathe([-2, 7.2, -0.4], [[1.2, 0], [1.2, 0.12]], 12, { skin: 'plain', color: 0xd9642a })
-	b.at(-2, 0.1, 2.1, 0, () => embers(b, 1.3, 1.3))
-	// Il metallo fuso cola nel canale fino alle forme.
-	b.box([-2, 0.02, 3.4], [0.6, 0.18, 2.4], { ...STONE, color: 0x6d665e })
-	b.box([-2, 0.12, 3.4], [0.26, 0.12, 2.4], { skin: 'plain', color: 0xffa040 })
-	for (const x of [-3, -2.35, -1.7, -1.05]) b.box([x, 0, 5], [0.42, 0.24, 1], { skin: 'plain', color: x < -2 ? 0xff9a3c : 0xc4cdd4 })
+	b.masonry([-2, -ROOTS, -0.4], [[2.75, 0], [2.6, ROOTS + 0.8], [2.35, ROOTS + 1], [1.35, ROOTS + 6.4], [1.6, ROOTS + 6.8], [1.6, ROOTS + 7.3]], brick, 3, 0.42, false)
+	mouth(b, [-2, 7.3, -0.4], 1.6, 1.15)
+	for (const y of [2.6, 4.6]) b.lathe([-2, y, -0.4], [[2.57 - y * 0.185, 0], [2.54 - y * 0.185, 0.22]], 14, IRON, false)
+	b.at(-2, 0.1, 2.1, 0, () => embers(b, 1.3, 1.3, false))
+	// Il fuoco nella bocca lo accende `Forge` quando si lavora.
+	// Il canale in discesa, che si apre sulle forme. Il metallo che ci cola dentro lo disegna `Forge`, come i lingotti sotto la tettoia.
+	const clay: Paint = { ...STONE, color: 0x6d665e }
+	for (const s of SIDES) b.beam([-2 + s * 0.27, 0.62, 2.3], [-2 + s * 0.27, 0.32, 4.3], 0.16, 0.3, clay)
+	b.beam([-2, 0.44, 2.3], [-2, 0.14, 4.3], 0.5, 0.12, { ...clay, color: 0x2a2422 })
+	for (const z of [2.7, 3.6]) b.box([-2, -0.3, z], [0.9, 0.55, 0.3], clay)
+	b.box([-2, 0, 4.42], [3.1, 0.1, 0.5], { ...clay, color: 0x2a2422 })
+	b.box([-2, 0, 4.72], [3.3, 0.24, 0.12], clay)
+	for (const x of [-3.55, -0.45]) b.box([x, 0, 4.42], [0.14, 0.24, 0.6], clay)
+	b.box([-2, -0.08, 5.45], [3.3, 0.16, 1.4], { skin: 'soil', color: 0x8a7458 })
+	for (const x of [...MOLDS.map(m => m - 0.32), MOLDS[3] + 0.32]) b.box([x, 0, 5.45], [0.12, 0.26, 1.25], clay, 'z')
 	b.at(3.1, 0, -0.2, 0, () => {
 		shed(b, 4.6, 4.2, 2.9, { skin: 'tile', color: 0x51535a })
 		b.lathe([-0.6, 0, 0.8], [[0.36, 0], [0.3, 0.55]], 8, { skin: 'bark', color: 0x6a5039 })
 		b.box([-0.6, 0.55, 0.8], [0.85, 0.28, 0.32], IRON)
-		bars(b, [1.2, 0, 0.4], 4, 0xb4bec6)
 	})
-	bars(b, [2, 0, 4.2], 5, 0xc4cdd4)
-	bars(b, [3.7, 0, 4.4], 3, 0xb4bec6)
 	for (let i = 0; i < 8; i++) b.blob([-5.4 + hash(i, 1) * 1.5, 0.2 + hash(i, 2) * 0.35, 2 + hash(i, 3) * 1.6], [0.5, 0.42, 0.5], 1, 0.7, i, { skin: 'rock', color: i % 3 ? 0x6f7a84 : 0xb07a4e })
 }
 
@@ -459,9 +670,10 @@ export function bakery(b: Builder) {
 	const wall: Paint = { skin: 'plaster', color: 0xf0dcb0, foot: 0.65 }
 	b.at(-1.8, 0, -0.6, 0, () => workshop(b, 5.6, 4.4, 2.9, wall, 0xb8763a))
 	b.at(-1.8, 0.3, 1.65, 0, () => door(b, 1.1, 1.8))
-	b.lathe([3, -ROOTS, 0], [[2.2, 0], [2.1, ROOTS + 0.9]], 14, STONE)
-	b.lathe([3, 0.9, 0], [[1.95, 0], [1.85, 0.7], [1.4, 1.4], [0.7, 1.85], [0.05, 1.95]], 14, { skin: 'stone', color: 0xc07a58, foot: 0.7 })
-	b.lathe([3, 2.2, -0.7], [[0.5, 0], [0.42, 2.4], [0.56, 2.5], [0.56, 2.75]], 9, { skin: 'stone', color: 0xa8644c })
+	b.masonry([3, -ROOTS, 0], [[2.2, 0], [2.1, ROOTS + 0.9]], STONE, 6, 0.44)
+	b.masonry([3, 0.9, 0], [[1.95, 0], [1.85, 0.7], [1.4, 1.4], [0.7, 1.85], [0.25, 1.95]], { color: 0xc07a58, foot: 0.7 }, 7, 0.32)
+	b.masonry([3, 2.2, -0.7], [[0.5, 0], [0.42, 2.4], [0.56, 2.5], [0.56, 2.75]], { color: 0xa8644c }, 8, 0.3, false)
+	mouth(b, [3, 4.95, -0.7], 0.56, 0.38)
 	b.at(3, 0.85, 1.85, 0, () => embers(b, 1, 0.75))
 	b.at(0.7, 0, 4, 0, () => {
 		bench(b, 3.6, 1.1)
@@ -511,7 +723,7 @@ export function weavery(b: Builder) {
 			const x = -3.4 + i * 1.8
 			for (const s of SIDES) {
 				const sheet: P[] = [[x, 0.75, z + s * 0.03], [x + 1.45, 0.75, z + s * 0.03], [x + 1.45, 2.4, z + s * 0.03], [x, 2.4, z + s * 0.03]]
-				b.poly(s > 0 ? sheet : sheet.reverse(), { skin: 'plaster', color, foot: 0.85 })
+				b.poly(s > 0 ? sheet : sheet.reverse(), { skin: 'plaster', color, foot: 0.85, sway: ([, y]) => (2.4 - y) * 0.16 })
 			}
 		}
 	}
@@ -559,14 +771,15 @@ export function lumberyard(b: Builder) {
 /** Un lotto pronto: le fondamenta, i picchetti e il materiale. Qui si può costruire una lavorazione. */
 export function plot(b: Builder) {
 	for (const s of SIDES) {
-		b.box([0, -0.6, s * 2.3], [7.4, 0.95, 0.5], STONE)
-		b.box([s * 3.5, -0.6, 0], [0.5, 0.95, 4.2], STONE)
+		b.box([0, -0.6, s * 2.3], [7.3, 0.7, 0.42], STONE)
+		b.box([s * 3.5, -0.6, 0], [0.42, 0.7, 4.2], STONE)
 		for (const x of SIDES) b.box([x * 4.3, -0.4, s * 3.1], [0.12, 1.5, 0.12], TIMBER, 'y')
 		b.beam([-4.3, 0.95, s * 3.1], [4.3, 0.95, s * 3.1], 0.04, 0.04, { skin: 'plain', color: 0xd8c08a })
 		b.beam([s * 4.3, 0.95, -3.1], [s * 4.3, 0.95, 3.1], 0.04, 0.04, { skin: 'plain', color: 0xd8c08a })
 	}
 	for (let i = 0; i < 5; i++) b.box([-1.2, i * 0.13, 0.2], [3, 0.1, 1.1 - (i % 2) * 0.1], { ...PLANK, color: i % 2 ? 0xd2aa74 : 0xc39a64 })
-	for (let i = 0; i < 7; i++) b.box([1.7 + (i % 3) * 0.55, Math.floor(i / 3) * 0.35, -0.2 + (i % 2) * 0.1], [0.5, 0.34, 0.6], STONE)
+	for (let i = 0; i < 7; i++) b.stone([1.7 + (i % 3) * 0.56, Math.floor(i / 3) * 0.33, -0.2 + (i % 2) * 0.1], [0.52, 0.32, 0.6], i + 3, 0xaaa397)
+	b.course(-0.25, [7, 0.62, 4.6], 0.5, 2, 5, 0xaaa397)
 }
 
 interface Craft {
@@ -581,7 +794,7 @@ export const CRAFTS: Partial<Record<GoodId, Craft>> = {
 	flour: { draw: mill },
 	biscuit: { draw: bakery, smoke: [3, 5, -0.7] },
 	plank: { draw: sawmill },
-	ingot: { draw: smelter, smoke: [-2, 7.5, -0.4] },
+	ingot: { draw: smelter, smoke: [-2, 7.1, -0.4] },
 	cannon: { draw: arsenal, smoke: STACK },
 	ration: { draw: smokehouse, smoke: [0, 6.4, -0.8] },
 	cloth: { draw: weavery },
@@ -593,7 +806,7 @@ export const CRAFTS: Partial<Record<GoodId, Craft>> = {
 export const LAMP_HEIGHT = 15
 export function lighthouse(b: Builder) {
 	const [white, red]: Paint[] = [{ skin: 'plaster', color: 0xf0ebdf }, { skin: 'plaster', color: 0xb93a2c }]
-	b.lathe([0, -ROOTS, 0], [[2.7, 0], [2.5, ROOTS + 0.8]], 18, STONE)
+	b.masonry([0, -ROOTS, 0], [[2.7, 0], [2.5, ROOTS + 0.8]], STONE, 9, 0.44)
 	const r = (y: number) => 2.05 - (y / 13.4) * 0.8
 	for (let i = 0; i < 6; i++) {
 		const [y0, y1] = [0.8 + i * 2.1, 0.8 + (i + 1) * 2.1]
@@ -605,7 +818,7 @@ export function lighthouse(b: Builder) {
 		b.lathe([Math.sin(a) * 1.66, 13.85, Math.cos(a) * 1.66], [[0.035, 0], [0.035, 0.75]], 4, IRON)
 	}
 	b.lathe([0, 14.52, 0], [[1.66, 0], [1.7, 0.03], [1.66, 0.07]], 18, IRON, false)
-	b.lathe([0, 13.85, 0], [[0.82, 0], [0.82, 1.75]], 10, { skin: 'plain', color: 0xffe9a8 })
+	b.lathe([0, 13.85, 0], [[0.82, 0], [0.82, 1.75]], 10, { skin: 'plain', color: 0x7f949c })
 	for (let i = 0; i < 10; i++) {
 		const a = (i / 10) * TAU
 		b.box([Math.sin(a) * 0.86, 13.85, Math.cos(a) * 0.86], [0.07, 1.75, 0.07], IRON, 'y')

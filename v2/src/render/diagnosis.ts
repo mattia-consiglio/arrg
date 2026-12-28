@@ -6,7 +6,8 @@ const REPORT_KEY = 'arrg2.diagnosis'
 /** Fotogrammi in cui ogni parte resta da sola prima di accendere la prossima. */
 const FRAMES_EACH = 12
 
-const nameOf = (o: THREE.Object3D) => {
+/** Il nome del materiale con cui si disegna, null se non si disegna nulla. */
+export const nameOf = (o: THREE.Object3D) => {
 	const { material } = o as THREE.Mesh
 	const one = Array.isArray(material) ? material[0] : material
 	return one ? `${one.name || one.type}${(o as THREE.InstancedMesh).isInstancedMesh ? ' (tanti)' : ''}` : null
