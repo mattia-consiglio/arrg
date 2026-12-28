@@ -4,6 +4,6 @@ a=sys.argv; i=a.index('--'); A,B=int(a[i+1]),int(a[i+2]); sys.argv=a[:i+1]+['wor
 exec(open('tools/luce.py',encoding='utf8').read())
 F0=sc.frame_start; v=sc['velocita']; TOT=144; os.makedirs('out/film',exist_ok=True)
 for k in range(A,B):
-    sc.frame_set(F0+k%36); g.location=(0,v*k/30,0); q=k/TOT; an=math.radians(-90+38+ 175*(q*q*(3-2*q))); z=2.25; d=V((math.cos(an),math.sin(an),.12)).normalized(); c=V((0,0,1.02)); cam.location=c+d*(z*70/36); cam.data.dof.focus_distance=z*70/36-.12; cam.rotation_euler=d.to_track_quat('Z','Y').to_euler()
+    sc.frame_set(F0+k%36); g.location=(0,v*k/30,0); q=k/TOT; an=math.radians(-90+38+ 175*(q*q*(3-2*q))); z=2.45; d=V((math.cos(an),math.sin(an),.12)).normalized(); c=V((0,0,1.08)); cam.location=c+d*(z*70/36); cam.data.dof.focus_distance=z*70/36-.12; cam.rotation_euler=d.to_track_quat('Z','Y').to_euler()
     sc.render.filepath=os.path.abspath(f'out/film/{k:04d}.png'); bpy.ops.render.render(write_still=True)
 print('fatto',A,B)

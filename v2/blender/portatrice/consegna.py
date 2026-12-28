@@ -3,7 +3,7 @@ import bpy,sys,os
 a=sys.argv; i=a.index('--'); sys.argv=a[:i+1]+['work/fin/portatrice.blend','tools/vuoto.txt','128','1080','1500']
 exec(open('tools/luce.py',encoding='utf8').read())
 from mathutils import Vector as V
-d=V((.75,-1,.12)).normalized(); cam.location=V((0,0,1.02))+d*(2.2*70/36); cam.rotation_euler=d.to_track_quat('Z','Y').to_euler(); cam.data.dof.focus_distance=2.2*70/36-.12
+d=V((.75,-1,.12)).normalized(); cam.location=V((0,0,1.08))+d*(2.4*70/36); cam.rotation_euler=d.to_track_quat('Z','Y').to_euler(); cam.data.dof.focus_distance=2.4*70/36-.12
 v=sc['velocita']; F=sc.frame_start
 for f in (F,F+36): g.location.y=v*(f-F)/30; g.keyframe_insert('location',index=1,frame=f)
 for kp in g.animation_data.action.layers[0].strips[0].channelbags[0].fcurves[0].keyframe_points: kp.interpolation='LINEAR'

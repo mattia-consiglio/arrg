@@ -213,47 +213,60 @@ gz=lambda t,o,a,b_:t.add('ShaderNodeMapRange',{0:t.add('ShaderNodeSeparateXYZ',{
 mo=fm('Arancia',0xe07a14,0xf09a28,25,.38,420,.0008); mg_=fm('Mango',0xd8a028,0xe0b840,22,.33,0,0,lambda t,c,o:t.mix(t.math('MULTIPLY',gz(t,o,-.01,.045),.85),c,hx(0xb83a22))); mb=fm('Banana',0xe0b428,0xeac648,14,.42,0,0,lambda t,c,o:t.mix(t.math('MULTIPLY',t.math('GREATER_THAN',t.noise(o,75,4),.63),.75),c,hx(0x5a3a18)))
 gr=fm('Foglia',0x3a6a2a,0x557f34,30,.45,0,0); br=fm('Picciolo',0x4a3a1c,0x3a2c14,60,.7,0,0); mp=fm('Ananas',0xb07a28,0xc89a3a,40,.5,0,0)
 F=[]
-for i in range(9):
-    R=rnd.uniform(.034,.039); f=lambda a,k:V((math.sin(pi*k)*math.cos(a)*R,math.sin(pi*k)*math.sin(a)*R,math.cos(pi*k)*R*.95-(.0035*math.exp(-(k/.07)**2) if k<.3 else 0)))
+for i in range(17):
+    R=rnd.uniform(.035,.040); f=lambda a,k:V((math.sin(pi*k)*math.cos(a)*R,math.sin(pi*k)*math.sin(a)*R,math.cos(pi*k)*R*.95-(.0035*math.exp(-(k/.07)**2) if k<.3 else 0)))
     x=ob('Arancia',*grid(f,40,24),mo); d=ob('Rosetta',*grid(lambda a,k:V((math.cos(a)*k*.006*(1+.35*math.cos(a*5)),math.sin(a)*k*.006*(1+.35*math.cos(a*5)),R*.95-.0023+.001*(1-k))),30,3),gr); d.parent=x; F.append((x,R))
-for i in range(4):
-    f=lambda a,k:(lambda w:V((math.sin(pi*k)*math.cos(a)*.035*w+.010*math.sin(pi*k)*math.cos(pi*k),math.sin(pi*k)*math.sin(a)*.030*w,math.cos(pi*k)*.052)))(1+.12*math.cos(pi*k)); F.append((ob('Mango',*grid(f,40,28),mg_),.045))
-for i in range(5):
+for i in range(8):
+    f=lambda a,k:(lambda w:1.1*V((math.sin(pi*k)*math.cos(a)*.035*w+.010*math.sin(pi*k)*math.cos(pi*k),math.sin(pi*k)*math.sin(a)*.030*w,math.cos(pi*k)*.052)))(1+.12*math.cos(pi*k)); F.append((ob('Mango',*grid(f,40,28),mg_),.045))
+for i in range(9):
     def f(a,k):
-        q=(k-.5)*1.95; c=V((0,math.sin(q)*.088,.088-math.cos(q)*.088)); nr=V((0,-math.sin(q),math.cos(q))); r=.0158*(min(1,(1-k)*4.5+.14)**.75)*(min(1,k*3.6+.2)**.85); r*=1+.045*math.cos(a*5); return c+V((1,0,0))*math.cos(a)*r+nr*math.sin(a)*r
+        q=(k-.5)*1.95; c=V((0,math.sin(q)*.088,.088-math.cos(q)*.088)); nr=V((0,-math.sin(q),math.cos(q))); r=.0158*(min(1,(1-k)*4.5+.14)**.75)*(min(1,k*3.6+.2)**.85); r*=1+.045*math.cos(a*5); return (c+V((1,0,0))*math.cos(a)*r+nr*math.sin(a)*r)*1.2
     F.append((ob('Banana',*grid(f,30,40),mb),.05))
 def pf(a,k):
     r=.045*math.sin(pi*(.06+.88*k))**.55; z=.075-.15*k; best=1e9; u=a/(2*pi); s=0
     p1,p2=(u*8+k*6.5)%1,(u*8-k*6.5)%1; e=min(abs(p1-.5),.5)*2,min(abs(p2-.5),.5)*2; s=(1-max(e)**3)*.0045+(.0035*math.exp(-((e[0]**2+e[1]**2)/.03))); return V((math.cos(a)*(r+s),math.sin(a)*(r+s),z))
-pn=ob('Ananas',*grid(pf,192,150),mp); lv=[];lf=[]
-for i in range(46):
-    a=i*2.39996; q=i/46; L=.05+.075*(1-abs(q-.55)); lean=1.15*(1-q)+.12; o=len(lv); 
-    for k in range(9):
-        s=k/8; ang=lean*(.35+.9*s); r=.012*(1-q)+L*s*math.sin(ang); z=.068+L*s*math.cos(ang); w=.0085*(1-s)**.6*(1-.3*q)+.0002
-        c=V((math.cos(a)*r,math.sin(a)*r,z)); sd=V((-math.sin(a),math.cos(a),0)); nn=V((math.cos(a),math.sin(a),0))
-        lv+=[c-sd*w+nn*-.002*(1-s),c-nn*-.0015*(1-s),c+sd*w+nn*-.002*(1-s)]
-    lf+=[(o+k*3+j,o+k*3+j+1,o+k*3+j+4,o+k*3+j+3) for k in range(8) for j in (0,1)]
-cr=ob('Ciuffo',lv,lf,gr); cr.parent=pn; F.append((pn,.06))
+PINE=[]
+for sc_ in (1,.9): # ananas intero: 20 cm senza ciuffo, 12 di diametro
+    pn=ob('Ananas',*grid(lambda a,k:(lambda q:V((q.x*1.14,q.y*1.14,q.z*1.36))*sc_)(pf(a,k)),192,150),mp); lv=[];lf=[]
+    for i in range(58):
+        a=i*2.39996; q=i/58; L=.085+.10*(1-abs(q-.55)); lean=1.15*(1-q)+.12; o=len(lv); 
+        for k in range(9):
+            s=k/8; ang=lean*(.35+.9*s); r=.012*(1-q)+L*s*math.sin(ang); z=.094+L*s*math.cos(ang); w=.0115*(1-s)**.6*(1-.3*q)+.0002
+            c=V((math.cos(a)*r,math.sin(a)*r,z)); sd=V((-math.sin(a),math.cos(a),0)); nn=V((math.cos(a),math.sin(a),0))
+            lv+=[sc_*x for x in (c-sd*w+nn*-.002*(1-s),c-nn*-.0015*(1-s),c+sd*w+nn*-.002*(1-s))]
+        lf+=[(o+k*3+j,o+k*3+j+1,o+k*3+j+4,o+k*3+j+3) for k in range(8) for j in (0,1)]
+    cr=ob('Ciuffo',lv,lf,gr); cr.parent=pn; F.append((pn,.06)); PINE.append((pn,sc_))
 Z=bk.matrix_world.copy(); top=Z.translation
-bowl=ob('Conca',*grid(lambda a,k:(lambda p:V((math.cos(a)*(p.x-.004),math.sin(a)*(p.x-.004),p.y+.005)) if k<1 else V((math.cos(a)*(cesta.R-.018),math.sin(a)*(cesta.R-.018),cesta.H+.25)))(cesta.prof(min(1,k*1.05+.001))),64,30),mo); bowl.matrix_world=Z
-bpy.ops.rigidbody.world_add(); sc.rigidbody_world.point_cache.frame_end=400; sc.rigidbody_world.substeps_per_frame=20; sc.rigidbody_world.solver_iterations=30
+bowl=ob('Conca',*grid(lambda a,k:(lambda p:V((math.cos(a)*(p.x-.013),math.sin(a)*(p.x-.013),p.y+.005)) if k<1 else V((math.cos(a)*(cesta.R-.021),math.sin(a)*(cesta.R-.021),cesta.H+.035)))(cesta.prof(min(1,k*1.05+.001))),64,30),mo); bowl.matrix_world=Z
+bpy.ops.rigidbody.world_add(); sc.rigidbody_world.point_cache.frame_end=400; sc.rigidbody_world.substeps_per_frame=10; sc.rigidbody_world.solver_iterations=30
 def rb(x,ty,sh,mass=.2):
-    bpy.ops.object.select_all(action='DESELECT'); x.select_set(True); bpy.context.view_layer.objects.active=x; bpy.ops.rigidbody.object_add(type=ty); r=x.rigid_body; r.collision_shape=sh; r.mass=mass; r.friction=.7; r.restitution=.05; r.use_margin=True; r.collision_margin=.0004; r.linear_damping=.3; r.angular_damping=.5
+    bpy.ops.object.select_all(action='DESELECT'); x.select_set(True); bpy.context.view_layer.objects.active=x; bpy.ops.rigidbody.object_add(type=ty); r=x.rigid_body; r.collision_shape=sh; r.mass=mass; r.friction=.7; r.restitution=0; r.use_margin=True; r.collision_margin=.0004; r.linear_damping=.3; r.angular_damping=.5
 rb(bowl,'PASSIVE','MESH')
-order=[x for x,_ in F]; k=0
+# falso fondo di foglie secche: la frutta comincia poco sotto l'orlo e fa la cupola
+fz=lambda r:.137-.028*(r/.222)**2
+fo=ob('Fondo',*grid(lambda a,k:V((math.cos(a)*k*.222,math.sin(a)*k*.222,fz(k*.222)+.0025*math.sin(a*7+k*20)*k)),64,16),fm('Foglie secche',0x4e3a20,0x684e2c,60,.9,0,0)); fo.matrix_world=Z; rb(fo,'PASSIVE','MESH')
+# la mano sull'orlo è un ostacolo: si prende dal passo e si porta nel riferimento della cesta
+lv_=body.modifiers['Multires'].levels; body.modifiers['Multires'].levels=0; sc.frame_set(sc['inizio']); e_=body.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); Mi=bk.matrix_world.inverted()@body.matrix_world; q_=[Mi@v.co for v in e_.vertices]; ok_=[c.z>-.02 and math.hypot(c.x,c.y)<.36 and c.z<.4 for c in q_]; ff_=[tuple(p.vertices) for p in e_.polygons if all(ok_[i] for i in p.vertices)]; us=sorted({i for f_ in ff_ for i in f_}); ix={i:n_ for n_,i in enumerate(us)}
+ma=ob('ManoUrto',[q_[i]*1 for i in us],[tuple(ix[i] for i in f_) for f_ in ff_],mo); print('mano',len(us)); body.modifiers['Multires'].levels=lv_; sc.frame_set(1); ma.matrix_world=Z; rb(ma,'PASSIVE','MESH')
+order=[x for x,_ in F]; k=0; rnd.shuffle(order)
 for x in order:
-    if x.name.startswith('Ananas'): x.location=top+V((.05,.09,.13)); x.rotation_euler=(-.35,.25,0); rb(x,'ACTIVE','CONVEX_HULL',.9); continue
-    a=k*2.4; r=(.17 if k<9 else .1 if k<13 else .06); x.location=top+V((math.cos(a)*r,math.sin(a)*r-.02,.12+.03*k)); x.rotation_euler=(rnd.uniform(-.6,.6),rnd.uniform(-.6,.6),rnd.uniform(0,6)); rb(x,'ACTIVE','CONVEX_HULL'); k+=1
+    if x.name.startswith('Ananas'): # in piedi, un po' inclinati, appoggiati al fondo
+        n_=[q for q,_ in PINE].index(x); x.location=top+[V((.06,.075,.219)),V((-.085,-.03,.207))][n_]; x.rotation_euler=[(-.30,.22,0),(.16,-.34,1)][n_]; rb(x,'PASSIVE','CONVEX_HULL',.9); continue
+    a=k*2.4; r=.17 if k<17 else .11; x.location=top+V((math.cos(a)*r,math.sin(a)*r,.195+.028*k)); x.rotation_euler=(rnd.uniform(-.6,.6),rnd.uniform(-.6,.6),rnd.uniform(0,6)); rb(x,'ACTIVE','CONVEX_HULL'); k+=1
 nasc=[x for x in sc.objects if not x.rigid_body and not x.hide_viewport and x is not bk]
 for x in nasc: x.hide_viewport=True
-for f in range(1,221): sc.frame_set(f)
+import time; t0_=time.time(); sc.gravity=(0,0,-3)
+for f in range(1,241):
+    sc.frame_set(f)
+    if f in(5,20,240): print('caduta',f,round(time.time()-t0_,1),'s',flush=True)
 fin=[x.matrix_world.copy() for x in order]; sc.frame_set(1);
 for x in nasc: x.hide_viewport=False
-bpy.ops.rigidbody.world_remove(); bpy.data.objects.remove(bowl)
+sc.gravity=(0,0,-9.81); bpy.ops.rigidbody.world_remove(); bpy.data.objects.remove(bowl); bpy.data.objects.remove(ma); fo.parent=bk; fo.matrix_parent_inverse=bk.matrix_world.inverted()
 for x,mw in zip(order,fin):
     if x.rigid_body: 
         bpy.context.view_layer.objects.active=x; x.select_set(True); bpy.ops.rigidbody.object_remove()
-    x.matrix_world=mw; q=Z.inverted()@mw.translation; print(x.name,[round(c,3) for c in q],'DENTRO' if math.hypot(q.x,q.y)<.25 and q.z<.4 else 'FUORI')
+    x.matrix_world=mw; q=Z.inverted()@mw.translation; print(x.name,[round(c,3) for c in q],'DENTRO' if math.hypot(q.x,q.y)<.25 and .05<q.z<.4 else 'FUORI')
+    if not (math.hypot(q.x,q.y)<.25 and .05<q.z<.4): [bpy.data.objects.remove(c_) for c_ in list(x.children)]; bpy.data.objects.remove(x); continue
     x.parent=bk; x.matrix_parent_inverse=bk.matrix_world.inverted()
 sc.rigidbody_world and None
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('work/6_dettagli.blend'))

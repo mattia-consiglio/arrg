@@ -15,7 +15,7 @@ for o in O:
 def ev(o):
     e=o.evaluated_get(bpy.context.evaluated_depsgraph_get()); m=e.to_mesh(); a=np.empty(len(m.vertices)*3); m.vertices.foreach_get('co',a); a=a.reshape(-1,3); M=np.array(o.matrix_world); a=a@M[:3,:3].T+M[:3,3]; m.calc_loop_triangles(); t=np.empty(len(m.loop_triangles)*3,int); m.loop_triangles.foreach_get('vertices',t); f=[tuple(p.vertices) for p in m.polygons]; e.to_mesh_clear(); return a,t.reshape(-1,3),f
 # pezzi: nome, oggetti ricchi, bersaglio di triangoli
-FR=G('Arancia','Mango','Banana','Ananas')
+FR=G('Arancia','Mango','Banana','Ananas','Fondo')
 src=[O['Corpo'],O['Camicia'],O['Gonna'],O['Fascia'],O['Foulard'],O['Nodo'],O['Code'],O['Cercine'],O['Occhio.L'],O['Occhio.R']]+G('Suola','Striscia','Cinturino')+FR+G('Ciuffo')
 frames=[F0+k*36//NF for k in range(NF)]; pos={o.name:[] for o in src}; topo={}; CM=[]
 for f in frames:
@@ -67,7 +67,8 @@ def mk(n,v,f):
 def grid(n,A,K,step,kk,cyc=True): # sottoinsieme regolare di una griglia
     idx=[k*A+i for k in kk for i in range(0,A,step)] ; a=len(range(0,A,step)); g=len(kk); return idx,[(k*a+i,k*a+(i+1)%a,(k+1)*a+(i+1)%a,(k+1)*a+i) for k in range(g-1) for i in range(a if cyc else a-1)]
 PESO=[float(q) for q in os.environ.get('PESO','.05 .3 .4 1').split()]
-TGT={'Corpo':3300,'Camicia':900,'Fascia':260,'Foulard':420,'Nodo':90,'Cercine':200,'Occhio':70,'Suola':220,'Striscia':44,'Cinturino':60,'Arancia':84,'Mango':90,'Banana':96,'Ananas':190,'Ciuffo':230}
+TGT={'Corpo':3300,'Camicia':900,'Fascia':260,'Foulard':420,'Nodo':90,'Cercine':200,'Occhio':70,'Suola':220,'Striscia':44,'Cinturino':60,'Arancia':60,'Mango':64,'Banana':84,'Ananas':170,'Ciuffo':200,'Fondo':70}
+STRETTI={} # forme un po' più strette, solo per la cottura: così non fanno ombra al modello ricco
 LOW=[] # (oggetto basso, posizioni per fotogramma, oggetti ricchi)
 def bind(P0,n):
     bvh=BVHTree.FromPolygons(pos[n][0].tolist(),topo[n][0].tolist()); t=topo[n][0]; out=[]; idx=np.zeros((len(P0),3),int); w=np.zeros((len(P0),3)); 
@@ -90,6 +91,14 @@ for n in pos:
             for h,li in zip(hi_,p.loop_indices):
                 if n=='Gonna': c=h%200; c=200 if c==0 and max(cols)>150 else c; lay.data[li].uv=(c/200*2.3,(78-h//200)/78*.85)
                 else: lay.data[li].uv=((h%23)/22*.09,(h//23)/60*.25)
+    elif n.startswith('Ananas'): # le squame le fa l'immagine: la forma è un ovale regolare
+        sc.frame_set(F0); c_=np.array([q.co for q in O[n].data.vertices]); zt=c_[:,2].max(); rr=np.hypot(c_[:,0],c_[:,1]); A_,K_=14,9; v_=[]; st_=[]
+        for k in range(K_+1):
+            z_=zt*(1-2*k/K_); s_=rr[abs(c_[:,2]-z_)<zt*.09]; r_=float(np.percentile(s_,60)) if len(s_) else .01
+            r5=float(np.percentile(s_,2))-.001 if len(s_) else .006; st_+=[(math.cos(2*math.pi*i/A_)*r5,math.sin(2*math.pi*i/A_)*r5,z_*.985) for i in range(A_)]
+            v_+=[(math.cos(2*math.pi*i/A_)*r_,math.sin(2*math.pi*i/A_)*r_,z_) for i in range(A_)]
+        M=np.array(O[n].matrix_world); p0=np.array(v_)@M[:3,:3].T+M[:3,3]; f=[(k*A_+i,(k+1)*A_+i,(k+1)*A_+(i+1)%A_,k*A_+(i+1)%A_) for k in range(K_) for i in range(A_)]; I0=np.linalg.inv(CM[0])
+        L=[(lambda D_:p0@D_[:3,:3].T+D_[:3,3])(C_@I0) for C_ in CM]; o=mk('b_'+n,p0,f); STRETTI[n]=np.array(st_)@M[:3,:3].T+M[:3,3]
     else:
         v=vis[n]; fs=[q for q in topo[n][1] if v[list(q)].any()]
         if not fs: say('sempre coperto',n); continue
@@ -176,6 +185,8 @@ for v in B_.vertices:
     if d<.0152 and p.z>eye.z+.001: m=max(m,.75)
     at.data[v.index].value=max(at.data[v.index].value,m)
 # cottura
+for n_ in STRETTI: O[n_].data.flip_normals() # le facce dell'ananas guardavano in dentro
+for n_,q_ in STRETTI.items(): m_=bpy.data.objects['b_'+n_].data; m_.vertices.foreach_set('co',q_.astype(np.float32).ravel()); m_.update()
 for o in O:
     for m in o.modifiers:
         if m.type in('SOLIDIFY','SUBSURF'): m.show_viewport=True
@@ -205,7 +216,7 @@ for nm,ty,smp,cs in (('colore','DIFFUSE',16,'sRGB'),('rilievo','NORMAL',16,'Non-
             o.hide_render=True; continue
         if n=='Camicia' and ty=='DIFFUSE': # dove i raggi non trovano la stoffa resta il suo colore, non un buco
             o.data.materials[0]=hi[0].data.materials[0].copy(); nt=o.data.materials[0].node_tree; q=nt.nodes.new('ShaderNodeTexImage'); q.image=im; nt.nodes.active=q; hi[0].select_set(False); bpy.ops.object.bake(type=ty,use_selected_to_active=False,margin=6,use_clear=False,pass_filter={'COLOR'}); o.data.materials[0]=mt; hi[0].select_set(True)
-        e=.012 if n=='Cesta' else .022 if n=='Camicia' else .008 if n=='Corpo' else .006
+        e=.012 if n=='Cesta' or n.startswith('Ananas') else .022 if n=='Camicia' else .008 if n=='Corpo' else .006
         kw=dict(pass_filter={'COLOR'}) if ty=='DIFFUSE' else {}
         bpy.ops.object.bake(type=ty,use_selected_to_active=True,cage_extrusion=e,max_ray_distance=e*2.6,margin=6,use_clear=False,**kw); o.hide_render=True
     say('cotto',nm)
