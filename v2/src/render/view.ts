@@ -209,7 +209,7 @@ export class View {
 	private readonly hideoutFill = new THREE.MeshBasicMaterial({ color: HIDEOUT_COLOR, transparent: true, opacity: 0.2, depthWrite: false })
 	private readonly lairFill = new THREE.MeshBasicMaterial({ color: LAIR_COLOR, transparent: true, opacity: 0.2, depthWrite: false })
 	private readonly lairEdge = new THREE.MeshBasicMaterial({ color: LAIR_COLOR, transparent: true, opacity: 0.5, depthWrite: false })
-	private readonly safeMaterial = new THREE.MeshBasicMaterial({ color: 0xa8f0c0, transparent: true, opacity: 0.4 })
+	private readonly safeMaterial = new THREE.MeshBasicMaterial({ color: 0xf8e6b8, transparent: true, opacity: 0.4 })
 	private readonly safeRings = new Map<number, THREE.Mesh>()
 	private readonly barrelGeometry: THREE.BufferGeometry
 	private readonly matrix = new THREE.Matrix4()

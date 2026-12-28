@@ -112,6 +112,12 @@ function finished(texture: THREE.DataTexture) {
 const STORY_TINTS: [number, number, number][] = [[1, 1, 1], [0.8, 1.12, 0.92], [1.25, 0.88, 1.12]]
 const RULE_TINTS: Record<SeaRule, [number, number, number]> = { night: [0.9, 0.85, 1.25], dry: [1.7, 1.12, 0.85], beasts: [0.75, 1.02, 0.7] }
 
+/** I bordi delle coste sulla mappa: tela di vela per i porti del giocatore, vinaccia per quelli nemici. */
+const EDGES = { player: 0xf8e6b8, enemy: 0x8a1f4a }
+/** Quanto è largo il passaggio da un colore all'altro: differenza in metri tra i due porti più vicini. */
+const BLEND = 22
+const glsl = (hex: number) => `vec3(${new THREE.Color(hex).toArray().map(v => v.toFixed(4)).join(', ')})`
+
 /** Ciò che l'acqua di tutti i mari ha in comune. */
 export class Water {
 	readonly time = { value: 0 }
@@ -250,14 +256,19 @@ const wavesOf = (uniforms: Record<string, THREE.IUniform>) => {
 				}
 				diffuseColor.rgb = sea;
 				if (uFar > 0.0) {
-					float nearest = 1.0e9, mine = 0.0;
+					float ours = 1.0e9, theirs = 1.0e9;
 					for (int i = 0; i < ${PORTS_EACH}; i++) {
-						float d = distance(tile, uPorts[i].xy);
-						if (d < nearest) { nearest = d; mine = uPorts[i].z; }
+						float d = distance(vSea, uPorts[i].xy);
+						if (uPorts[i].z > 0.5) ours = min(ours, d);
+						else theirs = min(theirs, d);
 					}
-					vec3 halo = mix(vec3(0.75, 0.10, 0.05), vec3(0.10, 0.85, 0.22), mine);
-					float glow = (1.0 - smoothstep(3.0, 17.0, land)) * 0.55 + step(land, 5.0) * 0.35;
-					diffuseColor.rgb = mix(diffuseColor.rgb, halo, glow * uFar);
+					// Dove le due coste si toccano un colore sfuma nell'altro.
+					vec3 halo = mix(${glsl(EDGES.enemy)}, ${glsl(EDGES.player)}, smoothstep(-${BLEND.toFixed(1)}, ${BLEND.toFixed(1)}, theirs - ours));
+					// A riva il colore è più pieno, ma il mare si vede sempre attraverso.
+					float glow = (1.0 - smoothstep(3.0, 17.0, land)) * 0.55 + (1.0 - smoothstep(4.2, 5.8, land)) * 0.21;
+					// Mescolati come li vede l'occhio: altrimenti il mare schiarirebbe la vinaccia più della tela.
+					vec3 blended = mix(sqrt(diffuseColor.rgb), sqrt(halo), glow * uFar);
+					diffuseColor.rgb = blended * blended;
 				}
 				vec2 fleck = floor(vSea / 0.25) * 0.25;
 				vec2 shadowWave = (vec2(
