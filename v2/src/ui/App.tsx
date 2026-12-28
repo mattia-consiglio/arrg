@@ -14,6 +14,7 @@ import { SettingsPanel, ShipPanel, type PanelName } from './Panels'
 import { DashButton, WarshipCard } from './FleetPanels'
 import { Lacking } from './Lacking'
 import { Bench } from './Bench'
+import { MissionCard, MissionsPanel, Party } from './Missions'
 import { finish, report } from './loading'
 import { capacity, clock, decimal, fixed } from './format'
 import { Victory } from './Seas'
@@ -57,6 +58,20 @@ export function App() {
 			<canvas ref={canvas} className="sea" />
 			<div ref={overlay} className="tags" aria-hidden="true" />
 			{session && <Panels session={session} />}
+			{/* Il dito che indica dove toccare sta davanti a tutto, anche ai pannelli. */}
+			{session && (
+				<div className="guide" ref={session.guide.hold} aria-hidden="true" hidden>
+					<i />
+					<span>
+						<img alt="" />
+						<img className="arrow" alt="" onClick={session.guide.follow} />
+					</span>
+					<p onClick={session.guide.follow}>
+						<b />
+						<small />
+					</p>
+				</div>
+			)}
 			{session?.diagnosing && <DiagnosisCard session={session} />}
 			{failed && <Failure />}
 		</>
@@ -301,6 +316,8 @@ function Panels({ session }: { session: Session }) {
 					)}
 				</section>
 			)}
+			{!panel && !editing && !hud.search && !hud.sunk && <MissionCard hud={hud} open={() => setPanel('missions')} />}
+			{hud.party && !panel && !editing && !hud.search && <Party key={hud.party.id} prize={hud.party} session={session} />}
 			{hud.siege && !panel && !editing && (
 				<button className={`siege with-icon ${hud.siege.arrived ? 'hot' : ''}`} onClick={() => session.defend(hud.siege!.portId)}>
 					<Icon name="danger" size={24} />
@@ -320,8 +337,8 @@ function Panels({ session }: { session: Session }) {
 				<LevelUp key={hud.levelUp.level} {...hud.levelUp} close={session.closeLevelUp} assign={() => setPanel('ship')} />
 			)}
 			<div className="messages" role="status">
-				{hud.message && !(hud.levelUp && !panel) && <p key={hud.message.id}>{hud.message.text}</p>}
-				{hud.shelter > 0 && !hud.sunk && (
+				{hud.message && !((hud.levelUp || hud.party) && !panel) && <p key={hud.message.id}>{hud.message.text}</p>}
+				{hud.shelter > 0 && !hud.sunk && !hud.party && (
 					<p className="shelter">
 						<b>Intoccabile per {clock(hud.shelter)}</b>
 						<small>Allontanati, o approfittane per attaccare</small>
@@ -335,6 +352,7 @@ function Panels({ session }: { session: Session }) {
 			)}
 			{panel === 'shop' && portId !== null && <PortPanel key={portId} portId={portId} hud={hud} session={session} close={close} {...links} />}
 			{panel === 'harbours' && <HarbourPanel hud={hud} session={session} close={close} />}
+			{panel === 'missions' && <MissionsPanel hud={hud} session={session} close={close} />}
 			{panel === 'settings' && <SettingsPanel hud={hud} session={session} close={close} />}
 			{panel === 'routes' && (
 				<CompanyPanel

@@ -54,6 +54,8 @@ const SUNKEN_ORDER = -2
 const FACING = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2)
 /** Secondi senza trascinare prima che la visuale torni sulla nave. */
 const AUTO_CENTER_AFTER = 2.5
+/** Secondi in più da dare a chi guarda l'obiettivo di una missione. */
+const VISIT = 8
 const SHADOW_SPAN = 70
 /** Quanta mezza mappa deve restare dentro il mondo da vicino: il resto può sporgere, così si arriva bene fino ai bordi. */
 const INSIDE = 0.7
@@ -583,11 +585,26 @@ export class View {
 	watch(id: number) {
 		this.watchedId = id
 		this.following = true
+		this.visiting = null
 		this.mapOpen = false
+	}
+
+	/** Il punto su cui si è portata la visuale, finché non si torna alla nave. */
+	private visiting: Point | null = null
+
+	/** Porta la visuale del gioco su un punto, e ci resta abbastanza da poterlo toccare. */
+	visit(at: Point) {
+		if (this.mapOpen) Object.assign(this.focus, { x: this.mapFocus.x, z: this.mapFocus.z })
+		this.mapOpen = false
+		this.watchedId = null
+		this.following = false
+		this.visiting = { x: at.x, z: at.z }
+		this.idle = -VISIT
 	}
 
 	private recenter() {
 		this.following = true
+		this.visiting = null
 		const { player } = this.game
 		if (player) Object.assign(this.mapFocus, { x: player.x, z: player.z })
 	}
@@ -791,7 +808,13 @@ export class View {
 		if (!watched) this.watchedId = null
 		const subject = watched ?? this.game.player
 		this.idle = this.dragging ? 0 : this.idle + dt
+		if (this.dragging) this.visiting = null
 		if (this.autoCenter && this.idle > AUTO_CENTER_AFTER) this.following = true
+		if (this.visiting && !this.following) {
+			const k = 1 - Math.exp(-dt * 5)
+			this.focus.x += (this.visiting.x - this.focus.x) * k
+			this.focus.z += (this.visiting.z - this.focus.z) * k
+		}
 		if (this.following && subject) {
 			const k = 1 - Math.exp(-dt * 5)
 			// In combattimento si inquadra anche il bersaglio, che altrimenti finirebbe fuori dallo schermo.

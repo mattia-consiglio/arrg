@@ -46,7 +46,7 @@ import type { SyncResult } from './cloud'
 import { openSave, shelved, type FoundSave } from './save'
 import type { Hud, Session } from './session'
 
-export type PanelName = 'ship' | 'shop' | 'routes' | 'settings' | 'harbours'
+export type PanelName = 'ship' | 'shop' | 'routes' | 'settings' | 'harbours' | 'missions'
 
 export interface Props {
 	hud: Hud
@@ -741,6 +741,13 @@ export function SettingsPanel({ hud, session, close }: Props) {
 					<small>A ogni colpo: in oro quelli che fai, in rosso quelli che ricevi</small>
 				</span>
 				<input type="checkbox" checked={settings.damageNumbers} onChange={e => session.change({ damageNumbers: e.target.checked })} />
+			</label>
+			<label className="row">
+				<span className="name">
+					Festa per le missioni
+					<small>Spenta, a missione compiuta compare solo un avviso con il premio</small>
+				</span>
+				<input type="checkbox" checked={settings.missionParties} onChange={e => session.change({ missionParties: e.target.checked })} />
 			</label>
 			{(['music', 'effects'] as const).map(id => {
 				const { sound } = settings

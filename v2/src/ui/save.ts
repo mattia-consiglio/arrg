@@ -37,7 +37,7 @@ interface Sea5 {
 	/** Quando il giocatore se n'è andato. */
 	at?: number
 }
-interface Version5 extends Sea5, Pick<SavedGame, 'player' | 'time' | 'tally'> {
+interface Version5 extends Sea5, Pick<SavedGame, 'player' | 'time' | 'tally' | 'missions'> {
 	/** I mari da cui si è passati, così come erano alla partenza. */
 	others?: Sea5[]
 }
@@ -127,7 +127,7 @@ const growGrain = <T extends { stops: SavedRoute['stops'] }>(route: T): T => ({
 })
 
 /** Ogni mare prende il suo posto nell'unica mappa: porti, navi, rotte e nebbia si spostano con lui. */
-function fromVersion5({ player, time, tally, others = [], ...here }: Version5): SavedGame {
+function fromVersion5({ player, time, tally, missions, others = [], ...here }: Version5): SavedGame {
 	const all = [here, ...others.filter(o => (o.sea ?? 1) !== (here.sea ?? 1))]
 	const seaOf5 = ({ sea = 1 }: Sea5) => sea
 	const first = all.find(s => seaOf5(s) === 1) ?? here
@@ -135,6 +135,7 @@ function fromVersion5({ player, time, tally, others = [], ...here }: Version5): 
 		map: first.map,
 		time,
 		tally,
+		missions,
 		player: { ...moved(player, originOf(seaOf5(here))), dockPort: player.dockPort && idIn(seaOf5(here), player.dockPort, PORTS_EACH) },
 		seas: all.map((s): SavedSea => ({
 			number: seaOf5(s),
@@ -375,7 +376,7 @@ export function parseSave(from?: ReturnType<typeof read>): LoadedGame | undefine
 }
 
 /** Falso se questa finestra non può più salvare. */
-export function writeSave({ world, map, vision }: Game, ship: Ship) {
+export function writeSave({ world, map, vision, missions }: Game, ship: Ship) {
 	const { ports, routes, ships, time, lairs, seas, tally, respawns } = world
 	if (!ownsSave()) return false
 	const { x, z, heading, hp, gold, level, xp, points, gear, cargo, mood, freeRespec } = ship
@@ -392,6 +393,7 @@ export function writeSave({ world, map, vision }: Game, ship: Ship) {
 			map,
 			time,
 			tally,
+			missions: missions.log,
 			seas: seas.map(({ number, map, generated, beaten }) => ({
 				number, map, generated, beaten,
 				lairs: lairs.filter(lair => lair.sea === number).map(lair => (lair.shipId === null ? Math.max(0, lair.left) : 0)),
@@ -437,6 +439,8 @@ export interface Settings {
 	cubeFog: boolean
 	/** I danni fatti e ricevuti, in numeri sopra le navi. */
 	damageNumbers: boolean
+	/** Le missioni compiute si festeggiano. Spento, basta un avviso. */
+	missionParties: boolean
 	/** Mostra gli strumenti per provare il gioco. */
 	debug: boolean
 	/** Gli aiuti accesi per le prove. */
@@ -453,6 +457,7 @@ export function loadSettings(): Settings {
 		richEffects: localStorage.getItem('arrg2.effects') !== 'low',
 		cubeFog: true,
 		damageNumbers: true,
+		missionParties: true,
 		debug: false,
 		trials: NO_TRIALS,
 		bench: false,

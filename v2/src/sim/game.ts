@@ -33,6 +33,7 @@ import { Factions, FLAG_LEVEL } from './factions'
 import { ESCORTED, Fleet, LURE } from './fleet'
 import { foundSea, type Founding, type SavedSea } from './founding'
 import { angleDelta, Assaults, beastAndShip, gapTo, headingTo, swerve } from './assault'
+import { Missions, type MissionLog } from './missions'
 import { atHour, huntRate, Lairs } from './monsters'
 import { distance, Navigator, shoreDistance, type Rock } from './path'
 import {
@@ -209,6 +210,8 @@ export interface SavedGame {
 	tally?: Tally
 	/** I difensori dei porti nemici, colpiti o affondati. Chi manca dall'elenco sta bene. */
 	guards?: SavedGuard[]
+	/** Manca nelle partite di prima delle missioni. */
+	missions?: MissionLog
 }
 
 export type SavedWarship = Pick<Ship, 'x' | 'z' | 'heading' | 'hp' | 'level' | 'points'> & { category: WarshipId; post: Post }
@@ -266,6 +269,7 @@ export class Game {
 	readonly yard: Yard
 	readonly factions: Factions
 	readonly vision: Vision
+	readonly missions = new Missions(this)
 
 	constructor(seed = 1, saved?: SavedGame) {
 		this.map = saved?.map ?? seed
@@ -425,6 +429,8 @@ export class Game {
 		for (const shore of this.shores) if (shore.sea.open) this.populate(shore, saved?.guards)
 		this.vision.look(this.eyes(), this.landfalls())
 		for (const { number, owed } of seas ?? []) if (owed) this.away(owed, number)
+		if (saved) this.missions.resume(saved.missions)
+		if (!this.missions.log.met.includes('affonda')) this.placeFirstPrey()
 	}
 
 	/** Il numero da cui nasce tutto il mondo. */
@@ -1288,8 +1294,14 @@ export class Game {
 		const player = this.player
 		if (!player || player.gear[id] >= player.level) return false
 		if (!this.build(id, player.gear[id])) return false
-		this.changeHull(player, () => player.gear[id]++)
+		this.fitGear(id)
 		return true
+	}
+
+	/** Monta un livello di equipaggiamento già pagato. */
+	fitGear(id: GearId) {
+		const { player } = this
+		if (player) this.changeHull(player, () => player.gear[id]++)
 	}
 
 	/** Oro per punto vita dove si trova la nave: in un porto amico il suo prezzo, altrove quello di mare. */
@@ -1514,6 +1526,7 @@ export class Game {
 		this.updateBarrels(dt)
 		this.updateRespawns(dt)
 		this.vision.step(dt, () => this.eyes(), () => this.landfalls())
+		this.missions.step(dt, world.events)
 	}
 
 	/** Navi lontane da tutto ciò che è del giocatore: non si muovono, così un mondo di tanti mari pesa come uno solo. I mercantili invece viaggiano sempre. */
@@ -1550,6 +1563,26 @@ export class Game {
 
 	private homePort() {
 		return this.world.ports.find(i => i.owner === 'player') ?? this.world.ports[0]
+	}
+
+	/** Una nave debole appena fuori dalla zona sicura, in vista dal porto: chi comincia non deve cercarla lontano. */
+	private placeFirstPrey() {
+		const { dock, dockHeading, safeRadius, vision } = this.nearestPort()
+		const far = (safeRadius + vision) / 2
+		// Prima il largo, poi via via di lato.
+		for (let i = 0; i < 12; i++) {
+			const angle = dockHeading + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (TAU / 12)
+			const home = { x: dock.x + Math.sin(angle) * far, z: dock.z + Math.cos(angle) * far }
+			if (this.isSafe(home) || distance(this.navigator.nearestSea(home), home) > 1) continue
+			const { world } = this
+			const { seed } = world
+			const prey = this.addShip('enemy', { category: 'flagship', level: 1, home, roam: 8 })
+			// Il resto del mondo nasce uguale, con o senza di lei.
+			world.seed = seed
+			// Già malconcia: ad armi pari la prima battaglia si vince per un soffio.
+			prey.hp *= 0.45
+			return
+		}
 	}
 
 	private addShip(owner: Ship['owner'], spawn: EnemySpawn, baseLevel = spawn.level): Ship {
@@ -2122,6 +2155,7 @@ export class Game {
 		const winner = own ? this.player : undefined
 		this.sink(ship, !!winner && knowsHow(winner, 'salvage'))
 		if (winner) this.world.tally[isBeast(ship.category) ? 'beasts' : 'sunk']++
+		if (winner && !isBeast(ship.category) && ship.category !== 'tower') this.missions.count(`sunk-${ship.level}`)
 		if (winner) this.gainXp(winner, (isBeast(ship.category) ? xpForBeast : xpForSinking)(ship.level))
 	}
 
@@ -2242,6 +2276,7 @@ export class Game {
 			}
 			if (barrel.good) return this.takeLoot(player, barrel)
 			player.gold += barrel.gold
+			this.missions.count('barrels')
 			world.events.push({ type: 'pickup', at: { x: barrel.x, z: barrel.z }, gold: barrel.gold })
 			return false
 		})
@@ -2256,6 +2291,8 @@ export class Game {
 		// Mentre si resta sopra il barile l'avviso di stiva piena compare una volta sola.
 		if (taken > 0 || !barrel.refused) this.world.events.push({ type: 'loot', good: id, amount: Math.max(0, taken), full })
 		barrel.good!.amount -= Math.max(0, taken)
+		// Un barile preso a metà si conta quando è vuoto.
+		if (!full) this.missions.count('barrels')
 		barrel.drawn = false
 		barrel.refused = full
 		return full

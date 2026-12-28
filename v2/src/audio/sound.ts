@@ -300,6 +300,19 @@ export class Sound {
 		this.chime(93, 0.07, 0.09, 0.4)
 	}
 
+	/** Il colpo del timbro, poi tre note che salgono. */
+	missionDone() {
+		if (this.context?.state !== 'running') return
+		this.burst('stamp', CENTRE, 0.5, 0.35, 'lowpass', 420, 70, 1)
+		;[72, 76, 79].forEach((pitch, i) => this.chime(pitch, 0.25 + i * 0.12, 0.11, i === 2 ? 1.2 : 0.5, 'triangle'))
+		this.chime(84, 0.61, 0.07, 1.4)
+	}
+	/** Un premio riscosso arriva a bordo. */
+	rewarded() {
+		if (this.context?.state !== 'running') return
+		for (let i = 0; i < 5; i++) this.chime(84 + i * 2, 0.5 + i * 0.07, 0.07, 0.25)
+	}
+
 	private fanfare() {
 		;[67, 71, 74, 79, 83].forEach((pitch, i) => {
 			this.chime(pitch, i * 0.11, 0.12, 0.9, 'triangle')

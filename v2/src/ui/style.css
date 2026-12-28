@@ -1329,7 +1329,8 @@ ul.crew.known {
 }
 
 /* Ciò che manca per costruire, davanti alla scheda da cui si è partiti. */
-.lacking {
+.lacking,
+.board {
 	position: absolute;
 	inset: 0;
 	z-index: 5;
@@ -1337,7 +1338,8 @@ ul.crew.known {
 	outline: none;
 	pointer-events: auto;
 }
-.lacking .panel {
+.lacking .panel,
+.board .panel {
 	width: min(560px, calc(100% - 24px));
 }
 .lacking .row {
@@ -2167,4 +2169,405 @@ div.node {
 .flow .lead.with-icon {
 	justify-content: flex-start;
 	margin: 0;
+}
+
+/* Missioni: l'obiettivo di adesso in alto al centro, con accanto il forziere dei premi. */
+.mission {
+	position: absolute;
+	top: max(10px, env(safe-area-inset-top));
+	left: calc(max(12px, env(safe-area-inset-left)) + 236px);
+	max-width: min(330px, calc(100% - 518px));
+	display: flex;
+	gap: 6px;
+	pointer-events: none;
+}
+.hud .mission .goal {
+	flex: 1;
+	min-width: 0;
+	min-height: 40px;
+	padding: 3px 10px 6px 8px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	text-align: left;
+	font-size: 17px;
+	line-height: 1;
+	animation: goal-in 0.4s steps(7) both;
+}
+.goal span {
+	flex: 1;
+	min-width: 0;
+}
+.goal small {
+	display: block;
+	margin-top: 1px;
+	font-size: 14px;
+}
+.goal b {
+	font-weight: 400;
+	color: #8c2a1b;
+}
+/* Quante missioni nuove si possono accettare. */
+.goal em {
+	min-width: 20px;
+	padding: 1px 4px 2px;
+	background: #b93a26;
+	color: #fff6e0;
+	font-style: normal;
+	font-size: 15px;
+	text-align: center;
+}
+.hud .mission .chest {
+	flex: none;
+	width: 44px;
+	min-height: 40px;
+}
+.hud .chest.full {
+	background: var(--gold);
+	box-shadow: inset 0 -4px 0 #cf9b2f;
+	animation: beckon 1.4s ease-in-out infinite;
+}
+.chest em {
+	color: #8c2a1b;
+}
+/* L'allarme di un assalto non deve finire sopra alla missione. */
+.hud:has(> .mission) .siege {
+	top: calc(max(10px, env(safe-area-inset-top)) + 58px);
+}
+@media (orientation: landscape) and (max-height: 460px) {
+	.hud:has(> .mission) .messages:not(:has(~ .panel)) {
+		top: 64px;
+	}
+}
+@keyframes goal-in {
+	from {
+		opacity: 0;
+		transform: translateY(-14px);
+	}
+}
+/* L'elenco delle missioni. */
+.board .row {
+	padding: 8px 0;
+	align-items: flex-start;
+}
+.board .acts {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.board .locked .name,
+.achieved {
+	opacity: 0.75;
+}
+.board .need {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	color: #8c2a1b;
+}
+.board .need.ok {
+	color: #2f6a2c;
+}
+.board .achieved {
+	margin: 2px 0;
+	justify-content: flex-start;
+}
+.prizes {
+	list-style: none;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 14px;
+}
+.prizes li {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	white-space: nowrap;
+}
+
+/* Missione compiuta: un po' più di un nuovo livello. */
+.party {
+	position: absolute;
+	inset: 0;
+	height: fit-content;
+	margin: auto;
+	width: min(350px, calc(100% - 24px));
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	z-index: 1;
+	isolation: isolate;
+	animation: level-in 0.3s steps(6) both;
+}
+.party .rays {
+	position: absolute;
+	z-index: -1;
+	left: 50%;
+	top: 50%;
+	width: 560px;
+	height: 560px;
+	margin: -280px;
+	background: repeating-conic-gradient(rgb(255 215 94 / 0.55) 0 9deg, transparent 0 18deg);
+	mask: radial-gradient(closest-side, #000 30%, transparent);
+	animation: level-rays 18s linear infinite;
+}
+.party .stamp {
+	position: relative;
+	z-index: 1;
+	margin-bottom: -10px;
+	padding: 5px 16px 7px;
+	font-size: 33px;
+	line-height: 1;
+	white-space: nowrap;
+	color: #fff6e0;
+	background: var(--red);
+	outline: 3px solid #fff6e0;
+	outline-offset: -7px;
+	box-shadow: 0 0 0 3px #8c2a1b;
+	rotate: -4deg;
+	animation: stamp 0.42s 0.25s cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+.party .won {
+	width: 100%;
+	padding: 24px 16px 14px;
+	display: grid;
+	justify-items: center;
+	gap: 10px;
+	background: var(--paper);
+	pointer-events: auto;
+	font-size: 22px;
+	text-align: center;
+	box-shadow: 0 0 0 4px var(--gold), 0 0 0 7px var(--ink);
+	animation: thump 0.3s 0.52s;
+}
+.party h2 {
+	font-size: 23px;
+	font-weight: 400;
+	line-height: 1;
+}
+.party .prizes {
+	justify-content: center;
+}
+.party:not(.plain) .prizes li {
+	animation: level-pop 0.45s calc(0.75s + var(--n, 0) * 0.14s) cubic-bezier(0.2, 1.9, 0.4, 1) both;
+}
+.party .prizes li:nth-child(2) {
+	--n: 1;
+}
+.party .prizes li:nth-child(3) {
+	--n: 2;
+}
+.party .prizes small {
+	font-size: 16px;
+}
+.party .why {
+	font-size: 16px;
+	color: #a52a17;
+}
+.party .choice {
+	width: 100%;
+	display: flex;
+	gap: 8px;
+}
+.party .choice button {
+	flex: 1;
+	min-height: 52px;
+	background: var(--paper-dark);
+	box-shadow: inset 0 -4px 0 #bfa670;
+}
+.hud .party .choice .fire {
+	flex: 2;
+	font-size: 21px;
+	background: var(--red);
+	box-shadow: inset 0 -4px 0 #8c2a1b;
+}
+.confetti {
+	position: absolute;
+	left: 50%;
+	top: 30px;
+	z-index: 2;
+	pointer-events: none;
+}
+.confetti i {
+	position: absolute;
+	width: 9px;
+	height: 6px;
+	background: var(--gold);
+	opacity: 0;
+	animation: confetti 1.5s calc(0.5s + var(--late)) cubic-bezier(0.1, 0.8, 0.4, 1);
+}
+.confetti i:nth-child(3n) {
+	background: var(--red);
+}
+.confetti i:nth-child(3n + 1) {
+	background: #fff6e0;
+}
+.party.plain {
+	inset: calc(max(10px, env(safe-area-inset-top)) + 58px) 0 auto;
+}
+.party.plain .stamp {
+	display: none;
+}
+.party.plain .won {
+	padding: 10px 12px;
+	gap: 6px;
+	font-size: 18px;
+	box-shadow: 0 0 0 3px var(--ink);
+	animation: none;
+}
+.party.plain h2 {
+	font-size: 19px;
+}
+.party.plain h2::before {
+	content: 'Missione compiuta: ';
+}
+.party.plain .choice button,
+.hud .party.plain .choice .fire {
+	min-height: 46px;
+	font-size: 17px;
+}
+.flying {
+	position: fixed;
+	left: 0;
+	top: 0;
+	z-index: 9;
+	pointer-events: none;
+}
+@keyframes stamp {
+	from {
+		opacity: 0;
+		scale: 2.6;
+	}
+	60% {
+		opacity: 1;
+		scale: 0.94;
+	}
+}
+@keyframes thump {
+	30% {
+		transform: translate(2px, 5px);
+	}
+	65% {
+		transform: translate(-2px, -2px);
+	}
+}
+@keyframes confetti {
+	from {
+		opacity: 1;
+		transform: none;
+	}
+	45% {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+		transform: translate(var(--x), calc(var(--y) + 90px)) rotate(var(--spin));
+	}
+}
+
+/* Il dito e il riquadro che indicano dove toccare. */
+.guide {
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+	z-index: 5;
+}
+.guide i,
+.guide span {
+	position: absolute;
+	left: 0;
+	top: 0;
+}
+.guide i {
+	border: 4px solid var(--gold);
+	box-shadow: 0 0 0 3px var(--ink), 0 0 18px 6px rgb(242 193 78 / 0.75), inset 0 0 0 2px var(--ink);
+	animation: glow 1.1s ease-in-out infinite;
+}
+.guide.world i {
+	border-radius: 50%;
+}
+/* La punta del dito è nell'origine: la mano gira attorno al punto che indica. */
+.guide span {
+	transform-origin: 0 0;
+}
+.guide img {
+	display: block;
+	width: 44px;
+	margin: 6px 0 0 -18px;
+	animation: tap 0.9s ease-in-out infinite;
+}
+.guide p {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: max-content;
+	max-width: min(270px, calc(100vw - 16px));
+	margin: 0;
+	padding: 8px 12px 10px;
+	color: #fff6e0;
+	background: var(--ink);
+	border: 3px solid var(--gold);
+	box-shadow: 0 4px 0 #a8791f;
+	line-height: 1.15;
+}
+/* Si toccano al posto di ciò che indicano. */
+.guide p,
+.guide .arrow {
+	pointer-events: auto;
+	cursor: pointer;
+	touch-action: manipulation;
+	user-select: none;
+}
+.guide p:active,
+.guide .arrow:active {
+	filter: brightness(1.35);
+}
+.guide p b {
+	display: block;
+	margin-bottom: 3px;
+	font-size: 18px;
+	font-weight: 400;
+	color: var(--gold);
+}
+.guide p small {
+	display: block;
+	font-size: 15px;
+}
+.guide.world img {
+	margin-top: 20px;
+}
+/* Fuori dallo schermo una freccia al posto del dito. */
+.guide .arrow,
+.guide.beyond img {
+	display: none;
+}
+.guide.beyond .arrow {
+	display: block;
+	width: 52px;
+	margin: 0 0 0 -26px;
+	filter: drop-shadow(0 0 5px rgb(242 193 78 / 0.8));
+}
+@keyframes glow {
+	50% {
+		opacity: 0.55;
+	}
+}
+@keyframes tap {
+	50% {
+		transform: translateY(9px);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.party,
+	.party *,
+	.guide *,
+	.hud .mission * {
+		animation: none !important;
+	}
+	.confetti {
+		display: none;
+	}
 }

@@ -359,6 +359,8 @@ export type GameEvent =
 	| { type: 'emerge' | 'dive'; at: Point }
 	| { type: 'brawl'; at: Point }
 	| { type: 'united' }
+	/** Una missione appena compiuta. */
+	| { type: 'mission'; id: string }
 	| { type: 'boss' | 'bossBeaten'; sea: number }
 	| { type: 'opened'; sea: number }
 	| { type: 'loot'; good: GoodId; amount: number; full: boolean }

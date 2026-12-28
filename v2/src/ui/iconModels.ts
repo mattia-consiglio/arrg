@@ -475,6 +475,12 @@ const MODELS = {
 		m.plate(INK, polygon([12, 24], [24, 1], [0, 1]), 7, 5)
 			.paint(GOLD, polygon([12, 20.4], [21, 2.8], [3, 2.8]))
 			.paint(INK, any(rect(10.6, 8, 2.8, 7), rect(10.6, 4, 2.8, 2.6))),
+	chest: m =>
+		m.box(WOOD, 1, 5, 2, 22, 14, 10)
+			.fill(DARK_WOOD, (x, y, z) => x >= 1 && x < 23 && z >= 12 && Math.hypot(y - 12, z - 12) < 7)
+			.fill(GOLD, (x, y, z) => ((x >= 4 && x < 7) || (x >= 17 && x < 20)) && y >= 5 && y < 19.6 && z >= 2 && (z < 12 || Math.hypot(y - 12, z - 12) < 7.6))
+			.box(GOLD, 10, 19, 8, 4, 1, 6)
+			.box(INK, 11, 20, 9, 2, 1, 2),
 	plus: m => m.plate(GREEN, any(rect(9, 2, 6, 20), rect(2, 9, 20, 6))),
 } satisfies Record<string, (m: Model) => unknown>
 
