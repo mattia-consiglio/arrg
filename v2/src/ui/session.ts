@@ -26,7 +26,7 @@ import { listen } from './input'
 import { RouteHandles } from './routeHandles'
 import { FACTIONS } from '../sim/factions'
 import { suggestRoutes } from '../sim/advice'
-import { GATE, GATE_GAP, GATES, originOf, PITCH, seaAt } from '../sim/chart'
+import { GATE, GATES, originOf, PITCH, seaAt } from '../sim/chart'
 import { goodsIn, seaIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
 import { Cloud } from './cloud'
 import { Anchored, type Box } from './anchored'
@@ -1431,20 +1431,17 @@ export class Session {
 			for (const gate of GATES) {
 				const at = { x: (x + from.x) / 2 + (x === from.x ? gate : 0), z: (z + from.z) / 2 + (x === from.x ? 0 : gate) }
 				const near = Math.hypot(at.x - this.view.focus.x, at.z - this.view.focus.z) < GATE * 3
-				// Da lontano i lucchetti di lato finirebbero sulla scritta di quello in mezzo.
-				const crowded = !!gate && (GATE_GAP * window.innerHeight) / this.view.reach < 130
-				if (map ? this.editing || crowded : !near) continue
+				// Sulla mappa basta il lucchetto di mezzo: i tre varchi si aprono insieme.
+				if (map ? this.editing || gate : !near) continue
 				const el = this.label(`gate${gate}`, used)
 				if (!el.firstChild) el.innerHTML = '<img alt=""><b></b><small></small>'
 				el.querySelector('img')!.src = iconUrl('lock')
-				// Sulla mappa la scritta sta solo sul varco di mezzo, sugli altri basta il lucchetto.
-				const told = !map || !gate
-				el.querySelector('b')!.textContent = !told ? '' : map ? 'Varchi chiusi' : 'Varco chiuso'
-				el.querySelector('small')!.textContent = told ? `${map ? 'si aprono' : 'si apre'} battendo ${seas[next.number - 2].admiral}` : ''
+				el.querySelector('b')!.textContent = map ? 'Varchi chiusi' : 'Varco chiuso'
+				el.querySelector('small')!.textContent = `${map ? 'si aprono' : 'si apre'} battendo ${seas[next.number - 2].admiral}`
 				el.className = 'tag port gate'
 				this.place(el, at, map ? 0 : 9)
 				const p = this.view.toScreen(at)
-				if (map && told) written.push({ left: p.x - 80, right: p.x + 80, top: p.y - 66, bottom: p.y })
+				if (map) written.push({ left: p.x - 80, right: p.x + 80, top: p.y - 66, bottom: p.y })
 			}
 		}
 		// Da vicino basta il nome delle isole.

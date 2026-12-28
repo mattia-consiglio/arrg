@@ -385,11 +385,6 @@ export class View {
 		return mix(this.viewHeight * this.stretch, Math.min(this.whole, this.mapHeight), ease(this.mapBlend))
 	}
 
-	/** Metri di mondo da un capo all'altro dello schermo in altezza. */
-	get reach() {
-		return this.span
-	}
-
 	/** Altezza da cui si vede tutto il mondo. */
 	private get whole() {
 		const { width, depth } = this.game.world.bounds
