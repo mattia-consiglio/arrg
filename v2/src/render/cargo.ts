@@ -78,8 +78,9 @@ function keg(b: Builder) {
 }
 
 /** Una spiga: chicchi in fila su due lati, e le reste sottili che si aprono in punta. */
-export function ear(b: Builder, from: P, to: P, r: number, color: Paint['color'], sway?: Paint['sway']) {
-	b.tube([from, to], t => r * (0.5 + 0.6 * Math.sin(Math.PI * (0.15 + t * 0.75))) * (1 + 0.32 * Math.cos(t * 6 * Math.PI)), 4, 6, { skin: 'plain', color, sway, foot: 0.72 })
+export function ear(b: Builder, from: P, to: P, r: number, color: Paint['color'], sway?: Paint['sway'], plain = false) {
+	// Nei campi, dove ce ne sono a migliaia, la spiga è più semplice (`plain`); da vicino si vedono i chicchi.
+	b.tube([from, to], t => r * (0.3 + 0.8 * Math.sin(Math.PI * (0.18 + t * 0.8))) * (plain ? 1 : 1 + 0.32 * Math.cos(t * 6 * Math.PI)), plain ? 3 : 4, plain ? 3 : 6, { skin: 'plain', color, sway, foot: 0.72 })
 	const [dx, dy, dz] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]]
 	for (let k = 0; k < 4; k++) {
 		const [s, c] = [Math.sin(k * 1.57 + from[0] * 40), Math.cos(k * 1.57 + from[0] * 40)]

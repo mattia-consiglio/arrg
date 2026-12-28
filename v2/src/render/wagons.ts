@@ -103,7 +103,7 @@ export class Wagon implements Body {
 		const horse = hash(seed, 1) < 0.45
 		const coats = COATS[horse ? 'horse' : 'donkey']
 		this.beast = { horse, coat: coats[Math.floor(hash(seed, 2) * coats.length)], size: horse ? 1.14 : 0.96 }
-		this.look = lookOf(seed)
+		this.look = lookOf(seed, 'rough')
 		this.load = loadOf(goodOf(ends[at < stops[0] ? 0 : 1]))
 		this.count = slotsOf(this.load.part).length
 		Object.assign(this, this.spot(0))

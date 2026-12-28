@@ -853,6 +853,11 @@ export function mint(b: Builder) {
 	bars(b, [-2.8, 0, 4.4], 3, GOLD)
 }
 
+/** Una gemma tagliata: punta sotto, cintura e tavola piatta sopra, a otto facce. */
+function gem(b: Builder, at: P, size: number, color: number) {
+	b.lathe(at, [[0.02, 0], [1, 1.05], [0.98, 1.15], [0.62, 1.6]].map(([r, y]) => [r * size, y * size] as [number, number]), 8, { skin: 'plain', color, foot: 0.55 })
+}
+
 /** Bottega del gioielliere: una casa elegante con la vetrina illuminata e una gemma come insegna. */
 export function jeweller(b: Builder) {
 	b.at(0, 0, -0.8, 0, () => workshop(b, 6.4, 4.6, 4.2, { skin: 'plaster', color: 0xe9dfe6, foot: 0.65 }, 0x5a4a78))
@@ -862,10 +867,11 @@ export function jeweller(b: Builder) {
 	b.box([1.3, 2.6, 2], [3, 0.2, 1.2], { skin: 'tile', color: 0x5a4a78 })
 	b.box([-3.8, -0.4, 3.4], [0.2, 4, 0.2], TIMBER, 'y')
 	b.beam([-3.8, 3.4, 3.4], [-2.4, 3.4, 3.4], 0.12, 0.12, TIMBER)
-	b.blob([-2.6, 2.75, 3.4], [0.42, 0.55, 0.42], 0, 0, 1, { skin: 'plain', color: 0xd03a62, foot: 0.7 })
+	for (const x of [-2.75, -2.45]) b.beam([x, 3.4, 3.4], [x, 3.12, 3.4], 0.03, 0.03, IRON)
+	gem(b, [-2.6, 2.25, 3.4], 0.42, 0xd03a62)
 	b.at(1.4, 0, 4.2, 0, () => {
 		bench(b, 2.6, 0.9)
-		for (let i = 0; i < 6; i++) b.blob([-1 + i * 0.4, 1.02, (i % 2) * 0.3 - 0.15], [0.14, 0.14, 0.14], 0, 0, i, { skin: 'plain', color: [0xd03a62, 0x3a9ac0, 0x48a860][i % 3] })
+		for (let i = 0; i < 6; i++) gem(b, [-1 + i * 0.4, 0.93, (i % 2) * 0.3 - 0.15], 0.13, [0xd03a62, 0x3a9ac0, 0x48a860][i % 3])
 	})
 }
 

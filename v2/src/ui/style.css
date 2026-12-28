@@ -186,6 +186,9 @@ body,
 	flex-wrap: wrap;
 	justify-content: flex-end;
 	gap: 6px;
+	margin: 0;
+	padding: 0;
+	border: 0;
 }
 .row button {
 	min-width: 66px;

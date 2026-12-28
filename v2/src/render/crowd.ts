@@ -17,6 +17,8 @@ export interface Body {
 	stuck: number
 	/** Quanto forte chiede strada: 0 se non la chiede. Nelle strettoie passa chi insiste di più, gli altri tornano indietro. */
 	push: number
+	/** Dove arriva l'attrezzo di chi lavora: gli altri ci girano attorno. */
+	readonly sweep?: Disc
 }
 
 const crowds = new WeakMap<object, Crowd>()
@@ -69,7 +71,25 @@ export class Crowd {
 				const nearer = Math.hypot(from.x - x, from.z - z) - far
 				if (nearer > (far < from.core + core ? 1e-6 : step * 0.45)) return false
 			}
-		return true
+		return !!me.sweep?.r || !this.swept(from, to)
+	}
+
+	/** Un passo porterebbe sotto l'attrezzo di qualcuno? Chi ci si trova già può sempre uscirne. */
+	private swept(from: Disc, to: Point) {
+		for (const { sweep } of this.others(null)) {
+			if (!sweep?.r) continue
+			const far = Math.hypot(to.x - sweep.x, to.z - sweep.z)
+			if (far < from.core + sweep.r && far < Math.hypot(from.x - sweep.x, from.z - sweep.z) - 1e-6) return true
+		}
+		return false
+	}
+
+	/** C'è qualcuno sotto l'attrezzo di `me`? Prima di colpire si aspetta che passi. */
+	crossed(me: Body) {
+		const { sweep } = me
+		if (!sweep?.r) return false
+		for (const body of this.others(me)) if (!body.sweep?.r) for (const { x, z, core } of body.discs) if (Math.hypot(x - sweep.x, z - sweep.z) < core + sweep.r * 0.9) return true
+		return false
 	}
 
 	/** Non c'è nessuno attorno a un punto? */
@@ -98,7 +118,14 @@ export class Crowd {
 	/** Da che parte deve spostarsi chi sta fermo per fare posto: a chi gli è addosso, o a chi aspetta di passare. */
 	yield(me: Body, { x, z, r }: Disc): Point | null {
 		let away: Point | null = null
-		for (const body of this.others(me))
+		for (const body of this.others(me)) {
+			const { sweep } = body
+			if (sweep?.r && Math.hypot(x - sweep.x, z - sweep.z) < r + sweep.r) {
+				const far = Math.hypot(x - sweep.x, z - sweep.z) || 1e-3
+				away ??= { x: 0, z: 0 }
+				away.x += (x - sweep.x) / far
+				away.z += (z - sweep.z) / far
+			}
 			for (const disc of body.discs) {
 				const [dx, dz] = [x - disc.x, z - disc.z]
 				const far = Math.hypot(dx, dz) || 1e-3
@@ -107,6 +134,7 @@ export class Crowd {
 				away.x += dx / far
 				away.z += dz / far
 			}
+		}
 		return away
 	}
 }

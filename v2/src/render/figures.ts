@@ -105,14 +105,16 @@ const PARTS = {
 			b.beam(rib(t, 0), rib(u, 0), 0.016, 0.02, { skin: 'iron', color: 0x6a7278 })
 		}
 	},
-	/** Una scopa di saggina: manico dritto, legatura rossa e un ventaglio largo di setole. */
+	/** Una scopa di saggina: manico tondo, le legature di spago e un ventaglio di rametti sottili. */
 	broom: (b: Builder) => {
-		b.beam([0, 0.55, -0.1], [0, -0.5, 0.62], 0.05, 0.05, WOOD)
-		b.tube([[0, -0.4, 0.55], [0, -0.52, 0.63], [0, -0.6, 0.69]], t => 0.07 + t * 0.03, 7, 3, { skin: 'plain', color: 0x9a3a2a })
-		for (let i = 0; i < 15; i++) {
-			const side = (i / 14 - 0.5) * 0.74
-			const back = (i % 3) * 0.05 - 0.05
-			b.tube([[side * 0.2, -0.55, 0.66 + back * 0.5], [side * 0.7, -0.78, 0.82 + back], [side, -1.02 + Math.abs(side) * 0.12, 0.97 + back * 1.6]], t => 0.036 - t * 0.012, 4, 3, { skin: 'plank', color: i % 2 ? 0xe0b85e : 0xc99a44, foot: 0.75 })
+		b.tube([[0, 0.3, 0.07], [0.008, 0, 0.275], [0, -0.52, 0.63]], () => 0.026, 8, 3, { skin: 'plank', color: 0xb58a58 })
+		b.tube([[0, -0.36, 0.52], [0, -0.48, 0.6], [0, -0.62, 0.7]], t => 0.036 + t * 0.042, 9, 3, { skin: 'plank', color: 0xb8893e })
+		for (const t of [0.15, 0.45, 0.75]) b.tube([[0, -0.36 - t * 0.26, 0.52 + t * 0.18], [0, -0.385 - t * 0.26, 0.537 + t * 0.18]], () => 0.046 + t * 0.042, 9, 1, { skin: 'plain', color: 0x7a3a28 })
+		for (let i = 0; i < 34; i++) {
+			const side = ((i + hash(i, 5) - 0.5) / 33 - 0.5) * 0.56
+			const back = ((i * 7) % 5) * 0.035 - 0.07
+			const long = 0.92 + hash(i, 8) * 0.12
+			b.tube([[side * 0.22, -0.56, 0.665 + back * 0.4], [side * 0.62, -0.56 - 0.22 * long, 0.665 + 0.16 * long + back * 0.8], [side, -0.56 - 0.45 * long + Math.abs(side) * 0.12, 0.665 + 0.31 * long + back * 1.4]], t => 0.013 - t * 0.006, 3, 2, { skin: 'plain', color: [0xd6ad5a, 0xb98a3c, 0xe2c070][i % 3], foot: 0.7 })
 		}
 	},
 	/** L'annaffiatoio, con il becco in avanti. */
@@ -215,17 +217,49 @@ const PARTS = {
 	cart,
 	ore,
 	casting,
+	/** Un gabbiano: petto pieno, testa piccola con il becco giallo a punta, coda a ventaglio. */
 	gull: (b: Builder) => {
-		b.tube([[0, 0.02, -0.5], [0, 0, -0.1], [0, 0.03, 0.28], [0, 0.1, 0.48]], t => 0.04 + 0.13 * Math.sin(Math.PI * Math.min(1, t * 1.1)) ** 0.8, 7, 6, { skin: 'plain', color: 0xf6f5f0 })
-		b.blob([0, 0.12, 0.5], [0.09, 0.09, 0.11], 1, 0, 1, { skin: 'plain', color: 0xffffff })
-		b.lathe([0, 0.11, 0.58], [[0.035, 0], [0.01, 0.02]], 5, { skin: 'plain', color: 0xe8a13a })
-		b.leaf([[-0.05, 0.03, -0.42], [0.05, 0.03, -0.42], [0.17, 0.02, -0.74], [-0.17, 0.02, -0.74]], [0, 1, 0], 'plain', 0xe6e6e2, [0, 0, 0, 0])
+		const white: Paint = { skin: 'plain', color: 0xf6f5f0, foot: 0.8 }
+		b.tube([[0, 0.04, -0.5], [0, 0.01, -0.24], [0, 0, 0.06], [0, 0.05, 0.3], [0, 0.11, 0.46]], t => 0.035 + 0.115 * Math.sin(Math.PI * Math.min(1, 0.06 + t * 0.94)) ** 0.9 + 0.03 * t, 10, 9, white)
+		b.blob([0, 0.13, 0.5], [0.078, 0.076, 0.1], 2, 0, 1, white)
+		b.tube([[0, 0.125, 0.57], [0, 0.12, 0.66], [0, 0.092, 0.71]], t => 0.027 - t * 0.02, 6, 3, { skin: 'plain', color: 0xe8b03a })
+		b.blob([0, 0.1, 0.685], [0.012, 0.012, 0.016], 0, 0, 1, { skin: 'plain', color: 0xc0392b })
+		for (const s of [-1, 1]) {
+			b.blob([s * 0.062, 0.15, 0.54], [0.014, 0.014, 0.014], 1, 0, 1, { skin: 'plain', color: 0x1a1a1a })
+			// Le zampe, raccolte sotto la coda.
+			b.tube([[s * 0.045, -0.09, -0.12], [s * 0.04, -0.075, -0.4]], t => 0.012 + t * 0.014, 4, 1, { skin: 'plain', color: 0xd9943a })
+		}
+		for (let i = -3; i <= 3; i++) {
+			const [a, w] = [i * 0.15, 0.034]
+			const [x, z] = [Math.sin(a) * 0.36, -0.42 - Math.cos(a) * 0.36]
+			b.leaf([[i * 0.012, 0.05 - Math.abs(i) * 0.004, -0.38], [x - w, 0.045 - Math.abs(i) * 0.005, z + 0.04], [x, 0.045 - Math.abs(i) * 0.005, z], [x + w, 0.045 - Math.abs(i) * 0.005, z + 0.04]], [0, 1, 0], 'plain', i % 2 ? 0xf2f1ec : 0xe2e2de, [0, 0, 0, 0], [0.85, 1, 1, 1])
+		}
 	},
+	/** Un'ala: il braccio con lo spessore, le copritrici grigie e le penne una accanto all'altra, scure in punta. */
 	wing: (b: Builder) => {
-		const flat = (points: P[], color: number) => b.leaf(points, [0, 1, 0], 'plain', color, points.map(() => 0))
-		flat([[0.04, 0.05, 0.2], [0.62, 0.17, 0.26], [0.62, 0.15, -0.06], [0.04, 0.05, -0.16]], 0xdfe3e6)
-		flat([[0.62, 0.17, 0.26], [1.2, 0.06, 0.02], [1.12, 0.05, -0.14], [0.62, 0.15, -0.06]], 0xccd2d7)
-		flat([[1.2, 0.06, 0.02], [1.52, -0.04, -0.24], [1.12, 0.05, -0.14]], 0x33363b)
+		const bone: P[] = [[0.05, 0.055, 0.17], [0.34, 0.14, 0.26], [0.64, 0.17, 0.24], [0.98, 0.11, 0.12], [1.3, 0.03, -0.04]]
+		const at = (t: number): P => {
+			const k = Math.min(3, Math.floor(t * 4))
+			return bone[k].map((v, i) => v + (bone[k + 1][i] - v) * (t * 4 - k)) as P
+		}
+		b.tube(bone, t => 0.036 - t * 0.026, 6, 8, { skin: 'plain', color: 0xdde2e6 })
+		const FEATHERS = 17
+		for (let i = 0; i < FEATHERS; i++) {
+			const t = i / (FEATHERS - 1)
+			const [x, y, z] = at(t)
+			// Vicino al corpo guardano indietro; verso la punta si allungano in fuori.
+			const turn = Math.max(0, t - 0.45) * 1.75
+			const long = t < 0.5 ? 0.34 : 0.34 + Math.sin((t - 0.5) * Math.PI) * 0.12
+			const [s, c] = [Math.sin(turn), Math.cos(turn)]
+			const tip = (far: number, wide: number): P => [x + s * long * far + c * wide, y - 0.012 - far * 0.012 + (i % 2) * 0.004, z - c * long * far + s * wide]
+			const grey = t > 0.62 ? 0xc6cdd2 : 0xd3d9dd
+			b.leaf([[x, y, z], tip(0.86, -0.058), tip(0.86, 0.058)], [0, 1, 0], 'plain', grey, [0, 0, 0], [1, 0.94, 1.04])
+			b.leaf([tip(0.86, -0.058), tip(1, 0), tip(0.86, 0.058)], [0, 1, 0], 'plain', t > 0.72 ? 0x2f3236 : 0xf4f4f0, [0, 0, 0])
+			if (i < FEATHERS - 1) {
+				const n = at((i + 1) / (FEATHERS - 1))
+				b.leaf([[x, y + 0.012, z], [n[0], n[1] + 0.012, n[2]], [n[0] + s * 0.14, n[1], n[2] - c * 0.16], [x + s * 0.14, y, z - c * 0.16]], [0, 1, 0], 'plain', 0xb4bdc4, [0, 0, 0, 0])
+			}
+		}
 	},
 }
 export type Part = keyof typeof PARTS
@@ -330,22 +364,32 @@ export interface Look {
 const SKINS = [0xe2b08a, 0xc98f66, 0xa9714c, 0x7f5236, 0xd9a078]
 const HAIRS = [0x2a1d16, 0x4a3020, 0x7a4e2a, 0xb08a4e, 0x9a9590, 0x5c2f1c]
 const SHIRTS = [0xb5503c, 0x4a7098, 0xcfa95a, 0x627f52, 0x8c6480, 0xe6dcc6, 0x3f6a6c, 0xa86a44, 0xd9cdb4]
+/** Camicie da fatica, stinte, e fazzoletti che non temono lo sporco. */
+const WORN = [0x8a6a50, 0x5a6a78, 0x9a8a6c, 0x6a6a5a, 0x7a4a3c, 0xa89a80]
+const KERCHIEFS = [0x6b5638, 0x7a3a30, 0x4a5560, 0x5a5248]
 const TROUSERS = [0x54443a, 0x6b5a45, 0x3f4552, 0x7a6a50, 0x4a4a42]
 const SKIRTS = [0x7a3f3a, 0x4a5a78, 0x6a6a42, 0x8a6a4a, 0x5a3f5a]
 const pick = <T>(list: T[], luck: number) => list[Math.floor(luck * list.length) % list.length]
 
-export function lookOf(seed: number, { child = false, apron = false } = {}): Look {
+/** Cosa si mette per lavorare: `rough` i lavori di fatica (tronchi, banchine, reti), `mine` la galleria, `fire` la forgia e la fonderia, `field` i campi sotto il sole. */
+export type Trade = 'rough' | 'mine' | 'fire' | 'field' | 'child' | null
+
+export function lookOf(seed: number, trade: Trade = null): Look {
 	const luck = (k: number) => hash(seed, k, 77)
-	const skirt = luck(1) < 0.42
-	const tied = apron || luck(11) < 0.2
-	const hat = luck(2) < (child ? 0.15 : 0.45) ? 'straw' : luck(2) < 0.72 ? 'scarf' : null
+	const child = trade === 'child'
+	// Dove si scava, si batte il ferro o si sollevano pesi si portano i pantaloni.
+	const heavy = trade === 'rough' || trade === 'mine' || trade === 'fire'
+	const skirt = !heavy && luck(1) < (child ? 0.4 : 0.55)
+	const tied = trade === 'fire' || (!heavy && !child && luck(11) < 0.25)
+	// Al buio della galleria e accanto al fuoco niente cappelli di paglia: un fazzoletto, o niente.
+	const hat = trade === 'field' ? 'straw' : trade === 'mine' ? 'scarf' : trade === 'fire' ? (luck(2) < 0.5 ? 'scarf' : null) : luck(2) < (child ? 0.15 : 0.45) ? 'straw' : luck(2) < 0.72 ? 'scarf' : null
 	return {
 		size: child ? 0.6 + luck(3) * 0.1 : (skirt ? 0.92 : 0.97) + luck(3) * 0.12,
-		broad: child ? 1.1 : 0.9 + luck(4) * 0.28,
-		skin: pick(SKINS, luck(5)), hair: pick(HAIRS, luck(6)), shirt: pick(SHIRTS, luck(7)), cloth: pick(skirt ? SKIRTS : TROUSERS, luck(8)),
-		skirt, hat, hatColor: pick(SHIRTS, luck(9)), bun: skirt && hat !== 'straw', beard: !skirt && !child && luck(10) < 0.45,
-		apron: tied ? pick([0xd8cdb8, 0x7a5a40, 0xb8a890], luck(12)) : null,
-		vest: !tied && luck(13) < (skirt ? 0.3 : 0.5) ? pick([0x4a3526, 0x5b3b32, 0x3c4a3e, 0x3d3f52, 0x6b5638], luck(14)) : null,
+		broad: child ? 1.1 : (heavy ? 1 : 0.9) + luck(4) * (heavy ? 0.18 : 0.28),
+		skin: pick(SKINS, luck(5)), hair: pick(HAIRS, luck(6)), shirt: pick(heavy ? WORN : SHIRTS, luck(7)), cloth: pick(skirt ? SKIRTS : TROUSERS, luck(8)),
+		skirt, hat, hatColor: pick(heavy ? KERCHIEFS : SHIRTS, luck(9)), bun: skirt && hat !== 'straw', beard: !skirt && !child && luck(10) < (heavy ? 0.7 : 0.45),
+		apron: tied ? (trade === 'fire' ? pick([0x6a4a34, 0x5a3c2a, 0x7a5a40], luck(12)) : pick([0xd8cdb8, 0x7a5a40, 0xb8a890], luck(12))) : null,
+		vest: !tied && !child && luck(13) < (skirt ? 0.3 : heavy ? 0.7 : 0.5) ? pick([0x4a3526, 0x5b3b32, 0x3c4a3e, 0x3d3f52, 0x6b5638], luck(14)) : null,
 		manner: luck(15),
 	}
 }

@@ -72,7 +72,7 @@ describe('chi abita le isole', () => {
 			const folks = terrain.quarters.map(quarter => new Townsfolk(quarter, terrain, materials, particles))
 			const wagons = wagonsOf(terrain)
 			const everyone = folks.flatMap(folk => folk.people)
-			let [walked, through, merged, run, stuck] = [0, 0, 0, 0, 0]
+			let [walked, through, merged, run, stuck, hit] = [0, 0, 0, 0, 0, 0]
 			for (let i = 0; i < 4000; i++) {
 				// Una notte in mezzo: tutti a casa insieme, e al mattino fuori.
 				const rest = i > 2200 && i < 3000
@@ -91,6 +91,8 @@ describe('chi abita le isole', () => {
 					}
 					// La larghezza vera dei corpi, spalle e gonne: anche alla porta del magazzino, anche chi sta fermo.
 					for (const o of seen.slice(k + 1)) if (Math.hypot(o.x - p.x, o.z - p.z) < width(p.look) + width(o.look)) merged++
+					// Nessuno passa sotto un attrezzo mentre cala.
+					if (!p.sweep.r) for (const o of seen) if (o !== p && o.sweep.r && Math.hypot(o.sweep.x - p.x, o.sweep.z - p.z) < o.sweep.r + width(p.look) - 0.12) hit++
 					for (const wagon of wagons) if (wagon.discs.slice(0, 6).some(d => Math.hypot(d.x - p.x, d.z - p.z) < d.r + width(p.look) - 0.15)) run++
 				})
 			}
@@ -99,6 +101,8 @@ describe('chi abita le isole', () => {
 			expect(merged).toBe(0)
 			// Chi scende dal carretto può sfiorare chi è lì accanto.
 			expect(run / walked).toBeLessThan(0.004)
+			// Capita solo a chi c'era già quando il lavoro comincia, e il lavoro lo aspetta.
+			expect(hit / walked).toBeLessThan(0.01)
 			// E nessuno resta bloccato per sempre a dare la precedenza.
 			expect(stuck / walked).toBeLessThan(0.02)
 		})

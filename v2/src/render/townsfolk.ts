@@ -3,7 +3,7 @@ import type { GoodId, Point } from '../sim/types'
 import { climb, doorstep, garden, MOLDS, RAILS } from './buildings'
 import { Crop } from './crops'
 import { crowdOf, type Body, type Crowd, type Disc } from './crowd'
-import { drawPerson, LITTER, loadOf, lookOf, PACE, type Cast, type Gesture, type Load, type Look, type Pose } from './figures'
+import { drawPerson, LITTER, loadOf, lookOf, PACE, type Cast, type Gesture, type Load, type Look, type Pose, type Trade } from './figures'
 import { Minecart, SPILL, STOP, TIPPING } from './minecart'
 import { Forge, PILE as INGOTS } from './forge'
 import { March } from './gait'
@@ -32,6 +32,8 @@ const DETOUR = 1.7
 const VEERS = [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]
 /** Le due corsie del portone del magazzino: si entra da una, si esce dall'altra. */
 const GATE = 0.78
+/** Fin dove arriva un attrezzo in movimento: quanto è avanti il centro, e quanto è largo il giro. */
+const REACH: Partial<Record<Gesture, [number, number]>> = { pick: [0.85, 0.5], axe: [0.8, 0.5], hammer: [0.55, 0.35], scythe: [0.95, 0.75], broom: [0.8, 0.4], ladle: [1.1, 0.5], can: [0.75, 0.3], push: [1.5, 0.75] }
 /** Covoni a terra al massimo: oltre, chi falcia si ferma a portarli via. */
 const PILE = 9
 /** Dopo un'assenza si rifanno in fretta gli ultimi secondi, così nessuno compare dal nulla. */
@@ -112,11 +114,14 @@ class Person implements Pose, Body {
 	private veer = 1
 	private readonly disc: Disc = { x: 0, z: 0, r: 0, core: 0 }
 	readonly discs = [this.disc]
+	readonly sweep: Disc = { x: 0, z: 0, r: 0, core: 0 }
 	/** Metri fatti per raggiungere l'inizio di una linea precisa. */
 	private lead = 0
 	private act: Act | null = null
 	private course: Course | null = null
 	private gone = 0
+	/** Per quanti metri si resta sulla linea esatta, senza tenere la destra: dopo un angolo stretto. */
+	private tight = 0
 	private left = 0
 	routine!: Routine
 
@@ -138,10 +143,12 @@ class Person implements Pose, Body {
 			if (this.left <= 0 && (act.until?.() ?? true)) this.act = null
 			return
 		}
-		if (this.gesture) this.beat += dt * PACE[this.gesture]
+		// Con qualcuno sotto l'attrezzo ci si ferma, e si riprende quando è passato.
+		const held = 'do' in act && this.sweep.r > 0 && ground.crowd.crossed(this)
+		if (this.gesture && !held) this.beat += dt * PACE[this.gesture]
 		// Le schegge saltano quando l'attrezzo arriva giù; la polvere e l'acqua di continuo.
 		const often = this.gesture === 'can' ? 14 : this.gesture === 'broom' ? 4 : 1
-		if (chip && 'chips' in act && act.chips !== undefined && Math.floor(before * often) !== Math.floor(this.beat * often)) chip(this, act.chips)
+		if (chip && !held && 'chips' in act && act.chips !== undefined && Math.floor(before * often) !== Math.floor(this.beat * often)) chip(this, act.chips)
 		if ('do' in act) {
 			if (act.face) aim = Math.atan2(act.face.x - this.x, act.face.z - this.z)
 			if ((this.left -= dt) <= 0) this.act = null
@@ -155,7 +162,7 @@ class Person implements Pose, Body {
 			const at = course.at(this.gone + step)
 			// Sui sentieri ognuno tiene la sua destra; ai capi si arriva giusti.
 			let [ax, az] = [0, 0]
-			if ('to' in act && open(this.line, at.heading)) {
+			if ('to' in act && this.gone > this.tight && open(this.line, at.heading)) {
 				const wide = Math.min(1, this.gone / 2, (course.long - this.gone) / 2) * (RIGHT + (this.luck - 0.5) * 0.5)
 				;[ax, az] = [-Math.cos(at.heading) * wide, Math.sin(at.heading) * wide]
 			}
@@ -163,7 +170,13 @@ class Person implements Pose, Body {
 			const ease = Math.min(1, dt * 2.5, (dt * 1.2) / (Math.hypot(ax - this.aside.x, az - this.aside.z) || 1))
 			const next = { x: at.x + this.aside.x + (ax - this.aside.x) * ease, z: at.z + this.aside.z + (az - this.aside.z) * ease }
 			// Chi si è scostato non finisce dentro le cose mentre rientra.
-			if (ground.crowd.free(this, this.disc, next) && (ground.dry(next) || !ground.dry(at))) {
+			const clear = ground.dry(next) || !ground.dry(at)
+			if (!clear && 'to' in act && this.gone > 0.3) {
+				// Scostandosi si è finiti dietro a qualcosa: si cerca la strada da qui.
+				this.stop()
+				this.retry = [act]
+				this.tight = 5
+			} else if (clear && ground.crowd.free(this, this.disc, next)) {
 				this.gone += step
 				this.stuck = 0
 				this.settle(at, next)
@@ -180,16 +193,18 @@ class Person implements Pose, Body {
 			// Ognuno insiste con la sua forza, sempre diversa; chi è su una linea precisa non può cambiare strada, quindi passa prima.
 			if (this.stuck > 1) this.insist(this.luck + ('to' in act ? 1 : 2))
 			if (course.long > 0.05) aim = at.heading
+			if ('along' in act && act.gesture && this.gone >= this.lead) this.gesture = act.gesture
 			if ('each' in act && this.gone > this.lead) act.each?.(this.gone - this.lead)
 			// Se il posto è già di qualcuno ci si ferma accanto; se la strada è chiusa se ne cerca un'altra.
+			if (this.gone > this.tight) this.tight = 0
 			if (this.gone >= course.long - 1e-4 || ('to' in act && this.stuck > 0.6 && left < 1.3)) this.stop()
 			else if ('to' in act && this.stuck > 2.5) {
 				this.veer = -this.veer
 				this.stuck = 0
 				this.stop()
 				this.retry = [act]
-			} else if ('along' in act && act.file && this.stuck > 3 && Math.hypot(act.along[0].x - this.x, act.along[0].z - this.z) > 0.9) {
-				// Spinto lontano dalla fila: ci torna girando attorno alle cose, e poi riprende.
+			} else if ('along' in act && !act.gesture && this.stuck > (act.file ? 3 : 6) && Math.hypot(act.along[0].x - this.x, act.along[0].z - this.z) > 0.9) {
+				// Spinto lontano dal percorso, o bloccato a metà: ci torna girando attorno alle cose, e poi riprende.
 				this.stop()
 				this.retry = [{ to: act.along[0] }, act]
 			} else if ('along' in act && act.gesture && act.gesture !== 'push' && this.stuck > 4) {
@@ -207,15 +222,16 @@ class Person implements Pose, Body {
 			// Chi sta fermo senza attrezzi in mano fa posto a chi deve passare.
 			const pressed = ground.crowd.pressed(this, this.disc)
 			if (pressed) {
-				this.insist(pressed.push)
+				// A ogni passaggio l'insistenza cala: così l'ultimo della catena non la rimanda indietro.
+				this.insist(pressed.push - 0.25)
 				if (this.retry.length) this.left = Math.max(this.left, 0.8)
 			}
 			const away = pressed ?? ground.crowd.yield(this, this.disc)
 			if (away) {
 				const turn = Math.atan2(away.x, away.z)
-				for (const veer of [0, ...VEERS]) {
+				for (const veer of [0, ...VEERS, 2.5, -2.5]) {
 					const next = { x: this.x + Math.sin(turn + veer) * dt * 0.7, z: this.z + Math.cos(turn + veer) * dt * 0.7 }
-					if (!ground.dry(next) || !ground.crowd.free(this, this.disc, next)) continue
+					if ((!ground.dry(next) && ground.dry(this)) || !ground.crowd.free(this, this.disc, next)) continue
 					this.settle(next, next)
 					break
 				}
@@ -235,6 +251,8 @@ class Person implements Pose, Body {
 		const load = this.load && (this.load.hold !== 'shoulder' ? WIDE_LOAD : LONG_LOAD)
 		const core = (skirt ? GIRTH.skirt : GIRTH.arms) * size * broad
 		Object.assign(this.disc, { x: this.x, z: this.z, r: Math.max(core + 0.04, load ?? 0), core })
+		const [ahead, wide] = (!this.hidden && this.gesture && REACH[this.gesture]) || [0, 0]
+		Object.assign(this.sweep, { x: this.x + Math.sin(this.heading) * ahead * size, z: this.z + Math.cos(this.heading) * ahead * size, r: wide * size })
 	}
 
 	private settle(line: Point, { x, z }: Point) {
@@ -297,6 +315,8 @@ class Person implements Pose, Body {
 			// Chi ha dovuto scostarsi riprende il giro da dov'è.
 			const away = 'along' in act ? Math.hypot(act.along[0].x - this.line.x, act.along[0].z - this.line.z) : 0
 			this.lead = away > 0.05 ? away : 0
+			// Per raggiungere il posto di lavoro si cammina e basta: l'attrezzo si usa da lì in poi.
+			if (this.lead > 0.25) this.gesture = null
 			this.course = new Course('to' in act ? reach({ ...this.line }, act.to) : this.lead ? [{ ...this.line }, ...('file' in act ? act.along.slice(1) : act.along)] : act.along)
 		}
 	}
@@ -363,18 +383,18 @@ export class Townsfolk {
 		}
 		const front = (side: number, ahead: number) => facing(site, yaw, side, ahead)
 		if (this.crops.length) {
-			for (let i = 0; i < 2; i++) this.hire(me => this.reap(me, i))
-			for (let i = 0; i < 3; i++) this.hire(me => this.gather(me))
+			for (let i = 0; i < 2; i++) this.hire(me => this.reap(me, i), 'field')
+			for (let i = 0; i < 3; i++) this.hire(me => this.gather(me), 'field')
 		} else if (work === 'lumber') {
-			for (const at of terrain.stumps(quarter).slice(0, 3)) this.hire(me => this.chop(me, at))
+			for (const at of terrain.stumps(quarter).slice(0, 3)) this.hire(me => this.chop(me, at), 'rough')
 		} else if (work === 'spring') {
 			for (let i = 0; i < 4; i++) this.hire(me => this.fetch(me, i % 2 ? front(4.4, 4.6) : front(-1.5 - i, 5.4), i % 2 ? front(6, 2.6) : front(-1, 0)))
 		} else if (work === 'mine') {
 			this.cart = new Minecart(new THREE.Matrix4().makeRotationY(yaw).setPosition(site.x, terrain.ground(site), site.z), port.makes?.good === 'nugget' ? 0xe6b840 : 0x8f7a68)
-			for (const side of [-1, 1]) this.hire(me => this.dig(me, this.cart!, side))
-			for (const ahead of [-0.9, 0.9]) this.hire(me => this.scoop(me, this.cart!, front(SPILL.x - 1.5, SPILL.z + ahead), front(SPILL.x, SPILL.z)))
+			for (const side of [-1, 1]) this.hire(me => this.dig(me, this.cart!, side), 'mine')
+			for (const ahead of [-0.9, 0.9]) this.hire(me => this.scoop(me, this.cart!, front(SPILL.x - 1.5, SPILL.z + ahead), front(SPILL.x, SPILL.z)), 'mine')
 			// Chi stacca la vena a cielo aperto batte sulla parete, accanto all'ingresso.
-			this.hire(me => this.stand(me, 'pick', front(6, 3.1), front(4.8, 1.6), 'work', 0xb9c6cf))
+			this.hire(me => this.stand(me, 'pick', front(6, 3.1), front(4.8, 1.6), 'work', 0xb9c6cf), 'mine')
 		} else if (work === 'craft') {
 			const raw = port.turns ? [port.turns.from] : []
 			if (this.good === 'ingot') this.smelt(site, yaw, raw, 'work', materials)
@@ -399,12 +419,12 @@ export class Townsfolk {
 			}
 		}
 		if (port.shipyard)
-			for (const [ahead, side] of [[-1, 3.8], [2, -3.8]]) this.hire(me => this.stand(me, 'hammer', this.dry(quarter.slip + ahead, SLIP_SIDE + side), quarter.at(quarter.slip + ahead, SLIP_SIDE), null))
-		for (let i = 0; i < 2; i++) this.hire(me => this.load(me, i))
-		this.hire(me => this.fish(me))
+			for (const [ahead, side] of [[-1, 3.8], [2, -3.8]]) this.hire(me => this.stand(me, 'hammer', this.dry(quarter.slip + ahead, SLIP_SIDE + side), quarter.at(quarter.slip + ahead, SLIP_SIDE), null), 'rough')
+		for (let i = 0; i < 2; i++) this.hire(me => this.load(me, i), 'rough')
+		this.hire(me => this.fish(me), 'rough')
 		this.hire(me => this.sweep(me))
 		for (let i = 0; i < 2; i++) this.hire(me => this.idle(me))
-		for (let i = 0; i < 2; i++) this.hire(() => this.play(), false, true)
+		for (let i = 0; i < 2; i++) this.hire(() => this.play(), 'child')
 		// Ceppi e forme sono ostacoli nuovi.
 		terrain.walks.forget()
 	}
@@ -501,10 +521,10 @@ export class Townsfolk {
 			this.particles.add({ x: x + sin * 1.2, y: y + 0.4, z: z + cos * 1.2, vx: r() * 3, vy: 2 + Math.random() * 1.5, vz: r() * 3, gravity: 12, size: 0.1, life: 0.45, color })
 	}
 
-	private hire(day: (me: Person) => Routine, apron = false, child = false) {
+	private hire(day: (me: Person) => Routine, trade: Trade = null) {
 		const id = this.people.length
 		const seed = this.quarter.port.id * 31 + id
-		const me = new Person(lookOf(seed, { apron, child }), hash(seed, 5))
+		const me = new Person(lookOf(seed, trade), hash(seed, 5))
 		const home = id % this.homes.length
 		me.place(this.homes[home].inner, this.homes[home].y)
 		me.routine = this.live(me, home, day)
@@ -519,17 +539,17 @@ export class Townsfolk {
 		// Canale e forme sono bassi, ma nessuno ci deve passare: scottano.
 		for (let x = -3.4; x <= -0.6; x += 0.7) for (let z = 2.6; z <= 5.8; z += 0.8) this.terrain.obstacles.add({ ...forge.place(x, z), trunk: 0.5 })
 		this.group.add(forge.metal, forge.flames)
-		this.hire(me => this.supply(me, forge.place(-5.6, 6.6), forge.place(-4.8, 3), raw, null, job))
-		this.hire(me => this.stand(me, 'ladle', forge.place(-4.9, 5), forge.place(-3, 4.55), job), true)
-		this.hire(me => this.unmold(me, forge), true)
-		for (let i = 0; i < 2; i++) this.hire(me => this.clear(me, forge, i))
+		this.hire(me => this.supply(me, forge.place(-5.6, 6.6), forge.place(-4.8, 3), raw, null, job), 'fire')
+		this.hire(me => this.stand(me, 'ladle', forge.place(-4.9, 5), forge.place(-3, 4.55), job), 'fire')
+		this.hire(me => this.unmold(me, forge), 'fire')
+		for (let i = 0; i < 2; i++) this.hire(me => this.clear(me, forge, i), 'fire')
 	}
 
 	/** Un artigiano al suo ceppo, di fianco alla bottega. */
 	private bench(spot: Point, yaw: number, job: 'work' | 'step') {
 		this.terrain.obstacles.add({ ...spot, trunk: 0.45 })
 		this.blocks.push(new THREE.Matrix4().makeRotationY(yaw).setPosition(spot.x, this.terrain.ground(spot), spot.z))
-		this.hire(me => this.stand(me, 'hammer', facing(spot, yaw, 0, 1.05), spot, job), true)
+		this.hire(me => this.stand(me, 'hammer', facing(spot, yaw, 0, 1.05), spot, job), 'fire')
 	}
 
 	/** La vita di una persona: di giorno il suo mestiere, di notte a casa. */
@@ -543,7 +563,7 @@ export class Townsfolk {
 			yield { do: 'wait', secs: me.luck * 6 }
 			yield* this.knock(me, home)
 			me.load = null
-			yield* this.cross(me, home, [door, inner])
+			yield* this.cross(me, home, [this.within(me, home) ? { x: me.x, z: me.z } : door, inner])
 		}
 	}
 
@@ -562,7 +582,17 @@ export class Townsfolk {
 		const { door, yaw } = this.homes[home]
 		this.bound[home].add(me)
 		yield { to: facing(door, yaw, 0, 0.9) }
-		while (this.doors[home]) yield { do: 'wait', secs: 0.4, face: door }
+		// Chi facendo posto è finito nel vano della porta entra per primo: da lì non potrebbe scansarsi.
+		while (this.doors[home] && !this.within(me, home)) yield { do: 'wait', secs: 0.4, face: door }
+	}
+
+	/** Ha già passato la soglia? */
+	private within(me: Point, home: number) {
+		const { door, inner } = this.homes[home]
+		const [dx, dz] = [inner.x - door.x, inner.z - door.z]
+		const [ax, az] = [me.x - door.x, me.z - door.z]
+		const long = Math.hypot(dx, dz)
+		return (ax * dx + az * dz) / long > 0.15 && Math.abs(ax * dz - az * dx) / long < 0.6
 	}
 
 	/** Passa dalla porta di casa, che resta aperta finché serve. */
@@ -586,6 +616,8 @@ export class Townsfolk {
 
 	/** Entra in magazzino, posa ciò che ha in mano e prende `take`. */
 	private *store(me: Person, take: Load | null): Routine {
+		// Calata la sera le consegne aspettano il mattino.
+		if (this.hour.rest) return
 		const { depot } = this.quarter
 		if (!depot) {
 			yield { to: this.yard() }
@@ -600,11 +632,16 @@ export class Townsfolk {
 		const slot = (i: number) => at(3.4 + i * 1.35, 3.7)
 		if (this.crowd.awake(line).length || this.crowd.awake(busy).length > 2) yield { to: slot(this.crowd.awake(line).length) }
 		line.add(me)
+		let waits = 0
 		for (let place = -1; ; ) {
 			const now = this.crowd.awake(line).indexOf(me)
 			if (now <= 0 && this.crowd.awake(busy).length < 3) break
 			if (now !== place && place >= 0) yield { to: slot(now) }
-			else yield { do: 'wait', secs: 0.5, face: at(0, 3) }
+			else {
+				yield { do: 'wait', secs: 0.5, face: at(0, 3) }
+				// Di sera non si aspetta all'infinito: la consegna si fa domani.
+				if (this.hour.rest && ++waits > 50) return void line.delete(me)
+			}
 			place = now
 		}
 		line.delete(me)
@@ -888,6 +925,8 @@ export class Townsfolk {
 		const lane = i % 2 ? 0.35 : -0.25
 		const pier = [4.6, -9 + i * 2].map(inland => this.quarter.at(inland, lane))
 		yield { to: pier[0] }
+		// Arrivati quando è già sera, non si comincia.
+		if (this.hour.rest) return
 		yield { along: pier }
 		yield { do: 'lift', secs: 1.8, face: this.quarter.at(-9 + i * 2, 6) }
 		me.load = null
@@ -897,6 +936,8 @@ export class Townsfolk {
 	private *fish(me: Person): Routine {
 		const pier = [4.6, -11.9].map(inland => this.quarter.at(inland, 0.75))
 		yield { to: pier[0] }
+		// Arrivati quando è già sera, non si comincia.
+		if (this.hour.rest) return
 		yield { along: pier }
 		for (let i = 0; i < 6 && !this.hour.rest; i++) yield { do: 'rod', secs: 12, face: this.quarter.at(-30, 0.75) }
 		yield { along: [...pier].reverse() }

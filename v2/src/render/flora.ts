@@ -300,7 +300,11 @@ function cotton(b: Builder, seed: number) {
 	}
 	for (let i = 0; i < 4; i++) {
 		const a = i * 1.7 + seed
-		b.blob([Math.sin(a) * 0.2, 0.55 + hash(i, seed, 3) * 0.2, Math.cos(a) * 0.2], [0.1, 0.09, 0.1], 1, 0.4, i, { skin: 'cloth', color: 0xfaf7ee, foot: 0.7 })
+		// Quattro ciuffi stretti che escono dal guscio, non una palla.
+		for (let k = 0; k < 4; k++) {
+			const t = k * 1.57 + a + 0.78
+			b.blob([Math.sin(a) * 0.2 + Math.sin(t) * 0.045, 0.545 + hash(i, seed, 3) * 0.2 + (k % 2) * 0.03, Math.cos(a) * 0.2 + Math.cos(t) * 0.045], [0.058, 0.07, 0.058], 0, 0.4, i * 4 + k, { skin: 'cloth', color: k % 2 ? 0xeeeade : 0xfdfaf2, foot: 0.62 })
+		}
 		// Il guscio aperto sotto il batuffolo.
 		for (let k = 0; k < 4; k++) {
 			const [x, y, z, t] = [Math.sin(a) * 0.2, 0.5 + hash(i, seed, 3) * 0.2, Math.cos(a) * 0.2, k * 1.57 + a]
@@ -326,8 +330,8 @@ const CROPS = (['cane', 'grain', 'cotton'] as const).map(kind =>
 				const [w, bend] = [0.014, high * 0.11]
 				if (cane) {
 					// Il fusto a nodi, e foglie strette e lunghe che si aprono e ricadono.
-					b.tube([[x, 0, z], [x + s * lean * 0.4, high * 0.5, z + c * lean * 0.4], top], () => 0.036, 5, 3, { skin: 'plain', color: [0x9aa24a, 0x8c8440, 0xa79a52][i], foot: 0.45, sway: ([, y]) => (y / high) * bend })
-					for (const t of [0.2, 0.42, 0.64]) b.lathe([x + s * lean * t, high * t, z + c * lean * t], [[0.036, -0.012], [0.045, 0], [0.036, 0.012]], 5, { skin: 'plain', color: 0x6a5638 }, false)
+					b.tube([[x, 0, z], [x + s * lean * 0.4, high * 0.5, z + c * lean * 0.4], top], () => 0.036, 4, 2, { skin: 'plain', color: [0x9aa24a, 0x8c8440, 0xa79a52][i], foot: 0.45, sway: ([, y]) => (y / high) * bend })
+					for (const t of [0.25, 0.55]) b.lathe([x + s * lean * t, high * t, z + c * lean * t], [[0.036, -0.012], [0.047, 0], [0.036, 0.012]], 4, { skin: 'plain', color: 0x6a5638 }, false)
 					for (let k = 0; k < 6; k++) {
 						const t = a + k * 2.4 + 0.5
 						const [ls, lc] = [Math.sin(t), Math.cos(t)]
@@ -343,7 +347,7 @@ const CROPS = (['cane', 'grain', 'cotton'] as const).map(kind =>
 				}
 				else {
 					b.leaf([[x - c * w, 0, z + s * w], [x + c * w, 0, z - s * w], [top[0] + c * w, top[1], top[2] - s * w], [top[0] - c * w, top[1], top[2] + s * w]], [s * 0.4, 0.8, c * 0.4], 'plain', 0xc9a448, [0, 0, bend, bend], [0.4, 0.4, 0.95, 0.95])
-					ear(b, [top[0], high - 0.03, top[2]], [top[0] + s * 0.09, high + 0.21, top[2] + c * 0.09], 0.024, i % 2 ? 0xeac468 : 0xdcb050, () => bend * 1.1)
+					ear(b, [top[0], high - 0.03, top[2]], [top[0] + s * 0.09, high + 0.21, top[2] + c * 0.09], 0.024, i % 2 ? 0xeac468 : 0xdcb050, () => bend * 1.1, true)
 					if (i % 2) b.leaf([[top[0] * 0.6, high * 0.5, top[2] * 0.6], [top[0] * 0.6 + s * 0.13 + c * 0.02, high * 0.62, top[2] * 0.6 + c * 0.13], [top[0] * 0.6 + s * 0.27, high * 0.46, top[2] * 0.6 + c * 0.27]], [s * 0.3, 1, c * 0.3], 'plain', 0xcfa650, [bend * 0.5, bend * 0.6, bend * 0.6], [0.7, 1, 1])
 				}
 			}

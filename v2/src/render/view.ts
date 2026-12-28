@@ -276,7 +276,8 @@ export class View {
 
 		this.balls = new THREE.InstancedMesh(
 			new THREE.SphereGeometry(0.27, 14, 10),
-			new THREE.MeshPhongMaterial({ shininess: 60, specular: 0x8a9298 }),
+			// Ghisa ruvida e opaca: la luce la schiarisce appena.
+			new THREE.MeshPhongMaterial({ shininess: 8, specular: 0x20242a, flatShading: true }),
 			MAX_BALLS,
 		)
 		this.balls.castShadow = true
