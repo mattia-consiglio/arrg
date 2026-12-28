@@ -51,6 +51,9 @@ const ASIDE = 0.5
 /** Quanto lontano si preparano i riquadri che non si vedono ancora. */
 const SOON = 130
 
+/** Millisecondi spesi a costruire in questo fotogramma, da tutte le isole. */
+export const building = { spent: 0 }
+
 /** Disegna un'isola: semplice sulla mappa, con ogni filo d'erba nel gioco. */
 export class IslandMesh {
 	readonly group = new THREE.Group()
@@ -134,6 +137,7 @@ export class IslandMesh {
 			const chunk = near ?? this.chunks.find(c => c.farOld)
 			return chunk ? { chunk, detailed: !!near, steps: this.build(chunk, !!near) } : null
 		}
+		const began = performance.now()
 		while (performance.now() < until || (whole && this.waiting === waiting.length)) {
 			this.work ??= next()
 			if (!this.work) break
@@ -148,6 +152,7 @@ export class IslandMesh {
 			this.work = null
 			if (waiting.includes(chunk) && near) this.waiting--
 		}
+		building.spent += performance.now() - began
 		for (const chunk of this.chunks) {
 			const { far, near, bounds } = chunk
 			chunk.weight = 1 - ASIDE * smooth(0.25, 1, away(chunk) / sight)
@@ -155,9 +160,10 @@ export class IslandMesh {
 			this.around.set(bounds.center, bounds.radius + SHADOW_REACH)
 			const casts = frustum.intersectsSphere(this.around)
 			for (const model of [far, near]) for (const mesh of model?.solids ?? []) mesh.castShadow = casts
-			far.group.visible = !detailed || !near
+			// Nascosto, non si deve nemmeno guardare che cosa contiene.
+			far.group.visible = casts && (!detailed || !near)
 			if (!near) continue
-			near.group.visible = detailed
+			near.group.visible = casts && detailed
 			// Le finestre accese non devono tradire un'isola mai vista.
 			if (near.lamps) near.lamps.visible = this.lamps.visible && knows(bounds.center)
 		}
@@ -235,6 +241,8 @@ export class IslandMesh {
 			group.add(lamps)
 		}
 		group.updateMatrixWorld()
+		// Un pezzo di isola non si sposta mai: non serve ricontrollarlo a ogni fotogramma.
+		group.updateMatrixWorld = () => {}
 		this.group.add(group)
 		return { group, solids, lamps }
 	}

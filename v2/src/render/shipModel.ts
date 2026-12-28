@@ -642,15 +642,22 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 
 const cache = new Map<string, ReturnType<typeof buildShip>>()
 
-function modelOf(ship: Pick<Ship, 'owner' | 'category' | 'level'> & { faction?: FactionId | null }) {
+type Looks = Pick<Ship, 'owner' | 'category' | 'level'> & { faction?: FactionId | null }
+
+/** Due navi con la stessa chiave sono uguali. */
+const keyOf = (ship: Looks) => `${ship.faction ?? ship.owner}-${ship.category}-${Math.min(ship.level, MAX_LOOK_LEVEL)}`
+
+function modelOf(ship: Looks) {
 	const side = ship.faction ?? ship.owner
 	const level = Math.min(ship.level, MAX_LOOK_LEVEL)
-	const key = `${side}-${ship.category}-${level}`
+	const key = keyOf(ship)
 	let model = cache.get(key)
 	if (!model) cache.set(key, (model = buildShip(side, ship.category as ShipCategory, level)))
 	return model
 }
 
+/** Il suo modello è già pronto, senza doverlo costruire. */
+export const shipBuilt = (ship: Ship) => cache.has(keyOf(ship))
 export const shipGeometry = (ship: Ship) => modelOf(ship).body
 /** Solo finestre e fanali: di notte si disegnano sopra il buio. */
 export const shipLights = (ship: Ship) => modelOf(ship).lights

@@ -1,3 +1,4 @@
+import { meter } from './meter'
 import * as THREE from 'three'
 import { originOf, PITCH } from '../sim/chart'
 import { dayTime, isNight } from '../sim/monsters'
@@ -73,12 +74,16 @@ export class SeaView {
 		const { x, z } = originOf(this.shore.sea.number)
 		const lively = detailed && Math.max(Math.abs(focus.x - x), Math.abs(focus.z - z)) < PITCH / 2 + NEAR
 		this.water.update()
+		meter.mark('mare')
 		const at = new THREE.Vector3(focus.x, 0, focus.z)
 		for (const island of this.islands) island.update(frustum, at, detailed, until, whole, sight, knows)
+		meter.mark('pezzi di isola')
 		this.life?.update(time, dt, focus, lively, dark, { hour: dayTime(clock).hour, rest: this.shore.sea.rule !== 'night' && isNight(clock) }, lively ? ships : [], knows)
+		meter.mark('abitanti')
 		const ports = new Set(this.shore.ports.map(p => p.id))
 		this.surf?.update(time, focus, lively, lively ? ships.filter(s => s.guards !== null && s.category === 'tower' && ports.has(s.guards)) : [], knows)
 		this.buoys?.update(time, lively)
+		meter.mark('onde e boe')
 	}
 
 	/** Accende le luci di ciò che si vede di questo mare. */

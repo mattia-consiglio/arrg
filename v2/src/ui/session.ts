@@ -35,6 +35,7 @@ import { describeCard } from '../render/trail'
 import { NORMAL, qualityOf } from '../render/quality'
 import { keepAwake } from './awake'
 import { Stress } from './stress'
+import { meter } from '../render/meter'
 import { adoptSave, clearBare, isBare, loadSave, peekSave, loadSettings, markLost, NO_TRIALS, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
 
 /** Da nord in senso orario: sullo schermo il nord è in alto. */
@@ -316,8 +317,8 @@ export class Session {
 	private readonly damages: DamageNumbers
 	/** Con `?prova` nell'indirizzo la grafica si accende un pezzo alla volta, su una copia della partita che non si salva. */
 	private readonly guided = new URLSearchParams(location.search).has('prova')
-	/** Con `?sforzo` il gioco si guida da solo e fa tutto ciò che pesa, anche questo su una copia. */
-	private readonly straining = new URLSearchParams(location.search).has('sforzo')
+	/** Con `?stress`, e col vecchio `?sforzo`, il gioco si guida da solo e fa tutto ciò che pesa, anche questo su una copia. */
+	private readonly straining = ['stress', 'sforzo'].some(name => new URLSearchParams(location.search).has(name))
 	/** Una prova della grafica: la partita è una copia e non si salva nulla. */
 	readonly diagnosing = this.guided || this.straining
 	stress: Stress | null = null
@@ -1016,7 +1017,9 @@ export class Session {
 		const edited = this.game.world.routes.find(r => r.id === this.editing) ?? null
 		this.view.editing = edited
 		this.view.hideouts = this.hideouts(this.view.mapOpen)
-		this.view.render(dt)
+		meter.mark('regole del gioco')
+		if (this.stress) this.stress.draw(() => this.view.render(dt))
+		else this.view.render(dt)
 		this.handles.sync(edited)
 		this.placeLabels()
 		this.placePrize(dt)
@@ -1034,6 +1037,7 @@ export class Session {
 		this.saveLeft -= dt
 		this.refreshCloud(dt)
 		if (this.saveLeft <= 0) this.save()
+		meter.mark('scritte e pannelli')
 		this.stress?.worked(performance.now() - began)
 	}
 

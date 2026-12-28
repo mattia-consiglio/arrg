@@ -1688,7 +1688,7 @@ body.testing {
 .diagnosis p {
 	margin: 6px 0 0;
 }
-/* Durante la prova sotto sforzo conta lo schermo: del rapporto si vede solo la parte in corso. */
+/* Durante lo stress test conta lo schermo: del rapporto si vede solo la parte in corso. */
 .diagnosis.slim {
 	width: min(420px, 60vw);
 }

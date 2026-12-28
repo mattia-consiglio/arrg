@@ -47,7 +47,7 @@ export class Night {
 /** Per ciò che di notte fa luce da sé: si disegna sopra il velo, un filo davanti al suo modello. */
 export const lampMaterial = () =>
 	new THREE.MeshBasicMaterial({
-		color: 0xffd27a, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+		name: 'finestre accese', color: 0xffd27a, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
 	})
 
 let halo: THREE.BufferGeometry | null = null
@@ -64,7 +64,7 @@ export function glowMesh(color: number, radius: number, through: boolean) {
 		halo.setAttribute('color', new THREE.Float32BufferAttribute(light.flatMap(v => [v, v, v]), 3))
 	}
 	const material = new THREE.MeshBasicMaterial({
-		color, vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: !through, side: THREE.DoubleSide,
+		name: "aloni sull'acqua", color, vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: !through, side: THREE.DoubleSide,
 	})
 	const mesh = new THREE.Mesh(halo, material)
 	mesh.scale.setScalar(radius)
