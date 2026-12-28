@@ -13,6 +13,16 @@ export interface Paint {
 	sway?: (p: P) => number
 }
 
+/** Un anello ovale: centro, mezza larghezza, mezza profondità e quanta luce prende. */
+export interface Ring {
+	y: number
+	x?: number
+	z?: number
+	rx: number
+	rz: number
+	light?: number
+}
+
 const shades = new Map<number, Rgb>()
 const rgbOf = (color: number | Rgb): Rgb => {
 	if (typeof color !== 'number') return color
@@ -256,6 +266,41 @@ export class Builder {
 		const [r, h] = profile[profile.length - 1]
 		if (cap && r > 0.02)
 			this.poly(Array.from({ length: sides }, (_, j): P => [x + Math.sin((j / sides) * Math.PI * 2) * r, y + h, z + Math.cos((j / sides) * Math.PI * 2) * r]), { ...paint, foot: 1 }, [1, 0, 0])
+	}
+
+	/**
+	 * Un solido morbido fatto di anelli ovali, dal basso in alto: corpi, teste, vestiti. `arc` lo lascia aperto, da un angolo
+	 * all'altro partendo dal davanti; `folds` increspa la stoffa, sempre di più verso il primo anello.
+	 */
+	loft(rings: Ring[], sides: number, paint: Paint, { arc = [0, Math.PI * 2], folds = 0, waves = 0, top = false }: { arc?: [number, number]; folds?: number; waves?: number; top?: boolean } = {}) {
+		const [layer, span, c] = [SKIN[paint.skin], SPAN[paint.skin], rgbOf(paint.color)]
+		const grid = rings.map(({ y, x = 0, z = 0, rx, rz }, i) =>
+			Array.from({ length: sides + 1 }, (_, j): P => {
+				const a = arc[0] + (arc[1] - arc[0]) * (j / sides)
+				const k = 1 + folds * Math.cos(a * waves) * (1 - i / (rings.length - 1))
+				return [x + Math.sin(a) * rx * k, y, z + Math.cos(a) * rz * k]
+			}),
+		)
+		const base = this.positions.length / 3
+		const whole = arc[1] - arc[0] > 6.28
+		grid.forEach((row, i) =>
+			row.forEach((p, j) => {
+				const [left, right] = whole ? [row[(j - 1 + sides) % sides], row[(j + 1) % sides]] : [row[Math.max(0, j - 1)], row[Math.min(sides, j + 1)]]
+				const n = unit(cross(sub(right, left), sub(grid[Math.min(rings.length - 1, i + 1)][j], grid[Math.max(0, i - 1)][j])))
+				// In fondo alle pieghe arriva meno luce.
+				const crease = 1 + folds * 2.2 * Math.cos((arc[0] + (arc[1] - arc[0]) * (j / sides)) * waves) * (1 - i / (rings.length - 1))
+				this.vertex(p, n, c, (rings[i].light ?? 1) * crease, (p[0] + p[2]) / span, p[1] / span, layer, paint.sway?.(p))
+			}),
+		)
+		const wide = sides + 1
+		for (let i = 0; i < rings.length - 1; i++)
+			for (let j = 0; j < sides; j++) {
+				const a = base + i * wide + j
+				this.index.push(a, a + 1, a + wide + 1, a, a + wide + 1, a + wide)
+			}
+		if (!top) return
+		const last = grid[grid.length - 1]
+		this.poly(last.slice(0, sides), paint, [1, 0, 0])
 	}
 
 	/** Un tubo lungo una curva. */

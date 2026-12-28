@@ -1,20 +1,16 @@
 import * as THREE from 'three'
 import type { GoodId } from '../sim/types'
+import { BODY, FORE, HIP, HIPS, NECK, PALM, SHOULDER, SHOULDERS, UPPER } from './body'
 import { Builder, type Paint } from './builder'
 import { cart, casting, ore } from './buildings'
 import type { IslandMaterials } from './islandSkin'
 import type { P } from './sculpt'
 import { hash } from './voxel'
-import { ANKLE, footAt, hipAt, hoofAt, SHIN, THIGH, TROT, type March } from './gait'
+import { footAt, hipAt, hoofAt, SHIN, THIGH, TROT, type March } from './gait'
 
 /** I corpi di chi vive sulle isole: persone, asini, carretti e gabbiani, fatti di pezzi disegnati tutti insieme. */
 
-/** Da dove partono le gambe e le braccia. */
-const HIP = 0.86
-const SHOULDER = 1.36
 const SIDES = [-1, 1]
-/** Dalla spalla al palmo. */
-const ARM = 0.6
 const WHITE = 0xffffff
 const WOOD: Paint = { skin: 'plank', color: 0x7a5c3c }
 
@@ -31,46 +27,7 @@ const muzzle = (ears: number) => (b: Builder) => {
 
 /** Le parti. Le bianche prendono il colore di ognuno. */
 const PARTS = {
-	torso: (b: Builder) => {
-		b.lathe([0, 0.78, 0], [[0.2, 0], [0.24, 0.12], [0.22, 0.28], [0.29, 0.5], [0.24, 0.62], [0.09, 0.68]], 9, { skin: 'plaster', color: WHITE, foot: 0.72 })
-		for (const s of SIDES) b.blob([s * 0.29, SHOULDER - 0.03, 0], [0.12, 0.13, 0.13], 1, 0, 1, { skin: 'plaster', color: 0xf4f4f4 })
-		b.lathe([0, 0.84, 0], [[0.255, 0], [0.255, 0.09]], 9, { skin: 'plain', color: 0x3c2a1e }, false)
-	},
-	head: (b: Builder) => {
-		b.lathe([0, 1.42, 0], [[0.08, 0], [0.08, 0.1]], 7, { skin: 'plain', color: 0xe8e8e8 }, false)
-		b.blob([0, 1.63, 0.02], [0.17, 0.2, 0.18], 1, 0, 1, { skin: 'plain', color: WHITE, foot: 0.7 })
-		b.blob([0, 1.62, 0.19], [0.035, 0.045, 0.04], 0, 0, 1, { skin: 'plain', color: 0xf0f0f0 })
-	},
-	straw: (b: Builder) => {
-		b.lathe([0, 1.7, 0], [[0.42, 0], [0.24, 0.07], [0.19, 0.09], [0.17, 0.24], [0.08, 0.28]], 11, { skin: 'plank', color: 0xe0bd76 })
-		b.lathe([0, 1.78, 0], [[0.2, 0], [0.19, 0.05]], 11, { skin: 'plain', color: 0x7a3b2c }, false)
-	},
-	hair: (b: Builder) => b.blob([0, 1.69, -0.04], [0.19, 0.18, 0.19], 1, 0.12, 2, { skin: 'plaster', color: WHITE, foot: 0.7 }),
-	scarf: (b: Builder) => {
-		b.lathe([0, 1.64, 0], [[0.19, 0], [0.2, 0.06], [0.17, 0.17], [0.08, 0.24]], 10, { skin: 'plaster', color: WHITE })
-		b.blob([0, 1.63, -0.2], [0.07, 0.11, 0.07], 0, 0.1, 1, { skin: 'plaster', color: 0xe8e8e8 })
-	},
-	bun: (b: Builder) => b.blob([0, 1.78, -0.2], [0.09, 0.09, 0.09], 1, 0.1, 3, { skin: 'plaster', color: WHITE, foot: 0.7 }),
-	beard: (b: Builder) => b.blob([0, 1.52, 0.11], [0.13, 0.13, 0.09], 1, 0.15, 4, { skin: 'plaster', color: WHITE, foot: 0.7 }),
-	skirt: (b: Builder) => b.lathe([0, 0.16, 0], [[0.42, 0], [0.34, 0.35], [0.22, 0.74]], 11, { skin: 'plaster', color: WHITE, foot: 0.55 }, false),
-	apron: (b: Builder) => {
-		b.poly([[-0.17, 0.45, 0.31], [0.17, 0.45, 0.31], [0.15, 0.9, 0.26], [-0.15, 0.9, 0.26]], { skin: 'plaster', color: WHITE, foot: 0.8 })
-		b.poly([[-0.15, 0.9, 0.26], [0.15, 0.9, 0.26], [0.11, 1.26, 0.3], [-0.11, 1.26, 0.3]], { skin: 'plaster', color: WHITE })
-	},
-	// Le gambe hanno il ginocchio: coscia, stinco e scarpa si muovono ognuno per conto suo.
-	thigh: (b: Builder) => b.tube([[0, 0.04, 0], [0, -0.2, 0.012], [0, -THIGH, 0]], t => 0.115 - t * 0.022, 7, 3, { skin: 'plaster', color: WHITE }),
-	shin: (b: Builder) => {
-		b.blob([0, 0, 0], [0.093, 0.09, 0.093], 1, 0, 1, { skin: 'plaster', color: WHITE })
-		b.tube([[0, 0, 0], [0, -0.18, -0.014], [0, -SHIN, 0]], t => 0.09 - t * 0.02, 7, 3, { skin: 'plaster', color: WHITE })
-	},
-	shoe: (b: Builder) => {
-		b.tube([[0, 0.09, 0], [0, -0.03, 0]], () => 0.082, 7, 2, { skin: 'plain', color: 0x5c4332 })
-		b.box([0, -ANKLE / 2, 0.05], [0.15, ANKLE, 0.29], { skin: 'plain', color: 0x4f3a2c })
-	},
-	arm: (b: Builder) => {
-		b.tube([[0, 0, 0], [0, -0.28, -0.02], [0, -0.54, 0.02]], t => 0.07 - t * 0.02, 6, 3, { skin: 'plain', color: 0xf4f4f4 })
-		b.blob([0, -0.6, 0.02], [0.06, 0.08, 0.07], 0, 0, 1, { skin: 'plain', color: WHITE, foot: 0.9 })
-	},
+	...BODY,
 	// Gli attrezzi partono dalle mani, lungo `z`.
 	pick: (b: Builder) => {
 		b.beam([0, 0, 0.3], [0, 0, 1.55], 0.06, 0.06, WOOD)
@@ -222,10 +179,10 @@ const PARTS = {
 }
 export type Part = keyof typeof PARTS
 /** Quanti se ne vedono insieme, al massimo. */
-const MOST: Partial<Record<Part, number>> = { thigh: 440, shin: 440, shoe: 440, arm: 440, torso: 220, head: 220, sheaf: 400, hoof: 64, wheel: 32, beast: 16, muzzle: 16, horse: 16, wagon: 16, gull: 40, wing: 80, cart: 12, ore: 32, casting: 96, doorway: 40, dead: 240 }
+const MOST: Partial<Record<Part, number>> = { thigh: 440, shin: 440, boot: 440, sleeve: 440, fore: 440, handL: 220, handR: 220, fistL: 220, fistR: 220, torso: 220, hips: 220, belt: 220, head: 220, hair: 220, sheaf: 400, hoof: 64, wheel: 32, beast: 16, muzzle: 16, horse: 16, wagon: 16, gull: 40, wing: 80, cart: 12, ore: 32, casting: 96, doorway: 40, dead: 240 }
 const USUAL = 130
 /** Troppo piccoli perché l'ombra si noti. */
-const SHADELESS = new Set<Part>(['hair', 'bun', 'beard', 'apron', 'hammer', 'doorway', 'dead', 'heap', 'casting'])
+const SHADELESS = new Set<Part>(['hair', 'bun', 'beard', 'apron', 'flap', 'vest', 'belt', 'hips', 'handL', 'handR', 'fistL', 'fistR', 'hammer', 'doorway', 'dead', 'heap', 'casting'])
 
 const made = (draw: (b: Builder) => void) => {
 	const b = new Builder()
@@ -292,6 +249,10 @@ export interface Look {
 	bun: boolean
 	beard: boolean
 	apron: number | null
+	/** Il colore del gilè. */
+	vest: number | null
+	/** Da 0 a 1: quanto ondeggia camminando, e come sta fermo. */
+	manner: number
 }
 const SKINS = [0xe2b08a, 0xc98f66, 0xa9714c, 0x7f5236, 0xd9a078]
 const HAIRS = [0x2a1d16, 0x4a3020, 0x7a4e2a, 0xb08a4e, 0x9a9590, 0x5c2f1c]
@@ -303,13 +264,16 @@ const pick = <T>(list: T[], luck: number) => list[Math.floor(luck * list.length)
 export function lookOf(seed: number, { child = false, apron = false } = {}): Look {
 	const luck = (k: number) => hash(seed, k, 77)
 	const skirt = luck(1) < 0.42
+	const tied = apron || luck(11) < 0.2
 	const hat = luck(2) < (child ? 0.15 : 0.45) ? 'straw' : luck(2) < 0.72 ? 'scarf' : null
 	return {
 		size: child ? 0.6 + luck(3) * 0.1 : (skirt ? 0.92 : 0.97) + luck(3) * 0.12,
 		broad: child ? 1.1 : 0.9 + luck(4) * 0.28,
 		skin: pick(SKINS, luck(5)), hair: pick(HAIRS, luck(6)), shirt: pick(SHIRTS, luck(7)), cloth: pick(skirt ? SKIRTS : TROUSERS, luck(8)),
 		skirt, hat, hatColor: pick(SHIRTS, luck(9)), bun: skirt && hat !== 'straw', beard: !skirt && !child && luck(10) < 0.45,
-		apron: apron || luck(11) < 0.2 ? pick([0xd8cdb8, 0x7a5a40, 0xb8a890], luck(12)) : null,
+		apron: tied ? pick([0xd8cdb8, 0x7a5a40, 0xb8a890], luck(12)) : null,
+		vest: !tied && luck(13) < (skirt ? 0.3 : 0.5) ? pick([0x4a3526, 0x5b3b32, 0x3c4a3e, 0x3d3f52, 0x6b5638], luck(14)) : null,
+		manner: luck(15),
 	}
 }
 
@@ -346,121 +310,201 @@ export interface Pose extends THREE.Vector3Like {
 }
 
 const frame = new THREE.Matrix4()
+const pelvis = new THREE.Matrix4()
 const upper = new THREE.Matrix4()
+const skull = new THREE.Matrix4()
 const piece = new THREE.Matrix4()
 const spin = new THREE.Matrix4()
 const swing = new THREE.Euler()
 const foot = { z: 0, y: 0, tip: 0 }
+const [root, joint, end, aim, side, front, socket, wrist] = Array.from({ length: 8 }, () => new THREE.Vector3())
+const TAU = Math.PI * 2
 
 /** Disegna una persona nella sua posa. */
 export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, gesture, beat, load }: Pose) {
-	// Le braccia vanno al contrario delle gambe.
-	const step = march ? Math.cos(march.phase * Math.PI * 2) * march.reach * 2.2 : 0
+	const { size, broad, manner } = look
+	/** Quanto si cammina, da 0 a 1, e a che punto si è: a zero il tallone destro tocca terra. */
+	const pace = march ? Math.min(1, march.reach / 0.34) : 0
+	const round = (march?.phase ?? 0) * TAU
+	const stride = Math.cos(round) * pace
+	const running = march && march.duty < 0.5 ? 1 : 0
 	const turn = beat % 1
-	// La vita si piega in avanti, le gambe restano a terra.
-	let [bend, twist] = [march ? 0.05 * march.reach + (march.duty < 0.5 ? 0.14 : 0) : 0, step * 0.12]
+	const wave = Math.sin(turn * TAU)
 	const strike = turn < 0.68 ? turn / 0.68 : 1 - (turn - 0.68) / 0.32
-	const wave = Math.sin(turn * Math.PI * 2)
-	if (gesture === 'scythe') [bend, twist] = [0.34, wave * 0.62]
-	else if (gesture === 'pick' || gesture === 'axe') bend = 0.34 - strike * 0.32
+	// Le spalle girano al contrario del bacino, e il busto pende appena in avanti.
+	let [bend, twist] = [0.055 * pace + running * 0.13 + (load?.hold === 'arms' ? -0.06 : 0), stride * (0.13 + manner * 0.06)]
+	/** Quanto ci si abbassa sulle ginocchia. */
+	let sink = 0
+	if (gesture === 'scythe') [bend, twist, sink] = [0.34, wave * 0.62, 0.05]
+	else if (gesture === 'pick' || gesture === 'axe') [bend, sink] = [0.34 - strike * 0.32, 0.07 - strike * 0.05]
 	else if (gesture === 'hammer') bend = 0.22 - strike * 0.1
-	else if (gesture === 'gather') bend = 0.75 + wave * 0.18
-	else if (gesture === 'lift') bend = 0.95 * Math.sin(Math.PI * turn)
+	else if (gesture === 'gather') [bend, sink] = [0.68 + wave * 0.12, 0.1]
+	else if (gesture === 'lift') [bend, sink] = [0.72 * Math.sin(Math.PI * turn), 0.2 * Math.sin(Math.PI * turn)]
 	else if (gesture === 'broom') [bend, twist] = [0.16, wave * 0.35]
-	else if (gesture === 'push') bend = 0.38
+	else if (gesture === 'push') bend = 0.34
 	else if (gesture === 'can') [bend, twist] = [0.12, wave * 0.3]
 	else if (gesture === 'ladle') bend = 0.2 + wave * 0.06
-	else if (gesture === 'wait' || gesture === 'talk') twist = wave * 0.12
+	else if (gesture === 'wait' || gesture === 'talk') twist = wave * 0.1
+	/** Fermi il peso sta ora su una gamba, ora sull'altra. */
+	const rest = march && (gesture === 'wait' || gesture === 'talk') ? Math.sin(beat * 2.1 + manner * 9) : 0
 
-	const { size, broad } = look
-	const hip = march ? hipAt(march) : HIP - 0.28
+	const hip = march ? hipAt(march) - sink : HIP - 0.28
 	frame.makeRotationY(heading).setPosition(x, y + (hip - HIP) * size, z)
 	frame.multiply(piece.makeScale(size * broad, size, size * broad))
-	upper.copy(frame).multiply(piece.makeTranslation(0, HIP, 0)).multiply(spin.makeRotationFromEuler(swing.set(bend, twist, 0, 'YXZ'))).multiply(piece.makeTranslation(0, -HIP, 0))
-	cast.put('torso', upper, look.shirt)
-	cast.put('head', upper, look.skin)
-	cast.put('hair', upper, look.hair)
-	if (look.hat) cast.put(look.hat, upper, look.hat === 'scarf' ? look.hatColor : WHITE)
-	if (look.bun) cast.put('bun', upper, look.hair)
-	if (look.beard) cast.put('beard', upper, look.hair)
-	if (look.apron !== null) cast.put('apron', upper, look.apron)
-	if (look.skirt) {
-		// La stoffa segue la gamba che va avanti.
-		piece.makeRotationFromEuler(swing.set(-Math.abs(step) * 0.07, step * 0.16, 0, 'YXZ'))
-		cast.put('skirt', piece.setPosition(0, 0.01, 0).premultiply(frame), look.cloth)
+	// A ogni passo il bacino va sopra il piede che appoggia, gira con la gamba che avanza e scende dal lato che è in aria.
+	const over = march ? Math.cos(round - march.duty * Math.PI) * pace : 0
+	const sway = over * (0.022 + manner * 0.016 + (look.skirt ? 0.008 : 0)) + rest * 0.03
+	const roll = over * (0.05 + manner * 0.03) + rest * 0.05
+	pelvis.makeRotationFromEuler(swing.set(0, -stride * (0.1 + manner * 0.05), roll, 'YXZ')).setPosition(sway, HIP, 0)
+	const about = (matrix: THREE.Matrix4, height: number) => matrix.multiply(piece.makeTranslation(0, -height, 0))
+	about(pelvis, HIP).premultiply(frame)
+	// La schiena si raddrizza sopra il bacino: la testa quasi non dondola.
+	upper.makeRotationFromEuler(swing.set(bend + Math.sin(round * 2) * 0.012 * pace, twist, sway * 0.9 - roll * 0.35, 'YXZ')).setPosition(sway, HIP, 0)
+	about(upper, HIP).premultiply(frame)
+	const nod = gesture === 'talk' ? Math.max(0, wave) * 0.12 : gesture === 'wait' ? Math.sin(beat * 1.3) * 0.05 : 0
+	const glance = gesture === 'wait' ? Math.sin(beat * 2.7 + manner * 5) * 0.55 : 0
+	skull.makeRotationFromEuler(swing.set(-bend * 0.45 + nod, -twist * 0.75 + glance, -sway * 0.6 + roll * 0.3, 'YXZ')).setPosition(0, NECK, 0)
+	about(skull, NECK).premultiply(upper)
+
+	const put = (part: Part, base: THREE.Matrix4, dx: number, dy: number, dz: number, pitch: number, yaw: number, hex: number) =>
+		cast.put(part, piece.makeRotationFromEuler(swing.set(pitch, yaw, 0, 'YXZ')).setPosition(dx, dy, dz).premultiply(base), hex)
+	/** Mette un pezzo disegnato dall'origine in giù tra due punti; `front` dice da che parte sta il suo davanti. */
+	const bone = (part: Part, base: THREE.Matrix4, from: THREE.Vector3, to: THREE.Vector3, long: number, hex: number) => {
+		aim.subVectors(from, to)
+		const real = aim.length()
+		aim.divideScalar(real || 1)
+		side.crossVectors(aim, front).normalize()
+		socket.crossVectors(side, aim)
+		cast.put(part, piece.makeBasis(side, aim.multiplyScalar(real / long), socket).setPosition(from).premultiply(base), hex)
+	}
+	/** Trova la giuntura in mezzo tra `root` ed `end`, piegata verso `front`; se `end` è troppo lontano lo avvicina. */
+	const fold = (first: number, second: number, slack = 1.0) => {
+		aim.subVectors(end, root)
+		const far = aim.length() || 1e-3
+		aim.divideScalar(far)
+		const reach = Math.max(Math.abs(first - second) + 0.02, Math.min(first + second - 0.002, far))
+		if (far > (first + second) * slack) end.copy(root).addScaledVector(aim, (first + second) * slack)
+		const along = (first * first + reach * reach - second * second) / (2 * reach)
+		socket.copy(front).addScaledVector(aim, -front.dot(aim)).normalize()
+		joint.copy(root).addScaledVector(aim, along).addScaledVector(socket, Math.sqrt(Math.max(0, first * first - along * along)))
 	}
 
-	const limb = (part: Part, base: THREE.Matrix4, dx: number, dy: number, dz: number, pitch: number, yaw: number, hex: number, roll = 0) =>
-		cast.put(part, piece.makeRotationFromEuler(swing.set(pitch, yaw, roll, 'YXZ')).setPosition(dx, dy, dz).premultiply(base), hex)
+	cast.put('torso', upper, look.shirt)
+	cast.put('belt', pelvis)
+	cast.put('head', skull, look.skin)
+	// Sotto il fazzoletto i capelli non si vedono.
+	if (look.hat !== 'scarf') cast.put('hair', skull, look.hair)
+	if (look.hat) cast.put(look.hat, skull, look.hat === 'scarf' ? look.hatColor : WHITE)
+	if (look.bun) cast.put('bun', skull, look.hair)
+	if (look.beard) cast.put('beard', skull, look.hair)
+	if (look.vest !== null) cast.put('vest', upper, look.vest)
+	// La stoffa segue la gamba che va avanti, un attimo dopo.
+	if (look.skirt) cast.put('skirt', piece.makeRotationY(-Math.cos(round - 0.7) * pace * 0.1).multiply(spin.makeScale(1, 1, 1 + Math.abs(stride) * 0.3)).premultiply(pelvis), look.cloth)
+	else cast.put('hips', pelvis, look.cloth)
+	if (look.apron !== null) {
+		cast.put('apron', upper, look.apron)
+		put('flap', pelvis, 0, 0.945, 0, look.skirt ? -0.06 - Math.abs(stride) * 0.12 : -0.04 - pace * (0.3 + 0.12 * Math.abs(Math.sin(round))) - sink * 1.6 - (march ? 0 : 1), 0, look.apron)
+	}
+
 	for (const s of SIDES) {
-		let [thigh, shin, tip] = [1.32, 0.2, 0]
+		// L'anca segue il bacino, il piede resta dov'è a terra: un po' in fuori, e più vicino al centro quando si cammina.
+		root.set(sway + s * HIPS, HIP + s * HIPS * roll, s * HIPS * stride * 0.1)
+		let tip = 0
+		const splay = s * 0.13
+		front.set(splay * 0.8, 0.15, 1)
 		if (march) {
 			footAt(march.phase + (s < 0 ? 0.5 : 0), march, foot)
-			const down = hip - foot.y
-			const far = Math.min(THIGH + SHIN - 0.002, Math.hypot(foot.z, down))
-			// Il ginocchio si piega in avanti quanto serve perché la caviglia arrivi lì.
-			thigh = Math.atan2(foot.z, down) + Math.acos((THIGH ** 2 + far ** 2 - SHIN ** 2) / (2 * THIGH * far))
-			shin = Math.atan2(foot.z - Math.sin(thigh) * THIGH, down - Math.cos(thigh) * THIGH)
+			end.set(s * (0.105 - pace * 0.04), foot.y + HIP - hip, foot.z + (gesture === 'scythe' || gesture === 'pick' || gesture === 'axe' ? s * 0.11 : 0))
 			tip = foot.tip
+		} else {
+			end.set(s * 0.13, HIP - 0.5, 0.48)
+			front.set(0, 1, 0.6)
 		}
-		const knee = [HIP - Math.cos(thigh) * THIGH, Math.sin(thigh) * THIGH]
-		// Sotto una gonna si vedono solo le scarpe: il ginocchio bucherebbe la stoffa.
+		fold(THIGH, SHIN, 1.03)
+		// Sotto una gonna si vedono solo gli scarponi: il ginocchio bucherebbe la stoffa.
 		if (!look.skirt) {
-			limb('thigh', frame, s * 0.12, HIP, 0, -thigh, 0, look.cloth)
-			limb('shin', frame, s * 0.12, knee[0], knee[1], -shin, 0, look.cloth)
+			bone('thigh', frame, root, joint, THIGH, look.cloth)
+			bone('shin', frame, joint, end, SHIN, look.cloth)
 		}
-		limb('shoe', frame, s * 0.12, knee[0] - Math.cos(shin) * SHIN, knee[1] + Math.sin(shin) * SHIN, tip, 0, WHITE)
+		put('boot', frame, end.x, end.y, end.z, tip, splay, WHITE)
 	}
 
-	const arms = (left: number, right: number, inward = 0) => {
-		limb('arm', upper, -0.33, SHOULDER, 0, left, inward, look.skin)
-		limb('arm', upper, 0.33, SHOULDER, 0, right, -inward, look.skin)
+	/** Porta il palmo in un punto del busto: gomito verso il basso e in fuori, mano in linea con l'avambraccio o chiusa su un manico. */
+	const reach = (s: number, px: number, py: number, pz: number, fist: boolean, out = 0.55) => {
+		root.set(s * SHOULDERS, SHOULDER, 0)
+		end.set(px, py, pz)
+		front.set(s * out, -0.7, -0.75)
+		fold(UPPER, FORE + PALM, 1.12)
+		// Il polso sta poco prima del palmo.
+		wrist.subVectors(joint, end).setLength(PALM)
+		end.add(wrist)
+		front.set(s * 0.25, 0.25, 1)
+		bone('sleeve', upper, root, joint, UPPER, look.shirt)
+		bone('fore', upper, joint, end, FORE, look.skin)
+		root.copy(end)
+		end.sub(wrist)
+		bone(fist ? (s < 0 ? 'fistL' : 'fistR') : s < 0 ? 'handL' : 'handR', upper, root, end, PALM, look.skin)
+	}
+	/** Un braccio che pende girato di `pitch`, piegato al gomito di `crook`. */
+	const hang = (s: number, pitch: number, crook: number, inward = 0, fist = false) => {
+		const long = (UPPER + FORE + PALM) * (1 - crook)
+		reach(s, s * (SHOULDERS + 0.045 - inward * long), SHOULDER - Math.cos(pitch) * long, -Math.sin(pitch) * long, fist, 0.35)
+	}
+	/** Camminando le braccia seguono le spalle con un attimo di ritardo, e in avanti il gomito si piega di più. */
+	const stroll = (s: number) => {
+		const back = Math.cos(round - 0.35) * pace * s
+		hang(s, back * (0.42 + manner * 0.16 + running * 0.35) - 0.06, 0.01 + Math.max(0, -back) * 0.035 + running * 0.13, pace * 0.1)
 	}
 	if (load) {
 		if (load.hold === 'head') {
-			limb('basket', upper, 0, look.hat === 'straw' ? 2.02 : 1.93, 0.02, 0, 0, WHITE)
-			limb(load.part, upper, 0, look.hat === 'straw' ? 2.02 : 1.93, 0.02, 0, 0, load.color)
-			return arms(-2.85, -2.85)
+			const top = look.hat === 'straw' ? 2.0 : 1.92
+			put('basket', skull, 0, top, 0.01, 0, 0, WHITE)
+			put(load.part, skull, 0, top, 0.01, 0, 0, load.color)
+			// Una mano tiene la cesta, l'altra accompagna il passo; chi è meno sicuro usa tutte e due.
+			reach(1, 0.31, 1.9, 0.03, false, 0.9)
+			if (manner < 0.5) reach(-1, -0.31, 1.9, 0.03, false, 0.9)
+			else stroll(-1)
+			return
 		}
 		if (load.hold === 'shoulder') {
 			// Un covone sta di traverso, il resto lungo la spalla.
-			limb(load.part, upper, 0.3, 1.62, -0.05, load.part === 'sheaf' ? 1.35 : -0.08, 0, load.color)
-			return arms(step * 0.45, -2.5, 0.1)
+			const wide = { sheaf: 0.42, keg: 0.4, sack: 0.38, planks: 0.32 }[load.part as string] ?? 0.27
+			put(load.part, upper, wide, load.part === 'log' ? 1.56 : 1.6, load.part === 'sheaf' ? -0.4 : -0.08, load.part === 'sheaf' ? 1.35 : -0.08, 0, load.color)
+			reach(1, 0.31, 1.52, 0.27, true, 0.8)
+			return stroll(-1)
 		}
-		limb(load.part, upper, 0, 1.06, 0.46, 0, 0, load.color)
-		return arms(-1.05, -1.05, 0.22)
-	}
-	/** Porta una mano in un punto: il braccio punta lì, e si accorcia o si allunga di poco perché le dita ci arrivino. */
-	const reach = (s: number, px: number, py: number, pz: number) => {
-		const [dx, dy, dz] = [px - s * 0.33, py - SHOULDER, pz]
-		const far = Math.hypot(dx, dy, dz)
-		piece.makeRotationFromEuler(swing.set(-Math.acos(-dy / far), Math.atan2(dx, dz), 0, 'YXZ'))
-		cast.put('arm', piece.multiply(spin.makeScale(1, Math.max(0.7, Math.min(1.25, far / ARM)), 1)).setPosition(s * 0.33, SHOULDER, 0).premultiply(upper), look.skin)
+		put(load.part, upper, 0, 1.0, 0.36, 0, 0, load.color)
+		for (const s of SIDES) reach(s, s * 0.24, 0.93, 0.36, false)
+		return
 	}
 	/** Un attrezzo tenuto con le mani sul manico: ogni presa è un punto dell'attrezzo. */
-	const wield = (tool: Part, [ox, oy, oz]: P, angle: number, right: [number, number, number], left: [number, number, number] | null) => {
-		limb(tool, upper, ox, oy, oz, angle, 0, WHITE)
+	const wield = (tool: Part, [ox, oy, oz]: P, angle: number, right: P, left: P | null) => {
+		put(tool, upper, ox, oy, oz, angle, 0, WHITE)
 		const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
 		for (const [s, grip] of [[1, right], [-1, left]] as const)
-			if (grip) reach(s, ox + grip[0], oy + grip[1] * cos - grip[2] * sin, oz + grip[1] * sin + grip[2] * cos)
+			if (grip) reach(s, ox + grip[0], oy + grip[1] * cos - grip[2] * sin, oz + grip[1] * sin + grip[2] * cos, true)
 	}
-	const other = (pitch: number) => limb('arm', upper, -0.33, SHOULDER, 0, pitch, 0.15, look.skin)
-	if (gesture === 'pick' || gesture === 'axe') wield(gesture, [0.04, SHOULDER - 0.05, 0.05], 0.75 - strike * 1.9, [0, 0, 0.62], [0, 0, 0.42])
+	if (gesture === 'pick' || gesture === 'axe') wield(gesture, [0.04, SHOULDER - 0.05, 0.05], 0.75 - strike * 1.9, [0, 0, 0.58], [0, 0, 0.4])
 	else if (gesture === 'hammer') {
-		wield('hammer', [0.28, SHOULDER - 0.05, 0.05], 0.75 - strike * 1.25, [0, 0, 0.5], null)
-		other(-0.9)
+		wield('hammer', [0.24, SHOULDER - 0.05, 0.03], 0.75 - strike * 1.25, [0, 0, 0.5], null)
+		hang(-1, -0.8, 0.12, 0.2)
 	} else if (gesture === 'scythe') wield('scythe', [0, SHOULDER - 0.35, 0.06], 0, [0.07, 0.22, 0.3], [0.05, 0.12, 0.44])
 	else if (gesture === 'broom') wield('broom', [0, SHOULDER - 0.35, 0.16], 0, [0, 0.235, 0.116], [0, 0.004, 0.274])
-	else if (gesture === 'ladle') wield('ladle', [0, SHOULDER - 0.35, 0.02], 0, [0, 0.09, 0.28], [0, 0, 0.52])
+	else if (gesture === 'ladle') wield('ladle', [0, SHOULDER - 0.35, 0.02], 0, [0, 0.09, 0.28], [0, 0, 0.5])
 	else if (gesture === 'can') {
 		wield('can', [0.16, SHOULDER - 0.28, 0], 0.42, [0, 0.32, 0.56], null)
-		other(-0.2)
+		hang(-1, -0.15, 0.06)
 	} else if (gesture === 'rod') wield('rod', [0.12, SHOULDER - 0.35, 0.08], wave * 0.05, [0, 0, 0.32], [0, 0.11, 0.46])
-	 else if (gesture === 'gather') arms(-0.75 + wave * 0.4, -0.75 - wave * 0.4, 0.1)
-	else if (gesture === 'lift') arms(-0.6 - 0.5 * Math.sin(Math.PI * turn), -0.6 - 0.5 * Math.sin(Math.PI * turn), 0.15)
-	else if (gesture === 'talk') arms(-0.25, -0.5 - Math.max(0, wave) * 0.8, 0.2)
-	else if (gesture === 'drive' || gesture === 'push') arms(-0.95, -0.95, 0.15)
-	else arms(-step * 0.62, step * 0.62)
+	else if (gesture === 'gather') for (const s of SIDES) hang(s, -0.75 + s * wave * 0.35, 0.05 + Math.max(0, s * wave) * 0.15, 0.2)
+	else if (gesture === 'lift') for (const s of SIDES) hang(s, -0.35 - 0.6 * Math.sin(Math.PI * turn), 0.06, 0.1)
+	else if (gesture === 'talk') {
+		// Una mano racconta, l'altra sta sul fianco o segue.
+		reach(1, 0.24, 1.1 + Math.max(0, wave) * 0.16, 0.3 + Math.max(0, wave) * 0.08, false)
+		if (manner < 0.5) reach(-1, -0.21, 0.97, 0.05, true, 1.6)
+		else reach(-1, -0.2, 1.05 + Math.max(0, -wave) * 0.12, 0.28, false)
+	} else if (gesture === 'drive' || gesture === 'push') for (const s of SIDES) reach(s, s * 0.17, gesture === 'push' ? 1.03 : 1.06, gesture === 'push' ? 0.46 : 0.38, true)
+	else if (gesture === 'wait' && manner > 0.6) for (const s of SIDES) reach(s, s * 0.2, 0.975, 0.04, true, 1.6)
+	else for (const s of SIDES) stroll(s)
 }
 
 /** Una bestia da tiro: `walked` muove le zampe, `pitch` la inclina in salita. */

@@ -9,7 +9,7 @@ export const SHIN = 0.39
 export const ANKLE = 0.09
 const TOE = 0.17
 /** Metà di quanto un piede resta indietro mentre appoggia, al massimo: oltre, si corre e ci si stacca da terra. */
-const REACH = 0.42
+const REACH = 0.34
 const DUTY = 0.62
 
 /** Chi cammina. Il passo nasce dai metri fatti davvero, così il piede a terra resta dov'è. */
@@ -28,7 +28,7 @@ export class March {
 		const own = far / size
 		this.speed += (own / dt - this.speed) * Math.min(1, dt * 12)
 		// Più si va svelti, più il passo si allunga.
-		const stride = 0.5 + 0.66 * this.speed
+		const stride = 0.5 + 0.5 * this.speed
 		this.duty = Math.min(DUTY, (REACH * 2) / stride)
 		this.phase = (this.phase + own / stride) % 1
 		const still = smooth(0.02, 0.2, this.speed)
@@ -48,7 +48,7 @@ export interface Foot {
 export function footAt(turn: number, { reach, duty }: Pick<March, 'reach' | 'duty'>, out: Foot) {
 	const s = ((turn % 1) + 1) % 1
 	const pace = reach / REACH
-	const rise = 0.75 * pace
+	const rise = 0.56 * pace
 	if (s < duty) {
 		const k = s / duty
 		// La punta resta ferma a terra: nell'ultimo tratto si alza solo il tallone.
@@ -66,17 +66,17 @@ export function footAt(turn: number, { reach, duty }: Pick<March, 'reach' | 'dut
 	}
 	const k = (s - duty) / (1 - duty)
 	const from = -reach + TOE * (1 - Math.cos(rise)) + ANKLE * Math.sin(rise)
-	out.z = mix(from, reach, smooth(0, 1, k))
-	out.y = mix(TOE * Math.sin(rise) + ANKLE * Math.cos(rise), ANKLE, smooth(0, 1, k)) + Math.sin(Math.PI * k) * 0.13 * pace
+	out.z = mix(from, reach, smooth(0, 0.94, k))
+	out.y = mix(TOE * Math.sin(rise) + ANKLE * Math.cos(rise), ANKLE, smooth(0, 1, k)) + Math.sin(Math.PI * k ** 0.7) * 0.055 * pace
 	out.tip = mix(rise, -0.22 * pace, smooth(0.1, 0.9, k))
 	return out
 }
 
 /** Quanto sta alta l'anca: camminando si sale sulla gamba dritta, correndo ci si affonda. */
 export function hipAt({ phase, reach, duty }: Pick<March, 'phase' | 'reach' | 'duty'>) {
-	const leg = THIGH + SHIN - 0.01
-	const low = Math.sqrt(leg * leg - reach * reach) + ANKLE + 0.02 * (reach / REACH)
-	const high = leg + ANKLE - 0.015 * (reach / REACH)
+	const leg = THIGH + SHIN - 0.004
+	const low = Math.sqrt(leg * leg - reach * reach) + ANKLE + 0.012 * (reach / REACH)
+	const high = leg + ANKLE - 0.004 * (reach / REACH)
 	const run = smooth(0.54, 0.44, duty)
 	return mix(low, high, 0.5) - 0.02 * run + ((high - low) / 2) * (1 - 2 * run) * Math.cos(4 * Math.PI * (phase - duty / 2))
 }

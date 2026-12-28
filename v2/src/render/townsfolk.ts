@@ -8,12 +8,12 @@ import { Forge, PILE as INGOTS } from './forge'
 import { March } from './gait'
 import type { IslandMaterials } from './islandSkin'
 import type { Particles } from './particles'
-import { DECK, facing, SLIP_SIDE, type Quarter, type Terrain } from './terrain'
+import { DECK, ELBOWS, facing, SLIP_SIDE, type Quarter, type Terrain } from './terrain'
 import { Course } from './trails'
 import { hash } from './voxel'
 
 /** Unità al secondo: a mani vuote, carichi, falciando e correndo. */
-const PACES = { walk: 1.65, laden: 1.35, reap: 0.62, run: 2.7 }
+const PACES = { walk: 1.32, laden: 1.12, reap: 0.62, run: 2.7 }
 /** Quanto in fretta si prende velocità e ci si ferma. */
 const PUSH = 4
 /** Quanto la falce arriva davanti ai piedi. */
@@ -64,6 +64,16 @@ export interface Hour {
 	ship: boolean
 }
 
+/** Il terreno per chi ci cammina. */
+interface Ground {
+	/** Trova la strada. */
+	reach: (a: Point, b: Point) => Point[]
+	/** Dove poggiano i piedi. */
+	floor: (p: Point) => number
+	/** C'è posto per tenere la destra, qui e poco più avanti? */
+	open: (p: Point, heading: number) => boolean
+}
+
 class Person implements Pose {
 	x = 0
 	y = 0
@@ -88,8 +98,7 @@ class Person implements Pose {
 		this.beat = luck * 7
 	}
 
-	/** `reach` trova la strada, `floor` dice dove poggiano i piedi. */
-	update(dt: number, reach: (a: Point, b: Point) => Point[], floor: (p: Point) => number, chip: ((p: Pose, color: number) => void) | null) {
+	update(dt: number, { reach, floor, open }: Ground, chip: ((p: Pose, color: number) => void) | null) {
 		if (!this.act) this.begin(reach)
 		const act = this.act!
 		let aim = this.heading
@@ -117,7 +126,7 @@ class Person implements Pose {
 			this.gone += Math.min(left, dt * this.speed)
 			const at = course.at(this.gone)
 			// Sui sentieri ognuno tiene la sua destra; ai capi si arriva giusti.
-			if ('to' in act) {
+			if ('to' in act && open(this.line, at.heading)) {
 				const wide = Math.min(1, this.gone / 2, (course.long - this.gone) / 2) * (RIGHT + (this.luck - 0.5) * 0.5)
 				;[ax, az] = [-Math.cos(at.heading) * wide, Math.sin(at.heading) * wide]
 			}
@@ -154,7 +163,11 @@ class Person implements Pose {
 		this.gesture = 'do' in act ? act.do : 'along' in act ? (act.gesture ?? null) : null
 		if ('inside' in act) this.left = act.inside
 		else if ('do' in act) this.left = act.secs
-		else this.course = new Course('to' in act ? reach({ ...this.line }, act.to) : act.along)
+		else {
+			// Chi ha dovuto scostarsi riprende il giro da dov'è.
+			const away = 'along' in act && Math.hypot(act.along[0].x - this.line.x, act.along[0].z - this.line.z) > 0.05
+			this.course = new Course('to' in act ? reach({ ...this.line }, act.to) : away ? [{ ...this.line }, ...act.along] : act.along)
+		}
 	}
 }
 
@@ -193,7 +206,8 @@ export class Townsfolk {
 		this.homes = terrain.homes(quarter).filter(home => terrain.ground(home) >= 0.35).map(home => {
 			const [side, ahead] = doorstep(home.seed)
 			const { stand, face } = garden(home.seed)
-			return { door: facing(home, home.yaw, side, ahead + 1.3), inner: facing(home, home.yaw, side, ahead - 0.15), yaw: home.yaw, y: terrain.ground(home), plants: { stand: facing(home, home.yaw, ...stand), face: facing(home, home.yaw, ...face) } }
+			const beside = facing(home, home.yaw, ...stand)
+			return { door: facing(home, home.yaw, side, ahead + 1.3), inner: facing(home, home.yaw, side, ahead - 0.15), yaw: home.yaw, y: terrain.ground(home), plants: terrain.free(beside) ? { stand: beside, face: facing(home, home.yaw, ...face) } : null }
 		})
 		// Senza case all'asciutto si dorme in magazzino.
 		if (!this.homes.length) this.homes.push({ door: this.yard(), inner: this.yard(), yaw, y: terrain.ground(this.yard()), plants: null })
@@ -212,7 +226,7 @@ export class Townsfolk {
 			for (let i = 0; i < 2; i++) this.hire(me => this.reap(me, i))
 			for (let i = 0; i < 3; i++) this.hire(me => this.gather(me))
 		} else if (work === 'lumber') {
-			for (const i of [0, 3, 6]) this.hire(me => this.chop(me, i))
+			for (const at of terrain.stumps(quarter).slice(0, 3)) this.hire(me => this.chop(me, at))
 		} else if (work === 'spring') {
 			for (let i = 0; i < 4; i++) this.hire(me => this.fetch(me, i % 2 ? front(4.4, 4.6) : front(-1.5 - i, 5.4), i % 2 ? front(6, 2.6) : front(-1, 0)))
 		} else if (work === 'mine') {
@@ -251,6 +265,8 @@ export class Townsfolk {
 		this.hire(me => this.sweep(me))
 		for (let i = 0; i < 2; i++) this.hire(me => this.idle(me))
 		for (let i = 0; i < 2; i++) this.hire(() => this.play(), false, true)
+		// Ceppi e forme sono ostacoli nuovi.
+		terrain.walks.forget()
 	}
 
 	/** Si chiama solo per i porti vicini a chi guarda: negli altri non si muove nessuno. */
@@ -277,7 +293,7 @@ export class Townsfolk {
 		for (const crop of this.crops) crop.update(this.clock, dt)
 		this.cart?.tick(dt)
 		this.forge?.tick(dt, this.hour.working[this.forgeJob])
-		for (const person of this.people) person.update(dt, this.reach, this.floor, live ? this.chip : null)
+		for (const person of this.people) person.update(dt, this.ground, live ? this.chip : null)
 	}
 
 	private draw(cast: Cast) {
@@ -305,7 +321,7 @@ export class Townsfolk {
 		}
 	}
 
-	private readonly reach = (a: Point, b: Point) => this.terrain.trails.path(a, b)
+	private readonly reach = (a: Point, b: Point) => this.terrain.walks.path(a, this.terrain.obstacles.free(b, ELBOWS))
 
 	/** Dove si poggiano i piedi: il ponte del molo, il pavimento del magazzino oppure il terreno. */
 	private readonly floor = (p: Point) => {
@@ -324,6 +340,12 @@ export class Townsfolk {
 		if (-(dx * sin + dz * cos) - 9 < 5.2 && Math.abs(dx * cos - dz * sin) < 1.8) return Math.max(ground, DECK)
 		return depot && Math.hypot(p.x - depot.spot.x, p.z - depot.spot.z) < 2.4 ? ground + 0.22 : ground
 	}
+
+	private readonly open = ({ x, z }: Point, heading: number) => {
+		const [sin, cos] = [Math.sin(heading), Math.cos(heading)]
+		return [0, 0.8, 1.6].every(ahead => !this.terrain.obstacles.hit(x + sin * ahead - cos * RIGHT, z + cos * ahead + sin * RIGHT, ELBOWS + 0.2))
+	}
+	private readonly ground: Ground = { reach: this.reach, floor: this.floor, open: this.open }
 
 	private readonly chip = ({ x, y, z, heading, gesture }: Pose, color: number) => {
 		const [sin, cos] = [Math.sin(heading), Math.cos(heading)]
@@ -351,6 +373,8 @@ export class Townsfolk {
 	private smelt(spot: Point, yaw: number, raw: GoodId[], job: 'work' | 'step', { solid }: IslandMaterials) {
 		const forge = (this.forge = new Forge(new THREE.Matrix4().makeRotationY(yaw).setPosition(spot.x, this.terrain.ground(spot), spot.z), solid, this.particles))
 		this.forgeJob = job
+		// Canale e forme sono bassi, ma nessuno ci deve passare: scottano.
+		for (let x = -3.4; x <= -0.6; x += 0.7) for (let z = 2.6; z <= 5.8; z += 0.8) this.terrain.obstacles.add({ ...forge.place(x, z), trunk: 0.5 })
 		this.group.add(forge.metal, forge.flames)
 		this.hire(me => this.supply(me, forge.place(-5.6, 6.6), forge.place(-4.8, 3), raw, null, job))
 		this.hire(me => this.stand(me, 'ladle', forge.place(-4.9, 5), forge.place(-3, 4.55), job), true)
@@ -360,6 +384,7 @@ export class Townsfolk {
 
 	/** Un artigiano al suo ceppo, di fianco alla bottega. */
 	private bench(spot: Point, yaw: number, job: 'work' | 'step') {
+		this.terrain.obstacles.add({ ...spot, trunk: 0.45 })
 		this.blocks.push(new THREE.Matrix4().makeRotationY(yaw).setPosition(spot.x, this.terrain.ground(spot), spot.z))
 		this.hire(me => this.stand(me, 'hammer', facing(spot, yaw, 0, 1.05), spot, job), true)
 	}
@@ -542,11 +567,8 @@ export class Townsfolk {
 	}
 
 	/** Spacca un tronco, poi se lo porta via in spalla. */
-	private *chop(me: Person, stump: number): Routine {
+	private *chop(me: Person, at: Point): Routine {
 		if (!this.hour.working.work) return yield* this.idle(me)
-		const { site } = this.quarter
-		const [angle, r] = [stump * 2.4, 9 + hash(stump, 3) * 6]
-		const at = { x: site.x + Math.sin(angle) * r, z: site.z + Math.cos(angle) * r }
 		yield { to: { x: at.x + 1.1, z: at.z + 0.7 } }
 		yield { do: 'axe', secs: 16 + me.luck * 8, face: at, chips: 0xe3bd82 }
 		yield { do: 'lift', secs: 1.5, face: at }

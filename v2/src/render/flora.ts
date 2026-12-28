@@ -205,13 +205,6 @@ const BUSH = variants((b, seed) => {
 		}
 })
 
-const BOULDER = variants((b, seed) => {
-	const rock: Paint = { skin: 'rock', color: [0x8c877e, 0x7d7a75, 0x96907f][seed - 1], foot: 0.5 }
-	b.blob([0, 0.2, 0], [1, 0.85, 0.85], 2, 0.3, seed * 3.1, rock)
-	b.blob([0.75, 0.05, 0.4], [0.45, 0.4, 0.5], 1, 0.3, seed * 5.7, rock)
-	if (seed !== 2) b.blob([-0.6, 0.02, 0.65], [0.3, 0.26, 0.27], 1, 0.3, seed * 2.3, rock)
-})
-
 /** Un ciuffo d'erba, a volte con un fiore. */
 const TUFT = Array.from({ length: 5 }, (_, kind) =>
 	model(b => {
@@ -284,7 +277,6 @@ const scatter = (list: (() => Builder)[], small: number, big: number) => (b: Bui
 	b.stamp(list[Math.floor(pick * list.length)](), x, y, z, seed * 97, (small + hash(seed * 1e5, 12) * (big - small)) * size, 0.85 + hash(seed * 1e5, 13) * 0.3)
 }
 export const bush = scatter(BUSH, 0.8, 1.6)
-export const boulder = scatter(BOULDER, 0.5, 1.5)
 export const tuft = scatter(TUFT, 0.8, 1.5)
 export const flotsam = scatter(FLOTSAM, 0.7, 1.2)
 export const stump = scatter([STUMP], 0.9, 1.3)

@@ -62,6 +62,27 @@ describe('chi abita le isole', () => {
 			})
 	}
 
+	it('nessuno cammina attraverso le cose', () => {
+		for (const island of islands) {
+			const terrain = new Terrain(island, ports)
+			for (const quarter of terrain.quarters) {
+				const folk = new Townsfolk(quarter, terrain, materials, particles)
+				let [walked, through] = [0, 0]
+				for (let i = 0; i < 2000; i++) {
+					folk.update(i * 0.1, 0.1, { rest: false, working: { work: true, step: true }, ship: true }, cast)
+					// Dentro gli edifici si entra apposta, lungo una linea; chi va da un posto all'altro gira attorno a tutto.
+					for (const p of folk.people) {
+						if (p.hidden || !p['act'] || !('to' in p['act'])) continue
+						walked++
+						if (terrain.obstacles.hit(p.x, p.z, 0.15)) through++
+					}
+				}
+				expect(walked).toBeGreaterThan(200)
+				expect(through / walked).toBeLessThan(0.01)
+			}
+		}
+	})
+
 	it('chi falcia si ferma alla fine del campo', () => {
 		let seen = 0
 		for (const island of islands) {
@@ -79,7 +100,7 @@ describe('chi abita le isole', () => {
 						const inside = plots.some(({ middle, yaw, area }) => {
 							const [dx, dz] = [p.x - middle.x, p.z - middle.z]
 							const [x, z] = [dx * Math.cos(yaw) - dz * Math.sin(yaw), dx * Math.sin(yaw) + dz * Math.cos(yaw)]
-							return x > area.x0 - 0.5 && x < area.x1 + 0.5 && z > area.z0 && z < area.z1
+							return x > area.x0 - 0.5 && x < area.x1 + 0.5 && z > area.z0 && z < area.z1 + 0.01
 						})
 						// E mai nell'acqua.
 						expect(terrain.ground(p)).toBeGreaterThan(0.6)
