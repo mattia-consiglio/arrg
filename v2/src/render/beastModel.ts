@@ -417,18 +417,7 @@ export function beastGeometry(kind: BeastId) {
 	return geometry
 }
 
-/** Scolpisce i mostri uno alla volta mentre il gioco è già partito: così quando arrivano non c'è attesa. */
-export function sculptAll(then: (kind: BeastId) => void) {
-	const left = Object.keys(MODELS) as BeastId[]
-	const next = () => {
-		const kind = left.shift()
-		if (!kind) return
-		beastGeometry(kind)
-		then(kind)
-		setTimeout(next, 700)
-	}
-	setTimeout(next, 1500)
-}
+export const BEASTS = Object.keys(MODELS) as BeastId[]
 
 /** Il mostro rifatto a cubetti, per disegnarne l'icona. */
 export function beastVoxels(kind: BeastId) {
