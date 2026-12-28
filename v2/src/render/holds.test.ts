@@ -24,9 +24,11 @@ class Solid {
 	constructor(geometry: THREE.BufferGeometry, place?: THREE.Matrix4) {
 		if (place) geometry = geometry.clone().applyMatrix4(place)
 		const [index, position] = [geometry.index!, geometry.getAttribute('position')]
-		this.corners = new Float64Array(index.count * 3)
+		// In fondo all'indice ci sono le versioni semplici, che si vedono solo da lontano.
+		const count = Math.min(index.count, geometry.drawRange.count)
+		this.corners = new Float64Array(count * 3)
 		const p = new THREE.Vector3()
-		for (let i = 0; i < index.count; i++) this.box.expandByPoint(p.fromBufferAttribute(position, index.getX(i)).toArray(this.corners, i * 3) && p)
+		for (let i = 0; i < count; i++) this.box.expandByPoint(p.fromBufferAttribute(position, index.getX(i)).toArray(this.corners, i * 3) && p)
 	}
 	close(far: number) {
 		const c = this.corners
