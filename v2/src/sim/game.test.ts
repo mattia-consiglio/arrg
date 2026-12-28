@@ -1,6 +1,6 @@
 import { FIRST_ATLAS, generateAtlas } from './atlas'
 import { describe, expect, it } from 'vitest'
-import { CATEGORIES, isBeast, ISLANDS, NO_GOODS, PORTS, pointsFor, shipLength, statsFor, totalPoints, visionOf, WORLD_SIZE } from './data'
+import { CATEGORIES, GOODS, isBeast, ISLANDS, NO_GOODS, PORTS, pointsFor, shipLength, statsFor, totalPoints, visionOf, WORLD_SIZE } from './data'
 import { Game } from './game'
 import {
 	autoAssign,
@@ -47,6 +47,42 @@ describe('punti statistica', () => {
 				const p = pointsFor(category, level)
 				expect(p.life + p.attack + p.hold).toBe(totalPoints(level))
 			}
+	})
+})
+
+describe('peso', () => {
+	it('la nave rallenta con il carico, un decimo a stiva piena e mai di più', () => {
+		const ship = { level: 5, category: 'flagship' as const, points: pointsFor('flagship', 5) }
+		const { speed, hold } = statsFor(ship)
+		const units = hold / GOODS.food.size
+		const at = (food: number) => statsFor({ ...ship, cargo: { ...NO_GOODS, food } }).speed / speed
+		expect(at(0)).toBe(1)
+		expect(at(units / 2)).toBeCloseTo(0.95, 2)
+		expect(at(units)).toBeCloseTo(0.9, 5)
+		expect(at(units * 3)).toBeCloseTo(0.9, 5)
+	})
+
+	it('il tempo all\'arrivo previsto è quello vero, anche a pieno carico', () => {
+		const game = new Game(1)
+		game.setTrials({ heal: true, hold: false, supplies: true, clock: true })
+		const player = game.player!
+		game.world.ships = [player]
+		expect(game.arrival).toBe(0)
+		const trip = (food: number) => {
+			player.cargo = { ...NO_GOODS, food }
+			Object.assign(player, { x: -300, z: 60, path: [], speed: 0 })
+			game.sailTo({ x: -300, z: -140 })
+			const guess = game.arrival
+			let seconds = 0
+			run(game, 90, () => {
+				seconds += 1 / 30
+				return !player.path.length
+			})
+			expect(Math.abs(seconds - guess)).toBeLessThan(6)
+			return guess
+		}
+		const light = trip(0)
+		expect(trip(statsFor(player).hold / GOODS.food.size) / light).toBeCloseTo(1 / 0.9, 1)
 	})
 })
 
@@ -635,7 +671,7 @@ describe('difesa dei porti', () => {
 	}
 
 	it('un porto conquistato ha dodici ore vere di tregua e quello di partenza non si perde mai', () => {
-		const { game, port } = holding(0, Date.now() + 1000)
+		const { game, port } = holding(0, Date.now() + 600_000)
 		expect(game.sieges.exposed(port)).toBe(false)
 		port.truceUntil = Date.now() - 1
 		expect(game.sieges.exposed(port)).toBe(true)
@@ -671,6 +707,61 @@ describe('difesa dei porti', () => {
 		run(game, 260)
 		expect(port.owner).toBe('player')
 		expect(game.world.siege).toBeNull()
+	})
+
+	it('gli assalitori non superano mai il livello del giocatore, anche in un porto forte', () => {
+		for (const level of [1, 3, 10]) {
+			const { game, port } = holding(0)
+			port.defence.level = 6
+			game.setLevel(level)
+			game.sieges.launch(port)
+			const raiders = game.world.ships.filter(s => s.raids === 2)
+			expect(raiders.map(s => s.level)).toEqual(raiders.map(() => Math.min(level, Math.max(6, Math.round(level * 0.65)))))
+		}
+	})
+
+	/** Il giocatore affonda davanti al porto assaltato e torna in mare. */
+	const reborn = () => {
+		const { game, port } = holding(9)
+		game.setLevel(6)
+		game.sieges.launch(port)
+		const raiders = game.world.ships.filter(s => s.raids === 2)
+		const { player } = game
+		Object.assign(player!, port.dock, { hp: 0.001 })
+		game.world.siege!.arrived = true
+		for (const [i, raider] of raiders.entries()) Object.assign(raider, { x: port.dock.x + 12 * (i + 1), z: port.dock.z, targetId: player!.id, chasing: true, aggro: 60 })
+		run(game, 60, () => !game.player)
+		expect(game.player).toBeUndefined()
+		run(game, 10, () => !!game.player)
+		return { game, port, raiders, player: game.player! }
+	}
+
+	it('chi affonda durante un assalto rinasce in un porto tranquillo', () => {
+		const { game, port, player } = reborn()
+		const far = (p: typeof port) => Math.hypot(p.dock.x - player.x, p.dock.z - player.z)
+		expect(far(portOf(game, 1))).toBeLessThan(25)
+		expect(far(port)).toBeGreaterThan(25)
+	})
+
+	it('appena rinato nessuno lo cerca e niente lo colpisce, finché non attacca lui', () => {
+		const { game, raiders, player } = reborn()
+		const raider = raiders.find(s => game.world.ships.includes(s))!
+		game.world.ships = game.world.ships.filter(s => s.category !== 'tower')
+		// In mezzo agli assalitori, come se il porto fosse l'unico.
+		const beside = () => Object.assign(player, { x: raider.x + 10, z: raider.z, path: [] })
+		beside()
+		const { hp } = player
+		run(game, 10, () => void beside())
+		expect(player.hp).toBe(hp)
+		expect(raiders.some(s => s.targetId === player.id)).toBe(false)
+		game.attack(raider.id)
+		run(game, 15, () => raider.targetId === player.id)
+		expect(raider.targetId).toBe(player.id)
+		run(game, 8)
+		expect(player.hp).toBe(hp)
+		expect(game.shelter).toBeGreaterThan(0)
+		run(game, 40)
+		expect(game.shelter).toBe(0)
 	})
 
 	it('le torri si comprano, si potenziano e dopo un assalto si ricostruiscono', () => {

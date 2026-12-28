@@ -15,6 +15,7 @@ import {
 	statsFor,
 	GOODS,
 	SUPPLY_IDS,
+	underLoad,
 } from '../sim/data'
 import { missingFor, QUALITIES, qualityAt, stockUsed, type Output } from '../sim/production'
 import {
@@ -108,10 +109,11 @@ export function ShipPanel({ hud, session, close }: Props) {
 	const problem = changed ? session.game.pointsProblem(draft) : null
 	const cost = session.game.movesPoints(draft) && !hud.freeRespec ? respecCost(hud.level) : 0
 
+	const slowed = Math.round((1 - underLoad(hud.loaded / hud.hold)) * 100)
 	const facts: [IconName, string, string | number][] = [
 		['life', 'Vita', `${hud.hp}/${hud.maxHp}`],
-		['attack', 'Attacco a bordata', hud.attack],
-		['sails', 'Velocità', decimal(hud.speed)],
+		['attack', `Attacco, ${stats.cannons} cannoni per lato`, hud.attack],
+		['sails', 'Velocità', slowed ? `${decimal(hud.speed)} (carico −${slowed}%)` : decimal(hud.speed)],
 		['range', 'Raggio di tiro', hud.range],
 		['mood', 'Umore', `${hud.mood}%`],
 		['clock', 'Provviste per', minutes(hud.endurance)],

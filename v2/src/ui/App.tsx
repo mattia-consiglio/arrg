@@ -13,7 +13,7 @@ import { PortPanel, type Links } from './PortPage'
 import { SettingsPanel, ShipPanel, type PanelName } from './Panels'
 import { DashButton, WarshipCard } from './FleetPanels'
 import { Bench } from './Bench'
-import { capacity, clock, decimal } from './format'
+import { capacity, clock, decimal, fixed } from './format'
 import { markLost } from './save'
 import { Victory } from './Seas'
 import { lastReport } from '../render/diagnosis'
@@ -283,6 +283,12 @@ function Panels({ session }: { session: Session }) {
 			)}
 			<div className="messages" role="status">
 				{hud.message && !(hud.levelUp && !panel) && <p key={hud.message.id}>{hud.message.text}</p>}
+				{hud.shelter > 0 && !hud.sunk && (
+					<p className="shelter">
+						<b>Intoccabile per {clock(hud.shelter)}</b>
+						<small>Allontanati, o approfittane per attaccare</small>
+					</p>
+				)}
 				{hud.sunk && <p className="lost">La tua nave è affondata</p>}
 			</div>
 			{panel === 'ship' && !hud.sunk && (
@@ -415,6 +421,16 @@ function Status({ hud, openShip, repair }: QuickProps) {
 				</li>
 			</ul>
 			<HoldBar cargo={hud.cargo} hold={hud.hold} />
+			{hud.voyage && (
+				<ul className="crew voyage">
+					<li aria-label="Tempo all'arrivo">
+						<Icon name="clock" size={20} /> Arrivo tra {clock(hud.voyage.seconds)}
+					</li>
+					<li aria-label="Velocità">
+						<Icon name="sails" size={20} /> {fixed(hud.voyage.speed)}
+					</li>
+				</ul>
+			)}
 			<Quick hud={hud} openShip={openShip} repair={repair} />
 		</section>
 	)
