@@ -11,12 +11,23 @@ interface ShipProps {
 	level?: number;
 	hp?: number;
 	maxHp?: number;
+	id?: number;
 }
 
 type ShipDirection = "left" | "right" | "up" | "down";
 
-const Ship: React.FC<ShipProps> = ({ type, x, y, level = 1, hp, maxHp }) => {
-	const { playerLevel, playerHp, setIsShipMoving } = useGameContext();
+const Ship: React.FC<ShipProps> = ({ type, x, y, level = 1, hp, maxHp, id }) => {
+	const { 
+		playerLevel, 
+		playerHp, 
+		setIsShipMoving, 
+		gameState, 
+		attackEnemy, 
+		targetEnemy,
+		isAnimatingEnemyShips,
+		currentAnimatingShipIndex
+	} = useGameContext();
+	
 	const [prevPosition, setPrevPosition] = useState({ x, y });
 	const [animating, setAnimating] = useState(false);
 	
@@ -40,6 +51,9 @@ const Ship: React.FC<ShipProps> = ({ type, x, y, level = 1, hp, maxHp }) => {
 
 	// Calculate HP percentage for the HP bar
 	const hpPercentage = (actualHp / actualMaxHp) * 100;
+
+	// Check if this enemy ship is targeted
+	const isTargeted = type === 'bot' && id === gameState.targetedEnemyId;
 
 	// Determine HP bar color
 	const getHpBarClass = () => {
@@ -68,6 +82,20 @@ const Ship: React.FC<ShipProps> = ({ type, x, y, level = 1, hp, maxHp }) => {
 		}
 	};
 
+	// Handle click on enemy ship
+	const handleEnemyClick = () => {
+		if (type === 'bot' && id) {
+			// Toggle target selection
+			if (isTargeted) {
+				// If already targeted, attack
+				attackEnemy(id);
+			} else {
+				// Target this enemy
+				targetEnemy(id);
+			}
+		}
+	};
+
 	// Effetto casuale di oscillazione per le navi nemiche
 	useEffect(() => {
 		if (type === "bot") {
@@ -87,10 +115,10 @@ const Ship: React.FC<ShipProps> = ({ type, x, y, level = 1, hp, maxHp }) => {
 		}
 	}, [type]);
 
-	// Determina la direzione in base al movimento
+	// Aggiornare l'effetto che gestisce le animazioni di movimento delle navi
 	useEffect(() => {
 		if (x !== prevPosition.x || y !== prevPosition.y) {
-			// Solo per la nave del giocatore
+			// Per la nave del giocatore
 			if (type === "player") {
 				// Avvia immediatamente lo stato di movimento
 				setIsShipMoving(true);
@@ -119,7 +147,7 @@ const Ship: React.FC<ShipProps> = ({ type, x, y, level = 1, hp, maxHp }) => {
 					y: prevPosition.y + (y - prevPosition.y) * 0.1
 				});
 				
-				let step = 1; // iniziamo da 1 perché abbiamo già fatto il primo step
+				let step = 1;
 				const animate = setInterval(() => {
 					step++;
 					const progress = step / steps;
@@ -157,12 +185,121 @@ const Ship: React.FC<ShipProps> = ({ type, x, y, level = 1, hp, maxHp }) => {
 					setIsShipMoving(false);
 				};
 			} else {
-				// Per le navi nemiche, semplicemente aggiorna la posizione senza animazioni complesse
+				// Per le navi nemiche, implementa l'animazione
+				// Determina la direzione in base a dove sta andando la nave
+				if (x > prevPosition.x) {
+					setDirection("right");
+				} else if (x < prevPosition.x) {
+					setDirection("left");
+				} else if (y > prevPosition.y) {
+					setDirection("down");
+				} else if (y < prevPosition.y) {
+					setDirection("up");
+				}
+				
+				// Avvia l'animazione solo se questa nave è quella attualmente animata
+				if (type === "bot" && id !== undefined && 
+					isAnimatingEnemyShips && currentAnimatingShipIndex === id) {
+					
+					setAnimating(true);
+					setInMotion(true);
+					
+					// Durata dell'animazione uguale a quella del giocatore
+					const animationDuration = 400;
+					const steps = 15;
+					const interval = animationDuration / steps;
+					
+					// Avvio dell'animazione con primo frame
+					setDisplayPosition({
+						x: prevPosition.x + (x - prevPosition.x) * 0.1,
+						y: prevPosition.y + (y - prevPosition.y) * 0.1
+					});
+					
+					let step = 1;
+					const animate = setInterval(() => {
+						// Verifico se l'animazione dovrebbe continuare
+						if (!animating || !isAnimatingEnemyShips || currentAnimatingShipIndex !== id) {
+							clearInterval(animate);
+							setDisplayPosition({ x, y });
+							return;
+						}
+						
+						step++;
+						const progress = step / steps;
+						
+						// Animazione con effetto ease-out
+						const easeOutProgress = 1 - Math.pow(1 - progress, 2);
+						
+						// Calcolo la nuova posizione intermedia
+						const newX = prevPosition.x + (x - prevPosition.x) * easeOutProgress;
+						const newY = prevPosition.y + (y - prevPosition.y) * easeOutProgress;
+						
+						setDisplayPosition({
+							x: newX,
+							y: newY
+						});
+						
+						// Controllo se è l'ultimo step dell'animazione
+						if (step >= steps) {
+							clearInterval(animate);
+							// Assicuriamo che la posizione finale sia esattamente quella richiesta
+							setDisplayPosition({ x, y });
+							setAnimating(false);
+							setPrevPosition({ x, y });
+						}
+					}, interval);
+					
+					const timer = setTimeout(() => {
+						setInMotion(false);
+						// Verifica finale dopo che l'animazione è completata
+						if (displayPosition.x !== x || displayPosition.y !== y) {
+							setDisplayPosition({ x, y });
+						}
+						
+						// Verifica aggiuntiva con ulteriore timeout
+						setTimeout(() => {
+							if (displayPosition.x !== x || displayPosition.y !== y) {
+								setDisplayPosition({ x, y });
+							}
+						}, 100);
+					}, animationDuration + 100);
+					
+					return () => {
+						clearInterval(animate);
+						clearTimeout(timer);
+					};
+				} else {
+					// Per le altre navi nemiche, aggiorna la posizione senza animazione
+					setDisplayPosition({ x, y });
+					setPrevPosition({ x, y });
+				}
+			}
+		}
+	}, [x, y, prevPosition, setIsShipMoving, type, id, isAnimatingEnemyShips, currentAnimatingShipIndex]);
+
+	// Hook per garantire che l'animazione sia completata
+	useEffect(() => {
+		// Non fare nulla se non è una nave nemica o se non è in fase di animazione
+		if (type !== "bot" || id === undefined || !isAnimatingEnemyShips || currentAnimatingShipIndex !== id) {
+			return;
+		}
+		
+		// Set up a safety mechanism to ensure animation completes
+		const safetyTimer = setTimeout(() => {
+			// Se dopo 800ms (più dell'animazione normale) la nave è ancora animating, forza la posizione finale
+			if (animating) {
+				setAnimating(false);
+				setInMotion(false);
 				setDisplayPosition({ x, y });
 				setPrevPosition({ x, y });
 			}
-		}
-	}, [x, y, prevPosition, setIsShipMoving, type]);
+		}, 800);
+		
+		// Cleanup function
+		return () => {
+			clearTimeout(safetyTimer);
+		};
+	}, [type, id, isAnimatingEnemyShips, currentAnimatingShipIndex, animating, x, y]);
 
 	// Al primo render, inizializza la posizione precedente
 	useEffect(() => {
@@ -172,13 +309,15 @@ const Ship: React.FC<ShipProps> = ({ type, x, y, level = 1, hp, maxHp }) => {
 
 	return (
 		<div
-			className={`ship ${type} ${animating ? "moving" : ""}`}
+			className={`ship ${type} ${animating ? "moving" : ""} ${isTargeted ? "targeted" : ""}`}
 			style={{
 				left: `${displayPosition.x * 100}px`,
 				top: `${displayPosition.y * 100}px`,
 				animation: inMotion ? "ship-motion 0.6s" : "none", // durata ridotta per maggiore reattività
-				transition: "none"
+				transition: "none",
+				cursor: type === 'bot' ? 'pointer' : 'default'
 			}}
+			onClick={type === 'bot' ? handleEnemyClick : undefined}
 		>
 			<h2 className="level-text">{`LVL ${actualLevel}`}</h2>
 
@@ -188,6 +327,19 @@ const Ship: React.FC<ShipProps> = ({ type, x, y, level = 1, hp, maxHp }) => {
 			/>
 
 			<img className="shipImg" src={getSprite()} alt={`${type} ship`} />
+			
+			{/* Attack button for enemy ships */}
+			{isTargeted && (
+				<button 
+					className="attack-button" 
+					onClick={(e) => {
+						e.stopPropagation();
+						if (id) attackEnemy(id);
+					}}
+				>
+					<img src="/icons/target.svg" alt="Attack" />
+				</button>
+			)}
 		</div>
 	);
 };

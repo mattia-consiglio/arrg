@@ -1,0 +1,512 @@
+.game-over-screen {
+	position: fixed;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	z-index: 9999;
+	font-family: 'Arial', sans-serif;
+}
+
+.overlay {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	background-color: rgba(0, 0, 0, 0.8);
+	animation: fadeIn 0.5s ease-in-out;
+}
+
+.defeat-overlay {
+	background-color: rgba(50, 0, 0, 0.85);
+}
+
+.content-container {
+	position: relative;
+	width: 80%;
+	max-width: 800px;
+	background-color: rgba(20, 40, 80, 0.9);
+	border-radius: 20px;
+	padding: 40px;
+	box-shadow: 0 0 50px rgba(0, 100, 255, 0.5);
+	color: white;
+	text-align: center;
+	overflow: hidden;
+	z-index: 1;
+}
+
+.defeat .content-container {
+	background-color: rgba(80, 20, 20, 0.9);
+	box-shadow: 0 0 50px rgba(255, 50, 0, 0.5);
+}
+
+/* Sezioni animate */
+.title-section,
+.message-section,
+.stats-section,
+.actions-section {
+	opacity: 0;
+	transform: translateY(30px);
+	transition: opacity 0.8s ease, transform 0.8s ease;
+}
+
+.title-section.animate,
+.message-section.animate,
+.stats-section.animate,
+.actions-section.animate {
+	opacity: 1;
+	transform: translateY(0);
+}
+
+/* Titolo e effetti */
+.title {
+	font-size: 5rem;
+	margin: 0 0 20px;
+	color: gold;
+	text-shadow: 0 0 20px rgba(255, 215, 0, 0.7);
+	animation: pulse 2s infinite alternate;
+	letter-spacing: 5px;
+}
+
+.defeat-title {
+	color: #ff3333;
+	text-shadow: 0 0 20px rgba(255, 0, 0, 0.7);
+	animation: shakePulse 2s infinite alternate;
+}
+
+@keyframes pulse {
+	0% {
+		transform: scale(1);
+	}
+	100% {
+		transform: scale(1.05);
+	}
+}
+
+@keyframes shakePulse {
+	0% {
+		transform: scale(1) rotate(-1deg);
+	}
+	50% {
+		transform: scale(1.03) rotate(1deg);
+	}
+	100% {
+		transform: scale(1.05) rotate(-1deg);
+	}
+}
+
+/* Fireworks animation */
+.victory-fireworks {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+.firework {
+	position: absolute;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	animation: firework 2s infinite;
+}
+
+@keyframes firework {
+	0% {
+		box-shadow: 0 0 0 0 white, 0 0 0 0 white;
+		transform: scale(0);
+		opacity: 1;
+		background-color: white;
+	}
+	40% {
+		transform: scale(1);
+		opacity: 1;
+	}
+	100% {
+		box-shadow: 0 0 100px 100px transparent, 0 0 150px 150px transparent;
+		transform: scale(1.5);
+		opacity: 0;
+		background-color: transparent;
+	}
+}
+
+/* Message section */
+.message {
+	font-size: 1.5rem;
+	margin-bottom: 30px;
+	line-height: 1.5;
+}
+
+/* Ship animation */
+.ship-animation {
+	position: relative;
+	height: 100px;
+	margin: 30px auto;
+	animation: float 4s infinite ease-in-out;
+}
+
+.victory-ship {
+	height: 100px;
+	filter: drop-shadow(0 5px 15px rgba(0, 100, 255, 0.4));
+	animation: shine 3s infinite;
+}
+
+.ship-shadow {
+	position: absolute;
+	bottom: -15px;
+	left: 50%;
+	transform: translateX(-50%);
+	width: 80%;
+	height: 10px;
+	background: rgba(0, 0, 0, 0.3);
+	border-radius: 50%;
+	animation: shadow 4s infinite ease-in-out;
+}
+
+@keyframes float {
+	0%,
+	100% {
+		transform: translateY(0) rotate(0deg);
+	}
+	50% {
+		transform: translateY(-15px) rotate(1deg);
+	}
+}
+
+@keyframes shadow {
+	0%,
+	100% {
+		transform: translateX(-50%) scale(1);
+		opacity: 0.3;
+	}
+	50% {
+		transform: translateX(-50%) scale(0.8);
+		opacity: 0.2;
+	}
+}
+
+@keyframes shine {
+	0%,
+	100% {
+		filter: drop-shadow(0 5px 15px rgba(0, 100, 255, 0.4));
+	}
+	50% {
+		filter: drop-shadow(0 5px 25px rgba(0, 200, 255, 0.7));
+	}
+}
+
+/* Statistics section */
+.stats-section h2 {
+	margin-bottom: 20px;
+	font-size: 2rem;
+	color: #f0f0f0;
+}
+
+.stats-grid {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 20px;
+	margin-bottom: 40px;
+}
+
+.stat-item {
+	background-color: rgba(255, 255, 255, 0.1);
+	padding: 15px;
+	border-radius: 10px;
+	opacity: 0;
+	animation: fadeInUp 0.5s forwards;
+	transition: transform 0.3s ease;
+}
+
+.stat-item:hover {
+	transform: translateY(-5px);
+	background-color: rgba(255, 255, 255, 0.2);
+}
+
+.defeat-stat {
+	background-color: rgba(100, 0, 0, 0.2);
+}
+
+.defeat-stat:hover {
+	background-color: rgba(150, 0, 0, 0.3);
+}
+
+.stat-label {
+	font-size: 0.9rem;
+	margin-bottom: 5px;
+	opacity: 0.7;
+}
+
+.stat-value {
+	font-size: 1.8rem;
+	font-weight: bold;
+}
+
+@keyframes fadeInUp {
+	0% {
+		opacity: 0;
+		transform: translateY(20px);
+	}
+	100% {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+/* Button styles */
+.restart-button {
+	position: relative;
+	padding: 15px 40px;
+	font-size: 1.2rem;
+	font-weight: bold;
+	background: linear-gradient(135deg, #0066cc, #003399);
+	color: white;
+	border: none;
+	border-radius: 50px;
+	cursor: pointer;
+	overflow: hidden;
+	transition: transform 0.3s, box-shadow 0.3s;
+	box-shadow: 0 5px 15px rgba(0, 50, 150, 0.4);
+}
+
+.defeat-button {
+	background: linear-gradient(135deg, #cc3300, #990000);
+	box-shadow: 0 5px 15px rgba(150, 50, 0, 0.4);
+}
+
+.restart-button:hover {
+	transform: translateY(-3px);
+	box-shadow: 0 8px 25px rgba(0, 100, 255, 0.6);
+}
+
+.defeat-button:hover {
+	box-shadow: 0 8px 25px rgba(255, 50, 0, 0.6);
+}
+
+.button-shine {
+	position: absolute;
+	top: 0;
+	left: -100%;
+	width: 100%;
+	height: 100%;
+	background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+	animation: shine 3s infinite;
+}
+
+@keyframes shine {
+	0% {
+		left: -100%;
+	}
+	20% {
+		left: 100%;
+	}
+	100% {
+		left: 100%;
+	}
+}
+
+/* Confetti animation */
+.confetti-container {
+	position: absolute;
+	top: -100px;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 0.5s;
+}
+
+.confetti-container.active {
+	opacity: 1;
+}
+
+.confetti {
+	position: absolute;
+	width: 10px;
+	height: 20px;
+	top: -20px;
+	animation: confetti 5s ease-in-out infinite;
+}
+
+@keyframes confetti {
+	0% {
+		transform: translateY(0) rotate(0deg);
+		opacity: 1;
+	}
+	100% {
+		transform: translateY(1000px) rotate(720deg);
+		opacity: 0;
+	}
+}
+
+/* Defeat specific effects */
+.defeat-effects {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+.smoke {
+	position: absolute;
+	width: 30px;
+	height: 30px;
+	background-color: rgba(100, 100, 100, 0.7);
+	border-radius: 50%;
+	filter: blur(10px);
+	top: 80px;
+	animation: smoke 3s infinite;
+}
+
+@keyframes smoke {
+	0% {
+		transform: translateY(0) scale(1);
+		opacity: 0.7;
+	}
+	100% {
+		transform: translateY(-100px) scale(3);
+		opacity: 0;
+	}
+}
+
+.defeat-ship-container {
+	position: relative;
+	animation: sinkingShip 8s infinite;
+}
+
+.defeat-ship {
+	height: 100px;
+	filter: brightness(0.7) contrast(1.2);
+	transform: rotate(-10deg);
+}
+
+@keyframes sinkingShip {
+	0% {
+		transform: translateY(0) rotate(0deg);
+	}
+	25% {
+		transform: translateY(5px) rotate(-3deg);
+	}
+	50% {
+		transform: translateY(10px) rotate(2deg);
+	}
+	75% {
+		transform: translateY(15px) rotate(-2deg);
+	}
+	100% {
+		transform: translateY(20px) rotate(0deg);
+	}
+}
+
+.ship-fire {
+	position: absolute;
+	top: 30px;
+	left: 40px;
+	width: 20px;
+	height: 30px;
+	background: linear-gradient(to top, #ff3300, #ffcc00);
+	border-radius: 50% 50% 20% 20%;
+	transform-origin: center bottom;
+	filter: blur(2px);
+	animation: flicker 0.5s infinite alternate;
+}
+
+.ship-fire.second {
+	top: 25px;
+	left: 70px;
+	width: 15px;
+	height: 25px;
+	animation-delay: 0.3s;
+}
+
+@keyframes flicker {
+	0% {
+		transform: scaleY(1) scaleX(1);
+	}
+	25% {
+		transform: scaleY(1.1) scaleX(0.9);
+	}
+	50% {
+		transform: scaleY(0.9) scaleX(1.1);
+	}
+	75% {
+		transform: scaleY(1.05) scaleX(0.95);
+	}
+	100% {
+		transform: scaleY(1) scaleX(1);
+	}
+}
+
+.defeat-particles-container {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 0.5s;
+}
+
+.defeat-particles-container.active {
+	opacity: 1;
+}
+
+.debris-particle {
+	position: absolute;
+	width: 5px;
+	height: 5px;
+	background-color: rgba(150, 150, 150, 0.8);
+	border-radius: 50%;
+	top: 50%;
+	animation: debris 4s linear infinite;
+}
+
+@keyframes debris {
+	0% {
+		transform: translateY(0) translateX(0) rotate(0deg);
+		opacity: 0.8;
+	}
+	100% {
+		transform: translateY(-300px) translateX(100px) rotate(360deg);
+		opacity: 0;
+	}
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+	.content-container {
+		width: 90%;
+		padding: 20px;
+	}
+
+	.title {
+		font-size: 3rem;
+	}
+
+	.message {
+		font-size: 1.2rem;
+	}
+
+	.stats-grid {
+		grid-template-columns: 1fr;
+	}
+}
+
+@keyframes fadeIn {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
