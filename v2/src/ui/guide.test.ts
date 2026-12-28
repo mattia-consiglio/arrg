@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { MISSIONS } from '../sim/missions'
 import { ICON_NAMES } from './iconModels'
-import { noteAt, pointAt, seekTaps, stepsOf } from './guide'
+import { noteAt, pointAt, scrollTo, seekTaps, stepsOf } from './guide'
 
 const room = { left: 30, right: 330, top: 200, bottom: 600 }
 
@@ -53,4 +53,10 @@ it('la spiegazione resta nello schermo e non copre ciò che si deve toccare', ()
 			expect(at.y + size.h).toBeLessThanOrEqual(screen.height)
 			expect(at.y >= box.bottom || at.y + size.h <= box.top, `${x},${top}`).toBe(true)
 		}
+})
+
+it('di ciò che è fuori dallo schermo si dice prima di scorrere, poi cosa toccare', () => {
+	const { act, why } = scrollTo(stepsOf('porto').there!)
+	expect(act).toBe('Scorri da questa parte')
+	expect(why).toMatch(/^Poi tocca il tuo porto\. In porto/)
 })

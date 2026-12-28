@@ -2537,6 +2537,17 @@ div.node {
 .guide.world img {
 	margin-top: 20px;
 }
+/* Fuori dallo schermo una freccia al posto del dito. */
+.guide .arrow,
+.guide.beyond img {
+	display: none;
+}
+.guide.beyond .arrow {
+	display: block;
+	width: 52px;
+	margin: 0 0 0 -26px;
+	filter: drop-shadow(0 0 5px rgb(242 193 78 / 0.8));
+}
 @keyframes glow {
 	50% {
 		opacity: 0.55;

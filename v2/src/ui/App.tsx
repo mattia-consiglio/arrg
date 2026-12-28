@@ -64,6 +64,7 @@ export function App() {
 					<i />
 					<span>
 						<img alt="" />
+						<img className="arrow" alt="" />
 					</span>
 					<p>
 						<b />

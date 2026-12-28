@@ -77,7 +77,7 @@ export const COLLECT = [
 
 const PORT_HOME = 'Tocca il tuo porto'
 /** Con poca vita non si manda nessuno a combattere: prima si torna in porto. */
-export const MEND: Hint = { act: 'Prima torna in porto', why: 'Con così poca vita un altro scontro ti affonda. In porto la nave si ripara gratis, basta restare al molo.' }
+export const MEND: Hint = { act: 'Torna a riparare', why: 'Con così poca vita un altro scontro ti affonda. In porto la nave si ripara gratis, basta restare al molo.' }
 export const WEAK = 0.4
 const MY_SHIP = 'Hai punti da assegnare: finché non li usi, la nave non diventa più forte.'
 
@@ -182,18 +182,34 @@ const HAND = [
 	'...#rrrrr#..',
 	'....#####...',
 ]
-const INKS: Record<string, string> = { '#': '#2a1a10', o: '#fff6e0', r: '#b93a26' }
-const handUrl = () => {
-	const cells = HAND.flatMap((row, y) => [...row].flatMap((c, x) => (INKS[c] ? `<path fill="${INKS[c]}" d="M${x} ${y}h1v1h-1z"/>` : [])))
-	return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 15" shape-rendering="crispEdges">${cells.join('')}</svg>`)}`
+/** La freccia, per ciò che è fuori dallo schermo: `y` è l'oro. */
+const ARROW = [
+	'......##......',
+	'.....#yy#.....',
+	'....#yyyy#....',
+	'...#yyyyyy#...',
+	'..#yyyyyyyy#..',
+	'.#yyyyyyyyyy#.',
+	'#yyyyyyyyyyyy#',
+	'#####yyyy#####',
+	'....#yyyy#....',
+	'....#yyyy#....',
+	'....#yyyy#....',
+	'....#yyyy#....',
+	'....######....',
+]
+const INKS: Record<string, string> = { '#': '#2a1a10', o: '#fff6e0', r: '#b93a26', y: '#f2c14e' }
+const drawn = (rows: string[]) => {
+	const cells = rows.flatMap((row, y) => [...row].flatMap((c, x) => (INKS[c] ? `<path fill="${INKS[c]}" d="M${x} ${y}h1v1h-1z"/>` : [])))
+	return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${rows[0].length} ${rows.length}" shape-rendering="crispEdges">${cells.join('')}</svg>`)}`
 }
 
 export interface Pointed {
 	x: number
 	y: number
-	/** Verso dove punta il dito, in radianti: 0 in su, cresce in senso orario. */
+	/** Verso dove puntano dito e freccia, in radianti: 0 in su, cresce in senso orario. */
 	turn: number
-	/** Il punto è fuori dallo schermo: il dito sta sul bordo e indica da che parte. */
+	/** Il punto è fuori dallo schermo: una freccia sul bordo indica da che parte. */
 	beyond: boolean
 }
 
@@ -201,7 +217,7 @@ export interface Pointed {
 const REACH = 64
 
 /**
- * Dove mettere il dito per indicare un punto. Sta sotto e punta in su, oppure sopra se sotto non c'è posto.
+ * Dove mettere il dito, o la freccia, per indicare un punto. Il dito sta sotto e punta in su, oppure sopra se sotto non c'è posto.
  * `room` è la parte di schermo libera dai comandi.
  */
 export function pointAt(at: { x: number; y: number }, room: { left: number; right: number; top: number; bottom: number }): Pointed {
@@ -216,6 +232,9 @@ export function pointAt(at: { x: number; y: number }, room: { left: number; righ
 /** Secondi tra una ricerca e l'altra del pulsante da indicare. */
 const LOOK_EVERY = 0.1
 
+/** Ciò che non si vede non si può toccare: prima ci si arriva scorrendo. */
+export const scrollTo = ({ act, why }: Hint): Hint => ({ act: 'Scorri da questa parte', why: `Poi ${act[0].toLowerCase()}${act.slice(1)}. ${why}` })
+
 /** Quanto lontano dal punto indicato sta la spiegazione: in mezzo c'è la mano. */
 const HAND_ROOM = 70
 
@@ -226,13 +245,17 @@ export class Guide {
 	private tap: Tap | null = null
 	private left = 0
 	private told: Hint | null = null
+	private far = false
 	/** Misure della spiegazione, prese solo quando cambia. */
 	private size = { w: 0, h: 0, screen: 0 }
 
 	hold = (root: HTMLElement | null) => {
 		this.root = root
 		this.told = null
-		if (root) root.querySelector('img')!.src = handUrl()
+		if (!root) return
+		const [hand, arrow] = root.querySelectorAll('img')
+		hand.src = drawn(HAND)
+		arrow.src = drawn(ARROW)
 	}
 
 	/** `at` è il punto del mare sullo schermo, null se non c'è niente da indicare lì. */
@@ -256,6 +279,7 @@ export class Guide {
 			? { x: box.left + box.width / 2, y: box.bottom + REACH > height ? box.top : box.bottom, turn: box.bottom + REACH > height ? Math.PI : 0, beyond: false }
 			: pointAt(at!, upright ? { left: 34, right: width - 34, top: 190, bottom: height - 190 } : { left: 34, right: width - 90, top: 70, bottom: height - 70 })
 		root.classList.toggle('world', !box)
+		root.classList.toggle('beyond', spot.beyond)
 		ring.hidden = spot.beyond
 		const [w, h] = box ? [box.width + 10, box.height + 10] : [58, 58]
 		Object.assign(ring.style, { width: `${w}px`, height: `${h}px`, transform: `translate3d(${(box ? box.left - 5 : spot.x - w / 2).toFixed(1)}px, ${(box ? box.top - 5 : spot.y - h / 2).toFixed(1)}px, 0)` })
@@ -266,10 +290,12 @@ export class Guide {
 	private explain(note: HTMLElement, hint: Hint | undefined, spot: Pointed, box: { top: number; bottom: number }, screen: { width: number; height: number }) {
 		note.hidden = !hint
 		if (!hint) return
-		if (hint !== this.told || this.size.screen !== screen.width) {
+		if (hint !== this.told || spot.beyond !== this.far || this.size.screen !== screen.width) {
 			this.told = hint
-			note.children[0].textContent = hint.act
-			note.children[1].textContent = hint.why
+			this.far = spot.beyond
+			const { act, why } = spot.beyond ? scrollTo(hint) : hint
+			note.children[0].textContent = act
+			note.children[1].textContent = why
 			this.size = { w: note.offsetWidth, h: note.offsetHeight, screen: screen.width }
 		}
 		const at = noteAt(spot, box, this.size, screen)
@@ -302,7 +328,7 @@ export function noteAt(
 	screen: { width: number; height: number },
 ) {
 	const inside = (value: number, room: number) => Math.max(8, Math.min(room - 8, value))
-	// Dal bordo la mano indica verso fuori: la spiegazione sta verso il centro.
+	// Dal bordo la freccia indica verso fuori: la spiegazione sta verso il centro.
 	if (beyond) return { x: inside(x - Math.sin(turn) * (HAND_ROOM + w / 2) - w / 2, screen.width - w), y: inside(y + Math.cos(turn) * (HAND_ROOM + h / 2) - h / 2, screen.height - h) }
 	const below = Math.max(y, box.bottom) + HAND_ROOM
 	const above = Math.min(y, box.top) - h - (turn ? HAND_ROOM : 12)
