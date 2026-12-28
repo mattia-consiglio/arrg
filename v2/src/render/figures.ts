@@ -1,12 +1,13 @@
 import * as THREE from 'three'
 import type { GoodId } from '../sim/types'
 import { BODY, FORE, HIP, HIPS, NECK, PALM, SHOULDER, SHOULDERS, UPPER } from './body'
-import { Builder, type Paint } from './builder'
-import { cart, casting, ore } from './buildings'
+import { Builder, type Paint, type Ring } from './builder'
+import { anvil, cart, casting, ore } from './buildings'
+import { CARGO, rings } from './cargo'
 import type { IslandMaterials } from './islandSkin'
-import type { P } from './sculpt'
+import { smooth, type P } from './sculpt'
 import { hash } from './voxel'
-import { footAt, hipAt, hoofAt, SHIN, THIGH, TROT, type March } from './gait'
+import { ANKLE, BALL, footAt, hipAt, hoofAt, SHIN, THIGH, TROT, type March } from './gait'
 
 /** I corpi di chi vive sulle isole: persone, asini, carretti e gabbiani, fatti di pezzi disegnati tutti insieme. */
 
@@ -14,37 +15,95 @@ const SIDES = [-1, 1]
 const WHITE = 0xffffff
 const WOOD: Paint = { skin: 'plank', color: 0x7a5c3c }
 
-/** Una testa di asino o di cavallo: cambia solo quanto sono lunghe le orecchie. */
-const muzzle = (ears: number) => (b: Builder) => {
-	const coat: Paint = { skin: 'plaster', color: WHITE, foot: 0.8 }
-	b.tube([[0, 0.02, -0.1], [0, -0.02, 0.12], [0, -0.16, 0.42]], t => 0.15 - t * 0.045, 8, 4, coat)
-	b.blob([0, -0.18, 0.44], [0.11, 0.1, 0.1], 1, 0, 1, { skin: 'plaster', color: 0xe8e0d6 })
+const COAT: Paint = { skin: 'coat', color: WHITE }
+const oval = (y: number, rx: number, rz: number, z = 0, light = 1): Ring => ({ y, rx, rz, z, light })
+
+/** Una testa di asino o di cavallo, dalla nuca al muso: guance larghe, canna del naso stretta, froge e labbra. */
+const muzzle = (donkey: boolean) => (b: Builder) => {
+	const ears = donkey ? 0.36 : 0.2
+	const dark: Paint = { skin: 'flesh', color: 0x1c1613 }
+	// La testa scende in avanti: `y` va dalla nuca alle labbra, `z` verso la mascella.
+	b.at(0, 0.1, -0.08, 0, () => {
+		b.loft([oval(-0.04, 0.05, 0.07), oval(0.02, 0.09, 0.125, 0.01), oval(0.12, 0.104, 0.155, 0.03), oval(0.22, 0.092, 0.142, 0.03), oval(0.33, 0.068, 0.1, 0.008), oval(0.43, 0.06, 0.08, 0)], 14, COAT)
+		b.loft([oval(0.42, 0.061, 0.081, 0, donkey ? 1.3 : 0.75), oval(0.5, 0.066, 0.082, 0.002, donkey ? 1.5 : 0.55), oval(0.56, 0.06, 0.07, 0.006, donkey ? 1.45 : 0.45), oval(0.595, 0.034, 0.042, 0.008, 0.4)], 14, COAT, { top: true })
+		for (const s of SIDES) {
+			b.blob([s * 0.093, 0.13, -0.05], [0.018, 0.026, 0.022], 1, 0, 1, { skin: 'plain', color: 0x0e0a08 })
+			b.tube([[s * 0.09, 0.09, -0.065], [s * 0.106, 0.13, -0.074], [s * 0.09, 0.17, -0.062]], () => 0.012, 5, 4, COAT)
+			b.blob([s * 0.05, 0.545, -0.028], [0.014, 0.022, 0.018], 1, 0, 1, dark)
+			// La testiera: guanciali e anelli del morso.
+			b.beam([s * 0.106, 0.04, 0.02], [s * 0.072, 0.44, 0.03], 0.012, 0.026, HARNESS)
+			b.blob([s * 0.074, 0.45, 0.032], [0.012, 0.024, 0.024], 0, 0, 1, { skin: 'iron', color: 0x8a7a58 })
+		}
+		b.tube([[-0.02, 0.575, 0.05], [0, 0.58, 0.052], [0.02, 0.575, 0.05]], () => 0.012, 4, 2, dark)
+		b.loft([oval(0.335, 0.071, 0.103, 0.008), oval(0.36, 0.069, 0.097, 0.007)], 12, HARNESS)
+		b.loft([oval(0.045, 0.1, 0.142, 0.016), oval(0.072, 0.103, 0.148, 0.02)], 12, HARNESS)
+	}, [2.2, 0])
 	for (const s of SIDES) {
-		b.tube([[s * 0.08, 0.1, -0.02], [s * 0.14, ears * 0.62, -0.08], [s * 0.16, ears, -0.06]], t => 0.05 * Math.sin(Math.PI * (0.25 + t * 0.72)) + 0.01, 5, 4, coat)
-		b.blob([s * 0.125, 0, 0.12], [0.025, 0.03, 0.03], 0, 0, 1, { skin: 'plain', color: 0x17130f })
+		const [x, y] = [s * 0.075, 0.13]
+		const tip = donkey ? 0.05 : 0.02
+		b.tube([[s * 0.055, y - 0.03, -0.09], [x, y + ears * 0.4, -0.1], [x + s * tip, y + ears, -0.075]], t => 0.012 + 0.036 * Math.sin(Math.PI * (0.22 + t * 0.72)), 7, 5, COAT)
+		b.leaf([[x - s * 0.006, y + 0.03, -0.048], [x + s * 0.026, y + ears * 0.45, -0.06], [x + s * tip, y + ears * 0.88, -0.06], [x - s * 0.018, y + ears * 0.45, -0.06]], [0, 0.2, 1], 'coat', 0x6a5248, [0, 0, 0, 0])
 	}
+	// Il ciuffo tra le orecchie.
+	for (let i = 0; i < 5; i++) b.tube([[(i - 2) * 0.016, 0.15, -0.1], [(i - 2) * 0.03, 0.13, 0.01], [(i - 2) * 0.034, donkey ? 0.08 : 0.0, 0.075 + (i % 2) * 0.012]], t => 0.022 - t * 0.016, 4, 3, MANE)
 }
+const HARNESS: Paint = { skin: 'hide', color: 0xb07a50 }
+const MANE: Paint = { skin: 'coat', color: 0x8c7c72 }
 
 /** Le parti. Le bianche prendono il colore di ognuno. */
 const PARTS = {
 	...BODY,
 	// Gli attrezzi partono dalle mani, lungo `z`.
 	pick: (b: Builder) => {
-		b.beam([0, 0, 0.3], [0, 0, 1.55], 0.06, 0.06, WOOD)
-		b.tube([[0, -0.38, 1.36], [0, 0, 1.52], [0, 0.38, 1.36]], t => 0.02 + 0.045 * Math.sin(Math.PI * t), 5, 6, { skin: 'plain', color: 0x59646c })
+		b.tube([[0, 0, 0.3], [0, 0, 0.9], [0, 0, 1.58]], t => 0.031 - 0.006 * Math.sin(Math.PI * t) + (t > 0.93 ? 0.008 : 0), 8, 6, WOOD)
+		// Il ferro: un occhio grosso attorno al manico, una punta da una parte e lo scalpello dall'altra.
+		const iron: Paint = { skin: 'iron', color: 0x7a858c }
+		b.box([0, -0.07, 1.5], [0.085, 0.14, 0.09], iron, 'y', true)
+		for (const s of SIDES) {
+			const at = (t: number): [number, number] => [s * (0.05 + t * 0.35), 1.5 - t * t * 0.17]
+			for (let i = 0; i < 6; i++) {
+				const [[y0, z0], [y1, z1]] = [at(i / 6), at((i + 1) / 6)]
+				const wide = (t: number) => (s > 0 ? 0.034 * (1 - t * 0.92) : 0.034 + t * 0.012)
+				const deep = (t: number) => (s > 0 ? 0.036 * (1 - t * 0.85) : 0.036 * (1 - t * 0.82))
+				const ring = (y: number, z: number, t: number): P[] => [[-wide(t), y, z - deep(t)], [wide(t), y, z - deep(t)], [wide(t), y, z + deep(t)], [-wide(t), y, z + deep(t)]]
+				const [a, c] = [ring(y0, z0, i / 6), ring(y1, z1, (i + 1) / 6)]
+				for (let k = 0; k < 4; k++) b.poly([a[k], a[(k + 1) % 4], c[(k + 1) % 4], c[k]], { ...iron, color: i > 3 ? 0xa8b2b8 : 0x7a858c })
+			}
+		}
 	},
 	axe: (b: Builder) => {
-		b.beam([0, 0, 0.3], [0, 0, 1.4], 0.06, 0.06, WOOD)
-		b.poly([[0.02, -0.02, 1.18], [0.02, -0.02, 1.4], [0.02, -0.34, 1.5], [0.02, -0.34, 1.08]], { skin: 'plain', color: 0xc4ced4 })
-		b.box([0, -0.06, 1.29], [0.08, 0.14, 0.18], { skin: 'plain', color: 0x6a747a }, 'y', true)
+		b.tube([[0, 0.02, 0.3], [0, 0.0, 0.7], [0, 0.015, 1.1], [0, 0, 1.42]], t => 0.03 + (t < 0.08 ? 0.008 : 0), 8, 6, WOOD)
+		// La lama è un cuneo: grossa all'occhio, sottile e curva sul filo.
+		const iron: Paint = { skin: 'iron', color: 0x8a949a }
+		b.box([0, -0.06, 1.29], [0.085, 0.13, 0.15], iron, 'y', true)
+		const edge = Array.from({ length: 7 }, (_, i): [number, number] => { const t = i / 6; return [-0.27 - 0.075 * Math.sin(Math.PI * t), 1.09 + t * 0.4] })
+		for (const s of SIDES) {
+			const back = Array.from({ length: 7 }, (_, i): P => [s * 0.036, -0.055, 1.22 + (i / 6) * 0.14])
+			const mid = edge.map(([y, z], i): P => [s * 0.013, y * 0.82, z * 0.86 + back[i][2] * 0.14])
+			const thin = edge.map(([y, z]): P => [0, y, z])
+			for (let i = 0; i < 6; i++) {
+				b.poly([back[i], back[i + 1], mid[i + 1], mid[i]], iron)
+				b.poly([mid[i], mid[i + 1], thin[i + 1], thin[i]], { skin: 'iron', color: 0xdde4e8 })
+			}
+		}
 	},
 	hammer: (b: Builder) => {
-		b.beam([0, 0, 0.42], [0, 0, 1.05], 0.05, 0.05, WOOD)
-		b.box([0, -0.15, 1], [0.13, 0.3, 0.15], { skin: 'plain', color: 0x3f4248 }, 'y', true)
+		b.tube([[0, 0, 0.42], [0, 0, 1.08]], t => 0.027 - t * 0.004, 8, 2, WOOD)
+		// La mazza: due bocche smussate e l'occhio più stretto.
+		b.loft([[-0.17, 0.045], [-0.155, 0.062], [-0.09, 0.062], [-0.05, 0.048], [0.05, 0.048], [0.09, 0.062], [0.155, 0.062], [0.17, 0.045]].map(([y, r]) => ({ y, rx: r, rz: r * 1.08, z: 1 })), 8, { skin: 'iron', color: 0x6a6e76 }, { top: true })
+		b.blob([0, -0.168, 1], [0.044, 0.006, 0.047], 1, 0, 1, { skin: 'iron', color: 0xa8aeb4 })
 	},
 	scythe: (b: Builder) => {
 		b.tube([[0.1, 0.35, 0.1], [0, -0.05, 0.7], [0.05, -0.5, 1.3]], () => 0.032, 5, 5, WOOD)
-		b.tube([[0.05, -0.52, 1.32], [-0.35, -0.53, 1.45], [-0.85, -0.52, 1.25]], t => 0.055 * (1 - t * 0.85), 4, 7, { skin: 'plain', color: 0xd0d9de })
+		// Le due impugnature e la lama: una costa grossa, il ferro largo e il filo lucido.
+		for (const [y, z] of [[0.2, 0.32], [0, 0.6]]) b.beam([0.05, y, z], [-0.07, y + 0.02, z + 0.02], 0.028, 0.028, WOOD)
+		const rib = (t: number, out: number): P => [0.06 - t * 0.95, -0.525 + Math.sin(t * Math.PI) * 0.012, 1.33 + Math.sin(Math.PI * (0.1 + t * 0.7)) * 0.16 - t * 0.12 - out * (1 - t * 0.9)]
+		for (let i = 0; i < 9; i++) {
+			const [t, u] = [i / 9, (i + 1) / 9]
+			b.poly([rib(t, 0), rib(u, 0), rib(u, 0.075), rib(t, 0.075)], { skin: 'iron', color: 0x98a2a8 })
+			b.poly([rib(t, 0.075), rib(u, 0.075), rib(u, 0.095), rib(t, 0.095)], { skin: 'iron', color: 0xe6ecef })
+			b.beam(rib(t, 0), rib(u, 0), 0.016, 0.02, { skin: 'iron', color: 0x6a7278 })
+		}
 	},
 	/** Una scopa di saggina: manico dritto, legatura rossa e un ventaglio largo di setole. */
 	broom: (b: Builder) => {
@@ -58,58 +117,30 @@ const PARTS = {
 	},
 	/** L'annaffiatoio, con il becco in avanti. */
 	can: (b: Builder) => {
-		const tin: Paint = { skin: 'plain', color: 0x7f8f96 }
-		b.lathe([0, -0.2, 0.62], [[0.15, 0], [0.16, 0.05], [0.13, 0.32], [0.04, 0.34]], 9, tin)
-		b.tube([[0, -0.12, 0.74], [0, 0.02, 0.95], [0, 0.2, 1.12]], t => 0.045 - t * 0.012, 6, 4, tin)
-		b.lathe([0, 0.18, 1.12], [[0.03, 0], [0.09, 0.06]], 7, tin)
-		b.tube([[0, 0.1, 0.5], [0, 0.32, 0.56], [0, 0.14, 0.72]], () => 0.022, 5, 6, tin)
+		const tin: Paint = { skin: 'iron', color: 0x9aa8ae }
+		b.lathe([0, -0.2, 0.62], [[0.145, 0], [0.162, 0.01], [0.162, 0.03], [0.152, 0.04], [0.132, 0.3], [0.14, 0.31], [0.14, 0.33], [0.128, 0.335], [0.12, 0.28]], 18, tin, false)
+		b.lathe([0, -0.2, 0.62], [[0.01, 0.25], [0.125, 0.252]], 14, { skin: 'plain', color: 0x24424c })
+		b.tube([[0, -0.12, 0.74], [0, 0.02, 0.95], [0, 0.2, 1.12]], t => 0.04 - t * 0.016, 9, 6, tin)
+		b.lathe([0, 0.18, 1.12], [[0.028, 0], [0.085, 0.055], [0.088, 0.062], [0.075, 0.07]], 14, tin)
+		b.tube([[0, 0.1, 0.5], [0, 0.32, 0.56], [0, 0.14, 0.72]], () => 0.016, 7, 10, tin)
 	},
 	/** Una foglia secca. */
 	dead: (b: Builder) => b.leaf([[-0.13, 0, 0], [0, 0.03, -0.07], [0.15, 0.05, 0], [0, 0.02, 0.07]], [0, 1, 0], 'plain', WHITE, [0, 0, 0, 0], [0.8, 1, 1.15, 0.95]),
 	ladle: (b: Builder) => {
-		b.beam([0, 0.1, 0.25], [0, -0.45, 1.75], 0.045, 0.045, { skin: 'plain', color: 0x4a4d53 })
-		b.lathe([0, -0.6, 1.85], [[0.06, 0], [0.16, 0.12], [0.15, 0.13], [0.05, 0.06]], 8, { skin: 'plain', color: 0x4a4d53 })
+		b.beam([0, 0.1, 0.25], [0, -0.45, 1.75], 0.045, 0.045, { skin: 'iron', color: 0x5a5d63 })
+		b.lathe([0, -0.6, 1.85], [[0.06, 0], [0.16, 0.12], [0.15, 0.13], [0.05, 0.06]], 8, { skin: 'iron', color: 0x5a5d63 })
 	},
 	rod: (b: Builder) => {
 		b.tube([[0, 0, 0.3], [0, 0.9, 1.6], [0, 1.25, 2.9]], t => 0.03 - t * 0.02, 4, 6, { skin: 'plank', color: 0xb08a50 })
 		b.beam([0, 1.25, 2.9], [0, -2.1, 3], 0.012, 0.012, { skin: 'plain', color: 0xeae6da })
 	},
 	// I carichi: il centro è dove li tengono le mani, o la testa.
-	basket: (b: Builder) => b.lathe([0, -0.06, 0], [[0.2, 0], [0.33, 0.24], [0.36, 0.26], [0.34, 0.3]], 10, { skin: 'plank', color: 0xa98050, foot: 0.6 }, false),
-	heap: (b: Builder) => {
-		for (let i = 0; i < 7; i++) b.blob([Math.sin(i * 2.4) * (i ? 0.17 : 0), i ? 0.22 : 0.29, Math.cos(i * 2.4) * (i ? 0.17 : 0)], [0.12, 0.11, 0.12], 0, 0.2, i, { skin: 'plaster', color: WHITE, foot: 0.6 })
-	},
-	sack: (b: Builder) => b.blob([0, 0, 0], [0.27, 0.22, 0.42], 1, 0.2, 5, { skin: 'plaster', color: WHITE, foot: 0.7 }),
-	crate: (b: Builder) => {
-		b.box([0, -0.2, 0], [0.5, 0.4, 0.42], { skin: 'plank', color: WHITE, foot: 0.75 }, 'x', true)
-		for (const y of [-0.21, 0.15]) b.box([0, y, 0], [0.54, 0.07, 0.46], { skin: 'plank', color: 0xb8a48c }, 'x', true)
-	},
-	keg: (b: Builder) => {
-		b.at(0, 0, 0, 0, () => {
-			b.lathe([0, -0.38, 0], [[0.02, 0], [0.2, 0], [0.26, 0.24], [0.26, 0.5], [0.2, 0.76], [0.02, 0.76]], 10, { skin: 'plank', color: WHITE })
-			for (const y of [-0.22, 0.16]) b.lathe([0, y, 0], [[0.262, 0], [0.265, 0.06]], 10, { skin: 'plain', color: 0x4a4a4c }, false)
-		}, [Math.PI / 2, 0])
-	},
-	log: (b: Builder) => {
-		b.tube([[0, 0, -0.8], [0, 0, 0], [0, 0, 0.8]], () => 0.13, 7, 1, { skin: 'bark', color: 0x8a6a4a })
-		for (const s of SIDES) b.blob([0, 0, s * 0.8], [0.12, 0.12, 0.02], 0, 0, 1, { skin: 'plain', color: 0xe0b983, foot: 1 })
-	},
-	planks: (b: Builder) => {
-		for (let i = 0; i < 3; i++) b.box([0.02 * i, -0.1 + i * 0.08, 0], [0.3, 0.05, 1.7], { skin: 'plank', color: i % 2 ? 0xd2aa74 : 0xc39a64 }, 'z', true)
-	},
-	/** Un covone: spighe o canne legate in mezzo. */
-	sheaf: (b: Builder) => {
-		for (let i = 0; i < 12; i++) {
-			const [a, r] = [i * 2.4, 0.05 + (i % 4) * 0.04]
-			const [x, z] = [Math.sin(a) * r, Math.cos(a) * r]
-			b.leaf([[x * 2.2 - 0.04, -0.5, z * 2.2], [x * 2.2 + 0.04, -0.5, z * 2.2], [x + 0.03, 0, z], [x * 3 + 0.05, 0.62, z * 3], [x * 3 - 0.05, 0.62, z * 3], [x - 0.03, 0, z]], [Math.sin(a), 0.6, Math.cos(a)], 'plain', WHITE, [0, 0, 0, 0, 0, 0], [0.55, 0.55, 0.75, 1.15, 1.15, 0.75])
-		}
-		b.lathe([0, -0.05, 0], [[0.17, 0], [0.17, 0.08]], 8, { skin: 'plain', color: 0x8a6a3a }, false)
-	},
+	...CARGO,
 	/** Un ceppo con il pezzo da battere. */
 	block: (b: Builder) => {
-		b.lathe([0, -0.2, 0], [[0.42, 0], [0.36, 0.3], [0.36, 0.8], [0.02, 0.81]], 9, { skin: 'bark', color: 0x7a5c42, foot: 0.7 })
-		b.box([0, 0.61, 0], [0.8, 0.14, 0.3], { skin: 'plain', color: 0x4a4e55 })
+		b.lathe([0, -0.2, 0], [[0.43, 0], [0.38, 0.14], [0.355, 0.3], [0.36, 0.78], [0.34, 0.8]], 18, { skin: 'bark', color: 0x7a5c42, foot: 0.7 })
+		b.at(0, 0.6, 0, 0, () => rings(b, [0, 0, 0], 0.34), [-Math.PI / 2, 0])
+		anvil(b, [0, 0.6, 0])
 	},
 	/** Una porta spalancata: il buio di casa e il battente contro il muro. */
 	doorway: (b: Builder) => {
@@ -117,25 +148,45 @@ const PARTS = {
 		b.box([0.88, 0, 0.12], [0.84, 1.5, 0.06], { skin: 'plank', color: 0x6b4a2e }, 'y')
 	},
 
-	// L'asino, col muso verso `z`. Lo zoccolo è a zero.
+	// L'asino o il cavallo, col muso verso `z`. Lo zoccolo è a zero: groppa tonda, ventre, garrese e petto profondo.
 	beast: (b: Builder) => {
-		const coat: Paint = { skin: 'plaster', color: WHITE, foot: 0.62 }
-		b.tube([[0, 1.02, -0.72], [0, 1.06, -0.3], [0, 1.02, 0.25], [0, 1.1, 0.62]], t => 0.2 + 0.13 * Math.sin(Math.PI * Math.min(1, t * 0.95 + 0.05)) ** 0.6, 10, 8, coat)
-		b.blob([0, 1.02, -0.66], [0.27, 0.3, 0.26], 1, 0, 1, coat)
-		b.tube([[0, 1.12, 0.52], [0, 1.42, 0.82], [0, 1.66, 0.98]], t => 0.21 - t * 0.07, 8, 5, coat)
-		b.tube([[0, 1.0, -0.86], [0, 0.72, -1.02], [0, 0.42, -1]], t => 0.045 - t * 0.015, 5, 4, coat)
-		b.blob([0, 0.4, -1], [0.06, 0.14, 0.06], 0, 0.1, 1, { skin: 'plaster', color: 0x6a5f58 })
-		for (let i = 0; i < 6; i++) b.blob([0, 1.34 + i * 0.075, 0.55 + i * 0.075], [0.035, 0.09, 0.07], 0, 0.1, i, { skin: 'plaster', color: 0x5a4c44 })
-		// Il collare e i finimenti.
-		b.at(0, 1.22, 0.62, 0, () => b.lathe([0, 0, 0], [[0.27, -0.05], [0.3, 0.02], [0.26, 0.08]], 10, { skin: 'plain', color: 0x6b3f2a }, false), [0.7, 0])
-		b.lathe([0, 1.05, -0.12], [[0.02, 0.3], [0.36, 0.3], [0.37, -0.02]], 10, { skin: 'plain', color: 0x8a5a3a }, false)
+		b.at(0, 1.1, 0, 0, () => {
+			// Coricato: `y` va dalla coda al petto, `z` verso terra.
+			b.loft([oval(-0.87, 0.07, 0.09, -0.06, 0.8), oval(-0.82, 0.19, 0.21, -0.03), oval(-0.7, 0.262, 0.3, -0.01), oval(-0.52, 0.285, 0.325, -0.01), oval(-0.3, 0.268, 0.3, 0.02), oval(-0.05, 0.29, 0.315, 0.035), oval(0.2, 0.28, 0.325, 0.02), oval(0.42, 0.25, 0.345, -0.01), oval(0.6, 0.215, 0.31, -0.005), oval(0.72, 0.15, 0.22, 0.02), oval(0.775, 0.05, 0.09, 0.03, 0.85)], 18, COAT)
+			// Il sottopancia e la cinghia che gira dietro alle cosce.
+			b.loft([oval(0.14, 0.29, 0.336, 0.022), oval(0.21, 0.29, 0.338, 0.019)], 18, HARNESS)
+		}, [Math.PI / 2, 0])
+		// Il collo è più alto che largo, inarcato sopra e con la gola asciutta.
+		b.at(0, 1.13, 0.44, 0, () => b.loft([oval(-0.05, 0.17, 0.3, 0.02, 0.95), oval(0.12, 0.155, 0.265, 0.01), oval(0.3, 0.12, 0.215, -0.012), oval(0.48, 0.098, 0.172, -0.022), oval(0.64, 0.088, 0.142, -0.012), oval(0.72, 0.05, 0.08, 0)], 14, COAT), [0.68, 0])
+		// La criniera cade da un lato solo, a ciocche.
+		for (let i = 0; i < 12; i++) {
+			const t = i / 11
+			const [y, z] = [1.44 + t * 0.36, 0.3 + t * 0.5]
+			b.tube([[0, y, z], [0.07, y + 0.012, z + 0.02], [0.13 - t * 0.02, y - 0.12, z + 0.05], [0.142 - t * 0.03, y - 0.21 - (i % 3) * 0.03, z + 0.05]], k => 0.044 - k * 0.032, 5, 5, { ...MANE, color: i % 2 ? 0x8c7c72 : 0x74665e })
+		}
+		// La coda: il torso e poi i crini, lunghi fino al garretto.
+		for (let i = 0; i < 9; i++) {
+			const [a, r] = [i * 2.4, 0.012 + (i % 3) * 0.018]
+			const [x, z] = [Math.sin(a) * r, Math.cos(a) * r]
+			b.tube([[x * 0.5, 1.26, -0.83 + z * 0.4], [x, 1.18, -0.96 + z], [x * 2, 0.86, -1.03 + z * 1.6], [x * 1.7, 0.48 + (i % 4) * 0.05, -0.99 + z * 1.6]], k => 0.034 + 0.016 * Math.sin(Math.PI * k) - k * 0.026, 5, 6, { ...MANE, color: i % 2 ? 0x8c7c72 : 0x6e6059 })
+		}
+		// Il collare imbottito, con le stecche di legno e gli anelli, e il sellino.
+		b.at(0, 1.14, 0.52, 0, () => {
+			b.loft([oval(-0.02, 0.2, 0.36, 0.02, 0.8), oval(0.02, 0.268, 0.425, 0.02), oval(0.09, 0.268, 0.42, 0.018), oval(0.13, 0.19, 0.34, 0.012, 0.8)], 18, HARNESS)
+			b.loft([oval(0.03, 0.282, 0.438, 0.02), oval(0.075, 0.282, 0.436, 0.02)], 18, { skin: 'plank', color: 0xd8a468 })
+		}, [0.95, 0])
+		b.blob([0, 1.405, 0.17], [0.15, 0.045, 0.12], 1, 0, 1, HARNESS)
+		for (const s of SIDES) b.beam([s * 0.27, 1.06, 0.56], [s * 0.318, 1.02, -0.5], 0.014, 0.05, HARNESS)
 	},
-	muzzle: muzzle(0.48),
-	/** Il cavallo ha le orecchie corte. */
-	horse: muzzle(0.26),
-	hoof: (b: Builder) => {
-		b.tube([[0, 0, 0], [0, -0.42, 0.03], [0, -0.84, 0]], t => 0.105 - t * 0.055, 6, 4, { skin: 'plaster', color: WHITE, foot: 0.8 })
-		b.lathe([0, -0.95, 0.01], [[0.075, 0], [0.06, 0.13]], 7, { skin: 'plain', color: 0x3a302a })
+	muzzle: muzzle(true),
+	/** Il cavallo ha le orecchie corte e il muso scuro. */
+	horse: muzzle(false),
+	// Le zampe hanno una giuntura: davanti il ginocchio, dietro il garretto. La parte di sopra è muscolo, quella di sotto osso e tendini.
+	foreleg: (b: Builder) => b.loft([oval(-0.5, 0.03, 0.036, 0, 0.9), oval(-0.47, 0.052, 0.06), oval(-0.4, 0.048, 0.056), oval(-0.25, 0.066, 0.085, 0.004), oval(-0.08, 0.09, 0.13), oval(0.06, 0.09, 0.15), oval(0.18, 0.05, 0.09, 0, 0.95)], 10, COAT),
+	haunch: (b: Builder) => b.loft([oval(-0.5, 0.03, 0.036, -0.01, 0.9), oval(-0.46, 0.05, 0.07, -0.014), oval(-0.36, 0.056, 0.078), oval(-0.2, 0.09, 0.135, 0.012), oval(-0.04, 0.112, 0.19, 0.014), oval(0.12, 0.105, 0.2, 0.01), oval(0.25, 0.05, 0.1, 0, 0.95)], 10, COAT),
+	shank: (b: Builder) => {
+		b.loft([oval(-0.4, 0.036, 0.04, 0.012, 0.55), oval(-0.35, 0.044, 0.05, 0.002, 0.6), oval(-0.31, 0.036, 0.042, 0, 0.7), oval(-0.18, 0.033, 0.042, 0, 0.85), oval(-0.05, 0.044, 0.052), oval(0.02, 0.045, 0.052)], 9, COAT)
+		b.loft([oval(-0.475, 0.064, 0.078, 0.026), oval(-0.4, 0.045, 0.052, 0.014, 1.2)], 10, { skin: 'hide', color: 0x2e2621 }, { top: true })
 	},
 	/** Il carretto senza ruote: l'asse sta a zero, le stanghe vanno verso `z`. */
 	wagon: (b: Builder) => {
@@ -179,10 +230,20 @@ const PARTS = {
 }
 export type Part = keyof typeof PARTS
 /** Quanti se ne vedono insieme, al massimo. */
-const MOST: Partial<Record<Part, number>> = { thigh: 440, shin: 440, boot: 440, sleeve: 440, fore: 440, handL: 220, handR: 220, fistL: 220, fistR: 220, torso: 220, hips: 220, belt: 220, head: 220, hair: 220, sheaf: 400, hoof: 64, wheel: 32, beast: 16, muzzle: 16, horse: 16, wagon: 16, gull: 40, wing: 80, cart: 12, ore: 32, casting: 96, doorway: 40, dead: 240 }
+const MOST: Partial<Record<Part, number>> = { thigh: 440, shin: 440, boot: 440, toe: 440, sleeve: 440, fore: 440, handL: 220, handR: 220, fistL: 220, fistR: 220, torso: 220, hips: 220, belt: 220, head: 220, hair: 220, sheaf: 200, canes: 200, foreleg: 32, haunch: 32, shank: 64, wheel: 32, beast: 16, muzzle: 16, horse: 16, wagon: 16, gull: 40, wing: 80, cart: 12, ore: 32, casting: 96, doorway: 40, dead: 240 }
 const USUAL = 130
 /** Troppo piccoli perché l'ombra si noti. */
-const SHADELESS = new Set<Part>(['hair', 'bun', 'beard', 'apron', 'flap', 'vest', 'belt', 'hips', 'handL', 'handR', 'fistL', 'fistR', 'hammer', 'doorway', 'dead', 'heap', 'casting'])
+const SHADELESS = new Set<Part>(['hair', 'bun', 'beard', 'apron', 'flap', 'vest', 'belt', 'hips', 'handL', 'handR', 'fistL', 'fistR', 'hammer', 'doorway', 'dead', 'fruit', 'bolls', 'biscuits', 'rocks', 'nuggets', 'litter', 'casting'])
+
+/** L'ombra di chi sta sotto il sole quando quelle vere sono spente: una macchia sfumata ai piedi. */
+export const footShade = new THREE.MeshBasicMaterial({ name: 'ombre ai piedi', color: 0x000000, vertexColors: true, transparent: true, opacity: 0.42, depthWrite: false })
+footShade.visible = false
+function spot() {
+	const disc = new THREE.RingGeometry(0.01, 0.5, 18, 5).rotateX(-Math.PI / 2)
+	const at = disc.getAttribute('position')
+	disc.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => [0, 0, 0, (1 - Math.min(1, Math.hypot(at.getX(i), at.getZ(i)) * 2)) ** 0.8]).flat(), 4))
+	return disc
+}
 
 const made = (draw: (b: Builder) => void) => {
 	const b = new Builder()
@@ -195,6 +256,7 @@ export class Cast {
 	readonly group = new THREE.Group()
 	private readonly parts = {} as Record<Part, THREE.InstancedMesh>
 	private readonly color = new THREE.Color()
+	private readonly feet = new THREE.InstancedMesh(spot(), footShade, 260)
 
 	constructor({ solid, shadow }: IslandMaterials) {
 		for (const name of Object.keys(PARTS) as Part[]) {
@@ -208,9 +270,19 @@ export class Cast {
 			this.parts[name] = mesh
 			this.group.add(mesh)
 		}
+		this.feet.frustumCulled = false
+		this.feet.count = 0
+		this.group.add(this.feet)
+	}
+
+	/** Un'ombra tonda per terra, larga `wide` e lunga `long`. */
+	shade(x: number, y: number, z: number, heading: number, wide: number, long: number) {
+		if (!footShade.visible || this.feet.count >= this.feet.instanceMatrix.count) return
+		this.feet.setMatrixAt(this.feet.count++, spin.makeScale(wide, 1, long).premultiply(piece.makeRotationY(heading)).setPosition(x, y + 0.05, z))
 	}
 
 	begin() {
+		this.feet.count = 0
 		for (const mesh of Object.values(this.parts)) mesh.count = 0
 	}
 
@@ -222,6 +294,7 @@ export class Cast {
 	}
 
 	end() {
+		this.feet.instanceMatrix.needsUpdate = true
 		for (const mesh of Object.values(this.parts)) {
 			mesh.visible = mesh.count > 0
 			if (!mesh.visible) continue
@@ -282,18 +355,22 @@ export interface Load {
 	part: Part
 	color: number
 	hold: 'head' | 'shoulder' | 'arms'
+	/** Sta in una cesta. */
+	basket?: boolean
 }
-const inBasket = (color: number): Load => ({ part: 'heap', color, hold: 'head' })
+const inBasket = (part: Part): Load => ({ part, color: WHITE, hold: 'head', basket: true })
+const onShoulder = (part: Part, color = WHITE): Load => ({ part, color, hold: 'shoulder' })
+const inArms = (part: Part): Load => ({ part, color: WHITE, hold: 'arms' })
 const LOADS: Partial<Record<GoodId, Load>> = {
-	food: inBasket(0xe0b440), iron: inBasket(0x8f7a68), nugget: inBasket(0xe0b040), cotton: inBasket(0xf6f3ea), biscuit: inBasket(0xd79a4e),
-	grain: { part: 'sheaf', color: 0xe3b64c, hold: 'shoulder' }, cane: { part: 'sheaf', color: 0x8fb04a, hold: 'shoulder' },
-	flour: { part: 'sack', color: 0xf3ead6, hold: 'shoulder' }, ration: { part: 'crate', color: 0xb5763f, hold: 'arms' }, cloth: { part: 'sack', color: 0x6f8fb8, hold: 'shoulder' },
-	water: { part: 'keg', color: 0x6f94a0, hold: 'shoulder' }, rum: { part: 'keg', color: 0x9a5a34, hold: 'shoulder' },
-	wood: { part: 'log', color: WHITE, hold: 'shoulder' }, plank: { part: 'planks', color: WHITE, hold: 'shoulder' },
-	ingot: { part: 'crate', color: 0xb8c0c6, hold: 'arms' }, cannon: { part: 'crate', color: 0x8a8d92, hold: 'arms' }, bullion: { part: 'crate', color: 0xf0c860, hold: 'arms' }, jewel: { part: 'crate', color: 0xc26a80, hold: 'arms' },
+	food: inBasket('fruit'), iron: inBasket('rocks'), nugget: inBasket('nuggets'), cotton: inBasket('bolls'), biscuit: inBasket('biscuits'),
+	grain: onShoulder('sheaf'), cane: onShoulder('canes'), flour: onShoulder('sack', 0xf0e6d0), cloth: onShoulder('bolts'), wood: onShoulder('log'), plank: onShoulder('planks'), cannon: onShoulder('gunbarrel'),
+	water: onShoulder('keg', 0xb89a74), rum: onShoulder('keg', 0x8f4f2c),
+	ration: inArms('rations'), ingot: inArms('ingots'), bullion: inArms('bullion'), jewel: inArms('chest'),
 }
+/** Le foglie che si portano via dopo aver spazzato. */
+export const LITTER = inBasket('litter')
 /** Come si porta a mano una merce. Quelle rare stanno in una cassa. */
-export const loadOf = (good: GoodId): Load => LOADS[good] ?? { part: 'crate', color: 0xb5763f, hold: 'arms' }
+export const loadOf = (good: GoodId): Load => LOADS[good] ?? inArms('crate')
 
 export type Gesture = 'pick' | 'axe' | 'hammer' | 'scythe' | 'broom' | 'ladle' | 'can' | 'push' | 'rod' | 'gather' | 'lift' | 'talk' | 'wait' | 'drive'
 /** Quante volte al secondo si ripete ogni gesto. */
@@ -309,6 +386,12 @@ export interface Pose extends THREE.Vector3Like {
 	load: Load | null
 }
 
+/** Di lato, in alto, indietro, quanto pende in avanti e dove passa la mano sotto, per ciò che si porta in spalla. */
+const SHOULDERED: Partial<Record<Part, [number, number, number, number, number]>> = {
+	sheaf: [0.3, 1.57, -0.12, -1.9, 0.1], canes: [0.32, 1.6, -0.1, -1.85, 0.16], sack: [0.32, 1.57, -0.06, 0.02, 0.12], keg: [0.34, 1.63, -0.04, -0.06, 0.2], bolts: [0.31, 1.6, -0.06, -0.1, 0.15], log: [0.28, 1.54, -0.08, -0.08, 0.11],
+	planks: [0.29, 1.53, -0.06, -0.08, 0.11], gunbarrel: [0.29, 1.54, -0.04, -0.12, 0.11],
+}
+
 const frame = new THREE.Matrix4()
 const pelvis = new THREE.Matrix4()
 const upper = new THREE.Matrix4()
@@ -316,9 +399,30 @@ const skull = new THREE.Matrix4()
 const piece = new THREE.Matrix4()
 const spin = new THREE.Matrix4()
 const swing = new THREE.Euler()
-const foot = { z: 0, y: 0, tip: 0 }
+const foot = { z: 0, y: 0, tip: 0, bend: 0 }
 const [root, joint, end, aim, side, front, socket, wrist] = Array.from({ length: 8 }, () => new THREE.Vector3())
 const TAU = Math.PI * 2
+
+/** Mette un pezzo disegnato dall'origine in giù tra due punti; `front` dice da che parte sta il suo davanti. */
+const bone = (cast: Cast, part: Part, base: THREE.Matrix4, from: THREE.Vector3, to: THREE.Vector3, long: number, hex: number) => {
+	aim.subVectors(from, to)
+	const real = aim.length()
+	aim.divideScalar(real || 1)
+	side.crossVectors(aim, front).normalize()
+	socket.crossVectors(side, aim)
+	cast.put(part, piece.makeBasis(side, aim.multiplyScalar(real / long), socket).setPosition(from).premultiply(base), hex)
+}
+/** Trova la giuntura in mezzo tra `root` ed `end`, piegata verso `front`; se `end` è troppo lontano lo avvicina. */
+const fold = (first: number, second: number, slack = 1.0) => {
+	aim.subVectors(end, root)
+	const far = aim.length() || 1e-3
+	aim.divideScalar(far)
+	const reach = Math.max(Math.abs(first - second) + 0.02, Math.min(first + second - 0.002, far))
+	if (far > (first + second) * slack) end.copy(root).addScaledVector(aim, (first + second) * slack)
+	const along = (first * first + reach * reach - second * second) / (2 * reach)
+	socket.copy(front).addScaledVector(aim, -front.dot(aim)).normalize()
+	joint.copy(root).addScaledVector(aim, along).addScaledVector(socket, Math.sqrt(Math.max(0, first * first - along * along)))
+}
 
 /** Disegna una persona nella sua posa. */
 export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, gesture, beat, load }: Pose) {
@@ -331,12 +435,14 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 	const turn = beat % 1
 	const wave = Math.sin(turn * TAU)
 	const strike = turn < 0.68 ? turn / 0.68 : 1 - (turn - 0.68) / 0.32
+	/** Il piccone sale piano e viene giù sempre più in fretta. */
+	const swingUp = turn < 0.62 ? smooth(0, 1, turn / 0.62) : turn < 0.7 ? 1 : 1 - ((turn - 0.7) / 0.3) ** 2
 	// Le spalle girano al contrario del bacino, e il busto pende appena in avanti.
 	let [bend, twist] = [0.055 * pace + running * 0.13 + (load?.hold === 'arms' ? -0.06 : 0), stride * (0.13 + manner * 0.06)]
 	/** Quanto ci si abbassa sulle ginocchia. */
 	let sink = 0
 	if (gesture === 'scythe') [bend, twist, sink] = [0.34, wave * 0.62, 0.05]
-	else if (gesture === 'pick' || gesture === 'axe') [bend, sink] = [0.34 - strike * 0.32, 0.07 - strike * 0.05]
+	else if (gesture === 'pick' || gesture === 'axe') [bend, twist, sink] = [0.46 - swingUp * 0.52, -0.3 * swingUp, 0.1 - swingUp * 0.08]
 	else if (gesture === 'hammer') bend = 0.22 - strike * 0.1
 	else if (gesture === 'gather') [bend, sink] = [0.68 + wave * 0.12, 0.1]
 	else if (gesture === 'lift') [bend, sink] = [0.72 * Math.sin(Math.PI * turn), 0.2 * Math.sin(Math.PI * turn)]
@@ -348,6 +454,7 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 	/** Fermi il peso sta ora su una gamba, ora sull'altra. */
 	const rest = march && (gesture === 'wait' || gesture === 'talk') ? Math.sin(beat * 2.1 + manner * 9) : 0
 
+	if (march) cast.shade(x, y, z, heading, (look.skirt ? 1.05 : 0.9) * size, 0.95 * size)
 	const hip = march ? hipAt(march) - sink : HIP - 0.28
 	frame.makeRotationY(heading).setPosition(x, y + (hip - HIP) * size, z)
 	frame.multiply(piece.makeScale(size * broad, size, size * broad))
@@ -368,27 +475,6 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 
 	const put = (part: Part, base: THREE.Matrix4, dx: number, dy: number, dz: number, pitch: number, yaw: number, hex: number) =>
 		cast.put(part, piece.makeRotationFromEuler(swing.set(pitch, yaw, 0, 'YXZ')).setPosition(dx, dy, dz).premultiply(base), hex)
-	/** Mette un pezzo disegnato dall'origine in giù tra due punti; `front` dice da che parte sta il suo davanti. */
-	const bone = (part: Part, base: THREE.Matrix4, from: THREE.Vector3, to: THREE.Vector3, long: number, hex: number) => {
-		aim.subVectors(from, to)
-		const real = aim.length()
-		aim.divideScalar(real || 1)
-		side.crossVectors(aim, front).normalize()
-		socket.crossVectors(side, aim)
-		cast.put(part, piece.makeBasis(side, aim.multiplyScalar(real / long), socket).setPosition(from).premultiply(base), hex)
-	}
-	/** Trova la giuntura in mezzo tra `root` ed `end`, piegata verso `front`; se `end` è troppo lontano lo avvicina. */
-	const fold = (first: number, second: number, slack = 1.0) => {
-		aim.subVectors(end, root)
-		const far = aim.length() || 1e-3
-		aim.divideScalar(far)
-		const reach = Math.max(Math.abs(first - second) + 0.02, Math.min(first + second - 0.002, far))
-		if (far > (first + second) * slack) end.copy(root).addScaledVector(aim, (first + second) * slack)
-		const along = (first * first + reach * reach - second * second) / (2 * reach)
-		socket.copy(front).addScaledVector(aim, -front.dot(aim)).normalize()
-		joint.copy(root).addScaledVector(aim, along).addScaledVector(socket, Math.sqrt(Math.max(0, first * first - along * along)))
-	}
-
 	cast.put('torso', upper, look.shirt)
 	cast.put('belt', pelvis)
 	cast.put('head', skull, look.skin)
@@ -409,13 +495,13 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 	for (const s of SIDES) {
 		// L'anca segue il bacino, il piede resta dov'è a terra: un po' in fuori, e più vicino al centro quando si cammina.
 		root.set(sway + s * HIPS, HIP + s * HIPS * roll, s * HIPS * stride * 0.1)
-		let tip = 0
+		let [tip, curl] = [0, 0]
 		const splay = s * 0.13
 		front.set(splay * 0.8, 0.15, 1)
 		if (march) {
 			footAt(march.phase + (s < 0 ? 0.5 : 0), march, foot)
 			end.set(s * (0.105 - pace * 0.04), foot.y + HIP - hip, foot.z + (gesture === 'scythe' || gesture === 'pick' || gesture === 'axe' ? s * 0.11 : 0))
-			tip = foot.tip
+			;[tip, curl] = [foot.tip, foot.bend]
 		} else {
 			end.set(s * 0.13, HIP - 0.5, 0.48)
 			front.set(0, 1, 0.6)
@@ -423,10 +509,13 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 		fold(THIGH, SHIN, 1.03)
 		// Sotto una gonna si vedono solo gli scarponi: il ginocchio bucherebbe la stoffa.
 		if (!look.skirt) {
-			bone('thigh', frame, root, joint, THIGH, look.cloth)
-			bone('shin', frame, joint, end, SHIN, look.cloth)
+			bone(cast, 'thigh', frame, root, joint, THIGH, look.cloth)
+			bone(cast, 'shin', frame, joint, end, SHIN, look.cloth)
 		}
-		put('boot', frame, end.x, end.y, end.z, tip, splay, WHITE)
+		// Il piede si piega dove si piegano le dita.
+		piece.makeRotationFromEuler(swing.set(tip, splay, 0, 'YXZ')).setPosition(end.x, end.y, end.z).premultiply(frame)
+		cast.put('boot', piece)
+		cast.put('toe', piece.multiply(spin.makeRotationX(-curl).setPosition(0, -ANKLE, BALL)))
 	}
 
 	/** Porta il palmo in un punto del busto: gomito verso il basso e in fuori, mano in linea con l'avambraccio o chiusa su un manico. */
@@ -439,11 +528,11 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 		wrist.subVectors(joint, end).setLength(PALM)
 		end.add(wrist)
 		front.set(s * 0.25, 0.25, 1)
-		bone('sleeve', upper, root, joint, UPPER, look.shirt)
-		bone('fore', upper, joint, end, FORE, look.skin)
+		bone(cast, 'sleeve', upper, root, joint, UPPER, look.shirt)
+		bone(cast, 'fore', upper, joint, end, FORE, look.skin)
 		root.copy(end)
 		end.sub(wrist)
-		bone(fist ? (s < 0 ? 'fistL' : 'fistR') : s < 0 ? 'handL' : 'handR', upper, root, end, PALM, look.skin)
+		bone(cast, fist ? (s < 0 ? 'fistL' : 'fistR') : s < 0 ? 'handL' : 'handR', upper, root, end, PALM, look.skin)
 	}
 	/** Un braccio che pende girato di `pitch`, piegato al gomito di `crook`. */
 	const hang = (s: number, pitch: number, crook: number, inward = 0, fist = false) => {
@@ -458,7 +547,7 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 	if (load) {
 		if (load.hold === 'head') {
 			const top = look.hat === 'straw' ? 2.0 : 1.92
-			put('basket', skull, 0, top, 0.01, 0, 0, WHITE)
+			if (load.basket) put('basket', skull, 0, top, 0.01, 0, 0, WHITE)
 			put(load.part, skull, 0, top, 0.01, 0, 0, load.color)
 			// Una mano tiene la cesta, l'altra accompagna il passo; chi è meno sicuro usa tutte e due.
 			reach(1, 0.31, 1.9, 0.03, false, 0.9)
@@ -467,10 +556,10 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 			return
 		}
 		if (load.hold === 'shoulder') {
-			// Un covone sta di traverso, il resto lungo la spalla.
-			const wide = { sheaf: 0.42, keg: 0.4, sack: 0.38, planks: 0.32 }[load.part as string] ?? 0.27
-			put(load.part, upper, wide, load.part === 'log' ? 1.56 : 1.6, load.part === 'sheaf' ? -0.4 : -0.08, load.part === 'sheaf' ? 1.35 : -0.08, 0, load.color)
-			reach(1, 0.31, 1.52, 0.27, true, 0.8)
+			// Poggia sulla spalla, accanto al collo; i fasci stanno inclinati con le spighe dietro.
+			const [wide, high, back, pitch, thick] = SHOULDERED[load.part] ?? [0.29, 1.56, -0.06, -0.08, 0.12]
+			put(load.part, upper, wide, high, back, pitch, 0, load.color)
+			reach(1, wide + 0.03, high - thick, 0.26, true, 0.8)
 			return stroll(-1)
 		}
 		put(load.part, upper, 0, 1.0, 0.36, 0, 0, load.color)
@@ -484,8 +573,13 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 		for (const [s, grip] of [[1, right], [-1, left]] as const)
 			if (grip) reach(s, ox + grip[0], oy + grip[1] * cos - grip[2] * sin, oz + grip[1] * sin + grip[2] * cos, true)
 	}
-	if (gesture === 'pick' || gesture === 'axe') wield(gesture, [0.04, SHOULDER - 0.05, 0.05], 0.75 - strike * 1.9, [0, 0, 0.58], [0, 0, 0.4])
-	else if (gesture === 'hammer') {
+	if (gesture === 'pick' || gesture === 'axe') {
+		// Una mano resta in fondo al manico, l'altra scorre: vicino al ferro per sollevarlo, giù accanto alla prima per il colpo.
+		const angle = 0.5 - swingUp * 2.55
+		const [tail, slide] = [0.37, 0.53 + swingUp * 0.4]
+		const [bx, by, bz] = [-0.03 + swingUp * 0.05, 0.93 + swingUp * 0.2, 0.43 - swingUp * 0.13]
+		wield(gesture, [bx + swingUp * 0.11, by + Math.sin(angle) * tail, bz - Math.cos(angle) * tail], angle, [0.012, 0, slide], [-0.012 - swingUp * 0.1, 0, tail])
+	} else if (gesture === 'hammer') {
 		wield('hammer', [0.24, SHOULDER - 0.05, 0.03], 0.75 - strike * 1.25, [0, 0, 0.5], null)
 		hang(-1, -0.8, 0.12, 0.2)
 	} else if (gesture === 'scythe') wield('scythe', [0, SHOULDER - 0.35, 0.06], 0, [0.07, 0.22, 0.3], [0.05, 0.12, 0.44])
@@ -517,13 +611,24 @@ export function drawBeast(cast: Cast, { horse, coat, size }: Beast, { x, y, z }:
 	const trot = walked / (TROT * size)
 	frame.makeRotationFromEuler(swing.set(pitch, heading, 0, 'YXZ')).setPosition(x, y + (Math.cos(trot * Math.PI * 4) - 1) * 0.012 * gait, z).multiply(piece.makeScale(size, size, size))
 	cast.put('beast', frame, coat)
+	cast.shade(x, y, z, heading, 1.1 * size, 2.6 * size)
 	// La testa segue il passo, e da fermo ogni tanto si abbassa.
 	const nod = (1 - gait) * Math.max(0, Math.sin(time * 0.3 + coat)) * 0.5
 	cast.put(horse ? 'horse' : 'muzzle', piece.makeRotationX(Math.sin(trot * Math.PI * 4) * 0.05 * gait + nod).setPosition(0, 1.7 - nod * 0.1, 1.02).premultiply(frame), coat)
 	for (const [sx, sz, turn] of HOOVES) {
-		const { lean, long } = hoofAt(trot + turn, 0.94, gait)
-		cast.put('hoof', piece.makeRotationX(-lean).multiply(spin.makeScale(1, long, 1)).setPosition(sx, 0.94, sz).premultiply(frame), coat)
+		const { lean, long } = hoofAt(trot + turn, CROUP, gait)
+		// Lo zoccolo dov'è al suo passo, e in mezzo la giuntura: davanti si piega in avanti, dietro all'indietro.
+		root.set(sx, CROUP, sz)
+		end.set(sx, CROUP - Math.cos(lean) * long * (CROUP - 0.012), sz + Math.sin(lean) * long * CROUP)
+		front.set(0, 0, sz > 0 ? 1 : -1)
+		fold(CANNON, CANNON)
+		front.set(0, 0, 1)
+		bone(cast, sz > 0 ? 'foreleg' : 'haunch', frame, root, joint, CANNON, coat)
+		bone(cast, 'shank', frame, joint, end, CANNON, coat)
 	}
 }
 /** Dove sono attaccate le zampe, e l'ordine in cui si alzano: dietro, davanti, poi l'altro lato. */
+const CROUP = 0.94
+/** Metà zampa. */
+const CANNON = 0.476
 const HOOVES = [[-0.16, 0.5, 0.25], [0.16, 0.5, 0.75], [-0.17, -0.62, 0], [0.17, -0.62, 0.5]]

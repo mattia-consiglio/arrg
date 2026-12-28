@@ -331,7 +331,7 @@ export class Session {
 		if (saved) this.catchUp(saved.away)
 		this.applyTrials()
 		if (this.diagnosing) Object.assign(this.settings, { richEffects: true, cubeFog: this.straining })
-		this.view = new View(canvas, this.game, this.settings.richEffects, this.guided, isBare() && !this.diagnosing)
+		this.view = new View(canvas, this.game, this.settings.richEffects, this.guided, isBare() && !this.diagnosing, this.settings.smoothing)
 		this.view.autoCenter = this.settings.autoCenter
 		this.view.setLayeredFog(this.settings.cubeFog)
 		canvas.addEventListener('webglcontextlost', this.contextLost)
@@ -448,6 +448,7 @@ export class Session {
 		this.applyTrials()
 		if (patch.cubeFog !== undefined) this.view.setLayeredFog(patch.cubeFog)
 		if (patch.richEffects !== undefined) this.view.setRichEffects(patch.richEffects)
+		if (patch.smoothing !== undefined) this.view.setSmoothing(patch.smoothing)
 		this.publish()
 	}
 	private readonly clicked = ({ target }: MouseEvent) => {

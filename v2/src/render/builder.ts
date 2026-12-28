@@ -274,6 +274,8 @@ export class Builder {
 	 */
 	loft(rings: Ring[], sides: number, paint: Paint, { arc = [0, Math.PI * 2], folds = 0, waves = 0, top = false }: { arc?: [number, number]; folds?: number; waves?: number; top?: boolean } = {}) {
 		const [layer, span, c] = [SKIN[paint.skin], SPAN[paint.skin], rgbOf(paint.color)]
+		/** Gli anelli elencati dall'alto in basso guarderebbero in dentro. */
+		const down = rings[rings.length - 1].y < rings[0].y
 		const grid = rings.map(({ y, x = 0, z = 0, rx, rz }, i) =>
 			Array.from({ length: sides + 1 }, (_, j): P => {
 				const a = arc[0] + (arc[1] - arc[0]) * (j / sides)
@@ -286,7 +288,8 @@ export class Builder {
 		grid.forEach((row, i) =>
 			row.forEach((p, j) => {
 				const [left, right] = whole ? [row[(j - 1 + sides) % sides], row[(j + 1) % sides]] : [row[Math.max(0, j - 1)], row[Math.min(sides, j + 1)]]
-				const n = unit(cross(sub(right, left), sub(grid[Math.min(rings.length - 1, i + 1)][j], grid[Math.max(0, i - 1)][j])))
+				const [up, low] = [grid[Math.min(rings.length - 1, i + 1)][j], grid[Math.max(0, i - 1)][j]]
+				const n = unit(cross(sub(right, left), down ? sub(low, up) : sub(up, low)))
 				// In fondo alle pieghe arriva meno luce.
 				const crease = 1 + folds * 2.2 * Math.cos((arc[0] + (arc[1] - arc[0]) * (j / sides)) * waves) * (1 - i / (rings.length - 1))
 				this.vertex(p, n, c, (rings[i].light ?? 1) * crease, (p[0] + p[2]) / span, p[1] / span, layer, paint.sway?.(p))
@@ -296,7 +299,8 @@ export class Builder {
 		for (let i = 0; i < rings.length - 1; i++)
 			for (let j = 0; j < sides; j++) {
 				const a = base + i * wide + j
-				this.index.push(a, a + 1, a + wide + 1, a, a + wide + 1, a + wide)
+				if (down) this.index.push(a, a + wide + 1, a + 1, a, a + wide, a + wide + 1)
+				else this.index.push(a, a + 1, a + wide + 1, a, a + wide + 1, a + wide)
 			}
 		if (!top) return
 		const last = grid[grid.length - 1]

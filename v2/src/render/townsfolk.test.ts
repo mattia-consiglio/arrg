@@ -1,12 +1,15 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { Game } from '../sim/game'
-import { Cast } from './figures'
+import { Cast, type Look } from './figures'
 import type { IslandMaterials } from './islandSkin'
 import type { Particles } from './particles'
 import { Terrain } from './terrain'
 import { Townsfolk } from './townsfolk'
 import { wagonsOf } from './wagons'
+
+/** Mezza larghezza di una persona, con le braccia o la gonna. */
+const width = ({ size, broad, skirt }: Look) => (skirt ? 0.35 : 0.31) * size * broad
 
 describe('chi abita le isole', () => {
 	const { islands, ports } = new Game(3).world
@@ -62,28 +65,43 @@ describe('chi abita le isole', () => {
 			})
 	}
 
-	it('nessuno cammina attraverso le cose, né dentro qualcun altro', () => {
-		for (const island of islands) {
+	for (const island of islands)
+		it(`sull'isola ${island.id} nessuno attraversa le cose, né le altre persone, né i carretti`, () => {
 			const terrain = new Terrain(island, ports)
-			for (const quarter of terrain.quarters) {
-				const folk = new Townsfolk(quarter, terrain, materials, particles)
-				let [walked, through, merged] = [0, 0, 0]
-				for (let i = 0; i < 2000; i++) {
-					folk.update(i * 0.1, 0.1, { rest: false, working: { work: true, step: true }, ship: true }, cast)
-					// Dentro gli edifici si entra apposta, lungo una linea; chi va da un posto all'altro gira attorno a tutto.
-					for (const p of folk.people) {
-						if (p.hidden || !p['act'] || !('to' in p['act'])) continue
+			for (const { port } of terrain.quarters) port.owner = 'player'
+			const folks = terrain.quarters.map(quarter => new Townsfolk(quarter, terrain, materials, particles))
+			const wagons = wagonsOf(terrain)
+			const everyone = folks.flatMap(folk => folk.people)
+			let [walked, through, merged, run, stuck] = [0, 0, 0, 0, 0]
+			for (let i = 0; i < 4000; i++) {
+				// Una notte in mezzo: tutti a casa insieme, e al mattino fuori.
+				const rest = i > 2200 && i < 3000
+				const hour = { rest, working: { work: true, step: true }, ship: i % 900 > 300 }
+				for (const folk of folks) folk.update(i * 0.1, 0.1, hour, cast)
+				for (const wagon of wagons) wagon.update(i * 0.1, 0.1, rest, wagons, cast)
+				if (i < 20) continue
+				const seen = everyone.filter(p => !p.hidden)
+				seen.forEach((p, k) => {
+					const act = p['act']
+					if (p.stuck > 8) stuck++
+					if (act && 'to' in act) {
 						walked++
+						// Dentro gli edifici si entra apposta, lungo una linea; chi va da un posto all'altro gira attorno a tutto.
 						if (terrain.obstacles.hit(p.x, p.z, 0.15)) through++
-						if (folk.people.some(o => o !== p && !o.hidden && Math.hypot(o.x - p.x, o.z - p.z) < 0.3)) merged++
 					}
-				}
-				expect(walked).toBeGreaterThan(200)
-				expect(through / walked).toBeLessThan(0.01)
-				expect(merged / walked).toBeLessThan(0.02)
+					// La larghezza vera dei corpi, spalle e gonne: anche alla porta del magazzino, anche chi sta fermo.
+					for (const o of seen.slice(k + 1)) if (Math.hypot(o.x - p.x, o.z - p.z) < width(p.look) + width(o.look)) merged++
+					for (const wagon of wagons) if (wagon.discs.slice(0, 6).some(d => Math.hypot(d.x - p.x, d.z - p.z) < d.r + width(p.look) - 0.15)) run++
+				})
 			}
-		}
-	})
+			expect(walked).toBeGreaterThan(2000)
+			expect(through / walked).toBeLessThan(0.01)
+			expect(merged).toBe(0)
+			// Chi scende dal carretto può sfiorare chi è lì accanto.
+			expect(run / walked).toBeLessThan(0.004)
+			// E nessuno resta bloccato per sempre a dare la precedenza.
+			expect(stuck / walked).toBeLessThan(0.02)
+		})
 
 	it('chi falcia si ferma alla fine del campo', () => {
 		let seen = 0
@@ -134,7 +152,7 @@ describe('chi abita le isole', () => {
 		expect(trips).toBeGreaterThan(4)
 		hour.rest = true
 		hour.working.work = hour.working.step = false
-		for (let i = 4000; i < 5200; i++) folk.update(i * 0.1, 0.1, hour, cast)
+		for (let i = 4000; i < 5700; i++) folk.update(i * 0.1, 0.1, hour, cast)
 		expect(cart.z).toBeLessThan(-5)
 		expect(folk.people.filter(p => !p.hidden).length).toBe(0)
 	})

@@ -429,10 +429,14 @@ export function writeSave({ world, map, vision }: Game, ship: Ship) {
 
 export const NO_TRIALS: Trials = { heal: false, hold: false, supplies: false, clock: false }
 
+/** Bordi morbidi: spenti, normali, massimi. */
+export type Smoothing = 0 | 1 | 2
+
 export interface Settings {
 	/** Dopo un trascinamento la visuale torna sulla nave. */
 	autoCenter: boolean
 	richEffects: boolean
+	smoothing: Smoothing
 	/** Nebbia a strati sul mare mai visto, invece di un velo piatto. */
 	cubeFog: boolean
 	/** I danni fatti e ricevuti, in numeri sopra le navi. */
@@ -446,11 +450,19 @@ export interface Settings {
 	sound: Volumes
 }
 
+/** Tre scelte pronte per la grafica. Ogni voce resta regolabile da sola. */
+export const PRESETS: { name: string; set: Pick<Settings, 'richEffects' | 'cubeFog' | 'smoothing'> }[] = [
+	{ name: 'Leggera', set: { richEffects: false, cubeFog: false, smoothing: 0 } },
+	{ name: 'Normale', set: { richEffects: true, cubeFog: true, smoothing: 1 } },
+	{ name: 'Massima', set: { richEffects: true, cubeFog: true, smoothing: 2 } },
+]
+
 export function loadSettings(): Settings {
 	const defaults: Settings = {
 		autoCenter: true,
 		// Chiave usata dalla prima versione del prototipo.
 		richEffects: localStorage.getItem('arrg2.effects') !== 'low',
+		smoothing: 1,
 		cubeFog: true,
 		damageNumbers: true,
 		debug: false,
@@ -480,7 +492,7 @@ export const clearBare = () => localStorage.removeItem(BARE_KEY)
 /** La scheda video si è interrotta: al prossimo avvio si parte leggeri, e si spiega perché. */
 export function markLost() {
 	if (!loadSettings().richEffects) localStorage.setItem(BARE_KEY, 'yes')
-	writeSettings({ ...loadSettings(), richEffects: false, cubeFog: false })
+	writeSettings({ ...loadSettings(), richEffects: false, cubeFog: false, smoothing: 0 })
 	localStorage.setItem(LOST_KEY, 'yes')
 }
 

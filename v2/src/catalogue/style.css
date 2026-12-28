@@ -1,0 +1,32 @@
+:root { color-scheme: dark; --ink: #f3e6c4; --deep: #0f2a36; --line: #2c5563; --gold: #ffc94a; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--deep); color: var(--ink); font: 16px/1.4 system-ui, sans-serif; }
+body.open { overflow: hidden; }
+header { padding: 28px clamp(16px, 4vw, 48px) 0; }
+h1 { margin: 0; font-size: clamp(26px, 4vw, 40px); line-height: 1.1; }
+header p { margin: 8px 0 18px; max-width: 62ch; opacity: 0.85; }
+nav { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px 8px; padding: 10px 0; }
+nav a { padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; color: inherit; text-decoration: none; }
+nav a:hover { border-color: var(--gold); color: var(--gold); }
+section { padding: 26px clamp(16px, 4vw, 48px) 8px; }
+h2 { margin: 0 0 14px; font-size: 24px; }
+h2 small { font-weight: 400; opacity: 0.6; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 18px 16px; }
+.card { display: flex; flex-direction: column; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.card canvas { width: 100%; height: auto; aspect-ratio: 1; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 6px; background: #17394a; }
+.card:hover canvas, .card:focus-visible canvas { border-color: var(--gold); }
+.card span { font-size: 14px; opacity: 0.75; }
+i { color: var(--gold); font-style: normal; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.viewer { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; background: var(--deep); }
+.viewer[hidden] { display: none; }
+.frame { flex: 1; min-height: 0; }
+.frame canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.viewer footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+.viewer p { flex: 1 1 200px; margin: 0; }
+.viewer p b { display: block; }
+.viewer p span { font-size: 14px; opacity: 0.75; font-variant-numeric: tabular-nums; }
+.viewer button { min-width: 44px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 4px; background: #17394a; color: inherit; font: inherit; cursor: pointer; }
+.viewer button:hover { border-color: var(--gold); }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

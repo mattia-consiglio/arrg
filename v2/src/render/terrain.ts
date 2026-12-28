@@ -1,3 +1,4 @@
+import type { Blocker } from './lights'
 import { shoreDistance } from '../sim/path'
 import type { GoodId, Biome, Island, Point, Port } from '../sim/types'
 import * as buildings from './buildings'
@@ -501,6 +502,15 @@ export class Terrain {
 	*decorIn(x0: number, z0: number, x1: number, z1: number, reach = 0) {
 		for (const d of this.decor) if (d.x >= x0 - reach && d.x < x1 + reach && d.z >= z0 - reach && d.z < z1 + reach) yield d
 	}
+
+	/** Ciò che di notte ferma la luce delle lampade: le case e gli alberi. */
+	get blockers() {
+		return (this.shady ??= [
+			...this.quarters.flatMap(q => this.homes(q)).map(({ x, z }) => ({ x, z, floor: this.ground({ x, z }), r: 1.7, high: 3 })),
+			...this.decor.filter(d => !d.small && typeof d.trunk === 'number' && d.trunk < 1).map(({ x, y, z, shade }) => ({ x, z, floor: y, r: Math.max(0.3, Math.min(1, shade.r * 0.45)), high: 4 })),
+		])
+	}
+	private shady?: Blocker[]
 
 	/** Mette qualcosa sul terreno. `draw` disegna attorno all'origine, già girato di `yaw`. */
 	private add(at: Point, yaw: number, shade: Decor['shade'], draw: Decor['draw'], { dry = 0.35, small = false, trunk = undefined as number | undefined, fenced = false } = {}) {

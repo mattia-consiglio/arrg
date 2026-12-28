@@ -1,3 +1,5 @@
+import { footShade } from './figures'
+import type { Smoothing } from '../ui/save'
 import * as THREE from 'three'
 import { isBeast, knowsHow, shipLength, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
@@ -230,6 +232,7 @@ export class View {
 	private height = 1
 	private pixelRatio = 1
 	private mostRatio = 2
+	private smoothing: Smoothing = 1
 	private slowFrames = 0
 
 	constructor(
@@ -239,10 +242,11 @@ export class View {
 		testing = false,
 		/** Dopo due cadute di fila: niente bordi levigati e niente effetti sull'acqua. */
 		bare = false,
+		smoothing: Smoothing = 1,
 	) {
 		this.renderer = new THREE.WebGLRenderer({
 			canvas,
-			antialias: !bare,
+			antialias: !bare && smoothing > 0,
 			powerPreference: bare ? 'default' : 'high-performance',
 		})
 		this.renderer.shadowMap.type = THREE.PCFShadowMap
@@ -337,6 +341,7 @@ export class View {
 		this.barrelGeometry = barrelGeometry()
 		this.layOut()
 		this.setRichEffects(richEffects)
+		this.setSmoothing(smoothing)
 		if (bare) for (const mesh of [this.wakes.mesh, this.hullWater.mesh, this.splashes.mesh, ...this.particles.meshes]) mesh.layers.disableAll()
 		if (testing) this.diagnosis = new Diagnosis(this.renderer, this.scene, this.testScenes())
 		else this.trail = new GraphicsTrail(this.renderer, () => this.situation(bare))
@@ -590,7 +595,22 @@ export class View {
 		this.clouds.enabled = on
 	}
 
+	/** Bordi morbidi: 0 spenti, 1 normali, 2 massimi. L'ombra diventa più fitta e sfumata; al massimo si disegna più in grande di quanto si vede. */
+	setSmoothing(level: Smoothing) {
+		const { shadow } = this.sun
+		this.smoothing = level
+		shadow.mapSize.setScalar([1536, 2048, 3072][level])
+		shadow.radius = [0.5, 1.8, 2.6][level]
+		// La mappa vecchia ha la misura sbagliata: three la rifà da sé.
+		shadow.map?.dispose()
+		shadow.map = null
+		this.pixelRatio = this.mostRatio
+		this.resize()
+	}
+
 	setRichEffects(on: boolean) {
+		// Senza le ombre vere, sotto ai piedi ne resta una leggera: nessuno sembra volare.
+		footShade.visible = !on
 		this.renderer.shadowMap.enabled = on
 		this.sun.castShadow = on
 		this.particles.setRich(on)
@@ -606,7 +626,7 @@ export class View {
 		this.width = window.innerWidth
 		this.height = window.innerHeight
 		// Su uno schermo molto grande si disegnano meno punti, e il browser li ingrandisce.
-		this.pixelRatio = Math.min(this.pixelRatio, window.devicePixelRatio, this.mostRatio, Math.max(0.75, Math.sqrt(MOST_PIXELS / (this.width * this.height))))
+		this.pixelRatio = Math.min(this.pixelRatio, window.devicePixelRatio * (this.smoothing === 2 ? 1.5 : 1), this.mostRatio, Math.max(0.75, Math.sqrt((MOST_PIXELS * (this.smoothing === 2 ? 2 : 1)) / (this.width * this.height))))
 		this.renderer.setPixelRatio(this.pixelRatio)
 		this.renderer.setSize(this.width, this.height, false)
 	}
@@ -914,12 +934,13 @@ export class View {
 		this.camera.updateMatrixWorld()
 
 		// L'ombra segue la visuale a passi interi, così non trema.
-		const step = (SHADOW_SPAN * 2) / 1536
+		const step = (SHADOW_SPAN * 2) / this.sun.shadow.mapSize.x
 		const sx = Math.round(cx / step) * step
 		const sz = Math.round(cz / step) * step
 		this.sun.position.set(sx + 35, 105, sz + 75)
 		this.sun.target.position.set(sx, 0, sz)
-		this.sun.shadow.intensity = 1 - t
+		// Di notte il sole non c'è: le ombre le fanno le lampade.
+		this.sun.shadow.intensity = (1 - t) * (1 - this.dark)
 	}
 
 	// --- Fotogramma ---

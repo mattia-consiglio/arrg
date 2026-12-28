@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import type { GoodId, Point } from '../sim/types'
 import { climb, doorstep, garden, MOLDS, RAILS } from './buildings'
 import { Crop } from './crops'
-import { drawPerson, loadOf, lookOf, PACE, type Cast, type Gesture, type Load, type Look, type Pose } from './figures'
+import { crowdOf, type Body, type Crowd, type Disc } from './crowd'
+import { drawPerson, LITTER, loadOf, lookOf, PACE, type Cast, type Gesture, type Load, type Look, type Pose } from './figures'
 import { Minecart, SPILL, STOP, TIPPING } from './minecart'
 import { Forge, PILE as INGOTS } from './forge'
 import { March } from './gait'
@@ -20,8 +21,17 @@ const PUSH = 4
 const BLADE = 1.35
 /** Quanto si tiene la destra sui sentieri, per non venirsi addosso. */
 const RIGHT = 0.5
-/** Quanto spazio resta tra due persone: più vicine, si scostano. */
-const APART = 0.78
+/** Mezza larghezza di una persona di taglia 1: con le braccia lungo i fianchi, oppure con la gonna che ondeggia. */
+const GIRTH = { arms: 0.35, skirt: 0.38 }
+/** Un carico lungo sporge davanti e dietro, gli altri un po' tutto attorno. */
+const LONG_LOAD = 0.58
+const WIDE_LOAD = 0.45
+/** Quanto ci si può allontanare dalla propria strada per girare attorno a qualcuno. */
+const DETOUR = 1.7
+/** Di quanto si gira un passo quando davanti c'è qualcuno: prima da una parte, poi dall'altra, poi di traverso. */
+const VEERS = [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]
+/** Le due corsie del portone del magazzino: si entra da una, si esce dall'altra. */
+const GATE = 0.78
 /** Covoni a terra al massimo: oltre, chi falcia si ferma a portarli via. */
 const PILE = 9
 /** Dopo un'assenza si rifanno in fretta gli ultimi secondi, così nessuno compare dal nulla. */
@@ -43,9 +53,9 @@ const INGOT: Load = { part: 'casting', color: 0xaab4bc, hold: 'arms' }
 type Act =
 	/** Camminare fino a un punto girando attorno agli ostacoli, o lungo una linea precisa. */
 	| { to: Point; pace?: number }
-	| { along: Point[]; pace?: number; gesture?: Gesture; chips?: number; each?: (done: number) => void }
+	| { along: Point[]; pace?: number; /** In fila: davanti a una porta stretta si aspetta il proprio turno. */ file?: boolean; gesture?: Gesture; chips?: number; each?: (done: number) => void }
 	/** Un gesto sul posto, guardando un punto. */
-	| { do: Gesture; secs: number; face?: Point; chips?: number }
+	| { do: Gesture; secs: number; face?: Point; chips?: number; /** Non si sposta per far passare. */ firm?: boolean }
 	/** Stare al chiuso, finché `until` non dice di uscire. */
 	| { inside: number; until?: () => boolean }
 type Routine = Generator<Act, void>
@@ -74,9 +84,12 @@ interface Ground {
 	floor: (p: Point) => number
 	/** C'è posto per tenere la destra, qui e poco più avanti? */
 	open: (p: Point, heading: number) => boolean
+	/** Qui si possono mettere i piedi? */
+	dry: (p: Point) => boolean
+	crowd: Crowd
 }
 
-class Person implements Pose {
+class Person implements Pose, Body {
 	x = 0
 	y = 0
 	z = 0
@@ -90,8 +103,17 @@ class Person implements Pose {
 	/** Dove sarebbe senza farsi da parte, e quanto si è scostato: lo scarto cambia sempre piano, anche nelle curve strette. */
 	private readonly line: Point = { x: 0, z: 0 }
 	private readonly aside: Point = { x: 0, z: 0 }
-	/** Dove lo spingono gli altri, troppo vicini. */
-	readonly push: Point = { x: 0, z: 0 }
+	seen = -Infinity
+	stuck = 0
+	push = 0
+	/** Per quanto ancora chiede strada. */
+	private urge = 0
+	/** Da che parte gira attorno a chi incontra. */
+	private veer = 1
+	private readonly disc: Disc = { x: 0, z: 0, r: 0, core: 0 }
+	readonly discs = [this.disc]
+	/** Metri fatti per raggiungere l'inizio di una linea precisa. */
+	private lead = 0
 	private act: Act | null = null
 	private course: Course | null = null
 	private gone = 0
@@ -102,12 +124,14 @@ class Person implements Pose {
 		this.beat = luck * 7
 	}
 
-	update(dt: number, { reach, floor, open }: Ground, chip: ((p: Pose, color: number) => void) | null) {
-		if (!this.act) this.begin(reach)
+	update(dt: number, ground: Ground, chip: ((p: Pose, color: number) => void) | null) {
+		const { floor, open } = ground
+		this.room()
+		if ((this.urge -= dt) <= 0) this.push = 0
+		if (!this.act) this.begin(ground.reach)
 		const act = this.act!
 		let aim = this.heading
 		const was = [this.x, this.z, this.heading]
-		let [ax, az] = [0, 0]
 		const before = this.beat
 		if ('inside' in act) {
 			this.left -= dt
@@ -127,26 +151,76 @@ class Person implements Pose {
 			const left = course.long - this.gone
 			// Si parte e ci si ferma in un paio di passi, non di colpo.
 			this.speed = Math.min(pace, this.speed + dt * PUSH, Math.sqrt(2 * PUSH * left) + 0.15)
-			this.gone += Math.min(left, dt * this.speed)
-			const at = course.at(this.gone)
+			const step = Math.min(left, dt * this.speed)
+			const at = course.at(this.gone + step)
 			// Sui sentieri ognuno tiene la sua destra; ai capi si arriva giusti.
+			let [ax, az] = [0, 0]
 			if ('to' in act && open(this.line, at.heading)) {
 				const wide = Math.min(1, this.gone / 2, (course.long - this.gone) / 2) * (RIGHT + (this.luck - 0.5) * 0.5)
 				;[ax, az] = [-Math.cos(at.heading) * wide, Math.sin(at.heading) * wide]
 			}
-			this.line.x = at.x
-			this.line.z = at.z
+			// Chi si era scostato molto rientra piano, senza scatti.
+			const ease = Math.min(1, dt * 2.5, (dt * 1.2) / (Math.hypot(ax - this.aside.x, az - this.aside.z) || 1))
+			const next = { x: at.x + this.aside.x + (ax - this.aside.x) * ease, z: at.z + this.aside.z + (az - this.aside.z) * ease }
+			// Chi si è scostato non finisce dentro le cose mentre rientra.
+			if (ground.crowd.free(this, this.disc, next) && (ground.dry(next) || !ground.dry(at))) {
+				this.gone += step
+				this.stuck = 0
+				this.settle(at, next)
+			} else {
+				const round = this.busy || ('along' in act && act.file && this.stuck < 2) ? null : this.around(ground, course, at.heading, Math.max(step, dt * 0.5))
+				if (round) {
+					// Chi in fila ha dovuto dare strada continua a farlo finché il passaggio non è libero.
+					if ('to' in act) this.stuck = Math.max(0, this.stuck - dt * 0.5)
+				} else {
+					this.speed = 0
+					this.stuck += dt
+				}
+			}
+			// Ognuno insiste con la sua forza, sempre diversa; chi è su una linea precisa non può cambiare strada, quindi passa prima.
+			if (this.stuck > 1) this.insist(this.luck + ('to' in act ? 1 : 2))
 			if (course.long > 0.05) aim = at.heading
-			if ('each' in act) act.each?.(this.gone)
-			if (this.gone >= course.long - 1e-4) this.act = null
+			if ('each' in act && this.gone > this.lead) act.each?.(this.gone - this.lead)
+			// Se il posto è già di qualcuno ci si ferma accanto; se la strada è chiusa se ne cerca un'altra.
+			if (this.gone >= course.long - 1e-4 || ('to' in act && this.stuck > 0.6 && left < 1.3)) this.stop()
+			else if ('to' in act && this.stuck > 2.5) {
+				this.veer = -this.veer
+				this.stuck = 0
+				this.stop()
+				this.retry = [act]
+			} else if ('along' in act && act.file && this.stuck > 3 && Math.hypot(act.along[0].x - this.x, act.along[0].z - this.z) > 0.9) {
+				// Spinto lontano dalla fila: ci torna girando attorno alle cose, e poi riprende.
+				this.stop()
+				this.retry = [{ to: act.along[0] }, act]
+			} else if ('along' in act && act.gesture && act.gesture !== 'push' && this.stuck > 4) {
+				// Qualcuno non si toglie da dove si deve lavorare: si smette, e si ricomincia altrove.
+				this.stop()
+			} else if ('to' in act && ground.crowd.pressed(this, this.disc)) {
+				// In una strettoia si torna indietro, si lascia passare e si riprova.
+				this.stop()
+				this.retry = [act]
+				this.act = { do: 'wait', secs: 1.4 }
+				this.left = 1.4
+			}
 		}
-		// Chi lavora con un attrezzo resta al suo posto: sono gli altri a girargli attorno.
-		if (!this.busy) [ax, az] = [ax + this.push.x, az + this.push.z]
-		const ease = Math.min(1, dt * 2.5)
-		this.aside.x += (ax - this.aside.x) * ease
-		this.aside.z += (az - this.aside.z) * ease
-		this.x = this.line.x + this.aside.x
-		this.z = this.line.z + this.aside.z
+		if ('do' in act && !this.busy && !act.firm) {
+			// Chi sta fermo senza attrezzi in mano fa posto a chi deve passare.
+			const pressed = ground.crowd.pressed(this, this.disc)
+			if (pressed) {
+				this.insist(pressed.push)
+				if (this.retry.length) this.left = Math.max(this.left, 0.8)
+			}
+			const away = pressed ?? ground.crowd.yield(this, this.disc)
+			if (away) {
+				const turn = Math.atan2(away.x, away.z)
+				for (const veer of [0, ...VEERS]) {
+					const next = { x: this.x + Math.sin(turn + veer) * dt * 0.7, z: this.z + Math.cos(turn + veer) * dt * 0.7 }
+					if (!ground.dry(next) || !ground.crowd.free(this, this.disc, next)) continue
+					this.settle(next, next)
+					break
+				}
+			}
+		}
 		this.heading += Math.atan2(Math.sin(aim - this.heading), Math.cos(aim - this.heading)) * Math.min(1, dt * 7)
 		if (!this.act || 'do' in this.act) this.speed = 0
 		// Le gambe seguono i metri fatti davvero. Anche girarsi sul posto è fare dei passetti.
@@ -154,6 +228,52 @@ class Person implements Pose {
 		const y = floor(this)
 		this.y += (y - this.y) * Math.min(1, dt * 9)
 	}
+
+	/** Quanto posto prende adesso. */
+	private room() {
+		const { size, broad, skirt } = this.look
+		const load = this.load && (this.load.hold !== 'shoulder' ? WIDE_LOAD : LONG_LOAD)
+		const core = (skirt ? GIRTH.skirt : GIRTH.arms) * size * broad
+		Object.assign(this.disc, { x: this.x, z: this.z, r: Math.max(core + 0.04, load ?? 0), core })
+	}
+
+	private settle(line: Point, { x, z }: Point) {
+		this.line.x = line.x
+		this.line.z = line.z
+		this.aside.x = x - line.x
+		this.aside.z = z - line.z
+		this.disc.x = this.x = x
+		this.disc.z = this.z = z
+	}
+
+	/** Un passo di lato, per girare attorno a chi sta davanti senza perdere la strada. */
+	private around({ crowd, dry }: Ground, course: Course, heading: number, step: number) {
+		for (const veer of this.stuck > 1.5 ? [...VEERS, 2.6, -2.6] : VEERS) {
+			const turn = heading - veer * this.veer
+			const next = { x: this.x + Math.sin(turn) * step, z: this.z + Math.cos(turn) * step }
+			const gone = Math.min(course.long, this.gone + step * Math.max(0, Math.cos(veer)))
+			const line = course.at(gone)
+			if (Math.hypot(next.x - line.x, next.z - line.z) > DETOUR || !dry(next) || !crowd.free(this, this.disc, next)) continue
+			if (veer < 0) this.veer = -this.veer
+			this.gone = gone
+			this.settle(line, next)
+			return true
+		}
+		return false
+	}
+
+	private insist(push: number) {
+		this.push = Math.max(this.push, push)
+		this.urge = 2
+	}
+
+	/** Finito di camminare: si riparte da dove si è davvero. */
+	private stop() {
+		this.act = null
+		this.stuck = 0
+		this.settle(this, this)
+	}
+	private retry: Act[] = []
 
 	get busy() {
 		return this.gesture !== null && this.gesture !== 'talk' && this.gesture !== 'wait' && this.gesture !== 'lift'
@@ -167,7 +287,7 @@ class Person implements Pose {
 	}
 
 	private begin(reach: (a: Point, b: Point) => Point[]) {
-		const act = (this.act = this.routine.next().value as Act)
+		const act = (this.act = this.retry.shift() ?? (this.routine.next().value as Act))
 		this.hidden = 'inside' in act
 		this.gone = 0
 		this.gesture = 'do' in act ? act.do : 'along' in act ? (act.gesture ?? null) : null
@@ -175,8 +295,9 @@ class Person implements Pose {
 		else if ('do' in act) this.left = act.secs
 		else {
 			// Chi ha dovuto scostarsi riprende il giro da dov'è.
-			const away = 'along' in act && Math.hypot(act.along[0].x - this.line.x, act.along[0].z - this.line.z) > 0.05
-			this.course = new Course('to' in act ? reach({ ...this.line }, act.to) : away ? [{ ...this.line }, ...act.along] : act.along)
+			const away = 'along' in act ? Math.hypot(act.along[0].x - this.line.x, act.along[0].z - this.line.z) : 0
+			this.lead = away > 0.05 ? away : 0
+			this.course = new Course('to' in act ? reach({ ...this.line }, act.to) : this.lead ? [{ ...this.line }, ...('file' in act ? act.along.slice(1) : act.along)] : act.along)
 		}
 	}
 }
@@ -198,6 +319,11 @@ export class Townsfolk {
 	private readonly crops: Crop[] = []
 	private readonly sheaves: Sheaf[] = []
 	private readonly homes: { door: Point; inner: Point; yaw: number; y: number; plants: { stand: Point; face: Point } | null }[]
+	private readonly crowd: Crowd
+	/** Chi sta tornando a ogni casa: gli si lascia libera la porta. */
+	private readonly bound: Set<Person>[]
+	/** Quando è uscito l'ultimo, da ogni casa. */
+	private readonly left: number[]
 	/** Quante persone stanno passando da ogni porta. */
 	private readonly doors: number[]
 	/** I ceppi su cui battono gli artigiani. */
@@ -222,6 +348,10 @@ export class Townsfolk {
 		// Senza case all'asciutto si dorme in magazzino.
 		if (!this.homes.length) this.homes.push({ door: this.yard(), inner: this.yard(), yaw, y: terrain.ground(this.yard()), plants: null })
 		this.doors = this.homes.map(() => 0)
+		this.left = this.homes.map(() => -9)
+		this.bound = this.homes.map(() => new Set())
+		this.crowd = crowdOf(terrain)
+		this.ground = { reach: this.reach, floor: this.floor, open: this.open, dry: this.tread, crowd: this.crowd }
 		this.good = port.makes?.good ?? port.turns?.to ?? null
 
 		for (const { kind, middle, base, yaw, seed, lift, area } of terrain.plots(quarter)) {
@@ -284,6 +414,7 @@ export class Townsfolk {
 		this.hour = hour
 		if (this.seen !== null && time - this.seen > 3) this.behind = Math.min(CATCH_UP, time - this.seen)
 		this.seen = time
+		this.crowd.mark(time, this.people)
 		if (this.behind > 0) {
 			const start = performance.now()
 			while (this.behind > 0 && performance.now() - start < CATCH_BUDGET) {
@@ -303,34 +434,7 @@ export class Townsfolk {
 		for (const crop of this.crops) crop.update(this.clock, dt)
 		this.cart?.tick(dt)
 		this.forge?.tick(dt, this.hour.working[this.forgeJob])
-		this.spread()
 		for (const person of this.people) person.update(dt, this.ground, live ? this.chip : null)
-	}
-
-	/** Nessuno sta dentro qualcun altro: chi si trova troppo vicino si scosta un poco, se di là è libero. */
-	private spread() {
-		for (const { push } of this.people) push.x = push.z = 0
-		this.people.forEach((a, i) => {
-			if (a.hidden) return
-			for (let j = i + 1; j < this.people.length; j++) {
-				const b = this.people[j]
-				if (b.hidden) continue
-				let [dx, dz] = [a.x - b.x, a.z - b.z]
-				const far = Math.hypot(dx, dz)
-				if (far > APART) continue
-				// Uno esattamente sull'altro: si va dalla parte del più fortunato.
-				if (far < 0.02) [dx, dz] = [Math.sin(a.luck * 6), Math.cos(a.luck * 6)]
-				const by = (APART - far) / Math.max(far, 0.02)
-				for (const [p, way] of [[a, 1], [b, -1]] as const) {
-					p.push.x += dx * by * way
-					p.push.z += dz * by * way
-				}
-			}
-			const { push } = a
-			const long = Math.hypot(push.x, push.z)
-			if (long > 0.6) [push.x, push.z] = [(push.x / long) * 0.6, (push.z / long) * 0.6]
-			if (long && this.terrain.obstacles.hit(a.x + push.x, a.z + push.z, 0.25)) push.x = push.z = 0
-		})
 	}
 
 	private draw(cast: Cast) {
@@ -348,12 +452,12 @@ export class Townsfolk {
 			if (this.clock > since) cast.put('dead', matrix.makeRotationY(turn + high * 5).setPosition(x + drift, this.terrain.ground({ x, z }) + 0.05 + high * 3.2, z), DEAD[Math.floor(turn * 7) % DEAD.length])
 		}
 		if (!this.crops.length) return
-		const { part, color } = loadOf(this.crops[0].kind)
+		const { part, color, basket } = loadOf(this.crops[0].kind)
 		for (const { x, z, yaw } of this.sheaves) {
 			matrix.makeRotationY(yaw).setPosition(x, this.terrain.ground({ x, z }) + 0.36, z)
-			if (part === 'heap') {
+			if (basket) {
 				cast.put('basket', matrix)
-				cast.put('heap', matrix, color)
+				cast.put(part, matrix, color)
 			} else cast.put(part, matrix.multiply(this.flat), color)
 		}
 	}
@@ -382,7 +486,8 @@ export class Townsfolk {
 		const [sin, cos] = [Math.sin(heading), Math.cos(heading)]
 		return [0, 0.8, 1.6].every(ahead => !this.terrain.obstacles.hit(x + sin * ahead - cos * RIGHT, z + cos * ahead + sin * RIGHT, ELBOWS + 0.2))
 	}
-	private readonly ground: Ground = { reach: this.reach, floor: this.floor, open: this.open }
+	private readonly tread = (p: Point) => !this.terrain.obstacles.hit(p.x, p.z, 0.25) && this.floor(p) > 0.35
+	private readonly ground: Ground
 
 	private readonly chip = ({ x, y, z, heading, gesture }: Pose, color: number) => {
 		const [sin, cos] = [Math.sin(heading), Math.cos(heading)]
@@ -404,6 +509,7 @@ export class Townsfolk {
 		me.place(this.homes[home].inner, this.homes[home].y)
 		me.routine = this.live(me, home, day)
 		this.people.push(me)
+		this.crowd.join(me)
 	}
 
 	/** La fonderia: chi porta il minerale, chi cola, chi svuota le forme sotto la tettoia e chi da lì porta tutto in magazzino. */
@@ -431,21 +537,40 @@ export class Townsfolk {
 		const { door, inner } = this.homes[home]
 		for (;;) {
 			// Ognuno si sveglia con i suoi tempi.
-			yield { inside: 1 + me.luck * 14, until: () => !this.hour.rest }
-			yield* this.cross(home, [inner, door])
+			yield { inside: 1 + me.luck * 14, until: () => !this.hour.rest && this.vacant(home) }
+			yield* this.cross(me, home, [inner, door])
 			while (!this.hour.rest) yield* day(me)
 			yield { do: 'wait', secs: me.luck * 6 }
-			yield { to: door }
+			yield* this.knock(me, home)
 			me.load = null
-			yield* this.cross(home, [door, inner])
+			yield* this.cross(me, home, [door, inner])
 		}
 	}
 
+	/** Si può uscire: davanti non c'è nessuno, e nessuno sta per entrare. */
+	private vacant(home: number) {
+		const { door, inner } = this.homes[home]
+		// Se un altro ha appena avuto il permesso di uscire, si aspetta che sia fuori.
+		if (this.clock - this.left[home] < 2) return false
+		const free = [inner, door].every(p => this.crowd.vacant(p, 0.45)) && ![...this.bound[home]].some(o => !o.hidden && Math.hypot(o.x - door.x, o.z - door.z) < 4)
+		if (free) this.left[home] = this.clock
+		return free
+	}
+
+	/** Torna a casa e aspetta che la porta sia libera. */
+	private *knock(me: Person, home: number): Routine {
+		const { door, yaw } = this.homes[home]
+		this.bound[home].add(me)
+		yield { to: facing(door, yaw, 0, 0.9) }
+		while (this.doors[home]) yield { do: 'wait', secs: 0.4, face: door }
+	}
+
 	/** Passa dalla porta di casa, che resta aperta finché serve. */
-	private *cross(home: number, along: Point[]): Routine {
+	private *cross(me: Person, home: number, along: Point[]): Routine {
 		this.doors[home]++
-		yield { along, pace: 1.3 }
+		yield { along, pace: 1.3, file: true }
 		this.doors[home]--
+		this.bound[home].delete(me)
 	}
 
 	/** Un punto del paese all'asciutto: dove la costa rientra si va verso l'interno. */
@@ -462,26 +587,41 @@ export class Townsfolk {
 	/** Entra in magazzino, posa ciò che ha in mano e prende `take`. */
 	private *store(me: Person, take: Load | null): Routine {
 		const { depot } = this.quarter
-		const side = (me.luck - 0.5) * 1.6
 		if (!depot) {
 			yield { to: this.yard() }
 			yield { do: 'lift', secs: 1.6 }
 			me.load = take
 			return
 		}
-		const gate = facing(depot.spot, depot.yaw, side, 4.4)
-		const deep = facing(depot.spot, depot.yaw, side, 0.2)
-		yield { to: gate }
-		yield { along: [gate, deep], pace: 1.7 }
+		// Una corsia per entrare e una per uscire: dentro si posa da una parte e si prende dall'altra, uno alla volta.
+		const at = (side: number, ahead: number) => facing(depot.spot, depot.yaw, side * GATE, ahead)
+		const { line, busy } = this.crowd.queue(depot)
+		// Chi trova altri davanti fa la fila lungo la facciata, e avanza quando tocca a lui.
+		const slot = (i: number) => at(3.4 + i * 1.35, 3.7)
+		if (this.crowd.awake(line).length || this.crowd.awake(busy).length > 2) yield { to: slot(this.crowd.awake(line).length) }
+		line.add(me)
+		for (let place = -1; ; ) {
+			const now = this.crowd.awake(line).indexOf(me)
+			if (now <= 0 && this.crowd.awake(busy).length < 3) break
+			if (now !== place && place >= 0) yield { to: slot(now) }
+			else yield { do: 'wait', secs: 0.5, face: at(0, 3) }
+			place = now
+		}
+		line.delete(me)
+		busy.add(me)
+		yield { to: at(1, 3.7) }
+		yield { along: [at(1, 3.4), at(1, 0.2)], file: true }
 		if (me.load) {
 			me.load = null
-			yield { do: 'lift', secs: 1.8, face: facing(depot.spot, depot.yaw, side, -3) }
+			yield { do: 'lift', secs: 1.8, face: at(1, -3), firm: true }
 		}
+		yield { along: [at(1, 0.2), at(-1, 0.2)], file: true }
 		if (take) {
-			yield { do: 'lift', secs: 1.6, face: facing(depot.spot, depot.yaw, side, -3) }
+			yield { do: 'lift', secs: 1.6, face: at(-1, -3), firm: true }
 			me.load = take
 		}
-		yield { along: [deep, gate], pace: 1.7 }
+		yield { along: [at(-1, 0.2), at(-1, 3.4)], file: true }
+		busy.delete(me)
 	}
 
 	/** Senza lavoro c'è sempre qualcosa da fare: le piante di casa, la spesa, due chiacchiere se c'è con chi. */
@@ -506,11 +646,11 @@ export class Townsfolk {
 		if (luck < 0.8) {
 			yield* this.store(me, loadOf('food'))
 			if (this.hour.rest) return
-			yield { to: home.door }
-			yield* this.cross(mine, [home.door, home.inner])
+			yield* this.knock(me, mine)
+			yield* this.cross(me, mine, [home.door, home.inner])
 			me.load = null
-			yield { inside: 6 + me.luck * 10 }
-			return yield* this.cross(mine, [home.inner, home.door])
+			yield { inside: 6 + me.luck * 10, until: () => this.vacant(mine) }
+			return yield* this.cross(me, mine, [home.inner, home.door])
 		}
 		yield { to: this.dry(12 + me.luck * 9, me.luck < 0.5 ? 3.8 : -3.2) }
 		this.lonely.add(me)
@@ -631,7 +771,7 @@ export class Townsfolk {
 				cart.leave(me)
 				return
 			}
-			yield inside ? { inside: 0.1 } : { do: 'wait', secs: 0.1, face }
+			yield inside ? { inside: 0.1 } : { do: 'wait', secs: 0.1, face, firm: true }
 		}
 	}
 
@@ -641,7 +781,7 @@ export class Townsfolk {
 		const { site, yaw } = this.quarter
 		const at = (x: number, z: number) => facing(site, yaw, side * x, z)
 		/** Quanto si sta dietro al carrello, e di lato. */
-		const [back, half] = [1.55, 0.34]
+		const [back, half] = [1.55, 0.44]
 		const deep = [at(1.12, -3), at(half, RAILS.in - back)]
 		yield { to: at(1.12, 6) }
 		yield { along: [at(1.12, 6), ...deep], pace: 1.5 }
@@ -789,7 +929,7 @@ export class Townsfolk {
 		}
 		yield { do: 'lift', secs: 2, face: at(to + 1) }
 		this.leaves = []
-		me.load = { part: 'heap', color: DEAD[0], hold: 'head' }
+		me.load = LITTER
 		yield { to: this.dry(26, 11) }
 		me.load = null
 		yield { do: 'lift', secs: 1.6 }

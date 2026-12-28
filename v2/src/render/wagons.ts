@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { GoodId, Point } from '../sim/types'
+import { crowdOf, type Body, type Crowd, type Disc } from './crowd'
 import { drawBeast, drawPerson, loadOf, lookOf, type Beast, type Cast, type Load, type Look, type Part, type Pose } from './figures'
 import type { Quarter, Terrain } from './terrain'
 import { Course, soften } from './trails'
@@ -26,10 +27,13 @@ const HOP = 1.1
 const HEAVE = 1.5
 const COATS = { donkey: [0x8f857b, 0x7a6a5c, 0xa89a88], horse: [0x7a4a2c, 0x5a3a28, 0xb58a5a, 0xd8cbb8] }
 
+/** Quanto posto occupa: distanza dalla bestia e mezza larghezza di ogni pezzo. */
+const TRAIN: [number, number][] = [[-1.1, 0.35], [-0.35, 0.45], [0.45, 0.45], [1.4, 0.6], [2, 0.8], [2.9, 0.8]]
+
 const goodOf = ({ port }: Quarter): GoodId => port.makes?.good ?? port.turns?.to ?? 'food'
 
 /** Dove sta ogni pezzo nel cassone, rispetto all'asse: i pezzi lunghi di fianco, gli altri in due file. */
-const LONGS = new Set<Part>(['log', 'planks'])
+const LONGS = new Set<Part>(['log', 'planks', 'sheaf', 'canes', 'sack', 'bolts', 'gunbarrel'])
 const slotsOf = (part: Part): [number, number, number][] =>
 	LONGS.has(part)
 		? [[-0.4, 0.32, 0], [0, 0.32, 0], [0.4, 0.32, 0], [-0.2, 0.56, 0], [0.2, 0.56, 0]]
@@ -70,7 +74,7 @@ interface Halt {
 }
 
 /** Un carretto tirato da un asino o da un cavallo, che fa la spola tra due porti. */
-export class Wagon {
+export class Wagon implements Body {
 	x = 0
 	z = 0
 	private walked = 0
@@ -81,6 +85,13 @@ export class Wagon {
 	private down = 0
 	private load: Load
 	private count: number
+	hidden = false
+	seen = -Infinity
+	stuck = 0
+	readonly push = 0
+	/** Il muso, il corpo, le stanghe, il carro e chi è sceso. */
+	readonly discs: Disc[] = [...TRAIN.map(([, core]) => ({ x: 0, z: 0, r: core + 0.05, core })), { x: 0, z: 0, r: 0, core: 0 }]
+	private readonly crowd: Crowd
 	private readonly beast: Beast
 	private readonly look: Look
 	private readonly driver = { x: 0, y: 0, z: 0, heading: 0, march: null, gesture: 'drive', beat: 0, load: null } as Pose & Point & { y: number }
@@ -96,6 +107,18 @@ export class Wagon {
 		this.load = loadOf(goodOf(ends[at < stops[0] ? 0 : 1]))
 		this.count = slotsOf(this.load.part).length
 		Object.assign(this, this.spot(0))
+		this.crowd = crowdOf(terrain)
+		this.crowd.join(this)
+		this.trace()
+	}
+
+	private trace() {
+		TRAIN.forEach(([behind], i) => Object.assign(this.discs[i], this.spot(behind * this.beast.size)))
+	}
+
+	/** La strada davanti è libera? Se c'è qualcuno la bestia si ferma e aspetta. */
+	private open(far: number) {
+		return TRAIN.slice(0, 2).every(([behind], i) => this.crowd.free(this, this.discs[i], this.spot(behind * this.beast.size - far)))
 	}
 
 	private spot(behind: number) {
@@ -108,6 +131,7 @@ export class Wagon {
 		const [a, b] = this.ends
 		const closed = rest || a.port.owner !== b.port.owner
 		let speed = 0
+		this.crowd.mark(time, [this])
 		if (this.halted === null) {
 			const { long } = this.course
 			const ahead = others.some(o => o !== this && o.course === this.course && (o.at - this.at + long) % long < GAP)
@@ -115,11 +139,17 @@ export class Wagon {
 			const next = gap(this.stops[0]) < gap(this.stops[1]) ? 0 : 1
 			const stop = gap(this.stops[next])
 			if (!ahead) speed = SPEED * Math.min(1, 0.25 + stop / 3)
-			if (stop <= dt * speed + 1e-3) {
+			if (this.open(dt * speed)) this.stuck = 0
+			else {
+				speed = 0
+				this.stuck += dt
+			}
+			if (speed && stop <= dt * speed + 1e-3) {
 				this.at = this.stops[next]
 				this.halted = { spent: 0, from: this.load, to: loadOf(goodOf(this.ends[1 - next])) }
 			} else this.at = (this.at + dt * speed) % long
 		} else this.halted = this.serve(this.halted, dt, closed)
+		this.trace()
 		this.walked += dt * speed
 		this.rolled += (dt * speed) / WHEEL
 		this.gait += (speed / SPEED - this.gait) * Math.min(1, dt * 5)
@@ -156,10 +186,10 @@ export class Wagon {
 		cast.put('wagon', frame)
 		for (const s of [-1, 1]) cast.put('wheel', piece.makeRotationX(this.rolled).setPosition(s * 0.76, 0, 0).premultiply(frame))
 		for (const [x, y, z] of slotsOf(this.load.part).slice(0, this.count)) {
-			const { part, color } = this.load
-			if (part === 'heap') cast.put('basket', piece.makeTranslation(x, y - 0.16, z).premultiply(frame))
+			const { part, color, basket } = this.load
+			if (basket) cast.put('basket', piece.makeTranslation(x, y - 0.16, z).premultiply(frame))
 			// I covoni si coricano, il resto va com'è.
-			piece.makeRotationX(part === 'sheaf' ? Math.PI / 2 : 0).setPosition(x, part === 'heap' ? y - 0.16 : y, z)
+			piece.makeRotationX(part === 'sheaf' || part === 'canes' ? -Math.PI / 2 : 0).setPosition(x, basket ? y - 0.16 : y, z)
 			cast.put(part, piece.premultiply(frame), color)
 		}
 
@@ -169,6 +199,7 @@ export class Wagon {
 		floor.y = terrain.ground(floor)
 		const rise = Math.sin(Math.PI * down) * 0.5
 		seat.lerp(floor, down)
+		Object.assign(this.discs[TRAIN.length], { x: seat.x, z: seat.z, r: down > 0.3 ? 0.4 : 0, core: down > 0.3 ? 0.36 : 0 })
 		Object.assign(driver, { x: seat.x, y: seat.y + rise, z: seat.z })
 		driver.heading = heading - (Math.PI / 2) * down
 		driver.gesture = down > 0.5 ? 'lift' : 'drive'

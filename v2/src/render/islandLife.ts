@@ -178,7 +178,7 @@ export class IslandLife {
 	private readonly mirror = new THREE.Matrix4().makeScale(-1, 1, 1)
 
 	constructor(
-		terrains: Terrain[],
+		private readonly terrains: Terrain[],
 		private readonly materials: IslandMaterials,
 		private readonly particles: Particles,
 	) {
@@ -285,21 +285,36 @@ export class IslandLife {
 		this.cast.end()
 	}
 
+	private floor(p: Point) {
+		return Math.max(...this.terrains.map(terrain => terrain.ground(p)))
+	}
+
 	/** La luce del faro: ferma attorno alla torre, e una striscia che corre sull'acqua sotto il fascio. */
-	shine(lights: Lights, power: number) {
+	shine(lights: Lights, power: number, focus: Point, reach: number) {
 		if (!this.group.visible) return
+		// Persone, carretti, alberi e case fermano la luce delle lampade.
+		for (const terrain of this.terrains) for (const blocker of terrain.blockers) if (Math.hypot(blocker.x - focus.x, blocker.z - focus.z) < reach) lights.block(blocker)
+		for (const { folk, quarter } of this.settlements) {
+			if (Math.hypot(quarter.site.x - focus.x, quarter.site.z - focus.z) > NEAR) continue
+			for (const { hidden, x, y, z, look } of folk.people) if (!hidden) lights.block({ x, z, floor: y, r: (look.skirt ? 0.3 : 0.24) * look.size, high: 1.8 * look.size })
+		}
+		for (const { discs, x, z } of this.wagons) {
+			if (Math.hypot(x - focus.x, z - focus.z) > NEAR) continue
+			const floor = this.terrains[0] ? this.floor({ x, z }) : 0
+			discs.slice(1, 6).forEach(({ x, z, core }) => lights.block({ x, z, floor, r: core * 0.7, high: 1.4 }))
+		}
 		for (const { mesh, ground } of this.beams) {
 			if (!mesh.visible) continue
 			const { x, y, z } = mesh.position
-			lights.add({ x, y, z, floor: ground, reach: 17, color: LAMPLIGHT, power: power * 0.6 })
+			lights.add({ x, y, z, floor: ground, reach: 17, color: LAMPLIGHT, power: power * 0.6, vague: true })
 			const [sin, cos] = [Math.sin(mesh.rotation.y), Math.cos(mesh.rotation.y)]
 			// Sull'acqua il fascio lascia un chiarore largo che cresce dove il cono la tocca; dietro la torre, appena un'ombra di luce.
 			for (let i = 0; i < 6; i++) {
 				const t = (i + 1.2) / 6.2
 				const far = BEAM.long * t
-				lights.add({ x: x + sin * far, y: 0, z: z + cos * far, floor: 0, reach: 8 + 16 * t, color: BEAMLIGHT, power: power * 0.15 * Math.sin(Math.PI * (0.05 + t * 0.85)) })
+				lights.add({ x: x + sin * far, y: 0, z: z + cos * far, floor: 0, reach: 8 + 16 * t, color: BEAMLIGHT, vague: true, power: power * 0.15 * Math.sin(Math.PI * (0.05 + t * 0.85)) })
 			}
-			lights.add({ x: x - sin * 30, y: 0, z: z - cos * 30, floor: 0, reach: 15, color: BEAMLIGHT, power: power * 0.05 })
+			lights.add({ x: x - sin * 30, y: 0, z: z - cos * 30, floor: 0, reach: 15, color: BEAMLIGHT, vague: true, power: power * 0.05 })
 		}
 	}
 
