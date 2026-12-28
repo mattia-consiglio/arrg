@@ -194,13 +194,13 @@ export const NO_GOODS = Object.fromEntries(GOOD_IDS.map(id => [id, 0])) as Goods
 export const STARTING_GOODS: Goods = { ...NO_GOODS, food: 12, water: 12, rum: 6 }
 export const STARTING_MOOD = 80
 
-export const GEAR: Record<GearId, { name: string; effect: string; price: number; /** Vuole i materiali già dal primo livello. */ crafted?: true }> = {
+export const GEAR: Record<GearId, { name: string; effect: string; price: number }> = {
 	hull: { name: 'Scafo rinforzato', effect: 'vita', price: 70 },
 	guns: { name: 'Batteria navale', effect: 'attacco', price: 80 },
 	sails: { name: 'Velatura completa', effect: 'velocità', price: 60 },
-	armour: { name: 'Corazza di scaglie', effect: 'vita', price: 400, crafted: true },
+	armour: { name: 'Corazza di scaglie', effect: 'vita', price: 400 },
 }
-/** Da questo livello in su i materiali sono obbligatori: prima fanno solo risparmiare, o non servono. */
+/** Da questo livello in su porti e navi della flotta chiedono materiali: prima basta l'oro, o non si potrebbe cominciare. */
 export const MATERIALS_FROM = 3
 /** Un materiale, quanto ne serve per il primo livello, e da quale livello si aggiunge. */
 type Need = [good: GoodId, amount: number, from?: number]
@@ -215,8 +215,8 @@ export const RECIPES: Record<RecipeId, Need[]> = {
 	sails: [['plank', 2], ['cloth', 2, 3], ['jewel', 0.25, 12]],
 	armour: [['scale', 1], ['ingot', 3]],
 	trader: [['plank', 8]],
-	ward: [['plank', 8], ['ingot', 3]],
-	bomb: [['plank', 5], ['cannon', 1]],
+	ward: [['plank', 10]],
+	bomb: [['plank', 8]],
 }
 /** Per far salire di livello una nave della flotta. */
 export const SHIP_NEEDS: Record<'cargo' | WarshipId, Need[]> = {
@@ -250,7 +250,7 @@ export const MAKER_NEEDS: Partial<Record<GoodId, Need[]>> = {
 	bullion: [['plank', 3], ['ingot', 2, 5], LUXURY],
 	jewel: [['plank', 3], ['cloth', 2, 5], LUXURY],
 }
-/** Con i materiali si paga almeno il lavoro, questa parte del prezzo. */
+/** Oltre ai materiali si paga il lavoro, almeno questa parte del prezzo. */
 export const LABOUR = 0.4
 export const GEAR_IDS: GearId[] = ['hull', 'guns', 'sails', 'armour']
 export const NO_GEAR: Gear = { hull: 0, guns: 0, sails: 0, armour: 0 }

@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { cargoUsed } from '../sim/progress'
+import { GOOD_IDS, GOODS } from '../sim/data'
+import { cargoUsed, unitsOf } from '../sim/progress'
 import { Gold, HoldBar, IconButton, Tabs } from './controls'
 import { FleetTab, PortsTab, YardLine } from './FleetPanels'
-import { clock } from './format'
+import { capacity, clock } from './format'
 import { Icon, type IconName } from './Icon'
-import { Materials, Panel, type Props } from './Panels'
+import { Costs, Panel, type Props } from './Panels'
 import { FlowTab } from './Flow'
 import { callersOf, PortLink, stateOf, type Links } from './PortPage'
 import { Summary } from './RouteEditor'
+import { RouteMap } from './RouteMap'
 import { Select } from './Select'
 import { ShipDeals } from './ShipDeals'
 import { SeasTab } from './Seas'
@@ -137,17 +139,23 @@ export function RouteCard({ route, hud, session, close, edit, openPort }: Props 
 					</span>
 				</span>
 			</div>
-			{route.stops.length > 1 && (
-				<p className="stops">
-					{route.stops.map(({ portId }, i) => (
-						<span key={i}>
-							{i > 0 && ' ► '}
-							<PortLink port={ports.find(p => p.id === portId)!} open={openPort} />
-						</span>
-					))}
-				</p>
-			)}
-			{route.stops.length > 1 && <Summary stops={route.stops} session={session} />}
+			<div className="voyage">
+				<div>
+					{route.stops.length > 1 && (
+						<p className="stops">
+							{route.stops.map(({ portId }, i) => (
+								<span key={i}>
+									{i > 0 && ' ► '}
+									<PortLink port={ports.find(p => p.id === portId)!} open={openPort} />
+								</span>
+							))}
+						</p>
+					)}
+					{route.stops.length > 1 && <Summary stops={route.stops} session={session} />}
+					{route.state !== 'lost' && <Aboard route={route} session={session} />}
+				</div>
+				<RouteMap route={route} session={session} />
+			</div>
 			<div className="row">
 				{!route.selling && (
 					<IconButton icon="map" label="Scegli porti, carichi e percorso sulla mappa" fire={route.stops.length < 2} act={() => edit(route.id)}>
@@ -173,11 +181,6 @@ export function RouteCard({ route, hud, session, close, edit, openPort }: Props 
 					</IconButton>
 				)}
 			</div>
-			{route.gold > 0 && (
-				<p className="lead with-icon">
-					<Icon name="gold" size={22} /> A bordo: {route.gold} oro, tuo all'arrivo a {hud.owned.find(p => p.id === route.stops[0].portId)?.name}
-				</p>
-			)}
 			{route.state !== 'lost' && <ShipDeals shipId={route.shipId} session={session} />}
 			{route.stops.length > 1 && (
 				<label className="row">
@@ -196,6 +199,29 @@ export function RouteCard({ route, hud, session, close, edit, openPort }: Props 
 	)
 }
 
+/** Ciò che la nave ha a bordo adesso. */
+function Aboard({ route: { cargo, gold, hold, stops }, session }: { route: RouteInfo; session: Session }) {
+	const goods = GOOD_IDS.filter(id => unitsOf(cargo, id) > 0)
+	return (
+		<div className="aboard" aria-label="A bordo adesso">
+			<span title="Stiva">
+				<Icon name="hold" size={24} /> {cargoUsed(cargo)}/{capacity(hold)}
+			</span>
+			{goods.map(id => (
+				<span key={id}>
+					<Icon name={id} size={24} /> <b>{unitsOf(cargo, id)}</b> <small>{GOODS[id].name.toLowerCase()}</small>
+				</span>
+			))}
+			{gold > 0 && (
+				<span>
+					<Icon name="gold" size={24} /> <b>{gold}</b> <small>tuo all'arrivo a {session.game.world.ports.find(p => p.id === stops[0].portId)?.name}</small>
+				</span>
+			)}
+			{!goods.length && !gold && <small>Stiva vuota</small>}
+		</div>
+	)
+}
+
 function Upgrade({ route, hud, session }: { route: RouteInfo; hud: Hud; session: Session }) {
 	if (route.level >= hud.level)
 		return <small>Nave al livello massimo per ora: non può superare il tuo ({hud.level}).</small>
@@ -209,10 +235,9 @@ function Upgrade({ route, hud, session }: { route: RouteInfo; hud: Hud; session:
 				disabled={hud.gold < cost || !ready}
 				act={() => session.upgradeTrader(route.id)}
 			>
-				Porta al livello {route.level + 1} <Gold value={cost} />
+				Migliora al livello {route.level + 1}
 			</IconButton>
-			{hud.gold < cost && <small>Ti mancano {cost - hud.gold} oro</small>}
-			<Materials bill={bill} />
+			<Costs bill={bill} gold={hud.gold} />
 		</>
 	)
 }

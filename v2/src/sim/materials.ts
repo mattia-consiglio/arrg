@@ -1,6 +1,6 @@
-import { FAR_GOODS, LABOUR, MAKER_NEEDS, MATERIALS_FROM, PORT_NEEDS, PRICES, SHIP_NEEDS, type WarshipId } from './data'
+import { FAR_GOODS, LABOUR, MAKER_NEEDS, MATERIALS_FROM, PORT_NEEDS, PRICES, RECIPES, SHIP_NEEDS, WARSHIPS, type WarshipId } from './data'
 import { worksCost } from './production'
-import { traderUpgradeCost, warshipUpgradeCost } from './progress'
+import { TRADER_PRICE, traderUpgradeCost, warshipUpgradeCost } from './progress'
 import type { GoodId, Port, Ship, WorksId } from './types'
 
 /** I materiali che servono per migliorare porti e navi, e quanto oro fanno risparmiare. */
@@ -38,9 +38,13 @@ const goldWith = (price: number, materials: Material[]) =>
 
 export const worksGold = (id: WorksId, port: Site & Pick<Port, 'levels'>) => goldWith(worksCost(id, port.levels[id]), worksMaterials(id, port))
 
-/** Quanto tenere da parte di una merce per il prossimo miglioramento che ne chiede di più. */
-export const reserveOf = (port: Site & Pick<Port, 'levels'>, good: GoodId) =>
-	Math.max(0, ...WORKS.flatMap(id => worksMaterials(id, port).map(([id, amount]) => (id === good ? amount : 0))))
+/** Una nave nuova, al livello 1. */
+const newShip = (kind: 'cargo' | WarshipId) => materialsFor(RECIPES[kind === 'cargo' ? 'trader' : kind], 1)
+const NEW_SHIPS = (['cargo', 'ward', 'bomb'] as const).flatMap(newShip)
+
+/** Quanto tenere da parte di una merce per il miglioramento, o la nave, che ne chiede di più. */
+export const reserveOf = (port: Site & Pick<Port, 'levels' | 'shipyard'>, good: GoodId) =>
+	Math.max(0, ...[...WORKS.flatMap(id => worksMaterials(id, port)), ...(port.shipyard ? NEW_SHIPS : [])].map(([id, amount]) => (id === good ? amount : 0)))
 
 /** Quanto manca alla scorta: per questo c'è sempre posto, anche a magazzino pieno. */
 export const lackingOf = (port: Port, good: GoodId) => Math.max(0, Math.ceil(reserveOf(port, good) - port.stock[good]))
@@ -50,4 +54,31 @@ export function shipBill({ category, level }: Pick<Ship, 'category' | 'level'>, 
 	const kind = category as 'cargo' | WarshipId
 	const materials = level + 1 < MATERIALS_FROM ? [] : materialsFor(SHIP_NEEDS[kind], level + 1, far)
 	return { materials, gold: goldWith((kind === 'cargo' ? traderUpgradeCost : warshipUpgradeCost)(level), materials) }
+}
+
+/** Oro e materiali per rifare una nave perduta, con tutti i suoi livelli. */
+export function rebuildBill(kind: 'cargo' | WarshipId, level: number, far: boolean) {
+	const total = new Map<GoodId, number>()
+	const add = (materials: Material[]) => materials.forEach(([good, amount]) => total.set(good, (total.get(good) ?? 0) + amount))
+	add(newShip(kind))
+	let gold = Math.round((kind === 'cargo' ? TRADER_PRICE : WARSHIPS[kind].price) * LABOUR)
+	for (let l = 1; l < level; l++) {
+		const bill = shipBill({ category: kind, level: l }, far)
+		add(bill.materials)
+		gold += bill.gold
+	}
+	return { materials: [...total] as Material[], gold }
+}
+
+/** Unità intere di una merce in più magazzini. */
+export const storedIn = (stores: Port[], good: GoodId) => stores.reduce((sum, { stock }) => sum + Math.floor(stock[good]), 0)
+
+/** Toglie una merce dai magazzini, prima da quello che ne ha di più. Rende ciò che non ha trovato. */
+export function takeFrom(stores: Port[], good: GoodId, amount: number) {
+	for (const { stock } of [...stores].sort((a, b) => b.stock[good] - a.stock[good])) {
+		const taken = Math.min(amount, Math.floor(stock[good]))
+		stock[good] -= taken
+		amount -= taken
+	}
+	return amount
 }

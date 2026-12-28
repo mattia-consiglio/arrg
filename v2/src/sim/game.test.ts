@@ -285,8 +285,13 @@ describe('negozio e provviste', () => {
 		const player = game.player!
 		player.gold = 1000
 		const before = statsFor(player).maxHp
+		// Con il solo oro non si costruisce niente.
+		expect(game.buyGear('hull')).toBe(false)
+		player.cargo.plank = 2
+		const { cost } = game.quote('hull')
+		expect(cost).toBeLessThan(gearCost('hull', 0, game.port))
 		expect(game.buyGear('hull')).toBe(true)
-		expect(player.gold).toBe(1000 - gearCost('hull', 0, game.port))
+		expect(player.gold).toBe(1000 - cost)
 		expect(statsFor(player).maxHp).toBeGreaterThan(before)
 		expect(player.hp).toBe(statsFor(player).maxHp)
 		expect(game.buyGear('hull')).toBe(false)
@@ -704,6 +709,7 @@ describe('navi da guerra', () => {
 		game.world.lairs = []
 		game.world.ships = game.world.ships.filter(s => s.owner === 'player')
 		game.setLevel(6)
+		portOf(game, 2).stock.plank = 100
 		Object.assign(game.player!, { ...portOf(game, 2).dock, gold: 5000 })
 		game.dockAt(2)
 		run(game, 3)
@@ -1083,6 +1089,7 @@ describe('produzione e rotte', () => {
 
 	it('un mercantile appena comprato non ha rotta e aspetta nel porto dove è nato', () => {
 		const { game } = trading()
+		portOf(game, 2).stock.plank = 8
 		const route = game.buyTrader()!
 		const ship = game.fleet.shipOf(route)!
 		const { x, z } = ship
@@ -1242,8 +1249,19 @@ describe('produzione e rotte', () => {
 		expect(game.upgradeTrader(route.id)).toBe(false)
 	})
 
+	it('il primo mercantile si compra anche con il solo oro, gli altri vogliono le assi', () => {
+		const { game, ship } = trading()
+		const gold = game.player!.gold
+		expect(game.buyTrader()).toBeNull()
+		expect(game.buyWarship('ward')).toBeNull()
+		expect(game.player!.gold).toBe(gold)
+		game.world.ships = game.world.ships.filter(s => s !== ship)
+		expect(game.buyTrader()).not.toBeNull()
+	})
+
 	it('le navi non superano il limite e il carico passa tra nave e magazzino', () => {
 		const { game } = trading()
+		portOf(game, 2).stock.plank = 16
 		expect(game.buyTrader()).not.toBeNull()
 		expect(game.buyTrader()).toBeNull()
 		const { stock } = portOf(game, 2)
@@ -1407,16 +1425,16 @@ describe('filiere', () => {
 		}
 	})
 
-	it('i materiali fanno pagare solo il lavoro, e si consumano', () => {
+	it('senza materiali non si costruisce, e costruendo si consumano', () => {
 		const game = new Game(3)
 		const player = game.player!
 		game.dockAt(1)
 		run(game, 20)
 		Object.assign(player, { gold: 5000, level: 3 })
-		const full = game.quote('hull').cost
 		player.cargo.plank = 1
+		expect(game.quote('hull').ready).toBe(false)
+		expect(game.buyGear('hull')).toBe(false)
 		portOf(game, 1).stock.plank = 1
-		expect(game.quote('hull').cost).toBeLessThan(full / 2)
 		expect(game.buyGear('hull')).toBe(true)
 		expect(player.cargo.plank + portOf(game, 1).stock.plank).toBe(0)
 		// La corazza non si compra: servono le scaglie.
@@ -1746,6 +1764,7 @@ describe('giri dei mercantili', () => {
 		game.setStops(route.id, game.fleet.between(2, 1))
 		game.upgradeTrader(route.id)
 		route.renew = true
+		portOf(game, 5).stock.plank = 100
 		const sink = () => {
 			const ship = game.fleet.shipOf(route)!
 			ship.hp = 0
@@ -1766,6 +1785,11 @@ describe('giri dei mercantili', () => {
 	it('un porto con una difesa fissa riceve le navi che mancano', () => {
 		const game = setup()
 		Object.assign(portOf(game, 6).garrison, { ward: 1, level: 3 })
+		// Senza assi il cantiere aspetta, e dice quante ne mancano.
+		run(game, BUILD_SECONDS + 2)
+		expect(game.squadron.ships).toEqual([])
+		expect(game.yard.state!.missing).toEqual([['plank', expect.any(Number)]])
+		portOf(game, 5).stock.plank = 100
 		run(game, BUILD_SECONDS + 2)
 		const [ship] = game.squadron.mates({ kind: 'guard', id: 6 })
 		expect([ship.category, ship.level]).toEqual(['ward', 3])
