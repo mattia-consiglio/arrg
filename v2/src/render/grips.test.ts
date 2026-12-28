@@ -13,11 +13,11 @@ const plain = new THREE.MeshBasicMaterial()
 const cast = new Cast({ solid: plain, shadow: plain, clothes: () => ({ solid: plain, shadow: plain }) } as unknown as IslandMaterials)
 
 /** Mette in posa chi porta `load` e misura quanto braccia, mani e testa stanno lontane dal carico. */
-function measure(load: Load) {
+function measure(load: Load, woman = false) {
 	const march = new March()
 	march.step(0, 1 / 60, 1)
 	cast.begin()
-	drawPerson(cast, { ...lookOf(1), size: 1, broad: 1 }, { x: 0, y: 0, z: 0, heading: 0, march, gesture: null, beat: 0, load })
+	drawPerson(cast, { ...lookOf(1), size: 1, broad: 1, woman }, { x: 0, y: 0, z: 0, heading: 0, march, gesture: null, beat: 0, load })
 	const { parts, clothes, bones } = cast as unknown as { parts: Record<string, THREE.InstancedMesh>; clothes: Record<string, THREE.InstancedMesh>; bones: Float32Array }
 	const [frame, at] = [new THREE.Matrix4(), new THREE.Matrix4()]
 	clothes.arms.getMatrixAt(0, frame)
@@ -52,7 +52,7 @@ describe('chi porta un carico', () => {
 	for (const good of Object.keys(GOODS) as (keyof typeof GOODS)[]) {
 		const load = loadOf(good)
 		it(`${good}: nessun braccio attraversa il carico, e la mano lo tocca`, () => {
-			for (const { fore, upper, palm, bend, head } of measure(load)) {
+			for (const { fore, upper, palm, bend, head } of [...measure(load), ...measure(load, true)]) {
 				if (process.env.SHOW) console.log(good.padEnd(8), load.part.padEnd(9), 'avambraccio', fore.toFixed(3), 'braccio', upper.toFixed(3), 'palmo', palm.toFixed(3), 'polso', bend, 'testa', head.toFixed(3))
 				expect(fore, 'avambraccio').toBeGreaterThan(ARM)
 				expect(upper, 'braccio').toBeGreaterThan(ARM)

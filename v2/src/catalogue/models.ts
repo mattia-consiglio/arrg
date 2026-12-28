@@ -124,6 +124,7 @@ people('Chi solleva', 'Prende e posa i carichi', s => s.person(man({ hat: null }
 people('Chi chiacchiera', 'Due vicini', s => { s.person(woman(), { gesture: 'talk', x: -0.4, z: 0.4, turn: Math.PI / 2 }); s.person(man({ vest: 0x3d3f52 }), { gesture: 'talk', x: 0.4, z: -0.4, turn: -Math.PI / 2 }) })
 people('Chi aspetta', 'Mani sui fianchi', s => s.person(man({ manner: 0.8 }), { gesture: 'wait' }))
 people('Chi spinge il carrello', 'Dalla miniera al deposito', s => { s.person(man({ hat: 'scarf', hatColor: 0x6b5638, beard: true }), { gesture: 'push', speed: 0.8, x: 0, z: -0.92 - RIM.ahead + 0.04, turn: -Math.PI / 4 }); s.part('cart', 0); s.part('ore', 0, 0x9a7a66) })
+people('Chi porta la cesta a due mani', 'Una mano per lato', s => s.person(man({ hat: null, manner: 0.2 }), { load: loadOf('food'), speed: 1.1 }))
 
 const nature = group('A', 'Animali e piante')
 nature('Cavallo', 'Cavallo da tiro con i finimenti', s => s.beast({ horse: true, coat: 0x7a4a2c, size: 1.14 }))

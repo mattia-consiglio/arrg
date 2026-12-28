@@ -274,6 +274,8 @@ const PARTS = {
 }
 export type Part = keyof typeof PARTS
 export type Garment = keyof typeof CLOTHES
+/** Ciò che sta sopra la camicia: l'ombra è già la sua. */
+const OVER = new Set<Garment>(['vest', 'bodice', 'apron', 'pinafore'])
 /** Quanti se ne vedono insieme, al massimo. */
 const MOST: Partial<Record<Part, number>> = { boot: 440, toe: 440, openL: 220, openR: 220, fistL: 220, fistR: 220, belt: 220, head: 220, hair: 220, sheaf: 200, canes: 200, foreleg: 32, haunch: 32, shank: 64, wheel: 32, beast: 16, muzzle: 16, horse: 16, wagon: 16, gull: 40, wing: 80, cart: 12, ore: 32, casting: 96, doorway: 40, dead: 240 }
 const USUAL = 130
@@ -330,7 +332,7 @@ export class Cast {
 		for (const name of Object.keys(CLOTHES) as Garment[]) {
 			const geometry = made(CLOTHES[name])
 			geometry.setAttribute('aRow', new THREE.InstancedBufferAttribute(new Float32Array(PEOPLE), 1))
-			hang(this.clothes, name, geometry, PEOPLE, worn.solid, worn.shadow, name !== 'vest' && name !== 'apron')
+			hang(this.clothes, name, geometry, PEOPLE, worn.solid, worn.shadow, !OVER.has(name))
 		}
 		this.feet.frustumCulled = false
 		this.feet.count = 0
@@ -404,6 +406,7 @@ export interface Look {
 	hat: 'straw' | 'scarf' | null
 	hatColor: number
 	bun: boolean
+	woman: boolean
 	beard: boolean
 	apron: number | null
 	/** Il colore del gilè. */
@@ -433,11 +436,14 @@ export function lookOf(seed: number, trade: Trade = null): Look {
 	const tied = trade === 'fire' || (!heavy && !child && luck(11) < 0.25)
 	// Al buio della galleria e accanto al fuoco niente cappelli di paglia: un fazzoletto, o niente.
 	const hat = trade === 'field' ? 'straw' : trade === 'mine' ? 'scarf' : trade === 'fire' ? (luck(2) < 0.5 ? 'scarf' : null) : luck(2) < (child ? 0.15 : 0.45) ? 'straw' : luck(2) < 0.72 ? 'scarf' : null
+	const beard = !skirt && !child && luck(10) < (heavy ? 0.7 : 0.45)
 	return {
 		size: child ? 0.6 + luck(3) * 0.1 : (skirt ? 0.92 : 0.97) + luck(3) * 0.12,
 		broad: child ? 1.1 : (heavy ? 1 : 0.9) + luck(4) * (heavy ? 0.18 : 0.28),
 		skin: pick(SKINS, luck(5)), hair: pick(HAIRS, luck(6)), shirt: pick(heavy ? WORN : SHIRTS, luck(7)), cloth: pick(skirt ? SKIRTS : TROUSERS, luck(8)),
-		skirt, hat, hatColor: pick(heavy ? KERCHIEFS : SHIRTS, luck(9)), bun: skirt && hat !== 'straw', beard: !skirt && !child && luck(10) < (heavy ? 0.7 : 0.45),
+		skirt, hat, hatColor: pick(heavy ? KERCHIEFS : SHIRTS, luck(9)), bun: skirt && hat !== 'straw', beard,
+		// Anche con i pantaloni: chi ha il fazzoletto e niente barba è una donna.
+		woman: !child && (skirt || (hat === 'scarf' && !beard)),
 		apron: tied ? (trade === 'fire' ? pick([0x6a4a34, 0x5a3c2a, 0x7a5a40], luck(12)) : pick([0xd8cdb8, 0x7a5a40, 0xb8a890], luck(12))) : null,
 		vest: !tied && !child && luck(13) < (skirt ? 0.3 : heavy ? 0.7 : 0.5) ? pick([0x4a3526, 0x5b3b32, 0x3c4a3e, 0x3d3f52, 0x6b5638], luck(14)) : null,
 		manner: luck(15),
@@ -525,6 +531,12 @@ const palmAt = new THREE.Matrix4()
 const FLAT = new THREE.Quaternion()
 const ARMS = [-1, 1].map(s => new THREE.Vector3(ARM[0] * s, ARM[1], 0))
 const TAU = Math.PI * 2
+const reach = new THREE.Vector3()
+const half3 = new THREE.Vector3()
+/** Per ogni quarto di spalla: il centro della stoffa a riposo, dalla giuntura; e con il braccio alzato quanto sta in dentro e sotto la giuntura, e quanto più avanti lungo il braccio. */
+const CAP = [[-0.029, -0.078, 0.045, 0.08, 0], [-0.004, -0.066, 0.012, 0.022, 0], [0.03, -0.057, 0, 0, 0.045]] as const
+/** Lo stesso con il braccio che pende: quanto in dentro e quanto sotto la giuntura. */
+const HUNG = [[0.05, 0.09], [0.034, 0.072], [0.016, 0.02]] as const
 
 /** Mette un pezzo disegnato dall'origine in giù tra due punti; `front` dice da che parte sta il suo davanti. */
 const bone = (cast: Cast, part: Part, base: THREE.Matrix4, from: THREE.Vector3, to: THREE.Vector3, long: number, hex: number) => {
@@ -616,7 +628,9 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 	cast.put('head', skull, look.skin)
 	// Sotto il fazzoletto i capelli non si vedono.
 	if (look.hat !== 'scarf') cast.put('hair', skull, look.hair)
-	if (look.hat) cast.put(look.hat, skull, look.hat === 'scarf' ? look.hatColor : WHITE)
+	// Chi porta una cesta in testa tiene il cappello di paglia sulla schiena.
+	if (look.hat === 'straw' && load?.hold === 'head') put('straw', upper, 0, 1.12 - 1.72 * Math.cos(1.4), -0.19 + 1.72 * Math.sin(1.4), -1.4, 0, WHITE)
+	else if (look.hat) cast.put(look.hat, skull, look.hat === 'scarf' ? look.hatColor : WHITE)
 	if (look.bun) cast.put('bun', skull, look.hair)
 	if (look.beard) cast.put('beard', skull, look.hair)
 
@@ -624,10 +638,10 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 	cast.bone(row, BONE.chest, chestAt)
 	cast.bone(row, BONE.pelvis, hipsAt)
 	cast.wear('arms', row, frame, look.skin)
-	cast.wear('shirt', row, frame, look.shirt)
+	cast.wear(look.woman ? 'blouse' : 'shirt', row, frame, look.shirt)
 	cast.wear(look.skirt ? 'skirt' : 'trousers', row, frame, look.cloth)
-	if (look.vest !== null) cast.wear('vest', row, frame, look.vest)
-	if (look.apron !== null) cast.wear('apron', row, frame, look.apron)
+	if (look.vest !== null) cast.wear(look.woman ? 'bodice' : 'vest', row, frame, look.vest)
+	if (look.apron !== null) cast.wear(look.woman ? 'pinafore' : 'apron', row, frame, look.apron)
 
 	for (const [i, s] of SIDES.entries()) {
 		// L'anca segue il bacino, il piede resta dov'è a terra: un po' in fuori, e più vicino al centro quando si cammina.
@@ -688,10 +702,20 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 		bent(s, pole)
 		const i = s > 0 ? 1 : 0
 		lean.setFromUnitVectors(ARMS[i], aim.subVectors(joint, root).normalize())
-		// La spalla gira un quarto alla volta, così la manica resta larga anche con il braccio alzato.
+		// La spalla gira un quarto alla volta, così la manica resta larga anche con il braccio alzato. Quando sale, il centro della stoffa segue l'osso: dal petto alla spalla e poi dentro il braccio.
+		const raised = smooth(-0.45, 0.5, aim.y)
+		const hung = smooth(-0.45, -0.85, aim.y)
+		reach.copy(aim)
 		for (let k = 1; k <= 4; k++) {
-			part.slerpQuaternions(FLAT, lean, k / 4)
+			part.slerpQuaternions(FLAT, lean, mix(k / 4, (k / 4) ** 0.7, raised))
 			joining.set(s * SHOULDERS, SHOULDER, 0).lerp(root, k / 4)
+			if (k < 4) {
+				const [ox, oy, inside, under, along] = CAP[k - 1]
+				// Con il braccio giù la spalla resta raccolta contro il busto, invece di gonfiarsi in fuori.
+				const [closer, lower] = HUNG[k - 1]
+				aim.set(root.x - s * mix(closer, inside, raised), root.y - mix(lower, under, raised), root.z).addScaledVector(reach, along).sub(half3.set(s * ox, oy, 0).applyQuaternion(part))
+				joining.lerp(aim, Math.max(raised, hung))
+			}
 			cast.bone(row, BONE.shoulder + (k - 1) * 2 + i, piece.makeRotationFromQuaternion(part).setPosition(joining).multiply(spin.makeTranslation(-s * SHOULDERS, -SHOULDER, 0)).premultiply(chestAt))
 		}
 		side.copy(away).multiplyScalar(s)
@@ -757,13 +781,13 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 
 	if (load) {
 		if (load.hold === 'head') {
-			const top = look.hat === 'straw' ? 2.0 : 1.92
+			const top = 1.9
 			if (load.basket) put('basket', skull, 0, top, 0.01, 0, 0, WHITE)
 			put(load.part, skull, 0, top, 0.01, 0, 0, load.color)
-			// Il palmo aderisce al fianco della cesta, dal polso alle dita. Chi è meno sicuro usa tutte e due le mani.
+			// Il palmo aderisce al fianco della cesta, dal polso alle dita, e il gomito sta in fuori. Chi è meno sicuro usa tutte e due le mani.
 			const steady = (s: number) => {
 				const [sin, cos] = [0.978 * s, 0.208]
-				press(s, wrist.set(sin * 0.278, top + 0.035, cos * 0.278 + 0.01).applyMatrix4(headAt), { x: sin, y: -0.42, z: cos }, { x: 0, y: 1, z: 0 }, 'open', [1, 0.1, 0.35])
+				press(s, wrist.set(sin * 0.262, top + 0.015, cos * 0.262 + 0.01).applyMatrix4(headAt), { x: sin, y: -0.42, z: cos }, { x: 0, y: 1, z: 0 }, 'open', [1, 0.1, 0.35])
 			}
 			steady(1)
 			if (manner < 0.5) steady(-1)
@@ -784,7 +808,7 @@ export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, ge
 			return stroll(-1)
 		}
 		// Lo scrigno sta un po' più avanti: il coperchio aperto non deve toccare il petto.
-		const ahead = load.part === 'chest' ? 0.43 : 0.37
+		const ahead = (load.part === 'chest' ? 0.43 : 0.37) + (look.woman ? 0.05 : 0)
 		const [wide, deep] = CRADLED[load.part] ?? [0.25, 0.21]
 		put(load.part, upper, 0, CRADLE + deep, ahead, 0, 0, load.color)
 		// Il palmo sta sul fianco e le dita, piegate alle nocche, reggono il fondo da sotto.

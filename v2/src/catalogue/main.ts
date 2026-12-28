@@ -73,12 +73,18 @@ for (const { letter, title, models } of groups) {
 const name = make('b')
 const note = make('span')
 const save = make('button', { type: 'button' }, 'Salva immagine')
-const pause = make('button', { type: 'button' }, 'Ferma')
+// L'animazione si ferma, e un giro intero si scorre un fotogramma alla volta.
+const STEPS = 24
+const pause = make('button', { type: 'button', className: 'pause', title: 'Barra spaziatrice' }, 'Ferma')
+const [before, after] = [make('button', { type: 'button', title: 'Tasto virgola' }, '‹ Indietro'), make('button', { type: 'button', title: 'Tasto punto' }, 'Avanti ›')]
+const track = Object.assign(document.createElement('input'), { type: 'range', min: '0', max: String(STEPS - 1), step: '1', ariaLabel: 'Fotogramma' })
+const count = make('output')
+const film = make('div', { className: 'film' }, before, pause, after, track as Node, count)
 const back = make('button', { type: 'button' }, 'Vista del gioco')
 const close = make('button', { type: 'button' }, 'Chiudi')
 const [prev, next] = [make('button', { type: 'button', ariaLabel: 'Precedente' }, '‹'), make('button', { type: 'button', ariaLabel: 'Successivo' }, '›')]
 const frame = make('div', { className: 'frame' }, canvas)
-const viewer = make('div', { className: 'viewer', hidden: true }, frame, make('footer', {}, prev, make('p', {}, name, note), next, lantern(), pause, back, save, close))
+const viewer = make('div', { className: 'viewer', hidden: true }, frame, film, make('footer', {}, prev, make('p', {}, name, note), next, lantern(), back, save, close))
 nav.append(lantern())
 document.body.append(make('header', {}, make('h1', {}, 'Catalogo di Arrg 2'), make('p', {}, 'Ogni modello ha una sigla: usala per dire cosa correggere. Tocca una scheda per girarla e ingrandirla.'), nav), list, viewer)
 
@@ -98,13 +104,27 @@ function enter(model: Model | null) {
 	home()
 	fill()
 	stage.show(model.make)
+	film.hidden = !stage.loop
 	name.textContent = `${model.id} ${model.name}`
 }
 const go = (step: number) => open && location.replace(`#${all[(all.indexOf(open) + step + all.length) % all.length].id}`)
 const follow = () => enter(all.find(m => m.id === location.hash.slice(1)) ?? null)
 addEventListener('hashchange', follow)
 addEventListener('resize', () => open && fill())
-addEventListener('keydown', ({ key }) => open && (key === 'n' ? daylight(!stage.dark) : key === 'Escape' ? close.click() : key === 'ArrowLeft' ? go(-1) : key === 'ArrowRight' && go(1)))
+/** A che fotogramma del giro si è, con i decimali. */
+const spot = () => (stage.loop ? ((stage.time / stage.loop) % 1) * STEPS : 0)
+function run(on: boolean) {
+	moving = on
+	pause.textContent = on ? 'Ferma' : 'Riparti'
+}
+/** Ferma tutto e va al fotogramma `to`, avanti o indietro. */
+function seek(to: number) {
+	if (!stage.loop) return
+	run(false)
+	stage.tick(((to - spot()) / STEPS) * stage.loop)
+}
+const step = (by: number) => seek(Math.round(spot()) + by)
+addEventListener('keydown', ({ key, target }) => open && (key === ' ' ? !(target instanceof HTMLButtonElement) && run(!moving) : key === ',' ? step(-1) : key === '.' ? step(1) : key === 'n' ? daylight(!stage.dark) : key === 'Escape' ? close.click() : key === 'ArrowLeft' ? go(-1) : key === 'ArrowRight' && go(1)))
 prev.onclick = () => go(-1)
 next.onclick = () => go(1)
 back.onclick = home
@@ -112,13 +132,13 @@ close.onclick = () => {
 	history.replaceState(null, '', `#${open?.id[0] ?? ''}`)
 	enter(null)
 }
-pause.onclick = () => {
-	moving = !moving
-	pause.textContent = moving ? 'Ferma' : 'Muovi'
-}
+pause.onclick = () => run(!moving)
+before.onclick = () => step(-1)
+after.onclick = () => step(1)
+track.oninput = () => seek(+track.value)
 save.onclick = () => {
 	if (!open) return
-	const link = make('a', { download: `${open.id}-${open.name}.png`.replace(/\s+/g, '-').toLowerCase(), href: canvas.toDataURL('image/png') })
+	const link = make('a', { download: `${open.id}-${open.name}${stage.loop ? `-${count.value}` : ''}.png`.replace(/\s+/g, '-').toLowerCase(), href: canvas.toDataURL('image/png') })
 	link.click()
 }
 
@@ -168,6 +188,11 @@ function loop(now: number) {
 	last = now
 	if (open) {
 		if (moving) stage.tick(dt)
+		if (stage.loop) {
+			const now = Math.round(spot()) % STEPS
+			track.value = String(now)
+			count.value = `${now + 1} di ${STEPS}`
+		}
 		from.setFromSphericalCoords(1, Math.PI / 2 - view.pitch, view.yaw)
 		stage.look(from, view.zoom, view.pan)
 		stage.render()
