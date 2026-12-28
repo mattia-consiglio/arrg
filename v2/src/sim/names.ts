@@ -59,6 +59,30 @@ const PORT_NAMES = [
 	'Porto Sestante',
 ]
 
+/** Oltre il primo mare i nomi si compongono: ne servono sempre di nuovi. */
+const LANDS = ['Isola', 'Cala', 'Baia', 'Capo', 'Punta', 'Scoglio', 'Rada']
+const LAND_ENDS = [
+	'del Corsaro', 'del Vento', 'della Lanterna', 'del Pellicano', 'della Balena', 'dei Relitti', 'del Timone', 'della Bonaccia', 'del Mezzomarinaio',
+	'dei Granchi', 'della Mezzaluna', 'del Forziere', 'dei Giuramenti', 'del Cannone', 'della Marea', 'del Pappagallo', 'dei Fuochi', 'del Silenzio',
+]
+const HARBOURS = ['Porto', 'Molo', 'Approdo', 'Darsena', 'Ancoraggio', 'Banchina', 'Scalo']
+const HARBOUR_ENDS = [
+	'del Nocchiero', 'della Gomena', 'dei Contrabbandieri', 'del Mozzo', 'della Vela Nera', 'del Gancio', 'dei Tre Barili', 'della Vedetta', 'del Calafato',
+	'del Riscatto', 'della Rete', 'dei Disertori', 'del Doblone', 'della Prua', 'dei Bucanieri', 'del Sartiame', 'della Campana', 'del Vecchio Lupo',
+]
+
+/** I nomi di un mare lontano: tutti i mari pescano dallo stesso mazzo, così nel mondo non ce ne sono due uguali. */
+function farNames(starts: string[], ends: string[], seed: number, sea: number, count: number) {
+	const deck = shuffled(starts.flatMap(start => ends.map(end => `${start} ${end}`)), seed)
+	return Array.from({ length: count }, (_, i) => {
+		const at = (sea - 2) * count + i
+		const lap = Math.floor(at / deck.length)
+		return deck[at % deck.length] + (lap ? ` ${lap + 1}` : '')
+	})
+}
+export const farIslandNames = (seed: number, sea: number, count: number) => farNames(LANDS, LAND_ENDS, seed, sea, count)
+export const farPortNames = (seed: number, sea: number, count: number) => farNames(HARBOURS, HARBOUR_ENDS, seed + 1, sea, count)
+
 /** Gli stessi nomi per lo stesso seme, mai due uguali. */
 export const islandNames = (seed: number, count: number) =>
 	shuffled(ISLAND_NAMES, seed).slice(0, count)

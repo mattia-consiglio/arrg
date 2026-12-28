@@ -412,6 +412,10 @@ const MODELS = {
 		})
 		m.fill(0xc8323a, (x, y, z) => z >= 3 && z < 6 && Math.hypot(x - 12, y - 12) > 9.6 && Math.hypot(x - 12, y - 12) < 10.6)
 	},
+	lock: m =>
+		m.plate(DARK_STEEL, cut(any(disc(12, 15.5, 7), rect(5, 10, 14, 6)), any(disc(12, 15.5, 3.8), rect(8.2, 8, 7.6, 8))), 5, 4)
+			.plate(GOLD, rect(2.5, 0, 19, 13), 4, 7)
+			.paint(INK, any(disc(12, 8, 2.4), rect(10.9, 3, 2.2, 5))),
 	sea: m => {
 		m.slab(DEEP_BLUE, rect(0, 0, 24, 24), 0, 3)
 		m.fill(BLUE, (x, y, z) => z >= 3 && z < 7 + Math.sin(x * 0.55 + y * 0.3) * 3)

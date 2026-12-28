@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { PITCH } from './chart'
 import { GOODS, NO_GOODS, pointsFor, statsFor } from './data'
 import { Game, type SavedGame } from './game'
 import { MISSIONS, type Mission } from './missions'
@@ -18,7 +19,7 @@ const ids = (list: Mission[]) => list.map(m => m.id)
 const old = (level: number, patch: Partial<SavedGame> = {}): SavedGame => {
 	const { x, z, heading, hp, gold, xp, gear, cargo, mood, freeRespec } = new Game(1).player!
 	return {
-		map: 1, generated: true, routes: [],
+		map: 1, seas: [{ number: 1, map: 1, generated: true, beaten: false, lairs: [] }], routes: [],
 		player: { x, z, heading, hp, gold, xp, gear, cargo, mood, freeRespec, level, points: pointsFor('flagship', level), dockPort: null },
 		ports: [{ id: 1, chest: 0, stock: { ...NO_GOODS }, levels: { store: 1, work: 1 } }],
 		...patch,
@@ -76,18 +77,18 @@ describe('missioni', () => {
 	})
 
 	it('chi ha già vinto un mare non riceve missioni da principiante, né i loro premi', () => {
-		const game = new Game(1, old(14, { sea: 1, beaten: true }))
+		const beaten = [{ number: 1, map: 1, generated: true, beaten: true, lairs: [] }]
+		const game = new Game(1, old(14, { seas: beaten }))
 		const before = game.player!.gold
 		run(game, 2)
 		expect(game.missions.current?.id).toBe('altro-mare')
 		expect(game.missions.owed).toEqual([])
 		expect(game.player!.gold - before).toBeLessThan(30)
-		const away = new Game(1, old(14, { sea: 2 }))
-		run(away, 2)
-		expect(away.missions.current?.id).toBe('isola-lontana')
-		expect(away.missions.owed).toEqual([])
-		// Tornato nel primo mare, non deve ripartire per una seconda volta.
-		expect(new Game(1, old(14, { sea: 1, beaten: true, others: [{ sea: 2 }] })).missions.current?.id).toBe('isola-lontana')
+		// Di là c'è già un porto amico, ma la missione vale quando ci si arriva.
+		game.teleport(game.missions.current!.aim!(game)!.at)
+		run(game, 1)
+		expect(ids(game.missions.owed)).toEqual(['altro-mare'])
+		expect(game.missions.current?.id).toBe('isola-lontana')
 	})
 
 	it('una partita appena cominciata riprende da ciò che le manca', () => {
@@ -118,7 +119,7 @@ describe('missioni', () => {
 				expect(size, id).toBeLessThanOrEqual(statsFor({ level: 1, category: 'flagship', points: pointsFor('flagship', 1) }).hold)
 				if (progress) expect(progress(game).every(Number.isFinite), id).toBe(true)
 				const at = aim?.(game)?.at
-				if (at) expect(Math.max(Math.abs(at.x), Math.abs(at.z)), id).toBeLessThan(game.world.size / 2)
+				if (at) expect(Math.max(Math.abs(at.x), Math.abs(at.z)), id).toBeLessThan(PITCH / 2)
 			}
 		}
 	})
@@ -153,7 +154,7 @@ describe('missioni', () => {
 		const known = MISSIONS.map(m => m.id).filter(id => id !== 'affonda-2')
 		const met = ['salpa', 'affonda']
 		const log = { met, claimed: met, counts: {}, known }
-		expect(new Game(1, old(14, { beaten: true, missions: { ...log, met: known, claimed: known } })).missions.current).toBeUndefined()
+		expect(new Game(1, old(14, { seas: [{ number: 1, map: 1, generated: true, beaten: true, lairs: [] }], missions: { ...log, met: known, claimed: known } })).missions.current).toBeUndefined()
 		const young = new Game(1, old(2, { missions: log })).missions
 		expect(young.log.met).toEqual(met)
 	})

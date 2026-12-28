@@ -1,12 +1,11 @@
 import { isBeast, statsFor } from './data'
+import { idIn, PORTS_EACH } from './chart'
 import { distance } from './path'
 import type { CategoryId, EnemySpawn, Point, Port, Ship, World } from './types'
 
 /** Ore vere in cui un porto appena conquistato non può essere attaccato. */
 export const TRUCE_HOURS = 12
 export const truceFrom = (now: number) => now + TRUCE_HOURS * 3_600_000
-/** Il porto da cui si comincia non si può perdere. */
-const HOME_PORT = 1
 /** Secondi di gioco tra un assalto e il successivo, almeno e in più a caso. */
 const RAID_EVERY = [540, 420]
 /** Da quanto lontano arrivano gli assalitori. */
@@ -28,7 +27,8 @@ interface Realm {
 	spawn: (owner: Ship['owner'], spawn: EnemySpawn) => Ship
 	/** Posti delle torri davanti al molo. */
 	towerSpots: (port: Port) => Point[]
-	nearestSea: (p: Point) => Point
+	/** Il punto navigabile più vicino, dalla stessa parte delle mura di `mate`. */
+	nearestSea: (p: Point, mate: Point) => Point
 	travel: (ship: Ship, to: Point) => void
 	provoke: (ship: Ship, targetId: number) => void
 	seen: (p: Point) => boolean
@@ -78,8 +78,9 @@ export class Sieges {
 		this.rebuild.delete(port.id)
 	}
 
+	/** Il porto da cui si comincia un mare non si può perdere. */
 	isHome(port: Port) {
-		return port.id === HOME_PORT
+		return port.id === idIn(port.sea, 1, PORTS_EACH)
 	}
 
 	exposed(port: Port) {
@@ -97,12 +98,12 @@ export class Sieges {
 		let from: Point = port.dock
 		for (let tries = 0; tries < 30; tries++) {
 			const angle = port.dockHeading + (random() - 0.5) * (1 + tries * 0.15)
-			from = nearestSea({ x: port.dock.x + Math.sin(angle) * RAID_FROM, z: port.dock.z + Math.cos(angle) * RAID_FROM })
+			from = nearestSea({ x: port.dock.x + Math.sin(angle) * RAID_FROM, z: port.dock.z + Math.cos(angle) * RAID_FROM }, port.dock)
 			if (!seen(from) && distance(from, port.dock) > RAID_FROM * 0.6) break
 		}
 		const count = level >= 5 ? 3 : 2
 		for (let i = 0; i < count; i++) {
-			const home = nearestSea({ x: from.x + (i - 1) * 16, z: from.z + (i % 2) * 14 })
+			const home = nearestSea({ x: from.x + (i - 1) * 16, z: from.z + (i % 2) * 14 }, port.dock)
 			spawn('enemy', { category: RAIDERS[Math.floor(random() * RAIDERS.length)], level, home, roam: 20 }).raids = port.id
 		}
 		world.siege = { portId: port.id, arrived: false, time: 0, seizing: 0 }

@@ -1,10 +1,10 @@
+import { boundsOf, idIn, moved, originOf, PORTS_EACH } from '../sim/chart'
 import { isWarship, type WarshipId, NO_GEAR, NO_GOODS, pointsFor, STARTING_MOOD, STARTING_GOODS, statsFor, WORLD_SIZE } from '../sim/data'
+import type { SavedSea } from '../sim/founding'
 import type { Volumes } from '../audio/sound'
-import type { SavedGame, SavedGuard, SavedPlayer, SavedPort, SavedRoute, SavedWarship } from '../sim/game'
-import { mapOfSea } from '../sim/seas'
-import type { MissionLog } from '../sim/missions'
-import type { Gear, GoodId, Goods, Ship, Tally, Trials, World } from '../sim/types'
-import { fogCells } from '../sim/vision'
+import { SEA_CELLS, type Game, type SavedGame, type SavedGuard, type SavedPlayer, type SavedPort, type SavedRoute, type SavedWarship } from '../sim/game'
+import type { Gear, GoodId, Goods, Ship, Trials } from '../sim/types'
+import { FOG_CELL } from '../sim/vision'
 
 const KEY = 'arrg2.save'
 const SHELF_KEY = 'arrg2.previous'
@@ -12,16 +12,42 @@ const SHELF_KEY = 'arrg2.previous'
 const UNREAD_KEY = `${KEY}.unread`
 const SETTINGS_KEY = 'arrg2.settings'
 /** Da aumentare quando cambia il formato, insieme a una conversione dal precedente. */
-const VERSION = 5
+const VERSION = 6
+
+/** La partita com'era prima che i mari diventassero una mappa sola, messa al sicuro la prima volta che si converte. */
+const APART_KEY = 'arrg2.before6'
 
 /** Quanto è cresciuto il mondo con la versione 5, che ha isole più grandi. */
 const GROWN = 1.2
+
+/** Il formato della versione 5, quando ogni mare era una mappa a sé, con il centro in 0 e i porti da 1 a 10. */
+interface Sea5 {
+	map: number
+	generated?: boolean
+	sea?: number
+	beaten?: boolean
+	lairs?: number[]
+	/** Un quadrato di caselle largo `CELLS5`, otto per carattere. */
+	explored?: string
+	ports: SavedPort[]
+	routes: SavedRoute[]
+	fleet?: SavedWarship[]
+	guards?: SavedGuard[]
+	chains?: boolean
+	/** Quando il giocatore se n'è andato. */
+	at?: number
+}
+interface Version5 extends Sea5, Pick<SavedGame, 'player' | 'time' | 'tally' | 'missions'> {
+	/** I mari da cui si è passati, così come erano alla partenza. */
+	others?: Sea5[]
+}
+const CELLS5 = Math.ceil(WORLD_SIZE / FOG_CELL)
 
 /** Il formato della versione 4, quando ogni isola aveva un porto solo. */
 interface Version4 {
 	map: number
 	player: Omit<SavedPlayer, 'dockPort'> & { dockIsland: number | null }
-	islands: SavedGame['ports']
+	islands: SavedPort[]
 	routes: (Omit<SavedRoute, 'stops'> & {
 		stops: { islandId: number; deliver: 'store' | 'sell'; load: GoodId | null }[]
 	})[]
@@ -73,8 +99,8 @@ function fromVersion3(old: {
 }
 
 /** Ogni isola diventa il suo porto con lo stesso numero, e le navi si spostano con la mappa. */
-function fromVersion4({ map, player: { dockIsland, ...player }, islands, routes }: Version4): SavedGame {
-	const moved = <T extends { x: number; z: number; cargo: Goods }>(ship: T): T => ({
+function fromVersion4({ map, player: { dockIsland, ...player }, islands, routes }: Version4): Version5 {
+	const grown = <T extends { x: number; z: number; cargo: Goods }>(ship: T): T => ({
 		...ship,
 		x: ship.x * GROWN,
 		z: ship.z * GROWN,
@@ -82,12 +108,13 @@ function fromVersion4({ map, player: { dockIsland, ...player }, islands, routes 
 	})
 	return {
 		map,
-		player: { ...moved(player), dockPort: dockIsland },
+		player: { ...grown(player), dockPort: dockIsland },
 		ports: islands.map(island => ({ ...island, stock: { ...NO_GOODS, ...island.stock } })),
 		// Le deviazioni erano disegnate attorno alle isole vecchie.
+		chains: true,
 		routes: routes.map(({ stops, ship, ...route }) => growGrain({
 			...route,
-			ship: ship && moved(ship),
+			ship: ship && grown(ship),
 			stops: stops.map(({ islandId, ...stop }) => ({ ...stop, portId: islandId, via: [] })),
 		})),
 	}
@@ -98,6 +125,59 @@ const growGrain = <T extends { stops: SavedRoute['stops'] }>(route: T): T => ({
 	...route,
 	stops: route.stops.map(stop => (stop.portId === 5 && stop.load === 'food' ? { ...stop, load: 'grain' as const } : stop)),
 })
+
+/** Ogni mare prende il suo posto nell'unica mappa: porti, navi, rotte e nebbia si spostano con lui. */
+function fromVersion5({ player, time, tally, missions, others = [], ...here }: Version5): SavedGame {
+	const all = [here, ...others.filter(o => (o.sea ?? 1) !== (here.sea ?? 1))]
+	const seaOf5 = ({ sea = 1 }: Sea5) => sea
+	const first = all.find(s => seaOf5(s) === 1) ?? here
+	const game: SavedGame = {
+		map: first.map,
+		time,
+		tally,
+		missions,
+		player: { ...moved(player, originOf(seaOf5(here))), dockPort: player.dockPort && idIn(seaOf5(here), player.dockPort, PORTS_EACH) },
+		seas: all.map((s): SavedSea => ({
+			number: seaOf5(s),
+			map: s.map,
+			generated: !!s.generated,
+			beaten: !!s.beaten,
+			lairs: s.lairs ?? [],
+			explored: widened(unpack(s.explored ?? '', CELLS5)),
+			// I mari lontani continuavano a produrre: ciò che manca si recupera al primo avvio.
+			owed: s === here ? 0 : Math.max(0, ((here.at ?? 0) - (s.at ?? here.at ?? 0)) / 1000),
+		})),
+		ports: [],
+		routes: [],
+		fleet: [],
+		guards: [],
+	}
+	for (const s of all) {
+		const by = originOf(seaOf5(s))
+		const port = (id: number) => idIn(seaOf5(s), id, PORTS_EACH)
+		const before = game.routes.length
+		game.ports.push(...s.ports.map(p => ({ ...p, id: port(p.id) })))
+		game.routes.push(...(s.chains ? s.routes : s.routes.map(growGrain)).map(route => ({
+			...route,
+			ship: route.ship && moved(route.ship, by),
+			stops: route.stops.map(stop => ({ ...stop, portId: port(stop.portId), via: stop.via.map(p => moved(p, by)) })),
+		})))
+		game.fleet!.push(...(s.fleet ?? []).map(ship => {
+			const { kind, id } = ship.post
+			return { ...moved(ship, by), post: { kind, id: kind === 'guard' ? port(id) : kind === 'escort' ? before + id : id } }
+		}))
+		game.guards!.push(...(s.guards ?? []).map(guard => ({ ...moved(guard, by), port: port(guard.port) })))
+	}
+	return game
+}
+
+/** Il quadrato di nebbia di una volta, al centro di quello di oggi che arriva fino alle mura. */
+function widened(old: Uint8Array) {
+	const rim = (SEA_CELLS - CELLS5) / 2
+	const cells = new Uint8Array(SEA_CELLS ** 2)
+	old.forEach((on, i) => (cells[(Math.floor(i / CELLS5) + rim) * SEA_CELLS + rim + (i % CELLS5)] = on))
+	return cells
+}
 
 const orElse = (value: unknown, fallback: number) => (Number.isFinite(value) ? (value as number) : fallback)
 
@@ -136,15 +216,12 @@ function mend(game: SavedGame): SavedGame {
 const FULL = 1e9
 
 function convert(save: { version: number; player: unknown }): SavedGame {
-	if (save.version === 1) return fromVersion4(fromVersion1(save.player as Parameters<typeof fromVersion1>[0]))
-	if (save.version < 4) return fromVersion4(fromVersion3(save as unknown as Parameters<typeof fromVersion3>[0]))
-	if (save.version === 4) return fromVersion4(save as unknown as Version4)
-	const { explored, chains, ...game } = save as unknown as Omit<SavedGame, 'explored'> & { explored: string; chains?: boolean }
-	return {
-		...game,
-		explored: unpack(explored),
-		routes: chains ? game.routes : game.routes.map(growGrain),
-	}
+	if (save.version === 1) return fromVersion5(fromVersion4(fromVersion1(save.player as Parameters<typeof fromVersion1>[0])))
+	if (save.version < 4) return fromVersion5(fromVersion4(fromVersion3(save as unknown as Parameters<typeof fromVersion3>[0])))
+	if (save.version === 4) return fromVersion5(fromVersion4(save as unknown as Version4))
+	if (save.version === 5) return fromVersion5(save as unknown as Version5)
+	const { seas, ...game } = save as unknown as Omit<SavedGame, 'seas'> & { seas: (Omit<SavedSea, 'explored'> & { explored: string })[] }
+	return { ...game, seas: seas.map(sea => ({ ...sea, explored: unpack(sea.explored, SEA_CELLS) })) }
 }
 
 /** Le caselle esplorate, otto per carattere. */
@@ -158,12 +235,13 @@ function pack(cells: Uint8Array) {
 	return btoa(text)
 }
 
-function unpack(text: string) {
+/** Le caselle di un quadrato largo `side`. */
+function unpack(text: string, side: number) {
 	const bytes = atob(text)
-	return Uint8Array.from({ length: fogCells(WORLD_SIZE) ** 2 }, (_, i) => (bytes.charCodeAt(i >> 3) >> (i & 7)) & 1)
+	return Uint8Array.from({ length: side ** 2 }, (_, i) => (bytes.charCodeAt(i >> 3) >> (i & 7)) & 1)
 }
 
-function isValid({ map, player: p, ports, routes, fleet = [] }: SavedGame) {
+function isValid({ map, player: p, ports, routes, fleet = [], seas = [] }: SavedGame) {
 	return (
 		ports.some(i => i.owner !== 'enemy') &&
 		routes.every(route => route.stops.length > 0) &&
@@ -171,6 +249,7 @@ function isValid({ map, player: p, ports, routes, fleet = [] }: SavedGame) {
 			...ports.flatMap(i => [i.id, i.chest, ...Object.values(i.stock), ...Object.values(i.levels)]),
 			...routes.flatMap(({ next, earned, ship }) => [next, earned, ship?.hp ?? 0, ship?.level ?? 0]),
 			...fleet.flatMap(s => [s.x, s.z, s.heading, s.hp, s.level, s.post.id]),
+			...seas.flatMap(s => [s.number, s.map, ...s.lairs]),
 			map, p.x, p.z, p.heading, p.hp, p.gold, p.level, p.xp, p.mood,
 			...Object.values(p.points), ...Object.values(p.gear), ...Object.values(p.cargo),
 		].every(Number.isFinite)
@@ -192,12 +271,23 @@ function ownsSave() {
 	}
 }
 
+export interface LoadedGame {
+	game: SavedGame
+	/** Secondi passati dall'ultimo salvataggio. */
+	away: number
+	/** Viene da quando ogni mare era una mappa a sé. */
+	joined: boolean
+}
+
+/** La partita salvata, solo da guardare: a salvare resta la finestra che la sta giocando. */
+export const peekSave = () => parseSave()
+
 /** La partita salvata e i secondi passati da allora. Da qui in poi è questa finestra a salvare. */
-export function loadSave(): { game: SavedGame; away: number } | undefined {
+export function loadSave(): LoadedGame | undefined {
 	const saved = parseSave()
-	if (saved) distant = read().others ?? []
 	try {
 		const text = localStorage.getItem(KEY)
+		if (saved?.joined && text) localStorage.setItem(APART_KEY, text)
 		if (saved) localStorage.setItem(KEY, JSON.stringify({ ...read(), opened: OPENED }))
 		// Una partita che non si riesce a leggere si mette da parte invece di perderla.
 		else if (text) localStorage.setItem(UNREAD_KEY, text)
@@ -273,62 +363,21 @@ export function adoptSave({ text }: FoundSave) {
 	localStorage.setItem(KEY, text)
 }
 
-export function parseSave(from?: ReturnType<typeof read>): { game: SavedGame; away: number } | undefined {
+export function parseSave(from?: ReturnType<typeof read>): LoadedGame | undefined {
 	try {
 		const save = from ?? read()
-		if (!save || ![1, 2, 3, 4, VERSION].includes(save.version)) return undefined
+		if (!save || ![1, 2, 3, 4, 5, VERSION].includes(save.version)) return undefined
 		const game = mend(convert(save))
 		if (!isValid(game)) return undefined
-		return { game, away: Math.max(0, (Date.now() - (save.at ?? Date.now())) / 1000) }
+		return { game, away: Math.max(0, (Date.now() - (save.at ?? Date.now())) / 1000), joined: save.version < 6 }
 	} catch {
 		return undefined
 	}
 }
 
-/** Un mare lasciato: tutto ciò che c'è, tranne il giocatore che è altrove. Si converte solo quando ci si torna. */
-type DistantSea = Record<string, unknown> & { sea: number; map: number; at: number; beaten: boolean; ports: SavedPort[] }
-
-/** I mari da cui si è passati, così come erano alla partenza. */
-let distant: DistantSea[] = []
-
-export const seasElsewhere = () => distant.map(({ sea, beaten, ports, at }) => ({ sea, beaten, at, ports: ports.filter(p => p.owner !== 'enemy').length }))
-
-/** Porta il giocatore e la flotta che lo segue in un altro mare. Il mare di prima resta com'è, e continua a produrre. */
-export function sailAway(to: number) {
-	const { player, tally, missions, fleet = [], ...here } = read()
-	delete here.others
-	delete here.arriving
-	const followers = fleet.filter((s: SavedWarship) => s.post.kind === 'follow')
-	const left: DistantSea = { sea: 1, beaten: false, ...here, fleet: fleet.filter((s: SavedWarship) => s.post.kind !== 'follow') }
-	const target = distant.find(s => s.sea === to) ?? {
-		sea: to,
-		version: VERSION,
-		chains: true,
-		generated: true,
-		map: mapOfSea(here.map, to),
-		at: Date.now(),
-		time: 0,
-		beaten: false,
-		lairs: [],
-		explored: '',
-		ports: [{ ...withStore(HOME), owner: 'player' }],
-		routes: [],
-	}
-	const landing = target.ports.find(p => p.owner !== 'enemy')!.id
-	localStorage.setItem(KEY, JSON.stringify({
-		...target,
-		player: { ...player, dockPort: landing },
-		fleet: [...((target as { fleet?: SavedWarship[] }).fleet ?? []), ...followers],
-		tally: tally as Tally,
-		missions: missions as MissionLog,
-		others: [...distant.filter(s => s.sea !== to), left],
-		arriving: true,
-		opened: 0,
-	}))
-}
-
 /** Falso se questa finestra non può più salvare. */
-export function writeSave({ map, generated, ports, routes, ships, explored, time, lairs, sea, beaten, tally, respawns }: World, ship: Ship, missions?: MissionLog) {
+export function writeSave({ world, map, vision, missions }: Game, ship: Ship) {
+	const { ports, routes, ships, time, lairs, seas, tally, respawns } = world
 	if (!ownsSave()) return false
 	const { x, z, heading, hp, gold, level, xp, points, gear, cargo, mood, freeRespec } = ship
 	const player: SavedPlayer = {
@@ -340,19 +389,17 @@ export function writeSave({ map, generated, ports, routes, ships, explored, time
 		localStorage.setItem(KEY, JSON.stringify({
 			version: VERSION,
 			opened: OPENED,
-			chains: true,
 			at: Date.now(),
 			map,
-			generated,
 			time,
-			sea: sea.number,
-			beaten,
 			tally,
-			missions,
-			others: distant,
-			lairs: lairs.map(lair => (lair.shipId === null ? Math.max(0, lair.left) : 0)),
+			missions: missions.log,
+			seas: seas.map(({ number, map, generated, beaten }) => ({
+				number, map, generated, beaten,
+				lairs: lairs.filter(lair => lair.sea === number).map(lair => (lair.shipId === null ? Math.max(0, lair.left) : 0)),
+				explored: pack(vision.tile(boundsOf(number, number), SEA_CELLS)),
+			})),
 			player,
-			explored: pack(explored),
 			ports: ports
 				.filter(i => i.owner === 'player' || i.levels.store > 1 || i.levels.work > 1 || i.levels.step > 0)
 				.map(({ id, owner, chest, stock, levels, share, truceUntil, garrison }): SavedPort => ({ id, owner, chest, stock, levels, share, truceUntil, garrison })),
@@ -429,9 +476,15 @@ export function writeSettings(settings: Settings) {
 }
 
 const LOST_KEY = 'arrg2.gpuLost'
+const BARE_KEY = 'arrg2.bare'
+
+/** La scheda video è caduta anche con gli effetti ridotti: si toglie tutto il superfluo. */
+export const isBare = () => localStorage.getItem(BARE_KEY) !== null
+export const clearBare = () => localStorage.removeItem(BARE_KEY)
 
 /** La scheda video si è interrotta: al prossimo avvio si parte leggeri, e si spiega perché. */
 export function markLost() {
+	if (!loadSettings().richEffects) localStorage.setItem(BARE_KEY, 'yes')
 	writeSettings({ ...loadSettings(), richEffects: false, cubeFog: false })
 	localStorage.setItem(LOST_KEY, 'yes')
 }

@@ -1,3 +1,4 @@
+import type { Bounds } from './chart'
 import type { SeaInfo } from './seas'
 
 export interface Point {
@@ -183,6 +184,7 @@ export interface Circle extends Point {
 /** Un tratto di mare abitato da un mostro. */
 export interface Lair extends Circle {
 	id: number
+	sea: number
 	level: number
 	/** Il mostro presente, null mentre il covo è vuoto. */
 	shipId: number | null
@@ -199,6 +201,7 @@ export type Biome = 'farm' | 'forest' | 'mountain' | 'rock'
 /** La terra. Chi la governa si decide porto per porto. */
 export interface Island {
 	id: number
+	sea: number
 	/** Nome proprio, diverso a ogni partita. */
 	name: string
 	biome: Biome
@@ -213,6 +216,8 @@ export interface Island {
 export interface Port {
 	id: number
 	islandId: number
+	/** Il numero del mare in cui si trova. */
+	sea: number
 	name: string
 	owner: Owner
 	dock: Point
@@ -354,9 +359,23 @@ export type GameEvent =
 	| { type: 'united' }
 	/** Una missione appena compiuta. */
 	| { type: 'mission'; id: string }
-	| { type: 'boss' }
-	| { type: 'bossBeaten' }
+	| { type: 'boss' | 'bossBeaten'; sea: number }
+	| { type: 'opened'; sea: number }
 	| { type: 'loot'; good: GoodId; amount: number; full: boolean }
+
+/** Un mare del mondo, con ciò che ci è successo. */
+export interface Sea extends SeaInfo {
+	/** Seme della sua mappa, fisso per tutta la partita. */
+	map: number
+	/** Falso per le partite cominciate sulla prima mappa, che era uguale per tutti. */
+	generated: boolean
+	/** Vero se i varchi nelle sue mura si possono passare. */
+	open: boolean
+	/** Il suo ammiraglio è affondato. */
+	beaten: boolean
+	/** L'ammiraglio, null finché non arriva o dopo che è affondato. */
+	bossId: number | null
+}
 
 /** Quello che il giocatore ha fatto in tutti i mari. */
 export interface Tally {
@@ -370,27 +389,19 @@ export interface Tally {
 export interface World {
 	time: number
 	seed: number
-	/** Seme della mappa, fisso per tutta la partita. */
-	map: number
-	/** Falso per le partite cominciate sulla prima mappa, che era uguale per tutti. */
-	generated: boolean
 	nextId: number
-	size: number
+	/** Il rettangolo che contiene tutti i mari. */
+	bounds: Bounds
+	/** I mari in ordine: quelli aperti e almeno il prossimo, ancora chiuso. */
+	seas: Sea[]
 	islands: Island[]
 	ports: Port[]
-	/** Caselle di mare già viste, 1 o 0. */
-	explored: Uint8Array
 	ships: Ship[]
 	shots: Shot[]
 	barrels: Barrel[]
 	routes: Route[]
 	lairs: Lair[]
 	playerId: number
-	/** In quale mare si gioca, con le sue regole. */
-	sea: SeaInfo
-	/** L'ammiraglio di questo mare, null finché non arriva o dopo che è affondato. */
-	bossId: number | null
-	beaten: boolean
 	tally: Tally
 	/** Nemici affondati che torneranno in mare. */
 	respawns: { spawn: EnemySpawn; left: number }[]

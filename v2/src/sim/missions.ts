@@ -1,6 +1,7 @@
 import { cargoUsed, freePoints, xpToNext } from './progress'
 import { GEAR, GEAR_IDS, GOODS, isBeast, statsFor } from './data'
 import { distance } from './path'
+import { seaAt } from './chart'
 import { BOSS_PORTS } from './seas'
 import type { Game } from './game'
 import type { GameEvent, GearId, GoodId, Island, Point, Port, Ship } from './types'
@@ -64,8 +65,9 @@ export const CHAPTERS: { name: string; outgrown: number }[] = [
 
 // --- Domande sul mondo ---
 
-/** Gli ammiragli battuti, contati dal primo mare: in un mare si entra solo dopo aver vinto quello prima. */
-const admiralsBeaten = ({ world }: Game) => world.sea.number - 1 + (world.beaten ? 1 : 0)
+const admiralsBeaten = ({ world }: Game) => world.seas.filter(s => s.beaten).length
+/** L'ammiraglio di un mare, se si è fatto vedere. */
+const admiralOf = (game: Game, sea: number) => game.ship(game.world.seas[sea - 1]?.bossId ?? null)
 const mine = ({ world }: Game) => world.ports.filter(p => p.owner === 'player')
 const portsOf = ({ world }: Game, { id }: Island) => world.ports.filter(p => p.islandId === id)
 const held = (game: Game, island: Island) => portsOf(game, island).filter(p => p.owner === 'player').length
@@ -101,6 +103,10 @@ const aimAtPort = (game: Game, port: Port | undefined): Aim | undefined => {
 	if (!port) return undefined
 	const [guard] = game.guardsOf(port.id).sort((a, b) => distance(a, here(game)) - distance(b, here(game)))
 	return port.owner === 'enemy' && guard && distance(port.dock, here(game)) < ASSAULT && game.sees(guard) ? atSea(game, guard) : { at: port.dock }
+}
+const aimAtAdmiral = (game: Game, sea: number) => {
+	const admiral = admiralOf(game, sea)
+	return admiral ? atSea(game, admiral) : aimAtPort(game, weakestPort(game, p => p.sea === sea))
 }
 const aimHome = (game: Game): Aim => ({ at: game.nearestPort().dock })
 const aimYard = (game: Game): Aim | undefined => {
@@ -175,7 +181,7 @@ export const MISSIONS: Mission[] = [
 	},
 	{
 		id: 'affonda', chapter: 0, title: 'Affonda la tua prima nave', reward: { gold: 60 },
-		text: () => 'Tocca un nemico, poi Attacca',
+		text: () => 'Cercane una sulla mappa e attaccala',
 		met: ({ world }) => world.tally.sunk > 0,
 		aim: game => prey(game),
 	},
@@ -302,15 +308,19 @@ export const MISSIONS: Mission[] = [
 	},
 	{
 		id: 'ammiraglio', chapter: 3, title: "Affonda l'ammiraglio", reward: { gold: 1000, goods: { bullion: 6 } },
-		text: game => (game.boss ? 'È in mare: cerca la corona sulla mappa' : `Si fa vedere quando hai ${BOSS_PORTS} porti`),
+		text: game => (admiralOf(game, 1) ? 'È in mare: cerca la corona sulla mappa' : `Si fa vedere quando hai ${BOSS_PORTS} porti`),
 		met: game => admiralsBeaten(game) > 0,
-		progress: game => [Math.min(BOSS_PORTS, mine(game).length), BOSS_PORTS],
-		aim: game => (game.boss ? atSea(game, game.boss) : aimAtPort(game, weakestPort(game))),
+		progress: game => [Math.min(BOSS_PORTS, mine(game).filter(p => p.sea === 1).length), BOSS_PORTS],
+		aim: game => aimAtAdmiral(game, 1),
 	},
 	{
-		id: 'altro-mare', chapter: 4, title: 'Salpa per un altro mare', reward: { gold: 500, goods: { cloth: 10 } },
-		text: () => 'Da un tuo porto, apri la flotta e scegli Mari',
-		met: game => mine(game).some(p => p.far),
+		id: 'altro-mare', chapter: 4, title: 'Passa in un altro mare', reward: { gold: 500, goods: { cloth: 10 } },
+		text: () => 'Il varco nelle mura è aperto: di là ti aspetta un porto amico',
+		met: game => !!game.player && seaAt(game.player) > 1,
+		aim: game => {
+			const landing = mine(game).find(p => p.far)
+			return landing && { at: landing.dock }
+		},
 	},
 	{
 		id: 'isola-lontana', chapter: 4, title: "Un'isola intera, più lontano", reward: { gold: 800, goods: { jewel: 2 } },
@@ -324,9 +334,9 @@ export const MISSIONS: Mission[] = [
 	},
 	{
 		id: 'ammiraglio-2', chapter: 4, title: 'Affonda il secondo ammiraglio', reward: { gold: 2000, goods: { jewel: 6 } },
-		text: game => (game.boss ? 'È in mare: cerca la corona sulla mappa' : `Nel secondo mare si fa vedere quando hai ${BOSS_PORTS} porti`),
+		text: game => (admiralOf(game, 2) ? 'È in mare: cerca la corona sulla mappa' : `Nel secondo mare si fa vedere quando hai ${BOSS_PORTS} porti`),
 		met: game => admiralsBeaten(game) > 1,
-		aim: game => (game.boss && game.world.sea.number > 1 ? atSea(game, game.boss) : aimAtPort(game, weakestPort(game, p => p.far))),
+		aim: game => aimAtAdmiral(game, 2),
 	},
 ]
 
@@ -343,19 +353,18 @@ export class Missions {
 	constructor(private readonly game: Game) {}
 
 	/**
-	 * Riprende una partita. Una di prima delle missioni non riceve quelle che ha già superato, né i loro premi:
-	 * `travelled` se è già stata oltre il primo mare.
+	 * Riprende una partita. Una di prima delle missioni non riceve quelle che ha già superato, né i loro premi.
 	 */
-	resume(log: MissionLog | undefined, travelled = false) {
+	resume(log: MissionLog | undefined) {
 		const exists = (id: string) => MISSIONS.some(m => m.id === id)
 		this.log.met = (log?.met ?? []).filter(exists)
 		this.log.claimed = (log?.claimed ?? []).filter(exists)
 		this.log.counts = { ...log?.counts }
 		const { game } = this
-		const veteran = travelled || admiralsBeaten(game) > 0
+		const veteran = admiralsBeaten(game) > 0
 		const added = MISSIONS.filter(m => !log?.known?.includes(m.id) && !this.log.met.includes(m.id))
 		const done = added.filter(
-			({ chapter, met, id }) => (veteran && chapter < 4) || (travelled && id === 'altro-mare') || level(game) >= CHAPTERS[chapter].outgrown || (id !== 'salpa' && met(game)),
+			({ chapter, met, id }) => (veteran && chapter < 4) || level(game) >= CHAPTERS[chapter].outgrown || (id !== 'salpa' && met(game)),
 		)
 		for (const { id } of done) {
 			this.log.met.push(id)
