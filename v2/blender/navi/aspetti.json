@@ -1,0 +1,513 @@
+{
+ "aspetti": [
+  {
+   "name": "Barca",
+   "hull": {
+    "wood": 11038783,
+    "plank": 9592371,
+    "band": 12749394,
+    "trim": 13212258
+   },
+   "depth": 7,
+   "stern": 0,
+   "bow": 0,
+   "gunRows": 1,
+   "jibs": 0,
+   "lanterns": 0,
+   "pattern": "patched",
+   "masts": [
+    {
+     "at": 0.56,
+     "height": 0.66,
+     "rig": "lateen",
+     "sails": 1
+    }
+   ]
+  },
+  {
+   "name": "Sloop",
+   "hull": {
+    "wood": 11038783,
+    "plank": 9592371,
+    "band": 12749394,
+    "trim": 13212258
+   },
+   "depth": 7.5,
+   "stern": 1,
+   "bow": 0,
+   "gunRows": 1,
+   "jibs": 1,
+   "lanterns": 1,
+   "pattern": "plain",
+   "masts": [
+    {
+     "at": 0.6,
+     "height": 0.86,
+     "rig": "gaff",
+     "sails": 1
+    }
+   ]
+  },
+  {
+   "name": "Goletta",
+   "hull": {
+    "wood": 9065008,
+    "plank": 8013609,
+    "band": 0,
+    "trim": 14263361
+   },
+   "depth": 7,
+   "stern": 1,
+   "bow": 0,
+   "gunRows": 1,
+   "jibs": 2,
+   "lanterns": 1,
+   "pattern": "plain",
+   "masts": [
+    {
+     "at": 0.34,
+     "height": 0.82,
+     "rig": "gaff",
+     "sails": 1
+    },
+    {
+     "at": 0.68,
+     "height": 0.74,
+     "rig": "gaff",
+     "sails": 1
+    }
+   ]
+  },
+  {
+   "name": "Brigantino",
+   "hull": {
+    "wood": 9065008,
+    "plank": 8013609,
+    "band": 0,
+    "trim": 14263361
+   },
+   "depth": 8,
+   "stern": 1,
+   "bow": 1,
+   "gunRows": 1,
+   "jibs": 1,
+   "rigging": true,
+   "lanterns": 1,
+   "pattern": "striped",
+   "masts": [
+    {
+     "at": 0.3,
+     "height": 0.72,
+     "rig": "gaff",
+     "sails": 1
+    },
+    {
+     "at": 0.68,
+     "height": 0.76,
+     "rig": "square",
+     "sails": 2
+    }
+   ]
+  },
+  {
+   "name": "Brigantino da guerra",
+   "hull": {
+    "wood": 6963240,
+    "plank": 5911841,
+    "band": 0,
+    "trim": 14733220
+   },
+   "depth": 10,
+   "stern": 2,
+   "bow": 1,
+   "gunRows": 1,
+   "jibs": 2,
+   "rigging": true,
+   "nest": true,
+   "lanterns": 1,
+   "pattern": "plain",
+   "masts": [
+    {
+     "at": 0.32,
+     "height": 0.8,
+     "rig": "square",
+     "sails": 3
+    },
+    {
+     "at": 0.68,
+     "height": 0.72,
+     "rig": "square",
+     "sails": 3
+    }
+   ]
+  },
+  {
+   "name": "Caravella",
+   "hull": {
+    "wood": 9065008,
+    "plank": 8013609,
+    "band": 0,
+    "trim": 14263361
+   },
+   "depth": 11,
+   "stern": 3,
+   "bow": 2,
+   "gunRows": 1,
+   "jibs": 0,
+   "rigging": true,
+   "nest": true,
+   "portholes": true,
+   "lanterns": 1,
+   "pattern": "striped",
+   "masts": [
+    {
+     "at": 0.16,
+     "height": 0.52,
+     "rig": "lateen",
+     "sails": 1
+    },
+    {
+     "at": 0.46,
+     "height": 0.74,
+     "rig": "square",
+     "sails": 2
+    },
+    {
+     "at": 0.76,
+     "height": 0.58,
+     "rig": "square",
+     "sails": 2
+    }
+   ]
+  },
+  {
+   "name": "Fregata",
+   "hull": {
+    "wood": 3888496,
+    "plank": 3229792,
+    "band": 15327948,
+    "trim": 15327948
+   },
+   "depth": 13,
+   "stern": 2,
+   "bow": 1,
+   "gunRows": 2,
+   "jibs": 3,
+   "rigging": true,
+   "nest": true,
+   "portholes": true,
+   "boat": true,
+   "figurehead": true,
+   "lanterns": 2,
+   "pattern": "plain",
+   "masts": [
+    {
+     "at": 0.2,
+     "height": 0.62,
+     "rig": "square",
+     "sails": 3
+    },
+    {
+     "at": 0.48,
+     "height": 0.8,
+     "rig": "square",
+     "sails": 4
+    },
+    {
+     "at": 0.75,
+     "height": 0.7,
+     "rig": "square",
+     "sails": 3
+    }
+   ]
+  },
+  {
+   "name": "Galeone",
+   "hull": {
+    "wood": 8008230,
+    "plank": 6892064,
+    "band": 14725194,
+    "trim": 15777866
+   },
+   "depth": 14,
+   "stern": 5,
+   "bow": 2,
+   "gunRows": 2,
+   "jibs": 0,
+   "spritsail": true,
+   "rigging": true,
+   "nest": true,
+   "portholes": true,
+   "boat": true,
+   "figurehead": true,
+   "lanterns": 2,
+   "pattern": "striped",
+   "masts": [
+    {
+     "at": 0.12,
+     "height": 0.44,
+     "rig": "lateen",
+     "sails": 1
+    },
+    {
+     "at": 0.3,
+     "height": 0.5,
+     "rig": "lateen",
+     "sails": 1
+    },
+    {
+     "at": 0.54,
+     "height": 0.72,
+     "rig": "square",
+     "sails": 3
+    },
+    {
+     "at": 0.79,
+     "height": 0.6,
+     "rig": "square",
+     "sails": 2
+    }
+   ]
+  },
+  {
+   "name": "Vascello di linea",
+   "hull": {
+    "wood": 3420207,
+    "plank": 2762534,
+    "band": 14263871,
+    "trim": 15777866
+   },
+   "depth": 18,
+   "stern": 3,
+   "bow": 1,
+   "gunRows": 3,
+   "jibs": 3,
+   "rigging": true,
+   "nest": true,
+   "portholes": true,
+   "galleries": true,
+   "boat": true,
+   "figurehead": true,
+   "lanterns": 3,
+   "pattern": "bordered",
+   "masts": [
+    {
+     "at": 0.18,
+     "height": 0.6,
+     "rig": "square",
+     "sails": 4
+    },
+    {
+     "at": 0.47,
+     "height": 0.78,
+     "rig": "square",
+     "sails": 5
+    },
+    {
+     "at": 0.76,
+     "height": 0.68,
+     "rig": "square",
+     "sails": 4
+    }
+   ]
+  },
+  {
+   "name": "Regina dei mari",
+   "hull": {
+    "wood": 2828083,
+    "plank": 2301738,
+    "band": 10692143,
+    "trim": 16765018
+   },
+   "depth": 19,
+   "stern": 6,
+   "bow": 3,
+   "gunRows": 3,
+   "jibs": 2,
+   "spritsail": true,
+   "rigging": true,
+   "nest": true,
+   "portholes": true,
+   "galleries": true,
+   "boat": true,
+   "figurehead": true,
+   "lanterns": 3,
+   "pattern": "bordered",
+   "masts": [
+    {
+     "at": 0.1,
+     "height": 0.42,
+     "rig": "lateen",
+     "sails": 1
+    },
+    {
+     "at": 0.3,
+     "height": 0.62,
+     "rig": "square",
+     "sails": 4
+    },
+    {
+     "at": 0.54,
+     "height": 0.78,
+     "rig": "square",
+     "sails": 5
+    },
+    {
+     "at": 0.79,
+     "height": 0.64,
+     "rig": "square",
+     "sails": 4
+    }
+   ]
+  }
+ ],
+ "colori": {
+  "navy": {
+   "boss": {
+    "sail": 15265524,
+    "sailShade": 13030110,
+    "stripe": 3104680,
+    "flag": 3104680
+   },
+   "flagship": {
+    "sail": 15265524,
+    "sailShade": 13030110,
+    "stripe": 3104680,
+    "flag": 3104680
+   },
+   "cargo": {
+    "sail": 15265524,
+    "sailShade": 13030110,
+    "stripe": 3104680,
+    "flag": 3104680
+   },
+   "bomb": {
+    "sail": 15265524,
+    "sailShade": 13030110,
+    "stripe": 4608094,
+    "flag": 3104680
+   },
+   "ward": {
+    "sail": 15265524,
+    "sailShade": 13030110,
+    "stripe": 14263871,
+    "flag": 3104680
+   }
+  },
+  "bucs": {
+   "boss": {
+    "sail": 9058906,
+    "sailShade": 7220295,
+    "stripe": 14861451,
+    "flag": 1842466
+   },
+   "flagship": {
+    "sail": 9058906,
+    "sailShade": 7220295,
+    "stripe": 14861451,
+    "flag": 1842466
+   },
+   "cargo": {
+    "sail": 9058906,
+    "sailShade": 7220295,
+    "stripe": 14861451,
+    "flag": 1842466
+   },
+   "bomb": {
+    "sail": 9058906,
+    "sailShade": 7220295,
+    "stripe": 13658668,
+    "flag": 1842466
+   },
+   "ward": {
+    "sail": 9058906,
+    "sailShade": 7220295,
+    "stripe": 5078876,
+    "flag": 1842466
+   }
+  },
+  "player": {
+   "boss": {
+    "sail": 2499628,
+    "sailShade": 1776160,
+    "stripe": 14263871,
+    "flag": 10692143
+   },
+   "flagship": {
+    "sail": 16050898,
+    "sailShade": 14471088,
+    "stripe": 13124911,
+    "flag": 1842466
+   },
+   "cargo": {
+    "sail": 13625028,
+    "sailShade": 11127964,
+    "stripe": 4165483,
+    "flag": 3112266
+   },
+   "bomb": {
+    "sail": 16050898,
+    "sailShade": 14471088,
+    "stripe": 3816516,
+    "flag": 3112266
+   },
+   "ward": {
+    "sail": 16050898,
+    "sailShade": 14471088,
+    "stripe": 3104680,
+    "flag": 3112266
+   }
+  },
+  "enemy": {
+   "boss": {
+    "sail": 2499628,
+    "sailShade": 1776160,
+    "stripe": 14263871,
+    "flag": 10692143
+   },
+   "flagship": {
+    "sail": 12011324,
+    "sailShade": 9844784,
+    "stripe": 14861451,
+    "flag": 15260864
+   },
+   "cargo": {
+    "sail": 14201450,
+    "sailShade": 12293456,
+    "stripe": 5078876,
+    "flag": 15260864
+   },
+   "bomb": {
+    "sail": 5593194,
+    "sailShade": 4474454,
+    "stripe": 13658668,
+    "flag": 15260864
+   },
+   "ward": {
+    "sail": 4946088,
+    "sailShade": 3957644,
+    "stripe": 14861451,
+    "flag": 15260864
+   }
+  }
+ },
+ "larghezza": {
+  "flagship": 0.3,
+  "cargo": 0.38,
+  "bomb": 0.28,
+  "ward": 0.34,
+  "boss": 0.34
+ },
+ "bordate": [
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  10,
+  12,
+  18,
+  21
+ ]
+}
