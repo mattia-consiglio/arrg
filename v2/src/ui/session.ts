@@ -3,7 +3,7 @@ import { View } from '../render/view'
 import { beastHeight } from '../render/beastModel'
 import { shipHeight } from '../render/shipModel'
 import { ABILITIES, shipLength, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, NO_GOODS, statsFor, GOODS, GOOD_IDS, knowsHow } from '../sim/data'
-import { Game, type AwayReport } from '../sim/game'
+import { Game, type AwayReport, type Bill } from '../sim/game'
 import { dayTime, type DayTime } from '../sim/monsters'
 import { SEIZE_SECONDS } from '../sim/sieges'
 import { balanceOf, isWorking, missingFor, portLevel, type Balance, outputOf, stepOf, stockUsed, storeSize, worksLevel, type Output } from '../sim/production'
@@ -19,18 +19,21 @@ import { loadsAt, madeWith, makesHere, tripsOf, withTrip } from '../sim/itinerar
 import { dealers, enemyShips, lairs, type FoundLair, type FoundShip } from '../sim/finder'
 import { openSide } from '../sim/quay'
 import { SETBACKS, type YardState } from '../sim/yard'
-import type { BeastId, Garrison, Gear, GearId, Point, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId, Tally } from '../sim/types'
+import type { BeastId, Circle, Garrison, Gear, GearId, Point, Port, Post, GoodId, Goods, Route, Ship, StatPoints, Stop, WorksId, Tally } from '../sim/types'
 import { clock, decimal, upper } from './format'
 import { beastUrl, iconUrl } from './Icon'
 import { listen } from './input'
 import { RouteHandles } from './routeHandles'
 import { FACTIONS } from '../sim/factions'
 import { suggestRoutes } from '../sim/advice'
-import { GATE, originOf, PITCH, seaAt } from '../sim/chart'
+import { GATE, GATES, originOf, PITCH, seaAt } from '../sim/chart'
 import { goodsIn, seaIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/seas'
 import { Cloud } from './cloud'
 import { Anchored, type Box } from './anchored'
 import { DamageNumbers } from './damageNumbers'
+import { describeCard } from '../render/trail'
+import { keepAwake } from './awake'
+import { Stress } from './stress'
 import { adoptSave, clearBare, isBare, loadSave, peekSave, loadSettings, markLost, NO_TRIALS, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
 
 /** Da nord in senso orario: sullo schermo il nord è in alto. */
@@ -180,11 +183,13 @@ export interface Hud {
 	pick: CargoPick | null
 	/** Porto toccato sulla mappa mentre si sceglie o si cerca. */
 	chosen: number | null
+	/** Il conto che non si è potuto pagare: si mostra cosa manca. */
+	lacking: Bill | null
 	search: Search | null
 	/** Una rotta lunga in corso: secondi all'arrivo e velocità di adesso. */
 	voyage: { seconds: number; speed: number } | null
 	/** Chi si sta andando a cercare, finché non è in vista. */
-	quarry: { name: string; level: number; far: number; /** Secondi al suo ritorno nel covo. */ left: number } | null
+	quarry: { name: string; level: number; far: number; seen: boolean; /** Si va a vederlo, non ad attaccarlo. */ calm: boolean; /** Secondi al suo ritorno nel covo. */ left: number } | null
 	/** Ciò che si è appena ripescato, dal più vecchio. */
 	loot: Loot[]
 	away: (AwayReport & { chests: number }) | null
@@ -290,6 +295,7 @@ export class Session {
 	private pick: CargoPick | null = null
 	private chosen: number | null = null
 	private search: Search | null = null
+	private lacking: Bill | null = null
 	private loot: { item: Loot; left: number }[] = []
 	private awayReport: Hud['away'] = null
 	private hiddenAt = 0
@@ -308,7 +314,12 @@ export class Session {
 	private settings = loadSettings()
 	private readonly damages: DamageNumbers
 	/** Con `?prova` nell'indirizzo la grafica si accende un pezzo alla volta, su una copia della partita che non si salva. */
-	readonly diagnosing = new URLSearchParams(location.search).has('prova')
+	private readonly guided = new URLSearchParams(location.search).has('prova')
+	/** Con `?sforzo` il gioco si guida da solo e fa tutto ciò che pesa, anche questo su una copia. */
+	private readonly straining = new URLSearchParams(location.search).has('sforzo')
+	/** Una prova della grafica: la partita è una copia e non si salva nulla. */
+	readonly diagnosing = this.guided || this.straining
+	stress: Stress | null = null
 	private readonly sound = new Sound(this.settings.sound)
 
 	constructor(
@@ -319,8 +330,8 @@ export class Session {
 		this.game = new Game(Date.now() | 0, saved?.game)
 		if (saved) this.catchUp(saved.away)
 		this.applyTrials()
-		if (this.diagnosing) Object.assign(this.settings, { richEffects: true, cubeFog: false })
-		this.view = new View(canvas, this.game, this.settings.richEffects, this.diagnosing, isBare() && !this.diagnosing)
+		if (this.diagnosing) Object.assign(this.settings, { richEffects: true, cubeFog: this.straining })
+		this.view = new View(canvas, this.game, this.settings.richEffects, this.guided, isBare() && !this.diagnosing)
 		this.view.autoCenter = this.settings.autoCenter
 		this.view.setLayeredFog(this.settings.cubeFog)
 		canvas.addEventListener('webglcontextlost', this.contextLost)
@@ -339,12 +350,13 @@ export class Session {
 		window.addEventListener('keydown', this.sound.wake)
 		window.addEventListener('click', this.clicked)
 		document.addEventListener('visibilitychange', this.visibility)
-		if (saved?.joined) this.say("Ora i mari sono un'unica mappa, divisi da mura: battendo l'ammiraglio si apre il varco verso il mare accanto", 12)
-		if (wasLost()) this.say('La scheda video si era interrotta: ora la grafica è più leggera. Puoi rialzarla dalle Impostazioni', 9)
+		if (saved?.joined) this.say("Ora i mari sono un'unica mappa, divisi da mura: battendo l'ammiraglio si aprono i varchi verso il mare accanto", 12)
+		if (!this.diagnosing && wasLost()) this.say('La scheda video si era interrotta: ora la grafica è più leggera. Puoi rialzarla dalle Impostazioni', 9)
 	}
 
 	/** Prepara la grafica lasciando respirare la pagina, poi il gioco comincia. Il tempo della partita intanto è fermo. */
 	async start(report: (what: string, share: number) => void) {
+		if (this.diagnosing) keepAwake(() => this.testing)
 		const work = this.view.prepare()
 		let rest = performance.now() + SLICE
 		for (let step = work.next(); !step.done; step = work.next()) {
@@ -356,6 +368,7 @@ export class Session {
 			rest = performance.now() + SLICE
 		}
 		if (this.stopped) return false
+		if (this.straining) this.stress = new Stress(this.game, this.view, describeCard(this.view.renderer.getContext()))
 		this.lastTime = performance.now()
 		this.frame = requestAnimationFrame(this.tick)
 		return true
@@ -376,7 +389,12 @@ export class Session {
 		} else document.addEventListener('visibilitychange', restart, { once: true })
 	}
 
-	diagnosis = () => this.view.diagnosis?.report() ?? ''
+	/** Una prova è in corso: lo schermo resta acceso e i comandi non rispondono. */
+	get testing() {
+		return this.diagnosing && !this.stopped && (this.stress?.running ?? !this.view.diagnosis?.done)
+	}
+
+	diagnosis = () => this.stress?.report() ?? this.view.diagnosis?.report() ?? ''
 
 	dispose() {
 		this.stopped = true
@@ -590,6 +608,16 @@ export class Session {
 		return true
 	}
 	/** Apre la ricerca accanto alla mappa, o la chiude. */
+	/** Costruisce se c'è tutto, altrimenti dice cosa manca. */
+	afford = (bill: Bill, act: () => void) => {
+		if (bill.ready && (this.game.player?.gold ?? 0) >= bill.cost) return act()
+		this.lacking = bill
+		this.publish()
+	}
+	closeLacking = () => {
+		this.lacking = null
+		this.publish()
+	}
 	openSearch = (search: Search | null) => {
 		this.putAway()
 		this.search = search
@@ -601,6 +629,33 @@ export class Session {
 	show = (at: { x: number; z: number }) => {
 		this.view.lookAt(at)
 		this.publish()
+	}
+	/** Porta la mappa su un nemico, con la zona in cui si trova. */
+	showFoe = (foe: FoundShip | FoundLair) => {
+		if (this.search) this.search = { ...this.search, picked: foe.key }
+		this.show(foe.at)
+	}
+	/** Raggiunge un nemico o un mostro senza attaccarlo, anche se si sposta. */
+	approach = (foe: FoundShip | FoundLair) => {
+		if (!this.game.hunt(foe, true)) return
+		if (this.search) this.search = { ...this.search, picked: foe.key }
+		if (this.game.quarry) this.say(`Si salpa verso ${foe.category ? CATEGORIES[foe.category].name : 'il covo'}`)
+		this.publish()
+	}
+	/** La nave o il mostro che si sta cercando. */
+	private quarryShip() {
+		const { quarry, world } = this.game
+		if (!quarry) return
+		return this.game.ship('shipId' in quarry ? quarry.shipId : (world.lairs.find(l => l.id === quarry.lairId)?.shipId ?? null))
+	}
+	/** Le zone di mare da disegnare: di chi si sta cercando e di chi si sta raggiungendo. */
+	private hideouts(map: boolean) {
+		const { quarry } = this.game
+		const areas = new Map<string, Circle>()
+		const prey = quarry && this.quarryShip()
+		if (quarry && prey) areas.set('shipId' in quarry ? `ship-${quarry.shipId}` : `lair-${quarry.lairId}`, this.game.whereabouts(prey))
+		if (map) for (const { key, at, r } of this.marked()) areas.set(key, { ...at, r })
+		return [...areas.values()].filter(area => area.r > 0)
 	}
 	/** Ciò che la mappa evidenzia: solo con un livello scelto, altrimenti sarebbe coperta di segni. */
 	found(): (FoundShip | FoundLair)[] {
@@ -664,7 +719,7 @@ export class Session {
 		this.choosePort(port)
 		this.view.markTap(x, y)
 		const foe = this.picked()
-		if (foe) return this.goThere(foe.at, foe.category ? CATEGORIES[foe.category].name : 'il covo')
+		if (foe) return this.approach(foe)
 		if (port !== null) return this.goThere({ portId: port }, this.portById(port).name)
 		const sea = this.view.seaAt(x, y)
 		if (!sea) return
@@ -686,10 +741,13 @@ export class Session {
 		const lair = 'lairId' in quarry ? this.game.world.lairs.find(l => l.id === quarry.lairId) : undefined
 		const who = lair ? this.game.lairs.resident(lair) : 'shipId' in quarry ? this.game.ship(quarry.shipId) : undefined
 		const end = player.path[player.path.length - 1] ?? player
+		const prey = this.quarryShip()
 		return {
 			name: who ? CATEGORIES[who.category].name : 'Mostro',
 			level: who?.level ?? lair?.level ?? 0,
 			far: Math.round(Math.hypot(end.x - player.x, end.z - player.z)),
+			seen: !!prey && this.game.sees(prey),
+			calm: !!quarry.calm,
 			left: lair && lair.shipId === null ? Math.max(0, lair.left) : 0,
 		}
 	}
@@ -864,7 +922,7 @@ export class Session {
 		const next = seas.find(sea => !sea.open)!
 		this.say(
 			closed === next.number
-				? `${next.name}: il varco è chiuso. Si apre battendo ${seas[closed - 2].admiral}`
+				? `${next.name}: i varchi sono chiusi. Si aprono battendo ${seas[closed - 2].admiral}`
 				: `Oltre queste mura non si passa ancora. Il prossimo mare ad aprirsi è il ${next.name}`,
 			5,
 		)
@@ -874,7 +932,9 @@ export class Session {
 
 	private tick = (now: number) => {
 		this.frame = requestAnimationFrame(this.tick)
+		const began = performance.now()
 		const dt = Math.min(MAX_FRAME, (now - this.lastTime) / 1000 || 0)
+		this.stress?.step((now - this.lastTime) / 1000 || 0)
 		this.lastTime = now
 		for (let left = this.superseded ? 0 : dt; left > 0; left -= MAX_STEP) this.game.step(Math.min(left, MAX_STEP))
 		for (const event of this.game.world.events) {
@@ -937,8 +997,10 @@ export class Session {
 			}
 			if (event.type === 'spotted') {
 				this.view.selectedId = event.shipId
-				this.say('Nemico in vista: si attacca!', 4)
+				const name = CATEGORIES[this.game.ship(event.shipId)!.category].name
+				this.say(event.calm ? `${name} in vista` : 'Nemico in vista: si attacca!', 4)
 			}
+			if (event.type === 'vanished') this.say('Non c\'è più: qualcun altro l\'ha affondata', 4)
 			if (event.type === 'lostInterest') this.say('Ha smesso di inseguirti')
 			if (event.type === 'respawn')
 				this.say(`Riparti da ${this.game.nearestPort().name}, livello ${this.game.player?.level}`, 5)
@@ -947,8 +1009,14 @@ export class Session {
 		this.sound.step(dt, this.game.inBattle)
 		const selected = this.game.ship(this.view.selectedId)
 		if (!selected || !this.game.sees(selected)) this.view.selectedId = null
+		// Avvicinando la mappa durante la ricerca si torna al gioco: il pannello si chiude, la caccia in corso continua.
+		if (this.search && !this.view.mapOpen) {
+			this.putAway()
+			this.publish()
+		}
 		const edited = this.game.world.routes.find(r => r.id === this.editing) ?? null
 		this.view.editing = edited
+		this.view.hideouts = this.hideouts(this.view.mapOpen)
 		this.view.render(dt)
 		this.handles.sync(edited)
 		this.placeLabels()
@@ -967,6 +1035,7 @@ export class Session {
 		this.saveLeft -= dt
 		this.refreshCloud(dt)
 		if (this.saveLeft <= 0) this.save()
+		this.stress?.worked(performance.now() - began)
 	}
 
 	private celebrate(level: number) {
@@ -1080,6 +1149,7 @@ export class Session {
 			pick: this.pick,
 			chosen: this.chosen,
 			search: this.search,
+			lacking: this.lacking,
 			voyage: this.readVoyage(),
 			quarry: this.readQuarry(),
 			loot: this.loot.map(({ item }) => item),
@@ -1445,20 +1515,23 @@ export class Session {
 			}
 	}
 
-	/** Il nome di ogni mare sulla mappa, e un lucchetto sul varco che si aprirà. */
+	/** Il nome di ogni mare sulla mappa, e un lucchetto sui varchi che si apriranno. */
 	private nameSeas(map: boolean, written: Box[], used: Set<string>) {
 		const { seas, ports } = this.game.world
 		const next = seas.find(sea => !sea.open)
 		if (next) {
 			const { x, z } = originOf(next.number)
 			const from = originOf(next.number - 1)
-			const at = { x: (x + from.x) / 2, z: (z + from.z) / 2 }
-			const near = Math.hypot(at.x - this.view.focus.x, at.z - this.view.focus.z) < GATE * 3
-			if (map ? !this.editing : near) {
-				const el = this.label('gate', used)
-				if (!el.firstChild) el.innerHTML = '<img alt=""><b>Varco chiuso</b><small></small>'
+			for (const gate of GATES) {
+				const at = { x: (x + from.x) / 2 + (x === from.x ? gate : 0), z: (z + from.z) / 2 + (x === from.x ? 0 : gate) }
+				const near = Math.hypot(at.x - this.view.focus.x, at.z - this.view.focus.z) < GATE * 3
+				// Sulla mappa basta il lucchetto di mezzo: i tre varchi si aprono insieme.
+				if (map ? this.editing || gate : !near) continue
+				const el = this.label(`gate${gate}`, used)
+				if (!el.firstChild) el.innerHTML = '<img alt=""><b></b><small></small>'
 				el.querySelector('img')!.src = iconUrl('lock')
-				el.querySelector('small')!.textContent = `si apre battendo ${seas[next.number - 2].admiral}`
+				el.querySelector('b')!.textContent = map ? 'Varchi chiusi' : 'Varco chiuso'
+				el.querySelector('small')!.textContent = `${map ? 'si aprono' : 'si apre'} battendo ${seas[next.number - 2].admiral}`
 				el.className = 'tag port gate'
 				this.place(el, at, map ? 0 : 9)
 				const p = this.view.toScreen(at)

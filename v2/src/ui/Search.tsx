@@ -18,9 +18,9 @@ const TABS: Record<Search['kind'], { label: string; icon: IconName }> = {
 const isLair = (f: FoundShip | FoundLair): f is FoundLair => 'left' in f
 
 function describe(f: FoundShip | FoundLair) {
-	if (isLair(f)) return f.left > 0 ? `Torna tra ${clock(f.left)}` : 'È nel suo covo'
-	if (f.guards) return `Difende ${f.guards}`
-	return f.seen ? 'In vista' : 'Nella nebbia, di solito è qui'
+	if (isLair(f) && f.left > 0) return `Torna tra ${clock(f.left)}`
+	const where = f.r ? 'Nella nebbia, ma in questa zona' : f.seen ? 'In vista' : 'Sempre qui'
+	return !isLair(f) && f.guards ? `Difende ${f.guards}. ${where}` : where
 }
 
 /** Un nemico o un covo trovato, con il tasto che ci porta ad attaccarlo. */
@@ -32,11 +32,11 @@ function Foe({ foe, session, picked }: { foe: FoundShip | FoundLair; session: Se
 			<span className="name">
 				{category ? CATEGORIES[category].name : 'Mostro'} Liv {level}
 				<small>
-					{describe(foe)}, a {Math.round(foe.far)}{'\u00a0'}m
+					{describe(foe)}, a {foe.r > 0 && 'circa '}{Math.round(foe.far)}{'\u00a0'}m
 				</small>
 			</span>
-			<IconButton icon="center" label="Mostra sulla mappa" act={() => session.show(foe.at)} />
-			<IconButton icon="sails" label="Vai lì" act={() => session.goThere(foe.at, category ? CATEGORIES[category].name : 'il covo')} />
+			<IconButton icon="center" label="Mostra sulla mappa" act={() => session.showFoe(foe)} />
+			<IconButton icon="sails" label="Vai lì" act={() => session.approach(foe)} />
 			<IconButton icon="attack" label="Vai ad attaccare" fire act={() => session.hunt(foe)} />
 		</div>
 	)
@@ -79,7 +79,7 @@ export function SearchPanel({ search, hud, session }: { search: Search; hud: Hud
 				)}
 				{kind !== 'goods' && (
 					<>
-						<p className="lead">Con la vela vai lì, con le spade attacchi. Tocca qualsiasi punto della mappa per andarci. Si trova solo ciò che sta nel mare già esplorato.</p>
+						<p className="lead">Con la vela lo raggiungi, con le spade lo attacchi, anche se si sposta. Chi è nella nebbia si trova di sicuro dentro il cerchio rosso. Si trova solo ciò che sta nel mare già esplorato.</p>
 						<div className="levels" role="group" aria-label="Livello">
 							<button aria-pressed={level === null} onClick={() => set({ level: null })}>
 								Tutti

@@ -1,4 +1,4 @@
-import { GATE, originOf, PITCH, seaAt, sidesOf, WALL, wallDistance } from './chart'
+import { GATE, gateBy, GATES, originOf, PITCH, seaAt, sidesOf, WALL, wallDistance } from './chart'
 import type { Island, Point } from './types'
 
 const CELL = 5
@@ -230,6 +230,13 @@ const LANE = 9
 /** Quanto si sta alla larga dai lati del varco. */
 const JAMB = 6
 
+/** Il passaggio di un varco, uscendo da un mare. */
+interface Passage {
+	sea: number
+	into: Point
+	out: Point
+}
+
 /** Le rotte in tutto il mondo: dentro ogni mare si aggirano le isole, da un mare all'altro si passa dai varchi. */
 export class Navigator {
 	private readonly seas = new Map<number, Waters>()
@@ -258,7 +265,7 @@ export class Navigator {
 		return wallDistance(p, this.joined)
 	}
 
-	/** Riporta in acqua una nave finita contro le mura, a `margin` metri. Nel varco la rimette in mezzo. */
+	/** Riporta in acqua una nave finita contro le mura, a `margin` metri. In un varco la rimette in mezzo. */
 	offWall(ship: Point, margin: number) {
 		const sea = seaAt(ship)
 		if (!this.seas.has(sea)) return void Object.assign(ship, this.inside(ship))
@@ -266,7 +273,8 @@ export class Navigator {
 		for (const { dx, dz, beyond } of sidesOf(sea)) {
 			const over = (ship.x - x) * dx + (ship.z - z) * dz - (PITCH / 2 - WALL - margin)
 			if (over <= 0) continue
-			const along = dx ? ship.z - z : ship.x - x
+			const across = dx ? ship.z - z : ship.x - x
+			const along = across - gateBy(across)
 			const aside = Math.abs(along) - (GATE - margin)
 			if (this.joined(sea, beyond) && aside < Math.max(over, margin)) {
 				if (aside <= 0) continue
@@ -305,12 +313,13 @@ export class Navigator {
 		const { x, z } = originOf(a)
 		const out = (p: Point) => (p.x - x) * side.dx + (p.z - z) * side.dz
 		const along = (p: Point) => (p.x - x) * side.dz + (p.z - z) * side.dx
-		// Si passa nel varco quando la retta ci sta dentro da una faccia all'altra delle mura.
+		// Si passa in un varco quando la retta ci sta dentro da una faccia all'altra delle mura.
+		const [near, far] = [PITCH / 2 - WALL, PITCH / 2 + WALL].map(depth => {
+			const t = Math.max(0, Math.min(1, (depth - out(from)) / (out(to) - out(from) || 1)))
+			return along(from) + (along(to) - along(from)) * t
+		})
 		return (
-			[PITCH / 2 - WALL, PITCH / 2 + WALL].every(depth => {
-				const t = Math.max(0, Math.min(1, (depth - out(from)) / (out(to) - out(from) || 1)))
-				return Math.abs(along(from) + (along(to) - along(from)) * t) < GATE - JAMB
-			}) && this.seas.get(a)!.clear(from, to, rocks) && this.seas.get(b)!.clear(from, to, rocks)
+			[near, far].every(p => Math.abs(p - gateBy(near)) < GATE - JAMB) && this.seas.get(a)!.clear(from, to, rocks) && this.seas.get(b)!.clear(from, to, rocks)
 		)
 	}
 
@@ -342,16 +351,29 @@ export class Navigator {
 		if (start === end) return this.seas.get(start)!.find(from, to, within(start))
 		const path: Point[] = []
 		let at = from
-		const tour = this.tour(start, end)
-		for (const [i, sea] of tour.slice(0, -1).entries()) {
-			const { dx, dz } = sidesOf(sea).find(s => s.beyond === tour[i + 1])!
-			const { x, z } = originOf(sea)
-			const mouth = (out: number) => ({ x: x + dx * out - dz * LANE, z: z + dz * out + dx * LANE })
-			path.push(...this.seas.get(sea)!.find(at, mouth(PITCH / 2 - WALL - OFF_WALL), within(sea)), mouth(PITCH / 2 + WALL + OFF_WALL))
-			at = path[path.length - 1]
+		for (const { sea, into, out } of this.passages(from, to, this.tour(start, end))) {
+			path.push(...this.seas.get(sea)!.find(at, into, within(sea)), out)
+			at = out
 		}
 		path.push(...this.seas.get(end)!.find(at, to, within(end)))
 		return this.straighten(from, path, rocks.filter(c => distance(c, from) > c.r))
+	}
+
+	/** Da quali varchi passare per fare meno strada, con dove si entra e dove si esce da ognuno. */
+	private passages(from: Point, to: Point, tour: number[]): Passage[] {
+		let ways: { long: number; at: Point; through: Passage[] }[] = [{ long: 0, at: from, through: [] }]
+		tour.slice(0, -1).forEach((sea, i) => {
+			const { dx, dz } = sidesOf(sea).find(s => s.beyond === tour[i + 1])!
+			const { x, z } = originOf(sea)
+			const depth = WALL + OFF_WALL
+			ways = GATES.map(gate => {
+				const mouth = (far: number) => ({ x: x + dx * far + Math.abs(dz) * gate - dz * LANE, z: z + dz * far + Math.abs(dx) * gate + dx * LANE })
+				const [into, out] = [mouth(PITCH / 2 - depth), mouth(PITCH / 2 + depth)]
+				const [best] = ways.map(way => ({ ...way, long: way.long + distance(way.at, into) + depth * 2 })).sort((a, b) => a.long - b.long)
+				return { long: best.long, at: out, through: [...best.through, { sea, into, out }] }
+			})
+		})
+		return ways.reduce((a, b) => (b.long + distance(b.at, to) < a.long + distance(a.at, to) ? b : a)).through
 	}
 
 	/** Salta i punti di cui si può fare a meno: chi passa già in linea con un varco non fa deviazioni. */

@@ -5,7 +5,7 @@ import { Icon, type IconName } from './Icon'
 import type { Hud, SeaCard, Session } from './session'
 
 function stateOf(sea: SeaCard) {
-	if (sea.owned === null) return "Il varco è chiuso: si apre battendo l'ammiraglio del mare prima"
+	if (sea.owned === null) return "I varchi sono chiusi: si aprono battendo l'ammiraglio del mare prima"
 	const ports = `Porti tuoi: ${sea.owned} di 10`
 	if (sea.beaten) return `${ports}. ${upper(sea.admiral)} è in fondo al mare`
 	return sea.owned >= BOSS_PORTS ? `${ports}. ${upper(sea.admiral)} ti aspetta: è la corona sulla mappa` : `${ports}. Con ${BOSS_PORTS} arriva ${sea.admiral}`
@@ -16,7 +16,7 @@ export function SeasTab({ hud, session, close }: { hud: Hud; session: Session; c
 	return (
 		<>
 			<p className="lead">
-				I mari stanno uno accanto all'altro sulla stessa mappa, divisi da mura. Battuto l'ammiraglio di un mare, lo sbarramento del varco cala e si passa
+				I mari stanno uno accanto all'altro sulla stessa mappa, divisi da mura. Battuto l'ammiraglio di un mare, gli sbarramenti dei varchi calano e si passa
 				navigando. Le navi e le rotte possono andare da un mare aperto all'altro.
 			</p>
 			{hud.seas.map(sea => (
@@ -74,7 +74,7 @@ export function Victory({ victory: { sea, next, finale, tally }, session }: Vict
 				{upper(sea.admiral)} è in fondo al mare.{' '}
 				{finale
 					? 'La campagna finisce qui, il tuo impero no: oltre le mura ci sono i mari ignoti, ognuno con una regola diversa e una merce che altrove non esiste.'
-					: `Il varco verso il ${next.name} si sta aprendo, e di là un porto amico ti aspetta.`}
+					: `I varchi verso il ${next.name} si stanno aprendo, e di là un porto amico ti aspetta.`}
 			</p>
 			{finale && (
 				<dl className="facts">

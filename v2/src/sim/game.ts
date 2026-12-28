@@ -2,11 +2,9 @@ import { boundsOf, PITCH, seaAt, seasShown } from './chart'
 import {
 	chaseSeconds,
 	visionOf,
-	GEAR,
 	GEAR_IDS,
 	GOODS,
 	LABOUR,
-	MATERIALS_FROM,
 	RECIPES,
 	type RecipeId,
 	GOOD_IDS,
@@ -66,13 +64,13 @@ import {
 	xpToNext,
 } from './progress'
 import { approachTo, berthAt, besidePier, fromPier, openSide, pierLand } from './quay'
-import { lackingOf, materialsFor, shipBill, worksGold, worksMaterials, type Material } from './materials'
+import { lackingOf, materialsFor, farGoods, shipBill, storedIn, takeFrom, worksGold, worksMaterials, type Material } from './materials'
 import { produce, qualities, storeSpace, worksLevel } from './production'
 import { nextRandom } from './random'
 import { BOSS_PORTS, inSuite, paceIn, seaIn } from './seas'
 import { Sieges, truceFrom } from './sieges'
 import { Squadron } from './squadron'
-import { FOG_CELL, Vision } from './vision'
+import { FOG_CELL, hidingArea, Vision } from './vision'
 import { Yard } from './yard'
 import type {
 	Barrel,
@@ -147,6 +145,8 @@ const MOORING = 4
 const ISLAND_VIEW = 90
 /** Da quanto lontano dalla costa si scopre un'isola tutta intera. */
 const LANDFALL = 36
+/** Chi va verso una nave senza attaccarla si ferma a questa parte della propria vista: lì la nebbia è già a metà. */
+const GLIMPSE = 0.8
 const LOOKOUT_ROOM = 30
 /** Chi è più lontano di così da ogni nave del giocatore, e fuori dalla vista dei suoi porti, resta fermo: il mondo è grande. */
 const WAKING = 300
@@ -231,11 +231,7 @@ export interface SavedRoute {
 /** Il prezzo di una costruzione o di un miglioramento. */
 export interface Bill {
 	cost: number
-	/** L'oro che serve senza materiali. */
-	full: number
 	materials: { good: GoodId; need: number; have: number }[]
-	/** Senza tutti i materiali non si può fare. */
-	must: boolean
 	/** I materiali ci sono tutti. */
 	ready: boolean
 }
@@ -574,33 +570,74 @@ export class Game {
 		return id === null ? undefined : this.world.ships.find(s => s.id === id)
 	}
 
-	/** Chi si va a cercare per attaccarlo: una nave, oppure chi abita un covo. */
-	quarry: ({ shipId: number } | { lairId: number }) | null = null
+	/**
+	 * Dove si trova adesso una nave nemica: il punto esatto (raggio 0) se qualcuno la vede,
+	 * altrimenti una zona di mare che la contiene di sicuro, senza dire in che punto.
+	 */
+	whereabouts(ship: Ship): Circle {
+		// Le torri non si muovono: di un porto già visto si sa dove sono.
+		if (this.sees(ship) || (ship.category === 'tower' && this.vision.knows(ship))) return { x: ship.x, z: ship.z, r: 0 }
+		const lair = this.world.lairs.find(l => l.shipId === ship.id)
+		return lair && distance(lair, ship) < lair.r ? { x: lair.x, z: lair.z, r: lair.r } : hidingArea(ship)
+	}
 
-	/** Naviga dove si trova di solito un nemico cercato sulla mappa, e lo attacca appena lo vede. */
-	hunt(prey: { at: Point } & ({ shipId: number } | { lairId: number })) {
-		if (!this.player) return false
+	/** Chi si va a cercare: una nave, oppure chi abita un covo. */
+	quarry: (({ shipId: number } | { lairId: number }) & {
+		/** Ci si ferma appena lo si intravede, senza attaccare. */
+		calm?: true
+		/** La zona è stata raggiunta senza vederlo: si va dritti da lui. */
+		closing?: true
+	}) | null = null
+	/** Dove porta la rotta di chi sta cercando qualcuno. */
+	private bound: Point = { x: 0, z: 0 }
+
+	/** Raggiunge un nemico cercato sulla mappa, anche se intanto si sposta, e lo attacca appena lo vede. Con `calm` si ferma dove lo intravede. */
+	hunt(prey: { shipId: number } | { lairId: number }, calm = false) {
+		const { player } = this
+		if (!player) return false
 		this.disengage()
-		this.sailTo(prey.at)
-		this.quarry = 'lairId' in prey ? { lairId: prey.lairId } : { shipId: prey.shipId }
-		this.seek()
+		this.escorting = null
+		player.dockPort = null
+		player.docked = false
+		player.path = []
+		player.repathLeft = 0
+		this.quarry = { ...('lairId' in prey ? { lairId: prey.lairId } : { shipId: prey.shipId }), ...(calm && { calm }) }
+		this.bound = { x: Infinity, z: Infinity }
+		this.seek(0)
 		return true
 	}
 
-	private seek() {
+	private seek(dt: number) {
 		const { quarry, player } = this
 		if (!quarry) return
 		const lair = 'lairId' in quarry ? this.world.lairs.find(l => l.id === quarry.lairId) : null
 		const prey = this.ship('lairId' in quarry ? (lair?.shipId ?? null) : quarry.shipId)
-		// Un covo vuoto si aspetta, una nave affondata no.
-		if (!player || (!prey && !lair)) {
+		if (!player) {
 			this.quarry = null
 			return
 		}
-		// Arrivati sul posto lo si trova comunque, anche se intanto si è spostato un po'.
-		if (!prey || (!this.vision.sees(prey) && player.path.length)) return
-		this.attack(prey.id)
-		this.world.events.push({ type: 'spotted', shipId: prey.id })
+		// Un covo vuoto si aspetta, una nave affondata no.
+		if (!prey && !lair) {
+			this.disengage()
+			this.world.events.push({ type: 'vanished' })
+			return
+		}
+		if (prey && this.vision.sees(prey) && (!quarry.calm || distance(player, prey) <= visionOf(player) * GLIMPSE)) {
+			if (quarry.calm) this.disengage()
+			else this.attack(prey.id)
+			this.world.events.push({ type: 'spotted', shipId: prey.id, calm: !!quarry.calm })
+			return
+		}
+		player.repathLeft -= dt
+		if (player.repathLeft > 0) return
+		player.repathLeft = 0.5
+		const place = prey ? this.whereabouts(prey) : { ...lair!, r: 0 }
+		// Dal centro della zona di solito lo si vede. Se un'isola non lascia arrivare fin lì, si va da lui.
+		if (place.r && !player.path.length && distance(this.bound, place) < 1) quarry.closing = true
+		const goal = quarry.closing && prey ? prey : place
+		if (distance(this.bound, goal) < (goal === place && place.r ? 1 : 4)) return
+		this.bound = { x: goal.x, z: goal.z }
+		player.path = this.course(player, goal)
 	}
 
 	// --- Comandi del giocatore ---
@@ -942,59 +979,44 @@ export class Game {
 		return true
 	}
 
-	/** Vero da quando il giocatore ha un porto nei mari dove ci sono tela e oro. */
-	private get reachedFar() {
-		return this.world.ports.some(p => p.far && p.owner === 'player')
+	/** Tela, oro e gioielli si chiedono solo quando i porti del giocatore sanno farli. */
+	private get farGoods() {
+		return farGoods(this.world.ports)
 	}
 
 	/** Il conto di una costruzione. I materiali si cercano nei magazzini indicati e, se si è in porto, a bordo. */
-	private bill(gold: number, full: number, materials: Material[], must: boolean, stores: Port[], aboard = !!this.port): Bill {
+	private bill(cost: number, materials: Material[], stores: Port[], aboard = !!this.port): Bill {
 		const { player } = this
-		const list = materials.map(([good, need]) => ({
-			good,
-			need,
-			have: (player && aboard ? unitsOf(player.cargo, good) : 0) + stores.reduce((sum, { stock }) => sum + Math.floor(stock[good]), 0),
-		}))
-		return { cost: gold, full, materials: list, must, ready: list.every(m => m.have >= m.need) }
+		const list = materials.map(([good, need]) => ({ good, need, have: (player && aboard ? unitsOf(player.cargo, good) : 0) + storedIn(stores, good) }))
+		return { cost, materials: list, ready: list.every(m => m.have >= m.need) }
 	}
 
-	/** Prezzo di ciò che si costruisce qui. Con tutti i materiali si paga solo il lavoro, e dal terzo livello sono obbligatori. */
+	/** Ciò che si costruisce qui: servono sempre i materiali, e in oro si paga il lavoro. */
 	quote(id: RecipeId, owned = 0): Bill {
 		const { port } = this
 		const full =
 			id === 'trader' ? TRADER_PRICE : id === 'ward' || id === 'bomb' ? WARSHIPS[id].price : gearCost(id, owned, port)
-		const must = owned + 1 >= MATERIALS_FROM || (id in GEAR && !!GEAR[id as GearId].crafted)
-		const bill = this.bill(full, full, materialsFor(RECIPES[id], owned + 1, this.reachedFar), must, port ? [port] : [])
-		return bill.ready || must ? { ...bill, cost: Math.round(full * LABOUR) } : bill
+		const bill = this.bill(Math.round(full * LABOUR), materialsFor(RECIPES[id], owned + 1, this.farGoods), port ? [port] : [])
+		// Il primo mercantile si può comprare: senza, chi non ha assi non saprebbe come farle arrivare.
+		return id === 'trader' && !bill.ready && !this.traders ? { cost: full, materials: [], ready: true } : bill
 	}
 
 	/** Il prossimo livello di una struttura. Da lontano contano solo i materiali già nel porto. */
 	worksQuote(id: WorksId, port: Port): Bill {
-		const gold = worksGold(id, port)
-		return this.bill(gold, gold, worksMaterials(id, port), true, [port], this.port === port)
+		return this.bill(worksGold(id, port), worksMaterials(id, port), [port], this.port === port)
 	}
 
 	/** Il prossimo livello di una nave della flotta: i materiali arrivano da tutti i porti del giocatore. */
 	shipQuote(ship: Pick<Ship, 'category' | 'level'>): Bill {
-		const { gold, materials } = shipBill(ship, this.reachedFar)
-		return this.bill(gold, gold, materials, true, this.world.ports.filter(p => p.owner === 'player'))
+		const { gold, materials } = shipBill(ship, this.farGoods)
+		return this.bill(gold, materials, this.world.ports.filter(p => p.owner === 'player'))
 	}
 
 	/** Paga e consuma i materiali, prima quelli dei magazzini. */
-	private settle({ cost, materials, must, ready }: Bill, stores: Port[], atSea = false) {
-		if (must && !ready) return false
-		if (!this.pay(cost, atSea)) return false
-		if (!ready) return true
+	private settle({ cost, materials, ready }: Bill, stores: Port[], atSea = false) {
+		if (!ready || !this.pay(cost, atSea)) return false
 		const { cargo } = this.player!
-		for (const { good, need } of materials) {
-			let left = need
-			for (const { stock } of [...stores].sort((a, b) => b.stock[good] - a.stock[good])) {
-				const taken = Math.min(left, Math.floor(stock[good]))
-				stock[good] -= taken
-				left -= taken
-			}
-			cargo[good] = Math.max(0, cargo[good] - left)
-		}
+		for (const { good, need } of materials) cargo[good] = Math.max(0, cargo[good] - takeFrom(stores, good, need))
 		return true
 	}
 
@@ -1471,7 +1493,7 @@ export class Game {
 		this.squadron.step(dt)
 		this.yard.step(dt)
 		this.followLead(dt)
-		this.seek()
+		this.seek(dt)
 		this.rollCall(dt)
 		for (const ship of this.awake) {
 			if (ship.category === 'tower') this.watch(ship)

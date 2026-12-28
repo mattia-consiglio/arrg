@@ -14,6 +14,19 @@ const sharpness = (d: number, r: number) => Math.max(0, Math.min(1, (1 - d / r) 
 /** La posizione nel mondo del centro della casella `i` lungo un lato che comincia in `from`. */
 export const middleOf = (i: number, from: number) => from + (i + 0.5) * FOG_CELL
 
+/** Raggio della zona in cui si nasconde una nave: dal centro anche la nave più piccola vede fino al bordo. */
+export const HIDING = 45
+const HIDING_CELL = 60
+
+/**
+ * Una zona di mare che contiene la nave, ma non attorno a lei: il mare è diviso in caselle, diverse
+ * per ogni nave, e la zona resta ferma finché la nave non cambia casella.
+ */
+export function hidingArea({ id, x, z }: Point & { id: number }): Circle {
+	const middle = (v: number, shift: number) => (Math.floor((v - shift) / HIDING_CELL) + 0.5) * HIDING_CELL + shift
+	return { x: middle(x, (id * 37) % HIDING_CELL), z: middle(z, (id * 23) % HIDING_CELL), r: HIDING }
+}
+
 /** Cosa si vede adesso e cosa si è già visto. */
 export class Vision {
 	/** Caselle per il largo e per il lungo. */

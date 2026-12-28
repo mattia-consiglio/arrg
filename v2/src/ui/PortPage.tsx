@@ -207,7 +207,7 @@ function Shortages({ port, session, close, links }: Pick<OverviewProps, 'port' |
 					</div>
 				)
 			})}
-			<p className="lead">Dal livello 3 ogni miglioramento chiede materiali. I mercantili ne lasciano qui quanto serve al prossimo, e vendono il resto.</p>
+			<p className="lead">Dal livello 3 ogni miglioramento del porto chiede materiali. I mercantili ne lasciano qui quanto serve al prossimo, e vendono il resto.</p>
 		</>
 	)
 }

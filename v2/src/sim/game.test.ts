@@ -322,8 +322,13 @@ describe('negozio e provviste', () => {
 		const player = game.player!
 		player.gold = 1000
 		const before = statsFor(player).maxHp
+		// Con il solo oro non si costruisce niente.
+		expect(game.buyGear('hull')).toBe(false)
+		player.cargo.plank = 2
+		const { cost } = game.quote('hull')
+		expect(cost).toBeLessThan(gearCost('hull', 0, game.port))
 		expect(game.buyGear('hull')).toBe(true)
-		expect(player.gold).toBe(1000 - gearCost('hull', 0, game.port))
+		expect(player.gold).toBe(1000 - cost)
 		expect(statsFor(player).maxHp).toBeGreaterThan(before)
 		expect(player.hp).toBe(statsFor(player).maxHp)
 		expect(game.buyGear('hull')).toBe(false)
@@ -525,16 +530,15 @@ describe('mostri', () => {
 
 	it('un covo vuoto si raggiunge e si aspetta; un altro ordine annulla la caccia', () => {
 		const { game, lair, beast, player } = facing('crab', 5, 6)
-		const at = { x: lair.x, z: lair.z }
 		Object.assign(game.world, { ships: [player] })
 		Object.assign(lair, { shipId: null, left: 30, next: { category: 'crab', level: 5 } })
-		game.hunt({ at, lairId: lair.id })
+		game.hunt({ lairId: lair.id })
 		run(game, 20)
 		expect(game.quarry).toEqual({ lairId: lair.id })
 		expect(player.targetId).toBeNull()
 		run(game, 40, () => player.targetId !== null)
 		expect(game.ship(player.targetId)?.category).toBe(beast.category)
-		game.hunt({ at, lairId: lair.id })
+		game.hunt({ lairId: lair.id })
 		game.sailTo({ x: lair.x + 60, z: lair.z })
 		expect(game.quarry).toBeNull()
 	})
@@ -795,6 +799,7 @@ describe('navi da guerra', () => {
 		game.world.lairs = []
 		game.world.ships = game.world.ships.filter(s => s.owner === 'player')
 		game.setLevel(6)
+		portOf(game, 2).stock.plank = 100
 		Object.assign(game.player!, { ...portOf(game, 2).dock, gold: 5000 })
 		game.dockAt(2)
 		run(game, 3)
@@ -1174,6 +1179,7 @@ describe('produzione e rotte', () => {
 
 	it('un mercantile appena comprato non ha rotta e aspetta nel porto dove è nato', () => {
 		const { game } = trading()
+		portOf(game, 2).stock.plank = 8
 		const route = game.buyTrader()!
 		const ship = game.fleet.shipOf(route)!
 		const { x, z } = ship
@@ -1333,8 +1339,19 @@ describe('produzione e rotte', () => {
 		expect(game.upgradeTrader(route.id)).toBe(false)
 	})
 
+	it('il primo mercantile si compra anche con il solo oro, gli altri vogliono le assi', () => {
+		const { game, ship } = trading()
+		const gold = game.player!.gold
+		expect(game.buyTrader()).toBeNull()
+		expect(game.buyWarship('ward')).toBeNull()
+		expect(game.player!.gold).toBe(gold)
+		game.world.ships = game.world.ships.filter(s => s !== ship)
+		expect(game.buyTrader()).not.toBeNull()
+	})
+
 	it('le navi non superano il limite e il carico passa tra nave e magazzino', () => {
 		const { game } = trading()
+		portOf(game, 2).stock.plank = 16
 		expect(game.buyTrader()).not.toBeNull()
 		expect(game.buyTrader()).toBeNull()
 		const { stock } = portOf(game, 2)
@@ -1498,16 +1515,16 @@ describe('filiere', () => {
 		}
 	})
 
-	it('i materiali fanno pagare solo il lavoro, e si consumano', () => {
+	it('senza materiali non si costruisce, e costruendo si consumano', () => {
 		const game = new Game(3)
 		const player = game.player!
 		game.dockAt(1)
 		run(game, 20)
 		Object.assign(player, { gold: 5000, level: 3 })
-		const full = game.quote('hull').cost
 		player.cargo.plank = 1
+		expect(game.quote('hull').ready).toBe(false)
+		expect(game.buyGear('hull')).toBe(false)
 		portOf(game, 1).stock.plank = 1
-		expect(game.quote('hull').cost).toBeLessThan(full / 2)
 		expect(game.buyGear('hull')).toBe(true)
 		expect(player.cargo.plank + portOf(game, 1).stock.plank).toBe(0)
 		// La corazza non si compra: servono le scaglie.
@@ -1804,6 +1821,80 @@ describe('giri dei mercantili', () => {
 		expect(game.quarry).toBeNull()
 	})
 
+	it('chi è nella nebbia sta sempre dentro la zona indicata, che non rivela il punto esatto', () => {
+		const game = new Game(1)
+		game.vision.explored.fill(1)
+		const far: number[] = []
+		let moves = 0
+		let checks = 0
+		const last = new Map<string, number>()
+		for (let i = 0; i < 120; i++) {
+			run(game, 1)
+			for (const { key, at, r, seen, shipId, category } of enemyShips(game)) {
+				const ship = game.ship(shipId)!
+				if (seen || category === 'tower') {
+					expect([r, distance(at, ship)]).toEqual([0, 0])
+					continue
+				}
+				expect(distance(at, ship)).toBeLessThanOrEqual(r)
+				far.push(distance(at, ship))
+				checks++
+				if (last.has(key) && last.get(key) !== at.x) moves++
+				last.set(key, at.x)
+			}
+		}
+		// Il centro non è la nave, e la zona non la segue passo passo.
+		expect(far.reduce((a, b) => a + b) / far.length).toBeGreaterThan(15)
+		expect(moves).toBeLessThan(checks * 0.05)
+	})
+
+	it('chi è in vista di un\'isola del giocatore si trova nel punto esatto, anche lontano dalla sua nave', () => {
+		const game = new Game(1)
+		const port = game.world.ports.find(p => p.owner === 'player')!
+		const enemy = game.world.ships.find(s => s.owner === 'enemy' && s.guards === null && !isBeast(s.category))!
+		const out = port.vision * 0.8
+		Object.assign(enemy, { x: port.dock.x + Math.sin(port.dockHeading) * out, z: port.dock.z + Math.cos(port.dockHeading) * out, path: [] })
+		Object.assign(game.player!, { x: port.dock.x + 600, z: port.dock.z })
+		run(game, 0.3)
+		const found = enemyShips(game).find(f => f.shipId === enemy.id)!
+		expect(found).toMatchObject({ seen: true, r: 0, at: { x: enemy.x, z: enemy.z } })
+	})
+
+	it('"Vai lì" raggiunge ogni nave dove la si intravede, anche se si sposta, e non la attacca', () => {
+		const model = new Game(1)
+		model.vision.explored.fill(1)
+		const foes = enemyShips(model).filter(f => !f.seen && !f.guards)
+		expect(foes.length).toBeGreaterThan(5)
+		for (const { shipId } of foes) {
+			const game = new Game(1)
+			game.setTrials({ heal: true, hold: false, supplies: true, clock: false })
+			game.vision.explored.fill(1)
+			const { player } = game
+			const prey = game.ship(shipId)!
+			// Solo loro due: chi si mette in mezzo non c'entra con la ricerca.
+			game.world.ships = [player!, prey]
+			prey.fierce = false
+			expect(game.hunt({ shipId }, true)).toBe(true)
+			run(game, 400, () => game.quarry === null)
+			expect(game.quarry).toBeNull()
+			expect(game.world.events).toContainEqual({ type: 'spotted', shipId, calm: true })
+			expect(game.vision.clarity(prey)).toBeGreaterThan(0.4)
+			expect(player).toMatchObject({ targetId: null, chasing: false, path: [] })
+		}
+	}, 30_000)
+
+	it('se affondano chi si sta cercando, la nave si ferma e lo si dice', () => {
+		const game = new Game(1)
+		game.vision.explored.fill(1)
+		const prey = enemyShips(game).find(f => !f.seen && !f.guards)!
+		game.hunt(prey)
+		run(game, 2)
+		game.world.ships = game.world.ships.filter(s => s.id !== prey.shipId)
+		run(game, 0.1)
+		expect(game.world.events).toContainEqual({ type: 'vanished' })
+		expect([game.quarry, game.player!.path]).toEqual([null, []])
+	})
+
 	it('la raccolta svuota le casse e porta l\'oro alla prima tappa', () => {
 		const game = setup()
 		const route = buy(game)
@@ -1837,6 +1928,7 @@ describe('giri dei mercantili', () => {
 		game.setStops(route.id, game.fleet.between(2, 1))
 		game.upgradeTrader(route.id)
 		route.renew = true
+		portOf(game, 5).stock.plank = 100
 		const sink = () => {
 			const ship = game.fleet.shipOf(route)!
 			ship.hp = 0
@@ -1857,6 +1949,11 @@ describe('giri dei mercantili', () => {
 	it('un porto con una difesa fissa riceve le navi che mancano', () => {
 		const game = setup()
 		Object.assign(portOf(game, 6).garrison, { ward: 1, level: 3 })
+		// Senza assi il cantiere aspetta, e dice quante ne mancano.
+		run(game, BUILD_SECONDS + 2)
+		expect(game.squadron.ships).toEqual([])
+		expect(game.yard.state!.missing).toEqual([['plank', expect.any(Number)]])
+		portOf(game, 5).stock.plank = 100
 		run(game, BUILD_SECONDS + 2)
 		const [ship] = game.squadron.mates({ kind: 'guard', id: 6 })
 		expect([ship.category, ship.level]).toEqual(['ward', 3])
