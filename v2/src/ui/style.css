@@ -616,6 +616,14 @@ ul.crew.known {
 .messages .lost {
 	font-size: 30px;
 }
+.messages .shelter {
+	color: #9fe8ff;
+}
+.messages .shelter small {
+	display: block;
+	color: #fff6e0;
+	font-size: 16px;
+}
 .hud .siege {
 	position: absolute;
 	top: max(10px, env(safe-area-inset-top));

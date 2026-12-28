@@ -175,6 +175,8 @@ export class View {
 	private readonly sinking: Sinking[] = []
 	private readonly ring: THREE.Mesh
 	private readonly rangeRing: THREE.LineSegments
+	/** Attorno alla nave appena tornata in mare, finché nessuno può colpirla. */
+	private readonly shelterRing: THREE.Mesh
 	private readonly routeDashes: THREE.InstancedMesh
 	private readonly dangerZones = new THREE.Group()
 	private readonly buoys: Buoys
@@ -308,7 +310,14 @@ export class View {
 			new THREE.LineBasicMaterial({ color: 0xfff3cf, transparent: true, opacity: 0.45 }),
 		)
 		this.rangeRing.visible = false
-		this.scene.add(this.ring, this.rangeRing)
+		this.shelterRing = new THREE.Mesh(
+			new THREE.RingGeometry(0.86, 1, 48),
+			new THREE.MeshBasicMaterial({ color: 0x9fe8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }),
+		)
+		this.shelterRing.rotation.x = -Math.PI / 2
+		this.shelterRing.renderOrder = 2
+		this.shelterRing.visible = false
+		this.scene.add(this.ring, this.rangeRing, this.shelterRing)
 
 		const safeMaterial = new THREE.MeshBasicMaterial({ color: 0xa8f0c0, transparent: true, opacity: 0.4 })
 		for (const port of ports) {
@@ -1073,6 +1082,13 @@ export class View {
 			this.ring.rotation.z = selected.heading
 			const engaged = player?.targetId === selected.id
 			;(this.ring.material as THREE.MeshBasicMaterial).color.setHex(selected.owner === 'player' ? 0x8be0a0 : engaged ? 0xff5a3c : 0xffc94a)
+		}
+		const { shelter } = this.game
+		// Negli ultimi secondi lampeggia: la protezione sta per finire.
+		this.shelterRing.visible = !!player && shelter > 0 && (shelter > 8 || this.time % 0.5 < 0.32)
+		if (player && this.shelterRing.visible) {
+			this.shelterRing.position.set(player.x, 0.24, player.z)
+			this.shelterRing.scale.setScalar(shipLength(player.level) * (0.85 + Math.sin(this.time * 3) * 0.04) * Math.max(this.shipScale, this.onMap(1 / 420)))
 		}
 		this.rangeRing.visible = selected?.owner === 'enemy' && !!player
 		if (player) {

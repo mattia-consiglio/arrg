@@ -232,6 +232,8 @@ export interface Hud {
 	/** Il prossimo tocco teletrasporta la nave. */
 	leaping: boolean
 	sunk: boolean
+	/** Secondi in cui la nave, appena tornata in mare, non può essere colpita. */
+	shelter: number
 	/** La partita continua in un'altra finestra, qui è ferma. */
 	superseded: boolean
 	/** Appena salito di livello: la festa resta qualche secondo. */
@@ -896,7 +898,7 @@ export class Session {
 			}
 			if (event.type === 'lostInterest') this.say('Ha smesso di inseguirti')
 			if (event.type === 'respawn')
-				this.say(`Dopo la sconfitta riparti dal livello ${this.game.player?.level}`, 5)
+				this.say(`Riparti da ${this.game.nearestPort().name}, livello ${this.game.player?.level}`, 5)
 		}
 		this.game.world.events.length = 0
 		this.sound.step(dt, this.game.inBattle)
@@ -1085,6 +1087,7 @@ export class Session {
 			lair: (player && this.game.lairs.around(player)?.level) ?? null,
 			leaping: this.leaping,
 			sunk: !player,
+			shelter: Math.ceil(this.game.shelter),
 			superseded: this.superseded,
 			levelUp: this.levelUp,
 			message: this.message,

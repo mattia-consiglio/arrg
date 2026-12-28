@@ -32,6 +32,8 @@ interface Realm {
 	travel: (ship: Ship, to: Point) => void
 	provoke: (ship: Ship, targetId: number) => void
 	seen: (p: Point) => boolean
+	/** Appena rinato il giocatore non è né un bersaglio né un ostacolo. */
+	ignored: (ship: Ship) => boolean
 	fall: (port: Port) => void
 }
 
@@ -88,7 +90,9 @@ export class Sieges {
 	launch(port: Port) {
 		const { world, random, spawn, nearestSea, seen } = this.realm
 		const player = world.ships.find(s => s.id === world.playerId)
-		const level = Math.max(1, port.defence.level, Math.round((player?.level ?? 1) * 0.65))
+		const own = player?.level ?? 1
+		// Anche un porto forte si assalta con navi alla portata del giocatore: dopo una sconfitta il suo livello è sceso.
+		const level = Math.min(own, Math.max(port.defence.level, Math.round(own * 0.65)))
 		// Vengono dal largo, da una direzione che nessuno sta guardando.
 		let from: Point = port.dock
 		for (let tries = 0; tries < 30; tries++) {
@@ -138,7 +142,7 @@ export class Sieges {
 		const landing = raiders.some(ship => distance(ship, port.dock) < 16)
 		const defended =
 			this.towersOf(port).length > 0 ||
-			world.ships.some(s => s.owner === 'player' && s.category !== 'cargo' && distance(s, port.dock) < GUARDED)
+			world.ships.some(s => s.owner === 'player' && s.category !== 'cargo' && !this.realm.ignored(s) && distance(s, port.dock) < GUARDED)
 		siege.seizing = landing && !defended ? siege.seizing + dt : 0
 		if (siege.seizing < SEIZE_SECONDS) return
 		world.siege = null
@@ -156,11 +160,11 @@ export class Sieges {
 
 	/** Un assalitore abbatte prima le torri, poi chi difende, poi sbarca. */
 	guide(ship: Ship) {
-		const { world, travel, provoke } = this.realm
+		const { world, travel, provoke, ignored } = this.realm
 		const port = world.ports.find(p => p.id === ship.raids)!
 		if (!world.siege || ship.targetId !== null) return
 		const foes = world.ships.filter(
-			s => s.owner === 'player' && s.category !== 'cargo' && (s.guards === port.id || distance(s, port.dock) < GUARDED),
+			s => s.owner === 'player' && s.category !== 'cargo' && !ignored(s) && (s.guards === port.id || distance(s, port.dock) < GUARDED),
 		)
 		const near = foes.sort((a, b) => distance(a, ship) - distance(b, ship))[0]
 		if (near && distance(near, ship) < statsFor(ship).range * 2) provoke(ship, near.id)

@@ -283,6 +283,12 @@ function Panels({ session }: { session: Session }) {
 			)}
 			<div className="messages" role="status">
 				{hud.message && !(hud.levelUp && !panel) && <p key={hud.message.id}>{hud.message.text}</p>}
+				{hud.shelter > 0 && !hud.sunk && (
+					<p className="shelter">
+						<b>Intoccabile per {clock(hud.shelter)}</b>
+						<small>Allontanati, o approfittane per attaccare</small>
+					</p>
+				)}
 				{hud.sunk && <p className="lost">La tua nave è affondata</p>}
 			</div>
 			{panel === 'ship' && !hud.sunk && (

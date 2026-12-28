@@ -709,6 +709,61 @@ describe('difesa dei porti', () => {
 		expect(game.world.siege).toBeNull()
 	})
 
+	it('gli assalitori non superano mai il livello del giocatore, anche in un porto forte', () => {
+		for (const level of [1, 3, 10]) {
+			const { game, port } = holding(0)
+			port.defence.level = 6
+			game.setLevel(level)
+			game.sieges.launch(port)
+			const raiders = game.world.ships.filter(s => s.raids === 2)
+			expect(raiders.map(s => s.level)).toEqual(raiders.map(() => Math.min(level, Math.max(6, Math.round(level * 0.65)))))
+		}
+	})
+
+	/** Il giocatore affonda davanti al porto assaltato e torna in mare. */
+	const reborn = () => {
+		const { game, port } = holding(9)
+		game.setLevel(6)
+		game.sieges.launch(port)
+		const raiders = game.world.ships.filter(s => s.raids === 2)
+		const { player } = game
+		Object.assign(player!, port.dock, { hp: 0.001 })
+		game.world.siege!.arrived = true
+		for (const [i, raider] of raiders.entries()) Object.assign(raider, { x: port.dock.x + 12 * (i + 1), z: port.dock.z, targetId: player!.id, chasing: true, aggro: 60 })
+		run(game, 60, () => !game.player)
+		expect(game.player).toBeUndefined()
+		run(game, 10, () => !!game.player)
+		return { game, port, raiders, player: game.player! }
+	}
+
+	it('chi affonda durante un assalto rinasce in un porto tranquillo', () => {
+		const { game, port, player } = reborn()
+		const far = (p: typeof port) => Math.hypot(p.dock.x - player.x, p.dock.z - player.z)
+		expect(far(portOf(game, 1))).toBeLessThan(25)
+		expect(far(port)).toBeGreaterThan(25)
+	})
+
+	it('appena rinato nessuno lo cerca e niente lo colpisce, finché non attacca lui', () => {
+		const { game, raiders, player } = reborn()
+		const raider = raiders.find(s => game.world.ships.includes(s))!
+		game.world.ships = game.world.ships.filter(s => s.category !== 'tower')
+		// In mezzo agli assalitori, come se il porto fosse l'unico.
+		const beside = () => Object.assign(player, { x: raider.x + 10, z: raider.z, path: [] })
+		beside()
+		const { hp } = player
+		run(game, 10, () => void beside())
+		expect(player.hp).toBe(hp)
+		expect(raiders.some(s => s.targetId === player.id)).toBe(false)
+		game.attack(raider.id)
+		run(game, 15, () => raider.targetId === player.id)
+		expect(raider.targetId).toBe(player.id)
+		run(game, 8)
+		expect(player.hp).toBe(hp)
+		expect(game.shelter).toBeGreaterThan(0)
+		run(game, 40)
+		expect(game.shelter).toBe(0)
+	})
+
 	it('le torri si comprano, si potenziano e dopo un assalto si ricostruiscono', () => {
 		const { game, port } = holding(0)
 		Object.assign(game.player!, { ...port.dock, gold: 5000 })
