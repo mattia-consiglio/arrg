@@ -1,11 +1,13 @@
 import type { Point } from '../sim/types'
 
-/** Lato di una casella: abbastanza piccola da passare tra due case. */
-const CELL = 1.6
 /** Oltre questo costo una casella è occupata: ci si passa solo se non c'è altra via. */
 const BLOCKED = 40
+/** Oltre questo c'è proprio un ostacolo solido, e lì non si comincia né si finisce. */
+const WALL = 100
 /** Caselle guardate al massimo per una strada: oltre, si va dritti. */
 const PATIENCE = 14000
+/** Se il capo di una strada cade su una casella occupata, si parte dalla casella libera più vicina, entro tanti passi. */
+const NUDGE = 3
 
 /** Un punto del terreno: quota, e quanto è faticoso passarci (1 sul prato). */
 export interface Footing {
@@ -21,12 +23,13 @@ export class Trails {
 	private readonly cells = new Map<number, Footing>()
 	private readonly known = new Map<string, Point[]>()
 
-	constructor(private readonly survey: (x: number, z: number) => Footing) {}
+	/** `cell` è il lato di una casella; `clear` dice se si va dritti da un punto all'altro senza urtare niente. */
+	constructor(private readonly survey: (x: number, z: number) => Footing, private readonly cell = 1.6, private readonly clear: ((a: Point, b: Point) => boolean) | null = null) {}
 
 	private at(i: number, j: number) {
 		const k = key(i, j)
 		let cell = this.cells.get(k)
-		if (!cell) this.cells.set(k, (cell = this.survey(i * CELL, j * CELL)))
+		if (!cell) this.cells.set(k, (cell = this.survey(i * this.cell, j * this.cell)))
 		return cell
 	}
 
@@ -38,15 +41,39 @@ export class Trails {
 
 	/** I punti da `a` a `b`, estremi compresi, con le curve arrotondate. */
 	path(a: Point, b: Point): Point[] {
-		const [from, to] = [a, b].map(p => [Math.round(p.x / CELL), Math.round(p.z / CELL)])
+		const [from, to] = [a, b].map(p => this.gate(p))
 		const name = `${from},${to}`
-		let middle = this.known.get(name)
-		if (!middle) {
-			middle = soften(this.straighten(this.search(from, to))).slice(1, -1)
+		let kept = this.known.get(name)
+		if (!kept) {
+			kept = this.straighten(this.search(from, to))
 			if (this.known.size > 400) this.known.clear()
-			this.known.set(name, middle)
+			this.known.set(name, kept)
 		}
-		return [a, ...middle, b]
+		// Tagliando le curve o i capi si potrebbe urtare qualcosa: allora si resta più fedeli alle caselle.
+		const direct = [a, ...soften(kept).slice(1, -1), b]
+		if (this.free(direct)) return direct
+		const whole = [a, ...kept, b]
+		return [soften([a, ...kept.slice(1, -1), b]), soften(whole)].find(points => this.free(points)) ?? whole
+	}
+
+	/** La casella da cui si comincia: con le vie fini, una libera che si raggiunga dritti. */
+	private gate(p: Point) {
+		const [i, j] = [Math.round(p.x / this.cell), Math.round(p.z / this.cell)]
+		if (!this.clear) return [i, j]
+		let [best, least] = [[i, j], Infinity]
+		for (let a = -NUDGE; a <= NUDGE; a++)
+			for (let b = -NUDGE; b <= NUDGE; b++) {
+				const cell = { x: (i + a) * this.cell, z: (j + b) * this.cell }
+				const { toil } = this.at(i + a, j + b)
+				const far = Math.hypot(cell.x - p.x, cell.z - p.z) + (toil < BLOCKED ? 0 : 3)
+				if (far < least && toil < WALL && this.clear(p, cell)) [best, least] = [[i + a, j + b], far]
+			}
+		return best
+	}
+
+	private free(points: Point[]) {
+		const { clear } = this
+		return !clear || points.every((p, i) => !i || (clear(points[i - 1], p) && (i === points.length - 1 || clear(p, p))))
 	}
 
 	private search([si, sj]: number[], [ti, tj]: number[]): Point[] {
@@ -57,11 +84,11 @@ export class Trails {
 		const heap = new Heap()
 		const left = (i: number, j: number) => {
 			const [x, z] = [Math.abs(i - ti), Math.abs(j - tj)]
-			return 0.5 * (Math.max(x, z) + 0.41 * Math.min(x, z))
+			return (this.clear ? 0.75 : 0.5) * (Math.max(x, z) + 0.41 * Math.min(x, z))
 		}
 		heap.push(start, left(si, sj))
 		const done = new Set<number>()
-		for (let looked = 0; heap.size && looked < PATIENCE; looked++) {
+		for (let looked = 0; heap.size && looked < PATIENCE * (this.clear ? 2 : 1); looked++) {
 			const here = heap.pop()
 			if (here === goal) break
 			if (done.has(here)) continue
@@ -74,7 +101,7 @@ export class Trails {
 				if (done.has(next)) continue
 				const cell = this.at(i + di, j + dj)
 				const long = di && dj ? 1.41 : 1
-				const total = spent + long * cell.toil + (Math.abs(cell.y - y) / CELL) ** 2 * 6 * long
+				const total = spent + long * cell.toil + (Math.abs(cell.y - y) / this.cell) ** 2 * 6 * long
 				if (total >= (cost.get(next) ?? Infinity)) continue
 				cost.set(next, total)
 				came.set(next, here)
@@ -82,8 +109,8 @@ export class Trails {
 			}
 		}
 		const points: Point[] = []
-		for (let k: number | undefined = came.has(goal) ? goal : undefined; k !== undefined; k = came.get(k)) points.push({ x: (Math.floor(k / 65536) - 32768) * CELL, z: ((k % 65536) - 32768) * CELL })
-		return points.length ? points.reverse() : [{ x: si * CELL, z: sj * CELL }, { x: ti * CELL, z: tj * CELL }]
+		for (let k: number | undefined = came.has(goal) ? goal : undefined; k !== undefined; k = came.get(k)) points.push({ x: (Math.floor(k / 65536) - 32768) * this.cell, z: ((k % 65536) - 32768) * this.cell })
+		return points.length ? points.reverse() : [{ x: si * this.cell, z: sj * this.cell }, { x: ti * this.cell, z: tj * this.cell }]
 	}
 
 	/** Toglie gli zigzag: tiene un punto solo dove andare dritti costerebbe di più. */
@@ -98,10 +125,11 @@ export class Trails {
 	}
 
 	private open(a: Point, b: Point, along: Point[]) {
-		const worst = Math.max(...along.map(p => this.at(Math.round(p.x / CELL), Math.round(p.z / CELL)).toil))
-		const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.8)
+		if (this.clear && !this.clear(a, b)) return false
+		const worst = Math.max(...along.map(p => this.at(Math.round(p.x / this.cell), Math.round(p.z / this.cell)).toil))
+		const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / (this.cell / 2))
 		for (let k = 0; k <= n; k++) {
-			const { toil } = this.at(Math.round((a.x + ((b.x - a.x) * k) / n) / CELL), Math.round((a.z + ((b.z - a.z) * k) / n) / CELL))
+			const { toil } = this.at(Math.round((a.x + ((b.x - a.x) * k) / n) / this.cell), Math.round((a.z + ((b.z - a.z) * k) / n) / this.cell))
 			if (toil > Math.max(worst, 1.3) || toil >= BLOCKED) return false
 		}
 		return true

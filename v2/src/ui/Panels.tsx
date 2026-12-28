@@ -43,7 +43,7 @@ import { capacity, decimal, listed } from './format'
 import { Icon, type IconName } from './Icon'
 import { Select } from './Select'
 import type { SyncResult } from './cloud'
-import { openSave, shelved, type FoundSave } from './save'
+import { openSave, PRESETS, shelved, type FoundSave, type Smoothing } from './save'
 import type { Hud, Session } from './session'
 
 export type PanelName = 'ship' | 'shop' | 'routes' | 'settings' | 'harbours'
@@ -717,6 +717,19 @@ export function SettingsPanel({ hud, session, close }: Props) {
 					onChange={e => session.change({ autoCenter: e.target.checked })}
 				/>
 			</label>
+			<div className="row">
+				<span className="name">
+					Grafica
+					<small>Tre scelte pronte. Sotto puoi cambiare ogni voce da sola</small>
+				</span>
+				<span className="choices">
+					{PRESETS.map(({ name, set }) => (
+						<button key={name} aria-pressed={(Object.keys(set) as (keyof typeof set)[]).every(k => settings[k] === set[k])} onClick={() => session.change(set)}>
+							{name}
+						</button>
+					))}
+				</span>
+			</div>
 			<label className="row">
 				<span className="name">
 					Effetti di alta qualità
@@ -728,6 +741,19 @@ export function SettingsPanel({ hud, session, close }: Props) {
 					onChange={e => session.change({ richEffects: e.target.checked })}
 				/>
 			</label>
+			<div className="row">
+				<span className="name">
+					Bordi morbidi
+					<small>Leviga le ombre e le scalette di tutta l'immagine. Spenti, l'immagine cambia del tutto al prossimo avvio</small>
+				</span>
+				<span className="choices">
+					{(['Spenti', 'Normali', 'Massimi'] as const).map((name, level) => (
+						<button key={name} aria-pressed={settings.smoothing === level} onClick={() => session.change({ smoothing: level as Smoothing })}>
+							{name}
+						</button>
+					))}
+				</span>
+			</div>
 			<label className="row">
 				<span className="name">
 					Nebbia a strati

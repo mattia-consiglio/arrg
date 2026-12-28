@@ -84,7 +84,7 @@ export class SeaView {
 	/** Accende le luci di ciò che si vede di questo mare. */
 	shine(lights: Lights, frustum: THREE.Frustum, power: number, time: number, focus: Point, reach: number) {
 		for (const island of this.islands) island.shine(lights, frustum, power, time)
-		this.life?.shine(lights, power)
+		this.life?.shine(lights, power, focus, reach)
 		this.buoys?.shine(lights, power, focus, reach)
 	}
 

@@ -1,0 +1,418 @@
+import * as THREE from 'three'
+import { isBeast } from '../sim/data'
+import { Game } from '../sim/game'
+import type { BeastId, Ship } from '../sim/types'
+import { createBeastMaterials } from '../render/beastMaterial'
+import { beastGeometry } from '../render/beastModel'
+import { BeastRig } from '../render/beastRig'
+import { Builder } from '../render/builder'
+import { Buoys } from '../render/buoys'
+import { Cast, drawBeast, drawPerson, footShade, lookOf, PACE, type Beast, type Load, type Look, type Part, type Pose } from '../render/figures'
+import { March } from '../render/gait'
+import { createIslandMaterials } from '../render/islandSkin'
+import { Atmosphere } from '../render/materials'
+import { LAMPLIGHT, Lights, sourcesOf, type Source } from '../render/lights'
+import { GLOW_ORDER, lampMaterial, Night } from '../render/night'
+import { pondMesh } from '../render/pond'
+import type { SkinId } from '../render/islandSkin'
+import { beamShape, beamMaterial } from '../render/islandLife'
+import { lantern } from '../render/buildings'
+import { hash } from '../render/voxel'
+import { createShipMaterials } from '../render/shipMaterial'
+import { shipGeometry, shipLights, type ShipCategory } from '../render/shipModel'
+import { stowed } from '../render/wagons'
+
+/** Ciò che si muove: riceve il tempo e quanto ne è passato. */
+export type Frame = (time: number, dt: number) => void
+type Act = Partial<Omit<Pose, 'march'>> & { turn?: number; speed?: number; sat?: boolean }
+
+/** La direzione da cui si guarda nel gioco. */
+export const GAME_VIEW = new THREE.Vector3(1, Math.SQRT2 / Math.sqrt(3), 1).normalize()
+
+/** Una persona qualunque, sempre la stessa: ciò che conta si cambia. */
+export const man = (own: Partial<Look> = {}): Look => ({ ...lookOf(3), size: 1, broad: 1, skin: 0xc98f66, hair: 0x4a3020, shirt: 0x4a7098, cloth: 0x54443a, skirt: false, hat: 'straw', hatColor: 0xb5503c, bun: false, woman: false, beard: false, apron: null, vest: null, manner: 0.7, ...own })
+export const woman = (own: Partial<Look> = {}) => man({ skirt: true, woman: true, hat: 'scarf', bun: true, cloth: 0x7a3f3a, shirt: 0xe6dcc6, ...own })
+
+/** Su cosa poggia un modello: terra vera o mare. `dirt` è quanta parte del prato è battuta, da 0 a 1. */
+export type Land = { top: SkinId | 'sea'; dirt?: number }
+const TINTS: Partial<Record<SkinId, number>> = { grass: 0x7f9a4a, gravel: 0xc9ad86, soil: 0x8a6238, sand: 0xe2c890, rock: 0x9a948a, stone: 0xaaa397, plank: 0xa98256 }
+
+/** Un cielo che schiarisce verso l'orizzonte. */
+function heaven(shades: readonly string[]) {
+	const canvas = Object.assign(document.createElement('canvas'), { width: 4, height: 256 })
+	const pen = canvas.getContext('2d')!
+	const fade = pen.createLinearGradient(0, 0, 0, 256)
+	for (const [i, shade] of shades.entries()) fade.addColorStop(i / (shades.length - 1), shade)
+	pen.fillStyle = fade
+	pen.fillRect(0, 0, 4, 256)
+	const sky = new THREE.CanvasTexture(canvas)
+	sky.colorSpace = THREE.SRGBColorSpace
+	return sky
+}
+
+/** Il palco: un modello per volta, con la stessa materia e la stessa luce del gioco. */
+export class Stage {
+	readonly scene = new THREE.Scene()
+	readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -400, 400)
+	readonly renderer: THREE.WebGLRenderer
+	private readonly sun = new THREE.DirectionalLight(0xfff0d8, 2.6)
+	private readonly atmosphere: Atmosphere
+	readonly materials: ReturnType<typeof createIslandMaterials>
+	private readonly hulls: ReturnType<typeof createShipMaterials>
+	private readonly cast: Cast
+	private readonly lights = new Lights()
+	private readonly veil = new Night(this.lights.map.texture)
+	private readonly lamp = lampMaterial()
+	/** Le luci di ogni modello, e chi ne ferma il chiarore. */
+	private panes: { mesh: THREE.Object3D; sources: Source[] }[] = []
+	private people: { x: number; z: number; size: number }[] = []
+	private buoys: Buoys[] = []
+	/** Quanto è notte, da 0 a 1. */
+	dark = 0
+	private readonly sky = { day: heaven(['#4f93c4', '#9cc8dc', '#e4eede']), night: heaven(['#1d2740', '#33425c', '#55667c']) }
+	/** La lanterna posata accanto a chi non ha luci sue: rischiara tutto il modello. */
+	private helper: { x: number; z: number; reach: number } | null = null
+	land: Land = { top: 'grass' }
+	private readonly things = new THREE.Group()
+	private frames: Frame[] = []
+	private readonly trash: { dispose(): void }[] = []
+	private readonly middle = new THREE.Vector3()
+	private half = 1
+	time = 0
+	/** Quanti secondi dura un giro dell'animazione, prima che ricominci: null se il modello sta fermo. */
+	loop: number | null = null
+
+	constructor(canvas: HTMLCanvasElement) {
+		this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
+		this.renderer.shadowMap.enabled = true
+		this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+		this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+		const { sun, scene } = this
+		sun.castShadow = true
+		sun.shadow.mapSize.set(2048, 2048)
+		sun.shadow.normalBias = 0.02
+		scene.add(sun, sun.target, new THREE.HemisphereLight(0xcfe4ff, 0x6a6a44, 1.5), this.things)
+		this.atmosphere = new Atmosphere(new Game(3).vision, [], 1)
+		// Qui non c'è nebbia: si vede tutto.
+		Object.assign(this.atmosphere, { fog: () => {} })
+		this.materials = createIslandMaterials(this.atmosphere)
+		this.hulls = createShipMaterials(this.atmosphere)
+		this.cast = new Cast(this.materials)
+		scene.add(this.cast.group)
+		scene.add(this.veil.mesh, this.lights.haze)
+	}
+
+	/** Toglie il modello di prima e mette quello nuovo, inquadrato. */
+	show(make: (stage: Stage) => Frame | void) {
+		this.things.clear()
+		for (const old of this.trash.splice(0)) old.dispose()
+		this.frames = []
+		this.panes = []
+		this.people = []
+		this.helper = null
+		this.buoys = []
+		this.land = { top: 'grass' }
+		this.loop = null
+		const frame = make(this)
+		if (frame) this.frames.push(frame)
+		this.time = 0
+		this.tick(0.55)
+		this.settle(this.fit())
+	}
+
+	/** Una zolla di terra, o di mare, su cui poggia il modello: così si capisce dov'è il suolo e dove comincia il cielo. */
+	private settle({ x, z, foot, low }: { x: number; z: number; foot: number; low: number }) {
+		const { top, dirt = 0 } = this.land
+		// Accanto a una persona l'erba del gioco sarebbe a quadretti enormi: una zolla piccola si disegna più grande e si rimpicciolisce.
+		const real = foot * 1.03 + 0.25
+		const wide = top === 'sea' ? real : Math.max(real, 3.4)
+		const deep = Math.max(0.25, wide * 0.2)
+		const n = 56
+		const rim = (k: number, y: number, rough = 0.05) => Array.from({ length: n }, (_, i): [number, number, number] => {
+			const a = (i / n) * Math.PI * 2
+			const r = wide * k * (1 + rough * (Math.sin(a * 3 + 1) * 0.5 + Math.sin(a * 7) * 0.3 + (hash(i, 3) - 0.5) * 0.5))
+			return [Math.sin(a) * r, y, Math.cos(a) * r]
+		})
+		const b = new Builder()
+		if (top === 'sea') {
+			const water = new THREE.MeshPhongMaterial({ color: 0x1f6f86, transparent: true, opacity: 0.84, shininess: 90, specular: 0x88aabb })
+			const sea = new THREE.Mesh(new THREE.CylinderGeometry(wide * 1.12, wide * 1.12, Math.max(1.4, wide * 0.2), 64).translate(0, -Math.max(1.4, wide * 0.2) / 2, 0), water)
+			sea.receiveShadow = true
+			this.trash.push(sea.geometry, water)
+			sea.position.set(x, 0, z)
+			this.things.add(sea)
+		} else {
+			const lip = Math.min(0.16, deep * 0.3)
+			const rings = [rim(1, 0), rim(1.005, -lip), rim(0.98, -lip * 1.4), rim(0.95, -deep * 0.65, 0.07), rim(0.84, -deep, 0.09)]
+			b.poly(rings[0], { skin: top, color: TINTS[top] ?? 0x9a948a }, [1, 0, 0])
+			for (let k = 0; k < rings.length - 1; k++)
+				for (let i = 0; i < n; i++) {
+					const j = (i + 1) % n
+					b.poly([rings[k + 1][i], rings[k + 1][j], rings[k][j], rings[k][i]], { skin: k || top === 'gravel' ? 'soil' : top, color: k ? [0x6a4a2e, 0x7a5636, 0x8a6442][k - 1] : TINTS[top] ?? 0x9a948a, foot: k ? 0.85 : 0.7 }, [1, 0, 0])
+				}
+			if (dirt) b.poly(rim(dirt, 0.012 * wide / real, 0.09), { skin: 'gravel', color: TINTS.gravel! }, [1, 0, 0])
+			const ground = new THREE.Mesh(b.geometry(), this.materials.solid)
+			ground.receiveShadow = true
+			ground.scale.setScalar(real / wide)
+			ground.position.set(x, low, z)
+			this.trash.push(ground.geometry)
+			this.things.add(ground)
+			// Chi non ha una luce sua di notte ne trova una accanto, posata per terra.
+			if (!this.panes.length) {
+				const r = foot + 0.1
+				this.helper = { x, z, reach: Math.max(3, foot * 2.2) }
+				const lamp = this.prop(b => {
+					lantern(b, [0, 0.05, 0])
+					b.lamp([0, 0.09, 0.1], 0.16, 0.2)
+					b.at(0, 0, 0, Math.PI / 2, () => b.lamp([0, 0.09, 0.1], 0.16, 0.2))
+				}, x - r * 0.42, z + r * 0.9, 0, low)
+				lamp.scale.setScalar(Math.min(1, 0.4 + foot * 0.2))
+			}
+		}
+		this.half = Math.max(this.half, real * (top === 'sea' ? 1.1 : 1.04))
+		this.reframe()
+	}
+
+	private reframe() {
+		const wide = this.half * 2.2
+		Object.assign(this.sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide, near: -300, far: 300 })
+		this.sun.shadow.camera.updateProjectionMatrix()
+	}
+
+	/** Manda avanti il tempo, o indietro se `dt` è negativo. */
+	tick(dt: number) {
+		this.time += dt
+		// Tornando prima dell'inizio si ricomincia dalla fine del giro, che è uguale.
+		if (this.time < 0) this.time += this.loop ?? -this.time
+		this.atmosphere.time.value += dt
+		this.cast.begin()
+		for (const frame of this.frames) frame(this.time, dt)
+		this.cast.end()
+	}
+
+	/** Centra ciò che si vede dal lato da cui si guarda nel gioco, a filo dei bordi. Dice quanto il modello è largo per terra. */
+	private fit() {
+		const shade = new THREE.Box2()
+		let low = Infinity
+		const [lens, at, point] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Vector3()]
+		this.scene.updateMatrixWorld(true)
+		this.middle.set(0, 0, 0)
+		this.look(GAME_VIEW, 1)
+		lens.copy(this.camera.matrixWorldInverse)
+		const box = new THREE.Box3()
+		for (const top of [this.things, this.cast.group])
+			top.traverse(o => {
+				const mesh = o as THREE.InstancedMesh
+				if (!mesh.isMesh || !mesh.visible || mesh.material === footShade || mesh.userData.far) return
+				const points = mesh.geometry.getAttribute('position')
+				const step = Math.max(1, Math.floor(points.count / 1500))
+				for (let i = 0; i < (mesh.isInstancedMesh ? mesh.count : 1); i++) {
+					at.copy(mesh.matrixWorld)
+					if (mesh.isInstancedMesh) {
+						mesh.getMatrixAt(i, at)
+						at.premultiply(mesh.matrixWorld)
+					}
+					for (let k = 0; k < points.count; k += step) {
+						point.fromBufferAttribute(points, k).applyMatrix4(at)
+						// Le fondamenta sotto terra e la lenza sott'acqua non contano.
+						if (point.y < (this.land.top === 'sea' ? -2 : -0.15)) continue
+						low = Math.min(low, point.y)
+						shade.expandByPoint(new THREE.Vector2(point.x, point.z))
+						box.expandByPoint(point.applyMatrix4(lens))
+					}
+				}
+			})
+		box.getCenter(this.middle).applyMatrix4(this.camera.matrixWorld)
+		this.half = (Math.max(box.max.x - box.min.x, box.max.y - box.min.y) / 2) * 1.1
+		this.sun.target.position.copy(this.middle)
+		this.sun.position.set(3, 10, 6.5).add(this.middle)
+		const center = shade.getCenter(new THREE.Vector2())
+		const size = shade.getSize(new THREE.Vector2())
+		// Una pianta quadrata tiene gli spigoli sulla zolla, una lunga e stretta le punte.
+		return { x: center.x, z: center.y, foot: Math.max(0.2, Math.hypot(size.x, size.y) / 2), low: low > 0.08 && low < Infinity ? low : 0 }
+	}
+
+	/** Guarda il modello da una direzione, ingrandito `zoom` volte e spostato di `pan` metà quadro. */
+	look(from: THREE.Vector3, zoom: number, pan = { x: 0, y: 0 }) {
+		const { camera, middle } = this
+		camera.position.copy(from).multiplyScalar(20).add(middle)
+		camera.lookAt(middle)
+		const { width, height } = this.renderer.domElement
+		const half = this.half / zoom
+		const [w, h] = [half * Math.max(1, width / height), half * Math.max(1, height / width)]
+		Object.assign(camera, { left: -w - pan.x * half, right: w - pan.x * half, top: h + pan.y * half, bottom: -h + pan.y * half })
+		camera.updateProjectionMatrix()
+		camera.updateMatrixWorld()
+	}
+
+	size(width: number, height: number, ratio = 1) {
+		this.renderer.setPixelRatio(ratio)
+		this.renderer.setSize(width, height, false)
+	}
+
+	render() {
+		const { dark, lights } = this
+		this.lamp.opacity = dark
+		this.scene.background = dark ? this.sky.night : this.sky.day
+		this.veil.update(dark)
+		lights.begin()
+		if (dark) {
+			for (const { mesh, sources } of this.panes) lights.addSources(sources, mesh.matrixWorld, 0, dark, this.time)
+			if (this.helper) lights.add({ ...this.helper, y: 1.2, floor: 0, color: LAMPLIGHT, vague: true, power: dark * 0.55 })
+			for (const { x, z, size } of this.people) lights.block({ x, z, floor: 0, r: 0.24 * size, high: 1.8 * size })
+			for (const buoys of this.buoys) buoys.shine(lights, dark, { x: 0, z: 0 }, 99)
+		}
+		lights.render(this.renderer, this.camera)
+		this.renderer.render(this.scene, this.camera)
+	}
+
+	get triangles() {
+		return this.renderer.info.render.triangles
+	}
+
+	add(mesh: THREE.Mesh, x = 0, z = 0, yaw = 0, y = 0) {
+		mesh.castShadow = mesh.receiveShadow = true
+		mesh.position.set(x, y, z)
+		mesh.rotation.y = yaw
+		this.things.add(mesh)
+		return mesh
+	}
+
+	/** Un modello delle isole. */
+	prop(draw: (b: Builder) => void, x = 0, z = 0, yaw = 0, y = 0) {
+		const b = new Builder()
+		draw(b)
+		const geometry = b.geometry()
+		// Le fondamenta, che nel gioco spariscono nel terreno, qui non devono spuntare sotto la zolla.
+		const points = geometry.getAttribute('position')
+		for (let i = 0; this.land.top !== 'sea' && i < points.count; i++) if (points.getY(i) + y < -0.2) points.setY(i, -0.2 - y)
+		this.trash.push(geometry)
+		const mesh = this.add(new THREE.Mesh(geometry, this.materials.solid), x, z, yaw, y)
+		const panes = b.lampGeometry()
+		if (panes) this.glow(mesh, panes)
+		return mesh
+	}
+
+	/** I vetri di un modello, che di notte si accendono e fanno luce attorno. */
+	private glow(mesh: THREE.Mesh, panes: THREE.BufferGeometry) {
+		const lit = new THREE.Mesh(panes, this.lamp)
+		lit.renderOrder = GLOW_ORDER
+		mesh.add(lit)
+		this.panes.push({ mesh: lit, sources: sourcesOf(panes) })
+	}
+
+	/** Lo specchio d'acqua della fonte, lo stesso del gioco. */
+	pond(yaw = 0) {
+		const water = pondMesh(this.materials)
+		water.rotation.y = yaw
+		this.things.add(water)
+	}
+
+	/** Un pezzo di quelli che si disegnano in tante copie. */
+	part(name: Part, y = 0, color?: number, x = 0, z = 0, turn = { x: 0, y: 0 }) {
+		const at = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(turn.x, turn.y, 0, 'YXZ')).setPosition(x, y, z)
+		this.frames.push(() => this.cast.put(name, at, color))
+	}
+
+	mirrored(name: Part, y: number) {
+		const at = new THREE.Matrix4().makeScale(-1, 1, 1).setPosition(0, y, 0)
+		this.frames.push(() => this.cast.put(name, at))
+	}
+
+	/** Una persona che fa qualcosa, sul posto. */
+	person(look: Look, { turn = 0, speed = 0, sat = false, x = 0, y = 0, z = 0, ...pose }: Act = {}) {
+		const march = new March()
+		for (let i = 0; i < 90; i++) march.step(speed / 60, 1 / 60, look.size)
+		this.people.push({ x, z, size: look.size })
+		// Un giro del passo è lungo mezzo metro più quello che si fa in mezzo secondo.
+		const walk = speed ? (0.5 + (0.5 * speed) / look.size) / (speed / look.size) : Infinity
+		this.loop ??= pose.gesture ? 1 / PACE[pose.gesture] : speed ? walk : null
+		this.frames.push((time, dt) => {
+			// Il passo è già regolare: per tornare indietro basta riavvolgerlo.
+			if (dt < 0) march.phase = (((march.phase + dt / walk) % 1) + 1) % 1
+			for (let i = 0, n = Math.ceil(dt * 60); i < n; i++) march.step((speed * dt) / n, dt / n, look.size)
+			drawPerson(this.cast, look, { gesture: null, load: null, ...pose, x, y, z, heading: Math.PI / 4 + turn, march: sat ? null : march, beat: pose.gesture ? time * PACE[pose.gesture] : 0 })
+		})
+	}
+
+	beast(beast: Beast, x = 0, z = 0, heading = 0, speed = 1.1) {
+		if (speed) this.loop ??= 1 / speed
+		this.frames.push(time => drawBeast(this.cast, beast, { x, y: 0, z }, heading, 0, time * speed, speed ? 1 : 0, time))
+	}
+
+	/** Un carretto carico, senza la bestia. */
+	wagon(load: Load | null, x = 0, z = 0) {
+		this.part('wagon', 0.56, undefined, x, z)
+		for (const s of [-1, 1]) this.part('wheel', 0.56, undefined, x + s * 0.76, z)
+		if (!load) return
+		for (const { part, color, basket, tilt, at } of stowed(load)) {
+			const [px, py, pz] = [x + at[0], 0.56 + at[1], z + at[2]]
+			if (basket) this.part('basket', py, undefined, px, pz)
+			this.part(part, py, color, px, pz, { x: tilt, y: 0 })
+		}
+	}
+
+	/** Il fascio del faro, che di notte gira come nel gioco. */
+	beam(high: number) {
+		const light = beamMaterial()
+		const mesh = new THREE.Mesh(beamShape(), light)
+		mesh.frustumCulled = false
+		mesh.renderOrder = GLOW_ORDER
+		mesh.position.y = high
+		mesh.userData.far = true
+		this.trash.push(mesh.geometry, light)
+		this.things.add(mesh)
+		this.frames.push(time => {
+			mesh.rotation.y = time * 0.35
+			light.uniforms.uPower.value = this.dark * 1.15
+			light.uniforms.uTime.value = time
+			mesh.visible = this.dark > 0
+		})
+	}
+
+	/** Una boa, che di notte si accende. `lit` la tiene accesa anche di giorno. */
+	buoy(lit = 0) {
+		const light = lampMaterial()
+		const buoys = new Buoys([{ id: 1, owner: 'player', dock: { x: 0, z: 0 }, dockHeading: 0 } as never], [], this.materials.tower, light)
+		buoys['spots'].splice(1)
+		Object.assign(buoys['spots'][0], { x: 0, z: 0 })
+		this.land = { top: 'sea' }
+		this.buoys.push(buoys)
+		this.frames.push(time => {
+			light.opacity = Math.max(lit, this.dark)
+			buoys.update(time * 0.6, true)
+		})
+		buoys.update(0, true)
+		this.things.add(buoys.group)
+	}
+
+	tower(geometry: THREE.BufferGeometry) {
+		this.add(new THREE.Mesh(geometry, this.materials.tower))
+	}
+
+	ship(category: ShipCategory, level: number, wear = 0, owner: 'player' | 'enemy' = 'player', faction: 'navy' | 'bucs' | null = null) {
+		this.land = { top: 'sea' }
+		const ship = { category, level, owner, faction } as Ship
+		const mesh = this.add(new THREE.Mesh(shipGeometry(ship), this.hulls[wear].solid), 0, 0, 0.35)
+		this.glow(mesh, shipLights(ship))
+		mesh.customDepthMaterial = this.hulls[wear].shadow
+	}
+
+	/** Un mostro a riposo, con le sue braccia che si muovono. */
+	monster(kind: BeastId) {
+		if (!isBeast(kind)) return
+		this.land = { top: 'sea' }
+		const rig = new BeastRig(kind)
+		const hide = createBeastMaterials(this.atmosphere, kind, 0, rig)
+		const mesh = this.add(new THREE.Mesh(beastGeometry(kind), hide.solid), 0, 0, 0.35)
+		mesh.customDepthMaterial = hide.shadow
+		mesh.frustumCulled = false
+		this.trash.push(rig, hide.solid, hide.sunken, hide.shadow)
+		this.loop = 4
+		const ship = { id: 1, category: kind, level: 1, x: 0, z: 0, heading: 0, assault: null } as unknown as Ship
+		this.frames.push((time, dt) => {
+			hide.uniforms.uStroke.value = time * 1.6
+			rig.update(Math.max(0, dt), time, ship, null, mesh)
+		})
+	}
+}

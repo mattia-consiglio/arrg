@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Owner } from '../sim/types'
 import { Builder, type Paint } from './builder'
-import { ensign, merlon } from './buildings'
+import { barrel, ensign, merlon } from './buildings'
 import type { P } from './sculpt'
 import { hash } from './voxel'
 
@@ -10,7 +10,7 @@ const GUNS = 8
 /** Quota dei cannoni e quanto sporge la bocca. */
 const MUZZLE = { y: 4.14, out: 3.9 }
 const STONE: Paint = { skin: 'stone', color: 0xa69f93 }
-const IRON: Paint = { skin: 'plain', color: 0x33353a }
+const IRON: Paint = { skin: 'iron', color: 0x45474c }
 const WOOD: Paint = { skin: 'bark', color: 0x5f4530 }
 
 const cache = new Map<Owner, THREE.BufferGeometry>()
@@ -39,7 +39,7 @@ export function towerGeometry(owner: Owner) {
 		b.at(0, 0, 0, a, () => {
 			b.box([0, MUZZLE.y - 0.5, 2.6], [1, 1, 0.22], WOOD)
 			b.box([0, MUZZLE.y - 0.36, 2.66], [0.74, 0.74, 0.2], { skin: 'plain', color: 0x141416 })
-			b.at(0, MUZZLE.y, 2.3, 0, () => b.lathe([0, 0, 0], [[0.27, 0], [0.21, 1.25], [0.28, 1.32], [0.27, 1.6], [0.14, 1.6], [0.13, 1.3]], 10, IRON), [Math.PI / 2, 0])
+			b.at(0, MUZZLE.y, 2.3, 0, () => barrel(b, 1.6, 1.22), [Math.PI / 2, 0])
 		})
 	}
 	for (let i = 0; i < 4; i++) {

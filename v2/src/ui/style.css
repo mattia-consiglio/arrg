@@ -181,6 +181,15 @@ body,
 	display: block;
 	line-height: 1.1;
 }
+.row .choices {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
 .row button {
 	min-width: 66px;
 	padding: 0 10px;

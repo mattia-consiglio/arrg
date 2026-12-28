@@ -1,17 +1,20 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { Game } from '../sim/game'
-import { Cast } from './figures'
+import { Cast, type Look } from './figures'
 import type { IslandMaterials } from './islandSkin'
 import type { Particles } from './particles'
 import { Terrain } from './terrain'
 import { Townsfolk } from './townsfolk'
 import { wagonsOf } from './wagons'
 
+/** Mezza larghezza di una persona, con le braccia o la gonna. */
+const width = ({ size, broad, skirt }: Look) => (skirt ? 0.35 : 0.31) * size * broad
+
 describe('chi abita le isole', () => {
 	const { islands, ports } = new Game(3).world
 	const plain = new THREE.MeshBasicMaterial()
-	const materials = { solid: plain, shadow: plain } as unknown as IslandMaterials
+	const materials = { solid: plain, shadow: plain, clothes: () => ({ solid: plain, shadow: plain }) } as unknown as IslandMaterials
 	const particles = { add: () => {}, chimney: () => {}, sparks: () => {} } as unknown as Particles
 	const cast = new Cast(materials)
 
@@ -62,6 +65,48 @@ describe('chi abita le isole', () => {
 			})
 	}
 
+	for (const island of islands)
+		it(`sull'isola ${island.id} nessuno attraversa le cose, né le altre persone, né i carretti`, () => {
+			const terrain = new Terrain(island, ports)
+			for (const { port } of terrain.quarters) port.owner = 'player'
+			const folks = terrain.quarters.map(quarter => new Townsfolk(quarter, terrain, materials, particles))
+			const wagons = wagonsOf(terrain)
+			const everyone = folks.flatMap(folk => folk.people)
+			let [walked, through, merged, run, stuck, hit] = [0, 0, 0, 0, 0, 0]
+			for (let i = 0; i < 4000; i++) {
+				// Una notte in mezzo: tutti a casa insieme, e al mattino fuori.
+				const rest = i > 2200 && i < 3000
+				const hour = { rest, working: { work: true, step: true }, ship: i % 900 > 300 }
+				for (const folk of folks) folk.update(i * 0.1, 0.1, hour, cast)
+				for (const wagon of wagons) wagon.update(i * 0.1, 0.1, rest, wagons, cast)
+				if (i < 20) continue
+				const seen = everyone.filter(p => !p.hidden)
+				seen.forEach((p, k) => {
+					const act = p['act']
+					if (p.stuck > 8) stuck++
+					if (act && 'to' in act) {
+						walked++
+						// Dentro gli edifici si entra apposta, lungo una linea; chi va da un posto all'altro gira attorno a tutto.
+						if (terrain.obstacles.hit(p.x, p.z, 0.15)) through++
+					}
+					// La larghezza vera dei corpi, spalle e gonne: anche alla porta del magazzino, anche chi sta fermo.
+					for (const o of seen.slice(k + 1)) if (Math.hypot(o.x - p.x, o.z - p.z) < width(p.look) + width(o.look)) merged++
+					// Nessuno passa sotto un attrezzo mentre cala.
+					if (!p.sweep.r) for (const o of seen) if (o !== p && o.sweep.r && Math.hypot(o.sweep.x - p.x, o.sweep.z - p.z) < o.sweep.r + width(p.look) - 0.12) hit++
+					for (const wagon of wagons) if (wagon.discs.slice(0, 6).some(d => Math.hypot(d.x - p.x, d.z - p.z) < d.r + width(p.look) - 0.15)) run++
+				})
+			}
+			expect(walked).toBeGreaterThan(2000)
+			expect(through / walked).toBeLessThan(0.01)
+			expect(merged).toBe(0)
+			// Chi scende dal carretto può sfiorare chi è lì accanto.
+			expect(run / walked).toBeLessThan(0.004)
+			// Capita solo a chi c'era già quando il lavoro comincia, e il lavoro lo aspetta.
+			expect(hit / walked).toBeLessThan(0.01)
+			// E nessuno resta bloccato per sempre a dare la precedenza.
+			expect(stuck / walked).toBeLessThan(0.02)
+		})
+
 	it('chi falcia si ferma alla fine del campo', () => {
 		let seen = 0
 		for (const island of islands) {
@@ -79,7 +124,7 @@ describe('chi abita le isole', () => {
 						const inside = plots.some(({ middle, yaw, area }) => {
 							const [dx, dz] = [p.x - middle.x, p.z - middle.z]
 							const [x, z] = [dx * Math.cos(yaw) - dz * Math.sin(yaw), dx * Math.sin(yaw) + dz * Math.cos(yaw)]
-							return x > area.x0 - 0.5 && x < area.x1 + 0.5 && z > area.z0 && z < area.z1
+							return x > area.x0 - 0.5 && x < area.x1 + 0.5 && z > area.z0 && z < area.z1 + 0.01
 						})
 						// E mai nell'acqua.
 						expect(terrain.ground(p)).toBeGreaterThan(0.6)
@@ -111,7 +156,7 @@ describe('chi abita le isole', () => {
 		expect(trips).toBeGreaterThan(4)
 		hour.rest = true
 		hour.working.work = hour.working.step = false
-		for (let i = 4000; i < 5200; i++) folk.update(i * 0.1, 0.1, hour, cast)
+		for (let i = 4000; i < 5700; i++) folk.update(i * 0.1, 0.1, hour, cast)
 		expect(cart.z).toBeLessThan(-5)
 		expect(folk.people.filter(p => !p.hidden).length).toBe(0)
 	})

@@ -1,3 +1,5 @@
+import { footShade } from './figures'
+import type { Smoothing } from '../ui/save'
 import * as THREE from 'three'
 import { isBeast, knowsHow, shipLength, statsFor } from '../sim/data'
 import type { Game } from '../sim/game'
@@ -35,6 +37,8 @@ const ISO_PITCH = Math.atan(1 / Math.SQRT2)
 const ISO_YAW = Math.PI / 4
 const TOP_PITCH = Math.PI / 2 - 0.001
 const MIN_VIEW = 26
+/** Sulle isole ci si avvicina molto di più, fino a vedere bene una persona. */
+const CLOSEST = 6.5
 const MAX_VIEW = 95
 /** Quanto si vede almeno un nemico con cui si combatte, o appena entrato nella vista. */
 const FIGHTING_SHARE = 0.12
@@ -230,6 +234,7 @@ export class View {
 	private height = 1
 	private pixelRatio = 1
 	private mostRatio = 2
+	private smoothing: Smoothing = 1
 	private slowFrames = 0
 
 	constructor(
@@ -239,10 +244,11 @@ export class View {
 		testing = false,
 		/** Dopo due cadute di fila: niente bordi levigati e niente effetti sull'acqua. */
 		bare = false,
+		smoothing: Smoothing = 1,
 	) {
 		this.renderer = new THREE.WebGLRenderer({
 			canvas,
-			antialias: !bare,
+			antialias: !bare && smoothing > 0,
 			powerPreference: bare ? 'default' : 'high-performance',
 		})
 		this.renderer.shadowMap.type = THREE.PCFShadowMap
@@ -272,7 +278,8 @@ export class View {
 
 		this.balls = new THREE.InstancedMesh(
 			new THREE.SphereGeometry(0.27, 14, 10),
-			new THREE.MeshPhongMaterial({ shininess: 60, specular: 0x8a9298 }),
+			// Ghisa ruvida e opaca: la luce la schiarisce appena.
+			new THREE.MeshPhongMaterial({ shininess: 8, specular: 0x20242a, flatShading: true }),
 			MAX_BALLS,
 		)
 		this.balls.castShadow = true
@@ -337,6 +344,7 @@ export class View {
 		this.barrelGeometry = barrelGeometry()
 		this.layOut()
 		this.setRichEffects(richEffects)
+		this.setSmoothing(smoothing)
 		if (bare) for (const mesh of [this.wakes.mesh, this.hullWater.mesh, this.splashes.mesh, ...this.particles.meshes]) mesh.layers.disableAll()
 		if (testing) this.diagnosis = new Diagnosis(this.renderer, this.scene, this.testScenes())
 		else this.trail = new GraphicsTrail(this.renderer, () => this.situation(bare))
@@ -590,7 +598,22 @@ export class View {
 		this.clouds.enabled = on
 	}
 
+	/** Bordi morbidi: 0 spenti, 1 normali, 2 massimi. L'ombra diventa più fitta e sfumata; al massimo si disegna più in grande di quanto si vede. */
+	setSmoothing(level: Smoothing) {
+		const { shadow } = this.sun
+		this.smoothing = level
+		shadow.mapSize.setScalar([1536, 2048, 3072][level])
+		shadow.radius = [0.5, 1.8, 2.6][level]
+		// La mappa vecchia ha la misura sbagliata: three la rifà da sé.
+		shadow.map?.dispose()
+		shadow.map = null
+		this.pixelRatio = this.mostRatio
+		this.resize()
+	}
+
 	setRichEffects(on: boolean) {
+		// Senza le ombre vere, sotto ai piedi ne resta una leggera: nessuno sembra volare.
+		footShade.visible = !on
 		this.renderer.shadowMap.enabled = on
 		this.sun.castShadow = on
 		this.particles.setRich(on)
@@ -606,7 +629,7 @@ export class View {
 		this.width = window.innerWidth
 		this.height = window.innerHeight
 		// Su uno schermo molto grande si disegnano meno punti, e il browser li ingrandisce.
-		this.pixelRatio = Math.min(this.pixelRatio, window.devicePixelRatio, this.mostRatio, Math.max(0.75, Math.sqrt(MOST_PIXELS / (this.width * this.height))))
+		this.pixelRatio = Math.min(this.pixelRatio, window.devicePixelRatio * (this.smoothing === 2 ? 1.5 : 1), this.mostRatio, Math.max(0.75, Math.sqrt((MOST_PIXELS * (this.smoothing === 2 ? 2 : 1)) / (this.width * this.height))))
 		this.renderer.setPixelRatio(this.pixelRatio)
 		this.renderer.setSize(this.width, this.height, false)
 	}
@@ -756,7 +779,8 @@ export class View {
 		this.mapHeight = Math.max(MIN_MAP, Math.min(this.whole, fit))
 	}
 
-	zoomBy(factor: number) {
+	/** `at` è il punto dello schermo che deve restare fermo: il puntatore, o il centro tra le due dita. */
+	zoomBy(factor: number, at?: { x: number; y: number }) {
 		if (this.mapOpen) {
 			// Un gesto lento arriva a piccoli passi: oltre il limite si sommano.
 			const wanted = this.mapHeight * (this.mapHeight <= MIN_MAP ? this.pull : 1) * factor
@@ -770,7 +794,15 @@ export class View {
 		const wanted = this.viewHeight * (this.viewHeight >= MAX_VIEW ? this.pull : 1) * factor
 		this.pull = Math.max(1, wanted / MAX_VIEW)
 		if (this.pull > PULL) return this.climb()
-		this.viewHeight = Math.max(MIN_VIEW, Math.min(MAX_VIEW, wanted))
+		const close = wanted < MIN_VIEW && (this.viewHeight < MIN_VIEW || !!this.landAt(at?.x ?? this.width / 2, at?.y ?? this.height / 2))
+		// Per guardare un'isola da vicino si lascia la nave.
+		if (close) this.following = false
+		const held = !this.following && at && this.seaAt(at.x, at.y)
+		this.viewHeight = Math.max(close ? CLOSEST : MIN_VIEW, Math.min(MAX_VIEW, wanted))
+		if (!held) return
+		this.placeCamera(0)
+		const now = this.seaAt(at.x, at.y)
+		if (now) this.lookFrom(held, now)
 	}
 
 	/** Quanto conta allargare le dita: più la mappa è lontana più avvicina, così basta sempre un gesto per uscirne. */
@@ -783,9 +815,14 @@ export class View {
 		const a = this.seaAt(from.x, from.y)
 		const b = this.seaAt(to.x, to.y)
 		if (!a || !b) return
+		if (!this.mapOpen) this.following = false
+		this.lookFrom(a, b)
+	}
+
+	/** Sposta la vista di quanto `a` dista da `b`, senza uscire dal mondo. */
+	private lookFrom(a: Point, b: Point) {
 		const { x, z, width, depth } = this.game.world.bounds
 		const focus = this.mapOpen ? Object.assign(this.mapFocus, this.mapCentre) : this.focus
-		if (!this.mapOpen) this.following = false
 		focus.x = Math.max(x, Math.min(x + width, focus.x + a.x - b.x))
 		focus.z = Math.max(z, Math.min(z + depth, focus.z + a.z - b.z))
 		this.placeCamera(0)
@@ -878,7 +915,10 @@ export class View {
 		if (!watched) this.watchedId = null
 		const subject = watched ?? this.game.player
 		this.idle = this.dragging ? 0 : this.idle + dt
-		if (this.autoCenter && this.idle > AUTO_CENTER_AFTER) this.following = true
+		// Chi guarda un'isola da vicino ci resta finché vuole.
+		if (this.autoCenter && this.idle > AUTO_CENTER_AFTER && this.viewHeight >= MIN_VIEW) this.following = true
+		// Tornando alla nave si torna anche alla distanza giusta per guidarla.
+		if (this.following && this.viewHeight < MIN_VIEW) this.viewHeight = Math.min(MIN_VIEW, this.viewHeight + (MIN_VIEW * 1.05 - this.viewHeight) * (1 - Math.exp(-dt * 5)))
 		if (this.following && subject) {
 			const k = 1 - Math.exp(-dt * 5)
 			// In combattimento si inquadra anche il bersaglio, che altrimenti finirebbe fuori dallo schermo.
@@ -914,12 +954,21 @@ export class View {
 		this.camera.updateMatrixWorld()
 
 		// L'ombra segue la visuale a passi interi, così non trema.
-		const step = (SHADOW_SPAN * 2) / 1536
+		// Da vicino la stessa ombra copre meno terra, ed è più nitida.
+		const { shadow } = this.sun
+		const reach = this.viewHeight < 13 ? SHADOW_SPAN / 3 : this.viewHeight < MIN_VIEW ? SHADOW_SPAN / 1.75 : SHADOW_SPAN
+		if (shadow.camera.right !== reach) {
+			Object.assign(shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach })
+			shadow.camera.updateProjectionMatrix()
+			shadow.normalBias = 0.03 + (0.09 * reach) / SHADOW_SPAN
+		}
+		const step = (reach * 2) / shadow.mapSize.x
 		const sx = Math.round(cx / step) * step
 		const sz = Math.round(cz / step) * step
 		this.sun.position.set(sx + 35, 105, sz + 75)
 		this.sun.target.position.set(sx, 0, sz)
-		this.sun.shadow.intensity = 1 - t
+		// Di notte il sole non c'è: le ombre le fanno le lampade.
+		this.sun.shadow.intensity = (1 - t) * (1 - this.dark)
 	}
 
 	// --- Fotogramma ---

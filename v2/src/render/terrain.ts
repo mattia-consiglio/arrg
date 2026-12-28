@@ -1,3 +1,4 @@
+import type { Blocker } from './lights'
 import { shoreDistance } from '../sim/path'
 import type { GoodId, Biome, Island, Point, Port } from '../sim/types'
 import * as buildings from './buildings'
@@ -5,6 +6,7 @@ import type { Builder } from './builder'
 import * as flora from './flora'
 import { blend, clamp, mix, rgb, smooth, type Rgb } from './sculpt'
 import { hash, noise } from './voxel'
+import { Obstacles } from './obstacles'
 import { Trails } from './trails'
 import { DOWNWIND } from './wind'
 
@@ -29,6 +31,10 @@ const BEACH = 4.5
 const PLOT = 1.6
 /** Quota del ponte dei moli. */
 export const DECK = 1.2
+/** Quanto il pontile entra nell'isola. */
+const LANDING = 5
+/** Quanto è largo il piano attorno a un laghetto. */
+const POOL = 7
 
 /** Cosa si fa in un porto: decide edifici, attrezzi e movimenti di chi ci lavora. */
 /** `craft` è una lavorazione: l'edificio dipende dalla merce che ne esce. */
@@ -85,6 +91,8 @@ export interface Road {
 
 /** Due porti più vicini di così lungo la strada hanno un magazzino solo, a metà. */
 const SHARED = 78
+/** Quanto spazio chiede una persona attorno a sé. */
+export const ELBOWS = 0.32
 const DEPOT_ROOM = 5.4
 /** Le strade si cercano in caselle larghe così. */
 const PATCH = 12
@@ -119,6 +127,12 @@ interface Decor extends Point {
 	draw: (b: Builder, detailed: boolean) => void
 	/** Sulla mappa non si vede: si salta. */
 	small: boolean
+	/** Raggio di ciò che ingombra ad altezza d'uomo, per le piante. Null se non ingombra affatto; senza, lo dice il modello. */
+	trunk?: number | null
+	/** Un campo, che ha la recinzione solo da vicino. */
+	fenced?: boolean
+	/** Una roccia che affiora: quanto è grande. Non ha un modello suo, la disegna il terreno. */
+	crag?: number
 }
 
 /** Un tratto di sentiero battuto. */
@@ -152,6 +166,10 @@ export class Terrain {
 	readonly quarters: Quarter[]
 	/** Dove si costruisce il terreno è dolce. Con `site` ci si lavora, e non crescono alberi. */
 	private readonly flats: { x: number; z: number; r: number; site: boolean; port: Port | null; y?: number }[] = []
+	/** Attorno ai laghetti il terreno è proprio in piano, così l'erba non copre l'acqua e i sassi restano tutti fuori. */
+	private readonly pools: (Point & { y: number })[] = []
+	/** Sotto le case la spiaggia si alza, così le fondamenta non restano per aria. */
+	private readonly bases: (Point & { y: number })[] = []
 	private readonly lanes: Lane[] = []
 	/** Gli stessi sentieri, divisi per zona: il terreno guarda solo quelli vicini. */
 	private readonly laneMap = new Map<string, Lane[]>()
@@ -161,6 +179,10 @@ export class Terrain {
 	readonly depots: Depot[] = []
 	/** Le strade a piedi, tra una casa e l'altra. */
 	readonly trails = new Trails((x, z) => this.footing(x, z))
+	/** Ciò contro cui si sbatterebbe camminando, letto dai modelli stessi. */
+	readonly obstacles = new Obstacles(p => this.ground(p))
+	/** Le vie di chi va a piedi: più fini delle strade, girano attorno a ogni tronco e a ogni cassa. */
+	readonly walks = new Trails((x, z) => this.passage(x, z), 0.8, (a, b) => this.obstacles.clear(a, b, ELBOWS))
 	private readonly fields: Field[] = []
 	private readonly decor: Decor[] = []
 	private readonly only: Island[]
@@ -173,6 +195,8 @@ export class Terrain {
 		this.quarters = ports.filter(p => p.islandId === island.id).map(port => this.quarter(port))
 		for (const quarter of this.quarters) while (quarter.port.shipyard && quarter.slip < 18 && this.ground(quarter.at(quarter.slip - 4, SLIP_SIDE)) < 0.5) quarter.slip++
 		for (const quarter of this.quarters) this.annex(quarter)
+		for (const { work, site } of this.quarters) if (work === 'spring') this.pools.push({ ...site, y: this.ground(site) })
+		this.bases.push(...this.quarters.flatMap(q => this.homes(q)).map(({ x, z }) => ({ x, z, y: this.ground({ x, z }) })))
 		for (const quarter of this.quarters) this.pave(quarter)
 		for (const quarter of this.quarters) this.obstruct(quarter)
 		this.connect()
@@ -180,6 +204,7 @@ export class Terrain {
 		for (const { spot, yaw } of this.depots) this.add(spot, yaw, { r: 4.8, k: 0.42 }, b => buildings.warehouse(b))
 		this.plantTrees()
 		this.trails.forget()
+		for (const d of this.decor) this.obstacles.add(d)
 	}
 
 	private lane(a: Point, b: Point, wide: number) {
@@ -202,6 +227,21 @@ export class Terrain {
 		const p = { x, z }
 		if (this.solids.some(s => away(s, p) < s.r) || this.fields.some(f => inField(f, p))) return { y, toil: 45 }
 		return { y, toil: soil > 0.4 ? 0.55 : 1 + sand * 0.4 + Math.max(0, y - 9) * 0.5 }
+	}
+
+	/** Ci si può fermare qui senza stare nell'acqua o addosso a qualcosa? */
+	free({ x, z }: Point) {
+		return this.passage(x, z).toil < 40
+	}
+
+	private passage(x: number, z: number) {
+		const { y, inland, soil, sand } = this.surface(x, z)
+		const p = { x, z }
+		if (inland < 1.2) return { y, toil: 60 }
+		if (this.obstacles.hit(x, z, ELBOWS + 0.1)) return { y, toil: 400 }
+		// Nei campi e nel laghetto non si passa.
+		if (this.fields.some(f => inField(f, p)) || this.pools.some(o => away(o, p) < 6.3)) return { y, toil: 60 }
+		return { y, toil: soil > 0.4 ? 0.7 : 1 + sand * 0.4 + Math.max(0, y - 9) * 0.5 }
 	}
 
 	/** Scosta un punto da case, alberi e botteghe, finché attorno c'è `room` libero. */
@@ -418,6 +458,22 @@ export class Terrain {
 		const crag = Math.max(cliff * smooth(0.2, 1.5, inland), smooth(8, 13, y)) * (1 - level)
 		if (crag > 0) y += crag * ((Math.abs(noise(x * 0.42, z * 0.42) * 2 - 1) - 0.4) * 1.7 + (noise(x * 1.1, z * 1.1) - 0.5) * 0.7)
 
+		for (const pool of this.pools) {
+			const d = away(pool, p)
+			if (d < POOL + 4.5) y = mix(pool.y, y, smooth(POOL, POOL + 4.5, d))
+		}
+		for (const base of this.bases)
+			if (Math.abs(base.x - x) < 6 && Math.abs(base.z - z) < 6) y = Math.max(y, Math.min(base.y - Math.max(0, away(base, p) - 3) * 0.4, inland * 0.45))
+		// Sotto il pontile la spiaggia resta più bassa delle assi, e ci arriva proprio dove si sale.
+		for (const { port } of this.quarters) {
+			const [dx, dz] = [port.dock.x - x, port.dock.z - z]
+			if (Math.abs(dx) > 24 || Math.abs(dz) > 24) continue
+			const [sin, cos] = [Math.sin(port.dockHeading), Math.cos(port.dockHeading)]
+			const back = dx * sin + dz * cos - 9 - LANDING
+			const aside = Math.max(0, Math.abs(dx * cos - dz * sin) - buildings.PIER.half - 0.5)
+			if (back < 5 && aside < 3) y = Math.min(y, DECK - 0.5 + 0.42 * smooth(-0.9, 0.7, back) + Math.max(0, back - 0.7) * 0.2 + aside * 0.45)
+		}
+
 		let soil = 0
 		for (const lane of this.laneMap.get(`${Math.floor(x / PATCH)},${Math.floor(z / PATCH)}`) ?? []) {
 			const d = toLane(lane, p)
@@ -447,10 +503,19 @@ export class Terrain {
 		for (const d of this.decor) if (d.x >= x0 - reach && d.x < x1 + reach && d.z >= z0 - reach && d.z < z1 + reach) yield d
 	}
 
+	/** Ciò che di notte ferma la luce delle lampade: le case e gli alberi. */
+	get blockers() {
+		return (this.shady ??= [
+			...this.quarters.flatMap(q => this.homes(q)).map(({ x, z }) => ({ x, z, floor: this.ground({ x, z }), r: 1.7, high: 3 })),
+			...this.decor.filter(d => !d.small && typeof d.trunk === 'number' && d.trunk < 1).map(({ x, y, z, shade }) => ({ x, z, floor: y, r: Math.max(0.3, Math.min(1, shade.r * 0.45)), high: 4 })),
+		])
+	}
+	private shady?: Blocker[]
+
 	/** Mette qualcosa sul terreno. `draw` disegna attorno all'origine, già girato di `yaw`. */
-	private add(at: Point, yaw: number, shade: Decor['shade'], draw: Decor['draw'], { dry = 0.35, small = false } = {}) {
+	private add(at: Point, yaw: number, shade: Decor['shade'], draw: Decor['draw'], { dry = 0.35, small = false, trunk = undefined as number | undefined, fenced = false } = {}) {
 		const y = this.ground(at)
-		if (y >= dry) this.decor.push({ ...at, y, shade, small, draw: (b, detailed) => b.at(at.x, y, at.z, yaw, () => draw(b, detailed)) })
+		if (y >= dry) this.decor.push({ ...at, y, shade, small, trunk, fenced, draw: (b, detailed) => b.at(at.x, y, at.z, yaw, () => draw(b, detailed)) })
 	}
 
 	private plantTrees() {
@@ -464,6 +529,9 @@ export class Terrain {
 			homes.some(h => away(p, h) < 4.4) ||
 			this.lanes.some(lane => toLane(lane, p) < lane.wide + 1.2) ||
 			this.quarters.some(({ at, port, slip }) => away(p, port.dock) < 18 || away(p, at(6, 13)) < 4 || (port.shipyard && away(p, at(slip, SLIP_SIDE)) < 8))
+		const stumps = this.quarters.flatMap(q => this.stumps(q))
+		const trees: Point[] = []
+		const shrubs: Decor[] = []
 		const n = Math.ceil(radius / PLOT)
 		for (let j = -n; j <= n; j++)
 			for (let i = -n; i <= n; i++) {
@@ -475,30 +543,40 @@ export class Terrain {
 				const [tree, shrub] = [chance * wood, chance * wood + 0.02]
 				if (luck > shrub + 0.012) continue
 				const p = { x: (cx + hash(cx, cz, 1)) * PLOT, z: (cz + hash(cx, cz, 2)) * PLOT }
-				if (busy(p)) continue
+				if (busy(p) || stumps.some(o => away(o, p) < 1.7)) continue
 				const { x, z } = p
 				const s = this.surface(x, z)
 				if (s.y < 0.7 || s.y > 11.5) continue
 				const slope = this.steep(x, z, s.y)
 				const seed = hash(cx, cz, 3)
-				const put = (r: number, k: number, small: boolean, draw: (b: Builder, detailed: boolean) => void) => this.decor.push({ x, z, y: s.y, shade: { r, k }, small, draw })
+				const put = (r: number, k: number, small: boolean, trunk: number, draw: (b: Builder, detailed: boolean) => void) => (small ? shrubs : this.decor).push({ x, z, y: s.y, shade: { r, k }, small, trunk, draw })
 				if (luck < tree && slope < 0.75) {
 					const coast = s.inland < 9
 					const kind = coast || (biome === 'farm' && seed < 0.35) || (biome === 'rock' && seed < 0.6) ? 'palm' : biome === 'mountain' || (biome === 'forest' && noise(cx * 0.07, cz * 0.07) > 0.5) ? 'pine' : 'broad'
-					put(kind === 'palm' ? 1.5 : 2.3, kind === 'palm' ? 0.3 : 0.5, false, (b, detailed) => flora.tree(b, kind, x, s.y, z, seed, detailed))
+					put(kind === 'palm' ? 1.5 : 2.3, kind === 'palm' ? 0.3 : 0.5, false, kind === 'pine' ? 0.8 : 0.34, (b, detailed) => flora.tree(b, kind, x, s.y, z, seed, detailed))
 					this.solids.push({ x, z, r: 0.9 })
-				} else if (luck >= tree && luck < shrub && slope < 0.8 && s.sand < 0.4) put(0.9, 0.4, true, b => flora.bush(b, x, s.y, z, seed))
-				else if (luck >= shrub) put(1.1, 0.4, true, b => flora.boulder(b, x, s.y, z, seed))
+					trees.push(p)
+				} else if (luck >= tree && luck < shrub && slope < 0.8 && s.sand < 0.4) put(0.9, 0.4, true, 0.75, b => flora.bush(b, x, s.y, z, seed))
+				else if (luck >= shrub) {
+					const crag = 0.55 + seed * 0.65
+					shrubs.push({ x, z, y: s.y, shade: { r: crag * 1.3, k: 0.25 }, small: true, trunk: crag * 1.15, crag, draw: () => {} })
+				}
 			}
+		// I cespugli e i massi stanno per conto loro: mai infilati in un tronco o uno nell'altro, né davanti a una porta.
+		for (const shrub of shrubs) {
+			if (trees.some(o => away(o, shrub) < 1.7) || homes.some(h => away(h, shrub) < 5.6)) continue
+			this.decor.push(shrub)
+			trees.push(shrub)
+		}
 	}
 
 	/** Molo, case, torre con la bandiera e gli edifici del mestiere. */
 	private settle(quarter: Quarter) {
 		const { port, at } = quarter
 		const heading = port.dockHeading
-		const start = at(5, 0)
+		const start = at(LANDING, 0)
 		this.decor.push({
-			...start, y: 0, shade: { r: 0, k: 0 }, small: false,
+			...start, y: 0, shade: { r: 0, k: 0 }, small: false, trunk: null,
 			draw: b => b.at(start.x, 0, start.z, heading, () => buildings.pier(b, DECK)),
 		})
 		for (const home of this.homes(quarter)) {
@@ -542,10 +620,21 @@ export class Terrain {
 		return area
 	}
 
+	/** I ceppi attorno a una falegnameria: mai su un sentiero, contro una casa o nell'acqua. */
+	stumps({ work, site }: Pick<Quarter, 'work' | 'site'>): Point[] {
+		if (work !== 'lumber') return []
+		const homes = this.quarters.flatMap(q => this.homes(q))
+		return Array.from({ length: 16 }, (_, i) => facing(site, i * 2.4, 0, 9 + hash(i, 3) * 6)).filter(
+			p => this.ground(p) > 0.8 && !this.lanes.some(lane => toLane(lane, p) < lane.wide + 0.8) && !homes.some(h => away(p, h) < 4) && !this.depots.some(({ spot }) => away(p, spot) < 5.5) && !this.pools.some(o => away(o, p) < 7.5),
+		)
+	}
+
 	/** I campi di un porto agricolo. `lift` è la quota del terreno rispetto al centro. */
 	plots({ port, work, at }: Pick<Quarter, 'port' | 'work' | 'at'>) {
 		if (!isField(work)) return []
 		const [sin, cos] = [Math.sin(port.dockHeading), Math.cos(port.dockHeading)]
+		// Né contro le case: chi miete deve poterci girare attorno.
+		const homes = this.quarters.flatMap(q => this.homes(q))
 		return FIELDS.map(([inland, side]) => {
 			const middle = at(inland, side)
 			const base = this.ground(middle)
@@ -557,7 +646,7 @@ export class Terrain {
 			}
 			const area = this.arable((x, z) => {
 				const p = { x: middle.x + x * cos + z * sin, z: middle.z + z * cos - x * sin }
-				return this.coast(p.x, p.z).inland > SEASIDE && !taken.some(f => inField(f, p))
+				return this.coast(p.x, p.z).inland > SEASIDE && !homes.some(h => away(h, p) < 3.1) && !taken.some(f => inField(f, p))
 			})
 			return { kind: work, middle, base, yaw: port.dockHeading, seed: hash(inland, side), lift, area }
 		}).filter(({ area: { x0, x1, z0, z1 } }) => x1 - x0 > 4 && z1 - z0 > flora.FURROW * 3)
@@ -572,10 +661,10 @@ export class Terrain {
 					if (!detailed) return
 					const { x0, x1, z0, z1 } = area
 					const corner = (cx: number, cz: number): [number, number, number] => [cx, lift(cx, cz), cz]
-					const edge = [corner(x0 - 0.6, z1 + 0.6), corner(x0 - 0.6, z0 - 0.6), corner(x1 + 0.6, z0 - 0.6), corner(x1 + 0.6, z1 + 0.6)]
+					const edge = [corner(x0 - 0.8, z1 + 0.6), corner(x0 - 0.8, z0 - 0.6), corner(x1 + 0.8, z0 - 0.6), corner(x1 + 0.8, z1 + 0.6)]
 					const middleOf = (i: number) => lift((edge[i][0] + edge[i + 1][0]) / 2, (edge[i][2] + edge[i + 1][2]) / 2)
 					for (let i = 0; i < 3; i++) if (Math.max(...[edge[i][1], edge[i + 1][1], middleOf(i)].map(Math.abs)) < 0.9) buildings.fence(b, edge[i], edge[i + 1])
-				})
+				}, { fenced: true })
 			}
 		}
 		if (work === 'craft') {
@@ -585,12 +674,7 @@ export class Terrain {
 		}
 		if (work === 'lumber') {
 			this.add(site, yaw, { r: 5, k: 0.3 }, b => buildings.lumberyard(b))
-			for (let i = 0; i < 16; i++) {
-				const angle = i * 2.4
-				const r = 9 + hash(i, 3) * 6
-				const p = { x: site.x + Math.sin(angle) * r, z: site.z + Math.cos(angle) * r }
-				this.add(p, 0, { r: 0.7, k: 0.3 }, b => flora.stump(b, 0, 0, 0, hash(i, 8)), { small: true })
-			}
+			for (const [i, p] of this.stumps({ work, site }).entries()) this.add(p, 0, { r: 0.7, k: 0.3 }, b => flora.stump(b, 0, 0, 0, hash(i, 8)), { small: true, trunk: 0.5 })
 		}
 		if (work === 'spring') this.add(site, yaw, { r: 6, k: 0.12 }, b => buildings.spring(b))
 		if (work === 'mine') this.add(site, yaw, { r: 7, k: 0.45 }, b => buildings.mine(b, port.makes?.good === 'nugget'))

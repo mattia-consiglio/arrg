@@ -13,10 +13,10 @@ export const smooth = (a: number, b: number, v: number) => {
 	return t * t * (3 - 2 * t)
 }
 
-const add = (a: P, b: P, k = 1): P => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
+export const add = (a: P, b: P, k = 1): P => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
 const dot = (a: P, b: P) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-const cross = (a: P, b: P): P => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-const unit = (a: P): P => {
+export const cross = (a: P, b: P): P => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+export const unit = (a: P): P => {
 	const l = Math.hypot(...a) || 1
 	return [a[0] / l, a[1] / l, a[2] / l]
 }

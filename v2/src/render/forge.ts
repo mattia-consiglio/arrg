@@ -97,9 +97,9 @@ export class Forge {
 		})
 		for (let k = 0; k < this.pile; k++) {
 			const layer = Math.floor(k / LAYER)
-			const side = ((k % LAYER) - 1.5) * 0.36
+			const side = ((k % LAYER) - 1.5) * 0.43
 			// Uno strato per il lungo e uno per il largo.
-			this.local.makeRotationY((layer % 2) * (Math.PI / 2)).setPosition(PILE.x + (layer % 2 ? 0 : side), layer * 0.2, PILE.z + (layer % 2 ? side : 0))
+			this.local.makeRotationY((layer % 2) * (Math.PI / 2)).setPosition(PILE.x + (layer % 2 ? 0 : side), layer * 0.1, PILE.z + (layer % 2 ? side : 0))
 			cast.put('casting', this.matrix.multiplyMatrices(this.at, this.local), COLD.getHex())
 		}
 		if (this.filling !== null && Math.random() < dt * 5) this.spark(-2, 0.8, 2.4)

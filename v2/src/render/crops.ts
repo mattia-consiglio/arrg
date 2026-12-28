@@ -66,7 +66,7 @@ export class Crop {
 
 	/** La striscia libera tra il campo e la recinzione: `side` è -1 o 1, `z` la profondità, che se manca è fuori dal lato aperto. */
 	margin(side: number, z = this.area.z1 + 1.4): Point {
-		return { x: side < 0 ? this.area.x0 - 0.25 : this.area.x1 + 0.25, z }
+		return { x: side < 0 ? this.area.x0 - 0.15 : this.area.x1 + 0.15, z }
 	}
 
 	/** Dal campo al mondo: `x` lungo il solco, `z` tra un solco e l'altro. */

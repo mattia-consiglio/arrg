@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { Builder } from './builder'
-import { flotsam, boulder, tuft } from './flora'
+import { ledge, stone } from './crags'
+import { flotsam, tuft } from './flora'
 import type { IslandMaterials } from './islandSkin'
 import { sourcesOf, type Lights } from './lights'
 import { GLOW_ORDER } from './night'
-import { smooth } from './sculpt'
-import type { Terrain } from './terrain'
+import { mix, smooth } from './sculpt'
+import type { Surface, Terrain } from './terrain'
 import { hash } from './voxel'
 
 /** Un'isola è divisa in riquadri: da vicino si costruiscono solo quelli inquadrati. */
@@ -77,6 +78,7 @@ export class IslandMesh {
 	/** Ricostruisce tutto un po' per volta, per esempio quando un porto cambia bandiera. Finché il nuovo non è pronto resta il vecchio. */
 	refresh() {
 		this.built = this.terrain.built
+		this.terrain.obstacles.refresh()
 		this.work = null
 		for (const chunk of this.chunks) {
 			chunk.farOld = true
@@ -158,11 +160,16 @@ export class IslandMesh {
 	/** Si ferma spesso, così il gioco non aspetta. null se nel riquadro c'è solo mare. */
 	private *build(x0: number, z0: number, detailed: boolean): Generator<void, Model | null> {
 		const things = new Builder()
+		let news = false
 		for (const d of [...this.terrain.decorIn(x0, z0, x0 + CHUNK, z0 + CHUNK)]) {
 			if (!detailed && d.small) continue
+			const from = things.index.length
 			d.draw(things, detailed)
+			// Da lontano i campi non hanno la recinzione: quelli si guardano da vicino.
+			if (detailed || !d.fenced) news = this.terrain.obstacles.learn(d, things, from) || news
 			yield
 		}
+		if (news) this.terrain.walks.forget()
 		const ground = yield* this.ground(x0, z0, detailed ? FINE : COARSE, detailed ? things : null)
 		if (!ground && !things.index.length) return null
 
@@ -193,6 +200,32 @@ export class IslandMesh {
 		return { group, solids, lamps }
 	}
 
+	/** Dà alle rocce la pelle del punto da cui escono: sabbia, erba e luce del terreno al piede, roccia viva appena sopra. */
+	private root({ positions, normals: faces }: Builder, points: Surface[], side: number, x0: number, z0: number, cell: number) {
+		const [normals, colors, kinds]: number[][] = [[], [], []]
+		const slope = new THREE.Vector3()
+		for (let n = 0; n < positions.length; n += 3) {
+			const [x, y, z] = [positions[n], positions[n + 1], positions[n + 2]]
+			// Il terreno si legge dai punti già calcolati.
+			const [u, v] = [Math.max(0, Math.min(side - 1.001, (x - x0) / cell)), Math.max(0, Math.min(side - 1.001, (z - z0) / cell))]
+			const [i, j] = [Math.floor(u), Math.floor(v)]
+			const [a, b, c, d] = [points[j * side + i], points[j * side + i + 1], points[(j + 1) * side + i], points[(j + 1) * side + i + 1]]
+			const read = (key: keyof Surface) => mix(mix(a[key], b[key], u - i), mix(c[key], d[key], u - i), v - j)
+			const ground = { y: read('y'), sand: read('sand'), soil: read('soil'), cliff: read('cliff'), inland: read('inland') }
+			slope.set(a.y - b.y + c.y - d.y, cell * 2, a.y - c.y + b.y - d.y).normalize()
+			const out = y - ground.y
+			const bare = smooth(0.02, 0.3, out)
+			const rock = mix(Math.max(ground.cliff * smooth(0.98, 0.8, slope.y), smooth(0.86, 0.68, slope.y)), 1, bare)
+			slope.lerp(this.face.fromArray(faces, n), smooth(-0.05, 0.22, out)).normalize()
+			normals.push(slope.x, slope.y, slope.z)
+			colors.push(...this.terrain.tint(x, z, ground, rock))
+			// Contro il terreno arriva poca luce.
+			kinds.push(ground.sand * (1 - bare), rock, ground.soil * (1 - bare), 0.72 + 0.28 * smooth(0, 0.5, out))
+		}
+		return { normals, colors, kinds }
+	}
+	private readonly face = new THREE.Vector3()
+
 	/** La pelle del terreno, e se c'è `litter` anche l'erba, i sassi e ciò che porta il mare. */
 	private *ground(x0: number, z0: number, steps: number, litter: Builder | null): Generator<void, THREE.BufferGeometry | null> {
 		const { terrain } = this
@@ -212,6 +245,8 @@ export class IslandMesh {
 		const colors = new Float32Array(wide * wide * 3)
 		const kinds = new Float32Array(wide * wide * 4)
 		const normal = new THREE.Vector3()
+		/** Le rocce che affiorano: fanno parte del terreno, con la sua stessa pelle. */
+		const crags = new Builder()
 		for (let j = 0; j < wide; j++) {
 			yield
 			for (let i = 0; i < wide; i++) {
@@ -225,7 +260,7 @@ export class IslandMesh {
 				let covered = false
 				for (const d of shades) {
 					const away = Math.hypot(d.x - x, d.z - z) / d.shade.r
-					covered ||= away < 0.85
+					covered ||= away < (d.crag ? 0.5 : 0.85)
 					if (away < 1.35) light *= 1 - d.shade.k * smooth(1.35, 0.5, away)
 				}
 				// Nelle conche arriva meno luce.
@@ -242,7 +277,12 @@ export class IslandMesh {
 				if (here.sand < 0.3 && here.soil < 0.3 && rock < 0.3 && here.y < 12 && here.y > 0.6) {
 					if (luck < 0.26) tuft(litter, lx, ly(), lz, seed)
 				} else if (here.sand > 0.8 && here.y > 0.35 && luck < 0.045) flotsam(litter, lx, ly(), lz, seed)
-				else if (here.cliff > 0.45 && Math.abs(here.inland - 0.3) < 1.6 && luck < 0.2) boulder(litter, lx, ly() - 0.15, lz, seed, 1.3)
+				else if (here.cliff > 0.45 && here.inland > -1.6 && here.inland < 4) {
+					// Gli scogli escono dalla scarpata verso il mare; attorno, i sassi che se ne sono staccati.
+					const shore = Math.abs(here.inland - 0.2) < 1.8
+					if (luck < (shore ? 0.05 : 0.022)) ledge(crags, lx, ly() - 0.1, lz, Math.atan2(normal.x, normal.z), seed, 0.75 + seed * 1.1)
+					else if (here.inland > 0.4 && luck < (shore ? 0.17 : 0.06)) stone(crags, lx, ly() - 0.06, lz, seed, 0.3 + seed * 0.6)
+				}
 			}
 		}
 		const index: number[] = []
@@ -256,11 +296,33 @@ export class IslandMesh {
 				else index.push(a, a + wide, a + 1, a + 1, a + wide, a + wide + 1)
 			}
 		if (!index.length) return null
+		if (litter)
+			for (const d of terrain.decorIn(x0, z0, x0 + CHUNK, z0 + CHUNK)) {
+				if (!d.crag) continue
+				const luck = hash(d.x, d.z, 31)
+				ledge(crags, d.x, d.y - 0.1, d.z, luck * 7, luck, d.crag)
+				// L'erba ci cresce contro.
+				for (let i = 0; i < 9; i++) {
+					const [a, r] = [i * 0.7 + luck, d.crag * (1.15 + hash(i, luck * 99) * 0.5)]
+					const [x, z] = [d.x + Math.sin(a) * r, d.z + Math.cos(a) * r]
+					const { y, sand, soil } = terrain.surface(x, z)
+					if (sand < 0.3 && soil < 0.3) tuft(litter, x, y, z, hash(i, luck * 99, 2))
+				}
+			}
+		yield
 		const geometry = new THREE.BufferGeometry()
-		geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-		geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
-		geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-		geometry.setAttribute('aGround', new THREE.BufferAttribute(kinds, 4))
+		const skin = this.root(crags, points, side, x0 - cell, z0 - cell, cell)
+		const put = (name: string, land: Float32Array, rocks: number[], size: number) => {
+			const all = new Float32Array(land.length + rocks.length)
+			all.set(land)
+			all.set(rocks, land.length)
+			geometry.setAttribute(name, new THREE.BufferAttribute(all, size))
+		}
+		put('position', positions, crags.positions, 3)
+		put('normal', normals, skin.normals, 3)
+		put('color', colors, skin.colors, 3)
+		put('aGround', kinds, skin.kinds, 4)
+		for (const i of crags.index) index.push(wide * wide + i)
 		geometry.setIndex(index)
 		geometry.computeBoundingSphere()
 		return geometry

@@ -1,0 +1,257 @@
+import * as THREE from 'three'
+import * as buildings from '../render/buildings'
+import { bars, boxed, GOLD, rings } from '../render/cargo'
+import type { Builder } from '../render/builder'
+import { BEASTS } from '../render/beastModel'
+import { ANVIL, loadOf, RIM } from '../render/figures'
+import { FIST, HANDLE, HANDS, HOLD, HOLDS, LIP, type Grip } from '../render/body'
+import { forearm } from '../render/clothes'
+import { bush, cropModel, flotsam, stump, tree, tuft, type CropId, type TreeId } from '../render/flora'
+import type { SkinId } from '../render/islandSkin'
+import { towerGeometry } from '../render/towerModel'
+import { CATEGORIES } from '../sim/data'
+import type { GoodId } from '../sim/types'
+import { man, woman, type Frame, type Land, type Stage } from './stage'
+
+export interface Model {
+	/** Il numero con cui parlarne: non cambia se se ne aggiungono altri in fondo al gruppo. */
+	id: string
+	name: string
+	note: string
+	make: (stage: Stage) => Frame | void
+}
+export interface Group {
+	letter: string
+	title: string
+	models: Model[]
+}
+
+const groups: Group[] = []
+const group = (letter: string, title: string) => {
+	const models: Model[] = []
+	groups.push({ letter, title, models })
+	return (name: string, note: string, make: Model['make']) => void models.push({ id: `${letter}${models.length + 1}`, name, note, make })
+}
+const FRONT = Math.PI / 4 - 0.6
+const smith = { apron: 0x6a4a34, hat: null, beard: true } as const
+
+const building = group('E', 'Edifici')
+const built = (name: string, note: string, draw: (b: Builder) => void, land: Land = { top: 'grass', dirt: 0.72 }) => building(name, note, s => {
+	s.land = land
+	s.prop(draw, 0, 0, FRONT)
+})
+built('Magazzino', 'Magazzino dell’isola: qui si portano le merci di tutti i porti', buildings.warehouse)
+built('Casa', 'Casa di chi vive in un porto tuo; ognuna ha misure diverse', b => buildings.house(b, 3, 'player'))
+built('Casa nemica', 'La stessa casa in un porto nemico, col tetto rosso', b => buildings.house(b, 5, 'enemy'))
+built('Torre di guardia', 'Torre in pietra del forte, con la bandiera del porto', buildings.watchtower)
+building('Torre con i cannoni', 'Torre sugli scogli che spara alle navi nemiche', s => { s.land = { top: 'sea' }; s.tower(towerGeometry('player')) })
+building('Molo', 'Pontile di legno dove attraccano le navi', s => { s.land = { top: 'sea' }; s.prop(b => buildings.pier(b, 1.4), 0, 0, Math.PI / 2 + 0.2) })
+built('Scalo dei cantieri', 'Scheletro di una nave in costruzione, con i tronchi pronti', buildings.slipway, { top: 'sand' })
+building('Mulino', 'Mulino a vento che macina il grano in farina', s => {
+	s.prop(buildings.mill, 0, 0, FRONT)
+	const arms = s.prop(buildings.millArms, Math.sin(FRONT) * buildings.MILL.out, Math.cos(FRONT) * buildings.MILL.out, FRONT, buildings.MILL.hub)
+	arms.rotation.order = 'YXZ'
+	return time => void (arms.rotation.z = time * 0.6)
+})
+built('Distilleria', 'Trasforma la canna da zucchero in rum: alambicchi di rame e barili', buildings.distillery)
+built('Segheria', 'Tettoia dove i tronchi diventano assi, con la sega', buildings.sawmill)
+building('Fonte', 'Laghetto d’acqua dolce con il pozzo', s => {
+	s.prop(buildings.spring, 0, 0, FRONT)
+	s.pond(FRONT)
+})
+built('Miniera di ferro', 'Ingresso scavato nella roccia, con binari e minerale', b => buildings.mine(b))
+built('Miniera d’oro', 'Come quella di ferro, con mucchi d’oro grezzo', b => buildings.mine(b, true))
+built('Fonderia', 'Altoforno che fonde il minerale; sotto la tettoia i lingotti', buildings.smelter)
+built('Fonderia dei cannoni', 'Bottega con la forgia accesa, l’incudine e i cannoni finiti', buildings.arsenal)
+built('Forno', 'Forno a cupola che cuoce le gallette, con i sacchi di farina', buildings.bakery)
+built('Affumicatoio', 'Capanno dove si affumica il pesce per le razioni', buildings.smokehouse)
+built('Tessitoria', 'Bottega dei tessitori: tele tinte stese ad asciugare', buildings.weavery)
+built('Zecca', 'Edificio in pietra dove l’oro diventa lingotti', buildings.mint)
+built('Gioielleria', 'Bottega elegante con la vetrina e il banco delle gemme', buildings.jeweller)
+built('Deposito del legname', 'Cataste di tronchi e capanna dei boscaioli', buildings.lumberyard)
+building('Faro', 'Faro con la casa del guardiano; di notte ruota il fascio', s => {
+	s.land = { top: 'grass', dirt: 0.5 }
+	s.prop(buildings.lighthouse, 0, 0, FRONT)
+	s.beam(buildings.LAMP_HEIGHT)
+})
+
+const goods = group('M', 'Merci trasportate')
+const carried: [GoodId, string, string][] = [
+	['food', 'Frutta', 'Ananas, banane, arance, mango e cocco'], ['grain', 'Grano', 'Un covone in spalla'], ['cane', 'Canna da zucchero', 'Fusti a nodi, ciuffo verde'], ['cotton', 'Cotone', 'Batuffoli appena colti'],
+	['flour', 'Farina', 'Sacco legato'], ['biscuit', 'Gallette', 'Gallette da mare, bucherellate'], ['ration', 'Razioni', 'Pesce secco, pane e una giara d’olio'], ['cloth', 'Tela', 'Tre rotoli legati'],
+	['water', 'Acqua', 'Barile di legno chiaro'], ['rum', 'Rum', 'Barile di legno scuro'], ['wood', 'Legname', 'Tronchetti con la corteccia'], ['plank', 'Assi', 'Legate con la corda'],
+	['iron', 'Minerale di ferro', 'Sassi spaccati'], ['nugget', 'Oro grezzo', 'Pepite e quarzo'], ['ingot', 'Lingotti di ferro', 'Impilati su due assi'], ['bullion', 'Lingotti d’oro', 'Impilati su due assi'],
+	['cannon', 'Cannoni', 'La canna, senza affusto'], ['jewel', 'Gioielli', 'Scrigno aperto'], ['claw', 'Merci rare', 'Cassa chiusa, legata'],
+]
+for (const [i, [good, name, note]] of carried.entries()) goods(name, note, s => s.person(i % 2 ? woman() : man({ hat: null }), { load: loadOf(good), speed: 1.15 }))
+for (const [i, [good, name]] of carried.entries()) if (i < 18) goods(name + ' sul carretto', 'La stessa merce caricata sul carretto tra due porti', s => s.wagon(loadOf(good)))
+goods('Carrello con il ferro', 'Esce dalla miniera', s => { s.part('cart', 0); s.part('ore', 0, 0x9a7a66) })
+goods('Carrello con l’oro', 'Esce dalla miniera d’oro', s => { s.part('cart', 0); s.part('ore', 0, 0xe6b840) })
+goods('Covone nel campo', 'Aspetta chi lo porta via', s => s.part('sheaf', 0.5))
+
+const things = group('O', 'Attrezzi e oggetti')
+for (const [part, name, note] of [['pick', 'Piccone', 'Una punta e uno scalpello'], ['axe', 'Ascia', 'Dei boscaioli'], ['hammer', 'Mazza', 'Di fabbri e carpentieri'], ['scythe', 'Falce', 'Per grano e canne'], ['broom', 'Scopa', 'Di saggina'], ['can', 'Annaffiatoio', 'Per i fiori delle case'], ['ladle', 'Mestolo da fonditore', 'Per il ferro fuso'], ['rod', 'Canna da pesca', 'Sul molo']] as const)
+	things(name, note, s => s.part(part, 1.1, undefined, 0, 0, { x: 0, y: -Math.PI / 4 }))
+things('Ceppo con incudine', 'Davanti alle botteghe', s => s.part('block', 0.2))
+things('Cesta', 'Di vimini', s => s.part('basket', 0.1))
+things('Botte', 'Doghe e cerchi di ferro', s => void s.prop(b => buildings.cask(b, [0, 0, 0])))
+things('Cassa', 'Assi inchiodate', s => void s.prop(b => buildings.crate(b, [0, 0, 0], 0.8), 0, 0, 0.3))
+things('Sacco', 'Di iuta', s => void s.prop(b => buildings.sack(b, [0, 0, 0], 3)))
+things('Lanterna', 'Moli, magazzini e miniere', s => void s.prop(b => {
+	buildings.lantern(b, [0, 0.05, 0])
+	b.lamp([0, 0.09, 0.1], 0.16, 0.2)
+	b.at(0, 0, 0, Math.PI / 2, () => b.lamp([0, 0.09, 0.1], 0.16, 0.2))
+}))
+things('Pila di lingotti d’oro', 'Davanti alla zecca', s => void s.prop(b => bars(b, [0, 0, 0], 4, GOLD), 0, 0, 0.3))
+things('Lingotto appena colato', 'Si raffredda nella forma', s => s.part('casting', 0.02, 0xff9a40, 0, 0, { x: 0, y: 0.3 }))
+things('Boa di giorno', 'Lanterna spenta', s => s.buoy(0))
+things('Boa di notte', 'Lanterna accesa', s => s.buoy(1))
+things('Staccionata', 'Attorno ai campi', s => void s.prop(b => buildings.fence(b, [-1.5, 0, 0], [1.5, 0, 0]), 0, 0, 0.4))
+things('Carretto vuoto', 'Fa la spola tra due porti', s => s.wagon(null))
+
+const people = group('P', 'Persone e azioni')
+people('Uomo che cammina', 'Il tallone si alza e il piede si piega', s => s.person(man({ vest: 0x4a3526, hat: null }), { speed: 1.35 }))
+people('Donna che cammina', 'La gonna segue il passo', s => s.person(woman(), { speed: 1.3 }))
+people('Bambino che corre', 'Gioca per il villaggio', s => s.person(man({ size: 0.65, broad: 1.1, shirt: 0x627f52, hat: null }), { speed: 2.4 }))
+people('Minatore', 'Piccone', s => s.person(man({ beard: true, hat: 'scarf', hatColor: 0x6b5638, vest: 0x5b3b32 }), { gesture: 'pick', turn: 0.6 }))
+people('Boscaiolo', 'Ascia', s => s.person(man({ beard: true, hat: null, vest: 0x3c4a3e }), { gesture: 'axe', turn: 0.6 }))
+people('Fabbro', 'Batte il ferro rovente sull’incudine', s => { s.person(man(smith), { gesture: 'hammer', z: -ANVIL.ahead / 2, turn: -Math.PI / 4 }); s.part('block', 0, undefined, 0, ANVIL.ahead / 2) })
+people('Fonditore', 'Mestolo del ferro fuso', s => s.person(man(smith), { gesture: 'ladle', turn: 0.6 }))
+people('Mietitore', 'Falce', s => s.person(man(), { gesture: 'scythe', turn: -0.3 }))
+people('Chi spazza', 'Davanti alle case', s => s.person(woman({ apron: 0xd8cdb8 }), { gesture: 'broom', turn: 0.4 }))
+people('Chi annaffia', 'I fiori sotto le finestre', s => s.person(woman(), { gesture: 'can', turn: 0.5 }))
+people('Chi raccoglie', 'Nei campi, china a terra', s => s.person(woman({ hat: 'straw' }), { gesture: 'gather', turn: 0.5 }))
+people('Pescatore', 'In fondo al molo', s => s.person(man(), { gesture: 'rod', turn: 0.5 }))
+people('Chi solleva', 'Prende e posa i carichi', s => s.person(man({ hat: null }), { gesture: 'lift', turn: 0.5 }))
+people('Chi chiacchiera', 'Due vicini', s => { s.person(woman(), { gesture: 'talk', x: -0.4, z: 0.4, turn: Math.PI / 2 }); s.person(man({ vest: 0x3d3f52 }), { gesture: 'talk', x: 0.4, z: -0.4, turn: -Math.PI / 2 }) })
+people('Chi aspetta', 'Mani sui fianchi', s => s.person(man({ manner: 0.8 }), { gesture: 'wait' }))
+people('Chi spinge il carrello', 'Dalla miniera al deposito', s => { s.person(man({ hat: 'scarf', hatColor: 0x6b5638, beard: true }), { gesture: 'push', speed: 0.8, x: 0, z: -0.92 - RIM.ahead + 0.04, turn: -Math.PI / 4 }); s.part('cart', 0); s.part('ore', 0, 0x9a7a66) })
+people('Chi porta la cesta a due mani', 'Una mano per lato', s => s.person(man({ hat: null, manner: 0.2 }), { load: loadOf('food'), speed: 1.1 }))
+people('Mani', 'Distesa, a riposo, su un manico, sotto una cassa, sull’orlo di una cesta', s => {
+	s.land = { top: 'plank' }
+	const row = (['open', 'rest', 'fist', 'crate', 'basket'] as Grip[]).map((grip, i) => ({ grip, x: (i - 2) * 0.19, hold: HOLDS[`${grip}R`] }))
+	/** Le mani stanno in su: ciò che pende dal polso qui sale. */
+	const raised = (b: Builder, x: number, draw: () => void) => b.at(x, 0.36, 0, 0, draw, [0, Math.PI])
+	const skin = new THREE.Color(0xc98f66)
+	const { geometry } = s.prop(b => { for (const { grip, x } of row) raised(b, x, () => { forearm(b, 1); HANDS[`${grip}R`](b) }) }, 0, 0, Math.PI / 4)
+	const tint = geometry.getAttribute('color')
+	for (let i = 0; i < tint.count; i++) tint.setXYZ(i, tint.getX(i) * skin.r, tint.getY(i) * skin.g, tint.getZ(i) * skin.b)
+	s.prop(b => {
+		const [, , fist, crate, basket] = row
+		const [x, y] = [-FIST.out - fist.hold.out, fist.hold.down - FIST.down]
+		raised(b, fist.x, () => b.tube([[x, y, -0.16], [x, y, 0.16]], () => HANDLE, 10, 1, { skin: 'plank', color: 0x8a6238 }))
+		raised(b, crate.x, () => b.box([-HOLD.out - crate.hold.out - 0.06, crate.hold.down - HOLD.up - 0.022, 0], [0.12, 0.2, 0.2], { skin: 'plank', color: 0xb08a58 }, 'y', true))
+		const rim = [-LIP.out - basket.hold.out, basket.hold.down - LIP.down]
+		raised(b, basket.x, () => b.tube([[rim[0], rim[1], -0.14], [rim[0], rim[1], 0.14]], () => 0.022, 10, 1, { skin: 'bark', color: 0xcaa062 }))
+	}, 0, 0, Math.PI / 4)
+})
+
+const nature = group('A', 'Animali e piante')
+nature('Cavallo', 'Cavallo da tiro con i finimenti', s => s.beast({ horse: true, coat: 0x7a4a2c, size: 1.14 }))
+nature('Cavallo grigio', 'Lo stesso cavallo con un altro mantello', s => s.beast({ horse: true, coat: 0xd8cbb8, size: 1.14 }))
+nature('Asino', 'Asino da tiro: più piccolo, orecchie lunghe', s => s.beast({ horse: false, coat: 0x8f857b, size: 0.96 }))
+nature('Gabbiano', 'Gabbiano in volo sopra i moli', s => { s.part('gull', 1); s.part('wing', 1); s.mirrored('wing', 1) })
+for (const [id, name] of [['palm', 'Palma'], ['pine', 'Abete'], ['broad', 'Latifoglia']] as [TreeId, string][]) nature(name, 'Albero delle isole; ognuno ha misure diverse', s => void s.prop(b => tree(b, id, 0, 0, 0, 0.3, true)))
+for (const [draw, name, note] of [[bush, 'Cespugli', 'Alcuni in fiore'], [tuft, 'Ciuffi d’erba', 'Sparsi nei prati'], [flotsam, 'Resti sulla riva', 'Sassi, conchiglie, legni']] as const) nature(name, note, s => void s.prop(b => { for (let i = 0; i < 6; i++) draw(b, (i % 3) * 1.1 - 1.1, 0, i > 2 ? 0.6 : -0.6, 0.13 + i * 0.151) }))
+nature('Ceppo', 'Ciò che resta di un albero tagliato, con le radici', s => void s.prop(b => stump(b, 0, 0, 0, 0.3)))
+for (const [id, name] of [['cane', 'Canna da zucchero'], ['grain', 'Grano'], ['cotton', 'Cotone']] as [CropId, string][])
+	nature(name + ' nel campo', 'Piante coltivate, pronte da raccogliere', s => { for (let i = 0; i < 12; i++) s.add(new THREE.Mesh(cropModel(id, i % 3), s.materials.solid), (i % 4) * 0.5 - 0.75, Math.floor(i / 4) * 0.6 - 0.6, i * 1.7) })
+
+const ships = group('N', 'Navi')
+for (const [category, note] of [['flagship', 'La nave che guidi; cambia forma con il livello'], ['cargo', 'Nave da carico: stiva grande, pochi cannoni'], ['bomb', 'Nave da attacco con i mortai sul ponte'], ['ward', 'Nave da difesa: tanta vita, è lenta']] as const)
+	for (const level of category === 'flagship' ? [1, 3, 5, 7, 10] : [2, 6]) ships(`${CATEGORIES[category].name}, livello ${level}`, note, s => s.ship(category, level))
+ships('Ammiraglia nemica', 'Vele rosse', s => s.ship('flagship', 5, 0, 'enemy'))
+ships('Ammiraglio nemico', 'Vele nere', s => s.ship('boss', 9, 0, 'enemy'))
+ships('Marina', 'Vele bianche, banda blu', s => s.ship('flagship', 5, 0, 'enemy', 'navy'))
+ships('Bucanieri', 'Vele viola', s => s.ship('flagship', 5, 0, 'enemy', 'bucs'))
+ships('Nave danneggiata', 'Sotto due terzi della vita', s => s.ship('flagship', 5, 1))
+ships('Nave molto danneggiata', 'Sotto un terzo; nel gioco brucia', s => s.ship('flagship', 5, 2))
+
+const monsters = group('B', 'Mostri')
+for (const kind of BEASTS) monsters(CATEGORIES[kind].name, 'Mostro marino, qui a riposo', s => s.monster(kind))
+
+const scenes = group('C', 'Composizioni')
+scenes('Merci accatastate', 'Casse, botti e sacchi uno sull’altro', s => {
+	s.land = { top: 'grass', dirt: 0.53 }
+	s.prop(b => {
+		for (const [x, y, z, size, yaw] of [[-1, 0, -0.4, 0.8, 0.1], [-0.1, 0, -0.5, 0.85, -0.08], [-0.6, 0.83, -0.42, 0.7, 0.35], [-1.2, 0, 0.55, 0.6, 0.5]]) buildings.crate(b, [x, y, z], size, yaw)
+		for (const [x, y, z] of [[0.9, 0, -0.5], [1.55, 0, -0.35], [1.2, 0, 0.2]] as const) buildings.cask(b, [x, y, z])
+		buildings.cask(b, [1.22, 0.82, -0.2], 0.85)
+		for (const [i, [x, y, z]] of ([[0, 0, 0.6], [0.55, 0, 0.85], [-0.5, 0, 0.8], [0.05, 0.42, 0.75], [-0.6, 1.52, -0.42]] as const).entries()) buildings.sack(b, [x, y, z], i, i % 2 ? 0xb89a68 : 0xd8c8a4)
+	})
+	s.part('basket', 0.06, undefined, 1.7, 0.9)
+	s.part('fruit', 0.06, undefined, 1.7, 0.9)
+})
+scenes('Davanti al magazzino', 'Chi porta, chi parla, il carretto che parte', s => {
+	s.land = { top: 'grass', dirt: 0.56 }
+	s.prop(buildings.warehouse, 0, -3, 0)
+	for (const [i, good] of (['food', 'rum', 'cloth', 'flour'] as const).entries()) s.person(i % 2 ? man({ hat: null }) : woman(), { load: loadOf(good), speed: 1.1, x: -3.4 + i * 1.5, z: 2.6 + (i % 2), turn: Math.PI })
+	s.person(man({ hat: null, vest: 0x3d3f52 }), { gesture: 'talk', x: 4.2, z: 1.4 })
+	s.person(woman({ apron: 0xd8cdb8 }), { gesture: 'talk', x: 5, z: 2.2, turn: Math.PI })
+	s.wagon(loadOf('water'), 3, 4)
+	s.beast({ horse: true, coat: 0x7a4a2c, size: 1.14 }, 3, 6.6, 0, 0)
+})
+scenes('Al lavoro in miniera', 'Picconi, carrello e chi porta via il minerale', s => {
+	s.land = { top: 'grass', dirt: 0.4 }
+	s.prop(b => buildings.mine(b), 0, -3)
+	s.part('cart', 0.1, undefined, 0, 2.6)
+	s.part('ore', 0.1, 0x9a7a66, 0, 2.6)
+	const miner = { hat: 'scarf', hatColor: 0x6b5638, beard: true } as const
+	for (const x of [-0.35, 0.35]) s.person(man(miner), { gesture: 'push', speed: 0.8, x, z: 1.05, turn: -Math.PI / 4 })
+	s.person(man({ ...miner, vest: 0x5b3b32 }), { gesture: 'pick', x: 5.6, z: 0.2, turn: Math.PI * 0.95 })
+	s.person(man({ hat: null }), { load: loadOf('iron'), speed: 1, x: -3, z: 4, turn: -1.8 })
+})
+scenes('Fonderia accesa', 'Ferro colato, fabbro e lingotti', s => {
+	s.land = { top: 'grass', dirt: 0.49 }
+	s.prop(b => { buildings.smelter(b); buildings.fire(b); buildings.pour(b) }, 0, -2)
+	for (const [i, x] of buildings.MOLDS.entries()) s.part('casting', 0.16, [0xffb050, 0xe8702a, 0x9a4a34, 0x6a6a70][i], x, 3.4)
+	s.person(man(smith), { gesture: 'ladle', x: -4.9, z: 3, turn: 1.2 })
+	s.part('block', 0, undefined, 2.6, 3.4)
+	s.person(man(smith), { gesture: 'hammer', x: 2.6, z: 3.4 + ANVIL.ahead, turn: Math.PI * 0.75 })
+	s.person(man({ hat: null }), { load: loadOf('ingot'), speed: 1, x: 5, z: 3.5, turn: 0.4 })
+})
+scenes('Mietitura', 'Grano in piedi, stoppie e covoni', s => {
+	s.land = { top: 'grass' }
+	for (let row = 0; row < 7; row++)
+		for (let i = 0; i < 20; i++) {
+			const cut = row > 4 || (row > 2 && i > 11)
+			s.add(new THREE.Mesh(cropModel('grain', (i + row) % 3), s.materials.solid), i * 0.4 - 3.8, row * 0.9 - 3.2, i * 1.7 + row).scale.set(1, cut ? 0.16 : 1, 1)
+		}
+	s.person(man(), { gesture: 'scythe', x: 1.5, z: 0.4, turn: -1.9 })
+	s.person(woman({ hat: 'straw' }), { gesture: 'gather', x: 2.6, z: 1.9 })
+	for (const [x, z] of [[-1.5, 2.4], [-0.2, 2.6]]) s.part('sheaf', 0.2, undefined, x, z, { x: Math.PI / 2, y: x })
+	s.person(woman(), { load: loadOf('grain'), speed: 1.1, x: -3.2, z: 2.6, turn: 2 })
+})
+scenes('Casa con giardino', 'Tetto, intonaco, legno, piante e fiori insieme', s => {
+	s.land = { top: 'grass', dirt: 0.27 }
+	s.prop(b => buildings.house(b, 3, 'player'), 0, -1.4)
+	s.prop(b => { for (let i = 0; i < 5; i++) { bush(b, 3.4, 0, -3 + i * 1.1, 0.12 + i * 0.17, 0.8); tuft(b, -4 + i * 1.7, 0, 3.4, 0.2 + i * 0.13) } tree(b, 'broad', -4, 0, -3.2, 0.4, true); buildings.fence(b, [-5, 0, 4.4], [5, 0, 4.4]) })
+	s.person(woman({ apron: 0xd8cdb8 }), { gesture: 'broom', x: 0.6, z: 2.2, turn: 0.8 })
+	s.person(woman(), { gesture: 'can', x: 2, z: 0.4, turn: 1 })
+})
+scenes('Tronchi, assi e casse', 'Lo stesso legno in quattro lavorazioni', s => {
+	s.land = { top: 'grass' }
+	s.prop(b => {
+		for (const [x, y] of [[-1.4, 0.2], [-1, 0.2], [-1.2, 0.54]]) { b.tube([[x, y, -1.2], [x, y, 0], [x, y, 1.2]], () => 0.2, 12, 4, { skin: 'bark', color: 0x7d5e40 }); rings(b, [x, y, 1.2], 0.2); rings(b, [x, y, -1.2], 0.2, -1) }
+		for (let i = 0; i < 6; i++) b.box([0 + (i % 2) * 0.04, i * 0.09, 0], [0.7, 0.07, 2.2], { skin: 'plank', color: i % 2 ? 0xd2aa74 : 0xc39a64 }, 'z', true)
+		b.at(1.2, 0, 0.3, 0.2, () => boxed(b, 0.9, 0.7, 0.7, false))
+		stump(b, 1.5, 0, -1, 0.3)
+	})
+})
+
+const skins = group('T', 'Texture applicate')
+const swatches: [SkinId, string, string, number][] = [
+	['stone', 'Pietra murata', 'Muri e fondamenta', 0xaaa397], ['block', 'Pietre squadrate', 'Torri e comignoli', 0xaaa397], ['rock', 'Roccia', 'Coste e miniere', 0x9a948a], ['gravel', 'Terra battuta', 'Sentieri e piazzole', 0xa58a66], ['soil', 'Terra', 'Campi', 0x77512f],
+	['sand', 'Sabbia', 'Spiagge', 0xe2c890], ['grass', 'Erba', 'Prati', 0x7f9a4a], ['plank', 'Assi', 'Pareti, casse e moli', 0xb58a5a], ['bark', 'Corteccia', 'Tronchi e travi', 0x7d5e40], ['tile', 'Tegole', 'Tetti', 0x86503a], ['plaster', 'Intonaco', 'Case', 0xe8dfca],
+	['leaf', 'Fogliame', 'Chiome lontane', 0x5f8a3c], ['iron', 'Ferro', 'Cannoni, attrezzi e cerchi', 0x6a6e76], ['copper', 'Rame', 'Alambicchi', 0xc8733f], ['cloth', 'Stoffa', 'Vestiti e sacchi', 0xb89a68], ['hide', 'Cuoio', 'Cinture, finimenti, scarponi', 0x8a5a38], ['flesh', 'Pelle', 'Visi e mani', 0xc98f66], ['coat', 'Pelo', 'Cavalli e asini', 0x7a4a2c], ['molten', 'Ferro fuso', 'Fonderie', 0xff8a2a],
+]
+for (const [skin, name, note, color] of swatches) {
+	// Le materie minute si vedono su un pezzo piccolo, quelle dei muri su uno grande.
+	const size = skin === 'cloth' || skin === 'flesh' || skin === 'hide' ? 0.35 : skin === 'iron' || skin === 'copper' || skin === 'coat' ? 0.8 : 2
+	skins(name, note, s => void s.prop(b => {
+		b.box([-size * 0.75, 0, 0], [size, size, size], { skin, color })
+		b.blob([size * 0.75, size * 0.55, 0], [size * 0.55, size * 0.55, size * 0.55], 4, 0, 1, { skin, color })
+	}, 0, 0, Math.PI / 4))
+}
+
+export { groups }

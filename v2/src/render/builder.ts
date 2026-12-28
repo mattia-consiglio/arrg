@@ -13,6 +13,29 @@ export interface Paint {
 	sway?: (p: P) => number
 }
 
+/** Le ossa che muovono un punto, quattro al massimo, e quanto pesa ognuna. */
+export type Rig = (p: P) => [bone: number, load: number][]
+
+/** Una fila di punti di una stoffa: quelli dopo `edge` sono la parete interna, che non si vede. */
+export interface Row {
+	points: P[]
+	light?: number
+	rig?: Rig
+	edge?: number
+	/** Quanto si muove al vento. */
+	sway?: number
+}
+
+/** Un anello ovale: centro, mezza larghezza, mezza profondità e quanta luce prende. */
+export interface Ring {
+	y: number
+	x?: number
+	z?: number
+	rx: number
+	rz: number
+	light?: number
+}
+
 const shades = new Map<number, Rgb>()
 const rgbOf = (color: number | Rgb): Rgb => {
 	if (typeof color !== 'number') return color
@@ -55,6 +78,8 @@ const balls = [0, 1, 2, 4, 7].map(detail => {
 
 /** Costruisce modelli in unità di mondo: `x` di lato, `y` in alto, `z` verso la facciata. */
 export class Builder {
+	/** Con le scatole chiuse anche sotto, dove non si vede: serve a misurare cosa sta dentro a cosa. */
+	static sealed = false
 	readonly positions: number[] = []
 	readonly normals: number[] = []
 	readonly colors: number[] = []
@@ -64,6 +89,12 @@ export class Builder {
 	readonly index: number[] = []
 	/** Ciò che di notte si accende: quadrati, quattro punti l'uno. */
 	readonly lamps: number[] = []
+	/** Luci che non si vedono: il chiarore di una brace, che la brace da sola già mostra. */
+	readonly glows: number[] = []
+	/** Per i vestiti: a quali ossa si tiene ogni punto, e quanto. Vale finché non cambia. */
+	rig: Rig | null = null
+	readonly bones: number[] = []
+	readonly loads: number[] = []
 	private frame: THREE.Matrix4 | null = null
 	private readonly p = new THREE.Vector3()
 
@@ -89,6 +120,14 @@ export class Builder {
 		if (DRAPED.has(layer)) this.skins.push(...draped(x, y, z, SPAN_OF[layer]), layer)
 		else this.skins.push(u, v, layer)
 		this.wind.push(sway, flutter)
+		if (this.rig) {
+			const held = this.rig([x, y, z]).filter(([, load]) => load > 0.001)
+			const all = held.reduce((sum, [, load]) => sum + load, 0)
+			for (let i = 0; i < 4; i++) {
+				this.bones.push(held[i]?.[0] ?? 0)
+				this.loads.push((held[i]?.[1] ?? 0) / all)
+			}
+		}
 		return this.positions.length / 3 - 1
 	}
 
@@ -114,7 +153,7 @@ export class Builder {
 		this.poly([[x1, y, z1], [x1, y, z0], [x1, y1, z0], [x1, y1, z1]], paint, lie([0, 0, -1]))
 		this.poly([[x0, y, z0], [x0, y, z1], [x0, y1, z1], [x0, y1, z0]], paint, lie([0, 0, 1]))
 		this.poly([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], top, grain === 'z' ? [0, 0, 1] : [1, 0, 0])
-		if (bottom) this.poly([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], paint)
+		if (bottom || Builder.sealed) this.poly([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], paint)
 	}
 
 	/** Una pietra squadrata a mano: spigoli smussati, misure mai uguali e un colore suo. */
@@ -258,6 +297,70 @@ export class Builder {
 			this.poly(Array.from({ length: sides }, (_, j): P => [x + Math.sin((j / sides) * Math.PI * 2) * r, y + h, z + Math.cos((j / sides) * Math.PI * 2) * r]), { ...paint, foot: 1 }, [1, 0, 0])
 	}
 
+	/**
+	 * Un solido morbido fatto di anelli ovali, dal basso in alto: corpi, teste, vestiti. `arc` lo lascia aperto, da un angolo
+	 * all'altro partendo dal davanti; `folds` increspa la stoffa, sempre di più verso il primo anello; `shape` sposta i punti.
+	 */
+	loft(rings: Ring[], sides: number, paint: Paint, { arc = [0, Math.PI * 2], folds = 0, waves = 0, top = false, shape = p => p }: { arc?: [number, number]; folds?: number; waves?: number; top?: boolean; shape?: (p: P) => P } = {}) {
+		const [layer, span, c] = [SKIN[paint.skin], SPAN[paint.skin], rgbOf(paint.color)]
+		/** Gli anelli elencati dall'alto in basso guarderebbero in dentro. */
+		const down = rings[rings.length - 1].y < rings[0].y
+		const grid = rings.map(({ y, x = 0, z = 0, rx, rz }, i) =>
+			Array.from({ length: sides + 1 }, (_, j): P => {
+				const a = arc[0] + (arc[1] - arc[0]) * (j / sides)
+				const k = 1 + folds * Math.cos(a * waves) * (1 - i / (rings.length - 1))
+				return shape([x + Math.sin(a) * rx * k, y, z + Math.cos(a) * rz * k])
+			}),
+		)
+		const base = this.positions.length / 3
+		const whole = arc[1] - arc[0] > 6.28
+		grid.forEach((row, i) =>
+			row.forEach((p, j) => {
+				const [left, right] = whole ? [row[(j - 1 + sides) % sides], row[(j + 1) % sides]] : [row[Math.max(0, j - 1)], row[Math.min(sides, j + 1)]]
+				const [up, low] = [grid[Math.min(rings.length - 1, i + 1)][j], grid[Math.max(0, i - 1)][j]]
+				const n = unit(cross(sub(right, left), down ? sub(low, up) : sub(up, low)))
+				// In fondo alle pieghe arriva meno luce.
+				const crease = 1 + folds * 2.2 * Math.cos((arc[0] + (arc[1] - arc[0]) * (j / sides)) * waves) * (1 - i / (rings.length - 1))
+				this.vertex(p, n, c, (rings[i].light ?? 1) * crease, (p[0] + p[2]) / span, p[1] / span, layer, paint.sway?.(p))
+			}),
+		)
+		const wide = sides + 1
+		for (let i = 0; i < rings.length - 1; i++)
+			for (let j = 0; j < sides; j++) {
+				const a = base + i * wide + j
+				if (down) this.index.push(a, a + wide + 1, a + 1, a, a + wide, a + wide + 1)
+				else this.index.push(a, a + 1, a + wide + 1, a, a + wide + 1, a + wide)
+			}
+		if (!top) return
+		const last = grid[grid.length - 1]
+		this.poly(last.slice(0, sides), paint, [1, 0, 0])
+	}
+
+	/** Una stoffa chiusa ad anello, fila per fila dal basso in alto: ogni fila ha gli stessi punti, in senso antiorario visti dall'alto. */
+	fabric(rows: Row[], paint: Paint) {
+		const [layer, span, c] = [SKIN[paint.skin], SPAN[paint.skin], rgbOf(paint.color)]
+		const [base, before, n] = [this.positions.length / 3, this.rig, rows[0].points.length]
+		rows.forEach(({ points, light = 1, rig, edge, sway }, i) => {
+			if (rig) this.rig = rig
+			let long = 0
+			for (let j = 0; j <= n; j++) {
+				const p = points[j % n]
+				const [left, right] = [points[edge !== undefined && j % n === 0 ? 0 : (j - 1 + n) % n], points[edge === j ? j : (j + 1) % n]]
+				const [up, low] = [rows[Math.min(rows.length - 1, i + 1)].points[j % n], rows[Math.max(0, i - 1)].points[j % n]]
+				if (j) long += Math.hypot(...sub(p, points[j - 1]))
+				this.vertex(p, unit(cross(sub(right, left), sub(up, low))), c, light, long / span, p[1] / span, layer, sway)
+			}
+		})
+		this.rig = before
+		for (let i = 0; i < rows.length - 1; i++)
+			for (let j = 0; j < n; j++) {
+				const [edge, above] = [rows[i].edge, rows[i + 1].edge]
+				if (edge !== undefined && above !== undefined && j >= edge) continue
+				const a = base + i * (n + 1) + j
+				this.index.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1)
+			}
+	}
+
 	/** Un tubo lungo una curva. */
 	tube(points: P[], radius: (t: number) => number, sides: number, steps: number, paint: Paint) {
 		const at = path(points)
@@ -317,7 +420,9 @@ export class Builder {
 		const foot = paint.foot ?? 0.55
 		shape.forEach((p, i) => {
 			const q: P = [p[0] + x, p[1] + y, p[2] + z]
-			this.vertex(q, unit(normals[i]), c, foot + (1 - foot) * (points[i][1] * 0.5 + 0.5), q[0] / span, q[1] / span, layer, paint.sway?.(q))
+			// Il disegno della roccia è steso dal lato di chi guarda: su nessuna faccia in vista si stira.
+			const [u, v] = stony ? [(q[0] - q[2]) * 1.1, q[1] * 1.27 - (q[0] + q[2]) * 0.64] : q
+			this.vertex(q, unit(normals[i]), c, foot + (1 - foot) * (points[i][1] * 0.5 + 0.5), u / span, v / span, layer, paint.sway?.(q))
 		})
 		for (const i of index) this.index.push(base + i)
 	}
@@ -349,13 +454,13 @@ export class Builder {
 		for (const v of kept) this.index.push(v)
 	}
 
-	/** Una foglia o un filo d'erba: triangoli sottili che prendono la luce da `normal`. `sway` vale per ogni punto. */
-	leaf(points: P[], normal: P, skin: SkinId, color: number | Rgb, sway: number[], shade: number[] = []) {
+	/** Una foglia o un filo d'erba: triangoli sottili che prendono la luce da `normal`. `sway` vale per ogni punto, e così `drawn`, il punto del disegno. */
+	leaf(points: P[], normal: P, skin: SkinId, color: number | Rgb, sway: number[], shade: number[] = [], drawn?: [number, number][]) {
 		const c = rgbOf(color)
 		const n = unit(normal)
 		const base = this.positions.length / 3
 		points.forEach((p, i) => {
-			this.vertex(p, n, c, shade[i] ?? 1, p[0] / SPAN[skin], p[2] / SPAN[skin], SKIN[skin], sway[i])
+			this.vertex(p, n, c, shade[i] ?? 1, drawn?.[i][0] ?? p[0] / SPAN[skin], drawn?.[i][1] ?? p[2] / SPAN[skin], SKIN[skin], sway[i])
 		})
 		for (let i = 1; i < points.length - 1; i++) this.index.push(base, base + i, base + i + 1)
 	}
@@ -375,12 +480,17 @@ export class Builder {
 			}
 	}
 
+	/** Un fuoco che di notte rischiara attorno, verso `z`: come `lamp`, ma senza vetro da vedere. */
+	glow(at: P, w: number, h: number) {
+		this.lamp(at, w, h, this.glows)
+	}
+
 	/** Un quadrato che di notte fa luce, rivolto verso `z`. */
-	lamp([x, y, z]: P, w: number, h: number) {
+	lamp([x, y, z]: P, w: number, h: number, into = this.lamps) {
 		for (const [a, b] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) {
 			this.p.set(x + a * w, y + b * h, z)
 			if (this.frame) this.p.applyMatrix4(this.frame)
-			this.lamps.push(this.p.x, this.p.y, this.p.z)
+			into.push(this.p.x, this.p.y, this.p.z)
 		}
 	}
 
@@ -393,7 +503,7 @@ export class Builder {
 		}
 		const [s, c] = [Math.sin(yaw), Math.cos(yaw)]
 		const base = this.positions.length / 3
-		const { positions, normals, colors, skins, wind, index, lamps } = model
+		const { positions, normals, colors, skins, wind, index } = model
 		for (let i = 0, j = 0; i < positions.length; i += 3, j += 2) {
 			const px = x + (positions[i] * c + positions[i + 2] * s) * scale
 			const py = y + positions[i + 1] * scale
@@ -407,7 +517,7 @@ export class Builder {
 			this.wind.push(wind[j] * scale, wind[j + 1])
 		}
 		for (const i of index) this.index.push(base + i)
-		for (let i = 0; i < lamps.length; i += 3) this.lamps.push(x + (lamps[i] * c + lamps[i + 2] * s) * scale, y + lamps[i + 1] * scale, z + (lamps[i + 2] * c - lamps[i] * s) * scale)
+		for (const [lamps, into] of [[model.lamps, this.lamps], [model.glows, this.glows]]) for (let i = 0; i < lamps.length; i += 3) into.push(x + (lamps[i] * c + lamps[i + 2] * s) * scale, y + lamps[i + 1] * scale, z + (lamps[i + 2] * c - lamps[i] * s) * scale)
 	}
 
 	geometry() {
@@ -417,18 +527,23 @@ export class Builder {
 		put('normal', this.normals, 3)
 		put('color', this.colors, 3)
 		put('aSkin', this.skins, 3)
-		put('aWind', this.wind, 2)
+		if (this.bones.length) {
+			put('aBone', this.bones, 4)
+			put('aLoad', this.loads, 4)
+		} else put('aWind', this.wind, 2)
 		geometry.setIndex(this.index)
 		geometry.computeBoundingSphere()
 		return geometry
 	}
 
-	/** Le luci della notte, null se non ce ne sono. */
+	/** I vetri accesi. In fondo ci sono anche i chiarori: fanno luce (`sourcesOf`), ma non si disegnano. */
 	lampGeometry() {
-		if (!this.lamps.length) return null
+		const all = [...this.lamps, ...this.glows]
+		if (!all.length) return null
 		const geometry = new THREE.BufferGeometry()
-		geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.lamps, 3))
-		geometry.setIndex(Array.from({ length: this.lamps.length / 12 }, (_, i) => [0, 1, 2, 0, 2, 3].map(k => i * 4 + k)).flat())
+		geometry.setAttribute('position', new THREE.Float32BufferAttribute(all, 3))
+		geometry.setIndex(Array.from({ length: all.length / 12 }, (_, i) => [0, 1, 2, 0, 2, 3].map(k => i * 4 + k)).flat())
+		geometry.setDrawRange(0, this.lamps.length / 2)
 		geometry.computeBoundingSphere()
 		return geometry
 	}
