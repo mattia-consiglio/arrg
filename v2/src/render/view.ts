@@ -17,6 +17,7 @@ import { merge } from './islandLife'
 import { createIslandMaterials, type IslandMaterials } from './islandSkin'
 import { Atmosphere, patched } from './materials'
 import { Clouds } from './clouds'
+import { Lights, sourcesOf } from './lights'
 import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
 import { towerGeometry, towerMuzzle } from './towerModel'
@@ -155,7 +156,8 @@ export class View {
 	private readonly bolts = new Bolts()
 	private readonly acid = new Acid()
 	private readonly facing = new THREE.Vector3()
-	private readonly night = new Night()
+	private readonly lights = new Lights()
+	private readonly night = new Night(this.lights.map.texture)
 	private readonly clouds: Clouds
 	/** La rotta nel mare mai visto, disegnata sopra le nuvole. */
 	private readonly blindDashes: THREE.InstancedMesh
@@ -163,6 +165,8 @@ export class View {
 	private readonly muzzles = new WeakMap<Shot, THREE.Vector3>()
 	/** Finestre e fanali di tutte le navi. */
 	private readonly lamps = lampMaterial()
+	/** Vero finché l'immagine delle luci non è tornata nera. */
+	private lit = true
 	private readonly lairZones = new THREE.Group()
 	private readonly balls: THREE.InstancedMesh
 	private readonly dashes: THREE.InstancedMesh
@@ -277,7 +281,7 @@ export class View {
 		this.routeDashes.setColorAt(0, SAFE_ROUTE)
 		this.dangerZones.visible = false
 		this.scene.add(this.dangerZones)
-		this.scene.add(this.lairZones, this.night.mesh, this.clouds.mesh)
+		this.scene.add(this.lairZones, this.night.mesh, this.lights.haze, this.clouds.mesh)
 		for (const m of [this.balls, this.dashes, this.blindDashes, this.routeDashes]) {
 			m.frustumCulled = false
 			m.count = 0
@@ -820,12 +824,41 @@ export class View {
 		this.wakes.update(this.time, 1 - ease(this.mapBlend))
 		this.particles.update(dt)
 		this.tapMarks.update(dt, this.facing)
+		this.shine()
 		this.diagnosis?.before()
 		this.veil?.()
 		this.renderer.render(this.scene, this.camera)
 		this.diagnosis?.after()
 		this.trail?.after(dt)
 		this.adaptQuality(dt)
+	}
+
+	/** Di notte ogni lampada rischiara ciò che ha vicino. */
+	private shine() {
+		const { lights } = this
+		// Sulla mappa le case sono troppo piccole: le luci si spengono piano.
+		const power = this.lamps.opacity * (1 - ease(this.mapBlend))
+		lights.haze.visible = false
+		if (power < 0.01 && !this.lit) return
+		this.lit = power >= 0.01
+		lights.begin()
+		if (this.lit) {
+			const reach = this.span * 1.6
+			for (const sea of this.seas) sea.shine(lights, this.frustum, power, this.time, this.focus, reach)
+			this.walls.shine(lights, power, this.time, this.focus, reach)
+			for (const { group, lights: panes, glow, fading } of this.ships.values()) {
+				if (!group.visible) continue
+				if (panes) {
+					panes.updateWorldMatrix(true, false)
+					lights.addSources(sourcesOf(panes.geometry), panes.matrixWorld, 0.1, power * fading.share * 0.8, this.time)
+				}
+				if (glow) {
+					const { position: { x, y, z }, scale } = glow.mesh
+					lights.add({ x, y, z, floor: 0, reach: scale.x * 1.5, color: glow.material.color, power: Math.min(1, glow.material.opacity * 1.3) })
+				}
+			}
+		}
+		lights.render(this.renderer, this.camera)
 	}
 
 	/** I covi si vedono dove il mare è esplorato: pieni sulla mappa, solo il bordo da vicino. */
@@ -863,7 +896,7 @@ export class View {
 		const detailed = this.mapBlend < 0.5
 		const knows = (p: Point) => this.game.vision.knows(p)
 		let budget = 1
-		for (const sea of this.seas) budget -= sea.update(dt, this.time, this.focus, detailed, this.lamps.opacity, this.frustum, budget, this.game.world.ships, knows)
+		for (const sea of this.seas) budget -= sea.update(dt, this.time, this.focus, detailed, this.lamps.opacity, this.game.world.time, this.frustum, budget, this.game.world.ships, knows)
 		this.walls.update(dt, detailed, Math.max(1, Math.min(4, this.span / 420)), knows, at => this.particles.bubbles(at.x, at.z))
 	}
 
