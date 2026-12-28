@@ -123,6 +123,8 @@ const DOCK_REPAIR = 0.02
 const MOOD_AT_SEA = 0.4
 const MOOD_IN_PORT = 2
 const ARRIVE = 2.5
+/** Quanto dura una bordata: i cannoni sparano uno dopo l'altro, da poppa a prua. */
+const VOLLEY = 0.7
 /** Livello dell'ammiraglio nel primo mare. */
 const BOSS_LEVEL = 10
 const NO_TALLY: Tally = { seconds: 0, sunk: 0, beasts: 0, conquered: 0, lost: 0 }
@@ -1950,7 +1952,7 @@ export class Game {
 		const d = distance(ship, target)
 		if (d > stats.range || !this.bears(ship, target)) return
 		ship.reloadLeft = stats.reload
-		for (let i = 0; i < stats.cannons; i++) this.launch(ship, target, 'ball', i * 0.13, ((i + 0.5) / stats.cannons) * 2 - 1)
+		for (let i = 0; i < stats.cannons; i++) this.launch(ship, target, 'ball', (i * VOLLEY) / Math.max(5, stats.cannons), ((i + 0.5) / stats.cannons) * 2 - 1)
 	}
 
 	/** Qualcosa che vola verso dove sarà il bersaglio, con un po' di errore. */

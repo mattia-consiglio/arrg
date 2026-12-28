@@ -1,9 +1,9 @@
 import type { Ship } from '../sim/types'
 
 /** Per quanto si legge un numero. */
-const LASTS = 1.2
+const LASTS = 1.5
 /** I colpi della stessa bordata si sommano in un numero solo. */
-const SALVO = 0.3
+const SALVO = 0.8
 
 interface Mark {
 	el: HTMLElement

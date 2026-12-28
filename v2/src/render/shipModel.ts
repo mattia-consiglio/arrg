@@ -1,4 +1,4 @@
-import { CATEGORIES, MAX_LOOK_LEVEL, shipLength } from '../sim/data'
+import { cannonsOf, CATEGORIES, MAX_LOOK_LEVEL, shipLength } from '../sim/data'
 import type { BeastId, CategoryId, FactionId, Owner, Ship } from '../sim/types'
 import { SHIP_LOOKS, type Look, type Mast } from './shipLooks'
 import { add, CANVAS, clamp, GLASS, IRON, mix, PLAIN, PLANKS, Shipyard, smooth, spread, unit, type Finish, type V3 } from './shipyard'
@@ -349,11 +349,17 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 	}
 
 	// --- Cannoni ---
-	const guns = 2 + Math.floor(level * 0.75) + (category === 'bomb' ? 1 : 0)
+	// Quanti ne ha davvero, divisi tra i ponti: quelli che avanzano vanno in basso, dove stavano i pezzi più pesanti.
+	// I mortai di una bombarda sparano da tutte e due le parti, quindi contano su ogni fianco.
+	const mortars = category === 'bomb' ? 1 + Math.floor(level / 4) : 0
+	const total = cannonsOf(category, level) - mortars
+	// Sulle navi più lunghe i ponti dei cannoni corrono quasi da un capo all'altro.
+	const [aftmost, run] = level >= 7 ? [0.15, 0.66] : [0.2, 0.56]
 	const muzzles: Muzzle[] = []
-	for (let row = 0; row < rows; row++)
+	for (let row = 0; row < rows; row++) {
+		const guns = Math.floor((total + row) / rows)
 		for (let i = 0; i < guns; i++) {
-			const t = 0.2 + (0.56 * (i + 0.5 + (row % 2) * 0.35)) / guns
+			const t = aftmost + (run * (i + 0.5 + (row % 2) * 0.35)) / guns
 			const y = rowY(row) + sheer(t)
 			for (const s of [-1, 1]) {
 				const { n } = outward(t, onRail ? deck : y, s)
@@ -367,12 +373,13 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 					const hinge = add(hull(t, y + 0.18, s), n, 0.03)
 					yard.sheet([-1, 1], [0, 1], (u, v) => add(add(hinge, along, u * 0.17), [n[0], 0.45, n[2]], v * 0.27), { color: colors.stripe, kind: PLANKS }, { facing: [0, 1, 0], both: true })
 				}
-				const reach = 0.42 * size
+				const reach = 0.5 * size
 				yard.tube([0, 0.1, 0.82, 0.86, 1].map(k => add(from, [n[0], 0.03, n[2]], (k - 0.12) * reach)), k => [0.1, 0.085, 0.062, 0.085, 0.082][Math.round(k * 4)] * size, GUN, { sides: 8, kind: IRON })
 				const tip = add(from, [n[0], 0.03, n[2]], reach)
 				muzzles.push({ side: s, x: tip[0], y: tip[1], z: tip[2] })
 			}
 		}
+	}
 	if (look.portholes)
 		for (let t = 0.4; t < 0.8; t += 0.8 / length)
 			for (const s of [-1, 1]) {
@@ -451,15 +458,16 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 				}
 			}
 	}
-	if (category === 'bomb')
-		for (let i = 0; i < 1 + Math.floor(level / 4); i++) {
-			const at = waist(0.76 - i * 0.13)
-			yard.lathe(at, [0, 1, 0], [[0.58, 0], [0.58, 0.12], [0.5, 0.16]], WOOD.dark, { sides: 14, kind: PLANKS })
-			for (const s of [-1, 1]) yard.box(add(at, [s * 0.3, 0.3, 0]), [0.12, 0.34, 0.62], 0x4d3020)
-			const up: V3 = [0, 0.8, 0.6]
-			yard.tube([0, 0.12, 0.5, 0.56, 0.66].map(d => add(add(at, [0, 0.2, -0.16]), up, d)), t => [0.2, 0.25, 0.2, 0.25, 0.24][Math.round(t * 4)], GUN, { sides: 12, kind: IRON })
-			yard.lathe(add(add(at, [0, 0.2, -0.16]), up, 0.665), up, [[0.17, 0], [0.16, 0.003]], 0x08080a, { sides: 12 })
-		}
+	for (let i = 0; i < mortars; i++) {
+		const at = waist(0.76 - i * 0.13)
+		const mouth = add(add(at, [0, 0.2, -0.16]), [0, 0.8, 0.6], 0.66)
+		muzzles.push({ side: 0, x: mouth[0], y: mouth[1], z: mouth[2] })
+		yard.lathe(at, [0, 1, 0], [[0.58, 0], [0.58, 0.12], [0.5, 0.16]], WOOD.dark, { sides: 14, kind: PLANKS })
+		for (const s of [-1, 1]) yard.box(add(at, [s * 0.3, 0.3, 0]), [0.12, 0.34, 0.62], 0x4d3020)
+		const up: V3 = [0, 0.8, 0.6]
+		yard.tube([0, 0.12, 0.5, 0.56, 0.66].map(d => add(add(at, [0, 0.2, -0.16]), up, d)), t => [0.2, 0.25, 0.2, 0.25, 0.24][Math.round(t * 4)], GUN, { sides: 12, kind: IRON })
+		yard.lathe(add(add(at, [0, 0.2, -0.16]), up, 0.665), up, [[0.17, 0], [0.16, 0.003]], 0x08080a, { sides: 12 })
+	}
 
 	// --- Vele ---
 	const rope = (a: V3, b: V3, r = 0.018) => yard.tube([a, b], r, ROPE, { sides: 3, caps: false })
@@ -646,9 +654,9 @@ export const shipGeometry = (ship: Ship) => modelOf(ship).body
 /** Solo finestre e fanali: di notte si disegnano sopra il buio. */
 export const shipLights = (ship: Ship) => modelOf(ship).lights
 
-/** Il cannone che spara: `along` va da -1 a poppa a 1 a prua, `turn` alterna le file di ponti. */
-export function muzzleOf(ship: Ship, side: number, along: number, turn: number) {
-	const guns = modelOf(ship).muzzles.filter(gun => gun.side === side)
-	const at = Math.round(((along + 1) / 2) * (guns.length - 1)) + (turn % 2)
+/** Il cannone che spara: `along` va da -1 a poppa a 1 a prua, e in una bordata ogni cannone spara una volta sola. */
+export function muzzleOf(ship: Pick<Ship, 'owner' | 'category' | 'level'>, side: number, along: number) {
+	const guns = modelOf(ship).muzzles.filter(gun => !gun.side || gun.side === side)
+	const at = Math.floor(((along + 1) / 2) * guns.length)
 	return guns[Math.max(0, Math.min(guns.length - 1, at))]
 }
