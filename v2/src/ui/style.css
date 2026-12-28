@@ -1023,10 +1023,10 @@ ul.crew.known {
 	line-height: 1;
 }
 .tag.port.player {
-	color: #b6f7c4;
+	color: #fbe7b4;
 }
 .tag.port.enemy {
-	color: #ffc2b0;
+	color: #f2b4c8;
 }
 .places {
 	display: grid;
