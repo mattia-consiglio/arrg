@@ -12,6 +12,12 @@ for s in ('_l','_r'):
         w={g.group:g.weight for g in v.groups}; q=min(1,max(0,(v.co.z-.07)/.06)); q=q*q*(3-2*q); calf=w.get(C_,0)*q; k=min(1,max(0,.5+(by-v.co.y)/.045)) if v.co.z<.09 else 0
         for g in list(w): vg[g].remove([v.index])
         vg[C_].add([v.index],calf,'REPLACE'); vg[F_].add([v.index],(1-calf)*(1-k),'REPLACE'); vg[B_].add([v.index],(1-calf)*k,'REPLACE')
+# pettorali meno sporgenti: sotto la stoffa sembravano un seno
+S01=lambda x:(lambda q:q*q*(3-2*q))(min(1,max(0,x)))
+for v in me.vertices:
+    c=v.co
+    if c.y<-.03 and abs(c.x)<.19: c.y+=.017*S01((c.z-1.13)/.05)*S01((1.33-c.z)/.09)*S01((abs(c.x)-.005)/.04)*S01((.185-abs(c.x))/.06)*S01((-.03-c.y)/.04)
+me.update()
 GN=[g.name for g in body.vertex_groups]; W=[{GN[g.group]:g.weight for g in v.groups} for v in me.vertices]
 P=[v.co.copy() for v in me.vertices]; NR=[v.normal.copy() for v in me.vertices]
 bv=BVHTree.FromPolygons(P,[p.vertices for p in me.polygons])
@@ -107,7 +113,9 @@ def gs(p,a):
     return max(neck,slit) if abs(p.x)<.16 and a<.4 else -1
 def braccio(p): # 0 alla spalla, 1 al gomito
     s='_l' if p.x>0 else '_r'; a_,b_=J('upperarm'+s); d=b_-a_; return min(1.3,max(0,(p-a_).dot(d)/d.dot(d)))
-def os_(p,a): return (.004+.006*SM((p.z-1.03)/.05) if a<.3 else .010)+a*(.004+.017*SM((braccio(p)-.25)/.75))+(1-a)*((.036-.018*SM((abs(p.x)-.09)/.07))*SM((p.z-1.03)/.09)*SM((1.40-p.z)/.16)+.003)
+def dritto(p): # sotto i pettorali la stoffa scende dritta, non rientra
+    return .005*SM((-.02-p.y)/.05)*SM((p.z-1.03)/.06)*SM((1.19-p.z)/.06)
+def os_(p,a): return (.004+.006*SM((p.z-1.03)/.05) if a<.3 else .010)+a*(.004+.017*SM((braccio(p)-.25)/.75))+(1-a)*((.010-.004*SM((abs(p.x)-.09)/.07))*SM((p.z-1.03)/.09)*SM((1.40-p.z)/.16)+.003+dritto(p))
 shirt,XS,aw,brd=capo('Camicia',1.010,gs,os_,sleeve=.075,it=900)
 fa={}
 def distal(c): s='_l' if c.x>0 else '_r'; a,b=J('lowerarm'+s); return (c-a).dot((b-a).normalized())
@@ -141,7 +149,7 @@ def giro(p): # quanto un punto sta dentro il giromanica: profondo sotto l'ascell
 def gg(p,a):
     front=(.034+.03*SM((1.2-p.z)/.3)+.03*SM((p.z-1.24)/.12)-abs(p.x)) if p.y<.02 else -1
     return max((a-.36)*.1,giro(p) if p.z>1.0 else -1,front,p.z-(1.425+.3*p.y+2.*p.x*p.x) if abs(p.x)<.13 else -1)
-def og(p,a): return .010+(.040-.022*SM((abs(p.x)-.09)/.07))*SM((p.z-1.02)/.09)*SM((1.40-p.z)/.16)+.026*SM((1.08-p.z)/.07)+.010
+def og(p,a): return .010+(.012-.006*SM((abs(p.x)-.09)/.07))*SM((p.z-1.02)/.09)*SM((1.40-p.z)/.16)+dritto(p)+.026*SM((1.08-p.z)/.07)+.010
 gil,XG,awg,bg=capo('Gilet',.845,gg,og,it=700)
 group(gil,'fermo',lambda c,i:.75 if c.z>1.375 else (.45 if c.z>1.33 else .06 if c.z>1.2 else 0)); print('gilet',len(XG),XG.min(0),XG.max(0))
 # --- calzoni larghi: due metà cucite al centro, cavallo e gambe a tubo
