@@ -664,7 +664,7 @@ export class Terrain {
 		}
 		if (work === 'lumber') {
 			this.add(site, yaw, { r: 5, k: 0.3 }, b => buildings.lumberyard(b))
-			for (const [i, p] of this.stumps({ port, work, site, at, yaw }).entries()) this.add(p, 0, { r: 0.7, k: 0.3 }, b => flora.stump(b, 0, 0, 0, hash(i, 8)), { small: true, trunk: 0.5 })
+			for (const [i, p] of this.stumps({ work, site }).entries()) this.add(p, 0, { r: 0.7, k: 0.3 }, b => flora.stump(b, 0, 0, 0, hash(i, 8)), { small: true, trunk: 0.5 })
 		}
 		if (work === 'spring') this.add(site, yaw, { r: 6, k: 0.12 }, b => buildings.spring(b))
 		if (work === 'mine') this.add(site, yaw, { r: 7, k: 0.45 }, b => buildings.mine(b, port.makes?.good === 'nugget'))
