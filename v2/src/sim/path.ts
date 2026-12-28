@@ -19,6 +19,24 @@ export function shoreDistance(islands: Land[], p: Point): number {
 	return best
 }
 
+export type Rock = Point & { r: number }
+
+/** Quanto passa lontano da un punto il tratto da `a` a `b`. */
+function fromLine(p: Point, a: Point, b: Point) {
+	const dx = b.x - a.x
+	const dz = b.z - a.z
+	const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)))
+	return Math.hypot(a.x + dx * t - p.x, a.z + dz * t - p.z)
+}
+
+/** Il punto spostato sul bordo dello spazio che serve attorno a un ingombro, se ci cade dentro. */
+function pushOut(p: Point, rock: Rock): Point {
+	const d = distance(rock, p)
+	if (d >= rock.r) return p
+	const [nx, nz] = d > 0.01 ? [(p.x - rock.x) / d, (p.z - rock.z) / d] : [1, 0]
+	return { x: rock.x + nx * (rock.r + 0.5), z: rock.z + nz * (rock.r + 0.5) }
+}
+
 function lineIsClear(islands: Land[], a: Point, b: Point, clearance: number) {
 	const dx = b.x - a.x
 	const dz = b.z - a.z
@@ -134,14 +152,18 @@ export class Waters {
 		return this.toPoint(this.freeCell(inside))
 	}
 
-	/** Vero se si può andare dritti da un punto all'altro senza toccare la costa. */
-	clear(from: Point, to: Point) {
-		return lineIsClear(this.islands, from, to, CLEARANCE - 1)
+	/** Vero se si può andare dritti da un punto all'altro senza toccare la costa né ciò che ingombra. */
+	clear(from: Point, to: Point, rocks: Rock[] = []) {
+		return lineIsClear(this.islands, from, to, CLEARANCE - 1) && rocks.every(c => fromLine(c, from, to) >= c.r - 0.1)
 	}
 
-	find(from: Point, to: Point): Point[] {
-		const goal = this.nearestSea(to)
-		if (lineIsClear(this.islands, from, goal, CLEARANCE - 1)) return [goal]
+	/** `rocks`: ciò che ingombra il mare per un po', come le torri, con lo spazio che serve attorno. */
+	find(from: Point, to: Point, rocks: Rock[] = []): Point[] {
+		// Chi ci è già dentro deve poterne uscire.
+		const round = rocks.filter(c => distance(c, from) > c.r)
+		const goal = this.nearestSea(rocks.reduce(pushOut, to))
+		const free = (a: Point, b: Point) => this.clear(a, b, round)
+		if (free(from, goal)) return [goal]
 
 		const { n } = this
 		const start = this.freeCell(from)
@@ -163,7 +185,8 @@ export class Waters {
 					const nz = z + dz
 					if ((!dx && !dz) || nx < 0 || nz < 0 || nx >= n || nz >= n) continue
 					const j = nz * n + nx
-					if (this.blocked[j]) continue
+					// Accanto alla meta il centro della cella può cadere nell'ingombro anche se la meta è fuori.
+					if (this.blocked[j] || (round.length && j !== end && round.some(c => distance(c, this.toPoint(j)) < c.r))) continue
 					const c = cost[i] + Math.hypot(dx, dz)
 					if (c < cost[j] - 1e-4) {
 						cost[j] = c
@@ -172,7 +195,8 @@ export class Waters {
 					}
 				}
 		}
-		if (previous[end] < 0) return [goal]
+		// Se gli ingombri chiudono ogni passaggio contano solo le isole.
+		if (previous[end] < 0) return round.length ? this.find(from, goal) : [goal]
 
 		const cells: Point[] = [goal]
 		for (let i = previous[end]; i !== start && i >= 0; i = previous[i])
@@ -185,7 +209,7 @@ export class Waters {
 		while (k < cells.length) {
 			let far = k
 			for (let j = cells.length - 1; j > k; j--)
-				if (lineIsClear(this.islands, at, cells[j], CLEARANCE - 1)) {
+				if (free(at, cells[j])) {
 					far = j
 					break
 				}
@@ -272,10 +296,10 @@ export class Navigator {
 	}
 
 	/** Vero se si può andare dritti da un punto all'altro senza toccare coste né mura. */
-	clear(from: Point, to: Point) {
+	clear(from: Point, to: Point, rocks: Rock[] = []) {
 		const [a, b] = [seaAt(from), seaAt(to)]
 		if (!this.joined(a, b)) return false
-		if (a === b) return this.seas.get(a)!.clear(from, to)
+		if (a === b) return this.seas.get(a)!.clear(from, to, rocks)
 		const side = sidesOf(a).find(s => s.beyond === b)
 		if (!side) return false
 		const { x, z } = originOf(a)
@@ -286,7 +310,7 @@ export class Navigator {
 			[PITCH / 2 - WALL, PITCH / 2 + WALL].every(depth => {
 				const t = Math.max(0, Math.min(1, (depth - out(from)) / (out(to) - out(from) || 1)))
 				return Math.abs(along(from) + (along(to) - along(from)) * t) < GATE - JAMB
-			}) && this.seas.get(a)!.clear(from, to) && this.seas.get(b)!.clear(from, to)
+			}) && this.seas.get(a)!.clear(from, to, rocks) && this.seas.get(b)!.clear(from, to, rocks)
 		)
 	}
 
@@ -311,10 +335,11 @@ export class Navigator {
 		return tour
 	}
 
-	/** Una rotta che aggira le isole e passa dai varchi, senza il punto di partenza. */
-	find(from: Point, to: Point): Point[] {
+	/** Una rotta che aggira le isole e passa dai varchi, senza il punto di partenza. `rocks` come in `Waters.find`. */
+	find(from: Point, to: Point, rocks: Rock[] = []): Point[] {
 		const [start, end] = [this.home(from), this.home(to)]
-		if (start === end) return this.seas.get(start)!.find(from, to)
+		const within = (sea: number) => rocks.filter(c => seaAt(c) === sea)
+		if (start === end) return this.seas.get(start)!.find(from, to, within(start))
 		const path: Point[] = []
 		let at = from
 		const tour = this.tour(start, end)
@@ -322,19 +347,19 @@ export class Navigator {
 			const { dx, dz } = sidesOf(sea).find(s => s.beyond === tour[i + 1])!
 			const { x, z } = originOf(sea)
 			const mouth = (out: number) => ({ x: x + dx * out - dz * LANE, z: z + dz * out + dx * LANE })
-			path.push(...this.seas.get(sea)!.find(at, mouth(PITCH / 2 - WALL - OFF_WALL)), mouth(PITCH / 2 + WALL + OFF_WALL))
+			path.push(...this.seas.get(sea)!.find(at, mouth(PITCH / 2 - WALL - OFF_WALL), within(sea)), mouth(PITCH / 2 + WALL + OFF_WALL))
 			at = path[path.length - 1]
 		}
-		path.push(...this.seas.get(end)!.find(at, to))
-		return this.straighten(from, path)
+		path.push(...this.seas.get(end)!.find(at, to, within(end)))
+		return this.straighten(from, path, rocks.filter(c => distance(c, from) > c.r))
 	}
 
 	/** Salta i punti di cui si può fare a meno: chi passa già in linea con un varco non fa deviazioni. */
-	private straighten(from: Point, path: Point[]) {
+	private straighten(from: Point, path: Point[], rocks: Rock[]) {
 		const short: Point[] = []
 		let at = from
 		for (let i = 0; i < path.length; i++) {
-			if (i < path.length - 1 && this.clear(at, path[i + 1])) continue
+			if (i < path.length - 1 && this.clear(at, path[i + 1], rocks)) continue
 			short.push((at = path[i]))
 		}
 		return short

@@ -13,7 +13,7 @@ import { PortPanel, type Links } from './PortPage'
 import { SettingsPanel, ShipPanel, type PanelName } from './Panels'
 import { DashButton, WarshipCard } from './FleetPanels'
 import { Bench } from './Bench'
-import { capacity, decimal } from './format'
+import { capacity, clock, decimal, fixed } from './format'
 import { markLost } from './save'
 import { Victory } from './Seas'
 import { lastReport } from '../render/diagnosis'
@@ -199,6 +199,19 @@ function Panels({ session }: { session: Session }) {
 				</div>
 			)}
 			{!panel && !editing && <Target hud={hud} session={session} />}
+			{!panel && !editing && !hud.search && !hud.target && !trader && !warship && hud.quarry && (
+				<section className="target" aria-label="Caccia in corso">
+					<div>
+						<h2>
+							{hud.quarry.name} <small>Liv {hud.quarry.level}</small>
+						</h2>
+						<p>
+							{hud.quarry.far > 5 ? `In rotta, mancano ${hud.quarry.far} m` : `Torna tra ${clock(hud.quarry.left)}: si aspetta qui`}
+						</p>
+					</div>
+					<IconButton icon="close" label="Rinuncia" act={session.release} />
+				</section>
+			)}
 			{!panel && !editing && trader && (
 				<TraderCard route={trader} trader={hud.trader!} session={session} openRoutes={() => session.editRoute(trader.id)} />
 			)}
@@ -206,7 +219,7 @@ function Panels({ session }: { session: Session }) {
 				<WarshipCard ship={warship} hud={hud} session={session} openFleet={() => openFleet('fleet')} />
 			)}
 			{!panel && !editing && !hud.mapOpen && hud.dash && !hud.sunk && <DashButton dash={hud.dash} act={session.dash} />}
-			{!panel && !editing && !hud.search && !hud.target && !trader && !warship && hud.port && (
+			{!panel && !editing && !hud.search && !hud.target && !hud.quarry && !trader && !warship && hud.port && (
 				<section className="target port" aria-label="Porto">
 					<div>
 						<h2>
@@ -270,6 +283,12 @@ function Panels({ session }: { session: Session }) {
 			)}
 			<div className="messages" role="status">
 				{hud.message && !(hud.levelUp && !panel) && <p key={hud.message.id}>{hud.message.text}</p>}
+				{hud.shelter > 0 && !hud.sunk && (
+					<p className="shelter">
+						<b>Intoccabile per {clock(hud.shelter)}</b>
+						<small>Allontanati, o approfittane per attaccare</small>
+					</p>
+				)}
 				{hud.sunk && <p className="lost">La tua nave è affondata</p>}
 			</div>
 			{panel === 'ship' && !hud.sunk && (
@@ -402,6 +421,16 @@ function Status({ hud, openShip, repair }: QuickProps) {
 				</li>
 			</ul>
 			<HoldBar cargo={hud.cargo} hold={hud.hold} />
+			{hud.voyage && (
+				<ul className="crew voyage">
+					<li aria-label="Tempo all'arrivo">
+						<Icon name="clock" size={20} /> Arrivo tra {clock(hud.voyage.seconds)}
+					</li>
+					<li aria-label="Velocità">
+						<Icon name="sails" size={20} /> {fixed(hud.voyage.speed)}
+					</li>
+				</ul>
+			)}
 			<Quick hud={hud} openShip={openShip} repair={repair} />
 		</section>
 	)

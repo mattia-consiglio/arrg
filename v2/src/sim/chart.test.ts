@@ -78,6 +78,20 @@ describe('rotte tra i mari', () => {
 		expect(navigator.clear({ x: 560, z: 200 }, { x: 640, z: 200 })).toBe(false)
 	})
 
+	it('anche passando da un mare all\'altro si aggira ciò che ingombra', () => {
+		const { navigator } = world(1, 2)
+		const from = { x: 540, z: 0 }
+		const rocks = [{ x: 565, z: 0, r: 12 }, { x: 640, z: -4, r: 12 }]
+		const path = [from, ...navigator.find(from, { x: 670, z: 0 }, rocks)]
+		expect(seaAt(path[path.length - 1])).toBe(2)
+		for (let i = 1; i < path.length; i++) {
+			for (let t = 0; t <= 1; t += 0.02) {
+				const at = { x: path[i - 1].x + (path[i].x - path[i - 1].x) * t, z: path[i - 1].z + (path[i].z - path[i - 1].z) * t }
+				for (const rock of rocks) expect(distance(at, rock)).toBeGreaterThan(rock.r - 0.2)
+			}
+		}
+	})
+
 	it('chi naviga lungo le mura tiene la scorta dalla sua parte', () => {
 		const { navigator } = world(1, 2)
 		const lead = { x: 582, z: 300 }

@@ -2,6 +2,9 @@ import { ENDLESS_HOLD } from '../sim/data'
 
 export const decimal = (n: number) => n.toLocaleString('it', { maximumFractionDigits: 1 })
 
+/** Sempre con un decimale: un numero che cambia di continuo non balla. */
+export const fixed = (n: number) => n.toLocaleString('it', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
 /** Quanto sta in una stiva, che nelle prove può non finire mai. */
 export const capacity = (hold: number) => (hold >= ENDLESS_HOLD ? '∞' : `${hold}`)
 
