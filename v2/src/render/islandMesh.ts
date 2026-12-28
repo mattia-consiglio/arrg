@@ -83,6 +83,9 @@ export class IslandMesh {
 	}
 
 	/** Costruisce al massimo `budget` riquadri tra quelli inquadrati e restituisce quanti ne ha fatti. `knows` dice dove si è già stati. */
+	/** Quanti riquadri inquadrati aspettano ancora di essere costruiti. */
+	waiting = 0
+
 	update(frustum: THREE.Frustum, focus: THREE.Vector3, detailed: boolean, budget: number, knows: (p: THREE.Vector3) => boolean) {
 		// Una lavorazione appena costruita prende il posto del lotto vuoto.
 		if (this.built !== this.terrain.built) this.refresh()
@@ -102,6 +105,7 @@ export class IslandMesh {
 			chunk.near = this.build(chunk.x * CHUNK, chunk.z * CHUNK, true)
 			built++
 		}
+		this.waiting = waiting.length - built
 		for (const { far, near, bounds } of this.chunks) {
 			far.group.visible = !detailed || !near
 			if (!near) continue

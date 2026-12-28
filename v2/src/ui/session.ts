@@ -53,6 +53,8 @@ const TOUCH = 30
 const COMPASS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest']
 /** Secondi tra una copia su Drive e la successiva. */
 const CLOUD_EVERY = 120
+/** Millisecondi di lavoro tra una pausa e l'altra, durante il caricamento. */
+const SLICE = 24
 const MAX_FRAME = 0.1
 const MAX_STEP = 1 / 30
 
@@ -296,6 +298,8 @@ export class Session {
 	private levelUp: Hud['levelUp'] = null
 	private levelUpLeft = 0
 	private frame = 0
+	/** Chiusa o senza più scheda video: non si disegna altro. */
+	private stopped = false
 	private lastTime = 0
 	private hudLeft = 0
 	private saveLeft = 5
@@ -335,13 +339,31 @@ export class Session {
 		window.addEventListener('keydown', this.sound.wake)
 		window.addEventListener('click', this.clicked)
 		document.addEventListener('visibilitychange', this.visibility)
-		this.frame = requestAnimationFrame(this.tick)
 		if (saved?.joined) this.say("Ora i mari sono un'unica mappa, divisi da mura: battendo l'ammiraglio si apre il varco verso il mare accanto", 12)
 		if (wasLost()) this.say('La scheda video si era interrotta: ora la grafica è più leggera. Puoi rialzarla dalle Impostazioni', 9)
 	}
 
+	/** Prepara la grafica lasciando respirare la pagina, poi il gioco comincia. Il tempo della partita intanto è fermo. */
+	async start(report: (what: string, share: number) => void) {
+		const work = this.view.prepare()
+		let rest = performance.now() + SLICE
+		for (let step = work.next(); !step.done; step = work.next()) {
+			if (this.stopped) return false
+			if (performance.now() < rest) continue
+			report(step.value.what, step.value.share)
+			// Un timer e non un fotogramma: così si carica anche con la finestra nascosta.
+			await new Promise(done => setTimeout(done))
+			rest = performance.now() + SLICE
+		}
+		if (this.stopped) return false
+		this.lastTime = performance.now()
+		this.frame = requestAnimationFrame(this.tick)
+		return true
+	}
+
 	/** Il browser ha tolto la scheda video alla pagina: si salva e si riparte, più leggeri se è successo mentre si giocava. */
 	private readonly contextLost = () => {
+		this.stopped = true
 		cancelAnimationFrame(this.frame)
 		if (this.diagnosing) return
 		this.save()
@@ -357,6 +379,7 @@ export class Session {
 	diagnosis = () => this.view.diagnosis?.report() ?? ''
 
 	dispose() {
+		this.stopped = true
 		this.view.renderer.domElement.removeEventListener('webglcontextlost', this.contextLost)
 		this.view.stopTrail()
 		cancelAnimationFrame(this.frame)

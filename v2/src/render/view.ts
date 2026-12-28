@@ -10,7 +10,7 @@ import { Acid, Bolts } from './assaults'
 import { BeastRig } from './beastRig'
 import { createBeastMaterials, prepareSkin, type BeastMaterials } from './beastMaterial'
 import { beastGeometry, beastScale, GLOWS, LURE, sculptAll } from './beastModel'
-import { Diagnosis, type Scene as TestScene } from './diagnosis'
+import { Diagnosis, nameOf, type Scene as TestScene } from './diagnosis'
 import { GraphicsTrail } from './trail'
 import { HullWater } from './hullWater'
 import { merge } from './islandLife'
@@ -201,6 +201,8 @@ export class View {
 	readonly diagnosis: Diagnosis | null = null
 	/** Cosa la grafica ha appena cominciato a disegnare, da rileggere se la scheda video cade. */
 	private readonly trail: GraphicsTrail | null = null
+	/** Durante il caricamento nasconde i materiali non ancora accesi. */
+	private veil: (() => void) | null = null
 	private mapBlend = 0
 	private time = 0
 	private shake = 0
@@ -313,7 +315,6 @@ export class View {
 		this.scene.add(this.ring, this.rangeRing, this.shelterRing)
 
 		this.barrelGeometry = barrelGeometry()
-		sculptAll(prepareSkin)
 		this.layOut()
 		this.setRichEffects(richEffects)
 		if (bare) for (const mesh of [this.wakes.mesh, this.hullWater.mesh, this.splashes.mesh, ...this.particles.meshes]) mesh.layers.disableAll()
@@ -387,7 +388,7 @@ export class View {
 		return darkness(skyTime(this.game.world.time, seaIn(this.game.world, this.game.player ?? this.focus)))
 	}
 
-	/** Mette al loro posto i mari nuovi. Quello del giocatore si costruisce subito, gli altri un po' per volta. */
+	/** Mette al loro posto i mari nuovi, che poi si costruiscono un po' per volta: per primo quello del giocatore. */
 	private layOut() {
 		const { shores, world, player } = this.game
 		const here = player && seaIn(world, player).number
@@ -398,9 +399,76 @@ export class View {
 			this.scene.add(sea.group)
 			this.walls.surround(shore.sea.number)
 			const work = sea.raise()
-			if (shore.sea.number !== here) this.building.push(work)
-			else while (!work.next().done);
+			if (shore.sea.number === here) this.building.unshift(work)
+			else this.building.push(work)
 		}
+	}
+
+	/**
+	 * Tutto ciò che serve per il primo fotogramma, un pezzo per volta: a ogni passo dice cosa sta facendo e
+	 * quanto ne è fatto. Gli shader si accendono uno alla volta, così la scheda video non riceve tutto insieme.
+	 */
+	*prepare(): Generator<{ what: string; share: number }> {
+		const { player, world } = this.game
+		const here = this.seas[player ? seaIn(world, player).number - 1 : 0]
+		const first = this.building[0]
+		while (!first.next().done) yield { what: 'Alzo le isole dal mare', share: here.built * 0.35 }
+		this.building.shift()
+		let made = 0
+		for (const ship of world.ships) {
+			this.ships.set(ship.id, this.makeShip(ship))
+			yield { what: 'Varo navi e mostri', share: 0.35 + (++made / world.ships.length) * 0.25 }
+		}
+		if (!this.diagnosis) yield* this.lightUp()
+		sculptAll(prepareSkin)
+	}
+
+	/** Disegna fotogrammi con un materiale in più alla volta, finché si vede tutto. */
+	private *lightUp() {
+		const on = new Set<string>()
+		const off = new Set<THREE.Object3D>()
+		const names = () => {
+			const seen = new Set<string>()
+			this.scene.traverseVisible(o => {
+				const name = nameOf(o)
+				if (name) seen.add(name)
+			})
+			return seen
+		}
+		// Subito prima di disegnare: così resta spento anche ciò che è nato in questo fotogramma.
+		this.veil = () =>
+			this.scene.traverse(o => {
+				const name = nameOf(o)
+				if (!name || on.has(name) || !o.layers.mask) return
+				o.layers.mask = 0
+				off.add(o)
+			})
+		for (;;) {
+			const { tilesLeft } = this
+			this.render(0)
+			const all = names()
+			const next = [...all].find(name => !on.has(name))
+			if (!next && this.tilesLeft === 0) break
+			// Senza più materiali nuovi restano solo i riquadri di isola inquadrati.
+			if (!next && tilesLeft === this.tilesLeft) break
+			if (next) {
+				this.trail?.announce(next)
+				on.add(next)
+				for (const o of off)
+					if (nameOf(o) === next) {
+						o.layers.mask = 1
+						off.delete(o)
+					}
+			}
+			yield { what: 'Accendo luci, acqua e colori', share: 0.6 + (on.size / (all.size + this.tilesLeft + 1)) * 0.4 }
+		}
+		this.veil = null
+		for (const o of off) o.layers.mask = 1
+	}
+
+	/** Riquadri di isola inquadrati e non ancora costruiti da vicino. */
+	private get tilesLeft() {
+		return this.seas.reduce((sum, sea) => sum + sea.islands.reduce((n, island) => n + island.waiting, 0), 0)
 	}
 
 	private build() {
@@ -753,6 +821,7 @@ export class View {
 		this.particles.update(dt)
 		this.tapMarks.update(dt, this.facing)
 		this.diagnosis?.before()
+		this.veil?.()
 		this.renderer.render(this.scene, this.camera)
 		this.diagnosis?.after()
 		this.trail?.after(dt)
