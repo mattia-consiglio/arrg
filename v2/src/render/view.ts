@@ -224,6 +224,8 @@ export class View {
 	private mapBlend = 0
 	private time = 0
 	private shake = 0
+	/** Ai colpi di fila ci si abitua: ognuno scuote meno di quello prima, altrimenti la visuale non starebbe mai ferma. */
+	private numb = 0
 	private width = 1
 	private height = 1
 	private pixelRatio = 1
@@ -426,7 +428,7 @@ export class View {
 	 * Tutto ciò che serve per il primo fotogramma, un pezzo per volta: a ogni passo dice cosa sta facendo e
 	 * quanto ne è fatto. Gli shader si accendono uno alla volta, così la scheda video non riceve tutto insieme.
 	 */
-	*prepare(): Generator<{ what: string; share: number }> {
+	*prepare(bare = false): Generator<{ what: string; share: number }> {
 		const { player, world } = this.game
 		const here = this.seas[player ? seaIn(world, player).number - 1 : 0]
 		const first = this.building[0]
@@ -443,7 +445,90 @@ export class View {
 			this.ships.set(ship.id, this.makeShip(ship))
 			yield { what: 'Varo le navi', share: 0.5 + (++made / world.ships.length) * 0.15 }
 		}
-		if (!this.diagnosis) yield* this.lightUp()
+		if (this.diagnosis) return
+		yield* this.lightUp()
+		if (!bare) yield* this.warmUp()
+	}
+
+	/** Tenuti da parte: uno shader si butta quando nessun materiale lo usa più, e andrebbe rifatto. */
+	private readonly warm: THREE.Material[] = []
+
+	/**
+	 * Prepara gli shader di ciò che ancora non si vede: mostri, danni, fumo, notte. Fatti al primo incontro
+	 * fermerebbero il gioco. Uno per volta, come in `lightUp`, dietro la schermata di caricamento.
+	 */
+	private *warmUp() {
+		const { player } = this.game
+		const at = new THREE.Vector3(this.focus.x, 0, this.focus.z)
+		const kind = BEASTS[0]
+		const rig = new BeastRig(kind)
+		const hide = createBeastMaterials(this.atmosphere, kind, 0, rig)
+		const hull = player && this.geometryOf(player)
+		const skinned = [
+			...(hull ? this.shipMaterials.map(skin => ({ geometry: hull, skin })) : []),
+			{ geometry: beastGeometry(kind), skin: hide },
+		]
+		const jobs: (() => void)[] = []
+		const show = (geometry: THREE.BufferGeometry, material: THREE.Material, shadow?: THREE.Material) =>
+			jobs.push(() => {
+				this.warm.push(material)
+				const mesh = new THREE.Mesh(geometry, material)
+				mesh.position.copy(at)
+				mesh.frustumCulled = false
+				mesh.receiveShadow = true
+				mesh.castShadow = !!shadow
+				if (shadow) mesh.customDepthMaterial = shadow
+				this.scene.add(mesh)
+				this.renderer.render(this.scene, this.camera)
+				this.scene.remove(mesh)
+			})
+		for (const { geometry, skin } of skinned) {
+			show(geometry, skin.solid, skin.shadow)
+			show(geometry, skin.veiled())
+			show(geometry, skin.hollow)
+		}
+		show(beastGeometry(kind), hide.sunken)
+		// I barili usano l'ombra di serie di Three.js: gliela prepara un barile vero.
+		jobs.push(() => {
+			const barrel = new THREE.Mesh(this.barrelGeometry, this.material)
+			barrel.position.copy(at)
+			barrel.castShadow = true
+			this.scene.add(barrel)
+			this.renderer.render(this.scene, this.camera)
+			this.scene.remove(barrel)
+		})
+		jobs.push(() => {
+			this.lights.begin()
+			this.lights.add({ ...at, floor: 0, reach: 1, color: new THREE.Color(0), power: 1 })
+			this.lights.render(this.renderer, this.camera)
+			this.lights.begin()
+		})
+		const seen = new Set<unknown>()
+		this.scene.traverse(o => {
+			const { material } = o as THREE.Mesh
+			if (!material || seen.has(material)) return
+			seen.add(material)
+			jobs.push(() => {
+				const many = (o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.InstancedMesh) : null
+				this.renderer.compile(o, this.camera, this.scene)
+				if (!many?.castShadow) return
+				// L'ombra si prepara solo disegnandola: ne basta uno, grande zero.
+				const { count, frustumCulled, visible } = many
+				const first = new THREE.Matrix4()
+				many.getMatrixAt(0, first)
+				many.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0))
+				many.instanceMatrix.needsUpdate = true
+				Object.assign(many, { count: 1, frustumCulled: false, visible: true })
+				this.renderer.render(this.scene, this.camera)
+				many.setMatrixAt(0, first)
+				many.instanceMatrix.needsUpdate = true
+				Object.assign(many, { count, frustumCulled, visible })
+			})
+		})
+		for (const [i, job] of jobs.entries()) {
+			job()
+			yield { what: 'Preparo mostri e battaglie', share: 0.9 + ((i + 1) / jobs.length) * 0.1 }
+		}
 	}
 
 	/** Disegna fotogrammi con un materiale in più alla volta, finché si vede tutto. */
@@ -483,7 +568,7 @@ export class View {
 						off.delete(o)
 					}
 			}
-			yield { what: 'Accendo luci, acqua e colori', share: 0.65 + (on.size / (all.size + this.tilesLeft + 1)) * 0.35 }
+			yield { what: 'Accendo luci, acqua e colori', share: 0.65 + (on.size / (all.size + this.tilesLeft + 1)) * 0.25 }
 		}
 		this.veil = null
 		for (const o of off) o.layers.mask = 1
@@ -808,14 +893,15 @@ export class View {
 		}
 		const pitch = mix(ISO_PITCH, TOP_PITCH, t)
 		const yaw = mix(ISO_YAW, 0, t)
-		const jolt = this.shake * (1 - t)
+		// Onde e non salti a caso: a ogni fotogramma un posto diverso si vedrebbe come uno scatto.
+		const jolt = this.shake * (1 - t) * 0.5
 		const settle = 1 - Math.exp(-dt * 8)
 		this.shift.x += (this.covered / 2 - this.shift.x) * settle
 		this.shift.y += (this.coveredBelow / 2 - this.shift.y) * settle
 		const aside = (this.shift.x / this.height) * this.span
-		const cx = mix(this.focus.x, this.mapCentre.x - aside, t) + (Math.random() - 0.5) * jolt
+		const cx = mix(this.focus.x, this.mapCentre.x - aside, t) + Math.sin(this.time * 33) * jolt
 		const below = (this.shift.y / this.height) * this.span
-		const cz = mix(this.focus.z, this.mapCentre.z + below, t) + (Math.random() - 0.5) * jolt
+		const cz = mix(this.focus.z, this.mapCentre.z + below, t) + Math.sin(this.time * 41 + 1) * jolt
 		const flat = Math.cos(pitch) * 200
 		this.camera.position.set(cx + Math.sin(yaw) * flat, Math.sin(pitch) * 200, cz + Math.cos(yaw) * flat)
 		this.camera.lookAt(cx, 0, cz)
@@ -838,7 +924,9 @@ export class View {
 
 	render(dt: number) {
 		this.time += dt
-		this.shake = Math.max(0, this.shake - dt * 2.4)
+		// Chi guarda altrove non sente i colpi sulla nave.
+		this.shake = Math.max(0, this.shake - dt * (this.following ? 2.4 : 12))
+		this.numb = Math.max(0, this.numb - dt / 3)
 		this.placeCamera(dt)
 		this.water.time.value = this.time
 		this.build()
@@ -1559,7 +1647,7 @@ export class View {
 			if (view) view.kickSpeed += push * 1.6 * force
 			const beast = look === 'ram' && this.ships.get(event.fromId)
 			if (beast) beast.kickSpeed += 2.2
-			if (event.shipId === this.game.world.playerId) this.shake = Math.min(1.1, this.shake + 0.35 * force)
+			if (event.shipId === this.game.world.playerId) this.jolt(0.35 * force)
 		}
 		if (event.type === 'emerge' || event.type === 'dive') this.particles.upheaval(event.at.x, event.at.z)
 		if (event.type === 'splash') {
@@ -1576,7 +1664,8 @@ export class View {
 			const { x, z, heading, level, category } = event.ship
 			if (isBeast(category)) this.particles.upheaval(x, z)
 			else this.particles.wreck(x, z, Math.sin(heading), Math.cos(heading), shipLength(level))
-			this.shake = Math.max(this.shake, 0.6)
+			// Da lontano un affondamento non si sente.
+			if (Math.hypot(x - this.focus.x, z - this.focus.z) < this.span) this.jolt(0.6)
 		}
 		if (event.type === 'conquered') {
 			// Bandiera e tetti cambiano colore: il modello si ricostruisce.
@@ -1592,6 +1681,12 @@ export class View {
 			for (const port of this.game.shores[event.sea - 1].ports) if (port.owner === 'player') this.redraw(port)
 		}
 		if (event.type === 'respawn') this.following = true
+	}
+
+	private jolt(power: number) {
+		if (!this.following) return
+		this.shake = Math.min(1.1, this.shake + power * (1 - this.numb))
+		this.numb = Math.min(0.9, this.numb + power * 0.4)
 	}
 
 	private redraw({ sea, islandId }: Port) {

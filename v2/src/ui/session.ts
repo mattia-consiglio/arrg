@@ -357,7 +357,7 @@ export class Session {
 	/** Prepara la grafica lasciando respirare la pagina, poi il gioco comincia. Il tempo della partita intanto è fermo. */
 	async start(report: (what: string, share: number) => void) {
 		if (this.diagnosing) keepAwake(() => this.testing)
-		const work = this.view.prepare()
+		const work = this.view.prepare(isBare())
 		let rest = performance.now() + SLICE
 		for (let step = work.next(); !step.done; step = work.next()) {
 			if (this.stopped) return false
