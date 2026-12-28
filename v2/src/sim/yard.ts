@@ -1,9 +1,8 @@
-import { LABOUR, RECIPES, WARSHIP_IDS, WARSHIPS, type WarshipId } from './data'
+import { WARSHIP_IDS, type WarshipId } from './data'
 import { distance } from './path'
-import { materialsFor } from './materials'
-import { TRADER_PRICE, traderUpgradeCost, warshipUpgradeCost } from './progress'
+import { farGoods, rebuildBill, storedIn, takeFrom, type Material } from './materials'
 import type { Squadron } from './squadron'
-import type { GoodId, Port, Route, Ship, World } from './types'
+import type { Port, Route, Ship, World } from './types'
 
 /** Secondi per costruire una nave ordinata una volta per tutte. */
 export const BUILD_SECONDS = 40
@@ -23,9 +22,11 @@ export interface YardState {
 	level: number
 	port: string
 	cost: number
-	/** Secondi alla consegna, null se manca l'oro. */
+	/** Secondi alla consegna, null se manca qualcosa. */
 	left: number | null
+	/** Oro e materiali che mancano. */
 	short: number
+	missing: Material[]
 }
 
 interface Realm {
@@ -76,22 +77,24 @@ export class Yard {
 			.sort((a, b) => distance(a.dock, port.dock) - distance(b.dock, port.dock))[0]
 	}
 
-	/** Con i materiali nel magazzino del cantiere si paga solo il lavoro. I livelli costano come sempre. */
-	private bill({ category, level }: Job, yard: Port) {
-		const materials: [GoodId, number][] = materialsFor(RECIPES[category === 'cargo' ? 'trader' : category], 1)
-		const ready = materials.every(([good, need]) => yard.stock[good] >= need)
-		let cost = Math.round((category === 'cargo' ? TRADER_PRICE : WARSHIPS[category].price) * (ready ? LABOUR : 1))
-		for (let l = 1; l < level; l++) cost += (category === 'cargo' ? traderUpgradeCost : warshipUpgradeCost)(l)
-		return { cost, materials: ready ? materials : [] }
+	/** Una nave persa si rifà con oro e materiali, presi da tutti i porti del giocatore. */
+	private bill({ category, level }: Job) {
+		const stores = this.realm.world.ports.filter(p => p.owner === 'player')
+		const { gold, materials } = rebuildBill(category, level, farGoods(stores))
+		const missing = materials.flatMap(([good, need]): Material[] => {
+			const lacking = need - storedIn(stores, good)
+			return lacking > 0 ? [[good, lacking]] : []
+		})
+		return { cost: gold, materials, missing, stores }
 	}
 
 	get state(): YardState | null {
 		const job = this.job()
 		const yard = job && this.yardFor(job)
 		if (!yard) return null
-		const { cost } = this.bill(job, yard)
+		const { cost, missing } = this.bill(job)
 		const short = Math.max(0, cost - (this.realm.captain()?.gold ?? 0))
-		return { category: job.category, level: job.level, port: job.port.name, cost, left: short ? null : Math.ceil(Math.max(0, this.left)), short }
+		return { category: job.category, level: job.level, port: job.port.name, cost, left: short || missing.length ? null : Math.ceil(Math.max(0, this.left)), short, missing }
 	}
 
 	step(dt: number) {
@@ -104,10 +107,10 @@ export class Yard {
 		this.left = Math.max(0, this.left - dt)
 		if (this.left > 0) return
 		const captain = this.realm.captain()
-		const { cost, materials } = this.bill(job, yard)
-		if (!captain || captain.gold < cost) return
+		const { cost, materials, missing, stores } = this.bill(job)
+		if (!captain || captain.gold < cost || missing.length) return
 		captain.gold -= cost
-		for (const [good, need] of materials) yard.stock[good] -= need
+		for (const [good, need] of materials) takeFrom(stores, good, need)
 		this.left = BUILD_SECONDS
 		const ship = this.realm.launch(job.category, job.level, yard)
 		if (job.route) Object.assign(job.route, { shipId: ship.id, next: 0, waiting: null, fleeing: false })

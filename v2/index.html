@@ -9,7 +9,22 @@
     <link rel="icon" href="/v2/icon-192.png" />
     <link rel="apple-touch-icon" href="/v2/icon-192.png" />
     <title>Arrg 2</title>
+    <style>
+      #loading { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; background: #0a3550; color: #f3e6c4; font: 20px/1.3 'Jersey 20', system-ui, sans-serif; text-align: center; transition: opacity 0.4s; }
+      #loading.done { opacity: 0; pointer-events: none; }
+      #loading img { width: 112px; height: 112px; animation: bob 2.6s ease-in-out infinite; }
+      #loading b { font-size: 44px; line-height: 1; font-weight: 400; }
+      #loading .track { width: min(320px, 80vw); height: 18px; padding: 3px; border: 3px solid #1d1512; background: #1d151299; }
+      #loading .track i { display: block; width: 100%; height: 100%; background: #ffc94a; transform: scaleX(0.04); transform-origin: left; transition: transform 0.2s; }
+      #loading p { margin: 0; min-height: 1.3em; }
+      #loading p + p { max-width: 420px; font-size: 17px; opacity: 0.9; }
+      #loading a { color: #ffd76a; }
+      @keyframes bob { 0%, 100% { transform: rotate(-4deg); } 50% { transform: translateY(-7px) rotate(4deg); } }
+      @media (prefers-reduced-motion: reduce) { #loading img { animation: none; } }
+      @media (max-height: 420px) { #loading { gap: 8px; } #loading img { width: 72px; height: 72px; } #loading b { font-size: 34px; } }
+    </style>
     <script>
+      if (new URLSearchParams(location.search).has('diagnosi')) location.replace('/diagnosi.html')
       // I file di una versione appena sostituita non ci sono più: si ricarica una volta la pagina nuova.
       addEventListener('error', function (e) {
         var t = e.target
@@ -25,6 +40,39 @@
   </head>
   <body>
     <div id="root"></div>
+    <div id="loading" role="status">
+      <img src="/v2/icon-192.png" alt="" />
+      <b>Arrg 2</b>
+      <div class="track" role="progressbar" aria-label="Caricamento" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+      <p>Scarico il gioco</p>
+      <p></p>
+    </div>
+    <script>
+      // Senza moduli: se il gioco non arriva o si ferma, questa parte lo dice lo stesso.
+      (function () {
+        var screen = document.getElementById('loading')
+        var bar = screen.querySelector('.track')
+        var lines = screen.querySelectorAll('p')
+        var most = 0
+        var timer
+        function wait() {
+          clearTimeout(timer)
+          lines[1].textContent = ''
+          timer = setTimeout(function () {
+            if (!screen.isConnected || screen.classList.contains('done')) return
+            lines[1].innerHTML = 'Ci mette più del solito. La partita è al sicuro: puoi <a href="/v2/">riprovare</a> o aprire <a href="/diagnosi.html">la diagnosi</a>.'
+          }, 15000)
+        }
+        screen.addEventListener('progress', function (e) {
+          most = Math.max(most, e.detail.share)
+          lines[0].textContent = e.detail.what
+          bar.firstChild.style.transform = 'scaleX(' + most + ')'
+          bar.setAttribute('aria-valuenow', Math.round(most * 100))
+          wait()
+        })
+        wait()
+      })()
+    </script>
     <script type="module" src="/v2/src/main.tsx"></script>
   </body>
 </html>

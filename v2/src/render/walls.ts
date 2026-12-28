@@ -4,6 +4,7 @@ import type { Point } from '../sim/types'
 import { Builder, type Paint } from './builder'
 import { ensign } from './buildings'
 import type { IslandMaterials } from './islandSkin'
+import { sourcesOf, type Lights } from './lights'
 import { GLOW_ORDER } from './night'
 import type { P } from './sculpt'
 import { hash } from './voxel'
@@ -78,7 +79,7 @@ function piece(seed: number) {
 const turret = once(() => {
 	const b = new Builder()
 	b.blob([0, -0.6, 0], [5.2, 1.6, 5.2], 2, 0.3, 5, ROCK)
-	b.lathe([0, -1, 0], [[4.9, 0], [4.5, 2.4], [4.2, 2.6], [4.05, 9.2], [4.6, 10], [4.6, 10.7]], 20, { ...STONE, foot: 0.5 })
+	b.masonry([0, -1, 0], [[4.9, 0], [4.5, 2.4], [4.2, 2.6], [4.05, 9.2], [4.6, 10], [4.6, 10.7]], STONE, 1, 0.72)
 	for (let i = 0; i < 12; i++) b.at(Math.sin((i / 12) * TAU) * 4.25, 9.7, Math.cos((i / 12) * TAU) * 4.25, (i / 12) * TAU, () => b.box([0, 0, 0], [1.25, 0.95, 0.6], { ...EDGE, foot: 0.85 }))
 	return b.geometry()
 })
@@ -89,7 +90,7 @@ function keeps(open: boolean) {
 	for (const s of SIDES)
 		b.at(s * START, 0, 0, 0, () => {
 			b.blob([0, -0.6, 0], [6, 1.9, 6], 2, 0.3, 9 + s, ROCK)
-			b.lathe([0, -1, 0], [[5.3, 0], [4.9, 2.8], [4.6, 3], [4.4, 11.6], [5.1, 12.5], [5.1, 13.3]], 24, { ...STONE, foot: 0.5 })
+			b.masonry([0, -1, 0], [[5.3, 0], [4.9, 2.8], [4.6, 3], [4.4, 11.6], [5.1, 12.5], [5.1, 13.3]], STONE, 2, 0.72)
 			b.lathe([0, 6.4, 0], [[4.62, 0], [4.7, 0.15], [4.6, 0.4]], 24, EDGE, false)
 			for (let i = 0; i < 14; i++) b.at(Math.sin((i / 14) * TAU) * 4.75, 12.3, Math.cos((i / 14) * TAU) * 4.75, (i / 14) * TAU, () => b.box([0, 0, 0], [1.15, 1, 0.6], { ...EDGE, foot: 0.85 }))
 			// La guardiola sul tetto, con la bandiera di chi comanda il passaggio.
@@ -285,6 +286,18 @@ export class Walls {
 			const along = (Math.random() * 2 - 1) * GATE
 			const upright = edge.near.rotation.y !== 0
 			for (const { x, z } of edge.at) stir({ x: x + (upright ? 0 : along), z: z + (upright ? along : 0) })
+		}
+	}
+
+	/** I torrioni rischiarano l'acqua dei varchi. */
+	shine(lights: Lights, power: number, time: number, focus: Point, reach: number) {
+		for (const { at, near, lamps } of this.edges.values()) {
+			if (!near.visible) continue
+			lamps.forEach((lamp, i) => {
+				if (!lamp.visible || Math.hypot(at[i].x - focus.x, at[i].z - focus.z) > reach + GATE) return
+				lamp.updateWorldMatrix(true, false)
+				lights.addSources(sourcesOf(lamp.geometry), lamp.matrixWorld, 0.1, power, time)
+			})
 		}
 	}
 }

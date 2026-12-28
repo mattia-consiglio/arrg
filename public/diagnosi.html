@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Arrg 2: diagnosi della grafica</title>
+    <style>
+      body { margin: 0; padding: 20px; background: #0a3550; color: #fff; font: 17px/1.5 system-ui, sans-serif; }
+      main { max-width: 860px; margin: auto; }
+      h1 { margin: 0 0 8px; font-size: 26px; }
+      button, a.button { display: inline-block; margin: 0 8px 10px 0; padding: 10px 16px; border: 0; border-radius: 6px; background: #ffd76a; color: #2a1a10; font: inherit; text-decoration: none; cursor: pointer; }
+      a.plain { color: #ffd76a; }
+      textarea { box-sizing: border-box; width: 100%; height: 55vh; padding: 10px; background: #1d1512; color: #f3e6c4; border: 0; border-radius: 6px; font: 13px/1.45 ui-monospace, monospace; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Diagnosi della grafica</h1>
+      <p>Questa pagina non usa la grafica 3D e non tocca la partita. Copia il testo qui sotto e mandalo.</p>
+      <button id="copy">Copia tutto</button>
+      <button id="card">Controlla se il 3D è bloccato</button>
+      <a class="button" href="/v2/?prova">Prova la grafica un pezzo alla volta</a>
+      <a class="button" href="/v2/?sforzo">Prova sotto sforzo</a>
+      <a class="plain" href="/v2/">Torna al gioco</a>
+      <textarea id="text" readonly aria-label="Testo della diagnosi"></textarea>
+      <p>La prova un pezzo alla volta dura circa un minuto, quella sotto sforzo circa sei: il gioco si guida da solo, su una copia della partita. Se la grafica cade, torna qui: l'ultima parte provata è già scritta.</p>
+    </main>
+    <script>
+      // Niente moduli né file esterni: deve funzionare anche quando il resto non si carica.
+      var box = document.getElementById('text')
+      var card = ''
+      function stored(key) {
+        try { return localStorage.getItem(key) } catch (e) { return 'non leggibile: ' + e.message }
+      }
+      function parsed(key) {
+        try { return JSON.parse(stored(key)) } catch (e) { return null }
+      }
+      function when(at) { return new Date(at).toLocaleString('it-IT') }
+      function show() {
+        var parts = ['DIAGNOSI DI ARRG 2, ' + when(Date.now()), 'Browser: ' + navigator.userAgent, 'Finestra: ' + innerWidth + 'x' + innerHeight + ', pixel per punto ' + devicePixelRatio]
+        if (card) parts.push(card)
+        var settings = parsed('arrg2.settings')
+        if (settings) parts.push('Impostazioni: effetti ' + (settings.richEffects ? 'ricchi' : 'ridotti') + ', nebbia ' + (settings.cubeFog ? 'sì' : 'no') + ', grafica minima ' + (stored('arrg2.bare') ? 'sì' : 'no'))
+        var losses = parsed('arrg2.losses') || []
+        parts.push('', '== INTERRUZIONI REGISTRATE: ' + losses.length + ' ==')
+        losses.forEach(function (loss) {
+          parts.push('', when(loss.at) + ': ' + loss.why, loss.trail.about.join('\n'), loss.trail.notes.join('\n'))
+        })
+        var trail = parsed('arrg2.trail')
+        parts.push('', '== ULTIMA PARTITA ==', trail ? trail.about.concat(trail.notes).join('\n') : 'niente')
+        parts.push('', '== ULTIMA PROVA GUIDATA ==', stored('arrg2.diagnosis') || 'mai fatta')
+        parts.push('', '== ULTIMA PROVA SOTTO SFORZO ==', stored('arrg2.stress') || 'mai fatta')
+        box.value = parts.join('\n')
+      }
+      document.getElementById('copy').onclick = function () {
+        var button = this
+        function done(ok) { button.textContent = ok ? 'Copiato' : 'Testo selezionato: premi Ctrl+C' }
+        box.focus()
+        box.select()
+        // Il vecchio modo vale anche dove quello nuovo è vietato.
+        var ok = false
+        try { ok = document.execCommand('copy') } catch (e) { ok = false }
+        if (ok || !navigator.clipboard) return done(ok)
+        navigator.clipboard.writeText(box.value).then(function () { done(true) }, function () { done(false) })
+      }
+      document.getElementById('card').onclick = function () {
+        var canvas = document.createElement('canvas')
+        var why = ''
+        canvas.addEventListener('webglcontextcreationerror', function (e) { why = e.statusMessage })
+        var gl = canvas.getContext('webgl2')
+        if (gl) {
+          var info = gl.getExtension('WEBGL_debug_renderer_info')
+          card = 'Grafica 3D: disponibile, ' + (info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'scheda sconosciuta')
+        } else card = 'Grafica 3D: NEGATA. ' + (why || 'nessun motivo indicato')
+        show()
+      }
+      show()
+      addEventListener('pageshow', show)
+      addEventListener('storage', show)
+    </script>
+  </body>
+</html>
