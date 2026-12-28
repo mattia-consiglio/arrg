@@ -38,6 +38,8 @@ export class Stress {
 	private outcome = ''
 	/** Chi combatte contro il giocatore, senza mai arrendersi. */
 	private crowd: Ship[] = []
+	/** Com'era chi è stato chiamato in battaglia, per rimetterlo al suo posto. */
+	private readonly before = new Map<Ship, Pick<Ship, 'x' | 'z' | 'home' | 'level' | 'points' | 'guards'>>()
 
 	constructor(private readonly game: Game, private readonly view: View, card: string) {
 		this.about = [
@@ -73,12 +75,17 @@ export class Stress {
 			view.setRichEffects(true)
 			view.setLayeredFog(true)
 			view.mapOpen = false
-			this.crowd = []
+			this.dismiss()
 			game.setHour(12)
 			view.center()
 		}
+		// Ogni giro parte dallo stesso posto, così i numeri dei tre giri si possono confrontare.
+		const home = () => {
+			plain()
+			visit([ports[0].dock])(0)
+		}
 		return [
-			{ name: 'zoom avanti e indietro', seconds: 8, begin: plain, each: swing(4) },
+			{ name: 'zoom avanti e indietro', seconds: 8, begin: home, each: swing(4) },
 			{ name: 'mappa aperta e chiusa', seconds: 9, beat: [1.2, () => view.toggleMap()] },
 			{ name: 'zoom della mappa', seconds: 6, begin: () => void (view.mapOpen = true), each: (t, dt) => (view.mapOpen ? view.zoomBy(Math.exp(Math.cos(t * 18) * dt * 1.8)) : view.toggleMap()) },
 			{ name: 'visuale trascinata nella nebbia', seconds: 8, begin: plain, beat: [30, drag] },
@@ -102,6 +109,12 @@ export class Stress {
 		]
 	}
 
+	private dismiss() {
+		for (const [ship, was] of this.before) Object.assign(ship, was, { path: [], targetId: null, chasing: false, hp: Math.min(ship.hp, statsFor({ ...ship, ...was }).maxHp) })
+		this.before.clear()
+		this.crowd = []
+	}
+
 	/** Raduna navi o mostri di ogni tipo attorno al giocatore, lontano dai porti, tutti contro di lui. */
 	private gather(beasts: boolean) {
 		const { game } = this
@@ -115,6 +128,8 @@ export class Stress {
 		// Prima quelli chiesti, poi gli altri fino a riempire.
 		this.crowd = enemies.sort((a, b) => Number(isBeast(b.category) === beasts) - Number(isBeast(a.category) === beasts)).slice(0, CROWD)
 		this.crowd.forEach((ship, i) => {
+			const { x, z, home, level: was, points, guards } = ship
+			this.before.set(ship, { x, z, home, level: was, points, guards })
 			const angle = i * 2.4
 			const far = 12 + Math.sqrt(i) * 7
 			const level = isBeast(ship.category) ? ship.level : 1 + (i % 10)
