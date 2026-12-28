@@ -3,6 +3,7 @@ import { DOCKING } from '../sim/data'
 import { shoreDistance } from '../sim/path'
 import type { Island, Port } from '../sim/types'
 import { Builder } from './builder'
+import { LAMPLIGHT, type Lights } from './lights'
 import { GLOW_ORDER } from './night'
 
 /** Metri tra una boa e l'altra, e quanta acqua vuole ognuna. */
@@ -57,6 +58,13 @@ export class Buoys {
 			this.group.add(mesh)
 		}
 		this.body.castShadow = true
+	}
+
+	/** La lanterna di ogni boa fa un cerchio di luce sull'acqua. */
+	shine(lights: Lights, power: number, focus: { x: number; z: number }, reach: number) {
+		if (!this.group.visible) return
+		for (const { port, x, z, phase } of this.spots)
+			if (port.owner === 'player' && Math.hypot(x - focus.x, z - focus.z) < reach) lights.add({ x, y: 2, z, floor: 0, reach: 5, color: LAMPLIGHT, power: power * (0.62 + 0.04 * Math.sin(phase * 9)) })
 	}
 
 	update(time: number, visible: boolean) {

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { Builder } from './builder'
 import { flotsam, boulder, tuft } from './flora'
 import type { IslandMaterials } from './islandSkin'
+import { sourcesOf, type Lights } from './lights'
 import { GLOW_ORDER } from './night'
 import { smooth } from './sculpt'
 import type { Terrain } from './terrain'
@@ -37,6 +38,7 @@ export class IslandMesh {
 	readonly group = new THREE.Group()
 	private readonly chunks: Chunk[] = []
 	private built: string
+	private readonly floors = new Map<string, number>()
 
 	constructor(
 		readonly terrain: Terrain,
@@ -114,6 +116,20 @@ export class IslandMesh {
 			if (near.lamps) near.lamps.visible = this.lamps.visible && knows(bounds.center)
 		}
 		return built
+	}
+
+	/** Accende le finestre e le lanterne dei riquadri inquadrati. */
+	shine(lights: Lights, frustum: THREE.Frustum, power: number, time: number) {
+		const ground = (x: number, z: number) => Math.max(0.1, this.floorAt(x, z))
+		for (const { near, bounds } of this.chunks) if (near?.group.visible && near.lamps?.visible && frustum.intersectsSphere(bounds)) lights.addSources(sourcesOf(near.lamps.geometry), null, ground, power, time)
+	}
+
+	/** Quota del terreno. Le lampade non si spostano: si misura una volta sola. */
+	private floorAt(x: number, z: number) {
+		const key = `${x.toFixed(1)},${z.toFixed(1)}`
+		let y = this.floors.get(key)
+		if (y === undefined) this.floors.set(key, (y = this.terrain.ground({ x, z })))
+		return y
 	}
 
 	/** null se nel riquadro c'è solo mare. */
