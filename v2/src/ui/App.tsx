@@ -56,14 +56,15 @@ export function App() {
 			<canvas ref={canvas} className="sea" />
 			<div ref={overlay} className="tags" aria-hidden="true" />
 			{session && <Panels session={session} />}
-			{session?.diagnosing && <DiagnosisCard read={session.diagnosis} />}
+			{session?.diagnosing && <DiagnosisCard session={session} />}
 			{failed && <Failure />}
 		</>
 	)
 }
 
 /** Ciò che la diagnosi ha trovato finora, da copiare. */
-function DiagnosisCard({ read }: { read: () => string }) {
+function DiagnosisCard({ session }: { session: Session }) {
+	const { diagnosis: read, stress } = session
 	const [text, setText] = useState('')
 	const [copied, setCopied] = useState(false)
 	useEffect(() => {
@@ -76,9 +77,11 @@ function DiagnosisCard({ read }: { read: () => string }) {
 			() => setCopied(false),
 		)
 	return (
-		<section className="diagnosis" aria-label="Diagnosi della grafica">
-			<button onClick={copy}>{copied ? 'Copiata' : 'Copia la diagnosi'}</button> <a href="/v2/">Torna al gioco</a>
-			<pre>{text}</pre>
+		<section className={`diagnosis ${stress?.running ? 'slim' : ''}`} aria-label="Diagnosi della grafica">
+			<button onClick={copy}>{copied ? 'Copiata' : 'Copia la diagnosi'}</button>
+			{stress?.running && <button onClick={stress.stop}>Ferma</button>}
+			<a href="/v2/">Torna al gioco</a>
+			<pre>{stress?.running ? text.split('\n').find(line => line.startsWith('In corso')) : text}</pre>
 		</section>
 	)
 }

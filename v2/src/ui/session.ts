@@ -31,6 +31,8 @@ import { goodsIn, seaIn, seaOf, skyTime, CAMPAIGN, type SeaInfo } from '../sim/s
 import { Cloud } from './cloud'
 import { Anchored, type Box } from './anchored'
 import { DamageNumbers } from './damageNumbers'
+import { describeCard } from '../render/trail'
+import { Stress } from './stress'
 import { adoptSave, clearBare, isBare, loadSave, peekSave, loadSettings, markLost, NO_TRIALS, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
 
 /** Da nord in senso orario: sullo schermo il nord è in alto. */
@@ -308,7 +310,12 @@ export class Session {
 	private settings = loadSettings()
 	private readonly damages: DamageNumbers
 	/** Con `?prova` nell'indirizzo la grafica si accende un pezzo alla volta, su una copia della partita che non si salva. */
-	readonly diagnosing = new URLSearchParams(location.search).has('prova')
+	private readonly guided = new URLSearchParams(location.search).has('prova')
+	/** Con `?sforzo` il gioco si guida da solo e fa tutto ciò che pesa, anche questo su una copia. */
+	private readonly straining = new URLSearchParams(location.search).has('sforzo')
+	/** Una prova della grafica: la partita è una copia e non si salva nulla. */
+	readonly diagnosing = this.guided || this.straining
+	stress: Stress | null = null
 	private readonly sound = new Sound(this.settings.sound)
 
 	constructor(
@@ -319,8 +326,8 @@ export class Session {
 		this.game = new Game(Date.now() | 0, saved?.game)
 		if (saved) this.catchUp(saved.away)
 		this.applyTrials()
-		if (this.diagnosing) Object.assign(this.settings, { richEffects: true, cubeFog: false })
-		this.view = new View(canvas, this.game, this.settings.richEffects, this.diagnosing, isBare() && !this.diagnosing)
+		if (this.diagnosing) Object.assign(this.settings, { richEffects: true, cubeFog: this.straining })
+		this.view = new View(canvas, this.game, this.settings.richEffects, this.guided, isBare() && !this.diagnosing)
 		this.view.autoCenter = this.settings.autoCenter
 		this.view.setLayeredFog(this.settings.cubeFog)
 		canvas.addEventListener('webglcontextlost', this.contextLost)
@@ -340,7 +347,7 @@ export class Session {
 		window.addEventListener('click', this.clicked)
 		document.addEventListener('visibilitychange', this.visibility)
 		if (saved?.joined) this.say("Ora i mari sono un'unica mappa, divisi da mura: battendo l'ammiraglio si apre il varco verso il mare accanto", 12)
-		if (wasLost()) this.say('La scheda video si era interrotta: ora la grafica è più leggera. Puoi rialzarla dalle Impostazioni', 9)
+		if (!this.diagnosing && wasLost()) this.say('La scheda video si era interrotta: ora la grafica è più leggera. Puoi rialzarla dalle Impostazioni', 9)
 	}
 
 	/** Prepara la grafica lasciando respirare la pagina, poi il gioco comincia. Il tempo della partita intanto è fermo. */
@@ -356,6 +363,7 @@ export class Session {
 			rest = performance.now() + SLICE
 		}
 		if (this.stopped) return false
+		if (this.straining) this.stress = new Stress(this.game, this.view, describeCard(this.view.renderer.getContext()))
 		this.lastTime = performance.now()
 		this.frame = requestAnimationFrame(this.tick)
 		return true
@@ -376,7 +384,7 @@ export class Session {
 		} else document.addEventListener('visibilitychange', restart, { once: true })
 	}
 
-	diagnosis = () => this.view.diagnosis?.report() ?? ''
+	diagnosis = () => this.stress?.report() ?? this.view.diagnosis?.report() ?? ''
 
 	dispose() {
 		this.stopped = true
@@ -875,6 +883,7 @@ export class Session {
 	private tick = (now: number) => {
 		this.frame = requestAnimationFrame(this.tick)
 		const dt = Math.min(MAX_FRAME, (now - this.lastTime) / 1000 || 0)
+		this.stress?.step((now - this.lastTime) / 1000 || 0)
 		this.lastTime = now
 		for (let left = this.superseded ? 0 : dt; left > 0; left -= MAX_STEP) this.game.step(Math.min(left, MAX_STEP))
 		for (const event of this.game.world.events) {

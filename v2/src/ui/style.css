@@ -1563,6 +1563,13 @@ ul.crew.known {
 	white-space: pre-wrap;
 	user-select: text;
 }
+/* Durante la prova sotto sforzo conta lo schermo: del rapporto si vede solo la parte in corso. */
+.diagnosis.slim {
+	width: min(420px, 60vw);
+}
+.diagnosis.slim pre {
+	max-height: 5.2em;
+}
 .warning {
 	color: #a83222;
 }
