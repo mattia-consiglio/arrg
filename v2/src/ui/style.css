@@ -1667,6 +1667,14 @@ ul.crew.known {
 	white-space: pre-wrap;
 	user-select: text;
 }
+/* Con i comandi bloccati le dita non devono nemmeno ingrandire la pagina. */
+body.testing {
+	touch-action: none;
+	overscroll-behavior: none;
+}
+.diagnosis p {
+	margin: 6px 0 0;
+}
 /* Durante la prova sotto sforzo conta lo schermo: del rapporto si vede solo la parte in corso. */
 .diagnosis.slim {
 	width: min(420px, 60vw);

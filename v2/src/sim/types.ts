@@ -372,8 +372,10 @@ export type GameEvent =
 	| { type: 'shipSold'; gold: number; portId: number }
 	| { type: 'ranOut'; supply: GoodId }
 	| { type: 'lostInterest'; shipId: number }
-	/** Chi si andava a cercare è in vista, e l'attacco è cominciato. */
-	| { type: 'spotted'; shipId: number }
+	/** Chi si andava a cercare è in vista: l'attacco è cominciato, a meno che si volesse solo raggiungerlo. */
+	| { type: 'spotted'; shipId: number; calm: boolean }
+	/** Chi si andava a cercare non c'è più. */
+	| { type: 'vanished' }
 	| { type: 'lair'; lairId: number }
 	| { type: 'raid' | 'repelled' | 'lost'; portId: number }
 	| { type: 'emerge' | 'dive'; at: Point }
