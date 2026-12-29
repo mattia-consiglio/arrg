@@ -45,9 +45,9 @@ let models: Model[] | null = null
 function people(materials: IslandMaterials): Model[] {
 	if (models) return models
 	const cast = new Cast(materials)
-	// Da questa distanza bastano i modelli medi: il gioco fa lo stesso.
+	// Da questa distanza bastano i modelli semplici: il gioco fa lo stesso.
 	const before = { ...lod }
-	Object.assign(lod, { grain: 1, slack: 0.08 })
+	Object.assign(lod, { grain: 1, slack: 0.2 })
 	models = Array.from({ length: LOOKS }, (_, i) => {
 		const look = lookOf(i * 7 + 2)
 		const march = new March()

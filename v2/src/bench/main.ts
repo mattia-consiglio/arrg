@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import { webgl, webgpu, type Engine } from './engines'
+import { translated, webgl, webgpu, type Engine } from './engines'
 import { raiseIsland, TRIALS, type Trial } from './scenes'
 import './style.css'
 
@@ -11,6 +11,8 @@ const SECONDS = asked.has('corto') ? 0.4 : 3
 /** Con `?solo=3,5` si provano solo quelle scene. */
 const only = asked.get('solo')?.split(',').map(Number)
 const trials = TRIALS.filter((_, i) => !only || only.includes(i + 1))
+/** Con `?tsl` corre anche TSL tradotto per WebGL, nelle scene che sa fare. */
+const third = asked.has('tsl')
 const WARM = SECONDS / 4
 /** Mandate alla scheda video prima di aspettarla: così non resta mai ferma. */
 const AHEAD = 2
@@ -112,6 +114,7 @@ async function go() {
 	}
 	const old = webgl()
 	const fresh = await webgpu()
+	const other = third ? await translated() : null
 	const lines = [
 		`WebGL contro WebGPU, terza versione, ${new Date().toLocaleString('it-IT')}`,
 		`Browser: ${navigator.userAgent}`,
@@ -124,10 +127,11 @@ async function go() {
 		const ways = (fresh ? [old, fresh] : [old]).flatMap(engine => {
 			// WebGPU a fondo disegna sempre diretto, anche dove la scena è la stessa.
 			if (trial.best) return [{ engine, name: `${engine.name} a fondo`, build: trial.build, deep: true, scores: [] as Score[] }]
-			const deep = trial.deep?.[engine.name] ?? (engine.direct && trial.build)
+			const deep = trial.deep?.[engine.name as 'WebGL' | 'WebGPU'] ?? (engine.direct && trial.build)
 			const plain = { engine, name: engine.name as string, build: trial.build, deep: false, scores: [] as Score[] }
 			return deep ? [plain, { engine, name: `${engine.name} a fondo`, build: deep, deep: true, scores: [] as Score[] }] : [plain]
 		})
+		if (other && !trial.best) ways.push({ engine: other, name: other.name, build: trial.build, deep: false, scores: [] })
 		// Andata e ritorno: se il dispositivo si scalda, ci rimettono tutti allo stesso modo.
 		for (const { engine, name, build, deep, scores } of [...ways, ...[...ways].reverse()]) {
 			say(`${i + 1} di ${trials.length}: ${trial.name}, ${name}`)
@@ -153,7 +157,7 @@ async function go() {
 		const total = Math.exp(gains.reduce((sum, g) => sum + Math.log(g), 0) / gains.length)
 		lines.splice(4, 0, '', `IN MEDIA: ${Math.abs(total - 1) < TIE ? 'pari' : total > 1 ? `vince WebGPU, ${total.toFixed(2)} volte più veloce` : `vince WebGL, ${(1 / total).toFixed(2)} volte più veloce`}. Scene vinte: WebGPU ${gains.filter(g => g > 1 + TIE).length}, WebGL ${gains.filter(g => g < 1 / (1 + TIE)).length}, pari ${gains.filter(g => g <= 1 + TIE && g >= 1 / (1 + TIE)).length}`)
 	}
-	for (const { name, faults } of [old, fresh].filter(e => e !== null)) if (faults.length) lines.push('', `Errori di ${name}:`, ...faults.map(f => `   ${f}`))
+	for (const { name, faults } of [old, fresh, other].filter(e => e !== null)) if (faults.length) lines.push('', `Errori di ${name}:`, ...faults.map(f => `   ${f}`))
 	if (away) lines.push('', `Attenzione: la pagina è finita in secondo piano ${away} volte, i tempi non sono affidabili`)
 	document.removeEventListener('visibilitychange', left)
 	await lock?.release()

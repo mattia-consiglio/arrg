@@ -3,7 +3,7 @@ import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
 
 /** Uno dei due modi di parlare con la scheda video, visto dalla prova. */
 export interface Engine {
-	name: 'WebGL' | 'WebGPU'
+	name: 'WebGL' | 'WebGPU' | 'TSL su WebGL'
 	canvas: HTMLCanvasElement
 	card: string
 	render(scene: THREE.Scene, camera: THREE.Camera): void
@@ -49,6 +49,14 @@ const breathe = () => new Promise<void>(done => {
 	channel.port2.postMessage(0)
 })
 
+async function finished(gl: WebGL2RenderingContext) {
+	const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+	if (!sync) return
+	gl.flush()
+	while (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) await breathe()
+	gl.deleteSync(sync)
+}
+
 export function webgl(): Engine {
 	const canvas = place()
 	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -65,13 +73,7 @@ export function webgl(): Engine {
 			renderer.render(scene, camera)
 			renderer.setRenderTarget(null)
 		},
-		async finished() {
-			const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
-			if (!sync) return
-			gl.flush()
-			while (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) await breathe()
-			gl.deleteSync(sync)
-		},
+		finished: () => finished(gl),
 	}
 	canvas.addEventListener('webglcontextlost', () => {
 		engine.lost = true
@@ -125,6 +127,28 @@ export async function webgpu(): Promise<Engine | null> {
 	void device.lost.then(({ message }) => {
 		engine.lost = true
 		faults.push(`scheda video persa: ${message}`)
+	})
+	return engine
+}
+
+/** Il motore nuovo di three.js che traduce tutto per WebGL: è ciò che avrebbe chi non ha WebGPU, se il gioco passasse a TSL. */
+export async function translated(): Promise<Engine> {
+	const canvas = place()
+	const renderer = new WebGPURenderer({ canvas, antialias: true, powerPreference: 'high-performance', forceWebGL: true })
+	await renderer.init()
+	setUp(renderer)
+	const pipeline = new DirectRenderPipeline(renderer)
+	// Anche qui si disegna subito sullo schermo, e lo sfondo va dato già convertito.
+	renderer.setClearColor(new THREE.Color().copyLinearToSRGB(new THREE.Color(SEA)))
+	const { gl } = renderer.backend as unknown as { gl: WebGL2RenderingContext }
+	const engine: Engine = {
+		name: 'TSL su WebGL', canvas, faults: [], lost: false, card: 'WebGL',
+		render: (scene, camera) => pipeline.render(scene, camera),
+		finished: () => finished(gl),
+	}
+	canvas.addEventListener('webglcontextlost', () => {
+		engine.lost = true
+		engine.faults.push('scheda video persa')
 	})
 	return engine
 }
