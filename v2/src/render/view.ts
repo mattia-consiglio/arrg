@@ -97,6 +97,9 @@ const HIDEOUT_COLOR = 0xe0402a
 const GLOW_REACH = 10
 const RISKY_ROUTE = new THREE.Color(0xff7a55)
 
+/** Di quanto le bandiere spiegate escono dal modello di una nave o di una torre. */
+const FLAGS = 6
+
 interface ShipView {
 	group: THREE.Group
 	mesh: THREE.Mesh
@@ -1274,6 +1277,7 @@ export class View {
 				view.group.position.set(ship.x, 0, ship.z)
 				view.group.rotation.y = this.game.world.ports.find(i => i.id === ship.guards)?.dockHeading ?? 0
 				view.group.scale.setScalar(this.shipScale)
+				view.mesh.castShadow = gaze.shades(view.mesh, FLAGS)
 				continue
 			}
 			// Un modello mai visto si costruisce uno per fotogramma: intanto la nave tiene quello vecchio.
@@ -1306,6 +1310,7 @@ export class View {
 				Math.sin(swell * 0.9 + 1) * 0.045 + view.kick + view.heel,
 			)
 			view.group.scale.setScalar(this.shipScale)
+			view.mesh.castShadow &&= gaze.shades(view.mesh, FLAGS)
 			if (!this.inSight(ship)) continue
 			this.addHullWater(ship, view.fading.share)
 			this.leaveWake(ship, view, dt)
@@ -1418,6 +1423,7 @@ export class View {
 		// Chi attacca può arrivare più lontano del solito: finché combatte si disegna sempre.
 		view.mesh.frustumCulled = !ship.assault
 		if (view.sunken) view.sunken.frustumCulled = !ship.assault
+		view.mesh.castShadow &&= !!ship.assault || gaze.shades(view.mesh)
 		const { x, y, z } = group.position
 		view.rig?.update(dt, t, ship, prey, group, gaze.meets(x, y, z, view.reach * size * 1.1))
 		if (prey && view.rig?.tips.length) this.discharge(ship, prey.ship, view.rig.tips)

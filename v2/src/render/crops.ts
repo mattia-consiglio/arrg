@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Point } from '../sim/types'
 import { cropModel, FIELD, FURROW, sown, type Area, type CropId } from './flora'
+import { gaze } from './gaze'
 import type { IslandMaterials } from './islandSkin'
 import { graded } from './lod'
 
@@ -99,6 +100,11 @@ export class Crop {
 			this.changing.add(plant)
 			this.set(plant, Math.max(this.stubble, ago / REGROW))
 		}
+	}
+
+	/** Il sole fa l'ombra solo ai campi che ne mandano dove si guarda. */
+	castShade() {
+		for (const mesh of this.group.children as THREE.InstancedMesh[]) mesh.castShadow = gaze.shades(mesh)
 	}
 
 	update(time: number, dt: number) {

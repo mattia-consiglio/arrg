@@ -46,6 +46,21 @@ class Gaze {
 		return true
 	}
 
+	/**
+	 * Serve l'ombra di questo modello? Three.js la calcola per tutto ciò che sta sotto il sole, anche se cade lontano da dove si guarda.
+	 * Va chiesto quando il modello è già al suo posto. `flags` è quanto si aprono le bandiere, che nel modello sono arrotolate.
+	 */
+	shades(mesh: THREE.Mesh, flags = 0) {
+		if (this.open) return true
+		const { boundingSphere } = mesh as THREE.Mesh & { boundingSphere?: THREE.Sphere | null }
+		const { geometry } = mesh
+		if (!boundingSphere && !geometry.boundingSphere) geometry.computeBoundingSphere()
+		const { center, radius } = boundingSphere ?? geometry.boundingSphere!
+		mesh.updateWorldMatrix(true, false)
+		const { x, y, z } = this.middle.copy(center).applyMatrix4(mesh.matrixWorld)
+		return this.meets(x, y, z, (radius + flags) * mesh.matrixWorld.getMaxScaleOnAxis())
+	}
+
 	/** Lo stesso per una forma messa al suo posto da una matrice. */
 	holds({ boundingSphere }: THREE.BufferGeometry, matrix: THREE.Matrix4) {
 		if (this.open || !boundingSphere) return true

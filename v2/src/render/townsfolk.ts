@@ -464,6 +464,11 @@ export class Townsfolk {
 		this.cart?.draw(cast)
 	}
 
+	/** Va detto a ogni fotogramma, anche per i porti dove non si muove nessuno. */
+	castShade() {
+		for (const crop of this.crops) crop.castShade()
+	}
+
 	private tick(dt: number, live: boolean) {
 		this.clock += dt
 		for (const crop of this.crops) crop.update(this.clock, dt)

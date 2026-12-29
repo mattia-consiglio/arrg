@@ -5,6 +5,7 @@ import type { GoodId, Point, Port, Ship } from '../sim/types'
 import { CRAFTS, hearth, LAMP_HEIGHT, MILL, millArms } from './buildings'
 import { Builder } from './builder'
 import { Cast } from './figures'
+import { gaze } from './gaze'
 import type { IslandMaterials } from './islandSkin'
 import { LAMPLIGHT, type Lights } from './lights'
 import { GLOW_ORDER } from './night'
@@ -247,6 +248,7 @@ export class IslandLife {
 		this.cast.begin()
 		for (const settlement of this.settlements) {
 			const { quarter, folk, chimneys } = settlement
+			folk.castShade()
 			if (Math.hypot(quarter.site.x - focus.x, quarter.site.z - focus.z) > NEAR || !knows(quarter.site)) continue
 			// Nei porti nemici si lavora sempre: del loro magazzino non si sa nulla. Un magazzino pieno non ferma nessuno: si vede dal pannello.
 			const { port } = quarter
@@ -274,6 +276,7 @@ export class IslandLife {
 			// Il vento non si ferma mai. Senza grano, o di notte, le pale girano a vuoto più piano.
 			const busy = !rest && (job === 'work' ? isWorking(port) : isStepWorking(port))
 			mesh.rotation.z -= dt * (busy ? 0.9 : 0.35) * (1 + 0.18 * Math.sin(time * 0.55 + mesh.position.x * 0.05))
+			mesh.castShadow = gaze.shades(mesh)
 		}
 		this.beam.uniforms.uPower.value = dark * 1.15
 		this.beam.uniforms.uTime.value = time
