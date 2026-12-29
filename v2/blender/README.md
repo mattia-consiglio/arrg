@@ -19,6 +19,20 @@ blender -b --python natura/esporta.py -- ../src/render/fine/mostri kraken:1 da=m
 python comune/tessere.py ../src/render/fine
 ```
 
-Il primo fotografa (`leggera` per la versione del gioco, `salva=file.blend` per tenere la scena), il secondo scrive il file per il gioco, il terzo ridipinge le trenta tessere comuni a tutti. Le navi hanno i loro `ritrai.py` ed `esporta.py`.
+Il primo fotografa (`leggera` per la versione del gioco, `salva=file.blend` per tenere la scena), il secondo scrive il file per il gioco, il terzo ridipinge le trenta tessere comuni a tutti. Le navi hanno i loro `ritrai.py` ed `esporta.py`. `danno=1` o `danno=2` rovina la nave: vele strappate, fori di palla, fumo e fuoco.
+
+## Il fuoco
+
+Le fiamme sono gas simulato, non oggetti. I volumi pesano troppo per stare nel repository: si rifanno in pochi minuti, e la variabile `FUOCO` dice dove cercarli.
+
+```
+blender -b --python comune/fuoco.py -- braciere $FUOCO/braciere
+blender -b --python comune/fuoco.py -- incendio $FUOCO/incendio
+blender -b --python comune/fogli.py -- quadretti
+python comune/fogli.py unisci quadretti ../src/render/fine/fuoco.webp
+blender -b --python comune/filmato.py -- faro quadri w=1600 h=900
+```
+
+`fogli.py` riduce la simulazione a un foglio di trentadue figurine per fuoco: nel gioco (`v2/src/render/fireSheet.ts`) ogni fuoco è un solo rettangolo. `filmato.py` fa i video: `faro` e `nave`.
 
 Un file `.bin` è una testata JSON seguita dai numeri, già pronti per la scheda grafica. Chi si muove porta con sé sedici momenti del movimento più la posa ferma: lo shader passa dall'uno all'altro, senza ossa. La parte `luci` di notte splende sopra il buio.

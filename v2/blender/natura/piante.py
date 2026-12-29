@@ -6,7 +6,7 @@ import math
 import numpy as np
 from forme import *
 
-RAMO, AGHI, FRONDA, RAMETTO, ERBA, SCORZA, SCORZA_PALMA = 8, 9, 10, 11, 12, 13, 14
+RAMO, AGHI, FRONDA, RAMETTO, ERBA, SCORZA, SCORZA_PALMA, PETALO = 8, 9, 10, 11, 12, 13, 14, 44
 su = V(0, 1, 0)
 
 def assi(lungo, fuori):
@@ -18,6 +18,22 @@ def foglia(lungo=1., largo=.45, nl=5, nw=2, piega=.18, cade=.16, punta=1.6, picc
     v = np.linspace(0, 1, nl + 1); u = np.linspace(-1, 1, nw * 2 + 1); U, W = np.meshgrid(u, v); w = largo * .5 * (np.sin(np.pi * np.clip(W, 0, 1) ** .72) ** .8 * (1 - W ** 6 * .3)); w[0] = .012; w[-1] = .004
     P = np.stack([U * w, picciolo + W * lungo, np.abs(U) * w * piega * 2 - cade * W ** 2 * lungo], -1); du, dv = np.gradient(P, axis=1), np.gradient(P, axis=0); N = unit(np.cross(du, dv)); i = np.arange(P[..., 0].size).reshape(P.shape[:2]); F = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
     return P.reshape(-1, 3), N.reshape(-1, 3), F, np.stack([U, W], -1).reshape(-1, 2)
+def _viva(m, r, onda=.05, storta=.10, morsi=.06, nl=10):
+    """Nessuna foglia è uguale all'altra: il bordo ondeggia, un lato è più largo, la lama si torce e qualcosa ci ha già mangiato."""
+    P, N, F, uv = m; P = P.copy(); U, W = uv.T; f = r.rand(4) * TAU; b = np.abs(U) ** 1.5; w = 1 + storta * np.sign(U) * r.choice([-1, 1]) * b + morsi * b * (np.sin(W * 31 + f[0] + U) * .5 + np.sin(W * 13 + f[1] * np.sign(U + 1e-6)) * .7); P[:, 0] = P[:, 0] * w + storta * .35 * W ** 2 * r.uniform(-1, 1); P[:, 2] += onda * b * np.sin(W * r.uniform(8, 13) + f[2] + (U > 0) * 1.7) * np.sin(np.pi * W) + .05 * np.sin(W * 5 + f[3]) * W; a = r.uniform(-.55, .55) * W; x, z = P[:, 0].copy(), P[:, 2].copy(); P[:, 0], P[:, 2] = x * np.cos(a) - z * np.sin(a) * (np.abs(U) > 0), z + x * np.sin(a)
+    f0 = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 3]] - P[F[:, 0]]) + np.cross(P[F[:, 3]] - P[F[:, 2]], P[F[:, 1]] - P[F[:, 2]]); n = np.zeros_like(P); [np.add.at(n, F[:, k], f0) for k in range(4)]; return P, unit(n + 1e-12), F, uv
+TAU = 2 * math.pi
+def foglie_vive(r, quante=7, **k): return [_viva(foglia(1., k.get('largo', .54) * r.uniform(.82, 1.15), k.get('nl', 9), k.get('nw', 3), r.uniform(.08, .26), r.uniform(.05, .34)), r) for _ in range(quante)]
+def spargi(c, forme, M, t, tinte, kind, mosso=None, r=None, dove=None):
+    """Come `stampa`, ma ogni copia prende una forma a caso fra quelle date."""
+    q = r.randint(len(forme), size=len(M)); tinte = np.asarray(tinte, float); mo = None if mosso is None else np.broadcast_to(np.asarray(mosso, float).reshape(-1), (len(M),))
+    for i, m in enumerate(forme):
+        k = q == i
+        if k.any(): c.stampa(m, M[k], t[k], tinte[k], kind, mosso=None if mo is None else mo[k][:, None], dove=dove)
+def petalo(r, largo=.95, nl=14, nw=5):
+    """Un petalo: stretto all'unghia, largo e increspato in cima, sottile e morbido."""
+    v = np.linspace(0, 1, nl + 1); u = np.linspace(-1, 1, nw * 2 + 1); U, W = np.meshgrid(u, v); f = r.rand(4) * TAU; w = largo * .5 * (.13 + .87 * np.sin(np.clip(W * .62, 0, 1) * math.pi / 1.24) ** 1.3); punta = 1 - .16 * np.abs(U) ** 2.6 - .03 * np.sin(U * 9 + f[0]) - .02 * np.sin(U * 21 + f[1]); orlo = np.maximum(np.abs(U) ** 2, W ** 3) * W
+    P = np.stack([U * w * (1 - .10 * W ** 6), W * punta, .10 * U ** 2 * W + .38 * W ** 1.4 - .52 * W ** 3 + orlo * (.055 * np.sin(U * 7 + W * 5 + f[2]) + .035 * np.sin(U * 15 - W * 9 + f[3]))], -1); N = unit(np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))); i = np.arange(U.size).reshape(U.shape); F = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4); return P.reshape(-1, 3), N.reshape(-1, 3), F, np.stack([U, W], -1).reshape(-1, 2)
 def ago(lungo, largo): return np.array([(-largo, 0, 0), (largo, 0, 0), (largo * .7, lungo * .7, 0), (0, lungo, 0)], float), np.tile(V(0, 0, 1), (4, 1)), np.array([(0, 1, 2, 3)]), np.array([(-1, 0), (1, 0), (.7, .7), (0, 1)], float)
 def carta(largo, lungo, piega=0., cade=0., n=2):
     """Un rametto disegnato: un foglio lungo y, con la figura intera sopra."""
@@ -93,7 +109,7 @@ def chioma(c, A, r, blocchi, tronco, base, verdi, legno, foglie, carte, passo=.1
         k = max(1, round(foglie / len(fini))); i = np.repeat(np.arange(len(fini)), k); t = np.tile((np.arange(k) + .5) / k, len(fini)); a = np.arange(len(i)) * 2.39996 + r.rand(len(i)); dd = d[i]; p = P[padre[fini[i]]] + (P[fini[i]] - P[padre[fini[i]]]) * t[:, None]
         e = unit(np.cross(dd, su + r.normal(0, .05, dd.shape))); f = np.cross(e, dd); giro = e * np.cos(a)[:, None] + f * np.sin(a)[:, None]; lungo = unit(dd * .55 + giro + su * .12 - su * .35 * r.rand(len(i))[:, None]); n = unit(su * .7 + norma(p, .3) * .8 + r.normal(0, .25, p.shape))
         s = misura * r.uniform(.65, 1.2, len(i)); li = luce(p, profondo(p)); eta = r.rand(len(i)); col = buio + (sole - buio) * (li * .8 + eta * .2)[:, None]; col = np.where((eta > .985)[:, None], rgb(0xb8933a), col) * r.uniform(.8, 1.2, len(i))[:, None]
-        c.stampa(foglia(1., .54, 4, 2), assi(lungo, n) * s[:, None, None], p, col, kind, mosso=mosso(p[:, 1]), dove='foglie')
+        spargi(c, foglie_vive(r, 9, nl=10, nw=3) if foglie < 9000 else foglie_vive(r, 6, nl=5, nw=2), assi(lungo, n) * s[:, None, None], p, col, kind, mosso(p[:, 1]), r, 'foglie')
     else:
         # un rametto disegnato ogni gruppo di rametti veri, uno di traverso all'altro
         scelti = []; lib = P[fini].copy(); via = np.ones(len(fini), bool); ordine = np.argsort(-profondo(lib) - r.rand(len(fini)) * .3); giu = carta_l * .24
@@ -211,8 +227,12 @@ def cespuglio(A, seme=1):
         for i in k:
             n = unit(P[i] - V(0, .15, 0) + r.normal(0, .15, 3)); o = P[i] + n * .055; e = unit(np.cross(n, V(.3, 1, .2))); f = np.cross(n, e); col = rgb(0xc9587c) if r.rand() < .7 else rgb(0xe6b3c2); g = r.rand() * 6
             for q in range(5):
-                a = g + q * 1.2566; d = e * math.cos(a) + f * math.sin(a); m = foglia(1., .95, 6, 3, .12, -.25) if A else (np.array([(0, 0, 0), (-.42, .7, .1), (0, 1.02, .22), (.42, .7, .1)], float), np.tile(V(0, 0, 1), (4, 1)), np.array([(0, 1, 2, 3)]), np.zeros((4, 2))); c.stampa(m, assi([d], [n]) * (.052 if A else .072), [o], [col * r.uniform(.85, 1.1)], RAMO if A else 0, ombra=np.array([[.55, 1, 1.05, 1]]) if not A else None, mosso=[.03 * o[1]], N=[unit(n + su * .4)] if not A else None, dove='fiori')
-            if A: c.tubo([o, o + n * .045], [.006, .004], rgb(0xe8c04a), 0, 6, dove='fiori')
+                a = g + q * 1.2566; d = e * math.cos(a) + f * math.sin(a); m = petalo(r) if A else (np.array([(0, 0, 0), (-.42, .7, .1), (0, 1.02, .22), (.42, .7, .1)], float), np.tile(V(0, 0, 1), (4, 1)), np.array([(0, 1, 2, 3)]), np.zeros((4, 2))); c.stampa(m, assi([d], [n]) * (.052 if A else .072), [o + n * .0015 * q], [col * r.uniform(.85, 1.1)], PETALO if A else 0, ombra=np.array([[.55, 1, 1.05, 1]]) if not A else None, mosso=[.03 * o[1]], N=[unit(n + su * .4)] if not A else None, dove='fiori')
+            if A:
+                # il calice verde sotto, e la colonna degli stami con i granelli di polline
+                for q in range(5): a = g + q * 1.2566 + .6; c.stampa(foglia(1., .42, 5, 2, .1, -.3), assi([e * math.cos(a) + f * math.sin(a)], [n]) * .024, [o - n * .003], [rgb(0x5f7f3c)], RAMO, mosso=[.03 * o[1]], dove='fiori')
+                gi = e * r.normal(0, .25) + f * r.normal(0, .25); st = lambda t: o + n * (.048 * t) + gi * .02 * t * t; c.tubo([st(0), st(.35), st(.7), st(1)], [.0030, .0022, .0018, .0014], rgb(0xe9c3a8), PETALO, 8, dove='fiori')
+                for q in range(34): t = r.uniform(.45, 1.02); a = q * 2.4; d = e * math.cos(a) + f * math.sin(a); p = st(t); z = p + d * r.uniform(.0035, .0065) + n * .002; c.tubo([p, z], [.0004, .0004], rgb(0xf0d6b0), PETALO, 3, dove='fiori'); c.palla(z, (.0012,) * 3, rgb(0xd9a02c) * r.uniform(.8, 1.2), 0, 6, dove='fiori')
     return c
 
 def filo_erba(c, r, base, a, lungo, largo, piega, col, n=7, nw=1, kind=ERBA, onda=.3):
@@ -229,7 +249,7 @@ def ciuffo(A, seme=1):
         for i in range(5 if A else 3):
             a = i * 2.1 + seme; o = V(math.sin(a) * .16, .38 + .05 * i, math.cos(a) * .16); n = unit(su + V(math.sin(a), 0, math.cos(a)) * .5); (c.tubo([V(0, 0, 0), o * V(.5, .6, .5), o], .004, rgb(0x6f8c3a), ERBA, 6, dove='erba') if A else None); e = unit(np.cross(n, V(1, .1, 0))); f = np.cross(n, e)
             if A:
-                for q in range(13): b = q * .4833; c.stampa(foglia(1., .36, 4, 1, .1, .1), assi([e * math.cos(b) + f * math.sin(b)], [n]) * .042, [o + n * .004], [rgb(col)], RAMO, mosso=[.08], dove='fiori')
+                for q in range(13): b = q * .4833 + r.normal(0, .06); c.stampa(petalo(r, .40, 8, 2), assi([e * math.cos(b) + f * math.sin(b)], [n]) * .042 * r.uniform(.85, 1.1), [o + n * .004], [rgb(col)], PETALO, mosso=[.08], dove='fiori')
                 c.palla(o + n * .006, (.014, .009, .014), rgb(0xd8a52a), 0, 12, dove='fiori')
             else: q = [o + (e * math.cos(b) + f * math.sin(b)) * .06 for b in np.arange(6) * 1.0472]; c.metti(np.array([o + n * .012, *q]), np.tile(unit(n + su), (7, 1)), np.array([(0, 1 + k, 1 + (k + 1) % 6, 1 + (k + 1) % 6) for k in range(6)]), np.r_[[rgb(0xd8a52a)], np.tile(rgb(col), (6, 1))], np.zeros((7, 2)), 0, stoffa=np.tile([.08, 0], (7, 1)), dove='fiori')
     return c
@@ -301,7 +321,7 @@ def cotone(A, seme=1):
             p = b + (e - b) * (.45 + .25 * k); w = a + (k - 1) * .9 if A else a; g = V(math.sin(w), -.12, math.cos(w)); n = unit(su + d * .25); col = rgb([0x5f8a3c, 0x6f9a44][i % 2]) * r.uniform(.8, 1.15)
             if A:
                 c.tubo([p, p + g * .05], .002, rgb(0x7a5a38), 0, 4, dove='erba')
-                for z, s in ((-.75, .72), (0, 1.), (.75, .72)): dd = V(math.sin(w + z), -.12, math.cos(w + z)); c.stampa(foglia(1., .55, 6, 2), assi([dd], [n]) * .15 * s, [p + g * .05], [col], RAMO, mosso=[.03], dove='foglie')
+                for z, s in ((-.75, .72), (0, 1.), (.75, .72)): dd = V(math.sin(w + z), -.12, math.cos(w + z)); c.stampa(_viva(foglia(1., .55, 9, 3), r), assi([dd], [n]) * .15 * s, [p + g * .05], [col], RAMO, mosso=[.03], dove='foglie')
             else: l = V(d[2], 0, -d[0]); q = np.array([p, p + g * .14 + l * .17, p + g * .19 + l * .07, p + g * .34, p + g * .19 - l * .07, p + g * .14 - l * .17]); c.metti(q, np.tile(n, (6, 1)), np.array([(0, 1, 2, 2), (0, 2, 3, 4), (0, 4, 5, 5)]), col * np.array([.6, 1, .95, 1.1, .95, 1])[:, None], np.stack([[.0, -.8, -.3, 0, .3, .8], [0, .5, .6, 1, .6, .5]], 1) * .2, 13 if False else 0, stoffa=np.tile([.04, 0], (6, 1)), dove='foglie')
         if i % 2 == 0:
             o = e + su * .02

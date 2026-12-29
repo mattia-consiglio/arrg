@@ -15,14 +15,14 @@ def ramo_largo(r, foglie=26, misura=.30, largo=.54, colori=(0x3f6a2c, 0x7f9f48),
     t = np.r_[np.linspace(.10, .86, foglie), np.repeat(np.linspace(.2, .8, 5), 6)]; e = np.where(np.arange(len(t)) % 2 == 0, 1, -1); lato = np.r_[np.zeros(foglie), np.tile(np.linspace(.06, .26, 6), 5)]; p = np.stack([storto * np.sin(t * 5) + e * lato, t + lato * .7, r.uniform(-.03, .05, len(t))], 1); an = e * aperto * (1.15 - t * .75) + r.uniform(-.35, .35, len(t)); d = np.stack([np.sin(an), np.cos(an), r.uniform(-.25, .1, len(t))], 1); n = V(0, 0, 1) + r.normal(0, .28, p.shape); s = misura * r.uniform(.7, 1.1, len(t)) * (1 - t * .25)
     # niente deve uscire dal riquadro
     fine = p + unit(d) * s[:, None]; ok = (np.abs(fine[:, 0]) < .485) & (fine[:, 1] < .985) & (fine[:, 1] > .02) & (np.abs(p[:, 0]) < .45); p, d, n, s = p[ok], d[ok], n[ok], s[ok]
-    a, b = rgb(colori[0]), rgb(colori[1]); c.stampa(foglia(1., largo, 8, 3), assi(d, n) * s[:, None, None], p, (a + (b - a) * r.rand(len(p))[:, None]), RAMO); return c
+    a, b = rgb(colori[0]), rgb(colori[1]); spargi(c, foglie_vive(r, 7, largo=largo, nl=12, nw=4), assi(d, n) * s[:, None, None], p, (a + (b - a) * r.rand(len(p))[:, None]), RAMO, r=r); return c
 def ramo_folto(r, misura=.135):
     """Un ramo intero visto di piatto: rametti che si aprono, ognuno con le sue foglie, e il cielo tra l'uno e l'altro."""
     c = Cantiere(1); Pp, Dd = [], []; c.tubo([(0, 0, 0), (.02, .3, 0), (-.02, .6, 0), (.01, .84, 0)], [.014, .010, .007, .003], rgb(0x6b5442), SCORZA, 6)
     vie = [(V(0, .80, 0), 0., .13)] + [(V(.01 * e, y, 0), e * a, l) for y, a, l in ((.10, 1.15, .34), (.24, 1.0, .40), (.38, .85, .38), (.53, .72, .32), (.67, .55, .24)) for e in (-1, 1)]
     for b, a, l in vie:
         a += r.uniform(-.12, .12); g = V(math.sin(a), math.cos(a), 0); t = np.linspace(0, 1, 5); L = b + g * (l * t)[:, None] + V(0, .06, 0) * (t ** 2)[:, None] * l; c.tubo(L, .007 * (1 - t) + .002, rgb(0x6b5442), SCORZA, 5); n = int(l * 38) + 4; k = r.rand(n) ** .7; e = np.where(np.arange(n) % 2 == 0, 1, -1); an = a + e * r.uniform(.35, 1.15, n) * (1 - k * .6); Pp.append(b + g * (l * k)[:, None] + V(0, .06, 0) * (k ** 2)[:, None] * l + V(0, 0, 1) * r.uniform(-.03, .05, n)[:, None]); Dd.append(np.stack([np.sin(an), np.cos(an), r.uniform(-.35, .1, n)], 1))
-    p, d = np.concatenate(Pp), np.concatenate(Dd); s = misura * r.uniform(.75, 1.15, len(p)); f = p + unit(d) * s[:, None]; ok = (np.abs(f[:, 0]) < .49) & (f[:, 1] < .99) & (f[:, 1] > .01); p, d, s = p[ok], d[ok], s[ok]; a, b = rgb(0x3f6a2c), rgb(0x86a64a); c.stampa(foglia(1., .56, 8, 3), assi(d, V(0, 0, 1) + r.normal(0, .3, p.shape)) * s[:, None, None], p, a + (b - a) * r.rand(len(p))[:, None], RAMO); return c
+    p, d = np.concatenate(Pp), np.concatenate(Dd); s = misura * r.uniform(.75, 1.15, len(p)); f = p + unit(d) * s[:, None]; ok = (np.abs(f[:, 0]) < .49) & (f[:, 1] < .99) & (f[:, 1] > .01); p, d, s = p[ok], d[ok], s[ok]; a, b = rgb(0x3f6a2c), rgb(0x86a64a); spargi(c, foglie_vive(r, 7, largo=.56, nl=10, nw=3), assi(d, V(0, 0, 1) + r.normal(0, .3, p.shape)) * s[:, None, None], p, a + (b - a) * r.rand(len(p))[:, None], RAMO, r=r); return c
 def ramo_abete(r):
     c = Cantiere(1); c.tubo([(0, 0, 0), (0, .5, 0), (0, .95, 0)], [.014, .009, .003], rgb(0x6b4c33), SCORZA, 6); B, D = [], []
     def fila(b, g, w, z=0):

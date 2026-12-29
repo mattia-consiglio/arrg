@@ -9,7 +9,7 @@ from forme import *
 from scultura import Creta, dirada, vicini
 
 SCORZA, MURO, CONCIO, ROCCIA, INTONACO, COPPI, PAGLIA, TERRA, MATTONI = 13, 15, 16, 17, 18, 19, 20, 22, 28
-STANZA, LIMPIDO = 40, 41  # solo nel ricco: un vetro di notte con la stanza dietro, e uno pulito
+COTTO, STANZA, LIMPIDO = 33, 40, 41  # solo nel ricco: un vetro di notte con la stanza dietro, e uno pulito
 TRAVE, ASSE, ASSE2, PIETRA, FERRAIO, RAME, PORTA = 0x5f4530, 0xb58a5a, 0x8d6d4a, 0xaaa397, 0x45474c, 0xc8733f, 0x6b4a2e
 TAU = 2 * math.pi
 su = V(0, 1, 0)
@@ -45,7 +45,7 @@ def blocchi(P, lato, seme):
     return (v + .28 * smooth(.10, 0, d2 - d1)) * lato
 
 class Opera(Cantiere):
-    def __init__(s, A, seme=1): super().__init__(seme); s.A, s.r, s.M, s.t, s.lumi = A, np.random.RandomState(seme), np.eye(3), np.zeros(3), []; s.stampi = {}
+    def __init__(s, A, seme=1): super().__init__(seme); s.A, s.r, s.M, s.t, s.lumi = A, np.random.RandomState(seme), np.eye(3), np.zeros(3), []; s.fuochi = []; s.stampi = {}
     # --- il riquadro ---
     @contextmanager
     def at(s, x=0, y=0, z=0, yaw=0., pitch=0., roll=0., scala=1.):
@@ -63,6 +63,7 @@ class Opera(Cantiere):
         super().metti(np.asarray(P) @ s.M.T + s.t, unit(np.asarray(N) @ s.M.T), F, tinta, grana, kind, **kw)
     def l(s, a, b): return a if s.A else b
     def lume(s, p, forza=1., colore=(1., .52, .18)): s.lumi.append((s.M @ V(*p) + s.t, forza, colore))
+    def fuoco(s, p, largo, profondo, alto=1.): q = s.M @ V(0, 0, 1); s.fuochi.append((*(s.M @ V(*p) + s.t), math.atan2(q[0], q[2]), largo, profondo, alto))
     def tono(s, c, k=.16): return (rgb(c) if isinstance(c, int) else np.asarray(c)) * (1 + s.r.uniform(-k, k)) * (1 + s.r.uniform(-k, k, 3) * .18)
     # --- pezzi semplici ---
     def box(s, p, d, c, kind=LEGNO, smusso=.012, lungo=None, **kw):
@@ -202,11 +203,7 @@ class Opera(Cantiere):
                     for k in (-1, 1): s.box((k * (X / 2 + .005), -.02, .01), (.05, L, .17), ASSE2, lungo=1)
         yc = y + colmo + .03 * lu; n = max(2, round(X / .36))
         if tipo == 'coppi':
-            if s.A:
-                q = s.coppo(); x = -X / 2 + np.arange(n) * X / n; T = c * s.r.uniform(.75, 1.2, n)[:, None]; M = np.stack([np.tile(V(0, 0, .155), (n, 1)), np.tile(V(X / n * 1.18, .02, 0), (n, 1)), np.tile(V(0, .15, 0), (n, 1))], -1); s.stampa(q, M, np.stack([x, 0 * x + yc + .10, 0 * x], -1), T, 33)
-            else:
-                a = np.linspace(-1.3, 1.3, 5)
-                for i in range(n): x0, x1 = -X / 2 + i * X / n, -X / 2 + (i + 1.1) * X / n; P = np.stack([np.stack([0 * a + x0, yc + .02 + np.cos(a) * .15, np.sin(a) * .16], -1), np.stack([0 * a + x1, yc + .02 + np.cos(a) * .125, np.sin(a) * .135], -1)]); s.griglia(P, s.tono(c, .2), TERRA, N=np.tile(np.stack([0 * a, np.cos(a), np.sin(a)], -1), (2, 1, 1)), dritto=True)
+            s.colmo_(X, y + colmo, pend, lu, c, n)
         else:
             for e in (1, -1):
                 with s.at(0, yc + .10, 0, 0 if e > 0 else math.pi):
@@ -215,6 +212,21 @@ class Opera(Cantiere):
         if s.A and muro is not None:
             for x in np.linspace(-w / 2 + .3, w / 2 - .3, max(2, round(w / 1.6))): s.trave((x, y - .06, -d / 2 - .25), (x, y - .06, d / 2 + .25), .14, .16)
         if chiuso and muro is not None: pass
+    def colmo_(s, X, cima, pend, lu, c, n):
+        """Il colmo: coppi grandi a cavallo delle due falde, che coprono l'ultimo corso, murati nella calce. La calce riempie i canali fra un coppo e l'altro e chiude i due capi."""
+        A, r = s.A, s.r; la = .205; px = X / max(2, round(X / .21)); sopra = (.055 + .062 + px * .56 * .86) if A else .135; H = cima + sopra * lu; giu = H - la * pend * .80; alto = max(H + .035, giu + la * .55); CALCE = rgb(0xa08f74) if A else rgb(0x94806a); m, k = (max(40, round(X / .035)), 7) if A else (max(2, round(X / 1.4)), 2)
+        x = np.linspace(-X / 2 + .02, X / 2 - .02, m + 1); q = np.linspace(0, 1, k)
+        for e in (1, -1):
+            # la calce esce da sotto il coppo di colmo e scende nei canali
+            onda = .5 - .5 * np.cos((x + X / 2) / px * TAU) if A else 0 * x + .5; sb = (np.sin(x * 9.1 + e) + np.sin(x * 23.7 + 2 * e) * .6 + np.sin(x * 57. + e) * .35) * .010 if A else 0 * x; fuori = la * .86 + ((.022 + .050 * onda + sb) if A else 0 * x + .028)[:, None] * q[None]; piano = H - fuori * pend - (.012 + .055 * onda)[:, None] * q[None] ** 1.5 * lu; gonfia = np.sin(q * math.pi)[None] * .016 * (1 + 0 * x)[:, None]; P = np.stack([np.broadcast_to(x[:, None], fuori.shape), piano + gonfia + (.024 if A else .006), e * fuori], -1); T = CALCE * (r.uniform(.86, 1.08, P.shape[:2]) if A else np.ones(P.shape[:2]))[..., None] * (1 - .35 * q ** 3)[None, :, None]; s.griglia(P, T, INTONACO if A else LISCIO, verso=V(0, 1, e * .8), grana=P[..., [0, 2]])
+        # i due capi chiusi
+        a = np.linspace(-1.5, 1.5, 13 if A else 5)
+        for e in (1, -1): R_ = np.stack([0 * a + e * (X / 2 - .015), giu + np.cos(a) * (alto - giu) * .92, np.sin(a) * la * .92], -1); s.metti(np.r_[[(e * (X / 2 + (.012 if A else 0)), giu + .02, 0)], R_], np.tile(V(e, 0, 0), (len(a) + 1, 1)), [(0, i + 1, i + 2, i + 2) if e < 0 else (0, i + 2, i + 1, i + 1) for i in range(len(a) - 1)], CALCE * .82, np.r_[[(0, 0)], R_[:, [2, 1]]], INTONACO if A else LISCIO)
+        # i coppi grandi, uno dentro l'altro
+        n = max(2, round(X / .40)); p = X / n
+        for i in range(n):
+            t = c * (r.uniform(.55, .95) if A else r.uniform(.8, 1.1)); x0 = -X / 2 + i * p - .012; lu_ = p * (1.16 if i < n - 1 else 1.02); st = r.normal(0, .008) if A else 0; al = r.normal(0, .004) if A else 0; b = np.linspace(-1.5, 1.5, 17 if A else 5); L = np.linspace(0, 1, 5 if A else 2); g = lambda k_: np.stack([np.stack([0 * b + x0 + l * lu_, giu + al - .016 * (1 - l) * 0 + np.cos(b) * (alto - giu) * k_ * (1 - .10 * l) + (.018 * (1 - l)), np.sin(b) * la * k_ * (1 - .10 * l) + st * (1 - 2 * l)], -1) for l in L]); N = np.tile(np.stack([0 * b, np.cos(b) * la, np.sin(b) * (alto - giu)], -1), (len(L), 1, 1)); N = unit(N); P = g(1.); s.griglia(P, t, COTTO if A else TERRA, N=N, dritto=True, grana=P[..., [0, 2]])
+            if A: P2 = g(.90); s.griglia(P2, t * .7, COTTO, N=-N, dritto=True); s.griglia(np.stack([P[0], P2[0]]), t * .8, COTTO, verso=V(-1, 0, 0)); [s.griglia(np.stack([P[:, k_], P2[:, k_]]), t * .7, COTTO, verso=V(0, -1, 0)) for k_ in (0, -1)]
     # --- porte e finestre ---
     def finestra(s, w, h, scuri=None, ferri=False, legno=TRAVE, luce=1., aperti=True):
         """La finestra sta nel suo vano (0..h), con vetri piccoli, davanzale e scuri aperti contro il muro."""
@@ -345,17 +357,17 @@ class Opera(Cantiere):
         with s.at(*p):
             I = rgb(0x5a5d63); s.tubo([(0, 0, 0), (0, .05, 0), (0, .10, 0), (0, .16, 0), (0, .22, 0)], [.20, .20, .115, .105, .2], I, FERRO, s.lati(20, 6)); s.cassa((.04, .265, 0), (.62, .13, .24), I, FERRO, .018 if s.A else 0); s.tubo([(-.26, .265, 0), (-.42, .275, 0), (-.60, .31, 0)], [.095, .065, .006], I, FERRO, s.lati(16, 5))
     def braci(s, p, w, d, luce=1.):
-        """Un letto di carboni accesi con le lingue di fuoco."""
+        """Un letto di carboni accesi ; le fiamme sono simulate (fuoco.py) e qui se ne segna solo il posto."""
         r = s.r
         with s.at(*p):
             s.palla((0, 0, 0), (w * .48, .07, d * .46), rgb(0xff5a14), LISCIO, s.lati(20, 8), dove='fuoco'); n = 90 if s.A else 9; X = np.stack([r.uniform(-.47, .47, n) * w, 0 * np.arange(n) + .05, r.uniform(-.45, .45, n) * d], 1); ce = np.hypot(X[:, 0] / w, X[:, 2] / d); X[:, 1] += .07 * (1 - np.minimum(1, ce * 2)); caldo = r.rand(n) < np.where(ce < .3, .55, .15); g = r.uniform(.035, .075, n) * (1 if s.A else 1.7); q = scatolina(3 if s.A else 1, .4 if s.A else .0, 5, .15)
             M = np.stack([ry(a) @ rx(a * 3) * k for a, k in zip(r.rand(n) * 6, g)]); [s.stampa(q, M[m], X[m], np.tile(rgb(c), (m.sum(), 1)) * r.uniform(.6, 1.3, m.sum())[:, None], LISCIO, dove=dv) for m, c, dv in ((caldo, 0xff7a22, 'fuoco'), (~caldo, 0x2a2523, None)) if m.any()]
-            for i in range(11 if s.A else 5): x, z, h = (i / (10 if s.A else 4) - .5) * w * .7, (r.rand() - .6) * d * .4, r.uniform(.2, .46); s.tubo([(x, .05, z), (x + r.normal(0, .02), h * .35, z), (x + r.normal(0, .04), h * .7, z), (x + r.normal(0, .05), h, z)], [.045, .055, .03, .002], rgb(0xffa030 if i % 2 else 0xff7a1c), LISCIO, s.lati(10, 4), tappi=False, dove='fiamma')
+            s.fuoco((0, .03, -d * .04), w * .80, d * .66, min(1.35, .75 + w * .55))
             s.lume((0, .35, d * .25), 3. * luce, (1., .38, .08))
     def focolare(s, w, h, acceso=True, c=0x9f988c):
         """Un focolare che sporge dal muro: spalle, arco di conci, cappa e la brace."""
         d, l = .62, .34; piano = min(.5, h * .36); imp = h * .62
-        s.box((0, 0, .0), (w, h * 1.14, .04), 0x0c0a0a, LISCIO, smusso=0); s.box((0, 0, d / 2), (w, piano - .04, d), 0x6d665e, MURO); s.box((0, piano - .05, d / 2 + .03), (w + .08, .08, d + .08), 0x6d665e, CONCIO)
+        s.box((0, 0, .05), (w, h * 1.14, .14), 0x15100d, LISCIO, smusso=0); s.box((0, 0, d / 2), (w, piano - .04, d), 0x6d665e, MURO); s.box((0, piano - .05, d / 2 + .03), (w + .08, .08, d + .08), 0x6d665e, CONCIO)
         for e in (-1, 1):
             for i in range(5): s.pietra((e * (w / 2 + l / 2), i * imp / 5, d / 2), (l + (i % 2) * .05, imp / 5, d + (i % 2) * .04), 0x8f887d if i % 2 else c)
         n = 9; salita = h - imp

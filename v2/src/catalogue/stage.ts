@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { isBeast } from '../sim/data'
+import { isBeast, shipLength } from '../sim/data'
 import { Game } from '../sim/game'
 import type { BeastId, Ship } from '../sim/types'
 import { createBeastMaterials } from '../render/beastMaterial'
@@ -19,8 +19,10 @@ import { beamShape, beamMaterial } from '../render/islandLife'
 import { lantern } from '../render/buildings'
 import { hash } from '../render/voxel'
 import { createShipMaterials } from '../render/shipMaterial'
-import { COLORS, shipGeometry, shipLights, type ShipCategory } from '../render/shipModel'
+import { castleHeight, COLORS, deckHeight, shipBeam, shipGeometry, shipLights, type ShipCategory } from '../render/shipModel'
 import { fineModel, painted } from '../render/fine'
+import { FIRE_LOOP, fireMesh, type Fire } from '../render/fireSheet'
+import { Puffs } from '../render/puffs'
 import { createGlowMaterial, createLandMaterials } from '../render/fineLand'
 import { stowed } from '../render/wagons'
 import { walkers } from './loaded'
@@ -488,6 +490,59 @@ export class Stage {
 		const mesh = this.add(new THREE.Mesh(geometry, hulls[wear].solid), 0, 0, 0.35)
 		if (model.parts.luci) this.glow(mesh, model.parts.luci)
 		mesh.customDepthMaterial = hulls[wear].shadow
+		if (wear) this.ablaze(mesh, category, level, wear)
+	}
+
+	/** Le fiamme simulate, appoggiate a un modello. */
+	private fires(on: THREE.Object3D, fires: Fire[]) {
+		const time = { value: 0 }
+		const mesh = fireMesh(fires, time)
+		this.trash.push(mesh.geometry, mesh.material)
+		on.add(mesh)
+		this.loop ??= FIRE_LOOP
+		this.frames.push(now => void (time.value = now))
+	}
+
+	/** Una nave colpita: fumo grigio se è danneggiata, fuoco e fumo nero se è messa molto male. */
+	private ablaze(ship: THREE.Mesh, category: ShipCategory, level: number, wear: number) {
+		const [length, beam] = [shipLength(level), shipBeam(category, level)]
+		const size = Math.max(0.6, Math.min(1.25, length / 14))
+		// Gli stessi focolai del gioco.
+		const spots = [[0.06, 0.3], [-0.26, -0.2], [0.27, -0.2]].slice(0, wear === 2 ? 3 : 1)
+			.map(([along, across]) => new THREE.Vector3(across * beam, deckHeight(level) + (along < -0.16 ? castleHeight(level) : 0) + 0.02, along * length))
+		if (wear === 2) {
+			this.fires(ship, spots.map(({ x, y, z }) => ({ x, y, z, wide: 1.7 * size, tall: 1.5 * size, kind: 'blaze' as const })))
+			for (const spot of spots) {
+				const halo = glowMesh(0xff7a2a, 2.2 * size, false)
+				halo.mesh.position.copy(spot).y += 0.05
+				ship.add(halo.mesh)
+				this.trash.push(halo.material)
+				const at = new THREE.Object3D()
+				at.position.copy(spot).applyAxisAngle(new THREE.Vector3(0, 1, 0), ship.rotation.y)
+				at.position.y += 0.6 * size
+				this.glares.push({ material: halo.material, share: 0.2, at, color: new THREE.Color(0xff9a4a) })
+				this.glares.push({ material: halo.material, share: 0.35 })
+			}
+		}
+		const puffs = new Puffs()
+		ship.updateMatrixWorld()
+		const sources = spots.map(spot => spot.clone().applyMatrix4(ship.matrixWorld))
+		for (const mesh of puffs.meshes) {
+			this.scene.add(mesh)
+			this.trash.push({ dispose: () => (this.scene.remove(mesh), mesh.geometry.dispose(), (mesh.material as THREE.Material).dispose()) })
+		}
+		let owed = 0
+		const breathe = (dt: number) => {
+			for (owed += dt * (wear === 2 ? 4 : 2.4); owed > 1; owed--)
+				for (const { x, y, z } of sources) {
+					const r = () => Math.random() * 2 - 1
+					puffs.add({ x: x + r() * 0.3, y: y + (wear === 2 ? 1.3 : 0.2) * size, z: z + r() * 0.3, vx: r() * 0.3, vy: 0.6, vz: r() * 0.3, drag: 1, rise: wear === 2 ? 1.5 : 1, from: 0.3 * size, to: (wear === 2 ? 1.5 : 0.9) * size, life: (wear === 2 ? 3 : 2.2) + Math.random(), color: wear === 2 ? [0x2b2826, 0x3a3634, 0x54504d][Math.floor(Math.random() * 3)] : 0x8f8a84, thick: wear === 2 ? 0.72 : 0.36 })
+				}
+			puffs.update(dt)
+		}
+		// Il fumo si trova già alto quando si apre la scheda.
+		for (let i = 0; i < 40; i++) breathe(0.1)
+		this.frames.push((_, dt) => breathe(Math.max(0, dt)))
 	}
 
 	/** Una cosa delle isole ricavata dal modello in alta definizione fatto con Blender. */
@@ -499,6 +554,7 @@ export class Stage {
 		mesh.scale.setScalar(size)
 		if (model.parts.luci) this.glow(mesh, model.parts.luci, this.inner)
 		if (model.parts.dentro) this.glow(mesh, model.parts.dentro, this.inner, false)
+		if (model.head.fuochi) this.fires(mesh, model.head.fuochi.map(([px, py, pz, , wide, , tall]) => ({ x: px, y: py, z: pz, wide, tall, kind: 'hearth' as const })))
 		mesh.customDepthMaterial = skins.shadow
 		return mesh
 	}

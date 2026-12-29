@@ -11,9 +11,18 @@ sabbia = kw.get('terra') == 'sabbia'
 if kw.get('terra') == 'mare': scena.mare(notte=notte)
 elif not ARIA: scena.terreno(max(8, dim * 3), **(dict(colore=((.42, .33, .20), (.56, .46, .30))) if sabbia else {}))
 scena.cielo(notte, (.62, -.50, .62) if not notte else (.9, .15, .55))
+for i, (x, y, z, giro, lar, prof, alt) in enumerate(getattr(c, 'fuochi', [])):
+    import fuoco; fuoco.metti((x, y, z), lar, alt, giro, 'braciere', 11 + i * 23 + int(kw.get('quadro', 0)), notte, prof)
 if notte and hasattr(c, 'lumi'):
     # i lumi dell'edificio: lanterne, finestre, fuochi
-    for p, w, col in c.lumi: l = bpy.data.lights.new('Lume', 'POINT'); l.energy = 26 * w; l.color = col; l.shadow_soft_size = .06; o = bpy.data.objects.new('Lume', l); bpy.context.scene.collection.objects.link(o); o.location = (p[0], -p[2], p[1])
+    for p, w, col in c.lumi: l = bpy.data.lights.new('Lume', 'POINT'); l.energy = 26 * w; l.color = col; l.shadow_soft_size = .06; o = bpy.data.objects.new('Lume', l); bpy.context.scene.collection.objects.link(o); o.location = (p[0], -p[2], p[1]); o.visible_camera = False
+    # la carne della lanterna è accesa da dentro: il lume che la rappresenta illumina il resto, non lei
+    carne = [o for o in bpy.data.objects if o.type == 'MESH' and o.data.materials and o.data.materials[0].name.startswith('Carne viva')]
+    if carne:
+        k = bpy.data.collections.new('Senza lanterna'); [k.objects.link(o) for o in carne]
+        for q in k.collection_objects: q.light_linking.link_state = 'EXCLUDE'
+        for o in bpy.data.objects:
+            if o.type == 'LIGHT' and o.data.type == 'POINT': o.light_linking.receiver_collection = k; o.light_linking.blocker_collection = k
     for o in bpy.data.objects:
         if ' luci ' in o.name or ' fiamma ' in o.name or ' 4' in o.name[-2:]: o.visible_shadow = False
 elif notte:
@@ -26,6 +35,7 @@ if notte and hasattr(c, 'fasci'):
         bpy.ops.mesh.primitive_cone_add(vertices=48, radius1=1.5, radius2=6.2, depth=26, location=(0, 0, 0)); o = bpy.context.object; o.data.transform(__import__('mathutils').Matrix.Translation((0, 0, 13))); o.data.materials.append(materie.fascio(1.15 * k_)); o.location = (o_[0], -o_[2], o_[1]); o.rotation_euler = Vector((d_[0], -d_[2], d_[1])).to_track_quat('Z', 'Y').to_euler(); o.name = 'Fascio'
     o_ = c.fasci[0][0]; bpy.ops.mesh.primitive_uv_sphere_add(radius=3.4, location=(o_[0], -o_[2], o_[1])); o = bpy.context.object; o.data.materials.append(materie.alone(.28)); o.name = 'Alone'
     bpy.context.scene.cycles.volume_bounces = 0
-V_ = dict(cannoni=((.42, .16, 1), 3.4, V(0, 4.3, 2.4)), lanterna=((.7, .12, .75), 5.5, V(0, 14.9, 0)), sotto=((.5, -.7, .8), dim * 1.3, ctr), ingresso=((.28, .12, 1), dim * .55, V(ctr[0], lo[1] + dim * .22, hi[2] * .6)), tetto=((.7, .8, .7), dim * .42, V(ctr[0], hi[1] * .72, 0)), retro=((-.8, .45, -.8), dim * 1.3, ctr), gioco=((1, .816, 1), dim * 1.35, ctr), fianco=((.75, .16, .75), dim * 1.3, ctr), dietro=((-.8, .25, -.6), dim * 1.3, ctr), alto=((.02, 1, .05), dim * 1.4, ctr), vicino=((.8, .3, .6), dim * .42, ctr + V(0, dim * .12, 0)), chioma=((.6, .1, .8), dim * .30, V(ctr[0], hi[1] - dim * .28, hi[2] * .5)), tronco=((.8, .25, .6), dim * .30, V(0, dim * .13, 0)), lato=((1, .12, .0), dim * 1.12, ctr), davanti=((.25, .15, 1), dim * .9, ctr), testa=((.9, .2, .5), dim * .34, V(ctr[0], hi[1] - dim * .14, hi[2] - dim * .16)))
+OC = dict(polpo=(8.6, 13.4, 8.4, 9), kraken=(12, 17.6, 13.6, 14), pescatrice=(8.6, 13.2, 10, 8), serpente=(4, 30.4, 21, 7), squalo=(16.4, 1.7, 21.4, 8), granchio=(5.2, 9, 10, 9)).get(nome, (0, 0, 0, 5)); OP = V(*OC[:3]) * .2 + V(0, getattr(c, 'ALZA', 0), 0)
+pf = [q for (d, k), q in c.pezzi.items() if k == 44] if c.pezzi and isinstance(next(iter(c.pezzi)), tuple) else []; FP = max((p.mean(0) for q in pf for p in q['P']), key=lambda p: p @ V(.6, .3, .8), default=ctr); V_ = dict(fiore=((.45, .45, 1), .34, FP), colmo=((1, .28, .55), dim * .16, V(hi[0] - dim * .02, hi[1] - dim * .04, 0)) if nome not in ('forno',) else ((.9, .3, .75), 1.5, V(2.0, 3.55, 0)), occhio=((.75, .2, 1), OC[3] * .2 * 1.5, OP), profilo=((1, .15, .02), OC[3] * .2 * 1.5, OP), esca=((.55, .05, 1), 2.6, V(0, 3.6 + .75, 4.7)), cannoni=((.42, .16, 1), 3.4, V(0, 4.3, 2.4)), lanterna=((.7, .12, .75), 5.5, V(0, 14.9, 0)), sotto=((.5, -.7, .8), dim * 1.3, ctr), ingresso=((.28, .12, 1), dim * .55, V(ctr[0], lo[1] + dim * .22, hi[2] * .6)), tetto=((.7, .8, .7), dim * .42, V(ctr[0], hi[1] * .72, 0)), retro=((-.8, .45, -.8), dim * 1.3, ctr), gioco=((1, .816, 1), dim * 1.35, ctr), fianco=((.75, .16, .75), dim * 1.3, ctr), dietro=((-.8, .25, -.6), dim * 1.3, ctr), alto=((.02, 1, .05), dim * 1.4, ctr), vicino=((.8, .3, .6), dim * .42, ctr + V(0, dim * .12, 0)), chioma=((.6, .1, .8), dim * .30, V(ctr[0], hi[1] - dim * .28, hi[2] * .5)), tronco=((.8, .25, .6), dim * .30, V(0, dim * .13, 0)), lato=((1, .12, .0), dim * 1.12, ctr), davanti=((.25, .15, 1), dim * .9, ctr), testa=((.9, .2, .5), dim * .34, V(ctr[0], hi[1] - dim * .14, hi[2] - dim * .16)))
 for v in viste: d, w, k = V_[v]; scena.scatta(kw.get('pre', nome + '_') + v, k, d, w * float(kw.get('largo', 1)), cartella=cart)
 if 'salva' in kw: bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(kw['salva']), compress=True)

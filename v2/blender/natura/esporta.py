@@ -18,5 +18,5 @@ def fai(nome, seme):
         if b and DA == 'mostri': l['pose'] = [(q['P'], q['N']) for q in (b.posa(k / QUADRI, k < QUADRI).insieme(su) for k in range(QUADRI + 1))]
     l = c.insieme(lambda dove, k: dove == 'dentro')  # ciò che un lume rischiara dentro: si vede dai vani, ma non illumina i muri fuori
     if len(l['P']): parti['dentro'] = l
-    leggera.scrivi(os.path.join(a[0], f'{nome}{seme}.bin'), parti)
+    fu = [[round(float(q), 3) for q in p] for p in getattr(c, 'fuochi', [])]; leggera.scrivi(os.path.join(a[0], f'{nome}{seme}.bin'), parti, dict(fuochi=fu) if fu else None)
 for q in a[1:]: n, s = q.split(':'); fai(n, int(s))
