@@ -8,10 +8,33 @@ export const randomInt = (max: number): number => {
 }
 
 /**
- * Calculates the distance between two points
+ * Calculates the distance between two points.
+ * Can be called either with Position objects or individual coordinates.
  */
-export const calculateDistance = (from: Position, to: Position): number => {
-	return Math.floor(Math.sqrt(Math.pow(to.x - from.x, 2) + Math.pow(to.y - from.y, 2)))
+export const calculateDistance = (
+	fromX: number | Position,
+	fromY: number | Position,
+	toX?: number,
+	toY?: number
+): number => {
+	// If called with Position objects
+	if (typeof fromX === 'object' && typeof fromY === 'object') {
+		const from = fromX as Position
+		const to = fromY as Position
+		return Math.floor(Math.sqrt(Math.pow(to.x - from.x, 2) + Math.pow(to.y - from.y, 2)))
+	}
+
+	// If called with individual coordinates
+	if (
+		typeof fromX === 'number' &&
+		typeof fromY === 'number' &&
+		typeof toX === 'number' &&
+		typeof toY === 'number'
+	) {
+		return Math.floor(Math.sqrt(Math.pow(toX - fromX, 2) + Math.pow(toY - fromY, 2)))
+	}
+
+	throw new Error('Invalid arguments for calculateDistance')
 }
 
 /**

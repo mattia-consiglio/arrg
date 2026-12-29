@@ -1,21 +1,29 @@
-import { GameProvider } from "./context/GameContext";
+import { GameProvider, useGameContext } from "./context/GameContext";
 import GameMap from "./components/Map";
-import PlayerStats from "./components/PlayerStats";
-import DayCycle from "./components/DayCycle";
-import ShopButton from "./components/ShopButton";
 import HpBar from "./components/HpBar";
+import GameStatus from "./components/GameStatus";
+import VictoryScreen from "./components/VictoryScreen";
+import DefeatScreen from "./components/DefeatScreen";
 import "./App.css";
+
+function GameContent() {
+	const { isGameOver, isVictory, restartGame } = useGameContext();
+
+	return (
+		<div className="app">
+			<HpBar />
+			<GameStatus />
+			<GameMap />
+			{isGameOver && isVictory && <VictoryScreen onRestart={restartGame} />}
+			{isGameOver && !isVictory && <DefeatScreen onRestart={restartGame} />}
+		</div>
+	);
+}
 
 function App() {
 	return (
 		<GameProvider>
-			<div className="app">
-				<DayCycle />
-				<PlayerStats />
-				<ShopButton />
-				<HpBar />
-				<GameMap />
-			</div>
+			<GameContent />
 		</GameProvider>
 	);
 }

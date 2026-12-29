@@ -1,0 +1,79 @@
+name: Test
+
+# Parte su ogni pull request, qualunque sia il ramo a cui punta.
+# Su main serve anche a tenere pronte le dipendenze per le altre.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Un nuovo push annulla l'esecuzione superata.
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+# "Codice" e "Test del gioco" sono obbligatori per unire a main: partono sempre,
+# e se cambiano solo testi finiscono subito con esito buono, così non bloccano l'unione.
+jobs:
+  codice:
+    name: Codice
+    runs-on: ubuntu-latest # macchina standard: gratuita nei progetti pubblici
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: gioco
+        name: Cambia il gioco?
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: |
+          if [ "$EVENTO" = pull_request ] && ! git diff --name-only HEAD^1 HEAD | grep -qvE '\.md$|^(sources|docs|\.vscode)/'; then
+            echo "Cambiano solo testi: niente da provare."
+          else
+            echo "cambia=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gioco.outputs.cambia
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.gioco.outputs.cambia
+        run: npm ci --no-audit --no-fund
+      - if: steps.gioco.outputs.cambia
+        run: npm run lint
+      - if: steps.gioco.outputs.cambia
+        run: npm run build
+
+  test:
+    name: Test del gioco
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: gioco
+        name: Cambia il gioco?
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: |
+          if [ "$EVENTO" = pull_request ] && ! git diff --name-only HEAD^1 HEAD | grep -qvE '\.md$|^(sources|docs|\.vscode)/'; then
+            echo "Cambiano solo testi: niente da provare."
+          else
+            echo "cambia=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gioco.outputs.cambia
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.gioco.outputs.cambia
+        run: npm ci --no-audit --no-fund
+      - if: steps.gioco.outputs.cambia
+        run: npm test --if-present

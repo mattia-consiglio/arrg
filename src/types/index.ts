@@ -6,6 +6,17 @@ export interface Resources {
 	food: number
 }
 
+// Game state interfaces
+export interface GameState {
+	currentTurn: number
+	dayTime: 'day' | 'night'
+	dayCount: number
+	turnInDay: number
+	isPlayerTurn: boolean
+	targetedEnemyId: number | null
+	portsBeingConquered: Record<string, number> // portId -> turnsOccupied
+}
+
 export interface ShipTemplate {
 	level: number
 	hp: number
@@ -17,6 +28,7 @@ export interface ShipTemplate {
 	motionRange: number
 	attackRange: number
 	speed: number
+	xpNeeded: number
 	sprites: {
 		player: string[]
 		bot: string[]
@@ -24,10 +36,12 @@ export interface ShipTemplate {
 }
 
 export interface Port {
+	id: string
 	direction: 'nord' | 'sud' | 'est' | 'ovest'
 	owner: 'player' | 'bot'
 	interactionCells: { x: number; y: number }[]
 	deadZones: { x: number; y: number }[]
+	position: Position
 }
 
 export interface MapCell {
@@ -42,6 +56,8 @@ export interface MapCell {
 	isMolo?: boolean
 	isAmichevole?: boolean
 	isNemico?: boolean
+	isReachable?: boolean
+	isAttackable?: boolean
 }
 
 export interface Position {
@@ -52,6 +68,12 @@ export interface Position {
 export type ShipType = 'player' | 'bot'
 export type Direction = 'up' | 'down' | 'left' | 'right'
 
+export interface Barrel {
+	id: string
+	position: Position
+	resources: Resources
+}
+
 export interface EnemyShip {
 	id: number
 	position: Position
@@ -59,6 +81,12 @@ export interface EnemyShip {
 	hp: number
 	maxHp: number
 	type: 'bot'
+	resources: Resources
+	attackRange: number
+	motionRange: number
+	cannonPower: number
+	isTargeted: boolean
+	isReturningToPort: boolean
 }
 
 export interface GameContextType {
@@ -69,9 +97,23 @@ export interface GameContextType {
 	playerLevel: number
 	playerHp: number
 	playerMaxHp: number
+	playerAttackRange: number
+	playerMotionRange: number
+	playerCannonPower: number
 	enemyShips: EnemyShip[]
+	barrels: Barrel[]
+	gameState: GameState
 	isDragging: boolean
 	isShipMoving: boolean
+	reachableCells: Position[]
+	attackableCells: Position[]
+	isGameOver: boolean
+	isVictory: boolean
+	isBotTurn: boolean
+	isAnimatingEnemyShips: boolean
+	currentAnimatingShipIndex: number
+
+	// Methods
 	setIsDragging: (isDragging: boolean) => void
 	setIsShipMoving: (isMoving: boolean) => void
 	movePlayer: (x: number, y: number) => void
@@ -82,4 +124,11 @@ export interface GameContextType {
 	updatePlayerHp: (hp: number) => void
 	updatePlayerMaxHp: (maxHp: number) => void
 	placePlayerInFriendlyPort: () => void
+	attackEnemy: (enemyId: number) => void
+	targetEnemy: (enemyId: number) => void
+	endTurn: () => void
+	collectBarrel: (barrelId: string) => void
+	calculateReachableCells: () => void
+	calculateAttackableCells: () => void
+	restartGame: () => void
 }

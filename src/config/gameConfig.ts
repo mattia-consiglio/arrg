@@ -22,11 +22,12 @@ export const SHIPS_TEMPLATE: ShipTemplate[] = [
 		maxHp: 100,
 		cannonPower: 10,
 		cannonAmount: 1,
-		maxStorage: 10,
+		maxStorage: 20,
 		crew: 5,
 		motionRange: 3,
 		attackRange: 2,
 		speed: 1,
+		xpNeeded: 0,
 		sprites: {
 			player: [
 				'/sprites/Left_playership.png',
@@ -48,11 +49,12 @@ export const SHIPS_TEMPLATE: ShipTemplate[] = [
 		maxHp: 150,
 		cannonPower: 15,
 		cannonAmount: 2,
-		maxStorage: 15,
+		maxStorage: 30,
 		crew: 8,
 		motionRange: 4,
 		attackRange: 3,
 		speed: 1.2,
+		xpNeeded: 100,
 		sprites: {
 			player: [
 				'/sprites/Left_playership.png',
@@ -74,11 +76,12 @@ export const SHIPS_TEMPLATE: ShipTemplate[] = [
 		maxHp: 200,
 		cannonPower: 20,
 		cannonAmount: 3,
-		maxStorage: 20,
+		maxStorage: 40,
 		crew: 12,
 		motionRange: 5,
 		attackRange: 4,
 		speed: 1.4,
+		xpNeeded: 300,
 		sprites: {
 			player: [
 				'/sprites/Left_playership.png',

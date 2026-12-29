@@ -1,19 +1,16 @@
 .shop-button {
-	position: fixed;
-	bottom: 220px;
-	right: 20px;
 	background-color: #27ae60;
 	color: white;
-	padding: 12px 20px;
-	border-radius: 50px;
+	padding: 10px 15px;
+	border-radius: 5px;
 	display: flex;
 	align-items: center;
 	gap: 10px;
 	cursor: pointer;
 	box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-	z-index: 100;
 	transition: all 0.2s ease;
 	font-weight: bold;
+	justify-content: center;
 }
 
 .shop-button:hover {
