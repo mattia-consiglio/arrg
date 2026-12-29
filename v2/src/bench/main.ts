@@ -40,7 +40,7 @@ const now = make('p', { className: 'now', hidden: true })
 const report = make('pre', { hidden: true })
 const copy = make('button', { type: 'button', hidden: true, onclick: () => void navigator.clipboard.writeText(report.textContent ?? '').then(() => (copy.textContent = 'Copiato')) }, 'Copia il rapporto')
 const start = make('button', { type: 'button', onclick: () => void go() }, 'Comincia')
-const intro = make('p', {}, 'Disegna le stesse scene prima con WebGL e poi con WebGPU, e misura quanto ci mettono. Dove si può le ridisegna anche «a fondo», cioè nel modo che conviene di più a ognuno. Dura circa quattro minuti: tieni la pagina aperta e in primo piano. Meglio con il telefono carico e non caldo.')
+const intro = make('p', {}, 'Disegna le stesse scene prima con WebGL e poi con WebGPU, e misura quanto ci mettono. Dove si può le ridisegna anche «a fondo», cioè nel modo che conviene di più a ognuno. Dura circa cinque minuti: tieni la pagina aperta e in primo piano. Meglio con il telefono carico e non caldo.')
 document.body.append(make('div', { className: 'panel' }, now, make('h1', {}, 'WebGL contro WebGPU'), intro, start, copy, report))
 
 async function measure(engine: Engine, build: Trial['build'], deep: boolean): Promise<Score> {
@@ -113,7 +113,7 @@ async function go() {
 	const old = webgl()
 	const fresh = await webgpu()
 	const lines = [
-		`WebGL contro WebGPU, seconda versione, ${new Date().toLocaleString('it-IT')}`,
+		`WebGL contro WebGPU, terza versione, ${new Date().toLocaleString('it-IT')}`,
 		`Browser: ${navigator.userAgent}`,
 		`Scheda video: ${old.card}${fresh ? ` / ${fresh.card}` : ''}`,
 		`Disegno: ${old.canvas.width}x${old.canvas.height}, ${navigator.hardwareConcurrency} processori`,
@@ -123,6 +123,7 @@ async function go() {
 	for (const [i, trial] of trials.entries()) {
 		const ways = (fresh ? [old, fresh] : [old]).flatMap(engine => {
 			// WebGPU a fondo disegna sempre diretto, anche dove la scena è la stessa.
+			if (trial.best) return [{ engine, name: `${engine.name} a fondo`, build: trial.build, deep: true, scores: [] as Score[] }]
 			const deep = trial.deep?.[engine.name] ?? (engine.direct && trial.build)
 			const plain = { engine, name: engine.name as string, build: trial.build, deep: false, scores: [] as Score[] }
 			return deep ? [plain, { engine, name: `${engine.name} a fondo`, build: deep, deep: true, scores: [] as Score[] }] : [plain]

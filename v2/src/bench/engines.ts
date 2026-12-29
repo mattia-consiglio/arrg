@@ -14,6 +14,8 @@ export interface Engine {
 	direct?(scene: THREE.Scene, camera: THREE.Camera): void
 	/** Si avvera quando la scheda video ha finito tutto ciò che le si è chiesto fin qui. */
 	finished(): Promise<void>
+	/** Disegna su un'immagine invece che sullo schermo. Solo WebGL: WebGPU quei conti li fa con `compute`. */
+	paint?(scene: THREE.Scene, camera: THREE.Camera, target: THREE.WebGLRenderTarget): void
 	/** Fa eseguire un calcolo alla scheda video. Solo WebGPU. */
 	compute?(node: unknown): void
 	faults: string[]
@@ -58,6 +60,11 @@ export function webgl(): Engine {
 		name: 'WebGL', canvas, faults, lost: false,
 		card: String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
 		render: (scene, camera) => renderer.render(scene, camera),
+		paint(scene, camera, target) {
+			renderer.setRenderTarget(target)
+			renderer.render(scene, camera)
+			renderer.setRenderTarget(null)
+		},
 		async finished() {
 			const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
 			if (!sync) return

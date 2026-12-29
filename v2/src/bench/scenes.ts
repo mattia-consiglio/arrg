@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { cos, dot, float, Fn, fract, floor, instancedArray, instanceIndex, max, mix, normalize, positionGeometry, sin, smoothstep, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
-import { MeshBasicNodeMaterial, NodeMaterial, type Node } from 'three/webgpu'
+import { attribute, cos, dot, float, Fn, fract, floor, instancedArray, instanceIndex, max, mix, normalize, positionGeometry, sin, smoothstep, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl'
+import { MeshBasicNodeMaterial, MeshPhongNodeMaterial, NodeMaterial, type Node } from 'three/webgpu'
 import { Buoys } from '../render/buoys'
 import { Cast, drawPerson, loadOf, lookOf, type Pose } from '../render/figures'
 import { March } from '../render/gait'
@@ -16,6 +16,9 @@ import type { Ship } from '../sim/types'
 import { clustered, culledMesh, type Cluster } from './clusters'
 import { crowdByCard, culledByCard, recorded, walkedByCard } from './deep'
 import type { Engine } from './engines'
+import { GOALS, groundOf, type Ground } from './ground'
+import { basins, livingByCard, livingByHand } from './living'
+import { throngByCard, throngByHand } from './throng'
 
 /** Una scena pronta: `step` la manda avanti di un fotogramma. */
 export interface Sample {
@@ -28,6 +31,8 @@ export interface Trial {
 	why: string
 	build(engine: Engine): Sample
 	/** La stessa scena, disegnata come conviene di più a quel motore. */
+	/** Questa scena esiste solo nel modo che conviene di più a ogni motore. */
+	best?: true
 	deep?: Partial<Record<Engine['name'], (engine: Engine) => Sample>>
 }
 
@@ -398,6 +403,93 @@ function computedDrops(): Sample {
 	}
 }
 
+/** L’isola già costruita, per le prove. */
+export const landed = () => ready!
+
+let land: Ground | null = null
+
+/**
+ * L'isola con tutto dentro: mille persone che si vanno incontro, navi che smuovono il mare, una fontana di gocce, e la
+ * telecamera che gira attorno. Di notte anche fuochi e lampade, ognuna con le sue ombre. Ogni motore la fa come gli conviene di più.
+ */
+const alive = (night: boolean): Trial['build'] => engine => {
+	Object.assign(lod, { slack: 0, shade: 0 })
+	const { terrain, shapes } = ready!
+	const { x, z } = terrain.quarters[0].at(6, 0)
+	land ??= groundOf(terrain, shapes.map(s => s.geometry), x, z)
+	const rounds = basins(land)
+	const scene = lit(x, z)
+	if (night) {
+		scene.sun.color.set(0x8fa8ff)
+		scene.sun.intensity = 0.55
+		for (const thing of scene.children) if (thing instanceof THREE.HemisphereLight) thing.intensity = 0.28
+	}
+	const { camera } = view(50, x, z)
+	const card = engine.name === 'WebGPU'
+	const ships = rounds.map((_, i) => shipGeometry({ category: 'flagship', level: 3 + i, owner: i % 2 ? 'enemy' : 'player', faction: null } as unknown as Ship))
+	let before: ((engine: Engine) => void) | null = null
+	let [living, throng]: [ReturnType<typeof livingByHand> | ReturnType<typeof livingByCard> | null, ReturnType<typeof throngByHand> | null] = [null, null]
+	let hull: THREE.Material
+	if (card) {
+		const own = livingByCard(land, rounds, night)
+		living = own
+		const skin = (side: THREE.Side) => {
+			const material = new MeshPhongNodeMaterial({ side, shadowSide: side, shininess: 34, specular: 0x6f7f86 })
+			const color = attribute('color', 'vec3') as Node<'vec3'>
+			material.colorNode = color
+			own.light(material, color)
+			return material
+		}
+		const [soil, solid] = [skin(THREE.FrontSide), skin(THREE.DoubleSide)]
+		hull = solid
+		before = culledByCard(scene, camera, scene.sun, shapes.map(({ ground, geometry, clusters }) => ({ geometry, clusters, material: ground ? soil : solid })))
+		throng = throngByCard(land, plain(), own.light, uniformArray(Array.from({ length: GOALS }, () => new THREE.Vector4()), 'vec4'))
+	} else {
+		const own = livingByHand(land, rounds, night)
+		living = own
+		const { ground: soil, solid } = plain()
+		own.light(soil)
+		own.light(solid)
+		hull = solid
+		for (const { ground, geometry, clusters } of shapes) {
+			const mesh = culledMesh(geometry, ground ? soil : solid, clusters)
+			mesh.castShadow = mesh.receiveShadow = true
+			scene.add(mesh)
+		}
+		throng = throngByHand(land, plain(), own.light)
+	}
+	const fleet = ships.map(geometry => {
+		const mesh = new THREE.Mesh(geometry, hull)
+		mesh.scale.setScalar(0.75)
+		mesh.castShadow = mesh.receiveShadow = true
+		return mesh
+	})
+	const fountain = card ? computedDrops() : thrownDrops()
+	const jet = fountain.scene.children[0]
+	jet.position.set(x, 2, z)
+	jet.scale.setScalar(0.5)
+	scene.add(living.group, throng.group, jet, ...fleet)
+	// Il sole di WebGPU guarda solo il suo livello: chi fa ombra deve starci.
+	if (card) scene.traverse(thing => thing.layers.mask === 1 && (thing as THREE.Mesh).isMesh && thing.layers.enable(1))
+	const { boats } = living
+	return {
+		scene, camera,
+		step(n, engine) {
+			const turn = Math.PI / 4 + n * 0.004
+			camera.position.set(x + Math.cos(turn) * 141, 141, z + Math.sin(turn) * 141)
+			camera.lookAt(x, 0, z)
+			before?.(engine)
+			throng.step(n, engine)
+			living.step(n, engine, throng)
+			fountain.step(n, engine)
+			fleet.forEach((ship, i) => {
+				ship.position.set(boats[i].x, Math.sin(n * 0.03 + i) * 0.08, boats[i].z)
+				ship.rotation.set(Math.sin(n * 0.025 + i) * 0.03, boats[i].heading, Math.cos(n * 0.03 + i) * 0.04)
+			})
+		},
+	}
+}
+
 export const TRIALS: Trial[] = [
 	{ name: 'Porto da vicino', why: 'case, erba e alberi con le ombre, come si vede giocando', build: island(46), deep: { WebGL: island(46, 'clusters'), WebGPU: island(46, 'card') } },
 	{ name: 'Isola intera', why: 'tutta l’isola più grande a dettagli pieni, con le ombre', build: island(150), deep: { WebGL: island(150, 'clusters'), WebGPU: island(150, 'card') } },
@@ -407,4 +499,6 @@ export const TRIALS: Trial[] = [
 	{ name: '1500 oggetti separati', why: 'pesa comandarli uno per uno', build: crates, deep: { WebGPU: replayed(crates) } },
 	{ name: 'Mare a tutto schermo', why: 'pesa solo il calcolo dei punti', build: sea },
 	{ name: '30 mila gocce', why: 'le muove il processore; a fondo, la scheda video da partenza e velocità', build: drops, deep: { WebGL: thrownDrops, WebGPU: computedDrops } },
+	{ name: 'Folla sull’isola', why: 'mille persone si vanno incontro e si scansano, con navi, onde, gocce e telecamera che gira', build: alive(false), best: true },
+	{ name: 'Isola di notte', why: 'come sopra, più 24 fuochi e oltre cento lampade che fanno ombra', build: alive(true), best: true },
 ]
