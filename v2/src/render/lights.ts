@@ -99,6 +99,8 @@ export class Lights {
 	private readonly scene = new THREE.Scene()
 	private readonly places = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4)
 	private readonly colors = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4)
+	/** Dal centro della luce a terra alla lampada: l'alone nell'aria sta attorno al vetro, non dove cade la luce. */
+	private readonly backs = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2)
 	private readonly geometry = new THREE.InstancedBufferGeometry()
 	private readonly size = new THREE.Vector2()
 	private readonly clear = new THREE.Color()
@@ -119,19 +121,21 @@ export class Lights {
 		geometry.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7])
 		geometry.setAttribute('aPlace', this.places)
 		geometry.setAttribute('aColor', this.colors)
-		for (const attribute of [this.places, this.colors]) attribute.setUsage(THREE.DynamicDrawUsage)
+		geometry.setAttribute('aBack', this.backs)
+		for (const attribute of [this.places, this.colors, this.backs]) attribute.setUsage(THREE.DynamicDrawUsage)
 		// `aPlace.w` è il raggio, `aColor.w` quanto la lampada sta sopra il terreno.
 		const material = (name: string, air: boolean) =>
 			new THREE.ShaderMaterial({
 				name,
 				vertexShader: `
 				attribute vec4 aPlace, aColor;
+				attribute vec2 aBack;
 				varying vec2 vAt;
 				varying vec3 vColor;
 				void main() {
 					vAt = position.xy;
 					vColor = aColor.rgb * (position.z > 0.5 ? ${air ? '0.20 : 0.13' : '0.55 : 1.0'});
-					vec4 at = viewMatrix * vec4(aPlace.xyz, 1.0);
+					vec4 at = viewMatrix * vec4(aPlace.xyz + vec3(aBack.x, 0.0, aBack.y), 1.0);
 					if (position.z > 0.5) at.xy += position.xy * aPlace.w * ${air ? '0.36' : '0.5'};
 					else at = viewMatrix * vec4(aPlace.x + position.x * aPlace.w, aPlace.y - aColor.w, aPlace.z - position.y * aPlace.w, 1.0);
 					gl_Position = projectionMatrix * at;
@@ -242,6 +246,7 @@ export class Lights {
 		if (power < 0.01 || this.count >= MAX) return
 		if (!lamp.vague && power > 0.06) this.lamps.push(lamp)
 		this.places.setXYZW(this.count, x, y, z, reach)
+		this.backs.setXY(this.count, lamp.from ? (lamp.from.x - x) * 0.85 : 0, lamp.from ? (lamp.from.z - z) * 0.85 : 0)
 		this.colors.setXYZW(this.count++, color.r * power, color.g * power, color.b * power, y - floor)
 	}
 
@@ -272,9 +277,9 @@ export class Lights {
 		this.geometry.instanceCount = this.count
 		this.haze.visible = this.count > 0
 		this.castShades()
-		for (const attribute of [this.places, this.colors]) {
+		for (const attribute of [this.places, this.colors, this.backs]) {
 			attribute.clearUpdateRanges()
-			attribute.addUpdateRange(0, this.count * 4)
+			attribute.addUpdateRange(0, this.count * attribute.itemSize)
 			attribute.needsUpdate = true
 		}
 		const { x, y } = renderer.getDrawingBufferSize(this.size)

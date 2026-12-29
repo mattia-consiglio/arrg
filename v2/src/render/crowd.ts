@@ -17,6 +17,8 @@ export interface Body {
 	stuck: number
 	/** Quanto forte chiede strada: 0 se non la chiede. Nelle strettoie passa chi insiste di più, gli altri tornano indietro. */
 	push: number
+	/** Bloccato da molto: può sfiorare ciò che gli altri portano, mai i corpi. */
+	readonly narrow?: boolean
 	/** Dove arriva l'attrezzo di chi lavora: gli altri ci girano attorno. */
 	readonly sweep?: Disc
 }
@@ -69,7 +71,7 @@ export class Crowd {
 				const far = Math.hypot(to.x - x, to.z - z)
 				if (far >= from.r + r) continue
 				const nearer = Math.hypot(from.x - x, from.z - z) - far
-				if (nearer > (far < from.core + core ? 1e-6 : step * 0.45)) return false
+				if (nearer > (far < from.core + core ? 1e-6 : step * (me.narrow ? 2 : 0.45))) return false
 			}
 		return !!me.sweep?.r || !this.swept(from, to)
 	}

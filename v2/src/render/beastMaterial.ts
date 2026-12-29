@@ -125,7 +125,7 @@ function skinTexture(relief: Hide['relief']) {
 	const texture = new THREE.DataTexture(data, SKIN, SKIN, THREE.RGBAFormat)
 	texture.wrapS = texture.wrapT = THREE.RepeatWrapping
 	// Come nel mare: da vicino si vedono i quadretti, piccoli, da lontano tutto si fonde.
-	texture.magFilter = THREE.NearestFilter
+	texture.magFilter = THREE.LinearFilter
 	texture.minFilter = THREE.LinearMipmapLinearFilter
 	texture.generateMipmaps = true
 	texture.needsUpdate = true

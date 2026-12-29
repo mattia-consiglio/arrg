@@ -14,7 +14,7 @@ import { Course } from './trails'
 import { hash } from './voxel'
 
 /** Unità al secondo: a mani vuote, carichi, falciando e correndo. */
-const PACES = { walk: 1.32, laden: 1.12, reap: 0.62, run: 2.7 }
+const PACES = { walk: 1.32, laden: 1.12, reap: 0.62, run: 2.7, late: 1.6 }
 /** Quanto in fretta si prende velocità e ci si ferma. */
 const PUSH = 4
 /** Quanto la falce arriva davanti ai piedi. */
@@ -287,11 +287,18 @@ class Person implements Pose, Body {
 	private relent(dt: number) {
 		const { held } = this
 		held.truce -= dt
-		if (!this.push || Math.hypot(this.x - held.x, this.z - held.z) > 1.5) Object.assign(held, { x: this.x, z: this.z, secs: 0 })
+		if (Math.hypot(this.x - held.x, this.z - held.z) > 1.5) Object.assign(held, { x: this.x, z: this.z, secs: 0 })
+		// Tra un'insistenza e l'altra il conto cala piano, non si azzera: due che si danno il cambio non si sbloccherebbero mai.
+		else if (!this.push) held.secs = Math.max(0, held.secs - dt * 0.4)
 		else if ((held.secs += dt) > 9) {
 			Object.assign(held, { secs: 0, truce: 5 + this.luck * 8 })
 			this.push = 0
 		}
+	}
+
+	/** Bloccato da un pezzo: stringe i gomiti e passa anche sfiorando gli altri. */
+	get narrow() {
+		return this.held.secs > 5 || this.held.truce > 0
 	}
 
 	private insist(push: number) {
@@ -374,7 +381,11 @@ export class Townsfolk {
 
 	constructor(private readonly quarter: Quarter, private readonly terrain: Terrain, materials: IslandMaterials, private readonly particles: Particles) {
 		const { port, work, site, yaw, annex } = quarter
-		this.homes = terrain.homes(quarter).filter(home => terrain.ground(home) >= 0.35).map(home => {
+		this.homes = terrain.homes(quarter).filter(home => {
+			// Una casa con la porta sull'acqua resta vuota: per rientrare si dovrebbe fare il giro dell'isola.
+			const [side, ahead] = doorstep(home.seed)
+			return terrain.ground(home) >= 0.35 && terrain.ground(facing(home, home.yaw, side, ahead + 2.2)) >= 0.35
+		}).map(home => {
 			const [side, ahead] = doorstep(home.seed)
 			const { stand, face } = garden(home.seed)
 			const beside = facing(home, home.yaw, ...stand)
@@ -596,7 +607,8 @@ export class Townsfolk {
 	private *knock(me: Person, home: number): Routine {
 		const { door, yaw } = this.homes[home]
 		this.bound[home].add(me)
-		yield { to: facing(door, yaw, 0, 0.9) }
+		// È notte: si affretta il passo, anche perché i campi possono essere lontani.
+		yield { to: facing(door, yaw, 0, 0.9), pace: this.hour.rest ? PACES.late : undefined }
 		// Chi facendo posto è finito nel vano della porta entra per primo: da lì non potrebbe scansarsi.
 		while (this.doors[home] && !this.within(me, home)) yield { do: 'wait', secs: 0.4, face: door }
 	}

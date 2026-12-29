@@ -1,6 +1,6 @@
 import type { Builder, Paint } from './builder'
 import { bars, boxed, fish, gem, GEMS, GOLD, ingot, loaf, rings } from './cargo'
-import { bush } from './flora'
+import { bush, flowers } from './flora'
 import { POND } from './pond'
 import type { GoodId } from '../sim/types'
 import { SPAN } from './islandSkin'
@@ -130,7 +130,22 @@ function pane(b: Builder, w: number, h: number, shutters: number | null) {
 	b.box([0, 0, 0.03], [0.05, h, 0.05], TIMBER, 'y')
 	b.box([0, h * 0.48, 0.03], [w, 0.05, 0.05], TIMBER)
 	if (shutters !== null) for (const s of SIDES) b.box([s * (w * 0.76 + 0.03), -0.02, 0.05], [w * 0.5, h + 0.04, 0.06], { skin: 'plank', color: shutters }, 'y')
+	// Lastre grandi non se ne sapevano fare: una vetrina è una griglia di vetri piccoli.
+	if (w > 1.5) {
+		for (let i = 1; i < 6; i++) if (i !== 3) b.box([(i / 6 - 0.5) * w, 0, 0.07], [0.035, h, 0.05], TIMBER, 'y')
+		for (const v of [0.24, 0.74]) b.box([0, h * v, 0.07], [w, 0.035, 0.05], TIMBER)
+		for (const s of SIDES) b.box([s * (w / 2 + 0.04), -0.02, 0.02], [0.1, h + 0.06, 0.12], TIMBER, 'y')
+	}
 	for (const s of SIDES) for (const v of [0.02, 0.54]) b.lamp([s * w * 0.26, v * h, 0.07], w * 0.42, h * 0.42)
+}
+
+/** Una feritoia: due spallette, soglia e architrave di pietra attorno a un taglio stretto e buio. Il muro è a `z` zero. */
+export function loophole(b: Builder, high: number, seed: number, lit: boolean) {
+	b.poly([[-0.1, 0, 0.05], [0.1, 0, 0.05], [0.1, high, 0.05], [-0.1, high, 0.05]], { skin: 'plain', color: 0x121315 })
+	for (const s of SIDES) b.stone([s * 0.155, -0.02, 0], [0.17, high + 0.04, 0.24], seed + s, 0xb3ab9d)
+	b.stone([0, -0.18, 0.01], [0.56, 0.17, 0.26], seed + 5, 0xaaa397)
+	b.stone([0, high, 0.01], [0.56, 0.2, 0.26], seed + 7, 0xaaa397)
+	if (lit) b.lamp([0, 0.06, 0.07], 0.12, high - 0.12)
 }
 
 function door(b: Builder, w: number, h: number) {
@@ -165,7 +180,7 @@ export function cask(b: Builder, [x, y, z]: P, size = 1) {
 	for (let i = 0; i < staves; i++) {
 		const [a0, a1] = [(i / staves) * TAU + 0.012, ((i + 1) / staves) * TAU - 0.012]
 		const tone = 0.8 + hash(i, size * 10 + x * 3) * 0.42
-		b.at(x, y, z, 0, () => b.loft([0, 0.25, 0.5, 0.75, 1].map(t => ({ y: t * tall, rx: belly(t), rz: belly(t), light: tone * (0.62 + t * 0.38) })), 1, { skin: 'plank', color: 0x9a693c }, { arc: [a0, a1] }))
+		b.at(x, y, z, 0, () => b.loft([0, 0.25, 0.5, 0.75, 1].map(t => ({ y: t * tall, rx: belly(t), rz: belly(t), light: tone * (0.62 + t * 0.38) })), 1, { skin: 'plank', color: 0x9a693c }, { arc: [a0, a1], upright: true }))
 	}
 	b.lathe([x, y, z], [[belly(0.05) * 0.97, 0.03 * size], [belly(0.5) * 0.965, tall * 0.5], [belly(0.95) * 0.97, tall * 0.94]], 12, { skin: 'plank', color: 0x5a3c22, foot: 0.7 })
 	for (const t of [0.06, 0.27, 0.7, 0.9]) b.lathe([x, y + t * tall, z], [[belly(t) + 0.006, 0], [belly(t) + 0.016, 0.004], [belly(t + 0.07) + 0.016, 0.055 * size], [belly(t + 0.07) + 0.004, 0.06 * size]], 14, IRON, false)
@@ -283,7 +298,7 @@ export function house(b: Builder, seed: number, side: Side) {
 		crate(b, [beside - 0.05, 0.7, d / 2 + 0.5], 0.45, 0.7)
 	} else {
 		b.box([-off * 1.15, 0.72, d / 2 + 0.16], [0.95, 0.2, 0.24], OLD_PLANK)
-		for (let i = 0; i < 5; i++) b.blob([-off * 1.15 - 0.36 + i * 0.18, 0.98, d / 2 + 0.17], [0.11, 0.11, 0.11], 0, 0.2, i, { skin: 'plain', color: [0xc8506a, 0x5f8a3a, 0xe8c25a][i % 3], foot: 0.8 })
+		for (let i = 0; i < 6; i++) flowers(b, -off * 1.15 - 0.38 + i * 0.152, 0.9, d / 2 + 0.16 + (i % 2) * 0.04, hash(seed, i, 7), 0.62)
 	}
 	bush(b, w / 2 + 0.5, 0, -d / 2 + 0.5, hash(seed, 9), 0.6)
 }
@@ -309,10 +324,7 @@ export function watchtower(b: Builder) {
 	b.lathe([0, 5.3, 0], [[1.7, 0], [1.7, 0.16]], 14, OLD_PLANK)
 	b.at(0, 0.1, 1.76, 0, () => door(b, 0.8, 1.5))
 	for (const [a, y] of [[0.8, 2.6], [2.4, 3.4], [-0.6, 3.8], [1.6, 4.1]])
-		b.at(Math.sin(a) * 1.5, y, Math.cos(a) * 1.5, a, () => {
-			b.box([0, 0, 0.02], [0.26, 0.8, 0.12], { skin: 'plain', color: 0x1f2023 })
-			b.lamp([0, 0.08, 0.1], 0.18, 0.6)
-		})
+		b.at(Math.sin(a) * (1.61 - y * 0.045), y, Math.cos(a) * (1.61 - y * 0.045), a, () => loophole(b, 0.7, a * 10, true))
 	b.lathe([0, 5.4, 0], [[0.1, 0], [0.06, 4.5]], 7, TIMBER)
 	b.blob([0, 9.95, 0], [0.13, 0.13, 0.13], 0, 0, 1, { skin: 'plain', color: 0xd8b25a })
 }
@@ -406,7 +418,7 @@ export function mill(b: Builder) {
 	}
 }
 
-/** Pale a traliccio con la tela, attorno al perno. */
+/** Pale a traliccio con la tela stesa dietro, attorno al perno: davanti si vedono le stecche. */
 export function millArms(b: Builder) {
 	for (let i = 0; i < 4; i++)
 		b.at(0, 0, 0, 0, () => {
@@ -414,8 +426,9 @@ export function millArms(b: Builder) {
 			for (let k = 0; k < 7; k++) b.box([0.52, 1 + k * 0.58, 0], [1.05, 0.06, 0.06], TIMBER, 'x', true)
 			b.box([1.02, 0.95, 0], [0.06, 3.65, 0.06], TIMBER, 'y')
 			for (const s of SIDES) {
-				const sheet: P[] = [[0.08, 1, 0.05 * s], [1, 1, 0.05 * s], [1, 4.5, 0.05 * s], [0.08, 4.5, 0.05 * s]]
-				b.poly(s > 0 ? sheet : sheet.reverse(), { skin: 'plaster', color: 0xefe5cc })
+				const at = 0.005 * s - 0.045
+				const sheet: P[] = [[0.08, 1, at], [1, 1, at], [1, 4.5, at], [0.08, 4.5, at]]
+				b.poly(s > 0 ? sheet : sheet.reverse(), { skin: 'cloth', color: 0xe9dfc6 })
 			}
 		}, [0, (i * Math.PI) / 2])
 	b.lathe([0, 0, 0], [[0.05, -0.2], [0.28, -0.1], [0.28, 0.1], [0.05, 0.2]], 8, OLD_PLANK)
@@ -432,7 +445,7 @@ function mouth(b: Builder, [x, y, z]: P, out: number, inside: number) {
 const CHIMNEY = { x: -3, y: 9.6, z: -1.5 }
 function smokestack(b: Builder, color: number) {
 	const { x, y, z } = CHIMNEY
-	b.box([x, -0.6, z], [1.7, 4.2, 1.7], { skin: 'stone', color, foot: 0.6 })
+	b.box([x, -0.6, z], [1.7, 4.2, 1.7], STONE)
 	b.masonry([x, 3.6, z], [[0.86, 0], [0.62, y - 4.2], [0.8, y - 4], [0.8, y - 3.6]], { color, foot: 0.85 }, 4, 0.34, false)
 	mouth(b, [x, y, z], 0.8, 0.56)
 }
@@ -440,7 +453,12 @@ function smokestack(b: Builder, color: number) {
 function workshop(b: Builder, w: number, d: number, tall: number, wall: Paint, roof: number) {
 	b.box([0, -ROOTS, 0], [w + 0.2, ROOTS + 0.5, d + 0.2], STONE)
 	b.box([0, 0.5, 0], [w, tall - 0.5, d], wall)
-	for (const sx of SIDES) for (const sz of SIDES) b.box([(sx * w) / 2, 0.5, (sz * d) / 2], [0.3, tall - 0.5, 0.3], { ...STONE, foot: 0.8 }, 'y')
+	for (const sx of SIDES) for (const sz of SIDES) {
+		// I cantonali: conci squadrati, uno lungo di qua e il seguente lungo di là.
+		const n = Math.round((tall - 0.5) / 0.36)
+		const high = (tall - 0.5) / n
+		for (let i = 0; i < n; i++) b.stone([sx * (w / 2 - (i % 2 ? 0.08 : 0.17)), 0.5 + i * high, sz * (d / 2 - (i % 2 ? 0.17 : 0.08))], i % 2 ? [0.3, high - 0.01, 0.48] : [0.48, high - 0.01, 0.3], i + sx * 20 + sz * 40, 0xaaa397)
+	}
 	gable(b, w, d, tall, d * 0.36, { skin: 'tile', color: roof }, wall, 0.5)
 	for (const s of SIDES) b.at((s * w) / 2, tall + 0.3, 0, (s * Math.PI) / 2, () => pane(b, 0.7, 0.75, null))
 	for (const s of SIDES) for (const z of [-1.1, 1.1]) b.at((s * w) / 2, 1.5, z, (s * Math.PI) / 2, () => pane(b, 0.75, 1, null))
@@ -448,7 +466,7 @@ function workshop(b: Builder, w: number, d: number, tall: number, wall: Paint, r
 }
 
 export function distillery(b: Builder) {
-	workshop(b, 8.4, 5.2, 3.9, { skin: 'stone', color: 0xb8765a, foot: 0.62 }, 0x6b4a3c)
+	workshop(b, 8.4, 5.2, 3.9, { skin: 'stone', color: 0xc2ab88, foot: 0.62 }, 0x6b4a3c)
 	smokestack(b, 0xa8644c)
 	b.at(-1.7, 0.3, 2.6, 0, () => door(b, 1.5, 2.2))
 	b.at(-3.3, 1.5, 2.6, 0, () => pane(b, 0.7, 1, null))
@@ -779,7 +797,7 @@ function fireplace(b: Builder, w: number, h: number, lit = true) {
 /** Un'incudine: corno, piano, vita stretta e base. */
 export function anvil(b: Builder, [x, y, z]: P) {
 	b.at(x, y, z, 0, () => {
-		b.loft([[0, 0.24, 0.17], [0.05, 0.24, 0.17], [0.1, 0.13, 0.1], [0.17, 0.12, 0.09], [0.22, 0.24, 0.13]].map(([y, rx, rz]) => ({ y, rx, rz })), 12, IRON)
+		b.forged([[0, 0.46, 0.32], [0.045, 0.46, 0.32], [0.09, 0.27, 0.21], [0.14, 0.24, 0.18], [0.205, 0.42, 0.24]].map(([y, w, d]) => ({ y, w, d, x: 0.02 })), 0.035, IRON)
 		b.box([0.04, 0.2, 0], [0.62, 0.13, 0.26], IRON)
 		b.tube([[-0.25, 0.265, 0], [-0.42, 0.275, 0], [-0.58, 0.31, 0]], t => 0.1 - t * 0.085, 9, 5, IRON)
 		b.box([0.04, 0.325, 0], [0.6, 0.02, 0.24], { skin: 'iron', color: 0x8a8f96 })
@@ -963,12 +981,31 @@ export function mint(b: Builder) {
 	b.at(0, 0, -0.8, 0, () => workshop(b, 7, 4.8, 3.9, pale, 0x3f5f50))
 	smokestack(b, 0xb0a58e)
 	b.box([0.4, -0.4, 2.6], [4.6, 0.75, 2.2], STONE)
-	for (const x of [-1.5, 0.4, 2.3]) b.lathe([x, 0.35, 3.3], [[0.32, 0], [0.24, 0.2], [0.2, 2.6], [0.32, 2.8]], 10, pale)
-	b.box([0.4, 3.1, 2.7], [4.7, 0.35, 1.9], pale)
+	const marble: Paint = { skin: 'block', color: 0xd8cfba, foot: 0.75 }
+	for (const x of [-1.5, 0.4, 2.3]) {
+		b.box([x, 0.35, 3.3], [0.62, 0.14, 0.62], marble)
+		b.lathe([x, 0.49, 3.3], [[0.29, 0], [0.3, 0.05], [0.24, 0.12], [0.235, 0.9], [0.2, 2.4], [0.28, 2.5]], 16, marble)
+		b.box([x, 2.98, 3.3], [0.6, 0.13, 0.6], marble)
+	}
+	// L'architrave e la cornice che sporge.
+	b.box([0.4, 3.1, 2.7], [4.6, 0.26, 1.8], marble)
+	b.box([0.4, 3.36, 2.72], [4.9, 0.11, 2.05], marble, 'x', true)
 	b.at(0.4, 0.35, 1.65, 0, () => door(b, 1.3, 2))
-	b.lathe([0.4, 3.45, 3.2], [[0.7, 0], [0.7, 0.1]], 16, { skin: 'plain', color: 0xe8bd48 })
-	bars(b, [4.6, 0, 3.4], 5, GOLD)
-	bars(b, [-2.8, 0, 4.4], 3, GOLD)
+	// L'insegna: una moneta in piedi sulla cornice, con il bordo rialzato e la croce dei pezzi da otto.
+	b.box([0.4, 3.47, 3.45], [0.7, 0.1, 0.3], marble)
+	b.at(0.4, 4.1, 3.39, 0, () => {
+		b.lathe([0, 0, 0], [[0.55, 0], [0.56, 0.03], [0.56, 0.1], [0.53, 0.13], [0.48, 0.13], [0.47, 0.1]], 28, GOLD)
+		for (const turn of [0, Math.PI / 2]) b.at(0, 0.1, 0, turn, () => b.box([0, 0, 0], [0.8, 0.025, 0.09], GOLD))
+		for (let i = 0; i < 4; i++) b.blob([Math.sin(i * 1.571 + 0.785) * 0.25, 0.1, Math.cos(i * 1.571 + 0.785) * 0.25], [0.055, 0.03, 0.055], 1, 0, i, GOLD)
+	}, [Math.PI / 2, 0])
+	// Le barre appena colate, sul banco dove si pesano.
+	b.at(4.7, 0, 3.4, 0, () => {
+		bench(b, 2.3, 0.9)
+		b.box([0, 0.925, 0], [2.1, 0.012, 0.74], { skin: 'cloth', color: 0x5a2430 })
+		bars(b, [-0.62, 0.938, 0], 5, GOLD)
+		bars(b, [0.12, 0.938, 0], 3, GOLD)
+		bars(b, [0.76, 0.938, 0], 1, GOLD)
+	})
 }
 
 /** Bottega del gioielliere: una casa elegante con la vetrina illuminata e una gemma come insegna. */
@@ -1037,7 +1074,7 @@ export const CRAFTS: Partial<Record<GoodId, Craft>> = {
 /** Altezza della lanterna del faro. */
 export const LAMP_HEIGHT = 15
 export function lighthouse(b: Builder) {
-	const [white, red]: Paint[] = [{ skin: 'plaster', color: 0xf0ebdf }, { skin: 'plaster', color: 0xb93a2c }]
+	const [white, red]: Paint[] = [{ skin: 'plaster', color: 0xf0ebdf }, { skin: 'plaster', color: 0xa2412f }]
 	b.masonry([0, -ROOTS, 0], [[2.7, 0], [2.5, ROOTS + 0.8]], STONE, 9, 0.44)
 	const r = (y: number) => 2.05 - (y / 13.4) * 0.8
 	for (let i = 0; i < 6; i++) {
@@ -1064,6 +1101,8 @@ export function lighthouse(b: Builder) {
 		b.box([0, -ROOTS, 0], [3, ROOTS + 2, 2.6], { ...white, foot: 0.55 })
 		gable(b, 3, 2.6, 2, 1, { skin: 'tile', color: 0x86503a }, white, 0.3)
 		b.at(0.4, 0.7, 1.3, 0, () => pane(b, 0.6, 0.7, 0x8a4a38))
+		b.at(-0.5, 0.7, -1.3, Math.PI, () => pane(b, 0.6, 0.7, 0x8a4a38))
+		b.at(-1.5, 0.7, 0, -Math.PI / 2, () => pane(b, 0.6, 0.7, 0x8a4a38))
 	})
 }
 

@@ -92,8 +92,10 @@ const PARTS = {
 	hammer: (b: Builder) => {
 		b.tube([[0, 0, 0.42], [0, 0, 1.08]], () => HANDLE, 9, 2, WOOD)
 		// La mazza: due bocche smussate e l'occhio più stretto.
-		b.loft([[-0.17, 0.045], [-0.155, 0.062], [-0.09, 0.062], [-0.05, 0.048], [0.05, 0.048], [0.09, 0.062], [0.155, 0.062], [0.17, 0.045]].map(([y, r]) => ({ y, rx: r, rz: r * 1.08, z: 1 })), 8, { skin: 'iron', color: 0x6a6e76 }, { top: true })
-		b.blob([0, -0.168, 1], [0.044, 0.006, 0.047], 1, 0, 1, { skin: 'iron', color: 0xa8aeb4 })
+		const head = (y: number, w: number) => ({ y, w, d: w * 1.06, z: 1 })
+		b.forged([head(-0.158, 0.118), head(-0.07, 0.118), head(-0.045, 0.1), head(0.045, 0.1), head(0.07, 0.118), head(0.158, 0.118)], 0.026, { skin: 'iron', color: 0x5c6068 })
+		// Le bocche lucidate dai colpi.
+		for (const y of [-0.17, 0.158]) b.forged([head(y, y < 0 ? 0.088 : 0.118), head(y + 0.012, y < 0 ? 0.118 : 0.088)], 0.024, { skin: 'iron', color: 0xa8aeb4 })
 	},
 	scythe: (b: Builder) => {
 		b.tube([[0.1, 0.35, 0.1], [0, -0.05, 0.7], [0.05, -0.5, 1.3]], () => 0.026, 7, 7, WOOD)

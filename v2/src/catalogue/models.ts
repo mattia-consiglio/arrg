@@ -43,7 +43,7 @@ const built = (name: string, note: string, draw: (b: Builder) => void, land: Lan
 built('Magazzino', 'Magazzino dell’isola: qui si portano le merci di tutti i porti', buildings.warehouse)
 built('Casa', 'Casa di chi vive in un porto tuo; ognuna ha misure diverse', b => buildings.house(b, 3, 'player'))
 built('Casa nemica', 'La stessa casa in un porto nemico, col tetto rosso', b => buildings.house(b, 5, 'enemy'))
-built('Torre di guardia', 'Torre in pietra del forte, con la bandiera del porto', buildings.watchtower)
+built('Torre di guardia', 'Torre in pietra del forte, con la bandiera del porto', b => { buildings.watchtower(b); buildings.ensign(b, [0, 7.7, 0.05], 3.7, 2.1, 'player') })
 building('Torre con i cannoni', 'Torre sugli scogli che spara alle navi nemiche', s => { s.land = { top: 'sea' }; s.tower(towerGeometry('player')) })
 building('Molo', 'Pontile di legno dove attraccano le navi', s => { s.land = { top: 'sea' }; s.prop(b => buildings.pier(b, 1.4), 0, 0, Math.PI / 2 + 0.2) })
 built('Scalo dei cantieri', 'Scheletro di una nave in costruzione, con i tronchi pronti', buildings.slipway, { top: 'sand' })
@@ -91,7 +91,11 @@ goods('Covone nel campo', 'Aspetta chi lo porta via', s => s.part('sheaf', 0.5))
 
 const things = group('O', 'Attrezzi e oggetti')
 for (const [part, name, note] of [['pick', 'Piccone', 'Una punta e uno scalpello'], ['axe', 'Ascia', 'Dei boscaioli'], ['hammer', 'Mazza', 'Di fabbri e carpentieri'], ['scythe', 'Falce', 'Per grano e canne'], ['broom', 'Scopa', 'Di saggina'], ['can', 'Annaffiatoio', 'Per i fiori delle case'], ['ladle', 'Mestolo da fonditore', 'Per il ferro fuso'], ['rod', 'Canna da pesca', 'Sul molo']] as const)
-	things(name, note, s => s.part(part, 1.1, undefined, 0, 0, { x: 0, y: -Math.PI / 4 }))
+	things(name, note, s => {
+		// La lenza finisce in acqua: la canna si guarda sul mare.
+		if (part === 'rod') s.land = { top: 'sea' }
+		return s.part(part, 1.1, undefined, 0, 0, { x: 0, y: -Math.PI / 4 })
+	})
 things('Ceppo con incudine', 'Davanti alle botteghe', s => s.part('block', 0.2))
 things('Cesta', 'Di vimini', s => s.part('basket', 0.1))
 things('Botte', 'Doghe e cerchi di ferro', s => void s.prop(b => buildings.cask(b, [0, 0, 0])))

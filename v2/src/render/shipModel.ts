@@ -313,9 +313,11 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 	}
 	for (let k = 0; k < look.stern; k++) {
 		const y = deck + sheer(0) + (k + 0.5) * STOREY
-		if (level >= 2) glazed(y, 0.32)
+		// Anche le navi più grandi hanno al massimo tre file di finestre, quelle degli alloggi in alto: sotto è fasciame.
+		const lodged = look.stern - k <= 3
+		if (level >= 2 && lodged) glazed(y, 0.32)
 		yard.tube(spread(-1, 1, 6).map(u => aft(u, y - STOREY / 2, 0.02)), 0.055, trim, { sides: 5 })
-		if (level >= 3) for (let t = 0.06; t < sternEnd(k) - 0.03; t += 0.62 / length) for (const s of [-1, 1]) pane(t, deck + sheer(t) + (k + 0.5) * STOREY, s, 0.24, 0.26)
+		if (level >= 3 && lodged) for (let t = 0.06; t < sternEnd(k) - 0.03; t += 0.62 / length) for (const s of [-1, 1]) pane(t, deck + sheer(t) + (k + 0.5) * STOREY, s, 0.24, 0.26)
 	}
 	if (level >= 7) glazed(deck - 0.36, 0.3)
 	if (!look.stern) yard.box([0, 0.1, -length / 2 - 0.12], [0.06, deck + 0.7, 0.24], WOOD.dark)

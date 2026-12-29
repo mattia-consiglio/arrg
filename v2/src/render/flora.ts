@@ -218,7 +218,14 @@ const TUFT = Array.from({ length: 5 }, (_, kind) =>
 		if (kind > 2)
 			for (let i = 0; i < 3; i++) {
 				const [x, z, y] = [Math.sin(i * 2.1 + kind) * 0.2, Math.cos(i * 2.1 + kind) * 0.2, 0.36 + i * 0.06]
-				b.leaf([[x - 0.07, y, z], [x, y - 0.02, z + 0.07], [x + 0.07, y, z], [x, y + 0.02, z - 0.07]], [0, 1, 0], 'plain', kind === 3 ? 0xf3ead0 : 0xe8c04a, [0.07, 0.07, 0.07, 0.07])
+				// Lo stelo, cinque petali tondi e il bottone in mezzo.
+				b.leaf([[x * 0.3 - 0.008, 0, z * 0.3], [x * 0.3 + 0.008, 0, z * 0.3], [x, y, z]], [0, 1, 0], 'plain', 0x6d8c37, [0, 0, 0.07], [0.7, 0.7, 1])
+				const petals = Array.from({ length: 16 }, (_, k): P => {
+					const [turn, r] = [(k / 15) * TAU + i, k % 3 ? 0.06 : 0.022]
+					return [x + Math.sin(turn) * r, y + (k % 3 ? 0.012 : 0), z + Math.cos(turn) * r]
+				})
+				b.leaf([[x, y, z], ...petals], [0, 1, 0], 'plain', kind === 3 ? 0xf3ead0 : 0xe8c04a, Array(17).fill(0.07), [0.7, ...petals.map((_, k) => (k % 3 ? 1.06 : 0.8))])
+				b.leaf([0, 1, 2, 3, 4].map((k): P => [x + Math.sin(k * 1.257) * 0.018, y + 0.016, z + Math.cos(k * 1.257) * 0.018]), [0, 1, 0], 'plain', kind === 3 ? 0xdca032 : 0x9a5a20, Array(5).fill(0.07))
 			}
 	}),
 )
@@ -243,12 +250,11 @@ const FLOTSAM = Array.from({ length: 11 }, (_, kind) =>
 const STUMP = model(b => {
 	b.lathe([0, -0.3, 0], [[0.46, 0], [0.33, 0.2], [0.275, 0.42], [0.26, 0.72]], 16, { skin: 'bark', color: 0x7a5a3c, foot: 0.6 }, false)
 	b.at(0, 0.42, 0, 0, () => rings(b, [0, 0, 0], 0.27), [-Math.PI / 2, 0])
-	// Le radici che escono dal terreno e la scheggia rimasta dov'è caduto il tronco.
+	// Le radici partono larghe dal tronco e si perdono nel terreno.
 	for (let i = 0; i < 5; i++) {
 		const [s, c] = [Math.sin(i * 1.26 + 0.4), Math.cos(i * 1.26 + 0.4)]
-		b.tube([[s * 0.2, 0.14, c * 0.2], [s * 0.4, 0.02, c * 0.4], [s * 0.6, -0.12, c * 0.6]], t => 0.09 - t * 0.06, 6, 3, { skin: 'bark', color: 0x71543a, foot: 0.7 })
+		b.tube([[s * 0.17, 0.26, c * 0.17], [s * 0.33, 0.06, c * 0.33], [s * 0.5 + c * 0.05, -0.02, c * 0.5 - s * 0.05], [s * 0.68, -0.14, c * 0.68]], t => 0.115 * (1 - t) + 0.03, 7, 6, { skin: 'bark', color: 0x7a5a3c, foot: 0.8 })
 	}
-	b.poly([[-0.2, 0.42, -0.1], [-0.02, 0.42, -0.22], [-0.13, 0.56, -0.18]], { skin: 'bark', color: 0xd9b27c })
 })
 
 /** Le stesse piante per la mappa: pochi triangoli, ma con la loro forma e la loro ombra. */
@@ -285,6 +291,8 @@ const scatter = (list: (() => Builder)[], small: number, big: number) => (b: Bui
 }
 export const bush = scatter(BUSH, 0.8, 1.6)
 export const tuft = scatter(TUFT, 0.8, 1.5)
+/** Solo i ciuffi fioriti: per vasi e fioriere. */
+export const flowers = scatter(TUFT.slice(3), 0.8, 1.1)
 export const flotsam = scatter(FLOTSAM, 0.7, 1.2)
 export const stump = scatter([STUMP], 0.9, 1.3)
 
@@ -292,11 +300,21 @@ export type CropId = 'cane' | 'grain' | 'cotton'
 
 /** Una piantina bassa con i batuffoli bianchi aperti. */
 function cotton(b: Builder, seed: number) {
-	for (let i = 0; i < 7; i++) {
-		const a = (i / 7) * TAU + seed
+	// Un fusto bruno e legnoso, e lungo i rami le foglie a tre punte, larghe e pendenti, che in alto cominciano a seccare.
+	b.tube([[0, 0, 0], [0.02, 0.3, 0.01], [0, 0.6, 0]], t => 0.02 - t * 0.01, 4, 2, { skin: 'plain', color: 0x7a5a3a, foot: 0.6 })
+	for (let i = 0; i < 13; i++) {
+		const a = i * 2.4 + seed
 		const [s, c] = [Math.sin(a), Math.cos(a)]
-		const [out, high] = [0.2 + hash(i, seed) * 0.14, 0.3 + hash(i, seed, 2) * 0.35]
-		b.leaf([[0, 0.05, 0], [s * out - c * 0.11, high, c * out + s * 0.11], [s * out * 1.5, high * 0.9, c * out * 1.5], [s * out + c * 0.11, high, c * out - s * 0.11]], [s * 0.4, 1, c * 0.4], 'plain', [0x5f8a3c, 0x6f9a44][i % 2], [0, 0.04, 0.05, 0.04], [0.5, 0.9, 1.1, 0.9])
+		const t = i / 12
+		const [from, high, size] = [0.07 + (1 - t) * 0.13 + hash(i, seed) * 0.05, 0.14 + t * 0.42, 0.24 - t * 0.07]
+		const at = (r: number, wide: number, drop: number): P => [s * (from + r * size) + c * wide * size, high - drop * size, c * (from + r * size) - s * wide * size]
+		const color = i % 5 === 4 ? 0xa89a4c : [0x557f38, 0x678f42, 0x4a7434][i % 3]
+		b.leaf([at(0, 0, 0), at(0.12, -0.5, 0.12), at(0.62, -0.56, 0.34), at(0.56, -0.2, 0.1), at(1.12, 0, 0.42), at(0.56, 0.2, 0.1), at(0.62, 0.56, 0.34), at(0.12, 0.5, 0.12)], [s * 0.45, 1, c * 0.45], 'plain', color, [0.02, 0.03, 0.05, 0.04, 0.06, 0.04, 0.05, 0.03], [0.62, 0.78, 1.1, 0.82, 1.18, 0.82, 1.1, 0.78])
+	}
+	// I rametti che portano le capsule.
+	for (let i = 0; i < 4; i++) {
+		const [x, z, y] = [Math.sin(i * 1.7 + seed) * 0.2, Math.cos(i * 1.7 + seed) * 0.2, 0.46 + hash(i, seed, 3) * 0.2]
+		b.beam([0, 0.24, 0], [x, y, z], 0.014, 0.014, { skin: 'plain', color: 0x7a5a3a })
 	}
 	for (let i = 0; i < 4; i++) {
 		const a = i * 1.7 + seed
@@ -327,10 +345,10 @@ const CROPS = (['cane', 'grain', 'cotton'] as const).map(kind =>
 				const lean = cane ? 0.16 : 0.12
 				const [x, z] = [s * 0.12, c * 0.12]
 				const top: P = [x + s * lean, high, z + c * lean]
-				const [w, bend] = [0.014, high * 0.11]
+				const [w, bend] = [0.008, high * 0.11]
 				if (cane) {
 					// Il fusto a nodi, e foglie strette e lunghe che si aprono e ricadono.
-					b.tube([[x, 0, z], [x + s * lean * 0.4, high * 0.5, z + c * lean * 0.4], top], () => 0.036, 4, 2, { skin: 'plain', color: [0x9aa24a, 0x8c8440, 0xa79a52][i], foot: 0.45, sway: ([, y]) => (y / high) * bend })
+					b.tube([[x, 0, z], [x + s * lean * 0.4, high * 0.5, z + c * lean * 0.4], top], () => 0.036, 4, 2, { skin: 'plain', color: [0xa8b456, 0xb0a452, 0x9cae50][i], foot: 0.72, sway: ([, y]) => (y / high) * bend })
 					for (const t of [0.25, 0.55]) b.lathe([x + s * lean * t, high * t, z + c * lean * t], [[0.036, -0.012], [0.047, 0], [0.036, 0.012]], 4, { skin: 'plain', color: 0x6a5638 }, false)
 					for (let k = 0; k < 6; k++) {
 						const t = a + k * 2.4 + 0.5
@@ -347,8 +365,20 @@ const CROPS = (['cane', 'grain', 'cotton'] as const).map(kind =>
 				}
 				else {
 					b.leaf([[x - c * w, 0, z + s * w], [x + c * w, 0, z - s * w], [top[0] + c * w, top[1], top[2] - s * w], [top[0] - c * w, top[1], top[2] + s * w]], [s * 0.4, 0.8, c * 0.4], 'plain', 0xc9a448, [0, 0, bend, bend], [0.4, 0.4, 0.95, 0.95])
+					// Tra una spiga e l'altra steli bassi e foglie secche: il campo resta fitto anche se ogni stelo è sottile.
+					for (let k = 0; k < 2; k++) {
+						const t = a + 0.7 + k * 1.9
+						const [ls, lc, far] = [Math.sin(t), Math.cos(t), 0.05 + hash(i, seed, k + 5) * 0.17]
+						const [px, pz, up] = [ls * far, lc * far, high * (0.55 + hash(i, seed, k + 8) * 0.4)]
+						b.leaf([[px - lc * w, 0, pz + ls * w], [px + lc * w, 0, pz - ls * w], [px + ls * 0.09, up, pz + lc * 0.09]], [ls * 0.4, 0.8, lc * 0.4], 'plain', k ? 0xb99a48 : 0xd4b05a, [0, 0, bend], [0.45, 0.45, 1.05])
+					}
 					ear(b, [top[0], high - 0.03, top[2]], [top[0] + s * 0.09, high + 0.21, top[2] + c * 0.09], 0.024, i % 2 ? 0xeac468 : 0xdcb050, () => bend * 1.1, true)
-					if (i % 2) b.leaf([[top[0] * 0.6, high * 0.5, top[2] * 0.6], [top[0] * 0.6 + s * 0.13 + c * 0.02, high * 0.62, top[2] * 0.6 + c * 0.13], [top[0] * 0.6 + s * 0.27, high * 0.46, top[2] * 0.6 + c * 0.27]], [s * 0.3, 1, c * 0.3], 'plain', 0xcfa650, [bend * 0.5, bend * 0.6, bend * 0.6], [0.7, 1, 1])
+					if (i % 2) {
+						// Una foglia secca e stretta, che nasce dallo stelo, si apre e ricade.
+						const fall = (r: number, y: number, wide: number): P => [x + s * (lean * 0.5 + r) + c * wide, high * y, z + c * (lean * 0.5 + r) - s * wide]
+						b.leaf([fall(0, 0.5, -0.006), fall(0, 0.5, 0.006), fall(0.1, 0.61, 0.012), fall(0.1, 0.61, -0.012)], [s * 0.3, 1, c * 0.3], 'plain', 0xcfa650, [0.5, 0.5, 0.6, 0.6].map(v => v * bend), [0.7, 0.7, 1, 1])
+						b.leaf([fall(0.1, 0.61, -0.012), fall(0.1, 0.61, 0.012), fall(0.25, 0.44, 0)], [s * 0.6, 1, c * 0.6], 'plain', 0xcfa650, [0.6, 0.6, 0.6].map(v => v * bend), [1, 1, 1.1])
+					}
 				}
 			}
 		}),
