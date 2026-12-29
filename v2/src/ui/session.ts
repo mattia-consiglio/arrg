@@ -1,6 +1,6 @@
 import { Sound } from '../audio/sound'
 import { View } from '../render/view'
-import { beastHeight } from '../render/beastModel'
+import { beastHeight, BEASTS } from '../render/beastModel'
 import { shipHeight } from '../render/shipModel'
 import { ABILITIES, shipLength, attackOf, CATEGORIES, DASH, isBeast, isWarship, type WarshipId, NO_GOODS, statsFor, GOODS, GOOD_IDS, knowsHow } from '../sim/data'
 import { Game, type AwayReport, type Bill } from '../sim/game'
@@ -370,6 +370,11 @@ export class Session {
 			// Un timer e non un fotogramma: così si carica anche con la finestra nascosta.
 			await new Promise(done => setTimeout(done))
 			rest = performance.now() + SLICE
+		}
+		// I ritratti dei mostri si disegnano adesso: farlo quando se ne incontra uno fermerebbe il gioco.
+		for (const kind of BEASTS) {
+			beastUrl(kind)
+			await new Promise(done => setTimeout(done))
 		}
 		if (this.stopped) return false
 		if (this.straining) {

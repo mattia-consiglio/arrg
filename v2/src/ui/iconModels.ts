@@ -483,7 +483,7 @@ export const ICON_NAMES = Object.keys(MODELS) as IconName[]
 
 const OUTLINE = 0x33241a
 /** Luce dall'alto: faccia superiore, sinistra e destra. */
-const LIGHT = { top: 1.18, left: 0.98, right: 0.68 }
+const LIGHTS = [1.18, 0.98, 0.68]
 
 const shade = (color: number, light: number) =>
 	[16, 8, 0].reduce((sum, bit) => sum | (Math.min(255, Math.round(((color >> bit) & 255) * light)) << bit), 0)
@@ -502,13 +502,8 @@ export function drawSolid([w, d, h]: [number, number, number], at: (x: number, y
 	const tall = w + d + h + 4
 	const canvas = new Int32Array(wide * tall).fill(-1)
 	const box = { left: wide, right: 0, top: tall, bottom: 0 }
-	const put = (x: number, y: number, color: number) => {
-		canvas[y * wide + x] = color
-		box.left = Math.min(box.left, x)
-		box.right = Math.max(box.right, x)
-		box.top = Math.min(box.top, y)
-		box.bottom = Math.max(box.bottom, y)
-	}
+	// Accanto al colore si segna solo quale luce prende: la si calcola alla fine, per i pochi punti che restano.
+	const [left, right] = [1 << 24, (matte ? 1 : 2) << 24]
 	for (let z = 0; z < h; z++)
 		for (let y = 0; y < d; y++)
 			for (let x = 0; x < w; x++) {
@@ -516,10 +511,14 @@ export function drawSolid([w, d, h]: [number, number, number], at: (x: number, y
 				if (color < 0) continue
 				const sx = d + x - y
 				const sy = h + ((x + y) >> 1) - z
-				put(sx - 1, sy, shade(color, LIGHT.top))
-				put(sx, sy, shade(color, LIGHT.top))
-				put(sx - 1, sy + 1, shade(color, LIGHT.left))
-				put(sx, sy + 1, shade(color, matte ? LIGHT.left : LIGHT.right))
+				const k = sy * wide + sx
+				canvas[k - 1] = canvas[k] = color
+				canvas[k + wide - 1] = color | left
+				canvas[k + wide] = color | right
+				if (sx - 1 < box.left) box.left = sx - 1
+				if (sx > box.right) box.right = sx
+				if (sy < box.top) box.top = sy
+				if (sy + 1 > box.bottom) box.bottom = sy + 1
 			}
 
 	// Riduce al lato dell'icona, lasciando un quadretto per il contorno.
@@ -532,7 +531,8 @@ export function drawSolid([w, d, h]: [number, number, number], at: (x: number, y
 		for (let x = 1; x <= room; x++) {
 			const sx = Math.floor(midX + (x + 0.5 - half) * scale)
 			const sy = Math.floor(midY + (y + 0.5 - half) * scale)
-			if (sx >= 0 && sx < wide && sy >= 0 && sy < tall) icon[y * size + x] = canvas[sy * wide + sx]
+			const seen = sx >= 0 && sx < wide && sy >= 0 && sy < tall ? canvas[sy * wide + sx] : -1
+			if (seen >= 0) icon[y * size + x] = shade(seen & 0xffffff, LIGHTS[seen >> 24])
 		}
 	const filled = icon.slice()
 	for (let y = 0; y < size; y++)

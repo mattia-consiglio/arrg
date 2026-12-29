@@ -434,12 +434,12 @@ export function beastVoxels(kind: BeastId) {
 	for (let i = 0; i < geometry.drawRange.count; i += 3) {
 		const at = [0, 1, 2].map(k => index.getX(i + k))
 		corners.forEach((corner, k) => corner.fromBufferAttribute(position, at[k]))
-		c.setRGB(color.getX(at[0]), color.getY(at[0]), color.getZ(at[0]))
+		const hex = c.setRGB(color.getX(at[0]), color.getY(at[0]), color.getZ(at[0])).getHex() || 1
 		const steps = Math.ceil(Math.max(corners[0].distanceTo(corners[1]), corners[1].distanceTo(corners[2]), corners[2].distanceTo(corners[0])) / cell) + 1
 		for (let a = 0; a <= steps; a++)
 			for (let b = 0; b <= steps - a; b++) {
 				p.set(0, 0, 0).addScaledVector(corners[0], a / steps).addScaledVector(corners[1], b / steps).addScaledVector(corners[2], (steps - a - b) / steps)
-				if (p.y >= box.min.y) v.set((p.x - box.min.x) / cell, (p.y - box.min.y) / cell, (p.z - box.min.z) / cell, c.getHex() || 1)
+				if (p.y >= box.min.y) v.set((p.x - box.min.x) / cell, (p.y - box.min.y) / cell, (p.z - box.min.z) / cell, hex)
 			}
 	}
 	return v
