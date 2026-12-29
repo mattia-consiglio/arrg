@@ -5,7 +5,7 @@ CRUDA=(0xd8ccb0,0xccbd9c,0xb09f7c); BIANCA=(0xe2dbc8,0xd8ceb6,0xbcae90); AZZURRA
 GRIGIO=(0x55606b,0x616c76,0x3f4852); MARRONE=(0x6a543e,0x786048,0x4c3b2a); TELA=(0x9a8d72,0xa89b80,0x786c54); BLU=(0x38485e,0x43546c,0x28344a); VERDE=(0x4c5642,0x58634c,0x363e2e)
 CHI={
  'minatore':dict(base='u',gesto='piccone',gilet=0,cappello='fazzoletto',tinta=(0x7c6440,0x8a7250,0x5a482c),barba='folta',camicia=CRUDA,panno=MARRONE,pelle=A_,capelli=CASTANI),
- 'boscaiolo':dict(base='u',gesto='ascia',cappello='feltro',lana=(0x3c4a3e,0x47574a,0x2a352c),panno=MARRONE,barba='folta',capelli=ROSSI,pelle=D_),
+ 'boscaiolo':dict(base='u',gesto='ascia',gilet=0,cappello='berretto',lana=(0x3c4a3e,0x47574a,0x2a352c),camicia=CRUDA,panno=MARRONE,barba='folta',capelli=ROSSI,pelle=D_),
  'fabbro':dict(base='u',gesto='martello',gilet=0,grembiule=1,cappello='fazzoletto',tinta=(0x8a3a2c,0x984836,0x64281e),panno=GRIGIO,pelle=B_,capelli=NERI),
  'fonditore':dict(base='u',gesto='mestolo',gilet=0,grembiule=1,cappello='berretto',camicia=AZZURRA,panno=MARRONE,barba='folta',capelli=GRIGI,pelle=A_),
  'mietitore':dict(base='u',gesto='falce',gilet=0,cappello='paglia',camicia=BIANCA,panno=TELA,pelle=D_,capelli=CASTANI),

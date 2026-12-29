@@ -176,12 +176,19 @@ def mestolo():
     "manico di ferro e coppa piena di metallo fuso: la coppa sta in cima, verso +Z, con la bocca verso -Y"
     h=tubo('m',[(0,0,z) for z in lin(0,1.05,14)],lambda t:.0115,ferro(),N=14); g=manico('g',.52,.0165,fondo=1.1)
     c=tornio('c',[(.001,-.085),(.045,-.08),(.075,-.055),(.09,-.015),(.094,.03),(.089,.03),(.085,-.012),(.07,-.05),(.001,-.074)],ferro(),N=30); f=tornio('f',[(.001,.012),(.087,.012)],rovente(),N=30)
-    x=unisci('c',[c,f],Matrix.Translation((0,0,1.13))@Matrix.Rotation(math.pi/2,4,'X')); return unisci('Mestolo',[h,g,x])
+    x=unisci('c',[c,f],Matrix.Translation((0,0,1.13))@Matrix.Rotation(math.pi/2,4,'X')); o=unisci('Mestolo',[h,g,x])
+    for v in o.data.vertices: # il fondo non sporge dietro la mano: toccherebbe il grembiule
+        if v.co.z<.10: v.co.z=.046+max(0,v.co.z)*.54
+    return o
 def canna_pesca():
     h=tubo('m',[(0,-.05*(t**2.4),3.0*t) for t in lin(0,1,30)],lambda t:.0135*(1-t)+.0028,mat('Canna di bambù',(0xb8975a,0xa38348,0x7a5c30),(5,5,1),50,.45),N=14,flat=lambda t:1)
     for v in h.data.vertices: 
         k=math.exp(-(((v.co.z*5.2)%1-.5)/.05)**2); v.co.x*=1+.10*k
     return unisci('Canna da pesca',[h])
+def lenza(L=2.51):
+    "crine intrecciato che pende a piombo dalla punta della canna, con un galleggiante di sughero; l'origine è la punta"
+    f=tubo('l',[(0,0,-L*i/12) for i in range(13)],lambda t:.0019,mat('Crine',(0xd8d0bc,0xc4baa2,0xe6e0d0),(1,1,.2),80,.7),N=6)
+    g=tornio('g',[(.001,-L+.115),(.011,-L+.105),(.021,-L+.07),(.018,-L+.035),(.006,-L+.012),(.001,-L+.008)],mat('Sughero',(0xb08a58,0x94703f,0xc6a270),(1,1,1),90,.9),N=16); return unisci('Lenza',[f,g])
 def roncola():
     "la lama corta e larga con cui si taglia la canna: 33 cm, uncino sul dorso"
     h=manico('m',.15,.0155,fondo=1.25,K=12)
