@@ -8,6 +8,7 @@ import { FIST, HANDLE, HANDS, HOLD, HOLDS, LIP, type Grip } from '../render/body
 import { forearm } from '../render/clothes'
 import { bush, cropModel, flotsam, stump, tree, tuft, type CropId, type TreeId } from '../render/flora'
 import type { SkinId } from '../render/islandSkin'
+import type { ShipCategory } from '../render/shipModel'
 import { towerGeometry } from '../render/towerModel'
 import { CATEGORIES } from '../sim/data'
 import type { GoodId } from '../sim/types'
@@ -19,6 +20,8 @@ export interface Model {
 	name: string
 	note: string
 	make: (stage: Stage) => Frame | void
+	/** Il file da cui arriva, se è fatto con Blender. */
+	file?: string
 }
 export interface Group {
 	letter: string
@@ -30,7 +33,7 @@ const groups: Group[] = []
 const group = (letter: string, title: string) => {
 	const models: Model[] = []
 	groups.push({ letter, title, models })
-	return (name: string, note: string, make: Model['make']) => void models.push({ id: `${letter}${models.length + 1}`, name, note, make })
+	return (name: string, note: string, make: Model['make'], file?: string) => void models.push({ id: `${letter}${models.length + 1}`, name, note, make, file })
 }
 const FRONT = Math.PI / 4 - 0.6
 const smith = { apron: 0x6a4a34, hat: null, beard: true } as const
@@ -167,6 +170,17 @@ ships('Marina', 'Vele bianche, banda blu', s => s.ship('flagship', 5, 0, 'enemy'
 ships('Bucanieri', 'Vele viola', s => s.ship('flagship', 5, 0, 'enemy', 'bucs'))
 ships('Nave danneggiata', 'Sotto due terzi della vita', s => s.ship('flagship', 5, 1))
 ships('Nave molto danneggiata', 'Sotto un terzo; nel gioco brucia', s => s.ship('flagship', 5, 2))
+
+const fineShips = (name: string, note: string, category: ShipCategory, level: number, ...rest: [number?, ('player' | 'enemy')?, ('navy' | 'bucs' | null)?]) => ships(`${name}, da Blender`, note, s => s.fineShip(category, level, ...rest), `navi/${category}${level}`)
+for (const level of [1, 3, 5, 7, 10]) fineShips(`${CATEGORIES.flagship.name}, livello ${level}`, 'Prova: scafo, vele simulate e materie dal modello in alta definizione', 'flagship', level)
+for (const [category, note] of [['cargo', 'Prova: la stiva grande, con il carico legato sul ponte'], ['bomb', 'Prova: i mortai sui loro affusti girevoli'], ['ward', 'Prova: le piastre di ferro lungo i fianchi']] as const)
+	for (const level of [2, 6]) fineShips(`${CATEGORIES[category].name}, livello ${level}`, note, category, level)
+fineShips('Ammiraglia nemica', 'Prova: vele rosse', 'flagship', 5, 0, 'enemy')
+fineShips('Ammiraglio nemico', 'Prova: vele nere', 'boss', 9, 0, 'enemy')
+fineShips('Marina', 'Prova: vele bianche, banda blu', 'flagship', 5, 0, 'enemy', 'navy')
+fineShips('Bucanieri', 'Prova: vele viola', 'flagship', 5, 0, 'enemy', 'bucs')
+fineShips('Nave danneggiata', 'Prova: sotto due terzi della vita', 'flagship', 5, 1)
+fineShips('Nave molto danneggiata', 'Prova: sotto un terzo', 'flagship', 5, 2)
 
 const monsters = group('B', 'Mostri')
 for (const kind of BEASTS) monsters(CATEGORIES[kind].name, 'Mostro marino, qui a riposo', s => s.monster(kind))

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { fineModel, loadFine } from '../render/fine'
 import { bearer } from './loaded'
 import { groups, type Model } from './models'
 import { GAME_VIEW, Stage } from './stage'
@@ -39,6 +40,12 @@ const lantern = () => {
 	const button = make('button', { type: 'button', className: 'light', onclick: () => daylight(!stage.dark) }, 'Vedi di notte')
 	switches.push(button)
 	return button
+}
+
+/** I modelli fatti con Blender arrivano dal loro file quando si guardano: `then` parte subito se il file c'è già. */
+function whenReady({ file }: Model, then: () => void) {
+	if (!file || fineModel(file)) return then()
+	loadFine(file).then(then, (error: unknown) => console.error(`Il modello ${file} non si è caricato`, error))
 }
 
 /** Disegna un modello com'è nel gioco, in un quadrato. */
@@ -104,8 +111,11 @@ function enter(model: Model | null) {
 	if (!model) return
 	home()
 	fill()
-	stage.show(model.make)
-	film.hidden = !stage.loop
+	whenReady(model, () => {
+		if (open !== model) return
+		stage.show(model.make)
+		film.hidden = !stage.loop
+	})
 	name.textContent = `${model.id} ${model.name}`
 }
 const go = (step: number) => open && location.replace(`#${all[(all.indexOf(open) + step + all.length) % all.length].id}`)
@@ -204,8 +214,12 @@ function loop(now: number) {
 			waiting.delete(card)
 			seen.unobserve(card)
 			const { model, picture } = cards.get(card)!
-			picture.getContext('2d')!.drawImage(portrait(model, THUMB), 0, 0)
-			card.classList.add('ready')
+			whenReady(model, () => {
+				// Mentre arrivava si è aperto il visore: la scheda aspetta il suo turno.
+				if (open) return void seen.observe(card)
+				picture.getContext('2d')!.drawImage(portrait(model, THUMB), 0, 0)
+				card.classList.add('ready')
+			})
 		}
 	}
 	requestAnimationFrame(loop)
@@ -214,10 +228,12 @@ requestAnimationFrame(loop)
 follow()
 
 /** Per fare le tavole di confronto senza aprire la pagina a mano: si può cambiare angolo, ingrandimento e momento del gesto. */
-function shoot(id: string, size: number, { yaw = Math.PI / 4, pitch = Math.asin(GAME_VIEW.y), zoom = 1, pan = { x: 0, y: 0 }, secs = 0, night = false } = {}) {
+async function shoot(id: string, size: number, { yaw = Math.PI / 4, pitch = Math.asin(GAME_VIEW.y), zoom = 1, pan = { x: 0, y: 0 }, secs = 0, night = false } = {}) {
+	const model = all.find(m => m.id === id)!
+	if (model.file) await loadFine(model.file)
 	const was = stage.dark
 	stage.dark = night ? 1 : 0
-	portrait(all.find(m => m.id === id)!, size)
+	portrait(model, size)
 	for (let t = 0; t < secs; t += 1 / 30) stage.tick(1 / 30)
 	stage.look(from.setFromSphericalCoords(1, Math.PI / 2 - pitch, yaw), zoom, pan)
 	stage.render()

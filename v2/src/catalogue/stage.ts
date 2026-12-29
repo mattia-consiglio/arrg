@@ -20,7 +20,8 @@ import { beamShape, beamMaterial } from '../render/islandLife'
 import { lantern } from '../render/buildings'
 import { hash } from '../render/voxel'
 import { createShipMaterials } from '../render/shipMaterial'
-import { shipGeometry, shipLights, type ShipCategory } from '../render/shipModel'
+import { COLORS, shipGeometry, shipLights, type ShipCategory } from '../render/shipModel'
+import { fineModel, painted } from '../render/fine'
 import { stowed } from '../render/wagons'
 
 /** Ciò che si muove: riceve il tempo e quanto ne è passato. */
@@ -60,6 +61,8 @@ export class Stage {
 	private readonly atmosphere: Atmosphere
 	readonly materials: ReturnType<typeof createIslandMaterials>
 	private readonly hulls: ReturnType<typeof createShipMaterials>
+	/** Le pelli delle navi fatte con Blender: si preparano la prima volta che servono. */
+	private fineHulls: ReturnType<typeof createShipMaterials> | null = null
 	private readonly cast: Cast
 	private readonly lights = new Lights()
 	private readonly veil = new Night(this.lights.map.texture)
@@ -407,6 +410,20 @@ export class Stage {
 		const mesh = this.add(new THREE.Mesh(shipGeometry(ship), this.hulls[wear].solid), 0, 0, 0.35)
 		this.glow(mesh, shipLights(ship))
 		mesh.customDepthMaterial = this.hulls[wear].shadow
+	}
+
+	/** Una nave ricavata dal modello in alta definizione fatto con Blender. */
+	fineShip(category: ShipCategory, level: number, wear = 0, owner: 'player' | 'enemy' = 'player', faction: 'navy' | 'bucs' | null = null) {
+		this.land = { top: 'sea' }
+		const model = fineModel(`navi/${category}${level}`)
+		if (!model) return
+		const { sail, stripe, flag } = COLORS[faction ?? owner][category]
+		const hulls = (this.fineHulls ??= createShipMaterials(this.atmosphere, true))
+		const geometry = painted(model.parts.corpo, [sail, stripe, flag])
+		this.trash.push(geometry)
+		const mesh = this.add(new THREE.Mesh(geometry, hulls[wear].solid), 0, 0, 0.35)
+		if (model.parts.luci) this.glow(mesh, model.parts.luci)
+		mesh.customDepthMaterial = hulls[wear].shadow
 	}
 
 	/** Un mostro a riposo, con le sue braccia che si muovono. */

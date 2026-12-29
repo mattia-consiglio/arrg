@@ -377,7 +377,7 @@ class Nave:
         for off, vs in ((.012, -1), (-.03, 1)): c.griglia(dietro(X * H, Yy, off), s.fascia if s.liv >= 7 else s.filo, LEGNO, verso=(0, 0, vs), dove='specchio', grana=np.stack([X * H, Yy], -1) * s.gs)
         q = dietro(xs * H, arco(xs), -.009); c.tubo(q, .042 if A else .05, s.filo, s.KF, 10 if A else 5, dove='intagli')
         n, u, v = V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0)
-        for fx, fy, fw, fh in fin: s.finestra(dietro(fx, fy) + V(0, 0, 0), n + V(fx * .06, 0, 0), u, v, fw, fh, (3, 4), .035, incasso=.012)
+        for fx, fy, fw, fh in fin: s.finestra(dietro(fx, fy), n + V(-fx * .2 / s.B ** 2 if s.liv >= 4 else 0, -.13, 0), u, v - V(0, 0, .13), fw, fh, (3, 4), .035, incasso=.012)
         for k in range(s.poppa + 1):
             y = P + ins + k * PIANO; H = float(W(y)); xs2 = lin(-1.02, 1.02, 21 if A else 5)
             prof = [(-.045, 0), (-.045, .03), (-.015, .06), (.02, .06), (.045, .035), (.045, 0)] if A else [(-.045, 0), (0, .06), (.045, 0)]

@@ -31,8 +31,8 @@ def cielo(notte=False, dir=(.55, -.55, .62)):
     mp = n.new('ShaderNodeMapping'); l.new(tc.outputs['Generated'], mp.inputs[0]); mp.inputs['Scale'].default_value = (1.5, 1.5, 5.5); nz = n.new('ShaderNodeTexNoise'); l.new(mp.outputs[0], nz.inputs[0]); nz.inputs['Scale'].default_value = 1.7; nz.inputs['Detail'].default_value = 9; nz.inputs['Roughness'].default_value = .58; cr = n.new('ShaderNodeValToRGB'); l.new(nz.outputs[0], cr.inputs[0]); cr.color_ramp.elements[0].position = .52; cr.color_ramp.elements[1].position = .78; mx = n.new('ShaderNodeMix'); mx.data_type = 'RGBA'; l.new(cr.outputs[0], mx.inputs[0]); l.new(r.outputs[0], mx.inputs[6]); mx.inputs[7].default_value = (.95, .93, .90, 1) if not notte else (.035, .045, .066, 1); col = mx.outputs[2]
     if notte:
         v = n.new('ShaderNodeTexVoronoi'); v.inputs['Scale'].default_value = 170; l.new(tc.outputs['Generated'], v.inputs[0]); s = n.new('ShaderNodeValToRGB'); l.new(v.outputs['Distance'], s.inputs[0]); s.color_ramp.elements[0].position = .02; s.color_ramp.elements[0].color = (1, 1, 1, 1); s.color_ramp.elements[1].position = .075; s.color_ramp.elements[1].color = (0, 0, 0, 1); a = n.new('ShaderNodeMix'); a.data_type = 'RGBA'; a.blend_type = 'ADD'; a.inputs[0].default_value = .5; l.new(col, a.inputs[6]); l.new(s.outputs[0], a.inputs[7]); col = a.outputs[2]
-    l.new(col, bg.inputs[0]); bg.inputs[1].default_value = .85 if not notte else 1.
-    if notte: sole('Luna', dir, .42, (.62, .76, 1.), .012)
+    l.new(col, bg.inputs[0]); bg.inputs[1].default_value = .85 if not notte else 1.7
+    if notte: sole('Luna', dir, 1.15, (.62, .76, 1.), .012)
     else: sole('Sole', dir, 3.9, (1., .90, .74), .009)
 
 def mare(lato=70, seme=3, onda=.10, notte=False):

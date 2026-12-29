@@ -71,9 +71,9 @@ def ferro():
     q = Nodi('Ferro'); p = q.posto(); n = q.rumore(p, 26, 8, .7); m = q.rumore(p, 5, 5, .6); c = q.mescola(q.rampa(n, (.52, 0.), (.72, .6)), q.tinta(), (.085, .034, .014)); c = q.mescola(q.rampa(q.tasca(.06), (.3, .6), (.9, 0.)), c, (.03, .014, .008))
     q.set(Base_Color=c, Metallic=.72, Roughness=q.math('ADD', .34, q.math('MULTIPLY', m, .34)), Normal=q.rilievo(n, .22, .004)); return q.m
 
-def oro():
+def oro(tinta=None):
     """Legno intagliato e dorato: foglia d'oro lisa sugli spigoli, scura nelle pieghe."""
-    q = Nodi('Doratura'); p = q.posto(); n = q.rumore(p, 11, 7, .68); lisa = q.rampa(n, (.6, 0.), (.74, .8)); ao = q.rampa(q.tasca(.07, 12), (.2, .85), (.85, 0.)); c = q.mescola(1., q.tinta(), (1.05, .84, .60), 'MULTIPLY'); c = q.mescola(lisa, c, (.20, .085, .03)); c = q.mescola(ao, c, (.045, .02, .008))
+    q = Nodi('Doratura'); p = q.posto(); n = q.rumore(p, 11, 7, .68); lisa = q.rampa(n, (.6, 0.), (.74, .8)); ao = q.rampa(q.tasca(.07, 12), (.2, .85), (.85, 0.)); c = q.mescola(1., tinta or q.tinta(), (1.05, .84, .60), 'MULTIPLY'); c = q.mescola(lisa, c, (.20, .085, .03)); c = q.mescola(ao, c, (.045, .02, .008))
     q.set(Base_Color=c, Metallic=q.math('MULTIPLY', q.math('SUBTRACT', 1., lisa), .85), Roughness=q.math('ADD', .27, q.math('MULTIPLY', n, .3)), Normal=q.rilievo(n, .25, .004)); return q.m
 
 def corda():
@@ -87,26 +87,17 @@ def vetro():
     """Vetri soffiati: verdastri, ondulati, con il cielo dentro."""
     q = Nodi('Vetro'); p = q.posto(); q.set(Base_Color=(.02, .035, .04, 1), Roughness=.07, Normal=q.rilievo(q.rumore(p, 9, 3, .5), .25, .02)); q.b.inputs['Specular IOR Level'].default_value = .9; q.b.inputs['Coat Weight'].default_value = .6; return q.m
 
-def lume(forza=0., colore=(1., .43, .10)):
-    """Candele e olio dietro un vetro: di giorno non si vede."""
-    q = Nodi('Lume'); p = q.posto(); e = q.n('Emission'); q.l(q.mescola(q.rumore(p, 5, 3, .5), (colore[0], colore[1] * .7, colore[2] * .5), (colore[0], colore[1] * 1.35, colore[2] * 1.9)), e.inputs[0]); e.inputs[1].default_value = forza
+def lume(forza=0., colore=(1., .40, .08), vista=1.):
+    """Candele e olio dietro un vetro: di giorno non si vede. All'occhio è ambra, e intanto illumina quello che ha intorno."""
+    q = Nodi('Lume'); p = q.posto(); e = q.n('Emission'); f = q.rampa(q.rumore(p, 3.2, 4, .55), (.32, .35), (.68, 1.35)); lp = q.n('LightPath'); q.l(q.mescola(f, (colore[0], colore[1] * .62, colore[2] * .35), (colore[0], colore[1] * 1.25, colore[2] * 2.2)), e.inputs[0]); q.l(q.math('MULTIPLY', f, q.math('ADD', q.math('MULTIPLY', lp.outputs['Is Camera Ray'], vista - forza), forza)), e.inputs[1])
     if forza: q.l(e.outputs[0], q.out.inputs[0])
     else: q.l(q.n('BsdfTransparent').outputs[0], q.out.inputs[0])
     return q.m
 
 def teschio(px=1024):
-    """Il teschio con le tibie incrociate, dipinto a mano sulla tela: copertura e chiaro dei buchi."""
-    y, x = np.mgrid[0:px, 0:px]; x = (x + .5) / px * 2.6 - 1.3; y = (y + .5) / px * 2.6 - 1.3
-    def el(cx, cy, rx, ry, a=0., ex=2.): c, s = math.cos(a), math.sin(a); u, v = x - cx, y - cy; p, q = (u * c + v * s) / rx, (v * c - u * s) / ry; return ((np.abs(p) ** ex + np.abs(q) ** ex) ** (1 / ex) - 1) * min(rx, ry)
-    rng = np.random.RandomState(4); k = np.fft.rfft2(rng.normal(size=(px, px))); fy, fx = np.fft.fftfreq(px)[:, None] * px, np.fft.rfftfreq(px)[None] * px; r = np.hypot(fx, fy); nz = np.fft.irfft2(k * np.exp(-((r - 40) / 40) ** 2), (px, px)); nz /= nz.std()
-    ossa = np.minimum.reduce([el(0, -.36, .98, .085, a, 4) for a in (.46, -.46)] + [el(sx * math.cos(.46) * .95 + ox, -.36 + sy * math.sin(.46) * .95 + oy, .135, .115, 0) for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)) for ox, oy in ((.05 * sx, .09 * sy), (.07 * sx, -.07 * sy))])
-    cranio = np.minimum.reduce([el(0, .24, .56, .52), el(0, -.02, .43, .3, 0, 2.6), el(0, -.30, .30, .23, 0, 3)])
-    X = np.abs(x); fuori = lambda d: np.maximum(d, -(cranio - .035)); ossa = fuori(ossa)
-    occhi = np.minimum(el(.225, .12, .155, .15, .25), el(-.225, .12, .155, .15, -.25)); naso = np.minimum(el(.045, -.10, .05, .095, .35), el(-.045, -.10, .05, .095, -.35))
-    denti = np.minimum.reduce([el(q * .095, -.335, .012, .085) for q in (-2, -1, 0, 1, 2)] + [el(0, -.325, .235, .013)]); cresta = el(0, .37, .012, .1, .5)
-    ink = np.minimum(cranio, ossa) + nz * .003; buchi = np.minimum.reduce([occhi, naso, denti, cresta]) + nz * .002; s = .006
-    cop = lambda d: np.clip(.5 - d / s, 0, 1); liso = np.clip(1. - np.maximum(0, nz - 1.3) * .35, .6, 1)
-    a = np.stack([cop(ink) * liso, cop(buchi) * cop(ink), np.zeros_like(x), np.ones_like(x)], -1).astype(np.float32); im = bpy.data.images.new('Teschio', px, px, alpha=False); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(a.ravel()); im.pack(); return im
+    """Il teschio con le tibie incrociate: copertura e chiaro dei buchi. È lo stesso delle navi leggere (tessere.py)."""
+    import tessere
+    a, b = tessere.teschio(px); q = np.stack([a, b, 0 * a, 0 * a + 1], -1).astype(np.float32); im = bpy.data.images.new('Teschio', px, px, alpha=False); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(q.ravel()); im.pack(); return im
 
 def tela(inchiostro=(.012, .012, .016)):
     q = Nodi('Tela'); u = q.uv(); X = q.xyz(u); c = q.tinta(); p = q.posto()
@@ -120,7 +111,7 @@ def tela(inchiostro=(.012, .012, .016)):
     tl = q.n('BsdfTranslucent'); q.l(q.mescola(1., c, (1., .87, .66), 'MULTIPLY'), tl.inputs[0]); q.l(nr, tl.inputs['Normal']); mx = q.n('MixShader'); mx.inputs[0].default_value = .30; q.l(q.b.outputs[0], mx.inputs[1]); q.l(tl.outputs[0], mx.inputs[2]); q.l(mx.outputs[0], q.out.inputs[0]); return q.m
 
 def tutte(notte=False, inchiostro=(.012, .012, .016)):
-    L = legno(); f = lume(7. if notte else 0.); V = vetro(); lam = lume(26., (1., .47, .13)) if notte else Nodi('Fanale')
+    L = legno(); f = lume(9. if notte else 0., vista=1.7); V = vetro(); lam = lume(75., (1., .45, .11), 3.2) if notte else Nodi('Fanale')
     if not notte:
         lam.set(Base_Color=(.8, .62, .3, 1), Roughness=.12); lam.b.inputs['Transmission Weight'].default_value = .6; lam = lam.m
     return {0: liscio(), 1: L, 2: tela(inchiostro), 3: ferro(), 4: V, 5: corda(), 6: oro(), ('luci', 4): f, ('fanali', 4): lam}

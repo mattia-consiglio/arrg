@@ -192,6 +192,7 @@ class Cantiere:
             for k in 'PNCGSDI': out[k].append(np.concatenate(q[k]))
             out['K'].append(np.full(q['n'], kind)); F = np.concatenate(q['F']) + n
             T += [F[:, [0, 1, 2]], F[F[:, 2] != F[:, 3]][:, [0, 2, 3]]]; n += q['n']
+        if not T: return {**{k: np.zeros((0, 3 if k in 'PNC' else 2)) for k in 'PNCGSD'}, 'I': np.zeros(0), 'K': np.zeros(0), 'T': np.zeros((0, 3), int)}
         r = {k: np.concatenate(v) for k, v in out.items()}; T = np.concatenate(T); p = r['P']
         a = np.linalg.norm(np.cross(p[T[:, 1]] - p[T[:, 0]], p[T[:, 2]] - p[T[:, 0]]), axis=1)
         r['T'] = T[a > 1e-9]

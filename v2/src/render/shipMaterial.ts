@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { foam } from './foam'
+import { pictured } from './fine'
 import { patched, type Atmosphere, type Shader } from './materials'
 
 /** La stessa pelle, piena o velata dalla nebbia. `base` è il materiale da cui parte. */
@@ -198,6 +199,59 @@ const grained = (time: { value: number }) => {
 	}
 }
 
+/** Le navi fatte con Blender: le stesse regole, con le materie prese dalle immagini, più la corda e la doratura. */
+const fineGrain = (time: { value: number }) => (shader: Shader) => {
+	pictured(shader)
+	shader.uniforms.uSeaTime = time
+	shader.vertexShader = shader.vertexShader
+		.replace('#include <common>', '#include <common>\nattribute vec3 aGrain;\nattribute vec2 aEmblem;\nattribute vec4 aInk;\nvarying vec2 vEmblem;\nflat varying vec3 vInk;\nvarying vec2 vGrain2;\nflat varying float vKind;\nvarying vec3 vAt;')
+		.replace('#include <project_vertex>', '#include <project_vertex>\nvGrain2 = aGrain.xy;\nvKind = aGrain.z;\nvEmblem = aEmblem;\nvInk = pow(aInk.rgb, vec3(2.2));\nvAt = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+	shader.fragmentShader = shader.fragmentShader
+		.replace('#include <common>', `#include <common>\nuniform float uSeaTime;\nvarying vec2 vGrain2;\nflat varying float vKind;\nvarying vec3 vAt;\nvarying vec2 vEmblem;\nflat varying vec3 vInk;`)
+		.replace(
+			'#include <color_fragment>',
+			`#include <color_fragment>
+			int kind = int(vKind + 0.5);
+			vec3 vGrain = vec3(vGrain2, vKind);
+			float isWood = kind == 1 ? 1.0 : 0.0, isCloth = kind == 2 ? 1.0 : 0.0, isIron = kind == 3 ? 1.0 : 0.0, isGlass = kind == 4 ? 1.0 : 0.0, isGold = kind == 6 ? 1.0 : 0.0;
+			vec3 tileAt = vec3(vGrain2 / SPANS[kind], float(kind));
+			vec4 board = texture(uTones, tileAt);
+			vec3 relief = texture(uReliefs, tileAt).rgb;
+			float large = texture(uTones, vec3(vGrain2 * vec2(0.055, 0.041) + 0.37, 2.0)).g * 2.0;
+			diffuseColor.rgb *= board.rgb * 2.0;
+			diffuseColor.rgb *= mix(1.0, large * large, isWood * 0.7);
+			// Il teschio è dipinto nella tela: segue ogni piega, e fuori dal suo riquadro non c'è.
+			vec2 face = clamp(vEmblem / 2.6 + 0.5, 0.004, 0.996);
+			vec2 paint = texture(uTones, vec3(face, 7.0)).rg;
+			vec3 holes = dot(vInk, vec3(0.33)) < 0.25 ? vec3(0.90, 0.82, 0.65) : vec3(0.02);
+			diffuseColor.rgb = mix(diffuseColor.rgb, mix(vInk, holes, paint.y) * (0.75 + 0.5 * board.g), paint.x * isCloth);
+			// Vicino all'acqua il legno è bagnato, con un filo d'alghe.
+			float wet = (1.0 - smoothstep(0.02, 0.42, vAt.y + (board.g - 0.5) * 0.6 + 0.05 * sin(uSeaTime * 1.6 + vGrain2.x))) * (1.0 - isGlass);
+			diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.46, 0.54, 0.50), wet);`,
+		)
+		.replace('#include <specularmap_fragment>', 'float specularStrength = relief.b * (isIron + isGold + isGlass > 0.5 ? 1.0 : 0.8) + wet * 0.25;')
+		.replace(
+			'#include <normal_fragment_maps>',
+			`vec2 slope = relief.rg - 0.5;
+			vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
+			vec2 dgx = dFdx(vGrain2), dgy = dFdy(vGrain2);
+			vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx);
+			float area = dot(dpx, r1);
+			vec3 tilt = sign(area) * (dot(slope, dgx) * r1 + dot(slope, dgy) * r2);
+			normal = normalize(abs(area) * normal - tilt * (kind == 5 ? 0.25 : 1.5) + vec3(0.0, 0.0, 1e-9));`,
+		)
+		.replace(
+			'#include <emissivemap_fragment>',
+			`totalEmissiveRadiance += diffuseColor.rgb * isCloth * 0.10;
+			float rim = 1.0 - abs(normal.z);
+			totalEmissiveRadiance += vec3(0.34, 0.50, 0.62) * rim * rim * rim * (isGlass * 0.5 + isIron * 0.25 + wet * 0.12);
+			// La foglia d'oro riflette il cielo in alto e il mare in basso.
+			vec3 bounce = reflect(-normalize(vViewPosition), normal);
+			float upward = dot(bounce, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+			totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(0.05, 0.10, 0.12), vec3(0.95, 1.0, 1.05), smoothstep(-0.25, 0.9, upward)) * isGold * relief.b * 0.75;`,
+		)
+}
+
 /** Gli alberi di una nave rovinata pendono, ognuno per conto suo, e i pennoni sono storti. Lo scafo resta dritto. */
 const crooked = (hurt: number) => {
 	const value = { value: hurt }
@@ -255,12 +309,12 @@ const battered = (shader: Shader) => {
 }
 
 /** Materiali delle navi, con la stoffa mossa dal vento anche nell'ombra. */
-export const createShipMaterials = ({ wind, time }: Atmosphere) => {
+export const createShipMaterials = ({ wind, time }: Atmosphere, fine = false) => {
 	const make = (name: string, before: ((shader: Shader) => void)[] = [], after: ((shader: Shader) => void)[] = []) => ({
 		...skins(name, () => new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 38, specular: 0x9aa4a8 }), wind, ...before, ...after),
 		shadow: patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.FrontSide }), wind, ...before),
 	})
-	const grain = grained(time)
+	const grain = (fine ? fineGrain : grained)(time)
 	const hurt = (name: string, amount: number) => make(name, [crooked(amount)], [battered, grain])
 	/** Intatta, danneggiata, messa molto male. Solo le navi rovinate pagano il costo dei loro danni. */
 	return [make('navi', [], [grain]), hurt('navi danneggiate', 0.4), hurt('navi in fiamme', 1)]
