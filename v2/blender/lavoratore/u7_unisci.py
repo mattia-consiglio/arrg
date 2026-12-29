@@ -46,6 +46,18 @@ def conta(nm,a,b,k):
     ov=a.overlap(b); q=len(ov); a0,b0=nm.split('-') if nm.count('-')==1 else (nm,'')
     if q>after.get(nm,[0])[0] and a0 in X: DOVE[nm]=np.percentile(np.array([X[a0][k][list(topo[a0][2][i])].mean(0) for i,_ in ov]),[5,50,95],axis=0).round(3).tolist()
     w=after.setdefault(nm,[0,0]); w[0]=max(w[0],q); w[1]+=q>0
+import sys; sys.path.insert(0,os.path.abspath('tools')); from rifinisci import distendi,orlo_dolce
+for n in N: distendi(X[n],topo[n][0],topo[n][2],n)
+orlo_dolce(X['Calzoni'],topo['Calzoni'][0],topo['Calzoni'][2],40)
+# il gilet posa sulla spalla: dove si stacca dalla camicia si riavvicina
+RG=np.array([v.co for v in O('Gilet').data.vertices]); wg=np.clip((RG[:,2]-1.24)/.07,0,1); wg=wg*wg*(3-2*wg); EG,cG,_=topo['Gilet']
+for k in range(CY):
+    x=X['Gilet'][k]; t_=bvh('Camicia',k); d_=np.zeros_like(x)
+    for i in np.where(wg>0)[0]:
+        h,nn,_,dist=t_.find_nearest(V(x[i]),.09)
+        if h is not None and dist>.0055: d_[i]=(np.array(h)-x[i])*(1-.0055/dist)*wg[i]
+    for _ in range(4): a=np.zeros_like(d_); np.add.at(a,EG[:,0],d_[EG[:,1]]); np.add.at(a,EG[:,1],d_[EG[:,0]]); d_=d_*.5+a/cG*.5
+    x+=d_.astype(np.float32)
 zs=[]
 for k in range(CY):
     sc.frame_set(F0+k); tb,_=tree(body); f_={n:tree(O(n)) for n in FISSI}; zs.append(min(tree(O('Suola'+l))[1][:,2].min() for l in ('_l','_r')))

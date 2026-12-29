@@ -33,6 +33,18 @@ def push(x,tr,gap,n,only=None):
             a=np.zeros_like(g); np.add.at(a,E[:,0],g[E[:,1]]); np.add.at(a,E[:,1],g[E[:,0]]); g=np.where(m[:,None],d,a/c*.8)
         x+=g.astype(np.float32)
     return worst
+import sys; sys.path.insert(0,os.path.abspath('tools')); from rifinisci import distendi
+# la punta del seno, sotto la stoffa, si arrotonda: la camicia non deve segnarla
+bm_=body.data; P_=np.array([v.co for v in bm_.vertices]); E8=np.array([e.vertices for e in bm_.edges]); c8=np.bincount(E8.ravel(),minlength=len(P_))[:,None]; w_=np.zeros(len(P_))
+for sg in (1,-1):
+    q=np.where((P_[:,0]*sg>.04)&(P_[:,0]*sg<.16)&(P_[:,2]>1.1)&(P_[:,2]<1.32))[0]; ap=P_[q[P_[q,1].argmin()]]; w_=np.maximum(w_,np.clip(1.5-np.linalg.norm(P_-ap,axis=1)/.032,0,1)*(np.abs(P_[:,2]-1.21)<.12)); print('punta',ap.round(3))
+for _ in range(30): s_=np.zeros_like(P_); np.add.at(s_,E8[:,0],P_[E8[:,1]]); np.add.at(s_,E8[:,1],P_[E8[:,0]]); P_+=(s_/c8-P_)*(.5*w_)[:,None]
+bm_.vertices.foreach_set('co',P_.astype(np.float32).ravel()); bm_.update()
+xs=X['Camicia'][0]; ES=topo['Camicia'][0]; cs=topo['Camicia'][1]; sc.frame_set(F0); w2=np.zeros(len(xs)); rc=np.array([v.co for v in bpy.data.objects['Camicia'].data.vertices])
+for sg in (1,-1): q=np.where((rc[:,0]*sg>.03)&(rc[:,0]*sg<.17)&(rc[:,2]>1.1)&(rc[:,2]<1.32))[0]; ap=rc[q[rc[q,1].argmin()]]; w2=np.maximum(w2,np.clip(1.6-np.linalg.norm(rc-ap,axis=1)/.035,0,1))
+for x in X['Camicia']:
+    for _ in range(45): s_=np.zeros_like(x); np.add.at(s_,ES[:,0],x[ES[:,1]]); np.add.at(s_,ES[:,1],x[ES[:,0]]); x+=((s_/cs-x)*(.5*w2)[:,None]).astype(np.float32)
+distendi(X['Camicia'],topo['Camicia'][0],topo['Camicia'][2],'camicia',forza=25,anelli=5)
 before={n:0 for n in N}; after={n:[0,0] for n in N}; altri={}; SAND=[o for o in bpy.data.objects if o.name.startswith(('Suola','Striscia','Cinturino'))]
 for k in range(CY):
     sc.frame_set(F0+k); tb,_=tree(body); ts,fc=tree(bpy.data.objects['Fascia']); FZ=float(fc[:,2].mean())

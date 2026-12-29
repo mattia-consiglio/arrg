@@ -1,6 +1,6 @@
 # Portatrice di frutta
 
-Gli script che costruiscono in Blender 5.3.1 il modello ad altissima definizione e, da quello, la versione leggera usata nel gioco (`v2/src/render/bearer/`).
+Gli script che costruiscono in Blender 5.3.1 il modello ad altissima definizione e, da quello, la versione leggera usata nel gioco (`v2/src/render/people/portatrice/`).
 
 Da una cartella di lavoro con gli script in `tools/` si lanciano nell'ordine `src`, `s1` … `s8`; `anello.py` misura quanto il cercine tocca testa e cesta; `frutta.py` misura i frutti e quanto sporgono dall’orlo, `tocca.py` cerca frutti che attraversano cesta, mano o altri frutti; `tutto.sh` rifà i passi da `s4` in poi, con le tre stoffe simulate in parallelo. `run.sh` è solo la chiamata a Blender in background.
 
