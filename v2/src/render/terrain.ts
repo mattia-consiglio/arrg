@@ -1,5 +1,5 @@
 import type { Blocker } from './lights'
-import { shoreDistance } from '../sim/path'
+import { distance, shoreDistance } from '../sim/path'
 import type { GoodId, Biome, Island, Point, Port } from '../sim/types'
 import * as buildings from './buildings'
 import type { Builder } from './builder'
@@ -144,11 +144,12 @@ interface Lane {
 	wide: number
 }
 
-const away = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
+const away = distance
 const toLane = ({ a, b }: Lane, p: Point) => {
-	const [dx, dz] = [b.x - a.x, b.z - a.z]
+	const dx = b.x - a.x
+	const dz = b.z - a.z
 	const t = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1))
-	return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t)
+	return Math.sqrt((p.x - a.x - dx * t) ** 2 + (p.z - a.z - dz * t) ** 2)
 }
 interface Field {
 	middle: Point
@@ -412,23 +413,38 @@ export class Terrain {
 
 	/** Dove passa la costa vera: quanto si è dentro la terra, negativo in mare, e quanto è di roccia. */
 	coast(x: number, z: number, shore = shoreDistance(this.only, { x, z })) {
-		const inland = -shore + (noise(x * 0.16, z * 0.16) - 0.5) * 5 + (noise(x * 0.6 + 9, z * 0.6) - 0.5) * 0.9 - 0.5
-		// Vicino ai moli la costa è sempre di sabbia.
-		const harbour = Math.min(...this.quarters.map(q => away(q.port.dock, { x, z })))
-		const cliff = smooth(0, 0.09, noise(x * 0.034 + 80, z * 0.034) - 1 + CLIFFS[this.island.biome]) * smooth(24, 34, harbour)
-		return { inland, cliff }
+		return { inland: this.inlandAt(x, z, shore), cliff: this.cliffAt({ x, z }) }
 	}
 
-	/** Il terreno in un punto del mondo. */
-	surface(x: number, z: number): Surface {
-		const p = { x, z }
-		const shore = shoreDistance(this.only, p)
-		if (shore > 6) return DRY
-		const { biome } = this.island
-		const { inland, cliff } = this.coast(x, z, shore)
-		if (inland < 0) return { y: Math.max(-2, inland * mix(0.42, 1.5, cliff)), sand: 1 - cliff, soil: 0, cliff, inland }
+	private inlandAt(x: number, z: number, shore: number) {
+		return -shore + (noise(x * 0.16, z * 0.16) - 0.5) * 5 + (noise(x * 0.6 + 9, z * 0.6) - 0.5) * 0.9 - 0.5
+	}
 
-		const wide = BEACH * mix(0.75 + noise(x * 0.05, z * 0.05 + 30) * 0.8, 0.25, cliff)
+	private cliffAt(p: Point) {
+		// Vicino ai moli la costa è sempre di sabbia.
+		let harbour = Infinity
+		for (const { port } of this.quarters) harbour = Math.min(harbour, away(port.dock, p))
+		return smooth(0, 0.09, noise(p.x * 0.034 + 80, p.z * 0.034) - 1 + CLIFFS[this.island.biome]) * smooth(24, 34, harbour)
+	}
+
+	/** L'ultimo punto guardato da `relief`. La quota si chiede centinaia di volte a fotogramma: un oggetto nuovo ogni volta sarebbe tutta memoria da buttare. */
+	private readonly here = { inland: 0, cliff: 0, wide: 0 }
+
+	/** Quota di un punto del mondo. In `here` lascia quanto è dentro la costa, quanta roccia c'è e quanto è larga la spiaggia. */
+	private relief(p: Point) {
+		const { here } = this
+		const { x, z } = p
+		const shore = shoreDistance(this.only, p)
+		if (shore > 6) {
+			here.inland = DRY.inland
+			return DRY.y
+		}
+		const { biome } = this.island
+		const inland = (here.inland = this.inlandAt(x, z, shore))
+		const cliff = (here.cliff = this.cliffAt(p))
+		if (inland < 0) return Math.max(-2, inland * mix(0.42, 1.5, cliff))
+
+		const wide = (here.wide = BEACH * mix(0.75 + noise(x * 0.05, z * 0.05 + 30) * 0.8, 0.25, cliff))
 		// La sabbia sale piano, poi un gradino di duna dove comincia l'erba.
 		const beach = 0.24 * Math.min(inland, wide) + 0.45 * smooth(0, 2.2, inland - wide)
 		const step = cliff * (1.3 + noise(x * 0.12, z * 0.12) * 2) * smooth(0, 1.6, inland)
@@ -468,14 +484,26 @@ export class Terrain {
 			if (Math.abs(base.x - x) < 6 && Math.abs(base.z - z) < 6) y = Math.max(y, Math.min(base.y - Math.max(0, away(base, p) - 3) * 0.4, inland * 0.45))
 		// Sotto il pontile la spiaggia resta più bassa delle assi, e ci arriva proprio dove si sale.
 		for (const { port } of this.quarters) {
-			const [dx, dz] = [port.dock.x - x, port.dock.z - z]
+			const dx = port.dock.x - x
+			const dz = port.dock.z - z
 			if (Math.abs(dx) > 24 || Math.abs(dz) > 24) continue
-			const [sin, cos] = [Math.sin(port.dockHeading), Math.cos(port.dockHeading)]
+			const sin = Math.sin(port.dockHeading)
+			const cos = Math.cos(port.dockHeading)
 			const back = dx * sin + dz * cos - 9 - LANDING
 			const aside = Math.max(0, Math.abs(dx * cos - dz * sin) - buildings.PIER.half - 0.5)
 			if (back < 5 && aside < 3) y = Math.min(y, DECK - 0.5 + 0.42 * smooth(-0.9, 0.7, back) + Math.max(0, back - 0.7) * 0.2 + aside * 0.45)
 		}
 
+		return y
+	}
+
+	/** Il terreno in un punto del mondo. */
+	surface(x: number, z: number): Surface {
+		const p = { x, z }
+		const y = this.relief(p)
+		const { inland, cliff, wide } = this.here
+		if (inland === DRY.inland) return DRY
+		if (inland < 0) return { y, sand: 1 - cliff, soil: 0, cliff, inland }
 		let soil = 0
 		for (const lane of this.laneMap.get(`${Math.floor(x / PATCH)},${Math.floor(z / PATCH)}`) ?? []) {
 			const d = toLane(lane, p)
@@ -491,8 +519,8 @@ export class Terrain {
 	}
 
 	/** Quota del terreno nel mondo, dove poggiano i piedi. */
-	ground({ x, z }: Point) {
-		return this.surface(x, z).y
+	ground(p: Point) {
+		return this.relief(p)
 	}
 
 	/** Quanto è ripido, da 0 in piano. */

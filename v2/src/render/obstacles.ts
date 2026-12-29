@@ -62,8 +62,9 @@ export class Obstacles {
 	hit(x: number, z: number, room: number) {
 		this.look(x, z)
 		const n = Math.ceil(room / CELL)
-		const [i, j] = [Math.round(x / CELL), Math.round(z / CELL)]
-		for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) if (Math.hypot((i + a) * CELL - x, (j + b) * CELL - z) <= room && this.cells.has(key(i + a, j + b))) return true
+		const i = Math.round(x / CELL)
+		const j = Math.round(z / CELL)
+		for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) if (((i + a) * CELL - x) ** 2 + ((j + b) * CELL - z) ** 2 <= room * room && this.cells.has(key(i + a, j + b))) return true
 		return false
 	}
 

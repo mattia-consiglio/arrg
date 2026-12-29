@@ -93,11 +93,14 @@ export class Clouds {
 	private readonly uniforms
 	private readonly geometry = new THREE.InstancedBufferGeometry()
 	private readonly tiles: number[]
+	/** Per ogni angolo delle caselle, 1 se lì c'è nebbia. */
+	private readonly foggy: Uint8Array
 	private readonly corner = new THREE.Vector3()
 
 	constructor(private readonly atmosphere: Atmosphere) {
 		const plane = new THREE.PlaneGeometry(2, 2, COLUMNS, ROWS)
 		this.tiles = Array.from(plane.getIndex()!.array)
+		this.foggy = new Uint8Array(plane.getAttribute('position').count)
 		this.geometry.setAttribute('position', plane.getAttribute('position'))
 		this.geometry.setIndex(plane.getIndex())
 		// Dal basso verso l'alto, così ogni velo si stende su quelli sotto.
@@ -137,15 +140,18 @@ export class Clouds {
 	private pickTiles(down: THREE.Vector3, everywhere: boolean) {
 		const index = this.geometry.getIndex()!
 		const corners = this.geometry.getAttribute('position')
-		const foggy = Array.from({ length: corners.count }, (_, i) => {
-			if (everywhere) return true
+		for (let i = 0; i < corners.count; i++) {
+			this.foggy[i] = 1
+			if (everywhere) continue
 			const { x, y, z } = this.corner.set(corners.getX(i), corners.getY(i), -1).applyMatrix4(this.uniforms.uFromScreen.value)
-			return [0, TOP / 2, TOP].some(height => this.atmosphere.foggy(x + down.x * (y - height), z + down.z * (y - height)))
-		})
+			this.foggy[i] = 0
+			for (let height = 0; height <= TOP && !this.foggy[i]; height += TOP / 2) this.foggy[i] = Number(this.atmosphere.foggy(x + down.x * (y - height), z + down.z * (y - height)))
+		}
 		let n = 0
 		for (let i = 0; i < this.tiles.length; i += 6) {
-			const tile = this.tiles.slice(i, i + 6)
-			if (tile.some(corner => foggy[corner])) for (const corner of tile) index.setX(n++, corner)
+			let any = 0
+			for (let k = i; k < i + 6; k++) any |= this.foggy[this.tiles[k]]
+			if (any) for (let k = i; k < i + 6; k++) index.setX(n++, this.tiles[k])
 		}
 		index.needsUpdate = true
 		this.geometry.setDrawRange(0, n)

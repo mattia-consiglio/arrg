@@ -212,19 +212,21 @@ export class Lights {
 		const [pools, bases, tints] = this.casts
 		let n = 0
 		if (!this.casting) this.lamps.length = 0
-		for (const { x, y, z, floor, reach, color, power, from = { x, z } } of this.lamps) {
+		for (const lamp of this.lamps) {
+			const { x, y, z, floor, reach, color, power } = lamp
+			const from = lamp.from ?? lamp
 			const up = y - floor
 			for (const { x: bx, z: bz, r, high, floor: under } of this.blockers) {
-				const [dx, dz] = [bx - from.x, bz - from.z]
-				const far = Math.hypot(dx, dz)
+				const dx = bx - from.x
+				const dz = bz - from.z
+				const far = Math.sqrt(dx * dx + dz * dz)
 				// Una lampada appesa a un muro non è fermata dal suo muro.
 				if (far > reach * 1.3 || far < r + 0.25 || Math.abs(under - floor) > 2 || n >= MOST_SHADES) continue
 				// Se la luce sta più in alto l'ombra finisce; se sta più in basso esce dal chiarore.
 				const long = Math.min(reach * 1.6 - far, up > high + 0.1 ? (high * far) / (up - high) : 99)
 				if (long < 0.3) continue
-				const [sx, sz] = [dx / far, dz / far]
 				pools.setXYZW(n, x, z, reach, under)
-				bases.setXYZW(n, bx, bz, bx + sx * long, bz + sz * long)
+				bases.setXYZW(n, bx, bz, bx + (dx / far) * long, bz + (dz / far) * long)
 				tints.setXYZW(n++, color.r * power, color.g * power, color.b * power, r)
 			}
 		}

@@ -69,7 +69,7 @@ const SOLIDS: Partial<Record<BeastId, [P, P][]>> = {
 }
 
 /**
- * Spinge fuori dal corpo ogni punto di un braccio e poi lo ridistende, così resta lungo uguale. `spare` è il
+ * Cambia i punti sul posto. Spinge fuori dal corpo ogni punto di un braccio e poi lo ridistende, così resta lungo uguale. `spare` è il
  * braccio più un po' d'aria. I primi tratti escono dal corpo per forza, lì si allarga un po' alla volta.
  */
 function clearOf(chain: Chain, solids: [P, P][], thick: number, step: number) {
@@ -77,21 +77,29 @@ function clearOf(chain: Chain, solids: [P, P][], thick: number, step: number) {
 	const push = (i: number) => {
 		const spare = (thick * (1 - i / LAST) ** 0.8 + 1.4) * smooth(0.5, 3.6, i)
 		let free = true
-		for (const [c, size] of solids) {
-			const q = points[i].map((v, k) => (v - c[k]) / (size[k] + spare)) as P
-			if (Math.hypot(...q) >= 1) continue
+		const p = points[i]
+		for (const solid of solids) {
+			const c = solid[0]
+			const size = solid[1]
+			const x = (p[0] - c[0]) / (size[0] + spare)
+			const y = (p[1] - c[1]) / (size[1] + spare)
+			const z = (p[2] - c[2]) / (size[2] + spare)
+			if (x * x + y * y + z * z >= 1) continue
 			free = false
 			// Di lato e in alto, mai verso il basso: sotto c'è l'acqua.
-			const out: P = [q[0], Math.max(q[1], -0.05), q[2]]
-			const l = Math.hypot(...out) || 1
-			points[i] = out.map((v, k) => c[k] + (v / l) * (size[k] + spare)) as P
+			const up = Math.max(y, -0.05)
+			const l = Math.sqrt(x * x + up * up + z * z) || 1
+			p[0] = c[0] + (x / l) * (size[0] + spare)
+			p[1] = c[1] + (up / l) * (size[1] + spare)
+			p[2] = c[2] + (z / l) * (size[2] + spare)
 		}
 		return free
 	}
 	const tie = (i: number) => {
-		const [a, b] = [points[i - 1], points[i]]
-		const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1
-		points[i] = b.map((v, k) => a[k] + ((v - a[k]) * step) / l) as P
+		const a = points[i - 1]
+		const b = points[i]
+		const l = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + (b[2] - a[2]) ** 2) || 1
+		for (let k = 0; k < 3; k++) b[k] = a[k] + ((b[k] - a[k]) * step) / l
 	}
 	for (let round = 0; round < 6; round++) {
 		for (let i = 2; i <= LAST; i++) push(i)

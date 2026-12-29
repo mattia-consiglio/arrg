@@ -57,27 +57,31 @@ export class Crowd {
 		return [...bodies].filter(body => Math.abs(this.now - body.seen) < 0.5)
 	}
 
-	private *others(me: Body | null) {
-		for (const body of this.bodies) if (body !== me && !body.hidden && Math.abs(this.now - body.seen) < 0.5) yield body
+	/** Conta qualcuno che non sia `me`? Solo se è fuori e si sta muovendo adesso. */
+	private counts(body: Body, me: Body | null) {
+		return body !== me && !body.hidden && Math.abs(this.now - body.seen) < 0.5
 	}
 
 	/** Si può spostare un cerchio di `me` da dov'è a `to`? Ci si può sempre allontanare, e sfiorare di lato chi è già accanto. */
 	free(me: Body, from: Disc, to: Point) {
 		const step = Math.hypot(to.x - from.x, to.z - from.z)
-		for (const body of this.others(me))
+		for (const body of this.bodies) {
+			if (!this.counts(body, me)) continue
 			for (const { x, z, r, core } of body.discs) {
-				const far = Math.hypot(to.x - x, to.z - z)
+				const far = Math.sqrt((to.x - x) ** 2 + (to.z - z) ** 2)
 				if (far >= from.r + r) continue
-				const nearer = Math.hypot(from.x - x, from.z - z) - far
+				const nearer = Math.sqrt((from.x - x) ** 2 + (from.z - z) ** 2) - far
 				if (nearer > (far < from.core + core ? 1e-6 : step * 0.45)) return false
 			}
+		}
 		return !!me.sweep?.r || !this.swept(from, to)
 	}
 
 	/** Un passo porterebbe sotto l'attrezzo di qualcuno? Chi ci si trova già può sempre uscirne. */
 	private swept(from: Disc, to: Point) {
-		for (const { sweep } of this.others(null)) {
-			if (!sweep?.r) continue
+		for (const body of this.bodies) {
+			const { sweep } = body
+			if (!sweep?.r || !this.counts(body, null)) continue
 			const far = Math.hypot(to.x - sweep.x, to.z - sweep.z)
 			if (far < from.core + sweep.r && far < Math.hypot(from.x - sweep.x, from.z - sweep.z) - 1e-6) return true
 		}
@@ -88,21 +92,21 @@ export class Crowd {
 	crossed(me: Body) {
 		const { sweep } = me
 		if (!sweep?.r) return false
-		for (const body of this.others(me)) if (!body.sweep?.r) for (const { x, z, core } of body.discs) if (Math.hypot(x - sweep.x, z - sweep.z) < core + sweep.r * 0.9) return true
+		for (const body of this.bodies) if (!body.sweep?.r && this.counts(body, me)) for (const { x, z, core } of body.discs) if (Math.hypot(x - sweep.x, z - sweep.z) < core + sweep.r * 0.9) return true
 		return false
 	}
 
 	/** Non c'è nessuno attorno a un punto? */
 	vacant({ x, z }: Point, room: number) {
-		for (const body of this.others(null)) for (const disc of body.discs) if (Math.hypot(disc.x - x, disc.z - z) < room + disc.r) return false
+		for (const body of this.bodies) if (this.counts(body, null)) for (const disc of body.discs) if (Math.hypot(disc.x - x, disc.z - z) < room + disc.r) return false
 		return true
 	}
 
 	/** Da che parte deve spostarsi `me` per fare posto a chi insiste più di lui. */
 	pressed(me: Body, { x, z, r }: Disc) {
 		const away = { x: 0, z: 0, push: 0 }
-		for (const body of this.others(me)) {
-			if (body.push <= me.push) continue
+		for (const body of this.bodies) {
+			if (body.push <= me.push || !this.counts(body, me)) continue
 			for (const disc of body.discs) {
 				const [dx, dz] = [x - disc.x, z - disc.z]
 				const far = Math.hypot(dx, dz) || 1e-3
@@ -118,7 +122,8 @@ export class Crowd {
 	/** Da che parte deve spostarsi chi sta fermo per fare posto: a chi gli è addosso, o a chi aspetta di passare. */
 	yield(me: Body, { x, z, r }: Disc): Point | null {
 		let away: Point | null = null
-		for (const body of this.others(me)) {
+		for (const body of this.bodies) {
+			if (!this.counts(body, me)) continue
 			const { sweep } = body
 			if (sweep?.r && Math.hypot(x - sweep.x, z - sweep.z) < r + sweep.r) {
 				const far = Math.hypot(x - sweep.x, z - sweep.z) || 1e-3
