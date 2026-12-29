@@ -17,7 +17,6 @@ interface Particle {
 	/** Schiacciato sull'acqua, come la schiuma. */
 	flat: boolean
 	life: number
-	age: number
 	color: number
 	/** Colore finale: il fuoco diventa fumo. */
 	to: number
@@ -38,13 +37,46 @@ const WOOD = [0x8a5230, 0xc08f58, 0x5e3620, 0xd8b380, 0x3b2216]
 const ACID = [0xc8f04a, 0x8fd128, 0x5a9a1a]
 const pick = (colors: number[]) => colors[Math.floor(Math.random() * colors.length)]
 
+/** Numeri per ogni cubetto: partenza e nascita, velocità e peso, aria e misura e crescita e durata, colore, colore finale. */
+const STRIDE = 18
+
+const VERTEX_HEAD = `
+attribute vec4 aFrom;
+attribute vec4 aVel;
+attribute vec4 aShape;
+attribute vec3 aTint;
+attribute vec3 aEnd;
+uniform float uTime;
+varying vec3 vTint;
+`
+
+/** Tutto il volo si ricava dall'età: il processore scrive un cubetto quando nasce e poi non lo tocca più. */
+const VERTEX_BODY = `
+	float t = uTime - aFrom.w;
+	// La durata è negativa per ciò che sta schiacciato sull'acqua.
+	float life = abs(aShape.w);
+	float age = t / life;
+	float k = aShape.x;
+	// Con l'aria che frena, la caduta tende a una velocità costante.
+	float glide = k > 0.0 ? (1.0 - exp(-k * t)) / k : t;
+	float fall = k > 0.0 ? (t - glide) / k : 0.5 * t * t;
+	vec3 at = aFrom.xyz + aVel.xyz * glide;
+	at.y -= aVel.w * fall;
+	float size = t < 0.0 || age >= 1.0 ? 0.0 : aShape.y * (1.0 + aShape.z * age) * min(1.0, (1.0 - age) * 2.2);
+	vTint = mix(aTint, aEnd, clamp(age, 0.0, 1.0));
+	vec3 transformed = at + position * vec3(size, aShape.w < 0.0 ? min(size, 0.08) : size, size);
+`
+
 /** Fumo, schiuma, schegge e fiammate: cubetti in un'unica chiamata di disegno. */
 export class Particles {
-	readonly mesh: THREE.InstancedMesh
-	private readonly list: Particle[] = []
-	private readonly matrix = new THREE.Matrix4()
+	readonly mesh: THREE.Mesh
+	private readonly geometry = new THREE.InstancedBufferGeometry()
+	private readonly data = new THREE.InstancedInterleavedBuffer(new Float32Array(MAX * STRIDE), STRIDE)
+	private readonly time = { value: 0 }
 	private readonly color = new THREE.Color()
-	private readonly end = new THREE.Color()
+	private next = 0
+	/** Quando svanisce l'ultimo. */
+	private until = -1
 	private quality = QUALITY.high
 	private readonly puffs = new Puffs()
 	private readonly shards = new Shards()
@@ -52,15 +84,23 @@ export class Particles {
 	readonly meshes: THREE.Object3D[]
 
 	constructor() {
-		this.mesh = new THREE.InstancedMesh(
-			new THREE.BoxGeometry(1, 1, 1),
-			new THREE.MeshLambertMaterial(),
-			MAX,
-		)
+		const box = new THREE.BoxGeometry(1, 1, 1)
+		this.geometry.setAttribute('position', box.getAttribute('position'))
+		this.geometry.setAttribute('normal', box.getAttribute('normal'))
+		this.geometry.setIndex(box.getIndex())
+		this.data.setUsage(THREE.DynamicDrawUsage)
+		for (const [name, size, offset] of [['aFrom', 4, 0], ['aVel', 4, 4], ['aShape', 4, 8], ['aTint', 3, 12], ['aEnd', 3, 15]] as const)
+			this.geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(this.data, size, offset))
+		this.geometry.instanceCount = 0
+		const material = new THREE.MeshLambertMaterial({ name: 'cubetti' })
+		material.onBeforeCompile = shader => {
+			shader.uniforms.uTime = this.time
+			shader.vertexShader = VERTEX_HEAD + shader.vertexShader.replace('#include <begin_vertex>', VERTEX_BODY)
+			shader.fragmentShader = `varying vec3 vTint;\n${shader.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= vTint;')}`
+		}
+		this.mesh = new THREE.Mesh(this.geometry, material)
 		this.mesh.frustumCulled = false
-		this.mesh.count = 0
-		// Crea il buffer dei colori prima della prima compilazione.
-		this.mesh.setColorAt(0, this.color)
+		this.mesh.visible = false
 		this.meshes = [this.mesh, this.shards.mesh, ...this.puffs.meshes]
 	}
 
@@ -68,9 +108,30 @@ export class Particles {
 		this.quality = on ? QUALITY.high : QUALITY.low
 	}
 
-	add(p: Partial<Particle> & { x: number; y: number; z: number; color: number }) {
-		if (this.list.length >= this.quality.most) this.list.shift()
-		this.list.push({ vx: 0, vy: 0, vz: 0, gravity: 0, drag: 0, size: 0.3, grow: 0, flat: false, life: 1, age: 0, to: p.color, glow: 1, delay: 0, ...p })
+	/** Quando sono troppi, il nuovo prende il posto del più vecchio. */
+	add({ x, y, z, vx = 0, vy = 0, vz = 0, gravity = 0, drag = 0, size = 0.3, grow = 0, flat = false, life = 1, color, to = color, glow = 1, delay = 0 }: Partial<Particle> & { x: number; y: number; z: number; color: number }) {
+		const i = this.next % this.quality.most
+		this.next = i + 1
+		const born = this.time.value + delay
+		const { array } = this.data
+		const start = i * STRIDE
+		array.set([x, y, z, born, vx, vy, vz, gravity, drag, size, grow, flat ? -life : life], start)
+		this.color.setHex(color).multiplyScalar(glow).toArray(array, start + 12)
+		this.color.setHex(to).multiplyScalar(glow).toArray(array, start + 15)
+		this.geometry.instanceCount = Math.max(this.geometry.instanceCount, i + 1)
+		this.until = Math.max(this.until, born + life)
+		this.send(start)
+	}
+
+	/** Alla scheda video va solo il tratto cambiato dall'ultimo disegno, che three.js svuota dopo averlo mandato. */
+	private send(start: number) {
+		const [range] = this.data.updateRanges
+		if (range) {
+			const end = Math.max(range.start + range.count, start + STRIDE)
+			range.start = Math.min(range.start, start)
+			range.count = end - range.start
+		} else this.data.addUpdateRange(start, STRIDE)
+		this.data.needsUpdate = true
 	}
 
 	private burst(n: number, make: (r: () => number) => Parameters<Particles['add']>[0]) {
@@ -319,36 +380,7 @@ export class Particles {
 	update(dt: number) {
 		this.puffs.update(dt)
 		this.shards.update(dt)
-		// I vivi si raccolgono in testa alla lista, chi deve ancora comparire non si disegna.
-		let kept = 0
-		let n = 0
-		for (const p of this.list) {
-			if (p.delay > 0) {
-				p.delay -= dt
-				this.list[kept++] = p
-				continue
-			}
-			p.age += dt
-			if (p.age >= p.life) continue
-			this.list[kept++] = p
-			const slow = Math.max(0, 1 - p.drag * dt)
-			p.vx *= slow
-			p.vz *= slow
-			p.vy = p.vy * slow - p.gravity * dt
-			p.x += p.vx * dt
-			p.y += p.vy * dt
-			p.z += p.vz * dt
-			const t = p.age / p.life
-			const s = p.size * (1 + p.grow * t) * Math.min(1, (1 - t) * 2.2)
-			this.matrix.makeScale(s, p.flat ? 0.08 : s, s).setPosition(p.x, p.y, p.z)
-			this.mesh.setMatrixAt(n, this.matrix)
-			this.color.setHex(p.color)
-			if (p.to !== p.color) this.color.lerp(this.end.setHex(p.to), t)
-			this.mesh.setColorAt(n++, this.color.multiplyScalar(p.glow))
-		}
-		this.list.length = kept
-		this.mesh.count = n
-		this.mesh.instanceMatrix.needsUpdate = true
-		if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
+		this.time.value += dt
+		this.mesh.visible = this.time.value < this.until
 	}
 }
