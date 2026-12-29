@@ -3,6 +3,7 @@ import { DOCKING } from '../sim/data'
 import { shoreDistance } from '../sim/path'
 import type { Island, Port } from '../sim/types'
 import { Builder, type Paint } from './builder'
+import { gaze } from './gaze'
 import { LAMPLIGHT, type Lights } from './lights'
 import { GLOW_ORDER } from './night'
 
@@ -11,6 +12,9 @@ const RUSTY: Paint = { skin: 'iron', color: 0x7a5a46 }
 
 /** Vetro soffiato: di giorno si vede attraverso, con i riflessi del cielo sul bordo. */
 const glass = () => new THREE.MeshPhongMaterial({ name: 'vetro', color: 0xbfdcdc, transparent: true, opacity: 0.26, shininess: 120, specular: 0xffffff, depthWrite: false })
+
+/** Quanto ingombra una boa che dondola, attorno al suo mezzo. */
+const SIZE = { y: 1.2, r: 2.3 }
 
 /** Metri tra una boa e l'altra, e quanta acqua vuole ognuna. */
 const EVERY = 10
@@ -88,7 +92,7 @@ export class Buoys {
 		if (!visible) return
 		let n = 0
 		for (const { port, x, z, phase } of this.spots) {
-			if (port.owner !== 'player') continue
+			if (port.owner !== 'player' || !gaze.meets(x, SIZE.y, z, SIZE.r)) continue
 			const swell = time * 1.4 + phase
 			this.matrix.makeRotationFromEuler(this.tilt.set(Math.sin(swell) * 0.13, 0, Math.cos(swell * 0.8) * 0.13))
 			this.matrix.setPosition(x, Math.sin(swell * 1.1) * 0.12, z)
@@ -98,6 +102,7 @@ export class Buoys {
 		}
 		for (const mesh of [this.body, this.lamp, this.glass]) {
 			mesh.count = n
+			mesh.visible = n > 0
 			mesh.instanceMatrix.needsUpdate = true
 		}
 	}

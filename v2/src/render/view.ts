@@ -8,10 +8,11 @@ import { berthAt } from '../sim/quay'
 import { seaIn, skyTime } from '../sim/seas'
 import type { BeastId, Circle, GameEvent, HitLook, Lair, Point, Port, Route, Ship, Shot, ShotLook } from '../sim/types'
 import { Acid, Bolts } from './assaults'
-import { BeastRig } from './beastRig'
+import { BeastRig, reachOf } from './beastRig'
 import { createBeastMaterials, prepareSkin, type BeastMaterials } from './beastMaterial'
 import { BEASTS, beastGeometry, beastScale, GLOWS, LURE } from './beastModel'
 import { Diagnosis, nameOf, type Scene as TestScene } from './diagnosis'
+import { gaze, SUN } from './gaze'
 import { GraphicsTrail } from './trail'
 import { HullWater } from './hullWater'
 import { merge } from './islandLife'
@@ -121,6 +122,8 @@ interface ShipView {
 	hide: BeastMaterials | null
 	rig: BeastRig | null
 	sunken: THREE.Mesh | null
+	/** Quanto lontano può arrivare un mostro dal suo centro, a grandezza 1. Zero per le navi. */
+	reach: number
 	fading: Fading
 	/** 0 intatta, 1 danneggiata, 2 in fiamme. */
 	wear: number
@@ -1054,7 +1057,7 @@ export class View {
 		const step = (reach * 2) / shadow.mapSize.x
 		const sx = Math.round(cx / step) * step
 		const sz = Math.round(cz / step) * step
-		this.sun.position.set(sx + 35, 105, sz + 75)
+		this.sun.position.set(sx + SUN.x, SUN.y, sz + SUN.z)
 		this.sun.target.position.set(sx, 0, sz)
 		// Di notte il sole non c'è: le ombre le fanno le lampade.
 		this.sunny = (1 - t) * (1 - this.dark)
@@ -1178,6 +1181,9 @@ export class View {
 		// Dal centro all'angolo dell'inquadratura, misurato sul mare che si vede di sbieco.
 		const sight = (this.span / 2) * Math.hypot(this.width / this.height, 1 / Math.sin(this.angle?.pitch ?? ISO_PITCH))
 		this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+		// Mentre si carica si disegna tutto, così la scheda video ha già visto ogni cosa quando si comincia.
+		if (this.ready) gaze.at(this.frustum, this.sunny > 0.01)
+		else gaze.everywhere()
 		const detailed = this.mapBlend < 0.5
 		const knows = (p: Point) => this.game.vision.knows(p)
 		const until = performance.now() + this.spare
@@ -1213,11 +1219,13 @@ export class View {
 		group.add(mesh)
 		group.rotation.order = 'YXZ'
 		this.scene.add(group)
+		const arms = isBeast(ship.category) ? reachOf(ship.category, mesh.geometry) : null
 		const sunken = hide && graded(new THREE.Mesh(mesh.geometry, hide.sunken))
 		if (sunken) {
 			sunken.renderOrder = SUNKEN_ORDER
-			// I tentacoli arrivano ben oltre la sagoma a riposo.
-			mesh.frustumCulled = sunken.frustumCulled = false
+			// I tentacoli arrivano ben oltre la sagoma a riposo, e la forma la decide lo shader: la misura si dà a mano.
+			Object.assign(mesh, { boundingSphere: arms })
+			Object.assign(sunken, { boundingSphere: arms })
 			group.add(sunken)
 		}
 		const light = isBeast(ship.category) && GLOWS[ship.category]
@@ -1240,7 +1248,7 @@ export class View {
 			lights.renderOrder = GLOW_ORDER
 			group.add(lights)
 		}
-		return { group, mesh, lights, level: ship.level, category: ship.category, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, lean: 0, heading: ship.heading, glow, lure: lureLight, stroke: ship.id * 1.7, hide, rig, sunken, fading: new Fading(mesh, skin), wear: 0 }
+		return { group, mesh, lights, level: ship.level, category: ship.category, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, lean: 0, heading: ship.heading, glow, lure: lureLight, stroke: ship.id * 1.7, hide, rig, sunken, reach: arms?.radius ?? 0, fading: new Fading(mesh, skin), wear: 0 }
 	}
 
 	/** Quando si può preparare il prossimo modello di chi non si vede. */
@@ -1407,7 +1415,11 @@ export class View {
 		group.scale.set(size * (1 + pulse), size * (1 - pulse), size * (1 + pulse))
 		const target = this.game.ship(ship.targetId)
 		const prey = target && !isBeast(target.category) && target.category !== 'tower' ? { ship: target, deck: deckHeight(target.level) * this.shipScale, top: shipHeight(target.level) * this.shipScale, beam: shipBeam(target.category, target.level) * this.shipScale, length: shipLength(target.level) * this.shipScale, castle: castleHeight(target.level) * this.shipScale } : null
-		view.rig?.update(dt, t, ship, prey, group)
+		// Chi attacca può arrivare più lontano del solito: finché combatte si disegna sempre.
+		view.mesh.frustumCulled = !ship.assault
+		if (view.sunken) view.sunken.frustumCulled = !ship.assault
+		const { x, y, z } = group.position
+		view.rig?.update(dt, t, ship, prey, group, gaze.meets(x, y, z, view.reach * size * 1.1))
 		if (prey && view.rig?.tips.length) this.discharge(ship, prey.ship, view.rig.tips)
 		if (this.mapBlend < 0.5)
 			for (const { at, power } of view.rig?.splashes ?? []) {

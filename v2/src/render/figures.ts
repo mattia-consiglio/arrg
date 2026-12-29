@@ -9,6 +9,7 @@ import { ARM, BONE, CLOTHES, DRAPE, SEAT } from './clothes'
 import { BONES, type IslandMaterials } from './islandSkin'
 import { mix, smooth, type P } from './sculpt'
 import { hash } from './voxel'
+import { gaze } from './gaze'
 import { ANKLE, BALL, footAt, hipAt, hoofAt, SHIN, THIGH, TROT, type March } from './gait'
 
 /** I corpi di chi vive sulle isole: persone, asini, carretti e gabbiani, fatti di pezzi disegnati tutti insieme. */
@@ -320,7 +321,9 @@ export class Cast {
 		const hang = <K extends string>(into: Record<K, THREE.InstancedMesh>, name: K, geometry: THREE.BufferGeometry, most: number, look: THREE.Material, dark: THREE.Material, shades: boolean) => {
 			const mesh = graded(new THREE.InstancedMesh(grade(geometry, GRADES), look, most))
 			mesh.customDepthMaterial = dark
+			// Chi è fuori dall'inquadratura lo si scarta uno per uno, prima di aggiungerlo.
 			mesh.frustumCulled = false
+			geometry.computeBoundingSphere()
 			mesh.castShadow = shades
 			mesh.receiveShadow = true
 			mesh.count = 0
@@ -354,7 +357,7 @@ export class Cast {
 
 	put(part: Part, matrix: THREE.Matrix4, hex = WHITE) {
 		const mesh = this.parts[part]
-		if (mesh.count >= mesh.instanceMatrix.count) return
+		if (mesh.count >= mesh.instanceMatrix.count || !gaze.holds(mesh.geometry, matrix)) return
 		mesh.setMatrixAt(mesh.count, matrix)
 		mesh.setColorAt(mesh.count++, this.color.setHex(hex))
 	}
@@ -574,9 +577,15 @@ const limb = (from: THREE.Vector3, to: THREE.Vector3, long: number, [x, y, z]: P
 /** Il gomito sta giù, in fuori e indietro. */
 const LOW: P = [0.55, -0.7, -0.75]
 
-/** Disegna una persona nella sua posa. */
+/** Quanto è larga una persona attorno alla vita, con tutto ciò che può avere in mano o in testa. */
+export const SPREAD = 2.6
+/** Chi pesca ha una canna lunga. */
+export const CAST_OUT = 5
+
+/** Disegna una persona nella sua posa, se si vede. */
 export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, gesture, beat, load }: Pose) {
 	const { size, broad, manner } = look
+	if (!gaze.meets(x, y + HIP * size, z, (gesture === 'rod' ? CAST_OUT : SPREAD) * size)) return
 	/** Quanto si cammina, da 0 a 1, e a che punto si è: a zero il tallone destro tocca terra. */
 	const pace = march ? Math.min(1, march.reach / 0.34) : 0
 	const round = (march?.phase ?? 0) * TAU

@@ -211,6 +211,14 @@ function landing(arm: Tentacle, base: number, far: number, high: number, across:
 	return lie(top).pitch
 }
 
+/** Quanto spazio può occupare un mostro di livello 1, attorno alla sua origine: i tentacoli non si allungano mai, e chi nuota si piega. */
+export function reachOf(kind: BeastId, geometry: THREE.BufferGeometry) {
+	if (!geometry.boundingSphere) geometry.computeBoundingSphere()
+	const { center, radius } = geometry.boundingSphere!
+	const arms = (TENTACLES[kind] ?? []).map(arm => (arm.from + arm.length + arm.thick) * UNIT)
+	return new THREE.Sphere(new THREE.Vector3(), Math.max((center.length() + radius) * 1.6, ...arms.map(far => far * 1.1)))
+}
+
 /** Le braccia di un mostro a riposo, in unità di modello. */
 export function restingArms(kind: BeastId, time = 0): Chain[] {
 	if (kind === 'crab') return [1, -1].map(k => armOfCrab(k, time))
@@ -286,14 +294,21 @@ export class BeastRig {
 		this.arms.dispose()
 	}
 
-	/** `group` ha già la posizione di questo fotogramma. */
-	update(dt: number, time: number, ship: Ship, prey: Prey | null, group: THREE.Object3D) {
+	/** `group` ha già la posizione di questo fotogramma. Le braccia di chi non è inquadrato (`seen` falso) restano come sono. */
+	update(dt: number, time: number, ship: Ship, prey: Prey | null, group: THREE.Object3D, seen = true) {
 		group.updateMatrixWorld()
 		this.inverse.copy(group.matrixWorld).invert()
 		this.tips.length = this.splashes.length = 0
 		this.heave(dt, ship, prey)
 		this.bend(dt, time, ship, prey)
 		this.clock += dt * (ship.assault ? 2.1 : prey ? 1.5 : 1)
+		if (!seen && !ship.assault) {
+			// Al ritorno si mettono subito nella posa giusta.
+			this.fresh = true
+			this.chosen = []
+			this.before = 0
+			return
+		}
 		const chains = restingArms(this.kind, TENTACLES[this.kind] ? this.clock : time)
 		if (!chains.length) return
 		const { assault } = ship
