@@ -2,7 +2,7 @@ import { ear, rings } from './cargo'
 import type * as THREE from 'three'
 import { Builder, model, type Paint } from './builder'
 import { blend, rgb, type P } from './sculpt'
-import { grade, sparse } from './lod'
+import { layer, sparse, thin } from './lod'
 import { hash } from './voxel'
 
 /** Alberi, cespugli, sassi e colture. Ogni pianta esiste in poche varianti, copiate girate e ingrandite. */
@@ -303,16 +303,22 @@ export const stump = scatter([STUMP], 0.9, 1.3)
 
 export type CropId = 'cane' | 'grain' | 'cotton'
 
-/** Una piantina bassa con i batuffoli bianchi aperti. */
-function cotton(b: Builder, seed: number) {
-	for (let i = 0; i < 7; i++) {
-		const a = (i / 7) * TAU + seed
+/** Una piantina bassa con i batuffoli bianchi aperti. `rough`: 0 con ogni foglia, 1 e 2 con sempre meno pezzi, ma più grandi. */
+function cotton(b: Builder, seed: number, rough: number) {
+	const leaves = [7, 5, 4][rough]
+	const broad = [0.11, 0.15, 0.19][rough]
+	for (let i = 0; i < leaves; i++) {
+		const a = (i / leaves) * TAU + seed
 		const [s, c] = [Math.sin(a), Math.cos(a)]
 		const [out, high] = [0.2 + hash(i, seed) * 0.14, 0.3 + hash(i, seed, 2) * 0.35]
-		b.leaf([[0, 0.05, 0], [s * out - c * 0.11, high, c * out + s * 0.11], [s * out * 1.5, high * 0.9, c * out * 1.5], [s * out + c * 0.11, high, c * out - s * 0.11]], [s * 0.4, 1, c * 0.4], 'plain', [0x5f8a3c, 0x6f9a44][i % 2], [0, 0.04, 0.05, 0.04], [0.5, 0.9, 1.1, 0.9])
+		b.leaf([[0, 0.05, 0], [s * out - c * broad, high, c * out + s * broad], [s * out * 1.5, high * 0.9, c * out * 1.5], [s * out + c * broad, high, c * out - s * broad]], [s * 0.4, 1, c * 0.4], 'plain', [0x5f8a3c, 0x6f9a44][i % 2], [0, 0.04, 0.05, 0.04], [0.5, 0.9, 1.1, 0.9])
 	}
 	for (let i = 0; i < 4; i++) {
 		const a = i * 1.7 + seed
+		if (rough) {
+			b.blob([Math.sin(a) * 0.2, 0.55 + hash(i, seed, 3) * 0.2, Math.cos(a) * 0.2], [0.1, 0.085, 0.1], 0, 0.4, i * 4, { skin: 'cloth', color: 0xf6f2e8, foot: 0.62 })
+			continue
+		}
 		// Quattro ciuffi stretti che escono dal guscio, non una palla.
 		for (let k = 0; k < 4; k++) {
 			const t = k * 1.57 + a + 0.78
@@ -326,13 +332,15 @@ function cotton(b: Builder, seed: number) {
 	}
 }
 
-/** Una pianta di canna da zucchero, una spiga di grano o una pianta di cotone. */
+/** Una pianta di canna da zucchero, una spiga di grano o una pianta di cotone, in tre varianti e con sempre meno pezzi. */
 const CROPS = (['cane', 'grain', 'cotton'] as const).map(kind =>
-	Array.from({ length: 3 }, (_, seed) =>
+	Array.from({ length: 9 }, (_, n) =>
 		model(b => {
-			if (kind === 'cotton') return cotton(b, seed)
+			const [seed, rough] = [n % 3, Math.floor(n / 3)]
+			if (kind === 'cotton') return cotton(b, seed, rough)
 			const cane = kind === 'cane'
-			const stalks = cane ? 3 : 5
+			const stalks = cane || rough ? 3 : 5
+			const [leaves, broad] = [[6, 1], [4, 1.5], [3, 2.1]][rough]
 			for (let i = 0; i < stalks; i++) {
 				const a = (i / stalks) * TAU + seed
 				const [s, c] = [Math.sin(a), Math.cos(a)]
@@ -340,17 +348,17 @@ const CROPS = (['cane', 'grain', 'cotton'] as const).map(kind =>
 				const lean = cane ? 0.16 : 0.12
 				const [x, z] = [s * 0.12, c * 0.12]
 				const top: P = [x + s * lean, high, z + c * lean]
-				const [w, bend] = [0.014, high * 0.11]
+				const [w, bend] = [0.014 * broad, high * 0.11]
 				if (cane) {
 					// Il fusto a nodi, e foglie strette e lunghe che si aprono e ricadono.
-					b.tube([[x, 0, z], [x + s * lean * 0.4, high * 0.5, z + c * lean * 0.4], top], () => 0.036, 4, 2, { skin: 'plain', color: [0x9aa24a, 0x8c8440, 0xa79a52][i], foot: 0.45, sway: ([, y]) => (y / high) * bend })
-					for (const t of [0.25, 0.55]) b.lathe([x + s * lean * t, high * t, z + c * lean * t], [[0.036, -0.012], [0.047, 0], [0.036, 0.012]], 4, { skin: 'plain', color: 0x6a5638 }, false)
-					for (let k = 0; k < 6; k++) {
+					b.tube([[x, 0, z], [x + s * lean * 0.4, high * 0.5, z + c * lean * 0.4], top], () => 0.036, rough ? 3 : 4, rough ? 1 : 2, { skin: 'plain', color: [0x9aa24a, 0x8c8440, 0xa79a52][i], foot: 0.45, sway: ([, y]) => (y / high) * bend })
+					if (!rough) for (const t of [0.25, 0.55]) b.lathe([x + s * lean * t, high * t, z + c * lean * t], [[0.036, -0.012], [0.047, 0], [0.036, 0.012]], 4, { skin: 'plain', color: 0x6a5638 }, false)
+					for (let k = 0; k < leaves; k++) {
 						const t = a + k * 2.4 + 0.5
 						const [ls, lc] = [Math.sin(t), Math.cos(t)]
 						const [out, up] = [0.34 + (k % 3) * 0.09, 0.42 - (k % 3) * 0.08]
-						const from: P = [top[0], high * (0.62 + k * 0.075), top[2]]
-						const at = (r: number, y: number, wide: number): P => [from[0] + ls * r + lc * wide, from[1] + y, from[2] + lc * r - ls * wide]
+						const from: P = [top[0], high * (0.62 + (k * 0.45) / leaves), top[2]]
+						const at = (r: number, y: number, wide: number): P => [from[0] + ls * r + lc * wide * broad, from[1] + y, from[2] + lc * r - ls * wide * broad]
 						const color = [0x86ad3f, 0x9bbd4c, 0x739c38][k % 3]
 						const [n0, n1]: P[] = [[-ls * 0.7, 0.8, -lc * 0.7], [ls * 0.35, 1, lc * 0.35]]
 						b.leaf([at(0, 0, -0.014), at(0, 0, 0.014), at(out * 0.4, up, 0.026), at(out * 0.4, up, -0.026)], n0, 'plain', color, [bend * 0.7, bend * 0.7, bend, bend], [0.6, 0.6, 0.95, 0.95])
@@ -388,7 +396,18 @@ const cropGeometry = new Map<string, THREE.BufferGeometry>()
 export function cropModel(kind: CropId, variant: number) {
 	const name = kind + variant
 	let known = cropGeometry.get(name)
-	if (!known) cropGeometry.set(name, (known = grade(CROPS[CROP_IDS.indexOf(kind)][variant]().geometry(), [0.06, 0.12])))
+	if (known) return known
+	const rows = CROPS[CROP_IDS.indexOf(kind)]
+	const whole = new Builder()
+	/** I triangoli di ogni livello: le piante più semplici hanno vertici loro. */
+	const [full, fewer, few] = [0, 3, 6].map(from => {
+		const [plant, start] = [rows[variant + from](), whole.index.length]
+		whole.append(plant, plant.index)
+		return whole.index.slice(start)
+	})
+	const { positions, normals, wind } = whole
+	const fine = (cell: number) => ({ cell, index: thin(positions, normals, full, cell, i => wind[i * 2 + 1] > 0) })
+	cropGeometry.set(name, (known = layer(whole.geometry(), full, [fine(0.06), fine(0.12), { cell: 0.15, index: fewer }, { cell: 0.24, index: few }])))
 	return known
 }
 

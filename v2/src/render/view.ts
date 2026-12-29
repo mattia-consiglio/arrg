@@ -21,6 +21,7 @@ import { Atmosphere, patched } from './materials'
 import { Clouds } from './clouds'
 import { Lights, sourcesOf } from './lights'
 import { building } from './islandMesh'
+import { Easing, STEPS } from './easing'
 import { graded, lod } from './lod'
 import { meter } from './meter'
 import { LIGHT, type Quality } from './quality'
@@ -262,7 +263,7 @@ export class View {
 	private width = 1
 	private height = 1
 	private pixelRatio = 1
-	private slowFrames = 0
+	private readonly easing = new Easing()
 
 	constructor(
 		canvas: HTMLCanvasElement,
@@ -392,6 +393,7 @@ export class View {
 			`navi ${ships.size}`,
 			`palle ${balls.count}`,
 			`risoluzione ${pixelRatio.toFixed(2)}`,
+			`geometria semplificata di ${this.easing.step}`,
 			`buio ${this.dark.toFixed(1)}`,
 		].join(', ')
 	}
@@ -646,7 +648,6 @@ export class View {
 		const { shadow } = this.sun
 		const { detail, shadows, sea, lampShadows, smoothing, cubeFog, richEffects } = quality
 		this.quality = quality
-		lod.slack = SLACK[detail]
 		this.shade = shadows === 1 ? 0.25 : detail === 2 ? 0 : 0.1
 		this.clouds.enabled = cubeFog
 		this.particles.setRich(richEffects)
@@ -1115,7 +1116,7 @@ export class View {
 		this.busy += (performance.now() - began - building.spent - this.busy) * 0.05
 		this.diagnosis?.after()
 		this.trail?.after(dt)
-		this.adaptQuality(dt)
+		this.ease(dt)
 	}
 
 	/** Le ombre semplici si rifanno un fotogramma sì e uno no: non si nota, e costano la metà. */
@@ -1196,14 +1197,13 @@ export class View {
 		this.walls.update(dt, detailed, Math.max(1, Math.min(4, this.span / 420)), knows, at => this.particles.bubbles(at.x, at.z))
 	}
 
-	/** Se il telefono fatica, abbassa la risoluzione invece di andare a scatti. */
-	private adaptQuality(dt: number) {
-		if (this.steady) return
-		this.slowFrames = Math.max(0, this.slowFrames + (dt > 1 / 40 ? 1 : -0.5))
-		if (this.slowFrames < 60 || this.pixelRatio <= 1) return
-		this.slowFrames = 0
-		this.pixelRatio = Math.max(1, this.pixelRatio - 0.25)
-		this.resize()
+	/** Se il telefono fatica, semplifica un po' la geometria. La nitidezza resta sempre piena. */
+	private ease(dt: number) {
+		if (this.steady) this.easing.reset()
+		else if (this.ready) this.easing.feel(dt)
+		const { centre, edge } = STEPS[this.easing.step]
+		lod.slack = SLACK[this.quality.detail] * centre
+		lod.edge = edge / centre
 	}
 
 	private geometryOf(ship: Ship) {

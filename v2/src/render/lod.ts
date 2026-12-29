@@ -185,6 +185,8 @@ export const lod = {
 	grain: Infinity,
 	/** Quanti punti può essere grande un particolare prima che valga la pena disegnarlo. */
 	slack: 0,
+	/** Quante volte tanto lo è al bordo dell'inquadratura, dove si guarda meno. */
+	edge: 2,
 	/** Lo stesso per le ombre, in metri: sono sfumate, e i particolari non si vedrebbero comunque. */
 	shade: 0,
 }
