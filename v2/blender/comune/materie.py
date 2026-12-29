@@ -178,7 +178,7 @@ class Pigro(dict):
     def __missing__(s, k): s[k] = v = s.fare[k](); return v
     def get(s, k, d=None): return s[k] if k in s.fare else d
 def natura(notte=False):
-    f = foglia(); d = {k: (lambda m=m: m) for k, m in _piante(f).items()}; d.update({k: (lambda k=k: tessera(k)) for k in PIETRE}); d.update({2: lambda: tela(), 3: ferro, 4: vetro, 5: corda, 6: oro, 26: crine, 32: pietra, 33: lambda: pietra('Cotto', True), 29: viscida, 37: bulbo, 39: suolo, 38: lambda: viscida(True), 34: acqua, 35: gemma, 36: lambda: gelatina()(notte), ('luci', 0): lambda: acceso(2.4 if notte else .5), ('luci', 4): lambda: lume(10. if notte else 0., vista=1.8), ('fuoco', 0): lambda: acceso(7. if notte else 2.6), ('fiamma', 0): lambda: acceso(12. if notte else 3.6)}); return Pigro(d)
+    f = foglia(); d = {k: (lambda m=m: m) for k, m in _piante(f).items()}; d.update({k: (lambda k=k: tessera(k)) for k in PIETRE}); d.update({2: lambda: tela(), 3: ferro, 4: vetro, 5: corda, 6: oro, 26: crine, 32: pietra, 33: lambda: pietra('Cotto', True), 29: viscida, 37: bulbo, 39: suolo, 38: lambda: viscida(True), 34: acqua, 35: gemma, 36: lambda: gelatina()(notte), ('luci', 0): lambda: acceso(1.5 if notte else .5), ('luci', 4): lambda: lume(10. if notte else 0., vista=1.8), ('fuoco', 0): lambda: acceso(7. if notte else 2.6), ('fiamma', 0): lambda: acceso(12. if notte else 3.6)}); return Pigro(d)
 def _piante(f):
     ago = foglia('Ago', 1., .5, .25); return {0: liscio(), 1: legno(bagnato=False), 8: f, 9: ago, 10: foglia('Fronda', 1.2, .45, .35), 11: f, 12: foglia('Erba', 1., .55, .4), 13: corteccia(), 14: corteccia(True)}
 
