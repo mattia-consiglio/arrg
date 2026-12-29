@@ -62,6 +62,8 @@ class Opera(Cantiere):
         if not s.A and kind in (LEGNO, INTONACO, MURO, CONCIO, MATTONI, SCORZA): tinta = np.minimum(1., np.asarray(tinta, float) * (1.45 if kind == LEGNO else 1.3))
         super().metti(np.asarray(P) @ s.M.T + s.t, unit(np.asarray(N) @ s.M.T), F, tinta, grana, kind, **kw)
     def l(s, a, b): return a if s.A else b
+    spento = False  # le botteghe di notte lasciano morire il fuoco e lo riaccendono di primissima mattina
+    def rovente(s, caldo, freddo): return dict(c=freddo) if s.spento else dict(c=caldo, dove='fuoco')
     def lume(s, p, forza=1., colore=(1., .52, .18)): s.lumi.append((s.M @ V(*p) + s.t, forza, colore))
     def fuoco(s, p, largo, profondo, alto=1.): q = s.M @ V(0, 0, 1); s.fuochi.append((*(s.M @ V(*p) + s.t), math.atan2(q[0], q[2]), largo, profondo, alto))
     def tono(s, c, k=.16): return (rgb(c) if isinstance(c, int) else np.asarray(c)) * (1 + s.r.uniform(-k, k)) * (1 + s.r.uniform(-k, k, 3) * .18)
@@ -359,8 +361,9 @@ class Opera(Cantiere):
         """Un letto di carboni accesi ; le fiamme sono simulate (fuoco.py) e qui se ne segna solo il posto."""
         r = s.r
         with s.at(*p):
-            s.palla((0, 0, 0), (w * .48, .07, d * .46), rgb(0xff5a14), LISCIO, s.lati(20, 8), dove='fuoco'); n = 90 if s.A else 9; X = np.stack([r.uniform(-.47, .47, n) * w, 0 * np.arange(n) + .05, r.uniform(-.45, .45, n) * d], 1); ce = np.hypot(X[:, 0] / w, X[:, 2] / d); X[:, 1] += .07 * (1 - np.minimum(1, ce * 2)); caldo = r.rand(n) < np.where(ce < .3, .55, .15); g = r.uniform(.035, .075, n) * (1 if s.A else 1.7); q = scatolina(3 if s.A else 1, .4 if s.A else .0, 5, .15)
-            M = np.stack([ry(a) @ rx(a * 3) * k for a, k in zip(r.rand(n) * 6, g)]); [s.stampa(q, M[m], X[m], np.tile(rgb(c), (m.sum(), 1)) * r.uniform(.6, 1.3, m.sum())[:, None], LISCIO, dove=dv) for m, c, dv in ((caldo, 0xff7a22, 'fuoco'), (~caldo, 0x2a2523, None)) if m.any()]
+            s.palla((0, 0, 0), (w * .48, .07, d * .46), rgb(0x6f6860 if s.spento else 0xff5a14), LISCIO, s.lati(20, 8), dove=None if s.spento else 'fuoco'); n = 90 if s.A else 9; X = np.stack([r.uniform(-.47, .47, n) * w, 0 * np.arange(n) + .05, r.uniform(-.45, .45, n) * d], 1); ce = np.hypot(X[:, 0] / w, X[:, 2] / d); X[:, 1] += .07 * (1 - np.minimum(1, ce * 2)); caldo = r.rand(n) < np.where(ce < .3, .55, .15); g = r.uniform(.035, .075, n) * (1 if s.A else 1.7); q = scatolina(3 if s.A else 1, .4 if s.A else .0, 5, .15)
+            M = np.stack([ry(a) @ rx(a * 3) * k for a, k in zip(r.rand(n) * 6, g)]); [s.stampa(q, M[m], X[m], np.tile(rgb(c), (m.sum(), 1)) * r.uniform(.6, 1.3, m.sum())[:, None], LISCIO, dove=dv) for m, c, dv in ((caldo, 0x8a837a if s.spento else 0xff7a22, None if s.spento else 'fuoco'), (~caldo, 0x2a2523, None)) if m.any()]
+            if s.spento: return
             s.fuoco((0, .03, -d * .04), w * .80, d * .66, min(1.35, .75 + w * .55))
             s.lume((0, .35, d * .25), 3. * luce, (1., .38, .08))
     def focolare(s, w, h, acceso=True, c=0x9f988c):

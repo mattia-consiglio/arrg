@@ -21,18 +21,20 @@ def vuota():
 def sole(nome, dir, en, col, ang):
     l = bpy.data.lights.new(nome, 'SUN'); l.energy = en; l.color = col; l.angle = ang; o = bpy.data.objects.new(nome, l); bpy.context.scene.collection.objects.link(o); o.rotation_euler = Vc(dir).to_track_quat('Z', 'Y').to_euler(); return o
 
-def cielo(notte=False, dir=(.55, -.55, .62)):
+def cielo(notte=False, dir=(.55, -.55, .62), alba=False):
     """`dir` è da dove viene la luce del sole, o della luna."""
     sc = bpy.context.scene; w = bpy.data.worlds.new('Cielo'); sc.world = w; w.use_nodes = True; t = w.node_tree; n, l = t.nodes, t.links; bg = n['Background']; tc = n.new('ShaderNodeTexCoord'); sp = n.new('ShaderNodeSeparateXYZ'); l.new(tc.outputs['Generated'], sp.inputs[0]); r = n.new('ShaderNodeValToRGB'); ab = n.new('ShaderNodeMath'); ab.operation = 'ABSOLUTE'; l.new(sp.outputs[2], ab.inputs[0]); l.new(ab.outputs[0], r.inputs[0]); e = r.color_ramp.elements
     st = [(0., (.60, .69, .74)), (.02, (.60, .71, .78)), (.16, (.34, .52, .72)), (.7, (.09, .22, .50))] if not notte else [(0., (.032, .048, .078)), (.02, (.030, .046, .078)), (.2, (.011, .018, .040)), (.8, (.004, .007, .020))]
+    if alba: st = [(0., (.50, .25, .15)), (.03, (.42, .24, .20)), (.2, (.11, .13, .24)), (.8, (.022, .040, .105))]
     while len(e) < len(st): e.new(.5)
     for q, (p, c) in zip(e, st): q.position = p; q.color = (*c, 1)
     # nuvole leggere, e di notte le stelle
-    mp = n.new('ShaderNodeMapping'); l.new(tc.outputs['Generated'], mp.inputs[0]); mp.inputs['Scale'].default_value = (1.5, 1.5, 5.5); nz = n.new('ShaderNodeTexNoise'); l.new(mp.outputs[0], nz.inputs[0]); nz.inputs['Scale'].default_value = 1.7; nz.inputs['Detail'].default_value = 9; nz.inputs['Roughness'].default_value = .58; cr = n.new('ShaderNodeValToRGB'); l.new(nz.outputs[0], cr.inputs[0]); cr.color_ramp.elements[0].position = .52; cr.color_ramp.elements[1].position = .78; mx = n.new('ShaderNodeMix'); mx.data_type = 'RGBA'; l.new(cr.outputs[0], mx.inputs[0]); l.new(r.outputs[0], mx.inputs[6]); mx.inputs[7].default_value = (.95, .93, .90, 1) if not notte else (.035, .045, .066, 1); col = mx.outputs[2]
-    if notte:
+    mp = n.new('ShaderNodeMapping'); l.new(tc.outputs['Generated'], mp.inputs[0]); mp.inputs['Scale'].default_value = (1.5, 1.5, 5.5); nz = n.new('ShaderNodeTexNoise'); l.new(mp.outputs[0], nz.inputs[0]); nz.inputs['Scale'].default_value = 1.7; nz.inputs['Detail'].default_value = 9; nz.inputs['Roughness'].default_value = .58; cr = n.new('ShaderNodeValToRGB'); l.new(nz.outputs[0], cr.inputs[0]); cr.color_ramp.elements[0].position = .52; cr.color_ramp.elements[1].position = .78; mx = n.new('ShaderNodeMix'); mx.data_type = 'RGBA'; l.new(cr.outputs[0], mx.inputs[0]); l.new(r.outputs[0], mx.inputs[6]); mx.inputs[7].default_value = (.95, .93, .90, 1) if not notte else (.035, .045, .066, 1) if not alba else (.40, .24, .22, 1); col = mx.outputs[2]
+    if notte and not alba:
         v = n.new('ShaderNodeTexVoronoi'); v.inputs['Scale'].default_value = 170; l.new(tc.outputs['Generated'], v.inputs[0]); s = n.new('ShaderNodeValToRGB'); l.new(v.outputs['Distance'], s.inputs[0]); s.color_ramp.elements[0].position = .02; s.color_ramp.elements[0].color = (1, 1, 1, 1); s.color_ramp.elements[1].position = .075; s.color_ramp.elements[1].color = (0, 0, 0, 1); a = n.new('ShaderNodeMix'); a.data_type = 'RGBA'; a.blend_type = 'ADD'; a.inputs[0].default_value = .5; l.new(col, a.inputs[6]); l.new(s.outputs[0], a.inputs[7]); col = a.outputs[2]
     l.new(col, bg.inputs[0]); bg.inputs[1].default_value = .85 if not notte else 1.7
-    if notte: sole('Luna', dir, 1.15, (.62, .76, 1.), .012)
+    if alba: sole('Sole', (.9, .15, .16), .8, (1., .60, .40), .03)
+    elif notte: sole('Luna', dir, 1.15, (.62, .76, 1.), .012)
     else: sole('Sole', dir, 3.9, (1., .90, .74), .009)
 
 def mare(lato=70, seme=3, onda=.10, notte=False):

@@ -1,21 +1,22 @@
-"""Fotografa una pianta, un animale, una roccia o un edificio (da=edifici).  blender -b --python ritrai.py -- nome seme cartella viste [notte] [leggera] [salva=…] [pre= campioni= w= h= largo= terra=]"""
+"""Fotografa una pianta, un animale, una roccia o un edificio (da=edifici).  blender -b --python ritrai.py -- nome seme cartella viste [notte|alba] [spento] [leggera] [salva=…] [pre= campioni= w= h= largo= terra=]"""
 import sys, os, time, math, importlib; Q = os.path.dirname(os.path.abspath(__file__)); DA = next((q[3:] for q in sys.argv if q.startswith('da=')), 'natura'); sys.path[:0] = [os.path.join(Q, '..', DA), os.path.join(Q, '..', 'comune')]
 import bpy, numpy as np, materie, scena
 from forme import in_blender, rgb, V
 from modelli import costruisci
-a = sys.argv[sys.argv.index('--') + 1:]; nome, seme, cart = a[0], int(a[1]), a[2]; viste = a[3].split(','); notte = 'notte' in a; kw = dict(q.split('=', 1) for q in a if '=' in q)
+if 'spento' in sys.argv: import opera; opera.Opera.spento = True
+a = sys.argv[sys.argv.index('--') + 1:]; nome, seme, cart = a[0], int(a[1]), a[2]; viste = a[3].split(','); alba = 'alba' in a; notte = alba or 'notte' in a; kw = dict(q.split('=', 1) for q in a if '=' in q)
 t = time.time(); scena.vuota(); c = costruisci(nome, 'leggera' not in a, seme, float(kw.get('posa', .12))); P = np.concatenate([p for q in c.pezzi.values() for p in q['P']]); print(nome, 'costruito', round(time.time() - t, 1), 's', sum(len(f) for q in c.pezzi.values() for f in q['F']), 'facce', flush=True)
-scena.scheda(int(kw.get('campioni', 64)), int(kw.get('w', 900)), int(kw.get('h', 900))); in_blender(c, materie.natura(notte), nome)
+scena.scheda(int(kw.get('campioni', 64)), int(kw.get('w', 900)), int(kw.get('h', 900))); ma = materie.natura(notte); alba and ma.__setitem__(('fuoco', 0), materie.acceso(3.)); in_blender(c, ma, nome)
 lo, hi = np.percentile(P, .2, 0), np.percentile(P, 99.8, 0); ARIA = kw.get('terra') == 'aria'; lo[1] = lo[1] if ARIA else max(0, lo[1]); ctr = (lo + hi) / 2; dim = float(max(hi[1] - lo[1], hi[0] - lo[0], hi[2] - lo[2]))
 sabbia = kw.get('terra') == 'sabbia'
 if kw.get('terra') == 'mare': scena.mare(notte=notte)
 elif not ARIA: scena.terreno(max(8, dim * 3), **(dict(colore=((.42, .33, .20), (.56, .46, .30))) if sabbia else {}))
-scena.cielo(notte, (.62, -.50, .62) if not notte else (.9, .15, .55))
+scena.cielo(notte, (.62, -.50, .62) if not notte else (.9, .15, .55), alba)
 for i, (x, y, z, giro, lar, prof, alt) in enumerate(getattr(c, 'fuochi', [])):
-    import fuoco; fuoco.metti((x, y, z), lar, alt, giro, 'braciere', 11 + i * 23 + int(kw.get('quadro', 0)), notte, prof)
+    import fuoco; fuoco.metti((x, y, z), lar, alt, giro, 'braciere', 11 + i * 23 + int(kw.get('quadro', 0)), notte and not alba, prof)
 if notte and hasattr(c, 'lumi'):
     # i lumi dell'edificio: lanterne, finestre, fuochi
-    for p, w, col in c.lumi: l = bpy.data.lights.new('Lume', 'POINT'); l.energy = 26 * w; l.color = col; l.shadow_soft_size = .06; o = bpy.data.objects.new('Lume', l); bpy.context.scene.collection.objects.link(o); o.location = (p[0], -p[2], p[1]); o.visible_camera = False
+    for p, w, col in c.lumi: l = bpy.data.lights.new('Lume', 'POINT'); l.energy = 26 * w * (.4 if alba and col[1] < .45 else 1); l.color = col; l.shadow_soft_size = .06; o = bpy.data.objects.new('Lume', l); bpy.context.scene.collection.objects.link(o); o.location = (p[0], -p[2], p[1]); o.visible_camera = False
     # la carne della lanterna è accesa da dentro: il lume che la rappresenta illumina il resto, non lei
     carne = [o for o in bpy.data.objects if o.type == 'MESH' and o.data.materials and o.data.materials[0].name.startswith('Carne viva')]
     if carne:

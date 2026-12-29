@@ -387,14 +387,14 @@ def fonderia(A, seme=1):
     with s.at(-2, .1, 2.0): s.focolare(1.3, 1.3)
     c = 0x6d665e
     for e in (-1, 1): s.trave((-2 + e * .27, .62, 2.5), (-2 + e * .27, .26, 4.3), .14, .28, c, CONCIO)
-    s.trave((-2, .46, 2.5), (-2, .12, 4.3), .44, .10, 0x2a2422, CONCIO); s.trave((-2, .54, 2.5), (-2, .19, 4.3), .28, .05, 0xff8a2a, LISCIO, dove='fuoco'); s.lume((-2, .8, 3.6), 1.6, (1., .40, .10))
+    s.trave((-2, .46, 2.5), (-2, .12, 4.3), .44, .10, 0x2a2422, CONCIO); s.trave((-2, .54, 2.5), (-2, .19, 4.3), .28, .05, kind=LISCIO, **s.rovente(0xff8a2a, 0x3d3937)); s.spento or s.lume((-2, .8, 3.6), 1.6, (1., .40, .10))
     for z in (2.9, 3.7): s.box((-2, -.3, z), (.9, .55, .3), c, MURO)
-    s.box((-2, 0, 4.42), (3.1, .08, .5), 0x2a2422, CONCIO); s.box((-2, .08, 4.42), (2.92, .05, .3), 0xff7a1c, LISCIO, smusso=0, dove='fuoco'); s.box((-2, 0, 4.72), (3.3, .22, .12), c, CONCIO); [s.box((x, 0, 4.42), (.14, .22, .6), c, CONCIO) for x in (-3.55, -.45)]
+    s.box((-2, 0, 4.42), (3.1, .08, .5), 0x2a2422, CONCIO); s.box((-2, .08, 4.42), (2.92, .05, .3), kind=LISCIO, smusso=0, **s.rovente(0xff7a1c, 0x3d3937)); s.box((-2, 0, 4.72), (3.3, .22, .12), c, CONCIO); [s.box((x, 0, 4.42), (.14, .22, .6), c, CONCIO) for x in (-3.55, -.45)]
     s.box((-2, -.08, 5.45), (3.3, .12, 1.4), 0x8a7458, TERRA)
     for x in (-3.28, -2.64, -2., -1.36, -.72): s.box((x, 0, 5.45), (.1, .24, 1.25), c, CONCIO, lungo=2)
     for i in range(4):  # i lingotti nelle forme: i primi sono ancora roventi
         for k in range(3): 
-            for j in range(3): x, z = -2.96 + i * .64 + (k - 1) * .142, 5.45 + (j - 1) * .37; caldo = i < 2; s.box((x, .04, z), (.125, .10, .34), (0xff6a1a if i == 0 else 0xa83a14) if caldo else 0x8a8f96, LISCIO if caldo else FERRO, smusso=.02, lungo=2, dove='fuoco' if i == 0 else None)
+            for j in range(3): x, z = -2.96 + i * .64 + (k - 1) * .142, 5.45 + (j - 1) * .37; caldo = i < 2; s.box((x, .04, z), (.125, .10, .34), kind=LISCIO if caldo and not s.spento else FERRO, smusso=.02, lungo=2, **(s.rovente(0xff6a1a if i == 0 else 0x6a1406, 0x7f848b) if caldo else dict(c=0x8a8f96)))
     with s.at(3.1, 0, -.2): tettoia(s, 4.6, 4.2, 2.9, 0x51535a); s.tronco((-.6, 0, .8), (-.6, .55, .8), .33, 0x6a5039); s.incudine((-.6, .55, .8)); s.lanterna((0, 2.05, 2.1)); s.corda_((0, 2.6, 2.1), (0, 2.8, 2.1), .012); [s.box((1.2 + (k % 3) * .2, .02 + (k // 6) * .11, -.9 + (k // 3 % 2) * .42), (.16, .10, .38), 0x7d828a, FERRO, smusso=.02, lungo=2) for k in range(18)]
     r = np.random.RandomState(2); [s.sassi([(-5.0 + r.normal(0, .45), .07 + r.rand() * .4 * (i > 9), 2.8 + r.normal(0, .5), r.uniform(.14, .30))], 0x6f7a84 if i % 3 else 0xb07a4e) for i in range(34 if A else 12)]; return s
 

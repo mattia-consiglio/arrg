@@ -23,6 +23,8 @@ Il primo fotografa (`leggera` per la versione del gioco, `salva=file.blend` per 
 
 ## Il fuoco
 
+Le botteghe di notte lasciano spegnere forni e camini, e li riaccendono di primissima mattina: `ritrai.py` ha `notte spento` e `alba`, e nei file del gioco la brace è una parte a sé (`brace`).
+
 Le fiamme sono gas simulato, non oggetti. I volumi pesano troppo per stare nel repository: si rifanno in pochi minuti, e la variabile `FUOCO` dice dove cercarli.
 
 ```

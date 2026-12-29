@@ -89,7 +89,10 @@ export class Stage {
 	private buoys: Buoys[] = []
 	/** Quanto è notte, da 0 a 1. */
 	dark = 0
-	private readonly sky = { day: heaven(['#4f93c4', '#9cc8dc', '#e4eede']), night: heaven(['#1d2740', '#33425c', '#55667c']) }
+	/** Di notte le botteghe lasciano spegnere forni e camini, e li riaccendono di primissima mattina. */
+	dawn = false
+	private hearths: { lit: THREE.Object3D[]; cold: THREE.Object3D; glow: { mesh: THREE.Object3D; sources: Source[] } }[] = []
+	private readonly sky = { day: heaven(['#4f93c4', '#9cc8dc', '#e4eede']), night: heaven(['#1d2740', '#33425c', '#55667c']), dawn: heaven(['#34466b', '#8a7288', '#e0a07a']) }
 	/** La lanterna posata accanto a chi non ha luci sue: rischiara tutto il modello. */
 	private helper: { x: number; z: number; reach: number } | null = null
 	land: Land = { top: 'grass' }
@@ -134,6 +137,7 @@ export class Stage {
 		for (const old of this.trash.splice(0)) old.dispose()
 		this.frames = []
 		this.panes = []
+		this.hearths = []
 		this.glares = []
 		this.people = []
 		this.helper = null
@@ -305,9 +309,15 @@ export class Stage {
 	render() {
 		const { dark, lights } = this
 		this.lamp.opacity = this.inner.opacity = dark
-		this.scene.background = dark ? this.sky.night : this.sky.day
+		this.scene.background = this.dawn ? this.sky.dawn : dark ? this.sky.night : this.sky.day
 		this.veil.update(dark)
 		lights.begin()
+		const burns = !dark || this.dawn
+		for (const { lit, cold, glow } of this.hearths) {
+			for (const part of lit) part.visible = burns
+			cold.visible = !burns
+			if (dark && burns) lights.addSources(glow.sources, glow.mesh.matrixWorld, 0, dark, this.time)
+		}
 		for (const { material, share } of this.glares) material.opacity = dark * share
 		if (dark) {
 			for (const { at, color, share } of this.glares) if (at && color) lights.add({ x: at.position.x, y: at.position.y, z: at.position.z, floor: 0, reach: 14, color, power: dark * share * 1.3 })
@@ -501,6 +511,7 @@ export class Stage {
 		on.add(mesh)
 		this.loop ??= FIRE_LOOP
 		this.frames.push(now => void (time.value = now))
+		return mesh
 	}
 
 	/** Una nave colpita: fumo grigio se è danneggiata, fuoco e fumo nero se è messa molto male. */
@@ -554,7 +565,24 @@ export class Stage {
 		mesh.scale.setScalar(size)
 		if (model.parts.luci) this.glow(mesh, model.parts.luci, this.inner)
 		if (model.parts.dentro) this.glow(mesh, model.parts.dentro, this.inner, false)
-		if (model.head.fuochi) this.fires(mesh, model.head.fuochi.map(([px, py, pz, , wide, , tall]) => ({ x: px, y: py, z: pz, wide, tall, kind: 'hearth' as const })))
+		const { brace } = model.parts
+		if (brace) {
+			const embers = new THREE.Mesh(brace, skins.solid)
+			const glow = new THREE.Mesh(brace, this.inner)
+			glow.renderOrder = GLOW_ORDER
+			// Le stesse braci da spente: cenere, più chiara dove il fuoco era più vivo.
+			const ash = brace.clone()
+			const tint = ash.getAttribute('color') as THREE.BufferAttribute
+			for (let i = 0; i < tint.count; i++) {
+				const gray = 0.03 + 0.16 * tint.getY(i)
+				tint.setXYZ(i, gray, gray * 0.95, gray * 0.9)
+			}
+			const cold = new THREE.Mesh(ash, skins.solid)
+			this.trash.push(ash)
+			mesh.add(embers, glow, cold)
+			const flames = model.head.fuochi && this.fires(mesh, model.head.fuochi.map(([px, py, pz, , wide, , tall]) => ({ x: px, y: py, z: pz, wide, tall, kind: 'hearth' as const })))
+			this.hearths.push({ lit: flames ? [embers, glow, flames] : [embers, glow], cold, glow: { mesh: glow, sources: sourcesOf(brace) } })
+		}
 		mesh.customDepthMaterial = skins.shadow
 		return mesh
 	}
