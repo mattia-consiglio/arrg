@@ -33,6 +33,15 @@ export class Trails {
 		return cell
 	}
 
+	/** Guarda in anticipo il terreno entro `reach` da un punto, una fila di caselle per volta: chi poi cerca una strada lì la trova subito. */
+	*learn({ x, z }: Point, reach: number) {
+		const [i, j, n] = [Math.round(x / this.cell), Math.round(z / this.cell), Math.ceil(reach / this.cell)]
+		for (let a = -n; a <= n; a++) {
+			for (let b = -n; b <= n; b++) this.at(i + a, j + b)
+			yield
+		}
+	}
+
 	/** Dimentica ciò che sapeva, quando sull'isola cambia qualcosa. */
 	forget() {
 		this.cells.clear()
@@ -76,7 +85,17 @@ export class Trails {
 		return !clear || points.every((p, i) => !i || (clear(points[i - 1], p) && (i === points.length - 1 || clear(p, p))))
 	}
 
-	private search([si, sj]: number[], [ti, tj]: number[]): Point[] {
+	/**
+	 * La strada che costa meno. Se si arriva in un punto occupato, come la punta di un molo, la si cerca all'indietro: partendo da casa
+	 * si guarderebbe tutta l'isola prima di rassegnarsi a entrarci. Il costo delle caselle è lo stesso nei due versi.
+	 */
+	private search(from: number[], to: number[]): Point[] {
+		const toil = ([i, j]: number[]) => this.at(i, j).toil
+		// Le strade dei carri restano quelle di sempre: disegnano l'isola.
+		return this.clear && toil(to) >= BLOCKED && toil(from) < BLOCKED ? this.seek(to, from, true).reverse() : this.seek(from, to, false)
+	}
+
+	private seek([si, sj]: number[], [ti, tj]: number[], back: boolean): Point[] {
 		const start = key(si, sj)
 		const goal = key(ti, tj)
 		const cost = new Map([[start, 0]])
@@ -95,13 +114,13 @@ export class Trails {
 			done.add(here)
 			const [i, j] = [Math.floor(here / 65536) - 32768, (here % 65536) - 32768]
 			const spent = cost.get(here)!
-			const { y } = this.at(i, j)
+			const { y, toil } = this.at(i, j)
 			for (const [di, dj] of TURNS) {
 				const next = key(i + di, j + dj)
 				if (done.has(next)) continue
 				const cell = this.at(i + di, j + dj)
 				const long = di && dj ? 1.41 : 1
-				const total = spent + long * cell.toil + (Math.abs(cell.y - y) / this.cell) ** 2 * 6 * long
+				const total = spent + long * (back ? toil : cell.toil) + (Math.abs(cell.y - y) / this.cell) ** 2 * 6 * long
 				if (total >= (cost.get(next) ?? Infinity)) continue
 				cost.set(next, total)
 				came.set(next, here)

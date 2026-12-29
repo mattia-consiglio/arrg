@@ -368,6 +368,10 @@ export class Townsfolk {
 	private clock = 0
 	/** Secondi ancora da recuperare, e quando si è visto il porto l'ultima volta. */
 	private behind = CATCH_UP
+	/** A chi tocca, in ogni passo recuperato. */
+	private next = 0
+	/** Tutti hanno già trovato la loro prima strada. */
+	private woken = false
 	private seen: number | null = null
 	private readonly matrix = new THREE.Matrix4()
 	private readonly flat = new THREE.Matrix4().makeRotationX(Math.PI / 2)
@@ -452,13 +456,21 @@ export class Townsfolk {
 		this.crowd.mark(time, this.people)
 		if (this.behind > 0) {
 			const start = performance.now()
-			while (this.behind > 0 && performance.now() - start < CATCH_BUDGET) {
-				this.tick(CATCH_STEP, false)
+			const left = () => performance.now() - start < CATCH_BUDGET
+			while (this.behind > 0 && left()) {
+				if (!this.next) this.tick(CATCH_STEP)
+				// Al primo passo ognuno cerca la sua strada, ed è lungo: tutti insieme fermerebbero il gioco, quindi se serve si riprende al fotogramma dopo.
+				do this.people[this.next++]?.update(CATCH_STEP, this.ground, null)
+				while (this.next < this.people.length && (this.woken || left()))
+				if (this.next < this.people.length) break
+				this.next = 0
+				this.woken = true
 				this.behind -= CATCH_STEP
 			}
 			if (this.behind > 0) return
 		}
-		this.tick(dt, true)
+		this.tick(dt)
+		for (const person of this.people) person.update(dt, this.ground, this.chip)
 		this.draw(cast)
 		this.forge?.draw(cast, dt)
 		this.cart?.draw(cast)
@@ -469,12 +481,11 @@ export class Townsfolk {
 		for (const crop of this.crops) crop.castShade()
 	}
 
-	private tick(dt: number, live: boolean) {
+	private tick(dt: number) {
 		this.clock += dt
 		for (const crop of this.crops) crop.update(this.clock, dt)
 		this.cart?.tick(dt)
 		this.forge?.tick(dt, this.hour.working[this.forgeJob])
-		for (const person of this.people) person.update(dt, this.ground, live ? this.chip : null)
 	}
 
 	private draw(cast: Cast) {

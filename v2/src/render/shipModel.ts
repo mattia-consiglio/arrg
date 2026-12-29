@@ -2,7 +2,7 @@ import { cannonsOf, CATEGORIES, MAX_LOOK_LEVEL, shipLength } from '../sim/data'
 import type { BeastId, CategoryId, FactionId, Owner, Ship } from '../sim/types'
 import { SHIP_LOOKS, type Look, type Mast } from './shipLooks'
 import { add, CANVAS, clamp, GLASS, IRON, mix, PLAIN, PLANKS, Shipyard, smooth, spread, unit, type Finish, type V3 } from './shipyard'
-import { grade } from './lod'
+import { grading } from './lod'
 
 /** Unità in cui sono misurati i fianchi in `shipLooks`. */
 const STEP = 0.17
@@ -93,7 +93,7 @@ export const shipHeight = (level: number) => deckHeight(level) + Math.max(...loo
  * Costruisce la nave dai suoi dati: ogni livello ha il suo aspetto, con ponti,
  * castelli, alberi, vele e finestre propri. La prua guarda verso +z.
  */
-export function buildShip(owner: Owner | FactionId, category: ShipCategory, lookLevel: number) {
+function* layDown(owner: Owner | FactionId, category: ShipCategory, lookLevel: number) {
 	const colors = COLORS[owner][category]
 	const level = Math.max(1, Math.min(lookLevel, MAX_LOOK_LEVEL))
 	const look = lookOf(level)
@@ -221,6 +221,7 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 		plate(t, y, side, 0.025, h, 0.042, WOOD.dark)
 	}
 
+	yield
 	// --- Ponti ---
 	const planks = (from: number, to: number, floor: number, shadow: number) => {
 		const ts = stations.filter(t => t > from + 0.004 && t < to - 0.004)
@@ -281,6 +282,7 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 		yard.lathe([0.4, 0.36, -length * 0.1], [0, 1, 0], [[0.13, 0], [0.17, 0.15], [0.13, 0.3]], 0x8a5a34, { kind: PLANKS })
 	}
 
+	yield
 	// --- Specchio di poppa ---
 	const roof = deckAt(0) + rail
 	const aft = (u: number, y: number, off = 0): V3 => {
@@ -349,6 +351,7 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 		yard.lathe([x, high + 0.33 * s, z], [0, 1, 0], [[0.15 * s, 0], [0.08 * s, 0.09 * s], [0.02, 0.17 * s]], trim)
 	}
 
+	yield
 	// --- Cannoni ---
 	// Quanti ne ha davvero, divisi tra i ponti: quelli che avanzano vanno in basso, dove stavano i pezzi più pesanti.
 	// I mortai di una bombarda sparano da tutte e due le parti, quindi contano su ogni fianco.
@@ -394,6 +397,7 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 				disc(0.068, 0.032, WINDOW, GLASS, lamps)
 			}
 
+	yield
 	// --- Prua: tagliamare, polena e bompresso ---
 	const stem = (y: number): V3 => [0, y, length / 2 + rake(1, y)]
 	const nose = deck + sheer(1)
@@ -470,6 +474,7 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 		yard.lathe(add(add(at, [0, 0.2, -0.16]), up, 0.665), up, [[0.17, 0], [0.16, 0.003]], 0x08080a, { sides: 12 })
 	}
 
+	yield
 	// --- Vele ---
 	const rope = (a: V3, b: V3, r = 0.018) => yard.tube([a, b], r, ROPE, { sides: 3, caps: false })
 	/** Colore di un ferzo: `x` conta da -1 a 1 da un lato all'altro, `y` dal basso all'alto. */
@@ -500,6 +505,7 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 	const main = masts.reduce((a, b) => (b.height > a.height ? b : a))
 	const tops: V3[] = []
 	for (const mast of masts) {
+		yield
 		const z = (mast.at - 0.5) * length
 		const foot = deckAt(mast.at)
 		const tip = deck + length * mast.height
@@ -607,6 +613,7 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 		yard.sheet(spread(0, 1, 8), [0, 1], (u, v) => [0, top - v * deep * (level >= 8 && isMain ? 1 - u * 0.75 : 1), pole - 0.03 - u * long], { color: colors.flag, kind: CANVAS, cloth: u => [0, u * long] }, { both: true })
 	}
 
+	yield
 	// --- Stragli e fiocchi ---
 	const order = masts.map((m, i) => ({ m, top: tops[i] })).sort((a, b) => b.m.at - a.m.at)
 	const fore = order[0]
@@ -637,7 +644,19 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 	}
 	if (level >= 6) yard.tube([aft(0, roof, 0.05), add(aft(0, roof, 0.05), [0, 1.5, -0.3])], 0.03, WOOD.mast, { kind: PLANKS })
 
-	return { body: grade(yard.geometry(), [0.08, 0.2, 0.45]), lights: lamps.geometry(), muzzles: muzzles.sort((a, b) => a.z - b.z) }
+	yield
+	const body = yard.geometry()
+	yield
+	yield* grading(body, [0.08, 0.2, 0.45])
+	return { body, lights: lamps.geometry(), muzzles: muzzles.sort((a, b) => a.z - b.z) }
+}
+
+/** Una nave costruita tutta in una volta. */
+export function buildShip(...of: Parameters<typeof layDown>) {
+	const work = layDown(...of)
+	let step = work.next()
+	while (!step.done) step = work.next()
+	return step.value
 }
 
 const cache = new Map<string, ReturnType<typeof buildShip>>()
@@ -654,6 +673,15 @@ function modelOf(ship: Looks) {
 	let model = cache.get(key)
 	if (!model) cache.set(key, (model = buildShip(side, ship.category as ShipCategory, level)))
 	return model
+}
+
+/** Costruisce il modello di una nave un pezzo per volta: tutto insieme fermerebbe il gioco. */
+export function* draftShip(ship: Looks) {
+	const key = keyOf(ship)
+	if (cache.has(key)) return
+	const model = yield* layDown(ship.faction ?? ship.owner, ship.category as ShipCategory, Math.min(ship.level, MAX_LOOK_LEVEL))
+	// Nel frattempo qualcuno può averla voluta subito.
+	if (!cache.has(key)) cache.set(key, model)
 }
 
 /** Il suo modello è già pronto, senza doverlo costruire. */

@@ -88,20 +88,33 @@ export class Obstacles {
 		return true
 	}
 
+	/** Guarda in anticipo tutto ciò che sta entro `reach` da un punto, una cosa per volta: chi chiama decide quante prima di tornare al gioco. */
+	*survey({ x, z }: Point, reach: number) {
+		for (let i = Math.floor((x - reach) / ZONE); i <= Math.floor((x + reach) / ZONE); i++)
+			for (let j = Math.floor((z - reach) / ZONE); j <= Math.floor((z + reach) / ZONE); j++) {
+				const zone = key(i, j)
+				for (const bulk of this.zones.get(zone) ?? []) {
+					if (this.done.has(bulk)) continue
+					this.study(bulk)
+					yield
+				}
+				this.seen.add(zone)
+			}
+	}
+
 	private look(x: number, z: number) {
 		const zone = key(Math.floor(x / ZONE), Math.floor(z / ZONE))
 		if (this.seen.has(zone)) return
 		this.seen.add(zone)
-		for (const bulk of this.zones.get(zone) ?? []) {
-			if (this.done.has(bulk)) continue
-			this.done.add(bulk)
-			if (typeof bulk.trunk === 'number') this.disc(bulk, bulk.trunk)
-			else {
-				const b = new Builder()
-				bulk.draw!(b, true)
-				this.trace(b, 0)
-			}
-		}
+		for (const bulk of this.zones.get(zone) ?? []) if (!this.done.has(bulk)) this.study(bulk)
+	}
+
+	private study(bulk: Bulk) {
+		this.done.add(bulk)
+		if (typeof bulk.trunk === 'number') return this.disc(bulk, bulk.trunk)
+		const b = new Builder()
+		bulk.draw!(b, true)
+		this.trace(b, 0)
 	}
 
 	private disc({ x, z }: Point, r: number) {

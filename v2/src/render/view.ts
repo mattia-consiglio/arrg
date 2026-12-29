@@ -30,7 +30,7 @@ import { Surf } from './surf'
 import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
 import { towerGeometry, towerMuzzle } from './towerModel'
-import { castleHeight, deckHeight, shipBeam, shipHeight, muzzleOf, shipBuilt, shipGeometry, shipLights, wearOf, type ShipCategory } from './shipModel'
+import { castleHeight, deckHeight, draftShip, shipBeam, shipHeight, muzzleOf, shipBuilt, shipGeometry, shipLights, wearOf, type ShipCategory } from './shipModel'
 import { createShipMaterials, Fading } from './shipMaterial'
 import { EDITOR_SHARE, isUpright } from './screen'
 import { SeaView, type Brushes } from './seaView'
@@ -641,6 +641,12 @@ export class View {
 	/** I mari lontani si costruiscono dopo i pezzi di isola vicini, se avanza tempo. */
 	private build(until: number) {
 		const began = performance.now()
+		// Prima le navi: chi arriva si deve vedere presto, quindi avanzano sempre di almeno un passo.
+		for (const [look, work] of this.drafts) {
+			do if (work.next().done) this.drafts.delete(look)
+			while (this.drafts.has(look) && performance.now() < until)
+			if (performance.now() >= until) break
+		}
 		while (this.building.length && performance.now() < until) if (this.building[0].next().done) this.building.shift()
 		building.spent += performance.now() - began
 	}
@@ -1258,10 +1264,19 @@ export class View {
 
 	/** Quando si può preparare il prossimo modello di chi non si vede. */
 	private nextModel = 0
+	/** Le navi in cantiere: i modelli mai visti si costruiscono un pezzo per volta. */
+	private readonly drafts = new Map<string, Generator>()
+
+	/** Il modello di una nave è pronto? Se no lo si mette in cantiere. Durante il caricamento si costruisce subito. */
+	private afloat(ship: Ship) {
+		if (!this.ready || ship.category === 'tower' || isBeast(ship.category) || shipBuilt(ship)) return true
+		const look = `${ship.faction ?? ship.owner} ${ship.category} ${ship.level}`
+		if (!this.drafts.has(look)) this.drafts.set(look, draftShip(ship))
+		return false
+	}
 
 	private syncShips(dt: number) {
 		const alive = new Set<number>()
-		let sculpted = false
 		for (const ship of this.game.world.ships) {
 			alive.add(ship.id)
 			let view = this.ships.get(ship.id)
@@ -1270,7 +1285,10 @@ export class View {
 				if (this.time < this.nextModel) continue
 				this.nextModel = this.time + MODEL_EVERY
 			}
-			if (!view) this.ships.set(ship.id, (view = this.makeShip(ship)))
+			if (!view) {
+				if (!this.afloat(ship)) continue
+				this.ships.set(ship.id, (view = this.makeShip(ship)))
+			}
 			view.group.visible = this.game.sees(ship) || (ship.category === 'tower' && this.game.vision.knows(ship))
 			if (this.absent.has(ship.id)) view.group.visible = false
 			if (view.glow) view.glow.mesh.visible = view.group.visible
@@ -1282,10 +1300,9 @@ export class View {
 				view.mesh.castShadow = gaze.shades(view.mesh, FLAGS)
 				continue
 			}
-			// Un modello mai visto si costruisce uno per fotogramma: intanto la nave tiene quello vecchio.
+			// Finché il modello nuovo non è pronto la nave tiene quello vecchio.
 			const changed = view.level !== ship.level || view.category !== ship.category
-			if (changed && (isBeast(ship.category) || shipBuilt(ship) || !sculpted)) {
-				sculpted ||= !isBeast(ship.category) && !shipBuilt(ship)
+			if (changed && this.afloat(ship)) {
 				view.level = ship.level
 				view.category = ship.category
 				view.mesh.geometry = this.geometryOf(ship)

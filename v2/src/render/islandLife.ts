@@ -147,6 +147,9 @@ const made = (draw: (b: Builder) => void) => {
 	return b.geometry()
 }
 
+/** Fin dove arriva un paese, dal suo centro: lì si guarda che cosa ingombra prima di farci abitare qualcuno. */
+const VILLAGE = 34
+
 /** Le ore in cui si cucina: a pranzo e a cena. */
 const MEALS = [[11.5, 13.5], [18, 20]]
 
@@ -185,10 +188,22 @@ export class IslandLife {
 	) {
 		this.cast = new Cast(materials)
 		this.group.add(this.cast.group)
-		for (const terrain of terrains) {
-			for (const quarter of terrain.quarters) this.settle(terrain, quarter, materials.solid)
+	}
+
+	/** Popola le isole un paese per volta: tutti insieme fermerebbero il gioco per un attimo. */
+	*raise() {
+		for (const terrain of this.terrains) {
+			for (const quarter of terrain.quarters) {
+				yield* terrain.obstacles.survey(quarter.site, VILLAGE)
+				yield
+				this.settle(terrain, quarter, this.materials.solid)
+				yield
+			}
+			// Solo adesso che ogni paese ha messo i suoi ingombri.
+			for (const { site } of terrain.quarters) yield* terrain.walks.learn(site, VILLAGE)
 			this.wagons.push(...wagonsOf(terrain))
 			this.flocks.push({ center: terrain.island.center, radius: terrain.island.radius })
+			yield
 		}
 	}
 
