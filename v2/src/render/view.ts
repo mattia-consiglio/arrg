@@ -25,6 +25,7 @@ import { Easing, STEPS } from './easing'
 import { graded, lod } from './lod'
 import { meter } from './meter'
 import { LIGHT, type Quality } from './quality'
+import { settle } from './settle'
 import { Surf } from './surf'
 import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
@@ -301,6 +302,7 @@ export class View {
 		this.brushes = { atmosphere: this.atmosphere, water: this.water, materials: this.islandMaterials, lamps: this.lamps, particles: this.particles }
 		this.walls = new Walls(this.islandMaterials, this.lamps, (a, b) => [a, b].every(n => game.world.seas[n - 1]?.open))
 		this.dark = this.darkOutside
+		this.scene.updateMatrixWorld = force => settle(this.scene, force)
 		this.scene.add(this.water.beyond, this.walls.group, this.wakes.mesh, this.hullWater.mesh, this.splashes.mesh, ...this.particles.meshes, this.tapMarks.mesh, this.bolts.mesh, this.acid.mesh)
 
 		this.balls = new THREE.InstancedMesh(
