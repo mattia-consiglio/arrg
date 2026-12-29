@@ -228,6 +228,7 @@ for nm,ty,smp,cs in (('colore','DIFFUSE',16,'sRGB'),('rilievo','NORMAL',16,'Non-
         bpy.ops.object.select_all(action='DESELECT'); o.hide_render=False
         for h in hi: h.hide_render=False; h.hide_set(False); h.select_set(True)
         for q_,h_ in NASC.items(): q_.hide_render=h_ if ty=='AO' else q_ not in hi # per colore e rilievo basta il pezzo da copiare
+        if ty=='AO' and o.name[2:].startswith(('Camicia','Gilet','Grembiule','Corpetto','Gonna','Risvolto','Colletto')): O['Corpo'].hide_render=True # la pelle appena sotto la stoffa la sporcherebbe d'ombra
         for h in hi: h.hide_render=False
         o.hide_render=False
         o.select_set(True); bpy.context.view_layer.objects.active=o; n=o.name[2:]
