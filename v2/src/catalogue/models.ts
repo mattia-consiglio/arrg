@@ -6,11 +6,13 @@ import { BEASTS } from '../render/beastModel'
 import { ANVIL, loadOf, RIM } from '../render/figures'
 import { FIST, HANDLE, HANDS, HOLD, HOLDS, LIP, type Grip } from '../render/body'
 import { forearm } from '../render/clothes'
+import { loadFine } from '../render/fine'
 import { bush, cropModel, flotsam, stump, tree, tuft, type CropId, type TreeId } from '../render/flora'
 import type { SkinId } from '../render/islandSkin'
 import { towerGeometry } from '../render/towerModel'
 import { CATEGORIES } from '../sim/data'
 import type { GoodId } from '../sim/types'
+import { bring } from './loaded'
 import { man, woman, type Frame, type Land, type Stage } from './stage'
 
 export interface Model {
@@ -19,6 +21,8 @@ export interface Model {
 	name: string
 	note: string
 	make: (stage: Stage) => Frame | void
+	/** Ciò che va scaricato prima di disegnarlo. */
+	wait?: () => Promise<void>
 }
 export interface Group {
 	letter: string
@@ -27,10 +31,11 @@ export interface Group {
 }
 
 const groups: Group[] = []
+/** L'ultimo dato è ciò che va aspettato: una funzione, o i file dei modelli fatti con Blender. */
 const group = (letter: string, title: string) => {
 	const models: Model[] = []
 	groups.push({ letter, title, models })
-	return (name: string, note: string, make: Model['make']) => void models.push({ id: `${letter}${models.length + 1}`, name, note, make })
+	return (name: string, note: string, make: Model['make'], wait?: Model['wait'] | string | string[]) => void models.push({ id: `${letter}${models.length + 1}`, name, note, make, wait: typeof wait === 'string' || Array.isArray(wait) ? async () => void (await Promise.all([wait].flat().map(loadFine))) : wait })
 }
 const FRONT = Math.PI / 4 - 0.6
 const smith = { apron: 0x6a4a34, hat: null, beard: true } as const
@@ -87,11 +92,36 @@ for (const [i, [good, name, note]] of carried.entries()) goods(name, note, s => 
 for (const [i, [good, name]] of carried.entries()) if (i < 18) goods(name + ' sul carretto', 'La stessa merce caricata sul carretto tra due porti', s => s.wagon(loadOf(good)))
 goods('Carrello con il ferro', 'Esce dalla miniera', s => { s.part('cart', 0); s.part('ore', 0, 0x9a7a66) })
 goods('Carrello con l’oro', 'Esce dalla miniera d’oro', s => { s.part('cart', 0); s.part('ore', 0, 0xe6b840) })
+/** Le stesse merci rifatte con Blender, a misura vera: il file in `render/fine/merci`, il nome, la nota. */
+for (const [file, name, note] of [
+	['covone', 'Covone di grano', 'legato con la sua stessa paglia'], ['canne', 'Canna da zucchero', 'fusti a nodi, tagliati con la roncola'], ['cesto', 'Cotone', 'i fiocchi appena colti in un cesto intrecciato'],
+	['farina', 'Farina', 'sacco di tela stretto con la corda'], ['gallette', 'Gallette', 'gallette da mare bucherellate, in tre file'], ['razioni', 'Razioni', 'pesce secco, due pani e una giara d’olio con il tappo di sughero'],
+	['tela', 'Tela', 'tre rotoli legati'], ['botte_acqua', 'Acqua', 'barile di doghe chiare'], ['botte', 'Rum', 'botte di quercia, diciotto doghe e sei cerchi'],
+	['legname', 'Legname', 'sette tronchetti con la corteccia'], ['assi', 'Assi', 'sei assi segate e legate'], ['mucchio', 'Minerale di ferro', 'sassi spaccati in una cassetta'],
+	['sassi_oro', 'Oro grezzo', 'pepite nel quarzo'], ['lingotti', 'Lingotti di ferro', 'pani colati, a strati incrociati'], ['lingotti_oro', 'Lingotti d’oro', 'su due assi'],
+	['cannone', 'Cannone', 'la canna da un metro, con orecchioni e codone'], ['forziere', 'Gioielli', 'monete, perle e pietre nello scrigno di noce'], ['rare', 'Merci rare', 'cassa chiodata e legata in croce'],
+] as const) goods(`${name}, da Blender`, `Prova: ${note}`, s => void s.fine(`merci/${file}`, 0, 0, 0.35), `merci/${file}`)
+for (const [file, name] of [['carrello_ferro', 'Carrello con il ferro'], ['carrello_oro', 'Carrello con l’oro']] as const)
+	goods(`${name}, da Blender`, 'Prova: cassa di assi, fasce e bulloni di ferro, ruote piccole con la gola. Misure stimate', s => void s.fine(`merci/${file}`, 0, 0, 0.35), `merci/${file}`)
+goods('Carretto vuoto, da Blender', 'Prova: assi di quercia, ruote a dodici raggi cerchiate di ferro; senza la bestia poggia su due gambe', s => void s.fine('merci/carretto', 0, 0, 0.35), 'merci/carretto')
+/** Merci aperte in cima: non si possono impilare. */
+const OPEN = new Set<string>(['cesto', 'razioni', 'mucchio', 'forziere'])
+for (const [file, name] of [
+	['botte', 'Rum'], ['botte_acqua', 'Acqua'], ['farina', 'Farina'], ['cesto', 'Cotone'], ['razioni', 'Razioni'], ['tela', 'Tela'], ['legname', 'Legname'], ['assi', 'Assi'], ['canne', 'Canna da zucchero'], ['covone', 'Grano'],
+	['mucchio', 'Minerale di ferro'], ['lingotti', 'Lingotti di ferro'], ['lingotti_oro', 'Lingotti d’oro'], ['cannone', 'Cannoni'], ['forziere', 'Gioielli'], ['rare', 'Merci rare'],
+] as const) goods(`${name} sul carretto, da Blender`, 'Prova: le merci a misura vera nel cassone del carretto', s => s.fineCart(`merci/${file}`, OPEN.has(file) ? 'attrezzi/cassa' : undefined), ['merci/carretto', 'attrezzi/cassa', `merci/${file}`])
 goods('Covone nel campo', 'Aspetta chi lo porta via', s => s.part('sheaf', 0.5))
 
 const things = group('O', 'Attrezzi e oggetti')
 for (const [part, name, note] of [['pick', 'Piccone', 'Una punta e uno scalpello'], ['axe', 'Ascia', 'Dei boscaioli'], ['hammer', 'Mazza', 'Di fabbri e carpentieri'], ['scythe', 'Falce', 'Per grano e canne'], ['broom', 'Scopa', 'Di saggina'], ['can', 'Annaffiatoio', 'Per i fiori delle case'], ['ladle', 'Mestolo da fonditore', 'Per il ferro fuso'], ['rod', 'Canna da pesca', 'Sul molo']] as const)
 	things(name, note, s => s.part(part, 1.1, undefined, 0, 0, { x: 0, y: -Math.PI / 4 }))
+/** Gli attrezzi rifatti con Blender: il file in `render/fine/attrezzi`, il nome, la nota, e quanto si alza da terra. */
+for (const [file, name, note] of [
+	['piccone', 'Piccone', 'una punta e uno scalpello'], ['ascia', 'Ascia', 'manico curvo di frassino'], ['martello', 'Martello', 'da fabbro'], ['tenaglie', 'Tenaglie', 'da fabbro, con il perno'], ['falce', 'Falce fienaia', 'per il grano, con le due manopole'],
+	['roncola', 'Roncola', 'lama corta a una mano, per la canna'], ['sega', 'Sega a due', 'si tira in due, uno per parte'], ['scopa', 'Scopa', 'di saggina legata'], ['annaffiatoio', 'Annaffiatoio', 'di rame battuto'], ['mestolo', 'Mestolo da fonditore', 'per il ferro fuso'],
+	['canna_pesca', 'Canna da pesca', 'sottile in punta'], ['sciabola', 'Sciabola da abbordaggio', 'lama curva di 62 centimetri e coccia di ferro'], ['incudine', 'Ceppo con incudine', 'il ceppo è cerchiato di ferro'], ['secchio', 'Secchio', 'doghe, cerchi e acqua'],
+	['giogo', 'Giogo', 'si porta sulle spalle, con due secchi'], ['carriola', 'Carriola', 'tutta di legno, la ruota cerchiata'], ['cassa', 'Cassa', 'assi e chiodi'], ['sacco', 'Sacco', 'di iuta, piegato a sella sulla spalla'], ['fiori', 'Vaso di fiori', 'per le case'], ['lanterna', 'Lanterna', 'latta e vetro, con la candela accesa'],
+] as const) things(`${name}, da Blender`, `Prova: ${note}`, s => void s.fine(`attrezzi/${file}`, 0, 0, 0.35), `attrezzi/${file}`)
 things('Ceppo con incudine', 'Davanti alle botteghe', s => s.part('block', 0.2))
 things('Cesta', 'Di vimini', s => s.part('basket', 0.1))
 things('Botte', 'Doghe e cerchi di ferro', s => void s.prop(b => buildings.cask(b, [0, 0, 0])))
@@ -145,6 +175,37 @@ people('Mani', 'Distesa, a riposo, su un manico, sotto una cassa, sull’orlo di
 		raised(b, basket.x, () => b.tube([[rim[0], rim[1], -0.14], [rim[0], rim[1], 0.14]], () => 0.022, 10, 1, { skin: 'bark', color: 0xcaa062 }))
 	}, 0, 0, Math.PI / 4)
 })
+/** Persone fatte con Blender: la cartella in `render/people`, il nome, la nota. */
+const fromBlender: [string, string, string][] = [
+	['portatrice', 'Portatrice di frutta', 'Prova nata da Blender: corpo vero, gonna e camicia simulate, una mano sull’orlo'],
+	['lavoratore', 'Uomo da lavoro', 'Prova nata da Blender: gilet, calzoni larghi al ginocchio, calze e scarpe con la fibbia'],
+	['fabbro', 'Fabbro', 'Prova nata da Blender: grembiule di cuoio, tiene il ferro rovente con le tenaglie e lo batte sull’incudine; di notte il ferro fa luce'],
+	['lanternaio', 'Uomo con la lanterna', 'Prova nata da Blender: tricorno e gilet; di notte cammina nella luce della sua lanterna'],
+	['facchino', 'Facchino', 'Prova nata da Blender: solleva una cassa da terra piegando le ginocchia'],
+	['minatore', 'Minatore', 'Prova nata da Blender: colpisce la roccia con il piccone, fazzoletto in testa'],
+	['mietitore', 'Mietitore', 'Prova nata da Blender: cappello di paglia e falce fienaia, tagliata bassa da destra a sinistra'],
+	['boscaiolo', 'Boscaiolo', 'Prova nata da Blender: taglia un tronco con l’ascia, tenuta a due mani'],
+	['tagliacanna', 'Tagliatore di canna', 'Prova nata da Blender: lama corta in una mano, l’altra tiene le canne'],
+	['segatore', 'Segatore', 'Prova nata da Blender: tira la sega lunga, senza gilet perché le braccia passano davanti al petto'],
+	['fonditore', 'Fonditore', 'Prova nata da Blender: versa il metallo con il mestolo lungo; di notte il metallo fa luce'],
+	['pescatore', 'Pescatore', 'Prova nata da Blender: tiene la canna e aspetta'],
+	['giogo', 'Uomo con il giogo', 'Prova nata da Blender: due secchi d’acqua appesi al giogo, le mani sulle corde'],
+	['sacco', 'Uomo con il sacco', 'Prova nata da Blender: porta un sacco di farina sulla spalla'],
+	['cassa', 'Uomo con la cassa', 'Prova nata da Blender: porta una cassa davanti a sé'],
+	['carriola', 'Uomo con la carriola', 'Prova nata da Blender: spinge la carriola di assi'],
+	['carrellante', 'Uomo del carrello', 'Prova nata da Blender: spinge il carrello della miniera'],
+	['capitano', 'Capitano', 'Prova nata da Blender: in guardia con la sciabola, tricorno e gilet rosso'],
+	['pirata', 'Pirata', 'Prova nata da Blender: in guardia con la sciabola, fazzoletto in testa'],
+	['attesa', 'Uomo fermo', 'Prova nata da Blender: sta in piedi e si guarda intorno'],
+	['chiacchierone', 'Uomo che parla', 'Prova nata da Blender: parla muovendo le mani'],
+	['bambino', 'Bambino che corre', 'Prova nata da Blender: proporzioni vere di un bambino, calzoni al ginocchio'],
+	['donna', 'Donna che cammina', 'Prova nata da Blender: gonna, camicia e corpetto allacciato'],
+	['comare', 'Donna che parla', 'Prova nata da Blender: grembiule e fazzoletto, una mano sul fianco'],
+	['spazzina', 'Donna che spazza', 'Prova nata da Blender: scopa di saggina a due mani'],
+	['annaffiatrice', 'Donna che annaffia', 'Prova nata da Blender: versa l’acqua sui fiori con l’annaffiatoio'],
+	['raccoglitrice', 'Raccoglitrice di cotone', 'Prova nata da Blender: coglie i fiocchi dalla pianta, con la cesta accanto'],
+]
+for (const [folder, name, note] of fromBlender) people(`${name}, da Blender`, note, s => s.walker(folder), () => bring(folder))
 
 const nature = group('A', 'Animali e piante')
 nature('Cavallo', 'Cavallo da tiro con i finimenti', s => s.beast({ horse: true, coat: 0x7a4a2c, size: 1.14 }))

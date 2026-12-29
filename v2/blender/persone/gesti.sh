@@ -1,0 +1,1 @@
+cd "$(dirname "$0")"; for n in "$@"; do (bash run.sh tools/p.py -- $n g3_gesti > work/p/$n.txt 2>&1; bash run.sh tools/g_vedi.py -- $n >> work/p/$n.txt 2>&1; python tools/foglio.py $n; echo "== $n"; grep "presa\|manca\|incrocia\|arriva\|rror\|line" work/p/$n.txt | cut -c1-230) & done; wait

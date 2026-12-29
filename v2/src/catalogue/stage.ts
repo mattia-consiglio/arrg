@@ -3,7 +3,7 @@ import { isBeast } from '../sim/data'
 import { Game } from '../sim/game'
 import type { BeastId, Ship } from '../sim/types'
 import { createBeastMaterials } from '../render/beastMaterial'
-import { beastGeometry } from '../render/beastModel'
+import { beastGeometry, GLOWS } from '../render/beastModel'
 import { BeastRig } from '../render/beastRig'
 import { Builder } from '../render/builder'
 import { Buoys } from '../render/buoys'
@@ -12,15 +12,18 @@ import { March } from '../render/gait'
 import { createIslandMaterials } from '../render/islandSkin'
 import { Atmosphere } from '../render/materials'
 import { LAMPLIGHT, Lights, sourcesOf, type Source } from '../render/lights'
-import { GLOW_ORDER, lampMaterial, Night } from '../render/night'
+import { GLOW_ORDER, glowMesh, lampMaterial, Night } from '../render/night'
 import { pondMesh } from '../render/pond'
 import type { SkinId } from '../render/islandSkin'
 import { beamShape, beamMaterial } from '../render/islandLife'
 import { lantern } from '../render/buildings'
 import { hash } from '../render/voxel'
 import { createShipMaterials } from '../render/shipMaterial'
-import { shipGeometry, shipLights, type ShipCategory } from '../render/shipModel'
+import { COLORS, shipGeometry, shipLights, type ShipCategory } from '../render/shipModel'
+import { fineModel, painted } from '../render/fine'
+import { createGlowMaterial, createLandMaterials } from '../render/fineLand'
 import { stowed } from '../render/wagons'
+import { walkers } from './loaded'
 
 /** Ciò che si muove: riceve il tempo e quanto ne è passato. */
 export type Frame = (time: number, dt: number) => void
@@ -50,21 +53,34 @@ function heaven(shades: readonly string[]) {
 	return sky
 }
 
+/** Il cassone del carretto di Blender: fondo, altezza delle sponde, larghezza e lunghezza libere, e da dove comincia dietro. */
+const CART = { floor: 0.738, side: 0.42, wide: 1.16, long: 1.62, back: -1 }
+
 /** Il palco: un modello per volta, con la stessa materia e la stessa luce del gioco. */
 export class Stage {
 	readonly scene = new THREE.Scene()
 	readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -400, 400)
 	readonly renderer: THREE.WebGLRenderer
 	private readonly sun = new THREE.DirectionalLight(0xfff0d8, 2.6)
+	private readonly glare = new THREE.HemisphereLight(0xcfe4ff, 0x6a6a44, 1.5)
+	/** Una fiamma vera, per chi è fatto con Blender: di notte modella pelle e stoffe e butta ombre. */
+	private readonly flame = new THREE.PointLight(0xff9a48, 0, 0, 1.5)
+	private burning: { x: number; y: number; z: number; power: number; carried?: boolean } | null = null
+	private glowing: ((dark: number) => void) | null = null
 	private readonly atmosphere: Atmosphere
 	readonly materials: ReturnType<typeof createIslandMaterials>
 	private readonly hulls: ReturnType<typeof createShipMaterials>
+	/** Le pelli delle navi fatte con Blender: si preparano la prima volta che servono. */
+	private fineHulls: ReturnType<typeof createShipMaterials> | null = null
+	private fineSkins: ReturnType<typeof createLandMaterials> | null = null
 	private readonly cast: Cast
 	private readonly lights = new Lights()
 	private readonly veil = new Night(this.lights.map.texture)
 	private readonly lamp = lampMaterial()
 	/** Le luci di ogni modello, e chi ne ferma il chiarore. */
 	private panes: { mesh: THREE.Object3D; sources: Source[] }[] = []
+	/** Ciò che splende sui mostri, e il chiarore che mandano attorno. */
+	private glares: { material: THREE.Material; share: number; at?: THREE.Object3D; color?: THREE.Color }[] = []
 	private people: { x: number; z: number; size: number }[] = []
 	private buoys: Buoys[] = []
 	/** Quanto è notte, da 0 a 1. */
@@ -91,7 +107,13 @@ export class Stage {
 		sun.castShadow = true
 		sun.shadow.mapSize.set(2048, 2048)
 		sun.shadow.normalBias = 0.02
-		scene.add(sun, sun.target, new THREE.HemisphereLight(0xcfe4ff, 0x6a6a44, 1.5), this.things)
+		this.flame.castShadow = true
+		this.flame.shadow.mapSize.set(1024, 1024)
+		this.flame.shadow.normalBias = 0.012
+		this.flame.shadow.radius = 5
+		this.flame.shadow.camera.near = 0.12
+		this.flame.visible = false
+		scene.add(sun, sun.target, this.glare, this.flame, this.things)
 		this.atmosphere = new Atmosphere(new Game(3).vision, [], 1)
 		// Qui non c'è nebbia: si vede tutto.
 		Object.assign(this.atmosphere, { fog: () => {} })
@@ -108,8 +130,11 @@ export class Stage {
 		for (const old of this.trash.splice(0)) old.dispose()
 		this.frames = []
 		this.panes = []
+		this.glares = []
 		this.people = []
 		this.helper = null
+		this.burning = null
+		this.glowing = null
 		this.buoys = []
 		this.land = { top: 'grass' }
 		this.loop = null
@@ -124,7 +149,7 @@ export class Stage {
 	private settle({ x, z, foot, low }: { x: number; z: number; foot: number; low: number }) {
 		const { top, dirt = 0 } = this.land
 		// Accanto a una persona l'erba del gioco sarebbe a quadretti enormi: una zolla piccola si disegna più grande e si rimpicciolisce.
-		const real = foot * 1.03 + 0.25
+		const real = Math.max(foot * 1.03 + 0.25, this.burning ? 1.15 : 0)
 		const wide = top === 'sea' ? real : Math.max(real, 3.4)
 		const deep = Math.max(0.25, wide * 0.2)
 		const n = 56
@@ -161,16 +186,39 @@ export class Stage {
 			if (!this.panes.length) {
 				const r = foot + 0.1
 				this.helper = { x, z, reach: Math.max(3, foot * 2.2) }
+				if (this.burning?.carried) this.helper.reach = 3
+				else if (this.burning) this.lamppost(x + Math.max(0.8, foot * 0.8), z - Math.max(0.55, foot * 0.55), low)
+				else {
 				const lamp = this.prop(b => {
 					lantern(b, [0, 0.05, 0])
 					b.lamp([0, 0.09, 0.1], 0.16, 0.2)
 					b.at(0, 0, 0, Math.PI / 2, () => b.lamp([0, 0.09, 0.1], 0.16, 0.2))
 				}, x - r * 0.42, z + r * 0.9, 0, low)
 				lamp.scale.setScalar(Math.min(1, 0.4 + foot * 0.2))
+				}
 			}
 		}
-		this.half = Math.max(this.half, real * (top === 'sea' ? 1.1 : 1.04))
+		this.half = Math.max(this.half, real * (top === 'sea' ? 1.1 : this.burning ? 0.92 : 1.04))
 		this.reframe()
+	}
+
+	/** Un palo con la lanterna appesa accanto a chi cammina: la luce viene dall'altezza del petto. */
+	private lamppost(x: number, z: number, low: number) {
+		const wood = { skin: 'plank', color: 0x6a4e34 } as const
+		this.prop(b => {
+			b.beam([0, 0, 0], [0, 1.95, 0], 0.07, 0.07, wood)
+			b.beam([0, 1.5, 0], [-0.17, 1.82, 0], 0.035, 0.035, wood)
+			b.beam([0.06, 1.84, 0], [-0.32, 1.84, 0], 0.05, 0.05, wood)
+		}, x, z, 0, low)
+		const lamp = this.prop(b => {
+			lantern(b, [0, 0, 0])
+			b.lamp([0, 0.04, 0.1], 0.16, 0.2)
+			b.at(0, 0, 0, Math.PI / 2, () => b.lamp([0, 0.04, 0.1], 0.16, 0.2))
+		}, x - 0.27, z, 0, low + 1.47)
+		lamp.scale.setScalar(0.6)
+		// La luce nasce qui dentro: il vetro e la gabbia non la fermano.
+		lamp.castShadow = false
+		Object.assign(this.burning!, { x: x - 0.27, y: low + 1.54, z })
 	}
 
 	private reframe() {
@@ -256,12 +304,23 @@ export class Stage {
 		this.scene.background = dark ? this.sky.night : this.sky.day
 		this.veil.update(dark)
 		lights.begin()
+		for (const { material, share } of this.glares) material.opacity = dark * share
 		if (dark) {
+			for (const { at, color, share } of this.glares) if (at && color) lights.add({ x: at.position.x, y: at.position.y, z: at.position.z, floor: 0, reach: 14, color, power: dark * share * 1.3 })
 			for (const { mesh, sources } of this.panes) lights.addSources(sources, mesh.matrixWorld, 0, dark, this.time)
 			if (this.helper) lights.add({ ...this.helper, y: 1.2, floor: 0, color: LAMPLIGHT, vague: true, power: dark * 0.55 })
 			for (const { x, z, size } of this.people) lights.block({ x, z, floor: 0, r: 0.24 * size, high: 1.8 * size })
 			for (const buoys of this.buoys) buoys.shine(lights, dark, { x: 0, z: 0 }, 99)
 		}
+		const { flame, burning } = this
+		flame.visible = dark > 0 && !!burning
+		this.glowing?.(dark)
+		if (flame.visible) {
+			flame.position.copy(burning!)
+			flame.intensity = burning!.power * dark * (0.95 + 0.05 * Math.sin(this.time * 5.3) * Math.sin(this.time * 3.1))
+		}
+		this.sun.intensity = 2.6 * (flame.visible ? 1 - 0.72 * dark : 1)
+		this.glare.intensity = 1.5 * (flame.visible ? 1 - 0.3 * dark : 1)
 		lights.render(this.renderer, this.camera)
 		this.renderer.render(this.scene, this.camera)
 	}
@@ -335,6 +394,23 @@ export class Stage {
 		})
 	}
 
+	/** Una persona fatta con Blender, che cammina sul posto. */
+	walker(name: string) {
+		const walker = walkers.get(name)
+		if (!walker) return
+		this.people.push({ x: 0, z: 0, size: 0.95 })
+		const { flame } = walker
+		const burning = (this.burning = { x: 0, y: 1.5, z: 0, power: flame ? 3.2 : 5, carried: !!flame })
+		this.glowing = walker.night
+		this.loop = walker.lasts
+		this.add(walker.mesh(), 0, 0, Math.PI / 4)
+		const at = new THREE.Vector3()
+		this.frames.push(time => {
+			walker.step(time / walker.lasts)
+			if (flame) Object.assign(burning, { x: flame(time / walker.lasts, at).applyAxisAngle(THREE.Object3D.DEFAULT_UP, Math.PI / 4).x, y: at.y + 0.05, z: at.z })
+		})
+	}
+
 	beast(beast: Beast, x = 0, z = 0, heading = 0, speed = 1.1) {
 		if (speed) this.loop ??= 1 / speed
 		this.frames.push(time => drawBeast(this.cast, beast, { x, y: 0, z }, heading, 0, time * speed, speed ? 1 : 0, time))
@@ -396,6 +472,123 @@ export class Stage {
 		const mesh = this.add(new THREE.Mesh(shipGeometry(ship), this.hulls[wear].solid), 0, 0, 0.35)
 		this.glow(mesh, shipLights(ship))
 		mesh.customDepthMaterial = this.hulls[wear].shadow
+	}
+
+	/** Una nave ricavata dal modello in alta definizione fatto con Blender. */
+	fineShip(category: ShipCategory, level: number, wear = 0, owner: 'player' | 'enemy' = 'player', faction: 'navy' | 'bucs' | null = null) {
+		this.land = { top: 'sea' }
+		const model = fineModel(`navi/${category}${level}`)
+		if (!model) return
+		const { sail, stripe, flag } = COLORS[faction ?? owner][category]
+		const hulls = (this.fineHulls ??= createShipMaterials(this.atmosphere, true))
+		const geometry = painted(model.parts.corpo, [sail, stripe, flag])
+		this.trash.push(geometry)
+		const mesh = this.add(new THREE.Mesh(geometry, hulls[wear].solid), 0, 0, 0.35)
+		if (model.parts.luci) this.glow(mesh, model.parts.luci)
+		mesh.customDepthMaterial = hulls[wear].shadow
+	}
+
+	/** Una cosa delle isole ricavata dal modello in alta definizione fatto con Blender. */
+	fine(name: string, x = 0, z = 0, yaw = 0, size = 1) {
+		const model = fineModel(name)
+		if (!model) return
+		const skins = (this.fineSkins ??= createLandMaterials(this.atmosphere))
+		const mesh = this.add(new THREE.Mesh(model.parts.corpo, skins.solid), x, z, yaw)
+		mesh.scale.setScalar(size)
+		if (model.parts.luci) this.glow(mesh, model.parts.luci)
+		mesh.customDepthMaterial = skins.shadow
+		return mesh
+	}
+
+	/** Il carretto di Blender con una merce sopra: quanti pezzi ci stanno lo dicono le loro misure. Le merci basse si impilano o, se sono aperte, posano su `below`. */
+	fineCart(good: string, below?: string) {
+		if (!this.fine('merci/carretto')) return
+		this.stow(good, below ? this.stow(below, CART.floor, 1) : CART.floor, below ? 1 : 9)
+	}
+
+	/** Riempie il cassone di una merce da `floor` in su, finché supera le sponde. Torna quanto è alto lo strato. */
+	private stow(good: string, floor: number, layers: number) {
+		const piece = fineModel(good)?.parts.corpo
+		if (!piece) return floor
+		piece.computeBoundingBox()
+		const { min, max } = piece.boundingBox as THREE.Box3
+		const [wide, tall, long] = [max.x - min.x + 0.02, max.y - min.y, max.z - min.z + 0.02]
+		const [across, rows] = [Math.max(1, Math.floor(CART.wide / wide)), Math.max(1, Math.floor(CART.long / long))]
+		const high = Math.min(layers, Math.ceil(CART.side / tall))
+		for (let i = 0; i < across * rows * high; i++) {
+			const [column, row, layer] = [i % across, Math.floor(i / across) % rows, Math.floor(i / (across * rows))]
+			const x = (column + 0.5 - across / 2) * Math.min(CART.wide / across, wide * 1.2)
+			const z = CART.back + (row + 0.5) * (CART.long / rows)
+			const mesh = this.fine(good, x - (min.x + max.x) / 2, z - (min.z + max.z) / 2)
+			if (mesh) mesh.position.y += floor + layer * tall - min.y
+		}
+		return floor + high * tall
+	}
+
+	/** Una bestia fatta con Blender, che cammina sul posto. `stride` è quanta strada fa in un passo intero. */
+	fineBeast(name: string, stride: number, speed = 1.1, x = 0, z = 0, yaw = 0) {
+		const model = fineModel(name)
+		if (!model) return
+		const step = { value: new THREE.Vector2(0, speed ? 1 : 0) }
+		const skins = createLandMaterials(this.atmosphere, { moves: model.moves.corpo, step })
+		this.trash.push(skins.solid, skins.shadow)
+		const mesh = this.add(new THREE.Mesh(model.parts.corpo, skins.solid), x, z, yaw)
+		mesh.customDepthMaterial = skins.shadow
+		this.burning ??= { x: 0, y: 1.5, z: 0, power: 9 }
+		if (speed) this.loop ??= stride / speed
+		this.frames.push(time => void (step.value.x = (time * speed) / stride))
+	}
+
+	/** Un uccello fatto con Blender: batte le ali a tratti, poi plana. */
+	fineBird(name: string, y: number, size: number) {
+		const model = fineModel(name)
+		if (!model) return
+		const step = { value: new THREE.Vector2(0, 1) }
+		const skins = createLandMaterials(this.atmosphere, { moves: model.moves.corpo, step })
+		this.trash.push(skins.solid, skins.shadow)
+		const mesh = this.add(new THREE.Mesh(model.parts.corpo, skins.solid), 0, 0, 0)
+		mesh.position.y = y
+		mesh.scale.setScalar(size)
+		mesh.customDepthMaterial = skins.shadow
+		this.loop = 4
+		this.frames.push(time => {
+			const turn = (time % 4) / 4
+			step.value.set(time * 2.5, THREE.MathUtils.smoothstep(turn, 0, 0.08) * (1 - THREE.MathUtils.smoothstep(turn, 0.6, 0.7)))
+			mesh.position.y = y + Math.sin(turn * Math.PI * 2) * 0.06 * size
+		})
+	}
+
+	/** Un mostro fatto con Blender: ogni suo gesto sta nella figura dei movimenti, e le sue luci lo seguono. */
+	fineMonster(name: string, kind: BeastId, loop: number) {
+		this.land = { top: 'sea' }
+		const model = fineModel(name)
+		if (!model) return
+		const step = { value: new THREE.Vector2(0, 1) }
+		const skins = createLandMaterials(this.atmosphere, { moves: model.moves.corpo, step })
+		this.trash.push(skins.solid, skins.shadow)
+		const mesh = this.add(new THREE.Mesh(model.parts.corpo, skins.solid), 0, 0, 0.35)
+		mesh.customDepthMaterial = skins.shadow
+		mesh.frustumCulled = false
+		if (model.parts.luci) {
+			const material = createGlowMaterial({ moves: model.moves.luci, step })
+			const lit = new THREE.Mesh(model.parts.luci, material)
+			lit.renderOrder = GLOW_ORDER
+			lit.frustumCulled = false
+			mesh.add(lit)
+			this.trash.push(material)
+			this.glares.push({ material, share: 1 })
+		}
+		const color = GLOWS[kind]
+		if (color) {
+			const halo = glowMesh(color, kind === 'jelly' ? 7 : 6, kind === 'jelly')
+			halo.mesh.position.set(0, 0.03, 0)
+			if (kind === 'angler') halo.mesh.position.set(Math.sin(0.35) * 5, 0.03, Math.cos(0.35) * 5)
+			this.scene.add(halo.mesh)
+			this.trash.push({ dispose: () => (this.scene.remove(halo.mesh), halo.material.dispose()) })
+			this.glares.push({ material: halo.material, share: 0.45, at: halo.mesh, color: halo.material.color })
+		}
+		this.loop = loop
+		this.frames.push(time => void (step.value.x = time / loop))
 	}
 
 	/** Un mostro a riposo, con le sue braccia che si muovono. */
