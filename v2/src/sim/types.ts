@@ -117,6 +117,10 @@ export interface Trials {
 	supplies: boolean
 	/** L'ora del giorno resta ferma. */
 	clock: boolean
+	/** Sotto questa parte di vita la nave del giocatore non scende. */
+	least?: number
+	/** Zone di mare che si vedono anche senza nessuno sul posto. */
+	lookouts?: Circle[]
 }
 
 /** Seguire il giocatore, difendere un porto o scortare il mercantile di una rotta. `id` è 0 per chi segue. */

@@ -132,6 +132,13 @@ interface Sinking {
 	age: number
 }
 
+/** Direzione da cui guarda una telecamera libera: attorno, in alto, e quanto è alto da terra ciò che inquadra. */
+export interface Angle {
+	yaw: number
+	pitch: number
+	lift: number
+}
+
 const ease = (t: number) => t * t * (3 - 2 * t)
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
@@ -152,6 +159,12 @@ export class View {
 	autoCenter = true
 	/** Un dito sta trascinando: la visuale resta dov'è. */
 	dragging = false
+	/** Da dove guarda la telecamera libera, null per quella del gioco. */
+	private angle: Angle | null = null
+	/** Navi da non disegnare: la telecamera libera ci passerebbe attraverso. */
+	readonly absent = new Set<number>()
+	/** Non abbassa mai la risoluzione, nemmeno se il dispositivo fatica. */
+	steady = false
 	private idle = 0
 	mapOpen = false
 	private pull = 1
@@ -796,6 +809,27 @@ export class View {
 		Object.assign(this.focus, { x, z })
 	}
 
+	/** Una telecamera guidata: guarda un punto dall'altezza che vuole, anche da vicino sul mare. */
+	film({ x, z }: Point, height: number, angle: Angle | null = null) {
+		this.gaze({ x, z })
+		this.idle = 0
+		this.angle = angle
+		this.viewHeight = angle ? height : Math.max(CLOSEST, Math.min(MAX_VIEW, height))
+	}
+
+	/** Uno stacco: la luce è subito quella dell'ora che è. */
+	cut() {
+		this.dark = this.darkOutside
+	}
+
+	/** Il paese di un porto, per inquadrare chi ci lavora. Manca finché l'isola non è costruita. */
+	settlement(portId: number) {
+		for (const sea of this.seas) {
+			const found = sea.settlement(portId)
+			if (found) return found
+		}
+	}
+
 	/** Porta la mappa su un punto, abbastanza vicina da riconoscerlo, o da vedere `height` metri di mare. */
 	lookAt({ x, z }: Point, height = Math.min(this.mapHeight, 480)) {
 		Object.assign(this.mapFocus, { x, z })
@@ -983,8 +1017,9 @@ export class View {
 			if (this.covered || this.coveredBelow) Object.assign(this.mapCentre, this.mapFocus)
 			else this.keepWorldInView()
 		}
-		const pitch = mix(ISO_PITCH, TOP_PITCH, t)
-		const yaw = mix(ISO_YAW, 0, t)
+		const pitch = mix(this.angle?.pitch ?? ISO_PITCH, TOP_PITCH, t)
+		const yaw = mix(this.angle?.yaw ?? ISO_YAW, 0, t)
+		const lift = this.angle?.lift ?? 0
 		// Onde e non salti a caso: a ogni fotogramma un posto diverso si vedrebbe come uno scatto.
 		const jolt = this.shake * (1 - t) * 0.5
 		const settle = 1 - Math.exp(-dt * 8)
@@ -995,8 +1030,8 @@ export class View {
 		const below = (this.shift.y / this.height) * this.span
 		const cz = mix(this.focus.z, this.mapCentre.z + below, t) + Math.sin(this.time * 41 + 1) * jolt
 		const flat = Math.cos(pitch) * 200
-		this.camera.position.set(cx + Math.sin(yaw) * flat, Math.sin(pitch) * 200, cz + Math.cos(yaw) * flat)
-		this.camera.lookAt(cx, 0, cz)
+		this.camera.position.set(cx + Math.sin(yaw) * flat, lift + Math.sin(pitch) * 200, cz + Math.cos(yaw) * flat)
+		this.camera.lookAt(cx, lift, cz)
 		const half = this.span / 2
 		const wide = (half * this.width) / this.height
 		Object.assign(this.camera, { left: -wide, right: wide, top: half, bottom: -half })
@@ -1006,7 +1041,9 @@ export class View {
 		// L'ombra segue la visuale a passi interi, così non trema.
 		// Da vicino la stessa ombra copre meno terra, ed è più nitida.
 		const { shadow } = this.sun
-		const reach = this.viewHeight < 13 ? SHADOW_SPAN / 3 : this.viewHeight < MIN_VIEW ? SHADOW_SPAN / 1.75 : SHADOW_SPAN
+		// Da più in basso si vede più lontano, e l'ombra deve arrivarci.
+		const deep = this.angle ? (this.viewHeight * Math.sin(ISO_PITCH)) / Math.sin(pitch) : this.viewHeight
+		const reach = deep < 13 ? SHADOW_SPAN / 3 : deep < MIN_VIEW ? SHADOW_SPAN / 1.75 : SHADOW_SPAN
 		if (shadow.camera.right !== reach) {
 			Object.assign(shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach })
 			shadow.camera.updateProjectionMatrix()
@@ -1139,7 +1176,7 @@ export class View {
 		const { camera } = this
 		lod.grain = (this.height * this.pixelRatio) / this.span
 		// Dal centro all'angolo dell'inquadratura, misurato sul mare che si vede di sbieco.
-		const sight = (this.span / 2) * Math.hypot(this.width / this.height, 1 / Math.sin(ISO_PITCH))
+		const sight = (this.span / 2) * Math.hypot(this.width / this.height, 1 / Math.sin(this.angle?.pitch ?? ISO_PITCH))
 		this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
 		const detailed = this.mapBlend < 0.5
 		const knows = (p: Point) => this.game.vision.knows(p)
@@ -1152,6 +1189,7 @@ export class View {
 
 	/** Se il telefono fatica, abbassa la risoluzione invece di andare a scatti. */
 	private adaptQuality(dt: number) {
+		if (this.steady) return
 		this.slowFrames = Math.max(0, this.slowFrames + (dt > 1 / 40 ? 1 : -0.5))
 		if (this.slowFrames < 60 || this.pixelRatio <= 1) return
 		this.slowFrames = 0
@@ -1221,6 +1259,7 @@ export class View {
 			}
 			if (!view) this.ships.set(ship.id, (view = this.makeShip(ship)))
 			view.group.visible = this.game.sees(ship) || (ship.category === 'tower' && this.game.vision.knows(ship))
+			if (this.absent.has(ship.id)) view.group.visible = false
 			if (view.glow) view.glow.mesh.visible = view.group.visible
 			if (!view.group.visible) continue
 			if (ship.category === 'tower') {

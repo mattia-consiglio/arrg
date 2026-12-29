@@ -5,7 +5,7 @@ import { IconButton, Stepper } from './controls'
 import { beastUrl, Icon } from './Icon'
 import type { Hud, Session } from './session'
 
-const HELPS: [keyof Trials, string, string][] = [
+const HELPS: [Exclude<keyof Trials, 'least' | 'lookouts'>, string, string][] = [
 	['heal', 'Vita infinita', 'Tutta la vita torna ogni secondo'],
 	['hold', 'Stiva infinita', 'Spegnendola il carico resta a bordo'],
 	['supplies', 'Provviste ferme', 'Cibo, acqua e rum non calano'],

@@ -27,6 +27,8 @@ export interface Jerk {
 
 /** Il valore di mezzo: uno scatto isolato non lo sposta. */
 export const typical = (list: number[]) => [...list].sort((a, b) => a - b)[list.length >> 1] ?? 0
+/** Il valore che solo un fotogramma su venti supera. */
+export const peak = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length * 0.95)] ?? 0
 const most = <T>(list: Iterable<[string, T]>, size: (value: T) => number) => [...list].sort((a, b) => size(b[1]) - size(a[1])).slice(0, TOP)
 
 /** Racconta uno scatto in una riga: quanto è durato, chi ci ha messo di più e che cosa c'era di nuovo. */
@@ -156,14 +158,18 @@ export class Probe {
 		return this.gpu.length ? typical(this.gpu) : null
 	}
 
+	/** Lo stesso, nel fotogramma più pesante su venti. */
+	get gpuPeak() {
+		return this.gpu.length ? peak(this.gpu) : null
+	}
+
 	/** Racconta la parte finita e ricomincia. */
 	take() {
 		const { frames, peeks, gpuTime } = this
-		const sorted = [...this.gpu].sort((a, b) => a - b)
 		// Solo Chrome la dice.
 		const heap = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory
 		const lines = [
-			`tempi: ${most(this.laps, t => t).map(([name, t]) => `${name} ${(t / (frames || 1)).toFixed(1)}`).join(', ')} ms${gpuTime === null ? '' : `; scheda video ${gpuTime.toFixed(1)} ms, 5% oltre ${sorted[Math.floor(sorted.length * 0.95)].toFixed(1)}`}${heap ? `; memoria ${Math.round(heap.usedJSHeapSize / 1e6)} MB` : ''}`,
+			`tempi: ${most(this.laps, t => t).map(([name, t]) => `${name} ${(t / (frames || 1)).toFixed(1)}`).join(', ')} ms${gpuTime === null ? '' : `; scheda video ${gpuTime.toFixed(1)} ms, 5% oltre ${peak(this.gpu).toFixed(1)}`}${heap ? `; memoria ${Math.round(heap.usedJSHeapSize / 1e6)} MB` : ''}`,
 			`disegnato: ${most(this.drawn, d => d.triangles).map(([name, d]) => `${name} ${Math.round(d.triangles / peeks / 1000)} mila in ${Math.round(d.calls / peeks)}`).join(', ')}`,
 		]
 		this.frames = this.peeks = 0

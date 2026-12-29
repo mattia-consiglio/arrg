@@ -93,6 +93,10 @@ export class SeaView {
 		this.buoys?.shine(lights, power, focus, reach)
 	}
 
+	settlement(portId: number) {
+		return this.life?.settlement(portId)
+	}
+
 	/** Ridisegna un'isola quando cambia bandiera. */
 	refresh(islandId: number) {
 		this.islands.find(i => i.terrain.island.id === islandId)?.refresh()

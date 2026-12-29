@@ -32,9 +32,10 @@ import { Cloud } from './cloud'
 import { Anchored, type Box } from './anchored'
 import { DamageNumbers } from './damageNumbers'
 import { describeCard } from '../render/trail'
-import { NORMAL, qualityOf } from '../render/quality'
+import { FULL, NORMAL, qualityOf } from '../render/quality'
 import { keepAwake } from './awake'
-import { Stress } from './stress'
+import { refreshRate, Stress } from './stress'
+import { loadedDice, voyageGame } from './voyage'
 import { meter } from '../render/meter'
 import { adoptSave, clearBare, isBare, loadSave, peekSave, loadSettings, markLost, NO_TRIALS, saveFile, swapSave, wasLost, writeSave, writeSettings, type FoundSave, type Settings } from './save'
 
@@ -317,21 +318,23 @@ export class Session {
 	private readonly damages: DamageNumbers
 	/** Con `?prova` nell'indirizzo la grafica si accende un pezzo alla volta, su una copia della partita che non si salva. */
 	private readonly guided = new URLSearchParams(location.search).has('prova')
-	/** Con `?stress`, e col vecchio `?sforzo`, il gioco si guida da solo e fa tutto ciò che pesa, anche questo su una copia. */
-	private readonly straining = ['stress', 'sforzo'].some(name => new URLSearchParams(location.search).has(name))
-	/** Una prova della grafica: la partita è una copia e non si salva nulla. */
+	/** Con `?stress`, e col vecchio `?sforzo`, il gioco si guida da solo in un viaggio sempre uguale, in una partita tutta sua. */
+	readonly straining = ['stress', 'sforzo'].some(name => new URLSearchParams(location.search).has(name))
+	/** Una prova della grafica: la partita è una copia, o una apposta, e non si salva nulla. */
 	readonly diagnosing = this.guided || this.straining
 	stress: Stress | null = null
 	private readonly sound = new Sound(this.settings.sound)
+	private readonly trueDice = this.straining ? loadedDice() : null
 
 	constructor(
 		canvas: HTMLCanvasElement,
 		private readonly overlay: HTMLElement,
 	) {
-		const saved = this.diagnosing ? peekSave() : loadSave()
-		this.game = new Game(Date.now() | 0, saved?.game)
+		const saved = this.straining ? undefined : this.guided ? peekSave() : loadSave()
+		this.game = this.straining ? voyageGame() : new Game(Date.now() | 0, saved?.game)
 		if (saved) this.catchUp(saved.away)
 		this.applyTrials()
+		if (this.straining) Object.assign(this.settings, FULL)
 		if (this.guided) Object.assign(this.settings, NORMAL, { cubeFog: false })
 		this.view = new View(canvas, this.game, qualityOf(this.settings), this.guided, isBare() && !this.diagnosing)
 		this.view.autoCenter = this.settings.autoCenter
@@ -369,7 +372,11 @@ export class Session {
 			rest = performance.now() + SLICE
 		}
 		if (this.stopped) return false
-		if (this.straining) this.stress = new Stress(this.game, this.view, describeCard(this.view.renderer.getContext()))
+		if (this.straining) {
+			const hertz = await refreshRate()
+			if (this.stopped) return false
+			this.stress = new Stress(this.game, this.view, describeCard(this.view.renderer.getContext()), hertz, Number(new URLSearchParams(location.search).get('da')) || 0)
+		}
 		this.lastTime = performance.now()
 		this.frame = requestAnimationFrame(this.tick)
 		return true
@@ -399,6 +406,7 @@ export class Session {
 
 	dispose() {
 		this.stopped = true
+		this.trueDice?.()
 		this.view.renderer.domElement.removeEventListener('webglcontextlost', this.contextLost)
 		this.view.stopTrail()
 		cancelAnimationFrame(this.frame)
@@ -936,7 +944,8 @@ export class Session {
 		const dt = Math.min(MAX_FRAME, (now - this.lastTime) / 1000 || 0)
 		this.stress?.step((now - this.lastTime) / 1000 || 0)
 		this.lastTime = now
-		for (let left = this.superseded ? 0 : dt; left > 0; left -= MAX_STEP) this.game.step(Math.min(left, MAX_STEP))
+		// Durante lo stress test il tempo lo fa scorrere lui, sempre a passi uguali.
+		if (!this.stress?.running) for (let left = this.superseded ? 0 : dt; left > 0; left -= MAX_STEP) this.game.step(Math.min(left, MAX_STEP))
 		for (const event of this.game.world.events) {
 			this.view.handle(event)
 			this.sound.handle(event, this.view.earshot)
@@ -1350,7 +1359,7 @@ export class Session {
 
 	/** Produzione e rotte sicure recuperano il tempo passato lontano dal gioco. */
 	private catchUp(seconds: number) {
-		if (seconds < 30) return
+		if (this.straining || seconds < 30) return
 		const report = this.game.away(seconds)
 		if (seconds < 120) return
 		const chests = this.game.world.ports.reduce(

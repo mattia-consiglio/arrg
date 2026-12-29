@@ -285,6 +285,11 @@ export class IslandLife {
 		this.cast.end()
 	}
 
+	/** Il paese di un porto, con chi ci abita: serve a chi deve inquadrarlo. */
+	settlement(portId: number) {
+		return this.settlements.find(s => s.quarter.port.id === portId)
+	}
+
 	private floor(p: Point) {
 		return Math.max(...this.terrains.map(terrain => terrain.ground(p)))
 	}
