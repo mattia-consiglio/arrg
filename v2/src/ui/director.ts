@@ -88,7 +88,7 @@ export class Director {
 		this.view.absent.clear()
 		if (film.kind === 'isola') return [this.above(film.id, OVERVIEW), ...film.ports.flatMap(id => this.tour(id))]
 		if (film.kind === 'tramonto') return [this.around(film.port, 14)]
-		return film.ports.map((id, i) => (film.ports.indexOf(id) < i ? this.lantern(id, 5) : this.around(id, 5, i % 2 ? -1 : 1, 13)))
+		return film.ports.map((id, i) => (film.ports.indexOf(id) < i ? this.lantern(id, 4) : this.around(id, 4, i % 2 ? -1 : 1, 13)))
 	}
 
 	/** Tutta l'isola dall'alto, scendendo piano. */

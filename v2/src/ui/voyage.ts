@@ -238,7 +238,7 @@ export class Voyage {
 			isle('cantiere, segheria e sorgente', 2, [2, 6, 7], [14.5, 17]),
 			isle('il faro e il mulino', 4, [LIGHTHOUSE], [17, 18.5]),
 			{ name: 'tramonto sul paese', seconds: 14, hours: [19.6, 22.8], film: { kind: 'tramonto', port: HOME } },
-			{ name: 'le isole di notte', seconds: 20, hours: [23, 25], film: { kind: 'notte', ports: [HOME, 5, LIGHTHOUSE, LIGHTHOUSE] } },
+			{ name: 'le isole di notte', seconds: 32, hours: [23, 26], film: { kind: 'notte', ports: [HOME, 5, 3, 8, 2, 6, LIGHTHOUSE, LIGHTHOUSE] } },
 			{
 				name: 'dalla notte all’alba in mare aperto, con la scorta', seconds: 14, cut: true, hours: [28.6, 32],
 				cues: [[0, go({ x: -20, z: -165 }, { x: -110, z: -150 }, { x: -175, z: -120 }, { x: -215, z: -90 }, { x: -225, z: -30 }, { x: -235, z: 40 }, { x: -190, z: 60 }, { x: -170, z: 0 }, { x: -130, z: 60 }, { x: -170, z: 90 }, { x: -230, z: 60 }, { x: -170, z: 20 }, { x: -120, z: 70 }, { x: -200, z: 100 }, { x: -230, z: 50 }, { x: -170, z: 40 })]],
