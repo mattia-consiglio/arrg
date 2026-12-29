@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { WebGPURenderer } from 'three/webgpu'
+import { DirectRenderPipeline, WebGPURenderer } from 'three/webgpu'
 
 /** Uno dei due modi di parlare con la scheda video, visto dalla prova. */
 export interface Engine {
@@ -7,6 +7,11 @@ export interface Engine {
 	canvas: HTMLCanvasElement
 	card: string
 	render(scene: THREE.Scene, camera: THREE.Camera): void
+	/**
+	 * Disegna subito sullo schermo. Di suo three.js, con WebGPU, disegna su una superficie intermedia a 16 bit e poi la ricopia:
+	 * con WebGL non lo fa, e su un telefono quel passaggio pesa.
+	 */
+	direct?(scene: THREE.Scene, camera: THREE.Camera): void
 	/** Si avvera quando la scheda video ha finito tutto ciò che le si è chiesto fin qui. */
 	finished(): Promise<void>
 	/** Fa eseguire un calcolo alla scheda video. Solo WebGPU. */
@@ -22,13 +27,15 @@ const place = () => {
 	return canvas
 }
 
+const SEA = 0x2f7f93
+
 /** Le stesse regolazioni per tutti e due: quelle del gioco. */
 function setUp(renderer: THREE.WebGLRenderer | WebGPURenderer) {
 	renderer.setPixelRatio(Math.min(2, devicePixelRatio))
 	renderer.setSize(innerWidth, innerHeight, false)
 	renderer.shadowMap.enabled = true
 	renderer.shadowMap.type = THREE.PCFShadowMap
-	renderer.setClearColor(0x2f7f93)
+	renderer.setClearColor(SEA)
 }
 
 /** Lascia respirare la pagina senza aspettare un fotogramma: i timer dei browser aspettano almeno 4 ms. */
@@ -86,6 +93,10 @@ export async function webgpu(): Promise<Engine | null> {
 		return null
 	}
 	setUp(renderer)
+	const pipeline = new DirectRenderPipeline(renderer)
+	const sea = new THREE.Color(SEA)
+	// Disegnando subito sullo schermo nessuno converte lo sfondo: glielo si dà già convertito.
+	const shown = new THREE.Color().copyLinearToSRGB(sea)
 	const { device } = backend
 	const faults: string[] = []
 	device.addEventListener('uncapturederror', ({ error }) => faults.length < 5 && faults.push(error.message.split('\n')[0]))
@@ -93,7 +104,14 @@ export async function webgpu(): Promise<Engine | null> {
 	const engine: Engine = {
 		name: 'WebGPU', canvas, faults, lost: false,
 		card: [description, vendor, architecture].filter(Boolean).join(' ') || 'sconosciuta',
-		render: (scene, camera) => renderer.render(scene, camera),
+		render(scene, camera) {
+			renderer.setClearColor(sea)
+			renderer.render(scene, camera)
+		},
+		direct(scene, camera) {
+			renderer.setClearColor(shown)
+			pipeline.render(scene, camera)
+		},
 		finished: () => device.queue.onSubmittedWorkDone(),
 		compute: node => void renderer.compute(node as Parameters<typeof renderer.compute>[0]),
 	}

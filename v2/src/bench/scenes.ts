@@ -10,8 +10,11 @@ import { lod } from '../render/lod'
 import { shipGeometry } from '../render/shipModel'
 import { Terrain } from '../render/terrain'
 import { hash } from '../render/voxel'
+import { cropModel, sown } from '../render/flora'
 import { Game } from '../sim/game'
 import type { Ship } from '../sim/types'
+import { clustered, culledMesh, type Cluster } from './clusters'
+import { crowdByCard, culledByCard, recorded, walkedByCard } from './deep'
 import type { Engine } from './engines'
 
 /** Una scena pronta: `step` la manda avanti di un fotogramma. */
@@ -24,6 +27,8 @@ export interface Trial {
 	name: string
 	why: string
 	build(engine: Engine): Sample
+	/** La stessa scena, disegnata come conviene di più a quel motore. */
+	deep?: Partial<Record<Engine['name'], (engine: Engine) => Sample>>
 }
 
 /** La visuale del gioco, larga `height` metri in altezza. */
@@ -50,7 +55,7 @@ function lit(x = 0, z = 0) {
 	sun.position.set(x + 35, 105, z + 75)
 	sun.target.position.set(x, 0, z)
 	scene.add(sun, sun.target, new THREE.HemisphereLight(0xdcecff, 0x8a7a68, 1.6))
-	return scene
+	return Object.assign(scene, { sun })
 }
 
 /** Materiali semplici, uguali per i due motori: la pelle vera del gioco esiste solo per WebGL, e il confronto non sarebbe alla pari. */
@@ -62,7 +67,7 @@ const plain = () => {
 
 const { islands, ports } = new Game(3).world
 const big = islands.reduce((a, b) => (b.radius > a.radius ? b : a))
-let ready: { terrain: Terrain; shapes: { ground: boolean; geometry: THREE.BufferGeometry }[] } | null = null
+let ready: { terrain: Terrain; shapes: { ground: boolean; geometry: THREE.BufferGeometry; clusters: Cluster[] }[] } | null = null
 
 /** I pezzi dell'isola più grande, con ogni filo d'erba, come si vedono da vicino. Si costruiscono una volta sola. */
 export function* raiseIsland() {
@@ -77,25 +82,112 @@ export function* raiseIsland() {
 		mesh.update(everywhere, middle, true, performance.now() + 20, false, 200, () => true)
 		yield
 	} while (mesh.waiting)
-	const shapes = mesh.targets.map(({ geometry, material }) => ({ ground: material === materials.ground, geometry }))
+	const shapes = []
+	for (const { geometry, material } of mesh.targets) {
+		shapes.push({ ground: material === materials.ground, geometry, clusters: clustered(geometry) })
+		yield
+	}
 	ready = { terrain, shapes }
 }
 
-function island(height: number): Trial['build'] {
+type Way = 'plain' | 'clusters' | 'card'
+function island(height: number, way: Way = 'plain'): Trial['build'] {
 	return () => {
 		// Nessuna semplificazione: qui si misura il peso pieno.
 		Object.assign(lod, { slack: 0, shade: 0 })
 		const { x, z } = height > 100 ? big.center : ready!.terrain.quarters[0].at(14, 0)
 		const scene = lit(x, z)
-		const materials = plain()
-		for (const { ground, geometry } of ready!.shapes) {
-			const mesh = new THREE.Mesh(geometry, ground ? materials.ground : materials.solid)
-			mesh.castShadow = mesh.receiveShadow = true
-			scene.add(mesh)
-		}
 		const { camera, aim } = view(height, x, z)
-		return { scene, camera, step: n => aim(x + Math.sin(n * 0.02) * 6, z + Math.cos(n * 0.02) * 6) }
+		const materials = plain()
+		const models = ready!.shapes.map(({ ground, geometry, clusters }) => ({ geometry, clusters, material: ground ? materials.ground : materials.solid }))
+		const before = way === 'card' ? culledByCard(scene, camera, scene.sun, models) : null
+		if (!before)
+			for (const { geometry, material, clusters } of models) {
+				const mesh = way === 'clusters' ? culledMesh(geometry, material, clusters) : new THREE.Mesh(geometry, material)
+				mesh.castShadow = mesh.receiveShadow = true
+				scene.add(mesh)
+			}
+		return {
+			scene, camera,
+			step(n, engine) {
+				aim(x + Math.sin(n * 0.02) * 6, z + Math.cos(n * 0.02) * 6)
+				before?.(engine)
+			},
+		}
 	}
+}
+
+/** Campi coltivati tutto attorno, più di quanti se ne inquadrano. */
+function fields(way: 'plain' | 'card'): Trial['build'] {
+	return () => {
+		const scene = lit()
+		const { camera, aim } = view(46)
+		const floor = new THREE.Mesh(new THREE.PlaneGeometry(140, 140).rotateX(-Math.PI / 2), new THREE.MeshPhongMaterial({ color: 0x77512f }))
+		floor.receiveShadow = true
+		scene.add(floor)
+		const { solid } = plain()
+		const area = { x0: -7.2, x1: 7.2, z0: -5.4, z1: 5.4 }
+		const models = [0, 1, 2].map(variant => {
+			const whole = cropModel('cane', variant)
+			const geometry = new THREE.BufferGeometry()
+			for (const name of ['position', 'normal', 'color']) geometry.setAttribute(name, whole.getAttribute(name).clone())
+			geometry.setIndex(Array.from(whole.getIndex()!.array.slice(0, whole.drawRange.count)))
+			return { geometry, spots: [] as number[] }
+		})
+		const matrix = new THREE.Matrix4()
+		for (let i = 0; i < 30; i++) {
+			const [x, z] = [((i % 6) - 2.5) * 16, (Math.floor(i / 6) - 2) * 12.5]
+			const plants = sown('cane', i, () => 0, area)
+			for (const [variant, { geometry, spots }] of models.entries()) {
+				const mine = plants.filter(p => p.variant === variant)
+				spots.push(...mine.flatMap(p => [x + p.x, 0, z + p.z, p.yaw]))
+				if (way === 'card') continue
+				const mesh = new THREE.InstancedMesh(geometry, solid, mine.length)
+				mine.forEach((p, k) => mesh.setMatrixAt(k, matrix.makeRotationY(p.yaw).setPosition(x + p.x, 0, z + p.z)))
+				mesh.castShadow = mesh.receiveShadow = true
+				scene.add(mesh)
+			}
+		}
+		const before = way === 'card' ? crowdByCard(scene, camera, scene.sun, models) : null
+		return {
+			scene, camera,
+			step(n, engine) {
+				aim(Math.sin(n * 0.02) * 6, Math.cos(n * 0.02) * 6)
+				before?.(engine)
+			},
+		}
+	}
+}
+
+/** Fotogrammi di camminata già pronti, che poi si ripetono. */
+const STRIDES = 32
+
+/**
+ * Le stesse persone, ma il processore non le muove più: le pose sono già nella memoria della scheda video, e a ogni
+ * fotogramma le si dice solo quale usare.
+ */
+function posed(engine: Engine): Sample {
+	const sample = people()
+	const baked = new Map<THREE.InstancedMesh, Float32Array[]>()
+	for (let n = 0; n < STRIDES; n++) {
+		sample.step(n, engine)
+		sample.scene.traverse(thing => {
+			if (!(thing instanceof THREE.InstancedMesh) || !thing.count || !thing.instanceColor) return
+			const poses = baked.get(thing) ?? []
+			poses.push(thing.instanceMatrix.array.slice(0, thing.count * 16) as Float32Array)
+			baked.set(thing, poses)
+		})
+	}
+	if (engine.compute) return { ...sample, step: walkedByCard(sample.scene, baked) }
+	const ready = [...baked].map(([mesh, poses]) => ({ mesh, poses: poses.map(p => new THREE.InstancedBufferAttribute(p, 16)) }))
+	return { ...sample, step: n => ready.forEach(({ mesh, poses }) => (mesh.instanceMatrix = poses[n % STRIDES])) }
+}
+
+/** La stessa scena, con i comandi registrati una volta sola. */
+const replayed = (build: () => Sample) => () => {
+	const sample = build()
+	recorded(sample.scene, false)
+	return sample
 }
 
 function people(): Sample {
@@ -250,9 +342,35 @@ function drops(): Sample {
 	}
 }
 
-/** Le stesse gocce, ma le muove la scheda video da sola: con WebGL non si può. */
-function computedDrops(engine: Engine): Sample {
-	if (!engine.compute) return drops()
+/** Le stesse gocce con WebGL: ognuna ha partenza e verso, e la scheda video calcola dov'è mentre la disegna. Non può ricordare dov'era. */
+function thrownDrops(): Sample {
+	const scene = new THREE.Scene()
+	const shape = new THREE.OctahedronGeometry(0.09)
+	const geometry = new THREE.InstancedBufferGeometry()
+	geometry.setAttribute('position', shape.getAttribute('position'))
+	geometry.setAttribute('seed', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: DROPS }, (_, i) => seedOf(i)).flat()), 3))
+	geometry.instanceCount = DROPS
+	const material = new THREE.ShaderMaterial({
+		uniforms: { now: { value: 0 }, color: { value: new THREE.Color(0xe8f6ff) } },
+		vertexShader: `
+attribute vec3 seed; uniform float now;
+void main() {
+	float t = fract(now * 0.008 + seed.x);
+	float far = sqrt(seed.y) * ${WIDE}.0 * t;
+	float turn = seed.z * ${Math.PI * 2};
+	vec3 at = position + vec3(cos(turn) * far, ${HIGH * 4}.0 * t * (1.0 - t), sin(turn) * far);
+	gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
+}`,
+		fragmentShader: 'uniform vec3 color; void main() { gl_FragColor = vec4(color, 1.0);\n#include <colorspace_fragment>\n}',
+	})
+	const mesh = new THREE.Mesh(geometry, material)
+	mesh.frustumCulled = false
+	scene.add(mesh)
+	return { scene, camera: view(40).camera, step: n => (material.uniforms.now.value = n) }
+}
+
+/** Le stesse gocce, ma la scheda video le sposta con un calcolo a parte, e sa dove sono: con WebGL non si può. */
+function computedDrops(): Sample {
 	const scene = new THREE.Scene()
 	const seeds = instancedArray(new Float32Array(Array.from({ length: DROPS }, (_, i) => [...seedOf(i), 0]).flat()), 'vec4')
 	const spots = instancedArray(DROPS, 'vec4')
@@ -273,7 +391,7 @@ function computedDrops(engine: Engine): Sample {
 	scene.add(mesh)
 	return {
 		scene, camera: view(40).camera,
-		step(n) {
+		step(n, engine) {
 			now.value = n
 			engine.compute!(move)
 		},
@@ -281,12 +399,12 @@ function computedDrops(engine: Engine): Sample {
 }
 
 export const TRIALS: Trial[] = [
-	{ name: 'Porto da vicino', why: 'case, erba e alberi con le ombre, come si vede giocando', build: island(46) },
-	{ name: 'Isola intera', why: 'tutta l’isola più grande a dettagli pieni, con le ombre', build: island(150) },
-	{ name: '200 persone', why: 'corpi e carichi che si muovono, con le ombre', build: people },
-	{ name: '40 navi', why: 'modelli grandi, ognuno per conto suo', build: fleet },
-	{ name: '1500 oggetti separati', why: 'pesa comandarli uno per uno', build: crates },
+	{ name: 'Porto da vicino', why: 'case, erba e alberi con le ombre, come si vede giocando', build: island(46), deep: { WebGL: island(46, 'clusters'), WebGPU: island(46, 'card') } },
+	{ name: 'Isola intera', why: 'tutta l’isola più grande a dettagli pieni, con le ombre', build: island(150), deep: { WebGL: island(150, 'clusters'), WebGPU: island(150, 'card') } },
+	{ name: 'Campi coltivati', why: 'novemila piante, un terzo inquadrate, con le ombre', build: fields('plain'), deep: { WebGPU: fields('card') } },
+	{ name: '200 persone', why: 'corpi e carichi che si muovono, con le ombre', build: people, deep: { WebGL: posed, WebGPU: posed } },
+	{ name: '40 navi', why: 'modelli grandi, ognuno per conto suo', build: fleet, deep: { WebGPU: replayed(fleet) } },
+	{ name: '1500 oggetti separati', why: 'pesa comandarli uno per uno', build: crates, deep: { WebGPU: replayed(crates) } },
 	{ name: 'Mare a tutto schermo', why: 'pesa solo il calcolo dei punti', build: sea },
-	{ name: '30 mila gocce', why: 'le muove il processore in tutti e due', build: drops },
-	{ name: '30 mila gocce, calcolate dalla scheda video se può', why: 'il vantaggio che ha solo WebGPU', build: computedDrops },
+	{ name: '30 mila gocce', why: 'le muove il processore; a fondo, la scheda video da partenza e velocità', build: drops, deep: { WebGL: thrownDrops, WebGPU: computedDrops } },
 ]

@@ -40,19 +40,20 @@ const now = make('p', { className: 'now', hidden: true })
 const report = make('pre', { hidden: true })
 const copy = make('button', { type: 'button', hidden: true, onclick: () => void navigator.clipboard.writeText(report.textContent ?? '').then(() => (copy.textContent = 'Copiato')) }, 'Copia il rapporto')
 const start = make('button', { type: 'button', onclick: () => void go() }, 'Comincia')
-const intro = make('p', {}, 'Disegna le stesse scene prima con WebGL e poi con WebGPU, e misura quanto ci mettono. Dura circa tre minuti: tieni la pagina aperta e in primo piano. Meglio con il telefono carico e non caldo.')
+const intro = make('p', {}, 'Disegna le stesse scene prima con WebGL e poi con WebGPU, e misura quanto ci mettono. Dove si può le ridisegna anche «a fondo», cioè nel modo che conviene di più a ognuno. Dura circa quattro minuti: tieni la pagina aperta e in primo piano. Meglio con il telefono carico e non caldo.')
 document.body.append(make('div', { className: 'panel' }, now, make('h1', {}, 'WebGL contro WebGPU'), intro, start, copy, report))
 
-async function measure(engine: Engine, trial: Trial): Promise<Score> {
+async function measure(engine: Engine, build: Trial['build'], deep: boolean): Promise<Score> {
 	const began = performance.now()
-	const { scene, camera, step } = trial.build(engine)
+	const { scene, camera, step } = build(engine)
 	const built = performance.now() - began
 	engine.canvas.classList.add('shown')
 	let n = 0
 	const draw = () => {
 		const from = performance.now()
 		step(n++, engine)
-		engine.render(scene, camera)
+		if (deep && engine.direct) engine.direct(scene, camera)
+		else engine.render(scene, camera)
 		return performance.now() - from
 	}
 	const run = async (seconds: number, batch = 1) => {
@@ -112,7 +113,7 @@ async function go() {
 	const old = webgl()
 	const fresh = await webgpu()
 	const lines = [
-		`WebGL contro WebGPU, ${new Date().toLocaleString('it-IT')}`,
+		`WebGL contro WebGPU, seconda versione, ${new Date().toLocaleString('it-IT')}`,
 		`Browser: ${navigator.userAgent}`,
 		`Scheda video: ${old.card}${fresh ? ` / ${fresh.card}` : ''}`,
 		`Disegno: ${old.canvas.width}x${old.canvas.height}, ${navigator.hardwareConcurrency} processori`,
@@ -120,23 +121,30 @@ async function go() {
 	if (!fresh) lines.push('Questo browser non ha WebGPU, o non lo dà a questa scheda video: qui si può usare solo WebGL.')
 	const gains: number[] = []
 	for (const [i, trial] of trials.entries()) {
-		const scores = { WebGL: [] as Score[], WebGPU: [] as Score[] }
-		// Andata e ritorno: se il dispositivo si scalda, ci rimettono tutti e due.
-		for (const engine of fresh ? [old, fresh, fresh, old] : [old]) {
-			say(`${i + 1} di ${trials.length}: ${trial.name}, ${engine.name}`)
+		const ways = (fresh ? [old, fresh] : [old]).flatMap(engine => {
+			// WebGPU a fondo disegna sempre diretto, anche dove la scena è la stessa.
+			const deep = trial.deep?.[engine.name] ?? (engine.direct && trial.build)
+			const plain = { engine, name: engine.name as string, build: trial.build, deep: false, scores: [] as Score[] }
+			return deep ? [plain, { engine, name: `${engine.name} a fondo`, build: deep, deep: true, scores: [] as Score[] }] : [plain]
+		})
+		// Andata e ritorno: se il dispositivo si scalda, ci rimettono tutti allo stesso modo.
+		for (const { engine, name, build, deep, scores } of [...ways, ...[...ways].reverse()]) {
+			say(`${i + 1} di ${trials.length}: ${trial.name}, ${name}`)
 			await new Promise(requestAnimationFrame)
 			if (engine.lost) continue
 			try {
-				scores[engine.name].push(await measure(engine, trial))
+				scores.push(await measure(engine, build, deep))
 			} catch (error) {
-				engine.faults.push(`${trial.name}: ${error instanceof Error ? error.message : error}`)
+				engine.faults.push(`${trial.name}, ${name}: ${error instanceof Error ? error.message : error}`)
 				engine.canvas.classList.remove('shown')
 			}
 		}
 		lines.push('', `${i + 1}. ${trial.name} (${trial.why})`)
-		for (const name of ['WebGL', 'WebGPU'] as const) if (scores[name].length) lines.push(`   ${name.padEnd(6)} ${tell(average(scores[name]))}, giri ${scores[name].map(s => s.frame.toFixed(2)).join(' e ')}`)
-		if (!scores.WebGL.length || !scores.WebGPU.length) continue
-		const gain = average(scores.WebGL).frame / average(scores.WebGPU).frame
+		for (const { name, scores } of ways) if (scores.length) lines.push(`   ${name.padEnd(14)} ${tell(average(scores))}, giri ${scores.map(s => s.frame.toFixed(2)).join(' e ')}`)
+		// Di ogni motore conta il modo migliore.
+		const best = (engine: Engine | null) => Math.min(...ways.filter(w => w.engine === engine && w.scores.length).map(w => average(w.scores).frame))
+		const gain = best(old) / best(fresh)
+		if (!Number.isFinite(gain) || !gain) continue
 		gains.push(gain)
 		lines.push(`   ${Math.abs(gain - 1) < TIE ? 'Pari' : gain > 1 ? `Vince WebGPU: ${gain.toFixed(2)} volte più veloce` : `Vince WebGL: ${(1 / gain).toFixed(2)} volte più veloce`}`)
 	}
