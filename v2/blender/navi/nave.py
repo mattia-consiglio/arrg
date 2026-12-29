@@ -2,7 +2,7 @@
 
 `Nave(categoria, livello, padrone, ricca=True)` costruisce il modello ad altissima definizione, tavola per tavola;
 con `ricca=False` la versione leggera, che ha le stesse forme con molti meno triangoli."""
-import json, math, os
+import json, math, os, sys
 import numpy as np
 from forme import *
 from vela import simula
@@ -79,7 +79,7 @@ class Nave:
 
     # --- pezzi comuni ---
     def cima(s, a, b, r, cala=0., tinta=None, kind=CORDA, dove='cime', lati=None):
-        a, b = np.asarray(a, float), np.asarray(b, float)
+        a, b = np.asarray(a, float), np.asarray(b, float); s.funi.append((a, b, cala, sys._getframe(1).f_lineno))
         n = (max(3, int(np.linalg.norm(b - a) / .25)) if cala else 2) if s.A else (4 if cala > .06 else 2)
         t = lin(0, 1, n)[:, None]; P = a + (b - a) * t; P[:, 1] -= (cala * 4 * t * (1 - t))[:, 0]
         s.c.tubo(P, r if s.A else max(r, .013), rgb(CATRAME) if tinta is None else tinta, kind, lati or (8 if s.A else 3), tappi=False, dove=dove)
@@ -508,14 +508,14 @@ class Nave:
         if A and s.liv > 1:
             for t in (.3, .42, .62, .8): s.legatura(s.su_bompresso(t), unit(s.punta - s.calcio), s.r_bompresso(t), 5)
             # trinca del bompresso e briglie
-            s.legatura(s.su_bompresso(.42), unit(s.punta - s.calcio), s.r_bompresso(.42) * 1.05, 9); s.cima(s.su_bompresso(.93) - V(0, .05, 0), st(.25) + V(0, 0, .1), .014)
-            if s.liv > 3: s.cima(s.su_bompresso(.7) - V(0, .05, 0), st(.4) + V(0, 0, .12), .012)
-        elif s.liv > 1: s.cima(s.su_bompresso(.93), st(.25) + V(0, 0, .1), .014)
+            s.legatura(s.su_bompresso(.42), unit(s.punta - s.calcio), s.r_bompresso(.42) * 1.05, 9); s.cima(s.su_bompresso(.54 if s.look.get('spritsail') else .93) - V(0, .05, 0), st(.25) + V(0, 0, .1), .014)
+            if s.liv > 3: s.cima(s.su_bompresso(.48 if s.look.get('spritsail') else .7) - V(0, .05, 0), st(.4) + V(0, 0, .12), .012)
+        elif s.liv > 1: s.cima(s.su_bompresso(.54 if s.look.get('spritsail') else .93), st(.25) + V(0, 0, .1), .014)
         if big:
             # le serpe: due corsi di tavole curve che reggono la polena
             for l in (1, -1):
                 for dy, zz in ((-.25, 0), (-.48, -.06)) if A else ((-.25, 0),):
-                    a = s.scafo(.94, naso + dy, l); b = V(l * .17, naso + dy * .55, s.L / 2 + .36 + zz); e = V(l * .03, naso + dy * .3, s.L / 2 + .68 + zz); t = lin(0, 1, 25 if A else 6)[:, None]; c.tubo(s.spingi((1 - t) ** 2 * a + 2 * t * (1 - t) * (b * 2 - (a + e) / 2) + t ** 2 * e, l, .02), .034 if A else .04, s.filo, s.KF, 8 if A else 4, dove='prua', schiaccia=.7)
+                    a = s.scafo(.94, naso + dy, l); b = V(l * .17, naso + dy * .55, s.L / 2 + .36 + zz); e = V(l * .03, naso + dy * .3, s.L / 2 + .68 + zz); t = lin(0, 1, 25 if A else 6)[:, None]; c.tubo(s.spingi((1 - t) ** 2 * a + 2 * t * (1 - t) * (b * 2 - (a + e) / 2) + t ** 2 * e, l, .02), (.034 if A else .04) * np.sqrt(np.clip(t[:, 0] * 5 + .04, 0, 1)), s.filo, s.KF, 8 if A else 4, dove='prua', schiaccia=.7)
         if big and A and not s.look.get('figurehead'):
             # al posto della polena un ricciolo intagliato
             p = V(0, ys[-1] + .02, s.L / 2 + float(s.slancio(1, ys[-1])) + av[-1] - .10); an = lin(-.4, 3.4 * math.pi, 70); rr = .11 * (1 - .82 * (an + .4) / (an[-1] + .4)); c.tubo(np.stack([0 * an, p[1] + np.sin(an) * rr, p[2] + np.cos(an) * rr], 1), .045 * (1.1 - .5 * (an + .4) / (an[-1] + .4)), s.filo, s.KF, 12, dove='prua')
@@ -594,7 +594,7 @@ class Nave:
             c.tubo([C + V(0, 0, -.08), C + V(0, 0, .13)], .035, G, LEGNO, 12 if A else 5, dove='ruota')
         # la campana, sul bordo del castello di prua
         if s.prua:
-            t = s.inizio_prua(0) + .008; p = V(0, float(s.ponte + s.insell(t)) + PIANO + .05, float(s.z(t))); 
+            t = s.inizio_prua(0) + .008; p = V(0, float(s.ponte + s.insell(t)) + PIANO + .05, float(s.z(t)))
             for e in (-1, 1): c.tubo([p + V(e * .11, 0, 0), p + V(e * .11, .38, 0)], .014, s.filo, s.KF, 8 if A else 3, dove='campana')
             c.tubo([p + V(-.15, .38, 0), p + V(0, .42, 0), p + V(.15, .38, 0)], .018, s.filo, s.KF, 8 if A else 4, dove='campana')
             c.tornio(p + V(0, .2, 0), (0, 1, 0), [(.075, 0), (.078, .01), (.055, .05), (.045, .11), (.03, .135), (.008, .14), (.008, .2)], rgb(0xb08a3c), ORO, 24 if A else 7, dove='campana')
@@ -662,7 +662,7 @@ class Nave:
     def mortaio(s, at):
         """Un mortaio sul suo affusto girevole."""
         c, A = s.c, s.A; up = unit(V(0, .8, .6)); n = 40 if A else 12; q = at + V(0, .26, -.12)
-        c.tornio(at, (0, 1, 0), [(.6, 0), (.6, .1), (.58, .12), (.52, .125), (.52, .15), (.02, .155)] if A else [(.58, 0), (.58, .12), (.5, .15), (.02, .155)], rgb(OSCURO) * 1.5, LEGNO, n, dove='mortai'); 
+        c.tornio(at, (0, 1, 0), [(.6, 0), (.6, .1), (.58, .12), (.52, .125), (.52, .15), (.02, .155)] if A else [(.58, 0), (.58, .12), (.5, .15), (.02, .155)], rgb(OSCURO) * 1.5, LEGNO, n, dove='mortai')
         if A:
             c.tornio(at, (0, 1, 0), [(.605, .02), (.612, .025), (.612, .06), (.605, .065)], rgb(FERRAME), FERRO, n, tappi=False, dove='ferri')
             for i in range(12): a = i / 12 * 6.2832; c.palla(at + V(math.cos(a) * .55, .125, math.sin(a) * .55), .014, rgb(FERRAME), FERRO, 8, dove='ferri')
@@ -801,10 +801,10 @@ class Nave:
                         lift = asse(min(tip, hi + .55)); lift = V(0, lift[1], fronte(min(tip, hi + .55))); s.cima((e * su, yp + rp * .6, zf), lift, .010); s.bozzello(V(e * (su + .05), yp - .055, zf - .01), .022)
                         clew = F(np.array(float(e)), np.array(0.))
                         if q == 0: b = s.scafo(max(.03, m['at'] - .10), float(s.ponte_a(max(.03, m['at'] - .10))) + s.rail, e); s.cima(clew, b - V(e * .04, 0, 0), .013); s.bozzello(clew - V(0, .03, 0), .026)
-                        else: py, pz, ps, pr = varee[q - 1]; s.cima(clew, (e * min(ps + .1, abs(clew[0]) + .02), py + pr * .5, pz), .009); 
+                        else: py, pz, ps, pr = varee[q - 1]; s.cima(clew, (e * min(ps + .1, abs(clew[0]) + .02), py + pr * .5, pz), .009)
                         # bracci: dalle varee verso poppa
                         if s.liv >= 4 and (A or q == 0):
-                            if im > 0: am = ms[im - 1]; yb = min(yp - .1, s.ponte + s.L * am['height'] * .62); z2 = float(s.z(am['at'])); s.cima((e * (su + .12), yp, zf - .02), (e * .06, yb, z2 + .12), .008, .05)
+                            if im > 0: am = ms[im - 1]; yb = min(yp - .1, s.ponte + s.L * am['height'] * .62); z2 = float(s.z(am['at'])); zq = max([float(P[..., 2].max()) for k, P in s.vele.items() if k.startswith(f'{im - 1}q')] or [z2]) + .10; s.cima((e * (su + .12), yp, zf - .02), (e * .02 - (.14 if am['rig'] == 'lateen' else 0), s.ponte + s.L * am['height'] * .8, zq), .008, .05); s.gole = getattr(s, 'gole', []) + [V(0, s.ponte + s.L * am['height'] * .8, zq)]
                             else: tt = .06; b = s.scafo(tt, float(s.ponte_a(tt)) + s.rail, e); s.cima((e * (su + .12), yp, zf - .02), b - V(e * .04, 0, 0), .008, .06)
                     y0 += tall
             s.im = im
@@ -867,7 +867,8 @@ class Nave:
     def sartie(s, m, asse, foot, H, tre, r0):
         """Sartie con le griselle, tese da bigotte sul parasartie; più su, quelle dell'albero di gabbia."""
         c, A = s.c, s.A; n = (5 if s.liv >= 7 else 4 if s.look.get('rigging') else 2) + (2 if A and s.liv >= 7 else 1 if A and s.liv >= 4 else 0); hi = asse(foot + H * .615); passo = .26 * (5 / 7 if A and s.liv >= 7 else 1)
-        for l in (1, -1):
+        # la vela latina sta tutta da un lato: di là le sartie le passerebbero in mezzo
+        for l in ((-1,) if m['rig'] == 'lateen' else (1, -1)):
             piedi = []
             for i in range(n): t = m['at'] - .012 - i * passo / s.L; y = float(s.ponte_a(t)) + s.rail; piedi.append((t, V(l * (float(s.largo(t, y)) + .115), y - .03, float(s.z(t)))))
             t0, t1 = piedi[-1][0] - .06 / s.L, piedi[0][0] + .06 / s.L; ts = lin(t0, t1, 12 if A else 3); yy = piedi[0][1][1] - .02
@@ -882,7 +883,7 @@ class Nave:
                         ax = unit(np.cross(d, V(0, 0, 1))); c.tornio(b, ax, [(r * .7, -.014), (r, -.008), (r, .008), (r * .7, .014)], rgb(0x2a1c12), LEGNO, 14, dove='bigotte')
                         c.tubo([b - ax * .0001 + unit(np.cross(ax, d)) * (math.cos(q) * (r + .003)) + d * math.sin(q) * (r + .003) for q in lin(0, 6.2832, 17)], .005, rgb(CATRAME), CORDA, 5, tappi=False, dove='bigotte')
                     sd = unit(np.cross(d, V(1, 0, 0))); [s.cima(b1 + sd * o, b2 + sd * o, .0035, 0, rgb(CANAPA), lati=5) for o in (-.014, 0, .014)]
-                    s.cima(b2 + d * .03, hi + V(l * r0 * .7, 0, 0), .010); corde.append((b2 + d * .06, hi + V(l * r0 * .7, 0, 0))); 
+                    s.cima(b2 + d * .03, hi + V(l * r0 * .7, 0, 0), .010); corde.append((b2 + d * .06, hi + V(l * r0 * .7, 0, 0)))
                     yl = yy - .33; q = s.scafo(t, yl, l); N, _, _ = s.fuori(t, yl, l); s.cima(f - V(0, .0, 0), q + N * .02, .007, 0, rgb(FERRAME), FERRO, dove='ferri'); c.palla(q + N * .022, .014, rgb(FERRAME), FERRO, 8, dove='ferri')
                 else: s.cima(f, hi, .016); corde.append((f, hi))
             if s.look.get('rigging'):
@@ -902,11 +903,13 @@ class Nave:
         if s.liv == 1: return
         if s.liv > 1: s.cima(s.punta, ft, .015)
         for (m0, t0), (m1, t1) in zip(ms[:-1], ms[1:]):
-            y = mix(float(s.ponte_a(m0['at'])), t0[1], .5); s.cima((0, y, t0[2] - .05), t1, .015)
+            y = mix(float(s.ponte_a(m0['at'])), t0[1], 1 if m0['rig'] == 'gaff' else .8)
+            # lo straglio passa davanti alle vele dell'albero dietro, e poi risale alla sua testa
+            s.cima((0, y, t0[2] - .05), t1 + V(0, .10, .02), .015)
         # paterazzi
         for m, t in ms:
             tt = max(.02, m['at'] - (.13 if s.liv > 3 else .2)); y = float(s.ponte_a(tt)) + s.rail
-            for l in (1, -1): s.cima(s.scafo(tt, y, l) + V(l * .05, .02, 0), t - V(0, .15, 0), .011) if A or s.liv < 7 else None
+            for l in ((-1,) if m['rig'] == 'lateen' else (1, -1)): s.cima(s.scafo(tt, y, l) + V(l * .05, .02, 0), t - V(0, .15, 0), .011) if A or s.liv < 7 else None
         # fiocchi
         pf = max([float(P[..., 2].max()) for k, P in s.vele.items() if k.startswith(f"{s.alberi.index(fm)}q")] or [float(s.z(fm['at'])) + .3])
         for i in range(s.look['jibs']):
@@ -917,7 +920,7 @@ class Nave:
             pos = lambda x, y, tack=tack, head=head, clew=clew: (lambda k: pt(X + 0 * x, mix(mix(clew[1], head[1], y), mix(tack[1] + .1, head[1], y), k), mix(mix(clew[2], head[2], y), mix(tack[2] - .06, head[2], y), k)))((x + 1) / 2)
             sw = lambda x, y: np.cos(x * 1.4) * (1 - y) * np.sin(clamp(y * .8 + .2) * np.pi).clip(0)
             F = s.vela(f'f{i}', pos, lambda x, y: (x > .999) | (y > .999) | ((y < .001) & (x < -.999)), (1, 0, 0), lambda x, y: 1 + .018 * np.minimum(1, (1 - x) * 2) * np.minimum(1, (1 - y) * 3), 5, float(head[1] - tack[1]), sw, laterale=True, punti=False)
-            s.cima(tack, head + V(0, .1, .0) if False else head, .010); s.cima(head, (0, mix(foot, ft[1], min(.96, .92 - i * .14 + .03)), ft[2] + .03), .010); cl = F(np.array(-1.), np.array(0.)); t = .83; b = s.scafo(t, float(s.ponte_a(t)) + s.rail, 1); s.cima(cl, b - V(.05, -.03, 0), .010)
+            s.cima(tack, head + V(0, .1, .0) if False else head, .010); None if any(k.startswith(f"{s.alberi.index(fm)}q") for k in s.vele) else s.cima(head, (0, mix(foot, ft[1], min(.96, .92 - i * .14 + .03)), ft[2] + .03), .010); cl = F(np.array(-1.), np.array(0.)); t = .87; b = s.scafo(t, float(s.ponte_a(t)) + s.rail, -1); s.cima(cl, b + V(.05, .03, 0), .010)
         if s.look.get('spritsail'):
             q = s.su_bompresso(.62); half = s.B * .72; r = .04; yv = q[1] - s.r_bompresso(.62) - r - .01; s.pennone((-half - .1, yv, q[2]), (half + .1, yv, q[2]), r, r * .55)
             pos = lambda x, y: pt(x * half * mix(.9, 1, y), yv - .05 - (1 - y) * .92, q[2] + .035 + (1 - y) * .03); s.vela('civada', pos, lambda x, y: (y > .999) | ((y < .001) & (np.abs(x) > .999)), (0, 0, 1), lambda x, y: 1 + .03 * np.minimum(1, (1 - y) * 2.5), 6, 1.0, lambda x, y: np.cos(x * 1.4) * np.sin(clamp(y * .9 + .1) * np.pi).clip(0), punti=False)
