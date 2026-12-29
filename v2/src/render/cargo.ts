@@ -212,9 +212,10 @@ export const CARGO = {
 				b.poly([p(i, y0, r / rows, -0.004), p(i + 0.5, y0, r / rows, out), p(i + 0.5, y1, (r + 1) / rows, out), p(i, y1, (r + 1) / rows, -0.004)], paint)
 				b.poly([p(i + 0.5, y0, r / rows, out), p(i + 1, y0, r / rows, -0.004), p(i + 1, y1, (r + 1) / rows, -0.004), p(i + 0.5, y1, (r + 1) / rows, out)], paint)
 			}
-		// L'interno guarda in su, quindi va dal bordo al fondo; e una riga scura per ogni giro di vimini.
-		b.lathe([0, -0.06, 0], [[at(1) - 0.02, 0.18], [at(0.5) - 0.02, 0.09], [0.195, 0.012], [0.004, 0.016]], 22, { skin: 'bark', color: 0x9c7748, foot: 1 }, false)
-		for (let r = 1; r < rows; r++) b.lathe([0, -0.06 + (r / rows) * 0.18, 0], [[at(r / rows) - 0.017, 0.006], [at(r / rows) - 0.026, 0], [at(r / rows) - 0.017, -0.006]], 22, { skin: 'plain', color: 0x6a4a28 }, false)
+		// L'interno: le sue normali guardano in su e verso il centro, altrimenti resterebbe nero.
+		const first = b.normals.length
+		b.lathe([0, -0.06, 0], [[0.004, 0.016], [0.195, 0.012], [at(0.5) - 0.02, 0.09], [at(1) - 0.02, 0.18]], 14, { skin: 'bark', color: 0x9c7748, foot: 0.8 }, false)
+		for (let i = first; i < b.normals.length; i++) b.normals[i] *= -1
 		// L'orlo a treccia.
 		for (const k of [0, 1]) b.tube(Array.from({ length: 13 }, (_, i): P => { const a = (i / 12) * TAU; const o = Math.cos(a * 9 + k * Math.PI) * 0.01; return [Math.sin(a) * (at(1) + o), BRIM.high + Math.sin(a * 9 + k * Math.PI) * 0.01, Math.cos(a) * (at(1) + o)] }), () => 0.018, 5, 36, { skin: 'bark', color: k ? 0xcaa062 : 0xb48850 })
 	},
