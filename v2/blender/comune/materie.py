@@ -154,11 +154,11 @@ def gemma():
 def stanza(forza=0., vista=1.5):
     """Un vetro di notte. La luce non sta sul vetro: si calcola dove lo sguardo tocca il muro in fondo alla stanza, e lì è chiara attorno al lume."""
     q = Nodi('Stanza'); M = q.math; u, v, _ = q.xyz(q.uv()); g = q.n('NewGeometry'); vm = lambda op, a, b: (lambda k: (q.l(a, k.inputs[0]), q.l(b, k.inputs[1]) if isinstance(b, bpy.types.NodeSocket) else setattr(k.inputs[1], 'default_value', b), k)[2])(q.n('VectorMath', operation=op))
-    I, N = g.outputs['Incoming'], g.outputs['Normal']; T = vm('NORMALIZE', vm('CROSS_PRODUCT', N, (0, 0, -1)).outputs[0], (0, 0, 0)).outputs[0]; dz = M('MAXIMUM', M('ABSOLUTE', vm('DOT_PRODUCT', I, N).outputs['Value']), .15); tx = M('DIVIDE', vm('DOT_PRODUCT', I, T).outputs['Value'], dz); ty = M('DIVIDE', q.xyz(I)[2], dz)
+    I, N = g.outputs['Incoming'], g.outputs['Normal']; T = vm('NORMALIZE', vm('CROSS_PRODUCT', N, (0, 0, -1)).outputs[0], (0, 0, 0)).outputs[0]; dz = M('MAXIMUM', M('ABSOLUTE', vm('DOT_PRODUCT', I, N).outputs['Value']), .15); tx = M('DIVIDE', vm('DOT_PRODUCT', I, T).outputs['Value'], dz); ty = M('MULTIPLY', M('DIVIDE', q.xyz(I)[2], dz), .22)  # da dentro il lume rischiara anche pavimento e tavolo: guardando dall'alto la stanza non si spegne
     def punto(prof): return M('SUBTRACT', M('PINGPONG', M('SUBTRACT', M('SUBTRACT', u, M('MULTIPLY', tx, prof)), .38), .85), 0.), M('SUBTRACT', M('SUBTRACT', v, M('MULTIPLY', ty, prof)), .34)
     def lontano(prof): a, b = punto(prof); return M('ADD', M('MULTIPLY', a, a), M('MULTIPLY', b, b))
     fondo = M('EXPONENT', M('MULTIPLY', lontano(.8), -6.5)); fiamma = M('EXPONENT', M('MULTIPLY', lontano(.4), -170.)); alone = M('EXPONENT', M('MULTIPLY', lontano(.4), -16.)); sporco = q.rampa(q.rumore(q.posto(), 9, 5, .6), (.3, .72), (.65, 1.))
-    c = q.mescola(q.rampa(fondo, (.05, 0.), (.9, 1.)), (.20, .050, .010), (1., .46, .15)); lum = M('ADD', M('ADD', M('MULTIPLY', M('ADD', fondo, .16), .62), M('MULTIPLY', alone, .42)), M('MULTIPLY', fiamma, 3.)); lum = M('MULTIPLY', lum, sporco); lp = q.n('LightPath').outputs['Is Camera Ray']; e = q.n('Emission'); q.l(c, e.inputs[0]); q.l(M('MULTIPLY', lum, M('ADD', M('MULTIPLY', lp, vista - forza), forza)), e.inputs[1])
+    c = q.mescola(q.rampa(fondo, (.05, 0.), (.9, 1.)), (.20, .050, .010), (1., .46, .15)); lum = M('ADD', M('ADD', M('MULTIPLY', M('ADD', fondo, .22), .72), M('MULTIPLY', alone, .42)), M('MULTIPLY', fiamma, 3.)); lum = M('MULTIPLY', lum, sporco); lp = q.n('LightPath').outputs['Is Camera Ray']; e = q.n('Emission'); q.l(c, e.inputs[0]); q.l(M('MULTIPLY', lum, M('ADD', M('MULTIPLY', lp, vista - forza), forza)), e.inputs[1])
     q.l((e if forza else q.n('BsdfTransparent')).outputs[0], q.out.inputs[0]); return q.m
 def limpido():
     """Vetro sottile e pulito: lascia passare la luce e riflette appena."""
@@ -205,12 +205,12 @@ class Pigro(dict):
     def __missing__(s, k): s[k] = v = s.fare[k](); return v
     def get(s, k, d=None): return s[k] if k in s.fare else d
 def natura(notte=False):
-    f = foglia(); d = {k: (lambda m=m: m) for k, m in _piante(f).items()}; d.update({k: (lambda k=k: tessera(k)) for k in PIETRE}); d.update({2: lambda: tela(), 3: ferro, 4: vetro, 5: corda, 6: oro, 26: crine, 32: pietra, 33: lambda: pietra('Cotto', True), 29: viscida, 37: bulbo, 39: suolo, 38: lambda: viscida(True), 34: acqua, 35: gemma, 36: lambda: gelatina()(notte), ('luci', 40): lambda: stanza(2.2 if notte else 0.), 41: limpido, 42: lambda: lente(notte), ('luci', 0): lambda: acceso(1.5 if notte else .5), ('luci', 4): lambda: lume(10. if notte else 0., vista=1.8), ('fuoco', 0): lambda: acceso(7. if notte else 2.6), ('fiamma', 0): lambda: acceso(12. if notte else 3.6)}); return Pigro(d)
+    f = foglia(); d = {k: (lambda m=m: m) for k, m in _piante(f).items()}; d.update({k: (lambda k=k: tessera(k)) for k in PIETRE}); d.update({2: lambda: tela(), 3: ferro, 4: vetro, 5: corda, 6: oro, 26: crine, 32: pietra, 33: lambda: pietra('Cotto', True), 29: viscida, 37: bulbo, 39: suolo, 38: lambda: viscida(True), 34: acqua, 35: gemma, 36: lambda: gelatina()(notte), ('luci', 40): lambda: stanza(3. if notte else 0., vista=1.8), 41: limpido, 42: lambda: lente(notte), ('luci', 0): lambda: acceso(1.5 if notte else .5), ('luci', 4): lambda: lume(10. if notte else 0., vista=1.8), ('fuoco', 0): lambda: acceso(7. if notte else 2.6), ('fiamma', 0): lambda: acceso(12. if notte else 3.6)}); return Pigro(d)
 def _piante(f):
     ago = foglia('Ago', 1., .5, .25); return {0: liscio(), 1: legno(bagnato=False), 8: f, 9: ago, 10: foglia('Fronda', 1.2, .45, .35), 11: f, 12: foglia('Erba', 1., .55, .4), 13: corteccia(), 14: corteccia(True)}
 
 def tutte(notte=False, inchiostro=(.012, .012, .016)):
-    L = legno(); f = stanza(2.6 if notte else 0.); V = vetro(); lam = lume(75., (1., .45, .11), 3.2) if notte else Nodi('Fanale')
+    L = legno(); f = stanza(7. if notte else 0., vista=2.6); V = vetro(); lam = lume(75., (1., .45, .11), 3.2) if notte else Nodi('Fanale')
     if not notte:
         lam.set(Base_Color=(.8, .62, .3, 1), Roughness=.12); lam.b.inputs['Transmission Weight'].default_value = .6; lam = lam.m
-    return {0: liscio(), 1: L, 2: tela(inchiostro), 3: ferro(), 4: V, 5: corda(), 6: oro(), ('luci', 4): f, ('fanali', 4): lam}
+    return {0: liscio(), 1: L, 2: tela(inchiostro), 3: ferro(), 4: V, 5: corda(), 6: oro(), ('luci', 4): f, ('accesi', 4): lume(9. if notte else 0., vista=1.7), ('fanali', 4): lam}

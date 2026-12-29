@@ -426,7 +426,7 @@ class Nave:
                 # sei vetri a tronco di piramide, montanti dorati, cupola con il camino
                 for k in range(6):
                     a0, a1 = k / 6 * 2 * math.pi, (k + 1) / 6 * 2 * math.pi; b = lambda a, r, y: V(x + math.cos(a) * r * g, alto + y * g, z + math.sin(a) * r * g); Q = np.stack([np.stack([b(a0, .1, .05), b(a1, .1, .05)]), np.stack([b(a0, .135, .27), b(a1, .135, .27)])]); m = V(math.cos((a0 + a1) / 2), 0, math.sin((a0 + a1) / 2))
-                    c.griglia(Q, rgb(LUME), VETRO, verso=m, dove='fanali', N=np.tile(m, (2, 2, 1))); c.griglia(Q + m * .002, rgb(LUME), VETRO, verso=m, dove='luci', N=np.tile(m, (2, 2, 1)))
+                    c.griglia(Q, rgb(LUME), VETRO, verso=m, dove='fanali', N=np.tile(m, (2, 2, 1))); c.griglia(Q + m * .002, rgb(LUME), VETRO, verso=m, dove='accesi' if s.A else 'luci', N=np.tile(m, (2, 2, 1)))
                     c.tubo([b(a0, .102, .04), b(a0, .138, .28)], .009, G, ORO, 6, dove='intagli')
                 c.tornio((x, alto, z), (0, 1, 0), np.array([(.02, -.05), (.05, -.03), (.115, .02), (.12, .045), (.1, .055)]) * g, G, ORO, 24, dove='intagli')
                 c.tornio((x, alto, z), (0, 1, 0), np.array([(.15, .27), (.158, .285), (.15, .3), (.12, .34), (.07, .385), (.045, .4), (.045, .43), (.058, .44), (.03, .47), (.012, .5), (.02, .52), (.002, .55)]) * g, G, ORO, 24, dove='intagli')
