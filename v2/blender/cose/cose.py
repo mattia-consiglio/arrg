@@ -176,12 +176,19 @@ def mestolo():
     "manico di ferro e coppa piena di metallo fuso: la coppa sta in cima, verso +Z, con la bocca verso -Y"
     h=tubo('m',[(0,0,z) for z in lin(0,1.05,14)],lambda t:.0115,ferro(),N=14); g=manico('g',.52,.0165,fondo=1.1)
     c=tornio('c',[(.001,-.085),(.045,-.08),(.075,-.055),(.09,-.015),(.094,.03),(.089,.03),(.085,-.012),(.07,-.05),(.001,-.074)],ferro(),N=30); f=tornio('f',[(.001,.012),(.087,.012)],rovente(),N=30)
-    x=unisci('c',[c,f],Matrix.Translation((0,0,1.13))@Matrix.Rotation(math.pi/2,4,'X')); return unisci('Mestolo',[h,g,x])
+    x=unisci('c',[c,f],Matrix.Translation((0,0,1.13))@Matrix.Rotation(math.pi/2,4,'X')); o=unisci('Mestolo',[h,g,x])
+    for v in o.data.vertices: # il fondo non sporge dietro la mano: toccherebbe il grembiule
+        if v.co.z<.10: v.co.z=.046+max(0,v.co.z)*.54
+    return o
 def canna_pesca():
     h=tubo('m',[(0,-.05*(t**2.4),3.0*t) for t in lin(0,1,30)],lambda t:.0135*(1-t)+.0028,mat('Canna di bambù',(0xb8975a,0xa38348,0x7a5c30),(5,5,1),50,.45),N=14,flat=lambda t:1)
     for v in h.data.vertices: 
         k=math.exp(-(((v.co.z*5.2)%1-.5)/.05)**2); v.co.x*=1+.10*k
     return unisci('Canna da pesca',[h])
+def lenza(L=2.51):
+    "crine intrecciato che pende a piombo dalla punta della canna, con un galleggiante di sughero; l'origine è la punta"
+    f=tubo('l',[(0,0,-L*i/12) for i in range(13)],lambda t:.0019,mat('Crine',(0xd8d0bc,0xc4baa2,0xe6e0d0),(1,1,.2),80,.7),N=6)
+    g=tornio('g',[(.001,-L+.115),(.011,-L+.105),(.021,-L+.07),(.018,-L+.035),(.006,-L+.012),(.001,-L+.008)],mat('Sughero',(0xb08a58,0x94703f,0xc6a270),(1,1,1),90,.9),N=16); return unisci('Lenza',[f,g])
 def roncola():
     "la lama corta e larga con cui si taglia la canna: 33 cm, uncino sul dorso"
     h=manico('m',.15,.0155,fondo=1.25,K=12)
@@ -610,3 +617,62 @@ def rare(nm='Merci rare'):
     L,W,H=.46,.34,.30; obs=[cassa('c',L,W,H)]; t=.009
     obs.append(_giro([V((0,y,z)) for y,z in ([(-W/2-t*2.2,.01),(-W/2-t*.6,-t*.4),(W/2+t*.6,-t*.4),(W/2+t*2.2,.01),(W/2+t*2.2,H+.012),(W/2+t*.4,H+.022),(-W/2-t*.4,H+.022),(-W/2-t*2.2,H+.012)])],.0062)); obs.append(_giro([V((x,0,z)) for x,z in ([(-L/2-t*1.6,.01),(-L/2-t*.4,-t*.4),(L/2+t*.4,-t*.4),(L/2+t*1.6,.01),(L/2+t*1.6,H+.012),(L/2+t*.4,H+.028),(-L/2-t*.4,H+.028),(-L/2-t*1.6,H+.012)])],.0062)); obs+=_nodo((0,0,H+.034)); return unisci(nm,obs)
 sassi_oro=lambda:mucchio(1,'Oro grezzo'); lingotti_oro=lambda:lingotti(1,'Lingotti d oro'); botte_acqua=lambda:botte('Barile d acqua',.50,.16,1)
+# ---- il carretto a due ruote che fa la spola tra i porti
+def _ruota_grande(R=.56,n=12):
+    "ruota di carro: mozzo cerchiato, dodici raggi un poco inclinati, sei gavelli, cerchio di ferro inchiodato. Asse lungo Z, fuori è +Z"
+    NN=36 if LEG else 72; le,ls,fe=legno(),legno_s(),ferro(); r=random.Random(7); o=[]; ri,ro=R-.078,R-.009; g=6; dish=.035
+    for k in range(g): # gavelli con la giunta che si vede
+        a0,a1=TAU*k/g+.006,TAU*(k+1)/g-.006; M=NN//g+1; vs=[]; 
+        for i in range(M):
+            a=a0+(a1-a0)*i/(M-1)
+            for rr,z in ((ri+.006,-.03),(ri,-.022),(ri,.022),(ri+.006,.03),(ro-.004,.03),(ro,.024),(ro,-.024),(ro-.004,-.03)): vs.append((math.cos(a)*rr,math.sin(a)*rr,z+dish))
+        fs=[(i*8+j,i*8+(j+1)%8,(i+1)*8+(j+1)%8,(i+1)*8+j) for i in range(M-1) for j in range(8)]+[tuple(range(8))[::-1],tuple((M-1)*8+j for j in range(8))]; o.append(norm_(mesh('g',vs,fs,ls,smooth=False)))
+    o.append(tornio('c',[(ro,-.030+dish),(R-.001,-.030+dish),(R,-.027+dish),(R,.027+dish),(R-.001,.030+dish),(ro,.030+dish),(ro,-.030+dish)],fe,N=NN))
+    o.append(tornio('m',[(.001,-.135),(.058,-.135),(.066,-.12),(.072,-.06),(.090,-.035),(.092,.03),(.078,.05),(.066,.11),(.060,.135),(.001,.135)],ls,N=20 if LEG else 40))
+    for z,rr in ((-.115,.0675),(-.052,.079),(.058,.0775),(.118,.0665)): o.append(tornio('f',[(rr-.006,z-.012),(rr+.003,z-.012),(rr+.003,z+.012),(rr-.006,z+.012)],fe,N=20 if LEG else 40))
+    for k in range(n):
+        a=TAU*(k+.5)/n; c,s=math.cos(a),math.sin(a); o.append(tubo('r',[(c*x,s*x,z) for x,z in ((.075,0),(.20,.008),(.36,.020),(ri+.004,dish))],lambda t:.026-.007*SM(.1,.6,t),le,N=6 if LEG else 14,hint=V((0,0,1)),flat=lambda t:.72,seme=k))
+    if not LEG:
+        for k in range(24):
+            a=TAU*(k+.25)/24; q=tornio('n',[(.001,.0035),(.006,.0025),(.009,0),(.001,-.001)],fe,N=8); q.data.transform(Matrix.Rotation(a,4,'Z')@Matrix.Translation((R,0,dish))@Matrix.Rotation(math.pi/2,4,'Y')); o.append(q)
+    return o
+def carretto(carico=(),nm='Carretto'):
+    """carretto a due ruote del primo Settecento, per un asino o un cavallo: assi di quercia, sponde tenute da ritti, ferri battuti.
+    Origine a terra sotto l'asse; avanti è -Y. Cassone 1,25 x 2,10 m, ruote da 1,12 m: le misure del carretto del gioco"""
+    r=random.Random(11); fe=ferro(); le,ls=legno(),legno_s(); obs=[]; R=.56; L,W=2.10,1.25; zf=.735; H=.42
+    for s in (1,-1): # le due stanghe corrono intere sotto il cassone e si alzano davanti
+        P=poi([(s*.42,L/2+.05,.665),(s*.42,0,.665),(s*.42,-L/2,.675),(s*.41,-1.75,.745),(s*.39,-2.45,.845),(s*.365,-3.10,.915)],4); obs.append(tubo('s',P,lambda t:.046-.018*SM(.35,1,t),ls,N=10 if LEG else 20,hint=V((0,0,1)),flat=lambda t:.86,seme=s))
+        for y,z in ((-2.62,.868),(-2.95,.901)): # anelli per i finimenti
+            obs.append(tornio('a',[(.022,-.012),(.0335,-.012),(.0335,.012),(.022,.012)],fe,N=16)); obs[-1].data.transform(Matrix.Translation((s*(.384 if y>-2.8 else .371),y,z))@Matrix.Rotation(math.pi/2,4,'X'))
+        # sostegno: a riposo il carretto senza bestia poggia su due gambe snodate
+        obs.append(tubo('g',[(s*.415,-1.42,.70),(s*.425,-1.50,.35),(s*.43,-1.56,.004)],lambda t:.021-.003*t,le,N=8 if LEG else 14)); obs.append(tubo('p',[(s*.415-.05,-1.42,.69),(s*.415+.05,-1.42,.69)],.008,fe,N=8))
+    for y in (-.92,.92): obs.append(pezzo('t',(W+.08,.085,.05),ls,.006,(0,y,zf-.055),seme=y,tagli=3))
+    obs.append(pezzo('t',(1.18,.11,.085),ls,.008,(0,0,.5775+.0),seme=4,tagli=3)); obs.append(tubo('a',[(-.985,0,R),(.985,0,R)],.027,fe,N=12 if LEG else 20)) # asse di legno con l'anima di ferro
+    n=7
+    for i in range(n): w=W/n; obs.append(pezzo('f',(w-.005,L-.004,.030),asse(),.003,(-W/2+w*(i+.5),0,zf-.015),seme=i,storto=.001,tagli=6))
+    for j in range(2):
+        h=H/2; z=zf+h*(j+.5)+.002
+        for s in (1,-1): obs.append(pezzo('l',(.030,L,h-.007),asse(),.004,(s*(W/2-.012),0,z),seme=r.random()*9,storto=.002,tagli=7)); obs.append(pezzo('q',(W-.058,.030,h-.007),asse(),.004,(0,s*(L/2-.018),z),seme=r.random()*9,storto=.002,tagli=4))
+    for s in (1,-1):
+        for y in (-.93,-.02,.93):
+            obs.append(pezzo('r',(.052,.070,H+.15),ls,.007,(s*(W/2+.031),y,zf+H/2-.005),seme=y+s,tagli=3)); 
+            for z in (zf+.10,zf+.31):
+                c=tornio('c',[(.001,.008),(.008,.0065),(.0125,0),(.001,-.001)],fe,N=6 if LEG else 12); c.data.transform(Matrix.Translation((s*(W/2+.057),y,z))@Matrix.Rotation(s*math.pi/2,4,'Y')); obs.append(c)
+        for y in (-1,1): # cantonali di ferro che chiudono sponda e testata
+            for z in (zf+.09,zf+.32): obs.append(pezzo('k',(.006,.20,.034),fe,.0015,(s*(W/2+.0055),y*(L/2-.21),z),seme=z)); obs.append(pezzo('k',(.17,.006,.034),fe,.0015,(s*(W/2-.10),y*(L/2-.0005),z),seme=z+1))
+        obs.append(pezzo('o',(.036,L,.008),fe,.002,(s*(W/2-.012),0,zf+H+.003),seme=s))
+    obs.append(pezzo('sed',(W+.02,.30,.034),asse(),.006,(0,-.80,zf+H+.026),seme=8,storto=.001,tagli=5)) # il sedile
+    for s in (1,-1):
+        q=unisci('Ruota',_ruota_grande(R),Matrix.Rotation(s*math.pi/2,4,'Y')); q.data.transform(Matrix.Translation((s*.795,0,R))); obs.append(q)
+        obs.append(pezzo('ac',(.012,.013,.105),fe,.002,(s*.953,0,R+.006),seme=s)) # l'acciarino che tiene la ruota
+    # corda arrotolata su un ritto dietro
+    obs.append(tubo('c',[(W/2+.031+.050*math.cos(a)+.006*a/6,.93+.058*math.sin(a),zf+H+.02-.007*a/6+.004*math.sin(3*a)) for a in lin(0,TAU*4,40 if LEG else 160)],.0075,corda(),N=6 if LEG else 10))
+    for f,at,g in carico: o=f(); obs.append(_ob(o,(at[0],at[1],zf+.0015+at[2]),Quaternion((0,0,1),g)))
+    return unisci(nm,obs)
+def _posti(f,x=.29,ys=(-.42,.01,.44,.83),z=0,seme=1):
+    r=random.Random(seme); return [(lambda k=k:f(k),(s*x+r.uniform(-.012,.012),y+r.uniform(-.008,.008),z),r.uniform(0,TAU)) for k,(y,s) in enumerate((y,s) for y in ys for s in (1,-1))]
+def carretto_botti(): return carretto(_posti(lambda k:botte(chiara=k%3==0),ys=(-.42,-.01,.40,.81)),'Carretto con le botti')
+def carretto_sacchi(): return carretto(_posti(lambda k:farina(),seme=4),'Carretto con la farina')
+def carretto_cotone():
+    casse=[(q[0],q[1],0) for q in _posti(lambda k:cassa(),ys=(-.42,.01,.44,.83),seme=2)]
+    return carretto(casse+_posti(lambda k:cesto(),z=.322,seme=6),'Carretto con il cotone')

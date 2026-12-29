@@ -53,6 +53,9 @@ function heaven(shades: readonly string[]) {
 	return sky
 }
 
+/** Il cassone del carretto di Blender: fondo, altezza delle sponde, larghezza e lunghezza libere, e da dove comincia dietro. */
+const CART = { floor: 0.738, side: 0.42, wide: 1.16, long: 1.62, back: -1 }
+
 /** Il palco: un modello per volta, con la stessa materia e la stessa luce del gioco. */
 export class Stage {
 	readonly scene = new THREE.Scene()
@@ -495,6 +498,31 @@ export class Stage {
 		if (model.parts.luci) this.glow(mesh, model.parts.luci)
 		mesh.customDepthMaterial = skins.shadow
 		return mesh
+	}
+
+	/** Il carretto di Blender con una merce sopra: quanti pezzi ci stanno lo dicono le loro misure. Le merci basse si impilano o, se sono aperte, posano su `below`. */
+	fineCart(good: string, below?: string) {
+		if (!this.fine('merci/carretto')) return
+		this.stow(good, below ? this.stow(below, CART.floor, 1) : CART.floor, below ? 1 : 9)
+	}
+
+	/** Riempie il cassone di una merce da `floor` in su, finché supera le sponde. Torna quanto è alto lo strato. */
+	private stow(good: string, floor: number, layers: number) {
+		const piece = fineModel(good)?.parts.corpo
+		if (!piece) return floor
+		piece.computeBoundingBox()
+		const { min, max } = piece.boundingBox as THREE.Box3
+		const [wide, tall, long] = [max.x - min.x + 0.02, max.y - min.y, max.z - min.z + 0.02]
+		const [across, rows] = [Math.max(1, Math.floor(CART.wide / wide)), Math.max(1, Math.floor(CART.long / long))]
+		const high = Math.min(layers, Math.ceil(CART.side / tall))
+		for (let i = 0; i < across * rows * high; i++) {
+			const [column, row, layer] = [i % across, Math.floor(i / across) % rows, Math.floor(i / (across * rows))]
+			const x = (column + 0.5 - across / 2) * Math.min(CART.wide / across, wide * 1.2)
+			const z = CART.back + (row + 0.5) * (CART.long / rows)
+			const mesh = this.fine(good, x - (min.x + max.x) / 2, z - (min.z + max.z) / 2)
+			if (mesh) mesh.position.y += floor + layer * tall - min.y
+		}
+		return floor + high * tall
 	}
 
 	/** Una bestia fatta con Blender, che cammina sul posto. `stride` è quanta strada fa in un passo intero. */

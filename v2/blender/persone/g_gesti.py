@@ -53,9 +53,9 @@ def mestolo(C):
     return f
 @gesto(72)
 def canna(C):
-    OBJ['Canna']=cose.canna_pesca(); k=curva([(0,(34,0)),(.35,(37,.008)),(.5,(41,.014)),(.6,(36,.004)),(.8,(33,0))])
+    OBJ['Canna']=cose.canna_pesca(); OBJ['Lenza']=cose.lenza(); k=curva([(0,(34,0)),(.35,(37,.008)),(.5,(41,.014)),(.6,(36,.004)),(.8,(33,0))])
     def f(u):
-        th,dz=k(u); P=fermo(dict(bacino=(-.015,.0,-.012,6,1,0),petto=(8,4,0),testa=(0,12,0),piedi={'_l':(.13,-.16,10,0),'_r':(-.13,.10,-26,0)})); d=dir_(th,4); M=attrezzo(V((-.10,-.14,.95+dz)),d,dir_(th-90,4)); fai(P,{'_r':('stringe',lungo(M,.10),d,.0135,V((-1,.9,-.4))),'_l':('stringe',lungo(M,.43),d,.0125,V((1,.2,-.9)))},u); return P,{'Canna':M}
+        th,dz=k(u); P=fermo(dict(bacino=(-.015,.0,-.012,6,1,0),petto=(8,4,0),testa=(0,12,0),piedi={'_l':(.13,-.16,10,0),'_r':(-.13,.10,-26,0)})); d=dir_(th,4); M=attrezzo(V((-.10,-.14,.95+dz)),d,dir_(th-90,4)); fai(P,{'_r':('stringe',lungo(M,.10),d,.0135,V((-1,.9,-.4))),'_l':('stringe',lungo(M,.43),d,.0125,V((1,.2,-.9)))},u); return P,{'Canna':M,'Lenza':Matrix.Translation(M@V((0,-.05,3.0)))}
     return f
 @gesto(96)
 def solleva(C):
@@ -175,7 +175,7 @@ def raccoglie(C):
     OBJ['Pianta di cotone']=cose.cotone(libero=(30,165)); OBJ['Cesto']=cose.cesto(); k=curva([(0,(0,)),(.30,(1,)),(.42,(1,)),(.68,(0,))]); b=curva([(0,(0,)),(.34,(1,)),(.68,(.35,)),(.85,(0,))])
     def f(u):
         q=k(u); g=b(u); P=fermo(dict(bacino=(0,.10+.02*g,-.19,-4*g,32+3*g,0),petto=(-9*g,56+5*g,0),testa=(-5*g+6*(1-g),40,0),piedi={'_l':(.14,-.14,12,0),'_r':(-.14,.11,-22,4)})); via=lambda a,b_,h:a.lerp(b_,q)+Z_*h*math.sin(math.pi*q); hr=via(V((-.05,-.41,.54)),V((-.12,-.55,.68)),.06)
-        fai(P,{'_r':('mano',hr,V((.12,-.8,-.55)),V((-.7,-.35,.6)),V((-1,.6,.1)),molle('_r',1.2+.7*q)),'_l':('stringe',V((.07,-.60,.66)),V((0,0,1)),.008,V((1,.5,-.2)),0)},u); return P,{'Pianta di cotone':Matrix.Translation((.07,-.60,0)),'Cesto':Matrix.Translation((-.10,-.36,.0))}
+        fai(P,{'_r':('mano',hr,V((.12,-.8,-.55)),V((-.7,-.35,.6)),V((-1,.6,.1)),molle('_r',1.2+.7*q)),'_l':('stringe',V((.07,-.60,.66)),V((0,0,1)),.008,V((1,.5,-.2)),0)},u); return P,{'Pianta di cotone':Matrix.Translation((.07,-.60,0)),'Cesto':Matrix.Translation((-.18,-.43,.0))}
     return f
 
 # ---- pirati e carrello

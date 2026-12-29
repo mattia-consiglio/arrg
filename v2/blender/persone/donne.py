@@ -140,14 +140,14 @@ def leggera(t):
     return sost(t,[("in('Calzoni','Camicia','Gilet','Grembiule','Lacci')","in('Calzoni','Camicia','Gilet','Grembiule','Lacci','Gonna','Code','Grembiulino','Corpetto')"),
     ("for n in ('Corpo','Camicia','Colletto'","for n in ('Corpo','Camicia','Corpetto','Stringa','Gonna','Grembiulino','Fascia','Foulard','Code','Striscia_l','Striscia_r','Striscia2_l','Striscia2_r','Colletto'"),
     ("CODA.append(ev(O['Coda'])[0])","pass"),("CL={'Grembiule',","CL={'Gonna','Grembiulino','Code','Fascia','Grembiule',"),
-    ("SOTTO_Z=.515","SOTTO_Z=-1"),
-    ("TGT={'Corpo':3300,","TGT={'Corpetto':700,'Stringa':220,'Gonna':2600,'Grembiulino':700,'Fascia':300,'Foulard':460,'Code':240,'Striscia':44,'Striscia2':44,'Corpo':3300,"),
+    ("else .515; ","else -1; "),
+    ("TGT={'Corpo':4000,","TGT={'Corpetto':700,'Stringa':220,'Gonna':2600,'Grembiulino':700,'Fascia':300,'Foulard':460,'Code':240,'Striscia':44,'Striscia2':44,'Corpo':4000,"),
     ("if n in('Camicia','Gilet','Grembiule','Calzoni','Colletto')","if n in('Camicia','Gilet','Grembiule','Calzoni','Colletto','Gonna','Grembiulino','Code')"),
     ("c_.z>1.47 and","c_.z>1.435 and"),("hi+=[O['Capelli'],O['Barba']]","hi+=[O['Capelli']]"),
-    ("COPPIE=[('Corpo','Camicia')","COPPIE=[('Camicia','Corpetto'),('Corpetto','Fascia'),('Corpo','Corpetto'),('Corpo','Gonna'),('Corpo','Foulard'),('Corpo','Code'),('Corpo','Fascia'),('Camicia','Gonna'),('Camicia','Fascia'),('Gonna','Fascia'),('Gonna','Grembiulino'),('Camicia','Code'),('Suola_l','Gonna'),('Suola_r','Gonna'),('Corpo','Camicia')"),
+    ("COPPIE=[('Corpo','Camicia')","COPPIE=[('Camicia','Corpetto'),('Corpetto','Fascia'),('Corpo','Corpetto'),('Corpo','Gonna'),('Corpo','Foulard'),('Corpo','Code'),('Corpo','Fascia'),('Camicia','Gonna'),('Camicia','Fascia'),('Gonna','Fascia'),('Gonna','Grembiulino'),('Grembiulino','Fascia'),('Camicia','Code'),('Suola_l','Gonna'),('Suola_r','Gonna'),('Corpo','Camicia')"),
     ("p.y>-.06 or p.z<1.54","p.y>-.06 or p.z<1.5"),("eye.z+.0168","eye.z+.0205"),
     ("if n=='Calzoni': o.hide_render=True; continue","if n in('Gonna','Code','Grembiulino'): o.hide_render=True; continue"),
     ("s={'Camicia':.75,","s={'Gonna':.7,'Grembiulino':.75,'Foulard':1.5,'Code':1.,'Fascia':.9,'Camicia':.75,")],'u8')
 def togli_coda(t): # le donne raccolte nel fazzoletto non hanno la coda di capelli
-    i=t.index('# la coda di capelli'); j=t.index('# dove i triangoli grossi',i); t=t[:i]+t[j:]
+    i=t.index('# la coda di capelli'); j=t.index('# superfici morbide per tutti',i); t=t[:i]+t[j:]
     return t.replace("B('Calzoni')","B('Gonna')").replace("FC['Calzoni']","FC['Gonna']")
