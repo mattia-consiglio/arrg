@@ -137,8 +137,8 @@ class Bestia:
             for i in range(n):
                 q = i / (n - 1)
                 if q > .93: continue
-                L = (.30 + .10 * math.sin(q * 3.1)) * r.uniform(.8, 1.15); Q = s.cade(C[i] + V(0, .004, 0), unit(V(.9, .55, r.uniform(-.25, .1))), L, 14 if s.A else 5, r); s.ciocca(Q, .03 if s.A else .085, nero, V(1, 0, 0), 'crini')
-                if s.A and i % 2: s.ciocca(s.cade(C[i], unit(V(.5, .9, 0)), L * .8, 14, r), .025, nero, V(1, 0, 0), 'crini')
+                L = (.30 + .10 * math.sin(q * 3.1)) * r.uniform(.8, 1.15); Q = s.cade(C[i] + V(0, .004, 0), unit(V(.9, .12 if s.A else .55, r.uniform(-.25, .1))), L, 14 if s.A else 5, r); s.ciocca(Q, .03 if s.A else .085, nero, V(1, 0, 0), 'crini')
+                if s.A and i % 2: s.ciocca(s.cade(C[i], unit(V(.75, .38, r.uniform(-.2, .1))), L * .8, 20, r), .03, nero, V(1, 0, 0), 'crini')
             pt = s.testa[4]
             for i in range(9 if s.A else 2): s.ciocca(s.cade(pt(.03, .09, r.uniform(-.02, .02) if s.A else 0), unit(s.testa[2] * .8 + su * .3 + V(r.uniform(-.2, .2), 0, 0)), r.uniform(.15, .22), 10 if s.A else 4, r), .022 if s.A else .06, nero, unit(s.testa[3]), 'crini')
         else:  # criniera dritta e ruvida

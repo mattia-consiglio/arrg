@@ -40,7 +40,8 @@ class Cantiere:
     def griglia(s, P, tinta, kind=LISCIO, N=None, grana=None, verso=None, doppia=False, ombra=None, dritto=False, **kw):
         """P ha forma (righe, colonne, 3). `verso` dice da che parte guarda; con `dritto` le facce seguono le normali date."""
         P = np.asarray(P, float); r, c = P.shape[:2]
-        if dritto:
+        # chi dà le normali dice già da che parte si guarda: le facce le seguono sempre
+        if dritto or (N is not None and np.shape(N) == P.shape and ombra is None and not doppia and all(np.ndim(v) < 2 for v in kw.values() if not isinstance(v, str))):
             q = np.cross(P[:-1, 1:] - P[:-1, :-1], P[1:, :-1] - P[:-1, :-1])
             if (q * np.asarray(N)[:-1, :-1]).sum() < 0:
                 P, N = P[::-1], np.asarray(N)[::-1]; grana = None if grana is None else np.asarray(grana)[::-1]; tinta = np.asarray(tinta)[::-1] if np.ndim(tinta) == 3 else tinta
