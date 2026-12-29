@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { GLOW_ORDER } from './night'
 import { patched, type Shader } from './materials'
 
 /**
@@ -13,6 +14,8 @@ interface Head {
 	/** Quanti secondi dura un giro del passo, e quanti metri al secondo fa il piede a terra. */
 	durata: number
 	velocita: number
+	/** C'è qualcosa di acceso (una lanterna, il ferro rovente): dove sta la luce in ogni posa. */
+	luce?: [number, number, number][]
 	lo: [number, number, number]
 	hi: [number, number, number]
 }
@@ -36,7 +39,8 @@ const POSES = `
 	uniform sampler2D uPlaces, uNormals;
 	uniform float uStep, uPoses, uTall;
 	uniform vec3 uLow, uSpan;
-	attribute float point;
+	attribute float point, glow;
+	varying float vGlow;
 	vec3 posed(sampler2D from, float pose) {
 		return texelFetch(from, ivec2(int(mod(point, ${WIDE}.0)), int(mod(pose, uPoses) * uTall + floor(point / ${WIDE}.0))), 0).xyz;
 	}
@@ -60,6 +64,8 @@ async function loadWalker({ color, relief, table }: Record<'color' | 'relief' | 
 	const words = (n: number) => new Uint16Array(data, (at += n * 2) - n * 2, n)
 	const [point, uv, index, places] = [words(vertici), words(vertici * 2), words(indici), words(pose * punti * 3)]
 	const normals = new Int8Array(data, at, pose * punti * 3)
+	const glow = new Float32Array(vertici)
+	if (head.luce) glow.set(new Uint8Array(data, at + pose * punti * 3, vertici))
 
 	const [low, high] = [new THREE.Vector3(...head.lo), new THREE.Vector3(...head.hi)]
 	const span = high.clone().sub(low)
@@ -71,6 +77,7 @@ async function loadWalker({ color, relief, table }: Record<'color' | 'relief' | 
 	geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(vertici * 3), 3))
 	geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2, true))
 	geometry.setAttribute('point', new THREE.BufferAttribute(new Float32Array(point), 1))
+	geometry.setAttribute('glow', new THREE.BufferAttribute(glow, 1))
 	geometry.setIndex(new THREE.BufferAttribute(index, 1))
 	geometry.boundingBox = new THREE.Box3(low, high)
 	geometry.boundingSphere = geometry.boundingBox.getBoundingSphere(new THREE.Sphere())
@@ -84,23 +91,52 @@ async function loadWalker({ color, relief, table }: Record<'color' | 'relief' | 
 		uLow: { value: low },
 		uSpan: { value: span },
 	}
+	const uGlow = { value: 1.3 }
+	const lit = (shader: Shader) => {
+		shader.uniforms.uGlow = uGlow
+		shader.fragmentShader = shader.fragmentShader
+			.replace('#include <common>', '#include <common>\nuniform float uGlow;\nvarying float vGlow;')
+			// Ciò che è acceso ha il suo colore: la luce che manda lo farebbe diventare bianco.
+			.replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb * uGlow, step(0.5, vGlow));\n#include <opaque_fragment>')
+	}
+	/** Ciò che fa luce non può farsi ombra da solo. */
+	const clear = (shader: Shader) => void (shader.vertexShader = shader.vertexShader.replace('* uSpan;', '* uSpan * (1.0 - glow);'))
 	const walk = (shader: Shader) => {
 		Object.assign(shader.uniforms, uniforms)
 		shader.vertexShader = shader.vertexShader
 			.replace('#include <common>', `#include <common>${POSES}`)
 			.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(between(uNormals));')
-			.replace('#include <begin_vertex>', 'vec3 transformed = uLow + between(uPlaces) * uSpan;')
+			.replace('#include <begin_vertex>', 'vec3 transformed = uLow + between(uPlaces) * uSpan;\n vGlow = glow;')
 	}
-	const material = patched(new THREE.MeshStandardMaterial({ color: new THREE.Color().setScalar(1.45), map: skin, normalMap: bumps, roughness: 0.82, side: THREE.DoubleSide }), walk)
-	const shadow = patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), walk)
+	const material = patched(new THREE.MeshStandardMaterial({ color: new THREE.Color().setScalar(1.45), map: skin, normalMap: bumps, roughness: 0.82, side: THREE.DoubleSide }), walk, lit)
+	const shadow = patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), walk, clear)
+	// Di notte ciò che è acceso si ridisegna sopra il velo blu, che altrimenti gli toglierebbe il caldo.
+	const burning = [...index].filter((_, i) => glow[index[i - (i % 3)]] > 0.5)
+	const ember = patched(new THREE.MeshBasicMaterial({
+		map: skin, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+	}), walk)
+	const embers = geometry.clone().setIndex(burning)
 	const mesh = () => {
 		const body = new THREE.Mesh(geometry, material)
 		body.customDepthMaterial = shadow
+		if (burning.length) {
+			const lit = new THREE.Mesh(embers, ember)
+			lit.renderOrder = GLOW_ORDER
+			body.add(lit)
+		}
 		return body
 	}
 	/** Mette il passo al punto `turn` del giro, da 0 a 1. */
 	const step = (turn: number) => void (uniforms.uStep.value = (((turn % 1) + 1) % 1) * pose)
-	return { mesh, step, lasts: head.durata, speed: head.velocita }
+	/** Dov'è la luce che porta, nel punto `turn` del giro. */
+	const flame = head.luce && ((turn: number, to: THREE.Vector3) => {
+		const at = (((turn % 1) + 1) % 1) * pose
+		const [a, b] = [head.luce![Math.floor(at) % pose], head.luce![Math.ceil(at) % pose]]
+		return to.fromArray(a).lerp(new THREE.Vector3(...b), at % 1)
+	})
+	/** Di notte ciò che è acceso spicca di più. */
+	const night = (dark: number) => void (ember.opacity = dark)
+	return { mesh, step, flame, night, lasts: head.durata, speed: head.velocita }
 }
 export type Walker = Awaited<ReturnType<typeof loadWalker>>
 

@@ -3,7 +3,7 @@ import { isBeast } from '../sim/data'
 import { Game } from '../sim/game'
 import type { BeastId, Ship } from '../sim/types'
 import { createBeastMaterials } from '../render/beastMaterial'
-import { beastGeometry } from '../render/beastModel'
+import { beastGeometry, GLOWS } from '../render/beastModel'
 import { BeastRig } from '../render/beastRig'
 import { Builder } from '../render/builder'
 import { Buoys } from '../render/buoys'
@@ -12,14 +12,16 @@ import { March } from '../render/gait'
 import { createIslandMaterials } from '../render/islandSkin'
 import { Atmosphere } from '../render/materials'
 import { LAMPLIGHT, Lights, sourcesOf, type Source } from '../render/lights'
-import { GLOW_ORDER, lampMaterial, Night } from '../render/night'
+import { GLOW_ORDER, glowMesh, lampMaterial, Night } from '../render/night'
 import { pondMesh } from '../render/pond'
 import type { SkinId } from '../render/islandSkin'
 import { beamShape, beamMaterial } from '../render/islandLife'
 import { lantern } from '../render/buildings'
 import { hash } from '../render/voxel'
 import { createShipMaterials } from '../render/shipMaterial'
-import { shipGeometry, shipLights, type ShipCategory } from '../render/shipModel'
+import { COLORS, shipGeometry, shipLights, type ShipCategory } from '../render/shipModel'
+import { fineModel, painted } from '../render/fine'
+import { createGlowMaterial, createLandMaterials } from '../render/fineLand'
 import { stowed } from '../render/wagons'
 import { walkers } from './loaded'
 
@@ -60,16 +62,22 @@ export class Stage {
 	private readonly glare = new THREE.HemisphereLight(0xcfe4ff, 0x6a6a44, 1.5)
 	/** Una fiamma vera, per chi è fatto con Blender: di notte modella pelle e stoffe e butta ombre. */
 	private readonly flame = new THREE.PointLight(0xff9a48, 0, 0, 1.5)
-	private burning: { x: number; y: number; z: number; power: number } | null = null
+	private burning: { x: number; y: number; z: number; power: number; carried?: boolean } | null = null
+	private glowing: ((dark: number) => void) | null = null
 	private readonly atmosphere: Atmosphere
 	readonly materials: ReturnType<typeof createIslandMaterials>
 	private readonly hulls: ReturnType<typeof createShipMaterials>
+	/** Le pelli delle navi fatte con Blender: si preparano la prima volta che servono. */
+	private fineHulls: ReturnType<typeof createShipMaterials> | null = null
+	private fineSkins: ReturnType<typeof createLandMaterials> | null = null
 	private readonly cast: Cast
 	private readonly lights = new Lights()
 	private readonly veil = new Night(this.lights.map.texture)
 	private readonly lamp = lampMaterial()
 	/** Le luci di ogni modello, e chi ne ferma il chiarore. */
 	private panes: { mesh: THREE.Object3D; sources: Source[] }[] = []
+	/** Ciò che splende sui mostri, e il chiarore che mandano attorno. */
+	private glares: { material: THREE.Material; share: number; at?: THREE.Object3D; color?: THREE.Color }[] = []
 	private people: { x: number; z: number; size: number }[] = []
 	private buoys: Buoys[] = []
 	/** Quanto è notte, da 0 a 1. */
@@ -119,9 +127,11 @@ export class Stage {
 		for (const old of this.trash.splice(0)) old.dispose()
 		this.frames = []
 		this.panes = []
+		this.glares = []
 		this.people = []
 		this.helper = null
 		this.burning = null
+		this.glowing = null
 		this.buoys = []
 		this.land = { top: 'grass' }
 		this.loop = null
@@ -173,7 +183,8 @@ export class Stage {
 			if (!this.panes.length) {
 				const r = foot + 0.1
 				this.helper = { x, z, reach: Math.max(3, foot * 2.2) }
-				if (this.burning) this.lamppost(x + 0.8, z - 0.55, low)
+				if (this.burning?.carried) this.helper.reach = 3
+				else if (this.burning) this.lamppost(x + Math.max(0.8, foot * 0.8), z - Math.max(0.55, foot * 0.55), low)
 				else {
 				const lamp = this.prop(b => {
 					lantern(b, [0, 0.05, 0])
@@ -290,7 +301,9 @@ export class Stage {
 		this.scene.background = dark ? this.sky.night : this.sky.day
 		this.veil.update(dark)
 		lights.begin()
+		for (const { material, share } of this.glares) material.opacity = dark * share
 		if (dark) {
+			for (const { at, color, share } of this.glares) if (at && color) lights.add({ x: at.position.x, y: at.position.y, z: at.position.z, floor: 0, reach: 14, color, power: dark * share * 1.3 })
 			for (const { mesh, sources } of this.panes) lights.addSources(sources, mesh.matrixWorld, 0, dark, this.time)
 			if (this.helper) lights.add({ ...this.helper, y: 1.2, floor: 0, color: LAMPLIGHT, vague: true, power: dark * 0.55 })
 			for (const { x, z, size } of this.people) lights.block({ x, z, floor: 0, r: 0.24 * size, high: 1.8 * size })
@@ -298,6 +311,7 @@ export class Stage {
 		}
 		const { flame, burning } = this
 		flame.visible = dark > 0 && !!burning
+		this.glowing?.(dark)
 		if (flame.visible) {
 			flame.position.copy(burning!)
 			flame.intensity = burning!.power * dark * (0.95 + 0.05 * Math.sin(this.time * 5.3) * Math.sin(this.time * 3.1))
@@ -382,10 +396,16 @@ export class Stage {
 		const walker = walkers.get(name)
 		if (!walker) return
 		this.people.push({ x: 0, z: 0, size: 0.95 })
-		this.burning = { x: 0, y: 1.5, z: 0, power: 5 }
+		const { flame } = walker
+		const burning = (this.burning = { x: 0, y: 1.5, z: 0, power: flame ? 3.2 : 5, carried: !!flame })
+		this.glowing = walker.night
 		this.loop = walker.lasts
 		this.add(walker.mesh(), 0, 0, Math.PI / 4)
-		this.frames.push(time => walker.step(time / walker.lasts))
+		const at = new THREE.Vector3()
+		this.frames.push(time => {
+			walker.step(time / walker.lasts)
+			if (flame) Object.assign(burning, { x: flame(time / walker.lasts, at).applyAxisAngle(THREE.Object3D.DEFAULT_UP, Math.PI / 4).x, y: at.y + 0.05, z: at.z })
+		})
 	}
 
 	beast(beast: Beast, x = 0, z = 0, heading = 0, speed = 1.1) {
@@ -449,6 +469,98 @@ export class Stage {
 		const mesh = this.add(new THREE.Mesh(shipGeometry(ship), this.hulls[wear].solid), 0, 0, 0.35)
 		this.glow(mesh, shipLights(ship))
 		mesh.customDepthMaterial = this.hulls[wear].shadow
+	}
+
+	/** Una nave ricavata dal modello in alta definizione fatto con Blender. */
+	fineShip(category: ShipCategory, level: number, wear = 0, owner: 'player' | 'enemy' = 'player', faction: 'navy' | 'bucs' | null = null) {
+		this.land = { top: 'sea' }
+		const model = fineModel(`navi/${category}${level}`)
+		if (!model) return
+		const { sail, stripe, flag } = COLORS[faction ?? owner][category]
+		const hulls = (this.fineHulls ??= createShipMaterials(this.atmosphere, true))
+		const geometry = painted(model.parts.corpo, [sail, stripe, flag])
+		this.trash.push(geometry)
+		const mesh = this.add(new THREE.Mesh(geometry, hulls[wear].solid), 0, 0, 0.35)
+		if (model.parts.luci) this.glow(mesh, model.parts.luci)
+		mesh.customDepthMaterial = hulls[wear].shadow
+	}
+
+	/** Una cosa delle isole ricavata dal modello in alta definizione fatto con Blender. */
+	fine(name: string, x = 0, z = 0, yaw = 0, size = 1) {
+		const model = fineModel(name)
+		if (!model) return
+		const skins = (this.fineSkins ??= createLandMaterials(this.atmosphere))
+		const mesh = this.add(new THREE.Mesh(model.parts.corpo, skins.solid), x, z, yaw)
+		mesh.scale.setScalar(size)
+		if (model.parts.luci) this.glow(mesh, model.parts.luci)
+		mesh.customDepthMaterial = skins.shadow
+		return mesh
+	}
+
+	/** Una bestia fatta con Blender, che cammina sul posto. `stride` è quanta strada fa in un passo intero. */
+	fineBeast(name: string, stride: number, speed = 1.1, x = 0, z = 0, yaw = 0) {
+		const model = fineModel(name)
+		if (!model) return
+		const step = { value: new THREE.Vector2(0, speed ? 1 : 0) }
+		const skins = createLandMaterials(this.atmosphere, { moves: model.moves.corpo, step })
+		this.trash.push(skins.solid, skins.shadow)
+		const mesh = this.add(new THREE.Mesh(model.parts.corpo, skins.solid), x, z, yaw)
+		mesh.customDepthMaterial = skins.shadow
+		this.burning ??= { x: 0, y: 1.5, z: 0, power: 9 }
+		if (speed) this.loop ??= stride / speed
+		this.frames.push(time => void (step.value.x = (time * speed) / stride))
+	}
+
+	/** Un uccello fatto con Blender: batte le ali a tratti, poi plana. */
+	fineBird(name: string, y: number, size: number) {
+		const model = fineModel(name)
+		if (!model) return
+		const step = { value: new THREE.Vector2(0, 1) }
+		const skins = createLandMaterials(this.atmosphere, { moves: model.moves.corpo, step })
+		this.trash.push(skins.solid, skins.shadow)
+		const mesh = this.add(new THREE.Mesh(model.parts.corpo, skins.solid), 0, 0, 0)
+		mesh.position.y = y
+		mesh.scale.setScalar(size)
+		mesh.customDepthMaterial = skins.shadow
+		this.loop = 4
+		this.frames.push(time => {
+			const turn = (time % 4) / 4
+			step.value.set(time * 2.5, THREE.MathUtils.smoothstep(turn, 0, 0.08) * (1 - THREE.MathUtils.smoothstep(turn, 0.6, 0.7)))
+			mesh.position.y = y + Math.sin(turn * Math.PI * 2) * 0.06 * size
+		})
+	}
+
+	/** Un mostro fatto con Blender: ogni suo gesto sta nella figura dei movimenti, e le sue luci lo seguono. */
+	fineMonster(name: string, kind: BeastId, loop: number) {
+		this.land = { top: 'sea' }
+		const model = fineModel(name)
+		if (!model) return
+		const step = { value: new THREE.Vector2(0, 1) }
+		const skins = createLandMaterials(this.atmosphere, { moves: model.moves.corpo, step })
+		this.trash.push(skins.solid, skins.shadow)
+		const mesh = this.add(new THREE.Mesh(model.parts.corpo, skins.solid), 0, 0, 0.35)
+		mesh.customDepthMaterial = skins.shadow
+		mesh.frustumCulled = false
+		if (model.parts.luci) {
+			const material = createGlowMaterial({ moves: model.moves.luci, step })
+			const lit = new THREE.Mesh(model.parts.luci, material)
+			lit.renderOrder = GLOW_ORDER
+			lit.frustumCulled = false
+			mesh.add(lit)
+			this.trash.push(material)
+			this.glares.push({ material, share: 1 })
+		}
+		const color = GLOWS[kind]
+		if (color) {
+			const halo = glowMesh(color, kind === 'jelly' ? 7 : 6, kind === 'jelly')
+			halo.mesh.position.set(0, 0.03, 0)
+			if (kind === 'angler') halo.mesh.position.set(Math.sin(0.35) * 5, 0.03, Math.cos(0.35) * 5)
+			this.scene.add(halo.mesh)
+			this.trash.push({ dispose: () => (this.scene.remove(halo.mesh), halo.material.dispose()) })
+			this.glares.push({ material: halo.material, share: 0.45, at: halo.mesh, color: halo.material.color })
+		}
+		this.loop = loop
+		this.frames.push(time => void (step.value.x = time / loop))
 	}
 
 	/** Un mostro a riposo, con le sue braccia che si muovono. */

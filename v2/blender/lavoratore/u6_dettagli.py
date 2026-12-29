@@ -2,6 +2,7 @@
 import bpy,bmesh,os,math,random,numpy as np
 from mathutils import Vector as V,Matrix,Quaternion as Q,noise
 from mathutils.bvhtree import BVHTree
+import sys; sys.path.insert(0,os.path.abspath('tools')); from gente import chi; C=chi()
 bpy.ops.wm.open_mainfile(filepath=os.path.abspath('work/uomo/4_vesti.blend')); sc=bpy.context.scene; sc.frame_set(1)
 body=bpy.data.objects['Corpo']; rig=bpy.data.objects['Scheletro']; me=body.data; rnd=random.Random(7)
 P=[v.co.copy() for v in me.vertices]; bv=BVHTree.FromPolygons(P,[p.vertices for p in me.polygons]); B=rig.data.bones
@@ -32,10 +33,11 @@ class T: # scorciatoie per i nodi
     def bump(s,h,st,dist,n=None): return s.add('ShaderNodeBump',{'Height':h,'Strength':st,'Distance':dist,**({'Normal':n} if n else {})}).outputs[0]
 hx=lambda h:tuple(((c/255+.055)/1.055)**2.4 if c/255>.04 else c/255/12.92 for c in ((h>>16)&255,(h>>8)&255,h&255))
 # pelle
+PEL=C.get('pelle',(0xb07a55,0xc68e68,0x98603f)); CAP_=C.get('capelli',(.022,.013,.008,1))
 SM=lambda a,b,x:(lambda q:q*q*(3-2*q))(min(1,max(0,(x-a)/(b-a))))
 m,n,l,b=mat('Pelle'); t=T(m); at=lambda k:t.add('ShaderNodeAttribute',attribute_name=k).outputs['Fac']; r=t.add('ShaderNodeAttribute',attribute_name='riposo').outputs['Vector']; lip=at('labbra'); red=at('rossore'); nail=at('unghie'); bar=at('barba')
-c=t.mix(t.noise(r,9),hx(0xb07a55),hx(0xc68e68)); c=t.mix(t.math('MULTIPLY',t.noise(r,140,3),.35),c,hx(0x98603f)); c=t.mix(t.math('MULTIPLY',red,.5),c,hx(0xb8604a)); c=t.mix(t.math('MULTIPLY',lip,.6),c,hx(0xa05a4c)); c=t.mix(t.math('MULTIPLY',nail,.5),c,hx(0xdcae94))
-c=t.mix(t.math('MULTIPLY',bar,t.math('ADD',.22,t.math('MULTIPLY',t.math('GREATER_THAN',t.noise(r,1500,2),.55),.3))),c,hx(0x3a2a20)); c=t.mix(t.math('MULTIPLY',at('capelli'),.85),c,(.02,.012,.008))
+c=t.mix(t.noise(r,9),hx(PEL[0]),hx(PEL[1])); c=t.mix(t.math('MULTIPLY',t.noise(r,140,3),.35),c,hx(PEL[2])); c=t.mix(t.math('MULTIPLY',red,.5),c,hx(0xb8604a)); c=t.mix(t.math('MULTIPLY',lip,.6),c,hx(0xa05a4c)); c=t.mix(t.math('MULTIPLY',nail,.5),c,hx(0xdcae94))
+c=t.mix(t.math('MULTIPLY',bar,t.math('ADD',.22,t.math('MULTIPLY',t.math('GREATER_THAN',t.noise(r,1500,2),.55),.3))),c,tuple(x*2 for x in CAP_[:3]) if C else hx(0x3a2a20)); c=t.mix(t.math('MULTIPLY',at('capelli'),.85),c,tuple(CAP_[:3]))
 l.new(c,b.inputs['Base Color']); b.inputs['Subsurface Weight'].default_value=.18; b.inputs['Subsurface Radius'].default_value=(1,.32,.16); b.inputs['Subsurface Scale'].default_value=.008
 rg=t.math('ADD',.5,t.math('MULTIPLY',t.noise(r,60,3),.2)); l.new(t.math('SUBTRACT',rg,t.math('MULTIPLY',t.math('ADD',lip,nail),.1)),b.inputs['Roughness'])
 h=t.math('ADD',t.math('MULTIPLY',t.add('ShaderNodeTexVoronoi',{'Vector':r,'Scale':900.}).outputs[0],.5),t.noise(r,420,3)); l.new(t.bump(h,.35,.0009),b.inputs['Normal']); b.inputs['Specular IOR Level'].default_value=.38; body.data.materials.append(m)
@@ -67,27 +69,36 @@ def hairm(p):
     return max(SM(-.078,-.066,p.y)*SM(1.548,1.562,p.z)*(1 if abs(p.x)>.05 else 0),SM(-.016,0,p.y)*SM(1.478,1.496,p.z))
 tips=[(B[f'{f}_03_{s}'].tail_local.copy(),B[f'{f}_03_{s}'].matrix_local.to_3x3().col[2].copy()) for f in ('thumb','index','middle','ring','pinky') for s in 'lr']
 nailm=lambda v:1 if any((v.co-tp).length<.0135 and v.normal.dot(d)>.72 for tp,d in tips) else 0
-for nme,f in (('capelli',lambda v:hairm(v.co)),('labbra',lambda v:lipm(v.co)),('rossore',lambda v:redm(v.co)),('unghie',nailm),('barba',lambda v:barm(v.co))):
+for nme,f in (('capelli',lambda v:hairm(v.co)),('labbra',lambda v:lipm(v.co)),('rossore',lambda v:redm(v.co)),('unghie',nailm),('barba',lambda v:0. if C.get('eta') else barm(v.co))):
     a=me.attributes.new(nme,'FLOAT','POINT'); a.data.foreach_set('value',[float(f(v)) for v in me.vertices])
 # stoffe
-def cloth(name,cols,dens,rough=.85,stripes=None,bumpst=.35,uv='UV',wrinkle=.0):
+def cloth(name,cols,dens,rough=.85,stripes=None,bumpst=.35,uv='UV',wrinkle=.0,righe=None):
     m,n,l,b=mat(name); t=T(m); u=t.add('ShaderNodeUVMap',uv_map=uv).outputs[0]; sx=t.add('ShaderNodeSeparateXYZ',{0:u}); X,Y=sx.outputs[0],sx.outputs[1]
     wob=t.math('MULTIPLY',t.noise(u,35,2),.006); a=t.math('SINE',t.math('MULTIPLY',t.math('ADD',X,wob),dens*math.pi)); bb=t.math('SINE',t.math('MULTIPLY',t.math('ADD',Y,wob),dens*math.pi)); w=t.math('MULTIPLY',a,bb) # tela: ordito sopra, trama sotto
     th=t.math('ADD',t.math('MULTIPLY',t.math('ABSOLUTE',a),t.math('GREATER_THAN',w,0)),t.math('MULTIPLY',t.math('ABSOLUTE',bb),t.math('LESS_THAN',w,0)))
     c=t.mix(t.noise(u,7,5),hx(cols[0]),hx(cols[1])); sl=t.add('ShaderNodeMapping',{0:u,3:(12,320,1)}).outputs[0]; c=t.mix(t.math('MULTIPLY',t.noise(sl,3,3),.45),c,hx(cols[2]))
     if stripes:
         for lo,hi,col in stripes: c=t.mix(t.math('MULTIPLY',t.math('GREATER_THAN',Y,lo),t.math('LESS_THAN',Y,hi)),c,hx(col))
+    if righe: c=t.mix(t.math('LESS_THAN',t.math('FRACT',t.math('MULTIPLY',X,righe[1])),righe[2]),c,hx(righe[0])) # righe tessute nell'ordito
     c=t.mix(t.math('MULTIPLY',t.math('SUBTRACT',1,th),.35),c,(.02,.015,.012)); l.new(c,b.inputs['Base Color']); b.inputs['Roughness'].default_value=rough; b.inputs['Sheen Weight'].default_value=.07; b.inputs['Sheen Roughness'].default_value=.5; b.inputs['Specular IOR Level'].default_value=.25
     n1=t.bump(t.noise(u,18,4),.25,.004); l.new(t.bump(th,bumpst,.0005,n1),b.inputs['Normal']); return m
 
-lino=cloth('Lino grezzo',(0xd8ccb0,0xccbd9c,0xb09f7c),900); lana=cloth('Lana bruna',(0x6b4a32,0x7a563b,0x4e3524),520,rough=.95,bumpst=.5); panno=cloth('Panno grigio blu',(0x55606b,0x616c76,0x3f4852),600,rough=.92)
+lino=cloth('Lino grezzo',C.get('camicia',(0xd8ccb0,0xccbd9c,0xb09f7c)),900,righe=C.get('righe')); lana=cloth('Lana bruna',C.get('lana',(0x6b4a32,0x7a563b,0x4e3524)),520,rough=.95,bumpst=.5); panno=cloth('Panno grigio blu',C.get('panno',(0x55606b,0x616c76,0x3f4852)),600,rough=.92)
 def maglia(nm,cols,rib,rows): # coste a maglia: colonne di punti a V
     m,n,l,b=mat(nm); t=T(m); u=t.add('ShaderNodeUVMap',uv_map='UV').outputs[0]; sx=t.add('ShaderNodeSeparateXYZ',{0:u}); X,Y=sx.outputs[0],sx.outputs[1]
     a=t.math('ABSOLUTE',t.math('SINE',t.math('MULTIPLY',X,rib*math.pi))); v=t.math('ABSOLUTE',t.math('SINE',t.math('MULTIPLY',t.math('ADD',Y,t.math('MULTIPLY',a,.7/rows)),rows*math.pi))); th=t.math('ADD',t.math('MULTIPLY',a,.7),t.math('MULTIPLY',v,.3))
     c=t.mix(t.noise(u,9,5),hx(cols[0]),hx(cols[1])); c=t.mix(t.math('MULTIPLY',t.math('SUBTRACT',1,th),.6),c,(.02,.015,.012)); l.new(c,b.inputs['Base Color']); b.inputs['Roughness'].default_value=.95; b.inputs['Sheen Weight'].default_value=.1; b.inputs['Specular IOR Level'].default_value=.2; l.new(t.bump(th,.6,.0012,t.bump(t.noise(u,60,4),.25,.002)),b.inputs['Normal']); return m
-berr=maglia('Maglia bruna',(0x4a3a2e,0x5a4738),260,300); calz=maglia('Maglia grigia',(0x8b877d,0x9b968a),480,520)
-for ks,v in ((('Camicia','Risvolto_l','Risvolto_r','Colletto'),lino),(('Gilet',),lana),(('Calzoni','Cintura'),panno),(('Berretto','Bordo'),berr),(('Calze',),calz)):
-    for k in ks: d=bpy.data.objects[k].data; d.materials.clear(); d.materials.append(v)
+TIPO=C.get('cappello','berretto')
+def cuoio():
+    m,n,l,b=mat('Cuoio del grembiule'); t=T(m); o=t.add('ShaderNodeUVMap',uv_map='UV').outputs[0]; c=t.mix(t.noise(o,9,5),hx(0x6a4a34),hx(0x7c583e)); c=t.mix(t.math('MULTIPLY',t.math('GREATER_THAN',t.noise(o,14,6),.6),.16),c,hx(0x3a2820)); l.new(c,b.inputs['Base Color']); b.inputs['Roughness'].default_value=.62; b.inputs['Specular IOR Level'].default_value=.3; l.new(t.bump(t.noise(o,420,4),.3,.0006,t.bump(t.noise(o,12,3),.3,.004)),b.inputs['Normal']); return m
+def paglia():
+    m,n,l,b=mat('Paglia intrecciata'); t=T(m); u=t.add('ShaderNodeUVMap',uv_map='UV').outputs[0]; sx=t.add('ShaderNodeSeparateXYZ',{0:u}); X,Y=sx.outputs[0],sx.outputs[1]; g_=t.math('FRACT',t.math('MULTIPLY',Y,110)); z_=t.math('ABSOLUTE',t.math('SINE',t.math('ADD',t.math('MULTIPLY',X,520),t.math('MULTIPLY',g_,2.6)))); s_=t.math('SINE',t.math('MULTIPLY',g_,math.pi)); th=t.math('MULTIPLY',t.math('POWER',s_,.5),t.math('ADD',.55,t.math('MULTIPLY',z_,.45))); c=t.mix(t.noise(u,30,4),hx(0xc9a75e),hx(0xdcc080)); c=t.mix(t.math('MULTIPLY',t.math('SUBTRACT',1,th),.6),c,hx(0x6a4c22)); l.new(c,b.inputs['Base Color']); b.inputs['Roughness'].default_value=.75; l.new(t.bump(th,.6,.0012),b.inputs['Normal']); return m
+def feltro(c0): return cloth('Feltro',c0,300,rough=.96,bumpst=.08)
+CAPPELLO={'paglia':paglia,'feltro':lambda:feltro(C.get('tinta',(0x3a2e26,0x443730,0x2a211b))),'tricorno':lambda:feltro(C.get('tinta',(0x1c1a1a,0x242020,0x121010))),'fazzoletto':lambda:cloth('Cotone del fazzoletto',C.get('tinta',(0x9a3a2e,0xa8463a,0x74281f)),800)}.get(TIPO)
+berr=CAPPELLO() if CAPPELLO else maglia('Maglia bruna',C.get('tinta',(0x4a3a2e,0x5a4738))[:2],260,300); calz=maglia('Maglia grigia',C.get('calze',(0x8b877d,0x9b968a)),480,520)
+for ks,v in ((('Camicia','Risvolto_l','Risvolto_r','Colletto'),lino),(('Gilet',),lana),(('Calzoni','Cintura'),panno),(('Berretto','Bordo','Nodo'),berr),(('Grembiule',),cuoio() if C.get('grembiule') else berr),(('Cintura',),cloth('Fascia',C['fascia'],500) if C.get('fascia') else panno),(('Calze',),calz)):
+    for k in ks:
+      if k in bpy.data.objects: d=bpy.data.objects[k].data; d.materials.clear(); d.materials.append(v)
 def strands(name,items,col,mt):
     c=bpy.data.curves.new(name,'CURVE'); c.dimensions='3D'; c.bevel_depth=1; c.bevel_resolution=1
     for pts,r in items:
@@ -99,7 +110,7 @@ hm,_,_,b=mat('Peli'); b.inputs['Base Color'].default_value=(.012,.007,.005,1); b
 
 def hair(nme,col):
     m,n,l,b=mat(nme); b.inputs['Base Color'].default_value=col; b.inputs['Roughness'].default_value=.42; return m
-hm=hair('Peli',(.022,.013,.008,1)); it=[]; pi_=math.pi
+hm=hair('Peli',CAP_); it=[]; pi_=math.pi
 for s in (1,-1):
     for i in range(420):
         u=rnd.random(); x=eye.x-.0165+u*.041; wd=.0036*(math.sin(math.pi*min(1,u*.75+.22))**.8)*(1-.55*max(0,u-.6)/.4); z=eye.z+.0165+.0052*math.sin(math.pi*min(1,u*1.05)**.9*.92)-.0045*max(0,u-.62)/.38+rnd.uniform(-1,1)*wd
@@ -124,6 +135,10 @@ strands('Ciglia',it,None,hm); print('ciglia',len(it))
 it=[]; F_=[(p.index,sum((me.vertices[i].co for i in p.vertices),V())/len(p.vertices)) for p in me.polygons]; F_=[(i,c,barm(c)*me.polygons[i].area) for i,c in F_ if barm(c)>.05]; pick=rnd.choices(F_,weights=[f[2] for f in F_],k=14000)
 for i,_,_ in pick:
     vs_=[me.vertices[j].co for j in me.polygons[i].vertices]; u_,v_=rnd.random(),rnd.random(); w=[(1-u_)*(1-v_),u_*(1-v_),u_*v_,(1-u_)*v_] if len(vs_)==4 else [1]*len(vs_); p=sum((v*q for v,q in zip(vs_,w)),V())/sum(w); h=bv.find_nearest(p); no=h[1]; d=V((p.x*2,-.1,-1)); d=(d-no*d.dot(no)).normalized()+no*rnd.uniform(.5,1.)+V((rnd.uniform(-.3,.3),0,rnd.uniform(-.3,.3))); L=rnd.uniform(.0012,.0028); it.append(([h[0]-no*.0002,h[0]+d.normalized()*L*.6,h[0]+d.normalized()*L-no*L*.12],rnd.uniform(.00005,.00008)))
+if C.get('barba')=='folta': # barba piena: ciocche lunghe che scendono dal mento
+    for i,_,_ in rnd.choices(F_,weights=[f[2] for f in F_],k=9000):
+        p=sum((me.vertices[j].co for j in me.polygons[i].vertices),V())/len(me.polygons[i].vertices)+V((rnd.uniform(-.002,.002),0,rnd.uniform(-.002,.002))); h=bv.find_nearest(p); no=h[1]; L=rnd.uniform(.010,.020)+.026*SM(.045,.0,abs(p.x))*SM(1.50,1.465,p.z); d=V((p.x*1.2+rnd.uniform(-.15,.15),-.25,-1)).normalized(); it.append(([h[0]-no*.0005+d*L*k/5+no*(.0045*math.sin(k/5*2.2)+.001*k*(1-k/9))+V((.0012*math.sin(k*1.7+p.x*400),0,0)) for k in range(6)],rnd.uniform(.00012,.0002)))
+if C.get('barba')=='rasata': it=it[:1500]
 strands('Barba',it,None,hm)
 # capelli legati sulla nuca con un nastro
 kn=bv.ray_cast(V((0,.3,1.512)),V((0,-1,0)))[0]; K_=kn+V((0,.006,0)); it=[]; tries=0
@@ -139,7 +154,8 @@ while len(it)<7500 and tries<120000:
     it.append((pts,rnd.uniform(.00007,.00012)))
 strands('Capelli',it,None,hm); print('capelli',len(it))
 bk_=[]
-for n_ in ('Camicia','Gilet','Colletto'): d=bpy.data.objects[n_].data; bk_.append(BVHTree.FromPolygons([v.co for v in d.vertices],[tuple(p.vertices) for p in d.polygons]))
+for n_ in ('Camicia','Gilet','Colletto'):
+  if n_ in bpy.data.objects: d=bpy.data.objects[n_].data; bk_.append(BVHTree.FromPolygons([v.co for v in d.vertices],[tuple(p.vertices) for p in d.polygons]))
 def back(z): return max([q[0].y for q in (x.ray_cast(V((0,.4,z)),V((0,-1,0))) for x in bk_+[bv]) if q[0]])
 zs=[K_.z-.012*i for i in range(12)]; ys=[max(K_.y+.004,back(z)+.016) for z in zs]
 for _ in range(6): ys=[ys[0]]+[max(ys[i],(ys[i-1]+ys[i+1])/2) for i in range(1,len(ys)-1)]+[ys[-1]]
@@ -229,7 +245,7 @@ for s,l_ in ((1,'_l'),(-1,'_r')):
     fi=ob('Fibbia'+l_,vv,[(i*M_+k,((i+1)%N)*M_+k,((i+1)%N)*M_+(k+1)%M_,i*M_+(k+1)%M_) for i in range(N) for k in range(M_)],ot); arm_(fi,lambda c:{'foot'+l_:1})
 # calze: la pelle sotto è nascosta, così non può spuntare dalla maglia
 sk=bpy.data.objects['Calze']; q=sk.modifiers.new('Liscio','SUBSURF'); q.levels=1; q.render_levels=2
-g_=body.vertex_groups.new(name='visibile'); g_.add([v.index for v in me.vertices if v.co.z>.515],1,'REPLACE'); q=body.modifiers.new('Sotto le calze','MASK'); q.vertex_group='visibile'; body.modifiers.move(len(body.modifiers)-1,0) if False else None
+g_=body.vertex_groups.new(name='visibile'); im_=body.vertex_groups.get('in manica'); im_=im_.index if im_ else -1; g_.add([v.index for v in me.vertices if v.co.z>.515 and not any(q.group==im_ for q in v.groups)],1,'REPLACE'); q=body.modifiers.new('Sotto le calze','MASK'); q.vertex_group='visibile'; body.modifiers.move(len(body.modifiers)-1,0) if False else None
 # due bottoni sulla cintura
 co,_,_,b=mat('Corno'); b.inputs['Base Color'].default_value=(*hx(0x3a2c20),1); b.inputs['Roughness'].default_value=.4
 cb=bpy.data.objects['Cintura']; tb=BVHTree.FromPolygons([v.co for v in cb.data.vertices],[tuple(p.vertices) for p in cb.data.polygons])

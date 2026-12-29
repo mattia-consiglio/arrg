@@ -27,7 +27,7 @@ export type ShipCategory = Exclude<CategoryId, 'tower' | BeastId>
 const NAVY = { sail: 0xe8eef4, sailShade: 0xc6d2de, stripe: 0x2f5fa8, flag: 0x2f5fa8 }
 const BUCCANEERS = { sail: 0x8a3a5a, sailShade: 0x6e2c47, stripe: 0xe2c48b, flag: 0x1c1d22 }
 
-const COLORS: Record<Owner | FactionId, Record<ShipCategory, Colors>> = {
+export const COLORS: Record<Owner | FactionId, Record<ShipCategory, Colors>> = {
 	navy: { boss: NAVY, flagship: NAVY, cargo: NAVY, bomb: { ...NAVY, stripe: 0x46505e }, ward: { ...NAVY, stripe: 0xd9a63f } },
 	bucs: { boss: BUCCANEERS, flagship: BUCCANEERS, cargo: BUCCANEERS, bomb: { ...BUCCANEERS, stripe: 0xd06a2c }, ward: { ...BUCCANEERS, stripe: 0x4d7f5c } },
 	player: {
