@@ -51,6 +51,6 @@ export default defineConfig({
 	build: {
 		// Three.js da solo supera la soglia predefinita.
 		chunkSizeWarningLimit: 800,
-		rollupOptions: { input: ['index.html', V2_PAGE, 'catalogo.html'] },
+		rollupOptions: { input: ['index.html', V2_PAGE, 'catalogo.html', 'confronto.html'] },
 	},
 })

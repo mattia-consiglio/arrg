@@ -4,7 +4,12 @@ import type { Island, Point } from './types'
 const CELL = 5
 const CLEARANCE = 5
 
-export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
+/** Si chiede migliaia di volte a fotogramma, e `Math.hypot` costa quindici volte tanto. */
+export const distance = (a: Point, b: Point) => {
+	const dx = a.x - b.x
+	const dz = a.z - b.z
+	return Math.sqrt(dx * dx + dz * dz)
+}
 
 /** Distanza dalla costa: negativa sulla terra, positiva in mare. */
 export type Land = Pick<Island, 'land' | 'center' | 'radius'>

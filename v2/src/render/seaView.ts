@@ -60,8 +60,10 @@ export class SeaView {
 			yield
 		}
 		yield* this.water.chart(islands, terrains)
-		this.life = new IslandLife(terrains, materials, particles)
+		const life = new IslandLife(terrains, materials, particles)
 		yield
+		yield* life.raise()
+		this.life = life
 		this.surf = new Surf(terrains, ports, atmosphere, particles)
 		yield
 		this.buoys = new Buoys(ports, islands, materials.tower, lamps)

@@ -112,12 +112,15 @@ export class Vision {
 
 	/** Qualcuno di amico lo vede adesso. */
 	sees(p: Point) {
-		return this.eyes.some(eye => distance(eye, p) <= eye.r)
+		for (const eye of this.eyes) if (distance(eye, p) <= eye.r) return true
+		return false
 	}
 
 	/** Quanto si vede bene adesso, da 0 a 1. */
 	clarity(p: Point) {
-		return Math.max(0, ...this.eyes.map(eye => sharpness(distance(eye, p), eye.r)))
+		let best = 0
+		for (const eye of this.eyes) best = Math.max(best, sharpness(distance(eye, p), eye.r))
+		return best
 	}
 
 	/** È già stato visto almeno una volta. */

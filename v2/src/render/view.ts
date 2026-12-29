@@ -8,10 +8,11 @@ import { berthAt } from '../sim/quay'
 import { seaIn, skyTime } from '../sim/seas'
 import type { BeastId, Circle, GameEvent, HitLook, Lair, Point, Port, Route, Ship, Shot, ShotLook } from '../sim/types'
 import { Acid, Bolts } from './assaults'
-import { BeastRig } from './beastRig'
+import { BeastRig, reachOf } from './beastRig'
 import { createBeastMaterials, prepareSkin, type BeastMaterials } from './beastMaterial'
 import { BEASTS, beastGeometry, beastScale, GLOWS, LURE } from './beastModel'
 import { Diagnosis, nameOf, type Scene as TestScene } from './diagnosis'
+import { gaze, SUN } from './gaze'
 import { GraphicsTrail } from './trail'
 import { HullWater } from './hullWater'
 import { merge } from './islandLife'
@@ -20,14 +21,16 @@ import { Atmosphere, patched } from './materials'
 import { Clouds } from './clouds'
 import { Lights, sourcesOf } from './lights'
 import { building } from './islandMesh'
+import { Easing, STEPS } from './easing'
 import { graded, lod } from './lod'
 import { meter } from './meter'
 import { LIGHT, type Quality } from './quality'
+import { settle } from './settle'
 import { Surf } from './surf'
 import { GLOW_ORDER, glowMesh, lampMaterial, Night } from './night'
 import { Particles } from './particles'
 import { towerGeometry, towerMuzzle } from './towerModel'
-import { castleHeight, deckHeight, shipBeam, shipHeight, muzzleOf, shipBuilt, shipGeometry, shipLights, wearOf, type ShipCategory } from './shipModel'
+import { castleHeight, deckHeight, draftShip, shipBeam, shipHeight, muzzleOf, shipBuilt, shipGeometry, shipLights, wearOf, type ShipCategory } from './shipModel'
 import { createShipMaterials, Fading } from './shipMaterial'
 import { EDITOR_SHARE, isUpright } from './screen'
 import { SeaView, type Brushes } from './seaView'
@@ -96,6 +99,9 @@ const HIDEOUT_COLOR = 0xe0402a
 const GLOW_REACH = 10
 const RISKY_ROUTE = new THREE.Color(0xff7a55)
 
+/** Di quanto le bandiere spiegate escono dal modello di una nave o di una torre. */
+const FLAGS = 6
+
 interface ShipView {
 	group: THREE.Group
 	mesh: THREE.Mesh
@@ -121,6 +127,8 @@ interface ShipView {
 	hide: BeastMaterials | null
 	rig: BeastRig | null
 	sunken: THREE.Mesh | null
+	/** Quanto lontano può arrivare un mostro dal suo centro, a grandezza 1. Zero per le navi. */
+	reach: number
 	fading: Fading
 	/** 0 intatta, 1 danneggiata, 2 in fiamme. */
 	wear: number
@@ -256,7 +264,7 @@ export class View {
 	private width = 1
 	private height = 1
 	private pixelRatio = 1
-	private slowFrames = 0
+	private readonly easing = new Easing()
 
 	constructor(
 		canvas: HTMLCanvasElement,
@@ -294,6 +302,7 @@ export class View {
 		this.brushes = { atmosphere: this.atmosphere, water: this.water, materials: this.islandMaterials, lamps: this.lamps, particles: this.particles }
 		this.walls = new Walls(this.islandMaterials, this.lamps, (a, b) => [a, b].every(n => game.world.seas[n - 1]?.open))
 		this.dark = this.darkOutside
+		this.scene.updateMatrixWorld = force => settle(this.scene, force)
 		this.scene.add(this.water.beyond, this.walls.group, this.wakes.mesh, this.hullWater.mesh, this.splashes.mesh, ...this.particles.meshes, this.tapMarks.mesh, this.bolts.mesh, this.acid.mesh)
 
 		this.balls = new THREE.InstancedMesh(
@@ -386,6 +395,7 @@ export class View {
 			`navi ${ships.size}`,
 			`palle ${balls.count}`,
 			`risoluzione ${pixelRatio.toFixed(2)}`,
+			`geometria semplificata di ${this.easing.step}`,
 			`buio ${this.dark.toFixed(1)}`,
 		].join(', ')
 	}
@@ -631,6 +641,12 @@ export class View {
 	/** I mari lontani si costruiscono dopo i pezzi di isola vicini, se avanza tempo. */
 	private build(until: number) {
 		const began = performance.now()
+		// Prima le navi: chi arriva si deve vedere presto, quindi avanzano sempre di almeno un passo.
+		for (const [look, work] of this.drafts) {
+			do if (work.next().done) this.drafts.delete(look)
+			while (this.drafts.has(look) && performance.now() < until)
+			if (performance.now() >= until) break
+		}
 		while (this.building.length && performance.now() < until) if (this.building[0].next().done) this.building.shift()
 		building.spent += performance.now() - began
 	}
@@ -640,8 +656,7 @@ export class View {
 		const { shadow } = this.sun
 		const { detail, shadows, sea, lampShadows, smoothing, cubeFog, richEffects } = quality
 		this.quality = quality
-		lod.slack = SLACK[detail]
-		this.shade = shadows === 1 ? 0.25 : detail === 2 ? 0 : 0.1
+		this.shade = shadows === 1 ? 0.25 : detail === 2 ? 0 : 0.15
 		this.clouds.enabled = cubeFog
 		this.particles.setRich(richEffects)
 		this.lights.casting = lampShadows
@@ -1054,7 +1069,7 @@ export class View {
 		const step = (reach * 2) / shadow.mapSize.x
 		const sx = Math.round(cx / step) * step
 		const sz = Math.round(cz / step) * step
-		this.sun.position.set(sx + 35, 105, sz + 75)
+		this.sun.position.set(sx + SUN.x, SUN.y, sz + SUN.z)
 		this.sun.target.position.set(sx, 0, sz)
 		// Di notte il sole non c'è: le ombre le fanno le lampade.
 		this.sunny = (1 - t) * (1 - this.dark)
@@ -1109,7 +1124,7 @@ export class View {
 		this.busy += (performance.now() - began - building.spent - this.busy) * 0.05
 		this.diagnosis?.after()
 		this.trail?.after(dt)
-		this.adaptQuality(dt)
+		this.ease(dt)
 	}
 
 	/** Le ombre semplici si rifanno un fotogramma sì e uno no: non si nota, e costano la metà. */
@@ -1178,6 +1193,9 @@ export class View {
 		// Dal centro all'angolo dell'inquadratura, misurato sul mare che si vede di sbieco.
 		const sight = (this.span / 2) * Math.hypot(this.width / this.height, 1 / Math.sin(this.angle?.pitch ?? ISO_PITCH))
 		this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+		// Mentre si carica si disegna tutto, così la scheda video ha già visto ogni cosa quando si comincia.
+		if (this.ready) gaze.at(this.frustum, this.sunny > 0.01)
+		else gaze.everywhere()
 		const detailed = this.mapBlend < 0.5
 		const knows = (p: Point) => this.game.vision.knows(p)
 		const until = performance.now() + this.spare
@@ -1187,14 +1205,13 @@ export class View {
 		this.walls.update(dt, detailed, Math.max(1, Math.min(4, this.span / 420)), knows, at => this.particles.bubbles(at.x, at.z))
 	}
 
-	/** Se il telefono fatica, abbassa la risoluzione invece di andare a scatti. */
-	private adaptQuality(dt: number) {
-		if (this.steady) return
-		this.slowFrames = Math.max(0, this.slowFrames + (dt > 1 / 40 ? 1 : -0.5))
-		if (this.slowFrames < 60 || this.pixelRatio <= 1) return
-		this.slowFrames = 0
-		this.pixelRatio = Math.max(1, this.pixelRatio - 0.25)
-		this.resize()
+	/** Se il telefono fatica, semplifica un po' la geometria. La nitidezza resta sempre piena. */
+	private ease(dt: number) {
+		if (this.steady) this.easing.reset()
+		else if (this.ready) this.easing.feel(dt)
+		const { centre, edge } = STEPS[this.easing.step]
+		lod.slack = SLACK[this.quality.detail] * centre
+		lod.edge = edge / centre
 	}
 
 	private geometryOf(ship: Ship) {
@@ -1213,11 +1230,13 @@ export class View {
 		group.add(mesh)
 		group.rotation.order = 'YXZ'
 		this.scene.add(group)
+		const arms = isBeast(ship.category) ? reachOf(ship.category, mesh.geometry) : null
 		const sunken = hide && graded(new THREE.Mesh(mesh.geometry, hide.sunken))
 		if (sunken) {
 			sunken.renderOrder = SUNKEN_ORDER
-			// I tentacoli arrivano ben oltre la sagoma a riposo.
-			mesh.frustumCulled = sunken.frustumCulled = false
+			// I tentacoli arrivano ben oltre la sagoma a riposo, e la forma la decide lo shader: la misura si dà a mano.
+			Object.assign(mesh, { boundingSphere: arms })
+			Object.assign(sunken, { boundingSphere: arms })
 			group.add(sunken)
 		}
 		const light = isBeast(ship.category) && GLOWS[ship.category]
@@ -1240,15 +1259,24 @@ export class View {
 			lights.renderOrder = GLOW_ORDER
 			group.add(lights)
 		}
-		return { group, mesh, lights, level: ship.level, category: ship.category, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, lean: 0, heading: ship.heading, glow, lure: lureLight, stroke: ship.id * 1.7, hide, rig, sunken, fading: new Fading(mesh, skin), wear: 0 }
+		return { group, mesh, lights, level: ship.level, category: ship.category, kick: 0, kickSpeed: 0, phase: ship.id * 1.7, spray: 0, heel: 0, trim: 0, lean: 0, heading: ship.heading, glow, lure: lureLight, stroke: ship.id * 1.7, hide, rig, sunken, reach: arms?.radius ?? 0, fading: new Fading(mesh, skin), wear: 0 }
 	}
 
 	/** Quando si può preparare il prossimo modello di chi non si vede. */
 	private nextModel = 0
+	/** Le navi in cantiere: i modelli mai visti si costruiscono un pezzo per volta. */
+	private readonly drafts = new Map<string, Generator>()
+
+	/** Il modello di una nave è pronto? Se no lo si mette in cantiere. Durante il caricamento si costruisce subito. */
+	private afloat(ship: Ship) {
+		if (!this.ready || ship.category === 'tower' || isBeast(ship.category) || shipBuilt(ship)) return true
+		const look = `${ship.faction ?? ship.owner} ${ship.category} ${ship.level}`
+		if (!this.drafts.has(look)) this.drafts.set(look, draftShip(ship))
+		return false
+	}
 
 	private syncShips(dt: number) {
 		const alive = new Set<number>()
-		let sculpted = false
 		for (const ship of this.game.world.ships) {
 			alive.add(ship.id)
 			let view = this.ships.get(ship.id)
@@ -1257,7 +1285,10 @@ export class View {
 				if (this.time < this.nextModel) continue
 				this.nextModel = this.time + MODEL_EVERY
 			}
-			if (!view) this.ships.set(ship.id, (view = this.makeShip(ship)))
+			if (!view) {
+				if (!this.afloat(ship)) continue
+				this.ships.set(ship.id, (view = this.makeShip(ship)))
+			}
 			view.group.visible = this.game.sees(ship) || (ship.category === 'tower' && this.game.vision.knows(ship))
 			if (this.absent.has(ship.id)) view.group.visible = false
 			if (view.glow) view.glow.mesh.visible = view.group.visible
@@ -1266,12 +1297,12 @@ export class View {
 				view.group.position.set(ship.x, 0, ship.z)
 				view.group.rotation.y = this.game.world.ports.find(i => i.id === ship.guards)?.dockHeading ?? 0
 				view.group.scale.setScalar(this.shipScale)
+				view.mesh.castShadow = gaze.shades(view.mesh, FLAGS)
 				continue
 			}
-			// Un modello mai visto si costruisce uno per fotogramma: intanto la nave tiene quello vecchio.
+			// Finché il modello nuovo non è pronto la nave tiene quello vecchio.
 			const changed = view.level !== ship.level || view.category !== ship.category
-			if (changed && (isBeast(ship.category) || shipBuilt(ship) || !sculpted)) {
-				sculpted ||= !isBeast(ship.category) && !shipBuilt(ship)
+			if (changed && this.afloat(ship)) {
 				view.level = ship.level
 				view.category = ship.category
 				view.mesh.geometry = this.geometryOf(ship)
@@ -1298,6 +1329,7 @@ export class View {
 				Math.sin(swell * 0.9 + 1) * 0.045 + view.kick + view.heel,
 			)
 			view.group.scale.setScalar(this.shipScale)
+			view.mesh.castShadow &&= gaze.shades(view.mesh, FLAGS)
 			if (!this.inSight(ship)) continue
 			this.addHullWater(ship, view.fading.share)
 			this.leaveWake(ship, view, dt)
@@ -1407,7 +1439,12 @@ export class View {
 		group.scale.set(size * (1 + pulse), size * (1 - pulse), size * (1 + pulse))
 		const target = this.game.ship(ship.targetId)
 		const prey = target && !isBeast(target.category) && target.category !== 'tower' ? { ship: target, deck: deckHeight(target.level) * this.shipScale, top: shipHeight(target.level) * this.shipScale, beam: shipBeam(target.category, target.level) * this.shipScale, length: shipLength(target.level) * this.shipScale, castle: castleHeight(target.level) * this.shipScale } : null
-		view.rig?.update(dt, t, ship, prey, group)
+		// Chi attacca può arrivare più lontano del solito: finché combatte si disegna sempre.
+		view.mesh.frustumCulled = !ship.assault
+		if (view.sunken) view.sunken.frustumCulled = !ship.assault
+		view.mesh.castShadow &&= !!ship.assault || gaze.shades(view.mesh)
+		const { x, y, z } = group.position
+		view.rig?.update(dt, t, ship, prey, group, gaze.meets(x, y, z, view.reach * size * 1.1))
 		if (prey && view.rig?.tips.length) this.discharge(ship, prey.ship, view.rig.tips)
 		if (this.mapBlend < 0.5)
 			for (const { at, power } of view.rig?.splashes ?? []) {

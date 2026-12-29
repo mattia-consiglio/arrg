@@ -4,7 +4,7 @@ import { ledge, stone } from './crags'
 import { BLADES, flotsam, tuft } from './flora'
 import type { IslandMaterials } from './islandSkin'
 import { sourcesOf, type Lights } from './lights'
-import { graded, layer, thinned } from './lod'
+import { graded, layer, lod, thinned } from './lod'
 import { GLOW_ORDER } from './night'
 import { mix, smooth } from './sculpt'
 import type { Surface, Terrain } from './terrain'
@@ -47,8 +47,6 @@ const MIDDLE = 0.1
 const DISTANT = 0.25
 /** Dove cade l'ombra della cima dell'albero più alto: il sole sta sempre dalla stessa parte, e un riquadro alle spalle dell'ombra non serve. */
 const SHADOW_FALL = new THREE.Vector3(-35, 0, -75).multiplyScalar(14 / 105)
-/** Quanto conta stare ai bordi dell'inquadratura invece che al centro, dove si guarda. */
-const ASIDE = 0.5
 
 /** Quanto lontano si preparano i riquadri che non si vedono ancora. */
 const SOON = 130
@@ -167,7 +165,7 @@ export class IslandMesh {
 		building.spent += performance.now() - began
 		for (const chunk of this.chunks) {
 			const { far, near, bounds } = chunk
-			chunk.weight = 1 - ASIDE * smooth(0.25, 1, away(chunk) / sight)
+			chunk.weight = 1 - (1 - 1 / lod.edge) * smooth(0.25, 1, away(chunk) / sight)
 			// Chi sta fuori dall'inquadratura conta solo se la sua ombra ci arriva dentro.
 			const casts = frustum.intersectsBox(chunk.box) || frustum.intersectsBox(this.around.copy(chunk.box).translate(SHADOW_FALL))
 			for (const model of [far, near]) for (const mesh of model?.solids ?? []) mesh.castShadow = casts

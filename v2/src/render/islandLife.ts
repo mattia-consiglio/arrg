@@ -5,6 +5,7 @@ import type { GoodId, Point, Port, Ship } from '../sim/types'
 import { CRAFTS, hearth, LAMP_HEIGHT, MILL, millArms } from './buildings'
 import { Builder } from './builder'
 import { Cast } from './figures'
+import { gaze } from './gaze'
 import type { IslandMaterials } from './islandSkin'
 import { LAMPLIGHT, type Lights } from './lights'
 import { GLOW_ORDER } from './night'
@@ -146,6 +147,9 @@ const made = (draw: (b: Builder) => void) => {
 	return b.geometry()
 }
 
+/** Fin dove arriva un paese, dal suo centro: lì si guarda che cosa ingombra prima di farci abitare qualcuno. */
+const VILLAGE = 34
+
 /** Le ore in cui si cucina: a pranzo e a cena. */
 const MEALS = [[11.5, 13.5], [18, 20]]
 
@@ -184,10 +188,22 @@ export class IslandLife {
 	) {
 		this.cast = new Cast(materials)
 		this.group.add(this.cast.group)
-		for (const terrain of terrains) {
-			for (const quarter of terrain.quarters) this.settle(terrain, quarter, materials.solid)
+	}
+
+	/** Popola le isole un paese per volta: tutti insieme fermerebbero il gioco per un attimo. */
+	*raise() {
+		for (const terrain of this.terrains) {
+			for (const quarter of terrain.quarters) {
+				yield* terrain.obstacles.survey(quarter.site, VILLAGE)
+				yield
+				this.settle(terrain, quarter, this.materials.solid)
+				yield
+			}
+			// Solo adesso che ogni paese ha messo i suoi ingombri.
+			for (const { site } of terrain.quarters) yield* terrain.walks.learn(site, VILLAGE)
 			this.wagons.push(...wagonsOf(terrain))
 			this.flocks.push({ center: terrain.island.center, radius: terrain.island.radius })
+			yield
 		}
 	}
 
@@ -247,6 +263,7 @@ export class IslandLife {
 		this.cast.begin()
 		for (const settlement of this.settlements) {
 			const { quarter, folk, chimneys } = settlement
+			folk.castShade()
 			if (Math.hypot(quarter.site.x - focus.x, quarter.site.z - focus.z) > NEAR || !knows(quarter.site)) continue
 			// Nei porti nemici si lavora sempre: del loro magazzino non si sa nulla. Un magazzino pieno non ferma nessuno: si vede dal pannello.
 			const { port } = quarter
@@ -274,6 +291,7 @@ export class IslandLife {
 			// Il vento non si ferma mai. Senza grano, o di notte, le pale girano a vuoto più piano.
 			const busy = !rest && (job === 'work' ? isWorking(port) : isStepWorking(port))
 			mesh.rotation.z -= dt * (busy ? 0.9 : 0.35) * (1 + 0.18 * Math.sin(time * 0.55 + mesh.position.x * 0.05))
+			mesh.castShadow = gaze.shades(mesh)
 		}
 		this.beam.uniforms.uPower.value = dark * 1.15
 		this.beam.uniforms.uTime.value = time

@@ -16,10 +16,13 @@ const seaHash = (x: number, y: number) => {
 	return fract((a + b) * a)
 }
 const seaNoise = (x: number, y: number) => {
-	const [i, j] = [Math.floor(x), Math.floor(y)]
-	const [u, v] = [x - i, y - j].map(f => f * f * (3 - 2 * f))
-	const row = (k: number) => seaHash(i, j + k) * (1 - u) + seaHash(i + 1, j + k) * u
-	return row(0) * (1 - v) + row(1) * v
+	const i = Math.floor(x)
+	const j = Math.floor(y)
+	const u = (x - i) ** 2 * (3 - 2 * (x - i))
+	const v = (y - j) ** 2 * (3 - 2 * (y - j))
+	const near = seaHash(i, j) * (1 - u) + seaHash(i + 1, j) * u
+	const far = seaHash(i, j + 1) * (1 - u) + seaHash(i + 1, j + 1) * u
+	return near * (1 - v) + far * v
 }
 const surfTurn = ({ x, z }: Point, time: number) => time * PACE + seaNoise(x * 0.021, z * 0.021) * 3 + seaNoise(x * 0.09, z * 0.09) * 0.4
 

@@ -1,4 +1,4 @@
-import { grade, graded } from './lod'
+import { grade, graded, twin } from './lod'
 import * as THREE from 'three'
 import type { GoodId } from '../sim/types'
 import { BODY, FIST, FORE, HANDLE, HANDS, HIP, HIPS, HOLD, HOLDS, LIP, NECK, PRESS, SHOULDER, SHOULDERS, UPPER, type Grip } from './body'
@@ -9,6 +9,7 @@ import { ARM, BONE, CLOTHES, DRAPE, SEAT } from './clothes'
 import { BONES, type IslandMaterials } from './islandSkin'
 import { mix, smooth, type P } from './sculpt'
 import { hash } from './voxel'
+import { gaze } from './gaze'
 import { ANKLE, BALL, footAt, hipAt, hoofAt, SHIN, THIGH, TROT, type March } from './gait'
 
 /** I corpi di chi vive sulle isole: persone, asini, carretti e gabbiani, fatti di pezzi disegnati tutti insieme. */
@@ -295,14 +296,22 @@ function spot() {
 	return disc
 }
 
-const made = (draw: (b: Builder) => void) => {
-	const b = new Builder()
-	draw(b)
-	return b.geometry()
-}
 
 /** Quanto sono grandi, in metri, i particolari che una persona perde da lontano. */
 const GRADES = [0.03, 0.08, 0.16]
+
+const known = new Map<(b: Builder) => void, THREE.BufferGeometry>()
+/** Un pezzo pronto da disegnare. Si costruisce una volta sola: la gente di ogni mare usa gli stessi modelli. */
+function made(draw: (b: Builder) => void) {
+	let geometry = known.get(draw)
+	if (!geometry) {
+		const b = new Builder()
+		draw(b)
+		known.set(draw, (geometry = grade(b.geometry(), GRADES)))
+		geometry.computeBoundingSphere()
+	}
+	return geometry
+}
 
 /** Tutti i pezzi di tutti: ogni fotogramma si svuota e si riempie di nuovo. */
 export class Cast {
@@ -318,8 +327,9 @@ export class Cast {
 
 	constructor({ solid, shadow, clothes }: IslandMaterials) {
 		const hang = <K extends string>(into: Record<K, THREE.InstancedMesh>, name: K, geometry: THREE.BufferGeometry, most: number, look: THREE.Material, dark: THREE.Material, shades: boolean) => {
-			const mesh = graded(new THREE.InstancedMesh(grade(geometry, GRADES), look, most))
+			const mesh = graded(new THREE.InstancedMesh(geometry, look, most))
 			mesh.customDepthMaterial = dark
+			// Chi è fuori dall'inquadratura lo si scarta uno per uno, prima di aggiungerlo.
 			mesh.frustumCulled = false
 			mesh.castShadow = shades
 			mesh.receiveShadow = true
@@ -331,7 +341,7 @@ export class Cast {
 		for (const name of Object.keys(PARTS) as Part[]) hang(this.parts, name, made(PARTS[name]), MOST[name] ?? USUAL, solid, shadow, !SHADELESS.has(name))
 		const worn = clothes(this.skeletons)
 		for (const name of Object.keys(CLOTHES) as Garment[]) {
-			const geometry = made(CLOTHES[name])
+			const geometry = twin(made(CLOTHES[name]))
 			geometry.setAttribute('aRow', new THREE.InstancedBufferAttribute(new Float32Array(PEOPLE), 1))
 			hang(this.clothes, name, geometry, PEOPLE, worn.solid, worn.shadow, !OVER.has(name))
 		}
@@ -354,7 +364,7 @@ export class Cast {
 
 	put(part: Part, matrix: THREE.Matrix4, hex = WHITE) {
 		const mesh = this.parts[part]
-		if (mesh.count >= mesh.instanceMatrix.count) return
+		if (mesh.count >= mesh.instanceMatrix.count || !gaze.holds(mesh.geometry, matrix)) return
 		mesh.setMatrixAt(mesh.count, matrix)
 		mesh.setColorAt(mesh.count++, this.color.setHex(hex))
 	}
@@ -574,9 +584,15 @@ const limb = (from: THREE.Vector3, to: THREE.Vector3, long: number, [x, y, z]: P
 /** Il gomito sta giù, in fuori e indietro. */
 const LOW: P = [0.55, -0.7, -0.75]
 
-/** Disegna una persona nella sua posa. */
+/** Quanto è larga una persona attorno alla vita, con tutto ciò che può avere in mano o in testa. */
+export const SPREAD = 2.6
+/** Chi pesca ha una canna lunga. */
+export const CAST_OUT = 5
+
+/** Disegna una persona nella sua posa, se si vede. */
 export function drawPerson(cast: Cast, look: Look, { x, y, z, heading, march, gesture, beat, load }: Pose) {
 	const { size, broad, manner } = look
+	if (!gaze.meets(x, y + HIP * size, z, (gesture === 'rod' ? CAST_OUT : SPREAD) * size)) return
 	/** Quanto si cammina, da 0 a 1, e a che punto si è: a zero il tallone destro tocca terra. */
 	const pace = march ? Math.min(1, march.reach / 0.34) : 0
 	const round = (march?.phase ?? 0) * TAU

@@ -1,17 +1,11 @@
 import * as THREE from 'three'
-import { Builder } from './builder'
+import { Builder, type Span } from './builder'
 
 /**
  * Livelli di dettaglio. Un modello resta uno solo: nella stessa geometria, dopo i suoi triangoli, se ne aggiungono altri
  * più grandi che usano gli stessi vertici. Per cambiare livello basta dire alla scheda video quale tratto disegnare:
  * niente da costruire o da caricare mentre si gioca, quindi nessuno scatto.
  */
-
-/** Un tratto dell'indice: da dove parte e quanto è lungo. */
-export interface Span {
-	start: number
-	count: number
-}
 
 /** Una foglia ha al massimo tanti vertici: il resto sono tronchi, rami e masse. */
 const LEAF = 9
@@ -173,15 +167,41 @@ export function layer(geometry: THREE.BufferGeometry, full: ArrayLike<number>, c
 	return geometry
 }
 
-/** Prepara i livelli semplici di un modello, una volta sola: ognuno perde i particolari più piccoli di `cells` metri. */
-export function grade(geometry: THREE.BufferGeometry, cells: number[]) {
-	if (grades.has(geometry)) return geometry
+/** Lo stesso modello, livelli compresi, per chi deve aggiungerci numeri suoi: i vertici restano quelli, non si copiano. */
+export function twin(geometry: THREE.BufferGeometry) {
+	const copy = new THREE.BufferGeometry()
+	for (const [name, attribute] of Object.entries(geometry.attributes)) copy.setAttribute(name, attribute)
+	copy.setIndex(geometry.getIndex())
+	const list = grades.get(geometry)
+	if (list) {
+		copy.setDrawRange(0, list[0].count)
+		grades.set(copy, list)
+	}
+	copy.boundingSphere = geometry.boundingSphere?.clone() ?? null
+	return copy
+}
+
+/** Prepara i livelli semplici di un modello, una volta sola: ognuno perde i particolari più piccoli di `cells` metri, e ciò che sta `inside`. */
+export function grade(geometry: THREE.BufferGeometry, cells: number[], inside: Span[] = []) {
+	for (const _ of grading(geometry, cells, inside)) void _
+	return geometry
+}
+
+/** Lo stesso, un livello per volta: chi chiama decide quanti farne prima di tornare al gioco. */
+export function* grading(geometry: THREE.BufferGeometry, cells: number[], inside: Span[] = []) {
+	if (grades.has(geometry)) return
 	const at = geometry.getAttribute('position').array
 	const normals = geometry.getAttribute('normal').array
 	const full = geometry.getIndex()?.array ?? Uint32Array.from({ length: at.length / 3 }, (_, i) => i)
 	const wind = geometry.getAttribute('aWind') ?? geometry.getAttribute('cloth')
 	const flag = (i: number) => !!wind && wind.getY(i) > 0
-	return layer(geometry, full, cells.map(cell => ({ cell, index: thin(at, normals, full, cell, flag) })))
+	const outer = inside.length ? Uint32Array.from(full).filter((_, i) => !inside.some(({ start, count }) => i >= start && i < start + count)) : full
+	const coarser: { cell: number; index: number[] }[] = []
+	for (const cell of cells) {
+		coarser.push({ cell, index: thin(at, normals, outer, cell, flag) })
+		yield
+	}
+	layer(geometry, full, coarser)
 }
 
 /** Quanti dettagli mostrare adesso. Lo decide la visuale a ogni fotogramma, e lo leggono tutti i modelli a livelli. */
@@ -190,6 +210,8 @@ export const lod = {
 	grain: Infinity,
 	/** Quanti punti può essere grande un particolare prima che valga la pena disegnarlo. */
 	slack: 0,
+	/** Quante volte tanto lo è al bordo dell'inquadratura, dove si guarda meno. */
+	edge: 2,
 	/** Lo stesso per le ombre, in metri: sono sfumate, e i particolari non si vedrebbero comunque. */
 	shade: 0,
 }
