@@ -150,8 +150,8 @@ const materials = typeof document === 'undefined' ? Promise.resolve() : Promise.
 
 /** Quanta superficie copre un giro di ogni materia: vedi v2/blender/comune/tessere.py. */
 const SPANS = [[1, 1], [4.8, 2.4], [1, 1], [1.6, 1.6], [2, 2], [12.566, 6.2832], [2, 2], [1, 1],
-	// Rametti, fronda, erba, scorze; poi muro, conci, roccia, intonaco, coppi, paglia, pelo, terra, sabbia, prato, squame, crine, ciuffo di pino, mattoni.
-	[1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1.2, 1.2], [1, 1], [2.4, 2.4], [2.4, 2.4], [3.2, 3.2], [3.6, 3.6], [1.7, 1.9], [1.6, 1.6], [0.5, 0.5], [2.2, 2.2], [3.2, 3.2], [1.6, 1.6], [2, 2], [1, 1], [1, 1], [1.8, 1.8]]
+	// Rametti, fronda, erba, scorze; poi muro, conci, roccia, intonaco, coppi, paglia, pelo, terra, sabbia, prato, squame, crine, ciuffo di pino, mattoni, pelle bagnata.
+	[1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1.2, 1.2], [1, 1], [2.4, 2.4], [2.4, 2.4], [3.2, 3.2], [3.6, 3.6], [1.7, 1.9], [1.6, 1.6], [0.5, 0.5], [2.2, 2.2], [3.2, 3.2], [1.6, 1.6], [2, 2], [1, 1], [1, 1], [1.8, 1.8], [1.6, 1.6]]
 
 /** Legno, tela, ferro, vetro, corda e doratura, presi dalla pila. `aGrain.z` dice quale. */
 export const pictured = (shader: Shader) => {

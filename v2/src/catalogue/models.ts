@@ -234,6 +234,15 @@ fineShips('Nave molto danneggiata', 'Prova: sotto un terzo', 'flagship', 5, 2)
 
 const monsters = group('B', 'Mostri')
 for (const kind of BEASTS) monsters(CATEGORIES[kind].name, 'Mostro marino, qui a riposo', s => s.monster(kind))
+for (const [kind, name, loop, note] of [
+	['crab', 'granchio', 4, 'la corazza granulosa, le chele che si aprono e i balani sul dorso'],
+	['shark', 'squalo', 2.4, 'nuota piegando tutto il corpo, dalla testa alla coda'],
+	['octopus', 'polpo', 6, 'otto braccia con le ventose, e il mantello che respira'],
+	['jelly', 'medusa', 4, 'la campana pulsa e di notte rischiara il mare'],
+	['angler', 'pescatrice', 4, 'l’esca dondola e di notte è una lanterna'],
+	['serpent', 'serpente', 4, 'le spire scorrono e la testa ondeggia'],
+	['kraken', 'kraken', 7, 'dieci braccia, pinne e occhi che di notte ardono'],
+] as const) monsters(`${CATEGORIES[kind].name} da Blender`, `Prova: ${note}`, s => s.fineMonster(`mostri/${name}1`, kind, loop), [`mostri/${name}1`])
 
 const scenes = group('C', 'Composizioni')
 scenes('Merci accatastate', 'Casse, botti e sacchi uno sull’altro', s => {

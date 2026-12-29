@@ -101,7 +101,7 @@ const surface = (shader: Shader) => {
 		.replace(
 			'#include <emissivemap_fragment>',
 			`float rim = 1.0 - abs(normal.z);
-			totalEmissiveRadiance += vec3(0.34, 0.50, 0.62) * rim * rim * rim * (kind == 4 ? 0.5 : kind == 3 ? 0.25 : 0.0);
+			totalEmissiveRadiance += vec3(0.34, 0.50, 0.62) * rim * rim * rim * (kind == 4 ? 0.5 : kind == 3 || kind == 25 || kind == 29 ? 0.25 : 0.0);
 			if (kind == 6) {
 				vec3 bounce = reflect(-normalize(vViewPosition), normal);
 				float upward = dot(bounce, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
@@ -109,6 +109,10 @@ const surface = (shader: Shader) => {
 			}`,
 		)
 }
+
+/** Ciò che fa luce da sé su un corpo che si muove: segue gli stessi momenti e sta sopra il velo della notte. */
+export const createGlowMaterial = (living: Living) =>
+	patched(new THREE.MeshBasicMaterial({ name: 'luci vive', vertexColors: true, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), lively(living))
 
 /** Le pelli di ciò che sta sulle isole ed è fatto con Blender: piante, bestie, rocce, edifici. */
 export const createLandMaterials = ({ time }: Atmosphere, living?: Living) => {

@@ -153,6 +153,19 @@ def gemma():
 def acceso(forza):
     """Ciò che arde: il colore è quello del punto."""
     q = Nodi('Acceso'); e = q.n('Emission'); q.l(q.tinta(), e.inputs[0]); e.inputs[1].default_value = forza; q.l(e.outputs[0], q.out.inputs[0]); return q.m
+def viscida(guscio=False):
+    """Pelle bagnata di mostro: pori, vene, macchioline di colore, pieghe più scure e un velo d'acqua sopra."""
+    q = Nodi('Guscio' if guscio else 'Pelle viscida'); p = q.posto(); a, b, m = q.rumore(p, 9, 7, .62), q.rumore(p, 42, 5, .6), q.rumore(p, 2.2, 6, .6); c = q.mescola(.7, q.tinta(), q.rampa(a, (.32, .45), (.68, 1.3)), 'MULTIPLY'); c = q.mescola(.6, c, q.rampa(m, (.35, .55), (.65, 1.25)), 'MULTIPLY')
+    v = q.n('TexVoronoi'); q.l(p, v.inputs['Vector']); v.inputs['Scale'].default_value = 34 if not guscio else 22; mac = q.math('MULTIPLY', q.rampa(v.outputs['Distance'], (.22, 1.), (.38, 0.)), q.rampa(q.rumore(p, 5, 4, .6), (.42, 0.), (.60, 1.))); c = q.mescola(q.math('MULTIPLY', mac, .55), c, (.10, .035, .05)); chi = q.rampa(q.rumore(p, 6.5, 3, .5), (.62, 0.), (.72, 1.)); c = q.mescola(q.math('MULTIPLY', chi, .22), c, (.85, .70, .62))
+    ao = q.n('AmbientOcclusion', samples=6); ao.inputs['Distance'].default_value = .35; c = q.mescola(.85, c, q.rampa(ao.outputs['AO'], (.25, (.28, .16, .18)), (.95, (1, 1, 1))), 'MULTIPLY')
+    q.set(Base_Color=c, Roughness=q.math('ADD', .34 if not guscio else .40, q.math('MULTIPLY', a, .30)), Normal=q.rilievo(q.math('ADD', q.math('ADD', a, q.math('MULTIPLY', b, .45)), q.math('MULTIPLY', mac, .5)), .5, .022)); i = q.b.inputs; i['Subsurface Weight'].default_value = 0. if guscio else .10; i['Subsurface Radius'].default_value = (.10, .04, .03); i['Coat Weight'].default_value = .45; q.l(q.rampa(m, (.35, .06), (.7, .38)), i['Coat Roughness']); return q.m
+def bulbo():
+    q = Nodi('Occhio'); q.set(Base_Color=q.tinta(), Roughness=.22); i = q.b.inputs; i['Coat Weight'].default_value = 1.; i['Coat Roughness'].default_value = .02; i['Subsurface Weight'].default_value = .1; i['Subsurface Radius'].default_value = (.03, .02, .02); return q.m
+def gelatina():
+    """Il corpo della medusa: quasi acqua, colorata, che di notte manda luce propria."""
+    def fai(notte):
+        q = Nodi('Gelatina'); c = q.tinta(); p = q.posto(); q.set(Base_Color=c, Roughness=.12, Normal=q.rilievo(q.rumore(p, 7, 4, .5), .15, .01), Emission_Color=c); i = q.b.inputs; i['IOR'].default_value = 1.12; i['Transmission Weight'].default_value = .86; i['Subsurface Weight'].default_value = .25; i['Subsurface Radius'].default_value = (.12, .2, .22); i['Coat Weight'].default_value = .6; i['Emission Strength'].default_value = .38 if notte else .05; return q.m
+    return fai
 def crine():
     q = Nodi('Crine'); u = q.uv(); n = q.rumore(q.vec(u, (60, 1.5, 1)), 1., 3, .6); q.set(Base_Color=q.mescola(1., q.tinta(), q.rampa(n, (.3, .6), (.7, 1.4)), 'MULTIPLY'), Roughness=.42); q.b.inputs['Specular IOR Level'].default_value = .5; return q.m
 class Pigro(dict):
@@ -162,7 +175,7 @@ class Pigro(dict):
     def __missing__(s, k): s[k] = v = s.fare[k](); return v
     def get(s, k, d=None): return s[k] if k in s.fare else d
 def natura(notte=False):
-    f = foglia(); d = {k: (lambda m=m: m) for k, m in _piante(f).items()}; d.update({k: (lambda k=k: tessera(k)) for k in PIETRE}); d.update({2: lambda: tela(), 3: ferro, 4: vetro, 5: corda, 6: oro, 26: crine, 32: pietra, 33: lambda: pietra('Cotto', True), 34: acqua, 35: gemma, ('luci', 4): lambda: lume(10. if notte else 0., vista=1.8), ('fuoco', 0): lambda: acceso(7. if notte else 2.6), ('fiamma', 0): lambda: acceso(12. if notte else 3.6)}); return Pigro(d)
+    f = foglia(); d = {k: (lambda m=m: m) for k, m in _piante(f).items()}; d.update({k: (lambda k=k: tessera(k)) for k in PIETRE}); d.update({2: lambda: tela(), 3: ferro, 4: vetro, 5: corda, 6: oro, 26: crine, 32: pietra, 33: lambda: pietra('Cotto', True), 29: viscida, 37: bulbo, 38: lambda: viscida(True), 34: acqua, 35: gemma, 36: lambda: gelatina()(notte), ('luci', 0): lambda: acceso(2.4 if notte else .5), ('luci', 4): lambda: lume(10. if notte else 0., vista=1.8), ('fuoco', 0): lambda: acceso(7. if notte else 2.6), ('fiamma', 0): lambda: acceso(12. if notte else 3.6)}); return Pigro(d)
 def _piante(f):
     ago = foglia('Ago', 1., .5, .25); return {0: liscio(), 1: legno(bagnato=False), 8: f, 9: ago, 10: foglia('Fronda', 1.2, .45, .35), 11: f, 12: foglia('Erba', 1., .55, .4), 13: corteccia(), 14: corteccia(True)}
 

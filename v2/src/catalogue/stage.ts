@@ -3,7 +3,7 @@ import { isBeast } from '../sim/data'
 import { Game } from '../sim/game'
 import type { BeastId, Ship } from '../sim/types'
 import { createBeastMaterials } from '../render/beastMaterial'
-import { beastGeometry } from '../render/beastModel'
+import { beastGeometry, GLOWS } from '../render/beastModel'
 import { BeastRig } from '../render/beastRig'
 import { Builder } from '../render/builder'
 import type { Bearer } from '../render/bearer'
@@ -13,7 +13,7 @@ import { March } from '../render/gait'
 import { createIslandMaterials } from '../render/islandSkin'
 import { Atmosphere } from '../render/materials'
 import { LAMPLIGHT, Lights, sourcesOf, type Source } from '../render/lights'
-import { GLOW_ORDER, lampMaterial, Night } from '../render/night'
+import { GLOW_ORDER, glowMesh, lampMaterial, Night } from '../render/night'
 import { pondMesh } from '../render/pond'
 import type { SkinId } from '../render/islandSkin'
 import { beamShape, beamMaterial } from '../render/islandLife'
@@ -22,7 +22,7 @@ import { hash } from '../render/voxel'
 import { createShipMaterials } from '../render/shipMaterial'
 import { COLORS, shipGeometry, shipLights, type ShipCategory } from '../render/shipModel'
 import { fineModel, painted } from '../render/fine'
-import { createLandMaterials } from '../render/fineLand'
+import { createGlowMaterial, createLandMaterials } from '../render/fineLand'
 import { stowed } from '../render/wagons'
 
 /** Ciò che si muove: riceve il tempo e quanto ne è passato. */
@@ -71,6 +71,8 @@ export class Stage {
 	private readonly lamp = lampMaterial()
 	/** Le luci di ogni modello, e chi ne ferma il chiarore. */
 	private panes: { mesh: THREE.Object3D; sources: Source[] }[] = []
+	/** Ciò che splende sui mostri, e il chiarore che mandano attorno. */
+	private glares: { material: THREE.Material; share: number; at?: THREE.Object3D; color?: THREE.Color }[] = []
 	private people: { x: number; z: number; size: number }[] = []
 	private buoys: Buoys[] = []
 	/** Quanto è notte, da 0 a 1. */
@@ -114,6 +116,7 @@ export class Stage {
 		for (const old of this.trash.splice(0)) old.dispose()
 		this.frames = []
 		this.panes = []
+		this.glares = []
 		this.people = []
 		this.helper = null
 		this.buoys = []
@@ -262,7 +265,9 @@ export class Stage {
 		this.scene.background = dark ? this.sky.night : this.sky.day
 		this.veil.update(dark)
 		lights.begin()
+		for (const { material, share } of this.glares) material.opacity = dark * share
 		if (dark) {
+			for (const { at, color, share } of this.glares) if (at && color) lights.add({ x: at.position.x, y: at.position.y, z: at.position.z, floor: 0, reach: 14, color, power: dark * share * 1.3 })
 			for (const { mesh, sources } of this.panes) lights.addSources(sources, mesh.matrixWorld, 0, dark, this.time)
 			if (this.helper) lights.add({ ...this.helper, y: 1.2, floor: 0, color: LAMPLIGHT, vague: true, power: dark * 0.55 })
 			for (const { x, z, size } of this.people) lights.block({ x, z, floor: 0, r: 0.24 * size, high: 1.8 * size })
@@ -470,6 +475,39 @@ export class Stage {
 			step.value.set(time * 2.5, THREE.MathUtils.smoothstep(turn, 0, 0.08) * (1 - THREE.MathUtils.smoothstep(turn, 0.6, 0.7)))
 			mesh.position.y = y + Math.sin(turn * Math.PI * 2) * 0.06 * size
 		})
+	}
+
+	/** Un mostro fatto con Blender: ogni suo gesto sta nella figura dei movimenti, e le sue luci lo seguono. */
+	fineMonster(name: string, kind: BeastId, loop: number) {
+		this.land = { top: 'sea' }
+		const model = fineModel(name)
+		if (!model) return
+		const step = { value: new THREE.Vector2(0, 1) }
+		const skins = createLandMaterials(this.atmosphere, { moves: model.moves.corpo, step })
+		this.trash.push(skins.solid, skins.shadow)
+		const mesh = this.add(new THREE.Mesh(model.parts.corpo, skins.solid), 0, 0, 0.35)
+		mesh.customDepthMaterial = skins.shadow
+		mesh.frustumCulled = false
+		if (model.parts.luci) {
+			const material = createGlowMaterial({ moves: model.moves.luci, step })
+			const lit = new THREE.Mesh(model.parts.luci, material)
+			lit.renderOrder = GLOW_ORDER
+			lit.frustumCulled = false
+			mesh.add(lit)
+			this.trash.push(material)
+			this.glares.push({ material, share: 1 })
+		}
+		const color = GLOWS[kind]
+		if (color) {
+			const halo = glowMesh(color, kind === 'jelly' ? 7 : 6, kind === 'jelly')
+			halo.mesh.position.set(0, 0.03, 0)
+			if (kind === 'angler') halo.mesh.position.set(Math.sin(0.35) * 5, 0.03, Math.cos(0.35) * 5)
+			this.scene.add(halo.mesh)
+			this.trash.push({ dispose: () => (this.scene.remove(halo.mesh), halo.material.dispose()) })
+			this.glares.push({ material: halo.material, share: 0.45, at: halo.mesh, color: halo.material.color })
+		}
+		this.loop = loop
+		this.frames.push(time => void (step.value.x = time / loop))
 	}
 
 	/** Un mostro a riposo, con le sue braccia che si muovono. */
