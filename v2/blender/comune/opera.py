@@ -26,6 +26,14 @@ def scatolina(n, tondo, seme, rugoso=.05):
     r = np.random.RandomState(seme); K = r.normal(0, 2.2, (5, 3)); f = r.rand(5) * 6; Q = Q * (1 + rugoso * np.sin(Q @ K.T + f).sum(1) / 3)[:, None]
     return Q / 2, N, F, np.zeros((len(P), 2))
 
+def intero(P, N, F):
+    """Tiene solo il pezzo più grande: le schegge staccate resterebbero a mezz'aria."""
+    c = np.arange(len(P))
+    while True:
+        m = c[F].min(1); d = c.copy(); np.minimum.at(d, F.ravel(), np.repeat(m, F.shape[1])); d = d[d]; d = d[d]
+        if (d == c).all(): break
+        c = d
+    k = np.bincount(c).argmax(); ok = c == k; n = np.cumsum(ok) - 1; return P[ok], N[ok], n[F[ok[F[:, 0]]]]
 def blocchi(P, lato, seme):
     """Roccia spaccata: ogni blocco sporge a modo suo, con una faccia inclinata, e tra un blocco e l'altro corre una crepa."""
     Q = P / lato * V(1, 1.35, 1); I = np.floor(Q).astype(int); d1 = np.full(len(P), 9.); d2 = d1.copy(); v = np.zeros(len(P))
@@ -52,6 +60,7 @@ class Opera(Cantiere):
         # le figure ripetute sono un poco più scure dei pezzi veri: qui si riprende la luce
         if not s.A and kind in (LEGNO, INTONACO, MURO, CONCIO, MATTONI, SCORZA): tinta = np.minimum(1., np.asarray(tinta, float) * (1.45 if kind == LEGNO else 1.3))
         super().metti(np.asarray(P) @ s.M.T + s.t, unit(np.asarray(N) @ s.M.T), F, tinta, grana, kind, **kw)
+    def l(s, a, b): return a if s.A else b
     def lume(s, p, forza=1., colore=(1., .52, .18)): s.lumi.append((s.M @ V(*p) + s.t, forza, colore))
     def tono(s, c, k=.16): return (rgb(c) if isinstance(c, int) else np.asarray(c)) * (1 + s.r.uniform(-k, k)) * (1 + s.r.uniform(-k, k, 3) * .18)
     # --- pezzi semplici ---
@@ -352,7 +361,7 @@ class Opera(Cantiere):
         r = np.random.RandomState(seme); K = r.normal(0, 1, (7, 3)); K = unit(K) * np.array([.8, 1.1, 1.6, 2.3, 3.3, 5, 7.5])[:, None] / taglia; f = r.rand(7) * 9; am = np.array([.20, .17, .13, .10, .07, .04, .025]) * taglia
         def rugoso(P):
             q = P @ K.T + f; v = (np.abs(((q / np.pi) % 2) - 1) * 2 - 1) @ am; st = np.sin(P @ V(.3, 5.5, .8) / taglia + np.sin(P[:, 0] / taglia)) * .03 * taglia; return v * .45 + st + blocchi(P + .12 * taglia * np.sin(P[:, [1, 2, 0]] * 2.1 / taglia), 1.15 * taglia, seme) * .50 + (blocchi(P, .42 * taglia, seme + 5) * .40 if s.A else 0) + (extra(P) if extra else 0)
-        P, N, F = creta.pelle(passo * (1 if s.A else 1.7), rugoso)
+        P, N, F = intero(*creta.pelle(passo * (1 if s.A else 1.7), rugoso))
         if not s.A: Q, T = dirada(P, F, tri); N = N[vicini(Q, P)]; P = Q; F = np.c_[T, T[:, 2]]
         n0 = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); ax = np.abs(n0 * V(1, .9, 1)).argmax(1); c = rgb(tinta) if isinstance(tinta, int) else tinta; giu = P[:, 1]; T = c * (.72 + .28 * smooth(-.3, 1.2, giu - giu.min()))[:, None] * (1 + .10 * np.sin(P @ K[0] * 1.3 + 2))[:, None] * (1 + smooth(.5, .95, N[:, 1]) * .16)[:, None]
         for k in range(3):

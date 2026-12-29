@@ -161,6 +161,9 @@ def viscida(guscio=False):
     q.set(Base_Color=c, Roughness=q.math('ADD', .34 if not guscio else .40, q.math('MULTIPLY', a, .30)), Normal=q.rilievo(q.math('ADD', q.math('ADD', a, q.math('MULTIPLY', b, .45)), q.math('MULTIPLY', mac, .5)), .5, .022)); i = q.b.inputs; i['Subsurface Weight'].default_value = 0. if guscio else .10; i['Subsurface Radius'].default_value = (.10, .04, .03); i['Coat Weight'].default_value = .45; q.l(q.rampa(m, (.35, .06), (.7, .38)), i['Coat Roughness']); return q.m
 def bulbo():
     q = Nodi('Occhio'); q.set(Base_Color=q.tinta(), Roughness=.22); i = q.b.inputs; i['Coat Weight'].default_value = 1.; i['Coat Roughness'].default_value = .02; i['Subsurface Weight'].default_value = .1; i['Subsurface Radius'].default_value = (.03, .02, .02); return q.m
+def suolo():
+    """Sabbia, erba e terra: il colore viene dal modello, qui si aggiungono i granelli, le zolle e il bagnato vicino al mare."""
+    q = Nodi('Suolo'); p = q.posto(); a, b, m = q.rumore(p, 14, 8, .7), q.rumore(p, 160, 3, .7), q.rumore(p, 1.6, 6, .6); c = q.mescola(.8, q.tinta(), q.rampa(b, (.3, .68), (.7, 1.28)), 'MULTIPLY'); c = q.mescola(.7, c, q.rampa(a, (.3, .72), (.7, 1.2)), 'MULTIPLY'); c = q.mescola(.5, c, q.rampa(m, (.35, .75), (.65, 1.2)), 'MULTIPLY'); y = q.xyz(p)[2]; q.set(Base_Color=c, Roughness=q.rampa(q.math('ADD', y, q.math('MULTIPLY', m, .08)), (.05, .10), (.16, .95)), Normal=q.rilievo(q.math('ADD', a, q.math('MULTIPLY', b, .25)), .55, .03)); return q.m
 def gelatina():
     """Il corpo della medusa: quasi acqua, colorata, che di notte manda luce propria."""
     def fai(notte):
@@ -175,7 +178,7 @@ class Pigro(dict):
     def __missing__(s, k): s[k] = v = s.fare[k](); return v
     def get(s, k, d=None): return s[k] if k in s.fare else d
 def natura(notte=False):
-    f = foglia(); d = {k: (lambda m=m: m) for k, m in _piante(f).items()}; d.update({k: (lambda k=k: tessera(k)) for k in PIETRE}); d.update({2: lambda: tela(), 3: ferro, 4: vetro, 5: corda, 6: oro, 26: crine, 32: pietra, 33: lambda: pietra('Cotto', True), 29: viscida, 37: bulbo, 38: lambda: viscida(True), 34: acqua, 35: gemma, 36: lambda: gelatina()(notte), ('luci', 0): lambda: acceso(2.4 if notte else .5), ('luci', 4): lambda: lume(10. if notte else 0., vista=1.8), ('fuoco', 0): lambda: acceso(7. if notte else 2.6), ('fiamma', 0): lambda: acceso(12. if notte else 3.6)}); return Pigro(d)
+    f = foglia(); d = {k: (lambda m=m: m) for k, m in _piante(f).items()}; d.update({k: (lambda k=k: tessera(k)) for k in PIETRE}); d.update({2: lambda: tela(), 3: ferro, 4: vetro, 5: corda, 6: oro, 26: crine, 32: pietra, 33: lambda: pietra('Cotto', True), 29: viscida, 37: bulbo, 39: suolo, 38: lambda: viscida(True), 34: acqua, 35: gemma, 36: lambda: gelatina()(notte), ('luci', 0): lambda: acceso(2.4 if notte else .5), ('luci', 4): lambda: lume(10. if notte else 0., vista=1.8), ('fuoco', 0): lambda: acceso(7. if notte else 2.6), ('fiamma', 0): lambda: acceso(12. if notte else 3.6)}); return Pigro(d)
 def _piante(f):
     ago = foglia('Ago', 1., .5, .25); return {0: liscio(), 1: legno(bagnato=False), 8: f, 9: ago, 10: foglia('Fronda', 1.2, .45, .35), 11: f, 12: foglia('Erba', 1., .55, .4), 13: corteccia(), 14: corteccia(True)}
 

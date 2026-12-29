@@ -244,6 +244,17 @@ for (const [kind, name, loop, note] of [
 	['kraken', 'kraken', 7, 'dieci braccia, pinne e occhi che di notte ardono'],
 ] as const) monsters(`${CATEGORIES[kind].name} da Blender`, `Prova: ${note}`, s => s.fineMonster(`mostri/${name}1`, kind, loop), [`mostri/${name}1`])
 
+const lands = group('I', 'Terreno delle isole')
+for (const [id, name, note, top] of [
+	['scoglio1', 'Scogli', 'spuntano dal mare a gruppi, con le alghe fino alla riga dell’acqua', 'sea'],
+	['scoglio2', 'Scogli sparsi', 'gli stessi, in un altro gruppo', 'sea'],
+	['masso1', 'Masso', 'mezzo affondato nel prato, con il muschio in cima', 'grass'],
+	['masso2', 'Masso piccolo', 'più basso e più scuro', 'grass'],
+	['masso3', 'Masso grande', 'il più alto dei tre', 'grass'],
+	['scogliera1', 'Scogliera', 'la roccia a picco sul mare, il prato in cima e i massi caduti ai piedi', 'sea'],
+	['isoletta1', 'Isoletta', 'spiaggia, prato, sentiero, scogliera, palme e cespugli in un pezzo solo', 'sea'],
+] as const) lands(`${name}, da Blender`, `Prova: ${note}`, s => { s.land = { top }; s.fine(`terreno/${id}`, 0, 0, id === 'isoletta1' || id === 'scogliera1' ? 0.35 : 0) }, `terreno/${id}`)
+
 const scenes = group('C', 'Composizioni')
 scenes('Merci accatastate', 'Casse, botti e sacchi uno sull’altro', s => {
 	s.land = { top: 'grass', dirt: 0.53 }
