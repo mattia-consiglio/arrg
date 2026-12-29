@@ -2,11 +2,11 @@ import bpy,os,sys,time,numpy as np
 name=sys.argv[sys.argv.index('--')+1]; LAST=int(sys.argv[sys.argv.index('--')+2]) if len(sys.argv)>sys.argv.index('--')+2 else None
 bpy.ops.wm.open_mainfile(filepath=os.path.abspath('work/uomo/4_vesti'+os.environ.get('CVT','')+'.blend')); sc=bpy.context.scene
 body=bpy.data.objects['Corpo']; body.modifiers.remove(body.modifiers['Multires'])
-CFG={'Calzoni':dict(mass=3,ten=16,comp=12,shear=6,bend=6,shrink=0,self=True,q=9,air=.8,nobraccia=1,fr=0,sfr=0,cosce=.012),'Gilet':dict(mass=1.6,ten=18,comp=14,shear=8,bend=6,shrink=0,self=False,q=10,air=1.,nobraccia=1,fr=1),'Gonna':dict(mass=1.7,ten=16,comp=12,shear=6,bend=.8,shrink=0,self=True,q=9,air=.6),'Camicia':dict(mass=.9,ten=14,comp=10,shear=4,bend=1,shrink=-.015,self=False,q=10,air=1.),'Code':dict(mass=.4,ten=15,comp=10,shear=5,bend=.5,shrink=0,self=False,q=9,air=1.)}
+CFG={'Grembiule':dict(mass=5,ten=30,comp=26,shear=18,bend=14,shrink=0,self=False,q=9,air=1.,nobraccia=1,fr=0),'Calzoni':dict(mass=3,ten=16,comp=12,shear=6,bend=6,shrink=0,self=True,q=9,air=.8,nobraccia=1,fr=0,sfr=0,cosce=.012),'Gilet':dict(mass=1.6,ten=18,comp=14,shear=8,bend=6,shrink=0,self=False,q=10,air=1.,nobraccia=1,fr=1),'Gonna':dict(mass=1.7,ten=16,comp=12,shear=6,bend=2.2,shrink=0,self=True,q=9,air=.8,nobraccia=1),'Camicia':dict(mass=.9,ten=14,comp=10,shear=4,bend=1,shrink=-.015,self=False,q=10,air=1.),'Code':dict(mass=.4,ten=15,comp=10,shear=5,bend=.5,shrink=0,self=False,q=9,air=1.)}
 c=CFG[name]; c.setdefault('fr',2); TAG=''
 for kv in os.environ.get('PROVA','').split(): k_,v_=kv.split('='); (c.__setitem__(k_,float(v_)) if k_!='tag' else None); TAG=v_ if k_=='tag' else TAG
 o=bpy.data.objects[name]; col=[body]+([bpy.data.objects['Camicia']] if False else [])
-SOTTO=['Camicia','Calzoni'] if name=='Gilet' else []
+SOTTO=['Camicia','Calzoni'] if name in('Gilet','Grembiule') else []
 keep={'Corpo','Scheletro',name}|set(SOTTO)
 for x in list(bpy.data.objects):
     if x.name not in keep: bpy.data.objects.remove(x)

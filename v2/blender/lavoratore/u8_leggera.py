@@ -4,21 +4,26 @@ from mathutils import Vector as V
 from mathutils.bvhtree import BVHTree
 sys.path.insert(0,os.path.abspath('tools'))
 T0=time.time(); say=lambda *a:print(*a,round(time.time()-T0),'s',flush=True)
-bpy.ops.wm.open_mainfile(filepath=os.path.abspath('work/uomo/fin/lavoratore.blend')); sc=bpy.context.scene; F0=sc.frame_start; NF=18; SZ=1024
+import sys; sys.path.insert(0,os.path.abspath('tools')); from gente import chi; C=chi()
+bpy.ops.wm.open_mainfile(filepath=os.path.abspath('work/uomo/fin/lavoratore.blend')); sc=bpy.context.scene; F0=sc.frame_start; CY=int(sc.get('giro',36)); NF=min(30,CY//2); SZ=1024
 O=bpy.data.objects; G=lambda *n:[o for o in O if o.type=='MESH' and o.name.split('.')[0].startswith(n)]
 rig=O['Scheletro']; head0=None
 for o in O:
     for m in o.modifiers:
-        if m.type=='SOLIDIFY' and o.name in('Calzoni','Camicia','Gilet'): m.show_viewport=False
+        if m.type=='SOLIDIFY' and o.name in('Calzoni','Camicia','Gilet','Grembiule','Lacci'): m.show_viewport=False
         if m.type in('SUBSURF',): m.show_viewport=False
         if m.type=='MULTIRES': m.levels=0
         if m.type=='MASK': m.show_viewport=False
 def ev(o):
     e=o.evaluated_get(bpy.context.evaluated_depsgraph_get()); m=e.to_mesh(); a=np.empty(len(m.vertices)*3); m.vertices.foreach_get('co',a); a=a.reshape(-1,3); M=np.array(o.matrix_world); a=a@M[:3,:3].T+M[:3,3]; m.calc_loop_triangles(); t=np.empty(len(m.loop_triangles)*3,int); m.loop_triangles.foreach_get('vertices',t); f=[tuple(p.vertices) for p in m.polygons]; e.to_mesh_clear(); return a,t.reshape(-1,3),f
 # pezzi: nome, oggetti ricchi, bersaglio di triangoli
-src=[O[n] for n in ('Corpo','Camicia','Colletto','Risvolto_l','Risvolto_r','Gilet','Calzoni','Cintura','Calze','Scarpa_l','Scarpa_r','Suola_l','Suola_r','Cinturino_l','Cinturino_r','Fibbia_l','Fibbia_r','Berretto','Bordo','Nastro','Occhio.L','Occhio.R')]
+src=[O[n] for n in ('Corpo','Camicia','Colletto','Risvolto_l','Risvolto_r','Gilet','Grembiule','Lacci','Calzoni','Cintura','Calze','Scarpa_l','Scarpa_r','Suola_l','Suola_r','Cinturino_l','Cinturino_r','Fibbia_l','Fibbia_r','Berretto','Bordo','Nodo','Nastro','Occhio.L','Occhio.R') if n in O]; COSE=[o for o in O if o.get('cosa')]; src+=COSE; COSE=[o.name for o in COSE]
 CODA=[]
-frames=[F0+k*36//NF for k in range(NF)]; pos={o.name:[] for o in src}; topo={}
+for n_ in ('Bordo','Berretto'): # tesa e cupola devono guardare in fuori, se no sembrano sempre nascoste
+    if n_ in O:
+        m_=O[n_].data; c_=sum((v.co for v in m_.vertices),V())/len(m_.vertices); s_=sum(p.normal.dot(p.center-(c_ if n_=='Berretto' else V((0,0,0))))*p.area for p in m_.polygons)
+        if s_<0: m_.flip_normals(); print('girato',n_,round(s_,4))
+frames=[F0+k*CY//NF for k in range(NF)]; pos={o.name:[] for o in src}; topo={}
 for f in frames:
     sc.frame_set(f); CODA.append(ev(O['Coda'])[0])
     for o in src:
@@ -27,9 +32,14 @@ say('pose lette')
 # ciò che non si vede mai si toglie: da ogni punto partono raggi, se nessuno esce il punto è coperto
 rng=np.random.RandomState(1); D=rng.normal(size=(56,3)); D/=np.linalg.norm(D,axis=1)[:,None]; D=[V(d) for d in D]
 vis={n:np.zeros(len(pos[n][0]),bool) for n in pos}
-CL={'Camicia','Calzoni','Gilet','Colletto'}
-sotto=np.array([v.co.z<.515 for v in O['Corpo'].data.vertices]) # sotto le calze la pelle non c'è
-for k in (0,4,9,13):
+CL={'Grembiule','Lacci','Nodo','Canne','Camicia','Calzoni','Gilet','Colletto'}
+im_=O['Corpo'].vertex_groups.get('in manica'); im_=im_.index if im_ else -1
+gu_={g.index for g in O['Corpo'].vertex_groups if g.name.startswith('upperarm')}; gl_={g.index for g in O['Corpo'].vertex_groups if g.name.startswith('lowerarm')}; av_={s:(rig.data.bones['lowerarm'+s].head_local.copy(),(rig.data.bones['lowerarm'+s].tail_local-rig.data.bones['lowerarm'+s].head_local).normalized()) for s in ('_l','_r')}
+def in_manica(v): # tutto il braccio dentro la manica: con pochi triangoli la pelle uscirebbe dalla stoffa
+    if any(q.group==im_ for q in v.groups): return True
+    u=sum(q.weight for q in v.groups if q.group in gu_); l=sum(q.weight for q in v.groups if q.group in gl_); h,d=av_['_l' if v.co.x>0 else '_r']; return u>.72 or (u+l>.72 and (v.co-h).dot(d)<.034)
+SOTTO_Z=1.02 if C.get('eta') else .515; sotto=np.array([v.co.z<SOTTO_Z or in_manica(v) for v in O['Corpo'].data.vertices]) # sotto le calze la pelle non c'è
+for k in (0,NF*2//9,NF//2,NF*13//18):
     vv=[];tt=[];o0=0
     for n in pos: vv.append(pos[n][k]); tt.append(topo[n][0]+o0); o0+=len(pos[n][k])
     al=np.concatenate(vv); bv=BVHTree.FromPolygons(al.tolist(),np.concatenate(tt).tolist())
@@ -45,12 +55,15 @@ for k in (0,4,9,13):
                 if bv.ray_cast(q+d*.0004,d,3)[0] is None: vis[n][i]=True; break
 vis['Corpo']&=~sotto
 say('coperti',{n:round(1-float(x.mean()),2) for n,x in vis.items() if len(x)>1500})
-def mk(n,v,f):
-    m=bpy.data.meshes.new(n); m.from_pydata([tuple(x) for x in v],[],f); m.update(); o=bpy.data.objects.new(n,m); sc.collection.objects.link(o); return o
+def mk(n,v,f,mi=None):
+    m=bpy.data.meshes.new(n); m.from_pydata([tuple(x) for x in v],[],f); m.update(); [m.materials.append(None) for _ in range(6)] if mi else None; m.polygons.foreach_set('material_index',mi) if mi else None; o=bpy.data.objects.new(n,m); sc.collection.objects.link(o); return o
 def grid(n,A,K,step,kk,cyc=True): # sottoinsieme regolare di una griglia
     idx=[k*A+i for k in kk for i in range(0,A,step)] ; a=len(range(0,A,step)); g=len(kk); return idx,[(k*a+i,k*a+(i+1)%a,(k+1)*a+(i+1)%a,(k+1)*a+i) for k in range(g-1) for i in range(a if cyc else a-1)]
 PESO=[float(q) for q in os.environ.get('PESO','.05 .3 .4 1').split()]
-TGT={'Corpo':3300,'Camicia':1100,'Colletto':160,'Risvolto':200,'Gilet':900,'Calzoni':2600,'Cintura':160,'Calze':420,'Scarpa':420,'Suola':160,'Cinturino':60,'Fibbia':80,'Berretto':420,'Bordo':260,'Nastro':40,'Occhio':70}
+TGT={'Corpo':3300,'Camicia':1100,'Colletto':160,'Risvolto':200,'Gilet':900,'Calzoni':2600,'Cintura':160,'Calze':420,'Scarpa':420,'Suola':160,'Cinturino':60,'Fibbia':80,'Berretto':420,'Bordo':260,'Nastro':40,'Occhio':70,'Grembiule':700,'Lacci':160,'Nodo':200}
+if C.get('cappello') in('paglia','feltro','tricorno'): TGT.update(Bordo=700)
+QUANTI={'Sacco':600,'Canne':2600,'Falce':500,'Giogo':300,'Carriola':900,'Carico':700,'Ruota':700,'Cavalletto':400,'Tronco':450,'Lanterna':900,'Incudine':500,'Sega':500,'Colata':80,'Ferro rovente':80,'Roccia':450}
+TGT={**{n:QUANTI.get(n,520) for n in sorted(COSE,key=len,reverse=True)},**TGT}
 LOW=[] # (oggetto basso, posizioni per fotogramma, oggetti ricchi)
 def bind(P0,n):
     bvh=BVHTree.FromPolygons(pos[n][0].tolist(),topo[n][0].tolist()); t=topo[n][0]; out=[]; idx=np.zeros((len(P0),3),int); w=np.zeros((len(P0),3)); 
@@ -60,13 +73,20 @@ def bind(P0,n):
 for n in pos:
     P=pos[n]; kind=next((k for k in TGT if n.startswith(k)),None)
     if 1:
-        v=vis[n]; fs=[q for q in topo[n][1] if v[list(q)].any()]
+        v=vis[n]; fs=[q for q in topo[n][1] if v[list(q)].any()]; mi=[p.material_index for p,q in zip(O[n].data.polygons,topo[n][1]) if v[list(q)].any()] if n in COSE else None
         if not fs: say('sempre coperto',n); continue
-        use=sorted({i for q in fs for i in q}); r={i:j for j,i in enumerate(use)}; o=mk('b_'+n,P[0][use],[tuple(r[i] for i in q) for q in fs]); tris=sum(len(q)-2 for q in fs); keep=v.mean() if n in('Corpo',) else 1
+        use=sorted({i for q in fs for i in q}); r={i:j for j,i in enumerate(use)}; o=mk('b_'+n,P[0][use],[tuple(r[i] for i in q) for q in fs],mi); tris=sum(len(q)-2 for q in fs); keep=v.mean() if n in('Corpo',) else 1
+        if n=='Berretto' and C.get('cappello') in('paglia','feltro','tricorno'): # cupola ad anelli regolari: sfoltita a caso diventa una piramide
+            AZ_=240; K_c=len(P[0])//AZ_; kk=sorted({round(q) for q in np.linspace(0,K_c-1,10)}); ix,qf=grid(n,AZ_,K_c,10,kk); a_=len(ix)//len(kk)
+            zr=[P[0][k*AZ_:(k+1)*AZ_][:,2].mean() for k in (0,K_c-1)]; top=(len(kk)-1)*a_ if zr[1]>zr[0] else 0
+            cap_=list(range(top,top+a_)); qf=qf+[tuple(cap_ if top else cap_[::-1])]; bpy.data.objects.remove(o); o=mk('b_'+n,P[0][ix],qf); tris=0
+            m_=o.data; c_=P[0].mean(0)
+            if sum(p.normal.dot(p.center-V(c_))*p.area for p in m_.polygons)<0: m_.flip_normals()
+            import bmesh; bm=bmesh.new(); bm.from_mesh(m_); bmesh.ops.recalc_face_normals(bm,faces=bm.faces); bmesh.ops.triangulate(bm,faces=bm.faces); bm.to_mesh(m_); bm.free(); print('cupola',len(m_.polygons),flush=True)
         bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o; tg=TGT[kind]
         if tris>tg:
             d=o.modifiers.new('d','DECIMATE'); d.ratio=tg/tris; d.use_collapse_triangulate=True
-            if n in('Camicia','Gilet','Calzoni','Colletto'): # gli orli tengono più punti: tagliati a caso fanno le punte
+            if n in('Camicia','Gilet','Grembiule','Calzoni','Colletto'): # gli orli tengono più punti: tagliati a caso fanno le punte
                 from rifinisci import bordi
                 ob_,_=bordi([tuple(p.vertices) for p in o.data.polygons],len(o.data.vertices)); g=o.vertex_groups.new(name='w'); g.add(range(len(ob_)),1,'REPLACE'); g.add([int(i) for i in np.where(ob_)[0]],.12,'REPLACE'); d.vertex_group='w'; d.vertex_group_factor=1
             if n=='Corpo': # viso e mani tengono più triangoli
@@ -79,7 +99,7 @@ for n in pos:
         L=bind(np.array([x.co for x in o.data.vertices]),n)
     hi=[O[n]]
     if n=='Corpo': hi+=[O['Capelli'],O['Barba']]
-    if n=='Gilet': hi+=[O['Bottoni']]
+    if n=='Gilet' and 'Bottoni' in O: hi+=[O['Bottoni']]
     if n=='Cintura': hi+=G('Bottone cintura')
     if n.startswith('Occhio'): L=[q+np.array([0,.0016,0]) for q in L]
     LOW.append((o,L,hi))
@@ -100,7 +120,8 @@ for o,L,_ in LOW:
 print({o.name:sum(len(p.vertices)-2 for p in o.data.polygons) for o,_,_ in LOW}); say('triangoli',sum(sum(len(p.vertices)-2 for p in o.data.polygons) for o,_,_ in LOW))
 # dove i triangoli grossi fanno toccare due pezzi, quello sotto rientra di poco sotto quello sopra
 B=lambda n:next(x for x in LOW if x[0].name=='b_'+n); FC={x[0].name[2:]:[tuple(p.vertices) for p in x[0].data.polygons] for x in LOW}
-COPPIE=[('Corpo','Camicia'),('Corpo','Gilet'),('Corpo','Calzoni'),('Corpo','Colletto'),('Corpo','Risvolto_l'),('Corpo','Risvolto_r'),('Corpo','Calze'),('Corpo','Berretto'),('Corpo','Bordo'),('Camicia','Gilet'),('Colletto','Gilet'),('Camicia','Calzoni'),('Camicia','Cintura'),('Calzoni','Gilet'),('Cintura','Gilet'),('Calze','Calzoni'),('Calze','Scarpa_l'),('Calze','Scarpa_r'),('Camicia','Risvolto_l'),('Camicia','Risvolto_r')]
+COPPIE=[('Corpo','Camicia'),('Corpo','Gilet'),('Corpo','Calzoni'),('Corpo','Colletto'),('Corpo','Risvolto_l'),('Corpo','Risvolto_r'),('Corpo','Calze'),('Corpo','Berretto'),('Corpo','Bordo'),('Camicia','Gilet'),('Colletto','Gilet'),('Camicia','Calzoni'),('Camicia','Cintura'),('Calzoni','Gilet'),('Cintura','Gilet'),('Calze','Calzoni'),('Calze','Scarpa_l'),('Calze','Scarpa_r'),('Camicia','Risvolto_l'),('Camicia','Risvolto_r'),('Corpo','Grembiule'),('Camicia','Grembiule'),('Calzoni','Grembiule'),('Cintura','Grembiule'),('Colletto','Grembiule')]
+CI={x[0].name[2:] for x in LOW}; COPPIE=[(a,b) for a,b in COPPIE if a in CI and b in CI]
 def incroci(a,b,f): return BVHTree.FromPolygons(B(a)[1][f].tolist(),FC[a]).overlap(BVHTree.FromPolygons(B(b)[1][f].tolist(),FC[b]))
 rientro={}; prima={}
 # i calzoni si lisciano appena: con pochi triangoli le pieghe piccole diventano spigoli
@@ -123,6 +144,9 @@ for a,b in COPPIE[::-1]:
                 nn=np.cross(p1[q[1]]-p1[q[0]],p1[q[2]]-p1[q[0]])
                 for v in q: nr[v]+=nn
             nr/=np.linalg.norm(nr,axis=1)[:,None]+1e-12; vs=sorted({v for i in bad for v in fb[i]}); p1=p1.copy(); p1[vs]-=nr[vs]*.0015; B(a)[1][f]=p1
+        if a=='Corpo' and b in('Camicia','Risvolto_l','Risvolto_r'): dd=p1-p0; nd=np.linalg.norm(dd,axis=1)[:,None]; p1=p0+dd*np.minimum(1,.009/(nd+1e-9)); B(a)[1][f]=p1
+        if a=='Corpo' and b in('Berretto','Bordo','Nodo'): dd=p1-p0; nd=np.linalg.norm(dd,axis=1)[:,None]; p1=p0+dd*np.minimum(1,.012/(nd+1e-9)); B(a)[1][f]=p1 # la pelle non si scava mai
+        if a=='Camicia' and b.startswith('Risvolto'): dd=p1-p0; nd=np.linalg.norm(dd,axis=1)[:,None]; p1=p0+dd*np.minimum(1,.005/(nd+1e-9)); B(a)[1][f]=p1 # stessa stoffa: la manica non si deforma per il risvolto
         q_=np.linalg.norm(p1-p0,axis=1); q_[q_<.012]=0
         if q_.any(): print('rientro grande',a,b,f,[(p0[i].round(2).tolist(),round(float(q_[i])*1000)) for i in np.argsort(-q_)[:3] if q_[i]])
         rientro[a+'-'+b]=max(rientro.get(a+'-'+b,0),float(np.linalg.norm(p1-p0,axis=1).max()*1000))
@@ -155,7 +179,7 @@ for o,L,_ in LOW:
                     ends=lambda q,e:{tuple(round(c,5) for c in z[lay].uv) for z in q.loops if z.vert in e.verts}
                     if ends(x,l.edge)==ends(y,l.edge): seen.add(y); st.append(y)
         cz=sum(x.calc_center_median().z for x in isl)/len(isl); xx=sum(abs(x.calc_center_median().x) for x in isl)/len(isl); n=o.name[2:]
-        s={'Camicia':.75,'Calzoni':.7,'Gilet':.85,'Occhio.L':2.2,'Occhio.R':2.2,'Berretto':1.,'Bordo':1.1,'Fibbia_l':1.4,'Fibbia_r':1.4,'Coda':.7}.get(n,.8)
+        s={'Camicia':.75,'Calzoni':.7,'Gilet':.85,'Occhio.L':2.2,'Occhio.R':2.2,'Berretto':1.,'Bordo':1.1,'Fibbia_l':1.4,'Fibbia_r':1.4,'Coda':.7,'Tronco':.45,'Cavalletto':.4,'Incudine':.55,'Carriola':.55,'Carico':.55,'Canne':.4,'Roccia':.55,'Colata':.2,'Staffa':.5,'Falce':.6,'Canna':.5,'Sacco':.65,'Cassa':.6,'Grembiule':.65}.get(n,.8 if n not in COSE else .7)
         if n=='Corpo': s=1.9 if cz>hz-.03 and xx<.12 else 1.0
         for x in isl:
             for l in x.loops: l[lay].uv*=s
@@ -180,21 +204,34 @@ for o in O:
 p=bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type='OPTIX'; p.get_devices()
 for d in p.devices: d.use=d.type=='OPTIX'
 sc.render.engine='CYCLES'; sc.cycles.device='GPU'; sc.cycles.use_denoising=False
+ACCESO=('ovente','iamma','etro')
 mt=bpy.data.materials.new('Bersaglio'); mt.use_nodes=True; tn=mt.node_tree.nodes.new('ShaderNodeTexImage'); mt.node_tree.nodes.active=tn
 TN=[tn]
 for o,_,hi in LOW:
-    o.data.materials.clear(); o.hide_render=True; n=o.name[2:]
+    n=o.name[2:]; o.hide_render=True; nomi=[m.name if m else '' for m in O[n].data.materials] if n in COSE else []; gl=[int(any(k in (nomi[p.material_index] if p.material_index<len(nomi) else '') for k in ('ovente','iamma','etro'))) for p in o.data.polygons]; a_=o.data.attributes.new('luce','INT','FACE'); a_.data.foreach_set('value',gl); o.data.materials.clear(); o.data.polygons.foreach_set('material_index',[0]*len(o.data.polygons))
     o.data.materials.append(mt)
-IMG={}
-bpy.data.materials['Ottone'].node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value=0 # il colore del metallo si cuoce solo così
+IMG={}; NASC={o:o.hide_render for o in O if o.type=='MESH'}
+for m_ in bpy.data.materials:
+    q_=m_.node_tree.nodes.get('Principled BSDF') if m_.node_tree else None
+    if q_ is None: continue
+    for l_ in list(q_.inputs['Metallic'].links): m_.node_tree.links.remove(l_)
+    q_.inputs['Metallic'].default_value=0; q_.inputs['Transmission Weight'].default_value=0
+    if any(k in m_.name for k in ACCESO): # ciò che brucia: la tinta della luce diventa il suo colore
+        for l_ in list(q_.inputs['Base Color'].links): m_.node_tree.links.remove(l_)
+        e_=q_.inputs['Emission Color']
+        if e_.links: m_.node_tree.links.new(e_.links[0].from_socket,q_.inputs['Base Color'])
+        else: q_.inputs['Base Color'].default_value=(1,.62,.25,1) if 'etro' in m_.name else e_.default_value # il colore del metallo si cuoce solo così
 for nm,ty,smp,cs in (('colore','DIFFUSE',16,'sRGB'),('rilievo','NORMAL',16,'Non-Color'),('ombra','AO',192,'Non-Color')):
     im=bpy.data.images.new(nm,SZ,SZ,alpha=False,float_buffer=False); im.colorspace_settings.name=cs; im.generated_color=(.5,.5,1,1) if ty=='NORMAL' else (.3,.2,.15,1) if ty=='DIFFUSE' else (1,1,1,1); [setattr(q,'image',im) for q in TN]; sc.cycles.samples=smp; IMG[nm]=im
     for o,_,hi in LOW:
         O['Corpo'].modifiers['Multires'].levels=O['Corpo'].modifiers['Multires'].render_levels=3 if o.name=='b_Corpo' else 0
         bpy.ops.object.select_all(action='DESELECT'); o.hide_render=False
         for h in hi: h.hide_render=False; h.hide_set(False); h.select_set(True)
+        for q_,h_ in NASC.items(): q_.hide_render=h_ if ty=='AO' else q_ not in hi # per colore e rilievo basta il pezzo da copiare
+        for h in hi: h.hide_render=False
+        o.hide_render=False
         o.select_set(True); bpy.context.view_layer.objects.active=o; n=o.name[2:]
-        if n not in('Corpo','Occhio.L','Occhio.R') and ty=='DIFFUSE': # dove i raggi non trovano la stoffa resta il suo colore, non un buco
+        if n not in('Corpo','Occhio.L','Occhio.R') and n not in COSE and ty=='DIFFUSE': # dove i raggi non trovano la stoffa resta il suo colore, non un buco
             o.data.materials[0]=hi[0].data.materials[0].copy(); nt=o.data.materials[0].node_tree; q=nt.nodes.new('ShaderNodeTexImage'); q.image=im; nt.nodes.active=q; [h.select_set(False) for h in hi]; bpy.ops.object.bake(type=ty,use_selected_to_active=False,margin=6,use_clear=False,pass_filter={'COLOR'}); o.data.materials[0]=mt; [h.select_set(True) for h in hi]
         if n=='Calzoni': o.hide_render=True; continue # si muovono molto: le pieghe le fa la forma, non l'immagine di una posa sola
         if n=='Coda' and ty!='AO': o.hide_render=True; continue # tinta unita e liscia: i peli uno per uno farebbero solo rumore
@@ -209,14 +246,25 @@ col=px(IMG['colore']); ao=px(IMG['ombra'])[:,:,:1]; col[:,:,:3]*=(.6+.4*ao); IMG
 os.makedirs('work/uomo/gioco',exist_ok=True); s=sc.render.image_settings; s.file_format='WEBP'; s.color_mode='RGB'
 sc.view_settings.view_transform='Standard'; sc.view_settings.look='None'
 for nm,q in (('colore',86),('rilievo',88)): im=IMG[nm]; im.file_format='WEBP'; im.filepath_raw=os.path.abspath(f'work/uomo/gioco/{nm}.webp'); im.save(quality=q)
+# un bambino: a immagini fatte, corpo e vestiti si riducono insieme
+if chi().get('eta'):
+    from bimbo import Bimbo
+    BB=Bimbo(rig,O['Corpo'],O['Occhio.L']['cx'],sc['terra']); sc.frame_set(frames[0]); mv=[(m,m.show_viewport) for m in O['Corpo'].modifiers]
+    for m,_ in mv: m.show_viewport=m.type=='ARMATURE'
+    BB._pose(ev(O['Corpo'])[0]); WW=[BB.pesi(o.name[2:],L[0]) for o,L,_ in LOW]
+    for f in range(NF):
+        sc.frame_set(frames[f])
+        for (o,L,_),w_ in zip(LOW,WW): L[f]=BB.cambia(o.name[2:],np.asarray(L[f],float),w_,f)
+    for m,v_ in mv: m.show_viewport=v_
+    sc['velocita']*=.71
 # tabella: vertici di disegno (punto + posto sulla mappa), triangoli, pose
-key={}; vb=[];vu=[];tri=[]; base=0; PP=[[] for _ in range(NF)]; NN=[[] for _ in range(NF)]
+key={}; vb=[];vu=[];vg=[];tri=[]; base=0; PP=[[] for _ in range(NF)]; NN=[[] for _ in range(NF)]
 for o,L,_ in LOW:
-    m=o.data; m.calc_loop_triangles(); uv=m.uv_layers['Mappa'].data; T=np.array([t.vertices for t in m.loop_triangles])
+    m=o.data; m.calc_loop_triangles(); uv=m.uv_layers['Mappa'].data; lu=m.attributes['luce'].data; T=np.array([t.vertices for t in m.loop_triangles])
     for t in m.loop_triangles:
         for li in t.loops:
-            k=(base+m.loops[li].vertex_index,round(uv[li].uv.x*65535),round(uv[li].uv.y*65535)); 
-            if k not in key: key[k]=len(vb); vb.append(k[0]); vu.append(k[1:])
+            k=(base+m.loops[li].vertex_index,round(uv[li].uv.x*65535),round(uv[li].uv.y*65535),lu[t.polygon_index].value); 
+            if k not in key: key[k]=len(vb); vb.append(k[0]); vu.append(k[1:3]); vg.append(k[3])
             tri.append(key[k])
     for f in range(NF):
         q=L[f]; n=np.zeros_like(q); a,b,c=q[T[:,0]],q[T[:,1]],q[T[:,2]]; fn=np.cross(b-a,c-a); fn/=np.linalg.norm(fn,axis=1)[:,None]+1e-12
@@ -227,11 +275,14 @@ for o,L,_ in LOW:
 flip=lambda q:np.stack([q[:,0],q[:,2],-q[:,1]],1)
 P=np.stack([flip(np.concatenate(x)) for x in PP]); N=np.stack([flip(np.concatenate(x)) for x in NN]); P[:,:,1]-=sc['terra']
 lo,hi=P.min((0,1)),P.max((0,1)); qp=np.round((P-lo)/(hi-lo)*65535).astype('<u2'); qn=np.round(N*127).astype(np.int8)
-head=json.dumps(dict(punti=base,vertici=len(vb),indici=len(tri),pose=NF,durata=1.2,velocita=sc['velocita'],lo=lo.tolist(),hi=hi.tolist())).encode(); head+=b' '*(-len(head)%4)
+LU={}
+if any(vg): # punti accesi, e dove sta la luce in ogni posa
+    ac=sorted({b for b,g in zip(vb,vg) if g}); LU=dict(accesi=1,luce=[[round(float(q),3) for q in P[f][ac].mean(0)] for f in range(NF)])
+head=json.dumps(dict(punti=base,vertici=len(vb),indici=len(tri),pose=NF,durata=round(CY/30,4),velocita=sc['velocita'],lo=lo.tolist(),hi=hi.tolist(),**LU)).encode(); head+=b' '*(-len(head)%4)
 with open('work/uomo/gioco/passo.bin','wb') as f:
     f.write(struct.pack('<I',len(head))+head); 
     for a in (np.array(vb,'<u2'),np.array(vu,'<u2'),np.array(tri,'<u2')): f.write(a.tobytes())
-    f.write(qp.tobytes()); f.write(qn.tobytes())
+    f.write(qp.tobytes()); f.write(qn.tobytes()); f.write(np.array(vg,np.uint8).tobytes()) if any(vg) else None
 print(head.decode()); say('fatto')
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('work/uomo/8_leggera.blend'),compress=True)
 ris={a+'-'+b:max(len(incroci(a,b,f)) for f in range(NF)) for a,b in COPPIE}

@@ -62,7 +62,8 @@ export class Stage {
 	private readonly glare = new THREE.HemisphereLight(0xcfe4ff, 0x6a6a44, 1.5)
 	/** Una fiamma vera, per chi è fatto con Blender: di notte modella pelle e stoffe e butta ombre. */
 	private readonly flame = new THREE.PointLight(0xff9a48, 0, 0, 1.5)
-	private burning: { x: number; y: number; z: number; power: number } | null = null
+	private burning: { x: number; y: number; z: number; power: number; carried?: boolean } | null = null
+	private glowing: ((dark: number) => void) | null = null
 	private readonly atmosphere: Atmosphere
 	readonly materials: ReturnType<typeof createIslandMaterials>
 	private readonly hulls: ReturnType<typeof createShipMaterials>
@@ -130,6 +131,7 @@ export class Stage {
 		this.people = []
 		this.helper = null
 		this.burning = null
+		this.glowing = null
 		this.buoys = []
 		this.land = { top: 'grass' }
 		this.loop = null
@@ -181,7 +183,8 @@ export class Stage {
 			if (!this.panes.length) {
 				const r = foot + 0.1
 				this.helper = { x, z, reach: Math.max(3, foot * 2.2) }
-				if (this.burning) this.lamppost(x + Math.max(0.8, foot * 0.8), z - Math.max(0.55, foot * 0.55), low)
+				if (this.burning?.carried) this.helper.reach = 3
+				else if (this.burning) this.lamppost(x + Math.max(0.8, foot * 0.8), z - Math.max(0.55, foot * 0.55), low)
 				else {
 				const lamp = this.prop(b => {
 					lantern(b, [0, 0.05, 0])
@@ -308,6 +311,7 @@ export class Stage {
 		}
 		const { flame, burning } = this
 		flame.visible = dark > 0 && !!burning
+		this.glowing?.(dark)
 		if (flame.visible) {
 			flame.position.copy(burning!)
 			flame.intensity = burning!.power * dark * (0.95 + 0.05 * Math.sin(this.time * 5.3) * Math.sin(this.time * 3.1))
@@ -392,10 +396,16 @@ export class Stage {
 		const walker = walkers.get(name)
 		if (!walker) return
 		this.people.push({ x: 0, z: 0, size: 0.95 })
-		this.burning = { x: 0, y: 1.5, z: 0, power: 5 }
+		const { flame } = walker
+		const burning = (this.burning = { x: 0, y: 1.5, z: 0, power: flame ? 3.2 : 5, carried: !!flame })
+		this.glowing = walker.night
 		this.loop = walker.lasts
 		this.add(walker.mesh(), 0, 0, Math.PI / 4)
-		this.frames.push(time => walker.step(time / walker.lasts))
+		const at = new THREE.Vector3()
+		this.frames.push(time => {
+			walker.step(time / walker.lasts)
+			if (flame) Object.assign(burning, { x: flame(time / walker.lasts, at).applyAxisAngle(THREE.Object3D.DEFAULT_UP, Math.PI / 4).x, y: at.y + 0.05, z: at.z })
+		})
 	}
 
 	beast(beast: Beast, x = 0, z = 0, heading = 0, speed = 1.1) {
