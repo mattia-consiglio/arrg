@@ -13,6 +13,12 @@ export interface Paint {
 	sway?: (p: P) => number
 }
 
+/** Un tratto dell'indice: da dove parte e quanto è lungo. */
+export interface Span {
+	start: number
+	count: number
+}
+
 /** Le ossa che muovono un punto, quattro al massimo, e quanto pesa ognuna. */
 export type Rig = (p: P) => [bone: number, load: number][]
 
@@ -93,6 +99,8 @@ export class Builder {
 	readonly glows: number[] = []
 	/** Per i vestiti: a quali ossa si tiene ogni punto, e quanto. Vale finché non cambia. */
 	rig: Rig | null = null
+	/** Tratti di `index` con ciò che sta dentro a un modello: si vede solo da vicino. */
+	readonly inside: Span[] = []
 	readonly bones: number[] = []
 	readonly loads: number[] = []
 	private frame: THREE.Matrix4 | null = null
@@ -105,6 +113,13 @@ export class Builder {
 		this.frame = before ? before.clone().multiply(here) : here
 		draw()
 		this.frame = before
+	}
+
+	/** Disegna l'interno di qualcosa: da lontano se ne vede solo il fuori. */
+	within(draw: () => void) {
+		const start = this.index.length
+		draw()
+		this.inside.push({ start, count: this.index.length - start })
 	}
 
 	private vertex(p: P, n: P, c: Rgb, k: number, u: number, v: number, layer: number, sway = 0, flutter = 0) {

@@ -99,3 +99,16 @@ describe('scelte della grafica', () => {
 		expect(fromOlder(FULL)).toEqual({})
 	})
 })
+
+it('l’interno di un modello c’è solo nel livello più fine', () => {
+	const b = new Builder()
+	b.lathe([0, 0, 0], [[1, 0], [1, 2]], 16, { skin: 'plain', color: 0xffffff })
+	const outside = b.index.length
+	b.within(() => b.lathe([0, 0.5, 0], [[0.5, 0], [0.5, 1]], 16, { skin: 'plain', color: 0xffffff }))
+	const geometry = grade(b.geometry(), [0.01], b.inside)
+	expect(geometry.drawRange.count).toBe(b.index.length)
+	const coarser = Array.from(geometry.getIndex()!.array).slice(b.index.length)
+	expect(coarser.length).toBeGreaterThan(0)
+	expect(coarser.length).toBeLessThanOrEqual(outside)
+	expect(Math.max(...coarser)).toBeLessThanOrEqual(Math.max(...b.index.slice(0, outside)))
+})

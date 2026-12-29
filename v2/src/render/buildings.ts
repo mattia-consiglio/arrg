@@ -145,7 +145,6 @@ function door(b: Builder, w: number, h: number) {
 export function lantern(b: Builder, [x, y, z]: P) {
 	b.lathe([x, y - 0.05, z], [[0.08, 0], [0.15, 0.02], [0.15, 0.05]], 10, IRON)
 	b.lathe([x, y, z], [[0.1, 0], [0.115, 0.08], [0.115, 0.26], [0.09, 0.32]], 10, { skin: 'plain', color: 0x86a0a0, foot: 0.75 }, false)
-	b.lathe([x, y, z], [[0.05, 0], [0.05, 0.07], [0.015, 0.08], [0.012, 0.14]], 6, { skin: 'copper', color: 0xd8a850 })
 	for (let i = 0; i < 6; i++) {
 		const a = (i / 6) * TAU + 0.4
 		b.beam([x + Math.sin(a) * 0.132, y - 0.01, z + Math.cos(a) * 0.132], [x + Math.sin(a) * 0.132, y + 0.34, z + Math.cos(a) * 0.132], 0.016, 0.016, IRON)
@@ -694,13 +693,16 @@ export const ore = (b: Builder) => {
 	}
 }
 
-/** Una canna di ferro colato lunga `long`, dalla culatta alla bocca lungo `y`: bottone, rinforzi, modanature e l'anima buia. */
-export function barrel(b: Builder, long: number, thick = 1) {
+/** Una canna di ferro colato lunga `long`, dalla culatta alla bocca lungo `y`: bottone, rinforzi, modanature e l'anima buia. Fino a `walled`, da 0 a 1, sta dentro un muro e non si disegna. */
+export function barrel(b: Builder, long: number, thick = 1, walled = -1) {
 	const at = (r: number, t: number): [number, number] => [r * thick, t * long]
-	b.lathe([0, 0, 0], [at(0.02, -0.12), at(0.07, -0.105), at(0.085, -0.075), at(0.06, -0.05), at(0.06, -0.035), at(0.2, -0.015), at(0.265, 0), at(0.275, 0.02), at(0.25, 0.035), at(0.246, 0.2), at(0.27, 0.21), at(0.27, 0.235), at(0.228, 0.25), at(0.208, 0.44), at(0.232, 0.45), at(0.232, 0.475), at(0.196, 0.49), at(0.162, 0.86), at(0.18, 0.87), at(0.18, 0.885), at(0.168, 0.895), at(0.212, 0.955), at(0.214, 0.985), at(0.19, 1), at(0.11, 1), at(0.1, 0.93)], 18, IRON, false)
+	const [sides, start] = [18, b.index.length]
+	const rings = [at(0.02, -0.12), at(0.07, -0.105), at(0.085, -0.075), at(0.06, -0.05), at(0.06, -0.035), at(0.2, -0.015), at(0.265, 0), at(0.275, 0.02), at(0.25, 0.035), at(0.246, 0.2), at(0.27, 0.21), at(0.27, 0.235), at(0.228, 0.25), at(0.208, 0.44), at(0.232, 0.45), at(0.232, 0.475), at(0.196, 0.49), at(0.162, 0.86), at(0.18, 0.87), at(0.18, 0.885), at(0.168, 0.895), at(0.212, 0.955), at(0.214, 0.985), at(0.19, 1), at(0.11, 1), at(0.1, 0.93)]
+	b.lathe([0, 0, 0], rings, sides, IRON, false)
+	b.index.splice(start, rings.filter(([, y], i) => i && y <= walled * long).length * sides * 6)
 	b.lathe([0, 0, 0], [at(0.02, 0.92), at(0.105, 0.925)], 12, SOOTY)
 	// Il focone, sopra la culatta.
-	b.box([0, 0.08 * long, -0.25 * thick], [0.07, 0.1, 0.05], IRON)
+	if (walled < 0) b.box([0, 0.08 * long, -0.25 * thick], [0.07, 0.1, 0.05], IRON)
 }
 
 /** Una palla di ferro, ruvida di fusione. */

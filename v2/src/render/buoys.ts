@@ -5,6 +5,7 @@ import type { Island, Port } from '../sim/types'
 import { Builder, type Paint } from './builder'
 import { gaze } from './gaze'
 import { LAMPLIGHT, type Lights } from './lights'
+import { graded, grade } from './lod'
 import { GLOW_ORDER } from './night'
 
 const IRON: Paint = { skin: 'iron', color: 0x4a4c51 }
@@ -40,9 +41,11 @@ function buoy() {
 	b.lathe([0, 2.26, 0], [[0.42, 0], [0.44, 0.03], [0.3, 0.16], [0.15, 0.25], [0.12, 0.28], [0.12, 0.36], [0.17, 0.38], [0.05, 0.46]], 12, IRON)
 	b.tube([[-0.07, 2.7, 0], [-0.06, 2.83, 0], [0, 2.88, 0], [0.06, 2.83, 0], [0.07, 2.7, 0]], () => 0.016, 5, 8, IRON)
 	// Dentro il vetro: il serbatoio di ottone, lo stoppino e il tubicino.
-	b.lathe([0, 1.66, 0], [[0.1, 0], [0.13, 0.03], [0.12, 0.11], [0.05, 0.14], [0.045, 0.19]], 10, { skin: 'copper', color: 0xd8a850 })
-	b.lathe([0, 1.85, 0], [[0.014, 0], [0.012, 0.07]], 5, { skin: 'plain', color: 0xe8dfca })
-	return b.geometry()
+	b.within(() => {
+		b.lathe([0, 1.66, 0], [[0.1, 0], [0.13, 0.03], [0.12, 0.11], [0.05, 0.14], [0.045, 0.19]], 10, { skin: 'copper', color: 0xd8a850 })
+		b.lathe([0, 1.85, 0], [[0.014, 0], [0.012, 0.07]], 5, { skin: 'plain', color: 0xe8dfca })
+	})
+	return grade(b.geometry(), [0.05, 0.1, 0.2], b.inside)
 }
 
 /** Le boe con la lanterna davanti ai porti del giocatore: dentro si attracca. */
@@ -64,11 +67,7 @@ export class Buoys {
 				if (shoreDistance(islands, at) > AFLOAT) this.spots.push({ port, ...at, phase: port.id * 3 + i * 1.7 })
 			}
 		}
-		this.body = new THREE.InstancedMesh(
-			buoy(),
-			material,
-			this.spots.length,
-		)
+		this.body = graded(new THREE.InstancedMesh(buoy(), material, this.spots.length))
 		this.lamp = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.27, 0.27, 0.48, 8).translate(0, 2.02, 0), light, this.spots.length)
 		this.lamp.renderOrder = GLOW_ORDER
 		this.glass = new THREE.InstancedMesh(new THREE.LatheGeometry([[0.19, 1.67], [0.255, 1.74], [0.275, 1.9], [0.262, 2.1], [0.2, 2.25]].map(([x, y]) => new THREE.Vector2(x, y)), 18), glass(), this.spots.length)

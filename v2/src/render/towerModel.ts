@@ -40,7 +40,7 @@ export function towerGeometry(owner: Owner) {
 		b.at(0, 0, 0, a, () => {
 			b.box([0, MUZZLE.y - 0.5, 2.6], [1, 1, 0.22], WOOD)
 			b.box([0, MUZZLE.y - 0.36, 2.66], [0.74, 0.74, 0.2], { skin: 'plain', color: 0x141416 })
-			b.at(0, MUZZLE.y, 2.3, 0, () => barrel(b, 1.6, 1.22), [Math.PI / 2, 0])
+			b.at(0, MUZZLE.y, 2.3, 0, () => barrel(b, 1.6, 1.22, 0.26), [Math.PI / 2, 0])
 		})
 	}
 	for (let i = 0; i < 4; i++) {
