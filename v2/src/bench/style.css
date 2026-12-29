@@ -1,0 +1,14 @@
+:root { color-scheme: dark; --ink: #f3e6c4; --deep: #0f2a36; --line: #2c5563; --gold: #ffc94a; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100dvh; background: var(--deep); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; visibility: hidden; }
+canvas.shown { visibility: visible; }
+.panel { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); }
+.running .panel { position: fixed; inset: auto 0 0; max-width: none; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: #0f2a36e6; }
+.running .panel > :not(.now) { display: none; }
+.now { margin: 0; font-weight: 600; }
+h1 { margin: 0 0 8px; font-size: 26px; line-height: 1.15; }
+button { min-height: 48px; margin: 8px 8px 8px 0; padding: 10px 18px; border: 1px solid var(--gold); border-radius: 4px; background: #17394a; color: var(--gold); font: inherit; font-weight: 600; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+pre { overflow-x: auto; margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 4px; font-size: 13px; white-space: pre-wrap; }
+[hidden] { display: none; }

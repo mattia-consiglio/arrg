@@ -1,0 +1,105 @@
+import * as THREE from 'three'
+import { WebGPURenderer } from 'three/webgpu'
+
+/** Uno dei due modi di parlare con la scheda video, visto dalla prova. */
+export interface Engine {
+	name: 'WebGL' | 'WebGPU'
+	canvas: HTMLCanvasElement
+	card: string
+	render(scene: THREE.Scene, camera: THREE.Camera): void
+	/** Si avvera quando la scheda video ha finito tutto ciò che le si è chiesto fin qui. */
+	finished(): Promise<void>
+	/** Fa eseguire un calcolo alla scheda video. Solo WebGPU. */
+	compute?(node: unknown): void
+	faults: string[]
+	/** La scheda video non risponde più: le misure da qui in poi non valgono. */
+	lost: boolean
+}
+
+const place = () => {
+	const canvas = document.createElement('canvas')
+	document.body.prepend(canvas)
+	return canvas
+}
+
+/** Le stesse regolazioni per tutti e due: quelle del gioco. */
+function setUp(renderer: THREE.WebGLRenderer | WebGPURenderer) {
+	renderer.setPixelRatio(Math.min(2, devicePixelRatio))
+	renderer.setSize(innerWidth, innerHeight, false)
+	renderer.shadowMap.enabled = true
+	renderer.shadowMap.type = THREE.PCFShadowMap
+	renderer.setClearColor(0x2f7f93)
+}
+
+/** Lascia respirare la pagina senza aspettare un fotogramma: i timer dei browser aspettano almeno 4 ms. */
+const channel = new MessageChannel()
+const waiting: (() => void)[] = []
+channel.port1.onmessage = () => waiting.shift()?.()
+const breathe = () => new Promise<void>(done => {
+	waiting.push(done)
+	channel.port2.postMessage(0)
+})
+
+export function webgl(): Engine {
+	const canvas = place()
+	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+	setUp(renderer)
+	const gl = renderer.getContext() as WebGL2RenderingContext
+	const faults: string[] = []
+	const info = gl.getExtension('WEBGL_debug_renderer_info')
+	const engine: Engine = {
+		name: 'WebGL', canvas, faults, lost: false,
+		card: String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
+		render: (scene, camera) => renderer.render(scene, camera),
+		async finished() {
+			const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+			if (!sync) return
+			gl.flush()
+			while (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) await breathe()
+			gl.deleteSync(sync)
+		},
+	}
+	canvas.addEventListener('webglcontextlost', () => {
+		engine.lost = true
+		faults.push('scheda video persa')
+	})
+	return engine
+}
+
+interface Device {
+	queue: { onSubmittedWorkDone(): Promise<void> }
+	lost: Promise<{ message: string }>
+	addEventListener(type: 'uncapturederror', act: (event: { error: { message: string } }) => void): void
+	adapterInfo?: { vendor: string; architecture: string; description: string }
+}
+
+/** Null se questo browser non ha WebGPU: three.js userebbe WebGL di nascosto, e il confronto non direbbe niente. */
+export async function webgpu(): Promise<Engine | null> {
+	const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu
+	if (!(await gpu?.requestAdapter().catch(() => null))) return null
+	const canvas = place()
+	const renderer = new WebGPURenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+	await renderer.init()
+	const backend = renderer.backend as unknown as { isWebGPUBackend?: boolean; device: Device }
+	if (!backend.isWebGPUBackend) {
+		canvas.remove()
+		return null
+	}
+	setUp(renderer)
+	const { device } = backend
+	const faults: string[] = []
+	device.addEventListener('uncapturederror', ({ error }) => faults.length < 5 && faults.push(error.message.split('\n')[0]))
+	const { vendor = '', architecture = '', description = '' } = device.adapterInfo ?? {}
+	const engine: Engine = {
+		name: 'WebGPU', canvas, faults, lost: false,
+		card: [description, vendor, architecture].filter(Boolean).join(' ') || 'sconosciuta',
+		render: (scene, camera) => renderer.render(scene, camera),
+		finished: () => device.queue.onSubmittedWorkDone(),
+		compute: node => void renderer.compute(node as Parameters<typeof renderer.compute>[0]),
+	}
+	void device.lost.then(({ message }) => {
+		engine.lost = true
+		faults.push(`scheda video persa: ${message}`)
+	})
+	return engine
+}
