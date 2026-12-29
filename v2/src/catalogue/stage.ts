@@ -440,6 +440,19 @@ export class Stage {
 		return mesh
 	}
 
+	/** Una bestia fatta con Blender, che cammina sul posto. `stride` è quanta strada fa in un passo intero. */
+	fineBeast(name: string, stride: number, speed = 1.1, x = 0, z = 0, yaw = 0) {
+		const model = fineModel(name)
+		if (!model) return
+		const step = { value: new THREE.Vector2(0, speed ? 1 : 0) }
+		const skins = createLandMaterials(this.atmosphere, { moves: model.moves.corpo, step })
+		this.trash.push(skins.solid, skins.shadow)
+		const mesh = this.add(new THREE.Mesh(model.parts.corpo, skins.solid), x, z, yaw)
+		mesh.customDepthMaterial = skins.shadow
+		if (speed) this.loop ??= stride / speed
+		this.frames.push(time => void (step.value.x = (time * speed) / stride))
+	}
+
 	/** Un mostro a riposo, con le sue braccia che si muovono. */
 	monster(kind: BeastId) {
 		if (!isBeast(kind)) return

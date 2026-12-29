@@ -78,6 +78,42 @@ building('Faro', 'Faro con la casa del guardiano; di notte ruota il fascio', s =
 	s.beam(buildings.LAMP_HEIGHT)
 })
 
+/** Gli edifici ricavati dai modelli in alta definizione: stesse misure e stessi ingombri di quelli qui sopra. */
+const fineBuilt = (name: string, note: string, file: string, land: Land = { top: 'grass', dirt: 0.72 }, more: (s: Stage) => void | Frame = () => {}) => building(`${name}, da Blender`, `Prova: ${note}`, s => {
+	s.land = land
+	s.fine(`edifici/${file}`, 0, 0, land.top === 'sea' && file === 'molo1' ? Math.PI / 2 + 0.2 : FRONT)
+	return more(s)
+}, file === 'mulino1' ? ['edifici/mulino1', 'edifici/pale1'] : `edifici/${file}`)
+fineBuilt('Magazzino', 'tavole e coppi veri, i battenti aperti e la merce dentro', 'magazzino1')
+fineBuilt('Casa', 'travi a vista, scuri e comignolo di pietra', 'casa1')
+fineBuilt('Casa nemica', 'la stessa casa col tetto rosso', 'casa_nemica1')
+fineBuilt('Torre di guardia', 'muro di pietre a filari, feritoie accese di notte', 'torre1')
+fineBuilt('Torre con i cannoni', 'sugli scogli, con la bandiera nera', 'fortino1', { top: 'sea' })
+fineBuilt('Molo', 'assi, pali legati con le cime e due lanterne', 'molo1', { top: 'sea' })
+fineBuilt('Scalo dei cantieri', 'chiglia, ordinate doppie e fasciame a metà', 'scalo1', { top: 'sand' })
+fineBuilt('Mulino', 'le pale sono di tela tesa sul graticcio', 'mulino1', undefined, s => {
+	const arms = s.fine('edifici/pale1', Math.sin(FRONT) * buildings.MILL.out, Math.cos(FRONT) * buildings.MILL.out, FRONT)
+	if (!arms) return
+	arms.position.y = buildings.MILL.hub
+	arms.rotation.order = 'YXZ'
+	return time => void (arms.rotation.z = time * 0.6)
+})
+fineBuilt('Distilleria', 'mattoni e alambicchi di rame battuto', 'distilleria1')
+fineBuilt('Segheria', 'tetto di scandole e un tronco segato a metà', 'segheria1')
+fineBuilt('Fonte', 'lo specchio d’acqua fra i sassi, ninfee e il pozzo', 'fonte1', undefined, s => s.pond(FRONT))
+fineBuilt('Miniera di ferro', 'l’altura è roccia vera da ogni lato', 'miniera1')
+fineBuilt('Miniera d’oro', 'la stessa altura, con l’oro grezzo', 'miniera_oro1')
+fineBuilt('Fonderia', 'altoforno di mattoni, la colata e i lingotti roventi', 'fonderia1')
+fineBuilt('Fonderia dei cannoni', 'la forgia accesa, l’incudine e i cannoni sull’affusto', 'arsenale1')
+fineBuilt('Forno', 'la cupola di mattoni e il pane sul banco', 'forno1')
+fineBuilt('Affumicatoio', 'tavole scure e il pesce appeso', 'affumicatoio1')
+fineBuilt('Tessitoria', 'i tini del colore e le tele stese', 'tessitoria1')
+fineBuilt('Zecca', 'il portico di pietra chiara e i lingotti d’oro', 'zecca1')
+fineBuilt('Gioielleria', 'la vetrina sporgente e il banco delle gemme', 'gioielleria1')
+fineBuilt('Deposito del legname', 'cataste di tronchi con gli anelli', 'legname1')
+fineBuilt('Faro', 'come l’attuale, a strisce; di notte ruota il fascio', 'faro1', { top: 'grass', dirt: 0.5 }, s => s.beam(buildings.LAMP_HEIGHT))
+fineBuilt('Faro d’epoca', 'solo una proposta: pietra a vista e cupola di ferro, come nel primo Settecento', 'faro_epoca1', { top: 'grass', dirt: 0.5 }, s => s.beam(buildings.LAMP_HEIGHT))
+
 const goods = group('M', 'Merci trasportate')
 const carried: [GoodId, string, string][] = [
 	['food', 'Frutta', 'Ananas, banane, arance, mango e cocco'], ['grain', 'Grano', 'Un covone in spalla'], ['cane', 'Canna da zucchero', 'Fusti a nodi, ciuffo verde'], ['cotton', 'Cotone', 'Batuffoli appena colti'],
@@ -172,6 +208,7 @@ fineNature('Ceppo', 'Prova: gli anelli degli anni e le schegge del taglio', 'nat
 for (const [id, name, near] of [['canna', 'Canna da zucchero', 0.5], ['grano', 'Grano', 0.4], ['cotone', 'Cotone', 0.6]] as const)
 	fineNature(`${name} nel campo`, 'Prova: tre piante diverse, copiate girate', [1, 2, 3].map(i => `natura/${id}${i}`), s => { for (let i = 0; i < 12; i++) s.fine(`natura/${id}${(i % 3) + 1}`, ((i % 4) - 1.5) * near, (Math.floor(i / 4) - 1) * 0.6, i * 1.7) })
 for (const i of [1, 2]) fineNature(`Pino dei Caraibi ${i}`, 'Prova: il pino che cresce davvero in queste isole, con gli aghi lunghi a ciuffi', `natura/pino${i}`)
+for (const [name, note, file, stride] of [['Cavallo', 'baio, con collare, sella, tirelle e briglia', 'cavallo1', 1.34], ['Cavallo grigio', 'pomellato', 'cavallo2', 1.34], ['Asino', 'orecchie lunghe, criniera dritta, la croce scura sulle spalle', 'asino1', 0.985]] as const) fineNature(name, `Prova: ${note}`, `natura/${file}`, s => s.fineBeast(`natura/${file}`, stride))
 
 const ships = group('N', 'Navi')
 for (const [category, note] of [['flagship', 'La nave che guidi; cambia forma con il livello'], ['cargo', 'Nave da carico: stiva grande, pochi cannoni'], ['bomb', 'Nave da attacco con i mortai sul ponte'], ['ward', 'Nave da difesa: tanta vita, è lenta']] as const)

@@ -239,7 +239,7 @@ def sasso(c, o, raggi, col, A, seme, kind=17, dove='sassi', spigoli=.28, giro=0.
     r = np.random.RandomState(seme); n = 40 if A else 6; m = n // 2 if A else 4; th = np.linspace(0, np.pi, m + 1); ph = np.linspace(0, 2 * np.pi, n + 1); T, F = np.meshgrid(th, ph, indexing='ij'); D = np.stack([np.sin(T) * np.cos(F), np.cos(T), np.sin(T) * np.sin(F)], -1); piani = unit(r.normal(size=(11, 3))); q = r.uniform(1 - spigoli, 1.02, 11); d = D @ piani.T; rr = np.where(d > .05, q / np.maximum(d, .05), 9.); rr = np.r_['-1', rr, np.full(rr.shape[:-1] + (1,), 1.12)]; rr = -np.log(np.exp(-22 * rr).sum(-1)) / 22
     if A:
         rr += .02 * np.sin(D[..., 0] * 9 + seme) * np.sin(D[..., 1] * 7) * np.sin(D[..., 2] * 8 + 1)
-    rr[0] = rr[0].mean(); rr[-1] = rr[-1].mean(); rr[:, -1] = rr[:, 0]; s, k = math.sin(giro), math.cos(giro); P = D * rr[..., None] * np.asarray(raggi); P = np.stack([P[..., 0] * k + P[..., 2] * s, P[..., 1], P[..., 2] * k - P[..., 0] * s], -1) + np.asarray(o); g = np.stack([P[..., 0] + P[..., 1] * .4, P[..., 2] + P[..., 1] * .6], -1); Nn = unit(np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))); w = P - np.asarray(o); Nn = np.where((Nn * w).sum(-1, keepdims=True) < 0, -Nn, Nn); Nn[0] = V(0, 1, 0); Nn[-1] = V(0, -1, 0); c.griglia(P[:, ::-1], col, kind, N=Nn[:, ::-1], grana=g[:, ::-1], dove=dove)
+    rr[0] = rr[0].mean(); rr[-1] = rr[-1].mean(); rr[:, -1] = rr[:, 0]; s, k = math.sin(giro), math.cos(giro); P = D * rr[..., None] * np.asarray(raggi); P = np.stack([P[..., 0] * k + P[..., 2] * s, P[..., 1], P[..., 2] * k - P[..., 0] * s], -1) + np.asarray(o); g = np.stack([P[..., 0] + P[..., 1] * .4, P[..., 2] + P[..., 1] * .6], -1); Nn = unit(np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))); w = P - np.asarray(o); Nn = np.where((Nn * w).sum(-1, keepdims=True) < 0, -Nn, Nn); Nn[0] = V(0, 1, 0); Nn[-1] = V(0, -1, 0); c.griglia(P[::-1], col, kind, N=Nn[::-1], grana=g[::-1], dove=dove)
 
 def conchiglia(c, o, s, giro, A, col):
     """Una valva di capasanta, con le coste a ventaglio."""
@@ -272,9 +272,9 @@ def canna(A, seme=1):
     for i in range(4 if A else 3):
         a = i / 3 * 6.2832 + seme; d = V(math.sin(a), 0, math.cos(a)); alto = 2.9 * r.uniform(.86, 1.1); on = alto * .11; col = rgb([0x9aa24a, 0x8c8440, 0xa79a52][i % 3]); n = 17; y = np.linspace(-.02, 1, 150 if A else 4); Q = d * (.10 + .30 * np.maximum(0, y) ** 1.6)[:, None] + su * (y * alto)[:, None]
         if A: f = (y * n) % 1; ra = .030 + .0045 * np.exp(-((f - .02) / .05) ** 2) + .0045 * np.exp(-((f - .98) / .05) ** 2) - .008 * y; C = col * (.86 + .3 * f)[:, None]; C = np.where(((f > .93) | (f < .04))[:, None], rgb(0x6a5638), C)
-        else: ra, C = .036 - .010 * y, col[None] * np.array([.75, 1., 1.1, 1.])[:, None]
+        else: ra, C = .031 - .010 * y, col[None] * np.array([.75, 1., 1.1, 1.])[:, None]
         c.tubo(Q, ra, C, 0, 16 if A else 4, tappi=False, stoffa_y=on / alto, dove='erba')
-        for k in range(15 if A else 8): q = .42 + .57 * k / (14 if A else 7); b = np.array([np.interp(q, y, Q[:, j]) for j in range(3)]); filo_erba(c, r, b, a + k * 2.4 + .5, r.uniform(1.0, 1.4) * (1.1 - .35 * abs(q - .8)), .055 if A else .075, r.uniform(2.0, 3.1) if q < .9 else 1.0, rgb([0x86ad3f, 0x9bbd4c, 0x739c38][k % 3]) if q > .55 or r.rand() > .5 else rgb(0xb8a860), 18 if A else 4, 2 if A else .5, onda=.18)
+        for k in range(15 if A else 8): q = .42 + .57 * k / (14 if A else 7); b = np.array([np.interp(q, y, Q[:, j]) for j in range(3)]); filo_erba(c, r, b, a + k * 2.4 + .5, r.uniform(1.0, 1.4) * (1.1 - .35 * abs(q - .8)), .055 if A else .11, r.uniform(2.0, 3.1) if q < .9 else 1.0, rgb([0x86ad3f, 0x9bbd4c, 0x739c38][k % 3]) if q > .55 or r.rand() > .5 else rgb(0xb8a860), 18 if A else 4, 2 if A else .5, onda=.18)
     return c
 def grano(A, seme=1):
     c = Cantiere(seme); r = np.random.RandomState(seme * 37); m = 9 if A else 5

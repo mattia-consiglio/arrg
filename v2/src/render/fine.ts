@@ -15,14 +15,30 @@ interface Part {
 	grana: number
 	vento: [number, number] | null
 	disegno: boolean
+	/** I momenti del movimento, per ciò che è vivo. L'ultimo è da fermo. */
+	pose?: { quadri: number; lo: [number, number, number]; hi: [number, number, number] }
 }
 interface Muzzle { side: number; x: number; y: number; z: number }
 interface Head { parti: Record<string, Part>; bocche?: Muzzle[] }
-export interface FineModel { parts: Record<string, THREE.BufferGeometry>; head: Head }
+export interface FineModel { parts: Record<string, THREE.BufferGeometry>; moves: Record<string, THREE.DataTexture>; head: Head }
 
 const files = import.meta.glob<string>('./fine/**/*.bin', { query: '?url', import: 'default', eager: true })
 const pending = new Map<string, Promise<FineModel>>()
 const loaded = new Map<string, FineModel>()
+
+/** I posti e le normali di ogni punto in ogni momento: una riga di figura per momento, prima tutti i posti e poi le normali. */
+function moments(places: Uint16Array, sides: Int8Array, n: number, { quadri, lo, hi }: NonNullable<Part['pose']>) {
+	const half = THREE.DataUtils.toHalfFloat
+	const data = new Uint16Array(n * quadri * 2 * 4)
+	for (let i = 0; i < n * quadri; i++)
+		for (let k = 0; k < 3; k++) {
+			data[i * 4 + k] = half(lo[k] + (places[i * 3 + k] / 65535) * (hi[k] - lo[k]))
+			data[(n * quadri + i) * 4 + k] = half(sides[i * 3 + k] / 127)
+		}
+	const texture = new THREE.DataTexture(data, n, quadri * 2, THREE.RGBAFormat, THREE.HalfFloatType)
+	texture.needsUpdate = true
+	return texture
+}
 
 function read(data: ArrayBuffer): FineModel {
 	const size = new DataView(data).getUint32(0, true)
@@ -34,10 +50,12 @@ function read(data: ArrayBuffer): FineModel {
 		return piece
 	}
 	const parts: FineModel['parts'] = {}
-	for (const [name, { vertici: n, indici, lo, hi, grana, vento, disegno }] of Object.entries(head.parti)) {
+	const moves: FineModel['moves'] = {}
+	for (const [name, { vertici: n, indici, lo, hi, grana, vento, disegno, pose }] of Object.entries(head.parti)) {
 		const [places, sides, colors, grains, owned] = [take(Uint16Array, n * 3), take(Int8Array, n * 4), take(Uint8Array, n * 4), take(Int16Array, n * 2), take(Uint8Array, n)]
 		const [winds, drawn] = [vento && take(Int8Array, n * 2), disegno ? take(Int16Array, n * 2) : null]
 		const index = n < 65536 ? take(Uint16Array, indici) : take(Uint32Array, indici)
+		if (pose) moves[name] = moments(take(Uint16Array, n * 3 * pose.quadri), take(Int8Array, n * 3 * pose.quadri), n, pose)
 		const [position, color, grain, cloth, emblem] = [new Float32Array(n * 3), new Float32Array(n * 3), new Float32Array(n * 3), new Float32Array(n * 2), new Float32Array(n * 2).fill(9)]
 		for (let i = 0; i < n; i++) {
 			// Il cielo che manca nei posti chiusi scurisce il colore, senza mai annerirlo.
@@ -66,7 +84,7 @@ function read(data: ArrayBuffer): FineModel {
 		geometry.computeBoundingSphere()
 		parts[name] = geometry
 	}
-	return { parts, head }
+	return { parts, moves, head }
 }
 
 /** Il modello, se è già arrivato. */
@@ -132,8 +150,8 @@ const materials = typeof document === 'undefined' ? Promise.resolve() : Promise.
 
 /** Quanta superficie copre un giro di ogni materia: vedi v2/blender/comune/tessere.py. */
 const SPANS = [[1, 1], [4.8, 2.4], [1, 1], [1.6, 1.6], [2, 2], [12.566, 6.2832], [2, 2], [1, 1],
-	// Rametti, fronda, erba, scorze; poi muro, conci, roccia, intonaco, coppi, paglia, pelo, terra, sabbia, prato, squame, crine, ciuffo di pino.
-	[1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1.2, 1.2], [1, 1], [2.4, 2.4], [2.4, 2.4], [3.2, 3.2], [3.6, 3.6], [1.7, 1.9], [1.6, 1.6], [0.5, 0.5], [2.2, 2.2], [3.2, 3.2], [1.6, 1.6], [2, 2], [1, 1], [1, 1]]
+	// Rametti, fronda, erba, scorze; poi muro, conci, roccia, intonaco, coppi, paglia, pelo, terra, sabbia, prato, squame, crine, ciuffo di pino, mattoni.
+	[1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1.2, 1.2], [1, 1], [2.4, 2.4], [2.4, 2.4], [3.2, 3.2], [3.6, 3.6], [1.7, 1.9], [1.6, 1.6], [0.5, 0.5], [2.2, 2.2], [3.2, 3.2], [1.6, 1.6], [2, 2], [1, 1], [1, 1], [1.8, 1.8]]
 
 /** Legno, tela, ferro, vetro, corda e doratura, presi dalla pila. `aGrain.z` dice quale. */
 export const pictured = (shader: Shader) => {

@@ -38,6 +38,9 @@ def scrivi(file, parti, dati=None):
         if ven: metti(np.round(S / Ss * 127).astype(np.int8))
         if dis: metti(np.round(np.clip(d['D'][usati], -9, 9) / 9 * 32767).astype('<i2'))
         metti(T.astype('<u2' if n < 65536 else '<u4'))
+        if 'pose' in d:
+            # tante copie dei punti, una per ogni momento del movimento: il gioco passa dall'una all'altra
+            Q = np.stack([p[usati] for p, _ in d['pose']]); R = np.stack([m[usati] for _, m in d['pose']]); a, b = Q.min((0, 1)), Q.max((0, 1)); testa['parti'][nome]['pose'] = dict(quadri=len(Q), lo=a.round(5).tolist(), hi=b.round(5).tolist()); metti(np.round((Q - a) / np.maximum(b - a, 1e-9) * 65535).astype('<u2')); metti(np.round(R * 127).astype(np.int8))
     h = json.dumps(testa, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4); os.makedirs(os.path.dirname(os.path.abspath(file)), exist_ok=True)
     with open(file, 'wb') as f: f.write(struct.pack('<I', len(h)) + h + corpo)
     print(os.path.basename(file), {k: v['indici'] // 3 for k, v in testa['parti'].items()}, 'triangoli', os.path.getsize(file) // 1024, 'KB', flush=True)

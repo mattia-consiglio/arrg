@@ -164,6 +164,11 @@ def crine():
     for i in range(46): x0 = r.uniform(.06, .94); L = r.uniform(.62, .99) * (1 - .5 * abs(x0 - .5)); w = r.uniform(.016, .042); st = r.uniform(-.05, .05); cx = x0 + st * np.sin(yy * 4 + i) + (x0 - .5) * -.25 * yy; a = np.maximum(a, smooth(1, .7, np.abs(xx - cx) / (w * np.sqrt(clamp(1 - yy / L)) + 1e-4)) * (yy < L))
     return grigio(1. + f * .18, .02 * f, -.03 * f), f * .5, 1., a
 
+@tessera(28)
+def mattoni():
+    """Otto mattoni per fila e ventiquattro file, sfalsate di mezzo: 21,5 per 6,5 centimetri più la malta."""
+    n, q = 8, 24; Y = (yy + rumore(281, 5) * .0009) * q; k = np.floor(Y).astype(int) % q; fy = Y - np.floor(Y); X = (xx + rumore(282, 6) * .0008) * n + (k % 2) * .5; i = np.floor(X).astype(int) % n; fx = X - np.floor(X); c = np.random.RandomState(28).rand(q, n, 4)[k, i]; e = np.minimum(np.minimum(fx, 1 - fx) * .225, np.minimum(fy, 1 - fy) * .075); p = smooth(.0035, .0085, e + rumore(283, 50) * .0009); g, m = frattale(284, 20, 5, .7), frattale(285, 3, 4); t = mix(1.05 + g * .06, .72 + c[..., 0] * .42 + g * .09 + m * .05, p); br = (c[..., 1] > .86) * p * .35; col = grigio(t * (1 - br), (c[..., 2] - .5) * .16 * p, -(c[..., 2] - .5) * .2 * p); return mix(col, np.array([.95, 1.25, 1.45]) * t[..., None] * .92, (1 - p)[..., None] * .75), p * (.9 + c[..., 3] * .25) + g * .10, 1.4, .05 * p
+
 # sui tronchi la grana corre lungo u: i solchi seguono il legno, gli anelli della palma lo girano
 def coricata(f):
     def g(): c, h, k, l = f(); return c.transpose(1, 0, 2), h.T, k, np.broadcast_to(l, (N, N)).T

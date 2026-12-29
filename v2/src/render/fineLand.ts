@@ -20,7 +20,7 @@ vec3 bending(vec3 p) {
 
 /** Le foglie sono ritagliate dalla loro figura: da lontano la soglia scende, così la chioma non si svuota. */
 const CUT = `
-bool leafy(int kind) { return (kind > 7 && kind < 13) || kind > 25; }
+bool leafy(int kind) { return (kind > 7 && kind < 13) || kind == 26 || kind == 27; }
 void cut(int kind, vec2 at) {
 	if (!leafy(kind)) return;
 	vec2 across = dFdx(at) * 512.0, down = dFdy(at) * 512.0;
@@ -35,6 +35,31 @@ const swayed = (time: { value: number }) => (shader: Shader) => {
 	shader.vertexShader = shader.vertexShader
 		.replace('#include <common>', `#include <common>\n${BENDING}\nattribute vec3 aGrain;\nvarying vec2 vGrain;\nflat varying float vKind;`)
 		.replace('#include <begin_vertex>', 'vec3 transformed = bending(position);\nvGrain = aGrain.xy;\nvKind = aGrain.z;')
+}
+/** Ciò che è vivo legge i suoi posti dalla figura dei movimenti. `x` è il momento del passo da 0 a 1, `y` quanto cammina. */
+export interface Living { moves: THREE.DataTexture; step: { value: THREE.Vector2 } }
+const lively = ({ moves, step }: Living) => (shader: Shader) => {
+	Object.assign(shader.uniforms, { uMoves: { value: moves }, uStep: step })
+	const frames = moves.image.height / 2 - 1
+	shader.vertexShader = shader.vertexShader
+		.replace(
+			'#include <common>',
+			`#include <common>
+			attribute vec3 aGrain;
+			varying vec2 vGrain;
+			flat varying float vKind;
+			uniform highp sampler2D uMoves;
+			uniform vec2 uStep;
+			/** \`from\` è 0 per i posti, poi vengono le normali. */
+			vec3 moment(int from) {
+				float at = fract(uStep.x) * ${frames.toFixed(1)};
+				int first = int(at), next = (first + 1) % ${frames};
+				vec3 going = mix(texelFetch(uMoves, ivec2(gl_VertexID, from + first), 0).xyz, texelFetch(uMoves, ivec2(gl_VertexID, from + next), 0).xyz, fract(at));
+				return mix(texelFetch(uMoves, ivec2(gl_VertexID, from + ${frames}), 0).xyz, going, uStep.y);
+			}`,
+		)
+		.replace('#include <beginnormal_vertex>', `vec3 objectNormal = normalize(moment(${frames + 1}));`)
+		.replace('#include <begin_vertex>', 'vec3 transformed = moment(0);\nvGrain = aGrain.xy;\nvKind = aGrain.z;')
 }
 const silhouette = (shader: Shader) => {
 	pictured(shader)
@@ -86,8 +111,8 @@ const surface = (shader: Shader) => {
 }
 
 /** Le pelli di ciò che sta sulle isole ed è fatto con Blender: piante, bestie, rocce, edifici. */
-export const createLandMaterials = ({ time }: Atmosphere) => {
-	const sway = swayed(time)
+export const createLandMaterials = ({ time }: Atmosphere, living?: Living) => {
+	const sway = living ? lively(living) : swayed(time)
 	return {
 		solid: patched(new THREE.MeshPhongMaterial({ name: 'cose fini', vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, shininess: 30, specular: 0x9aa4a8 }), sway, surface),
 		shadow: patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), sway, silhouette),

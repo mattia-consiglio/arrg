@@ -37,9 +37,13 @@ class Cantiere:
         q['C'].append(col); q['G'].append(z2 if grana is None else grana); q['S'].append(z2 if stoffa is None else stoffa)
         q['D'].append(z2 + 9 if disegno is None else disegno); q['I'].append(np.full(n, inchiostro)); q['n'] += n
 
-    def griglia(s, P, tinta, kind=LISCIO, N=None, grana=None, verso=None, doppia=False, ombra=None, **kw):
-        """P ha forma (righe, colonne, 3). `verso` dice da che parte guarda."""
+    def griglia(s, P, tinta, kind=LISCIO, N=None, grana=None, verso=None, doppia=False, ombra=None, dritto=False, **kw):
+        """P ha forma (righe, colonne, 3). `verso` dice da che parte guarda; con `dritto` le facce seguono le normali date."""
         P = np.asarray(P, float); r, c = P.shape[:2]
+        if dritto:
+            q = np.cross(P[:-1, 1:] - P[:-1, :-1], P[1:, :-1] - P[:-1, :-1])
+            if (q * np.asarray(N)[:-1, :-1]).sum() < 0:
+                P, N = P[::-1], np.asarray(N)[::-1]; grana = None if grana is None else np.asarray(grana)[::-1]; tinta = np.asarray(tinta)[::-1] if np.ndim(tinta) == 3 else tinta
         if N is None:
             du = np.gradient(P, axis=1) if c > 2 else np.repeat(P[:, 1:] - P[:, :1], c, 1)
             dv = np.gradient(P, axis=0) if r > 2 else np.repeat(P[1:] - P[:1], r, 0)

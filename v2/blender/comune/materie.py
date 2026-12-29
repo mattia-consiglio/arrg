@@ -127,7 +127,7 @@ def foglia(nome='Foglia', vene=9., lucida=.42, passa=.42):
     nr = q.rilievo(q.math('ADD', q.math('MULTIPLY', ven, -.7), q.math('MULTIPLY', n, .4)), .35, .004); q.set(Base_Color=c, Roughness=lucida, Normal=nr); q.b.inputs['Specular IOR Level'].default_value = .42; tl = q.n('BsdfTranslucent'); q.l(q.mescola(1., c, (1.35, 1.5, .55), 'MULTIPLY'), tl.inputs[0]); q.l(nr, tl.inputs['Normal']); mx = q.n('MixShader'); mx.inputs[0].default_value = passa; q.l(q.b.outputs[0], mx.inputs[1]); q.l(tl.outputs[0], mx.inputs[2]); q.l(mx.outputs[0], q.out.inputs[0]); return q.m
 
 # quanto copre ogni tessera (come SPANS in fine.ts), quanto è ruvida e quanto sporge
-PIETRE = {15: ('Muro', 2.4, 2.4, .9, .045), 16: ('Conci', 2.4, 2.4, .85, .02), 17: ('Roccia', 3.2, 3.2, .88, .12), 18: ('Intonaco', 3.6, 3.6, .92, .012), 19: ('Coppi', 1.7, 1.9, .82, .05), 20: ('Paglia', 1.6, 1.6, .8, .02), 21: ('Pelo', .5, .5, .55, .004), 22: ('Terra', 2.2, 2.2, .95, .05), 23: ('Sabbia', 3.2, 3.2, .95, .03), 24: ('Prato', 1.6, 1.6, .85, .05), 25: ('Squame', 2., 2., .32, .03)}
+PIETRE = {15: ('Muro', 2.4, 2.4, .9, .045), 16: ('Conci', 2.4, 2.4, .85, .02), 17: ('Roccia', 3.2, 3.2, .88, .12), 18: ('Intonaco', 3.6, 3.6, .92, .012), 19: ('Coppi', 1.7, 1.9, .82, .05), 20: ('Paglia', 1.6, 1.6, .8, .02), 21: ('Pelo', .5, .5, .55, .004), 22: ('Terra', 2.2, 2.2, .95, .05), 23: ('Sabbia', 3.2, 3.2, .95, .03), 24: ('Prato', 1.6, 1.6, .85, .05), 25: ('Squame', 2., 2., .32, .03), 28: ('Mattoni', 1.8, 1.8, .88, .012)}
 def tessera(k, notte=False):
     """La stessa tessera della versione leggera, quattro volte più fitta, con grana, macchie e sporco in più."""
     import os, sys, subprocess, tempfile
@@ -135,12 +135,24 @@ def tessera(k, notte=False):
     if not os.path.exists(f): subprocess.run(['python', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tessere.py'), 'grande', cart, str(k)], env={**{q: v for q, v in os.environ.items() if not q.startswith('PYTHON')}, 'TESSERA': '1536'}, check=True)
     q = Nodi(nome); p = q.posto(); v = q.vec(q.uv(), (1 / su, 1 / sv, 1)); a, b = (bpy.data.images.load(os.path.join(cart, f'{k}_{n}.png'), check_existing=True) for n in ('tinta', 'altezza')); a.colorspace_settings.name = b.colorspace_settings.name = 'Non-Color'; ta, tb = q.n('TexImage', image=a), q.n('TexImage', image=b, interpolation='Cubic'); q.l(v, ta.inputs[0]); q.l(v, tb.inputs[0])
     n, m, fi = q.rumore(p, 34, 7, .72), q.rumore(p, 1.1, 7, .62), q.rumore(p, 7, 7, .66); c = q.mescola(1., q.tinta(), q.mescola(1., ta.outputs[0], (2, 2, 2), 'MULTIPLY'), 'MULTIPLY'); c = q.mescola(.75, c, q.rampa(m, (.3, .62), (.7, 1.25)), 'MULTIPLY'); c = q.mescola(.6, c, q.rampa(n, (.3, .7), (.7, 1.22)), 'MULTIPLY')
-    if k in (15, 16, 17, 18, 19):
+    if k in (15, 16, 17, 18, 19, 28):
         ao = q.rampa(q.tasca(.22, 8), (.2, .75), (.85, 0.)); c = q.mescola(ao, c, (.028, .024, .018)); z = q.xyz(p)[2]; um = q.math('MULTIPLY', q.rampa(fi, (.42, 0.), (.62, .8)), q.rampa(z, (.0, 1.), (.9, 0.))); c = q.mescola(um, c, (.05, .062, .024)); cola = q.rumore(q.vec(p, (7, 7, .45)), 1., 5, .62); c = q.mescola(q.rampa(cola, (.56, 0.), (.76, .35)), c, (.055, .045, .03))
     r = q.math('ADD', ruvido - .1, q.math('MULTIPLY', fi, .2)); h = q.math('ADD', tb.outputs[0], q.math('MULTIPLY', n, .22 if k != 25 else .06)); q.set(Base_Color=c, Roughness=r, Normal=q.rilievo(h, .75, alto)); q.b.inputs['Specular IOR Level'].default_value = .5 if k in (21, 25) else .28
     if k == 21: q.b.inputs['Sheen Weight'].default_value = .15
     if k == 25: q.b.inputs['Coat Weight'].default_value = .5; q.b.inputs['Coat Roughness'].default_value = .18
     return q.m
+def pietra(nome='Pietra', cotto=False):
+    """La materia di un pezzo solo: una pietra scalpellata, un mattone o un coppo, con muschio, licheni e colature."""
+    q = Nodi(nome); p = q.posto(); c = q.tinta(); a, b, m, g = q.rumore(p, 9, 9, .68), q.rumore(p, 55, 6, .72), q.rumore(p, 1.2, 7, .62), q.rumore(p, 4.5, 8, .7); c = q.mescola(.8, c, q.rampa(a, (.3, .62), (.7, 1.3)), 'MULTIPLY'); c = q.mescola(.6, c, q.rampa(b, (.3, .62), (.7, 1.25)), 'MULTIPLY'); c = q.mescola(.6, c, q.rampa(m, (.3, .7), (.7, 1.2)), 'MULTIPLY')
+    li = q.rampa(g, (.60, 0.), (.68, .55 if not cotto else .5)); c = q.mescola(li, c, (.34, .35, .25) if not cotto else (.30, .29, .16)); z = q.xyz(p)[2]; um = q.math('MULTIPLY', q.rampa(q.rumore(p, 6, 7, .68), (.44, 0.), (.62, .85)), q.rampa(z, (.0, 1.), (.9, 0.))); c = q.mescola(um, c, (.05, .068, .022)); cola = q.rumore(q.vec(p, (7, 7, .45)), 1., 5, .62); c = q.mescola(q.rampa(cola, (.56, 0.), (.76, .40)), c, (.05, .042, .03)); c = q.mescola(q.rampa(q.tasca(.10, 8), (.2, .85), (.85, 0.)), c, (.03, .025, .018))
+    q.set(Base_Color=c, Roughness=q.math('ADD', .78, q.math('MULTIPLY', g, .2)), Normal=q.rilievo(q.math('ADD', a, q.math('MULTIPLY', b, .5)), .55 if not cotto else .35, .02 if not cotto else .008)); q.b.inputs['Specular IOR Level'].default_value = .28; return q.m
+def acqua():
+    q = Nodi('Acqua dolce'); p = q.posto(); q.set(Base_Color=(.35, .62, .60, 1), Roughness=.03, Normal=q.rilievo(q.rumore(p, 3, 4, .5), .12, .02)); q.b.inputs['IOR'].default_value = 1.333; q.b.inputs['Transmission Weight'].default_value = .9; return q.m
+def gemma():
+    q = Nodi('Gemma'); q.set(Base_Color=q.tinta(), Roughness=.02); q.b.inputs['IOR'].default_value = 1.9; q.b.inputs['Transmission Weight'].default_value = .55; q.b.inputs['Coat Weight'].default_value = 1.; return q.m
+def acceso(forza):
+    """Ciò che arde: il colore è quello del punto."""
+    q = Nodi('Acceso'); e = q.n('Emission'); q.l(q.tinta(), e.inputs[0]); e.inputs[1].default_value = forza; q.l(e.outputs[0], q.out.inputs[0]); return q.m
 def crine():
     q = Nodi('Crine'); u = q.uv(); n = q.rumore(q.vec(u, (60, 1.5, 1)), 1., 3, .6); q.set(Base_Color=q.mescola(1., q.tinta(), q.rampa(n, (.3, .6), (.7, 1.4)), 'MULTIPLY'), Roughness=.42); q.b.inputs['Specular IOR Level'].default_value = .5; return q.m
 class Pigro(dict):
@@ -150,7 +162,7 @@ class Pigro(dict):
     def __missing__(s, k): s[k] = v = s.fare[k](); return v
     def get(s, k, d=None): return s[k] if k in s.fare else d
 def natura(notte=False):
-    f = foglia(); d = {k: (lambda m=m: m) for k, m in _piante(f).items()}; d.update({k: (lambda k=k: tessera(k)) for k in PIETRE}); d.update({2: lambda: tela(), 3: ferro, 4: vetro, 5: corda, 6: oro, 26: crine}); return Pigro(d)
+    f = foglia(); d = {k: (lambda m=m: m) for k, m in _piante(f).items()}; d.update({k: (lambda k=k: tessera(k)) for k in PIETRE}); d.update({2: lambda: tela(), 3: ferro, 4: vetro, 5: corda, 6: oro, 26: crine, 32: pietra, 33: lambda: pietra('Cotto', True), 34: acqua, 35: gemma, ('luci', 4): lambda: lume(10. if notte else 0., vista=1.8), ('fuoco', 0): lambda: acceso(7. if notte else 2.6), ('fiamma', 0): lambda: acceso(12. if notte else 3.6)}); return Pigro(d)
 def _piante(f):
     ago = foglia('Ago', 1., .5, .25); return {0: liscio(), 1: legno(bagnato=False), 8: f, 9: ago, 10: foglia('Fronda', 1.2, .45, .35), 11: f, 12: foglia('Erba', 1., .55, .4), 13: corteccia(), 14: corteccia(True)}
 
