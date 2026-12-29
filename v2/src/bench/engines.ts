@@ -137,13 +137,11 @@ export async function translated(): Promise<Engine> {
 	const renderer = new WebGPURenderer({ canvas, antialias: true, powerPreference: 'high-performance', forceWebGL: true })
 	await renderer.init()
 	setUp(renderer)
-	const pipeline = new DirectRenderPipeline(renderer)
-	// Anche qui si disegna subito sullo schermo, e lo sfondo va dato già convertito.
-	renderer.setClearColor(new THREE.Color().copyLinearToSRGB(new THREE.Color(SEA)))
 	const { gl } = renderer.backend as unknown as { gl: WebGL2RenderingContext }
 	const engine: Engine = {
 		name: 'TSL su WebGL', canvas, faults: [], lost: false, card: 'WebGL',
-		render: (scene, camera) => pipeline.render(scene, camera),
+		// Non subito sullo schermo: così, con WebGL, i bordi non sarebbero più sfumati e il confronto non sarebbe alla pari.
+		render: (scene, camera) => renderer.render(scene, camera),
 		finished: () => finished(gl),
 	}
 	canvas.addEventListener('webglcontextlost', () => {
