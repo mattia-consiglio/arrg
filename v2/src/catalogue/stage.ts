@@ -453,6 +453,25 @@ export class Stage {
 		this.frames.push(time => void (step.value.x = (time * speed) / stride))
 	}
 
+	/** Un uccello fatto con Blender: batte le ali a tratti, poi plana. */
+	fineBird(name: string, y: number, size: number) {
+		const model = fineModel(name)
+		if (!model) return
+		const step = { value: new THREE.Vector2(0, 1) }
+		const skins = createLandMaterials(this.atmosphere, { moves: model.moves.corpo, step })
+		this.trash.push(skins.solid, skins.shadow)
+		const mesh = this.add(new THREE.Mesh(model.parts.corpo, skins.solid), 0, 0, 0)
+		mesh.position.y = y
+		mesh.scale.setScalar(size)
+		mesh.customDepthMaterial = skins.shadow
+		this.loop = 4
+		this.frames.push(time => {
+			const turn = (time % 4) / 4
+			step.value.set(time * 2.5, THREE.MathUtils.smoothstep(turn, 0, 0.08) * (1 - THREE.MathUtils.smoothstep(turn, 0.6, 0.7)))
+			mesh.position.y = y + Math.sin(turn * Math.PI * 2) * 0.06 * size
+		})
+	}
+
 	/** Un mostro a riposo, con le sue braccia che si muovono. */
 	monster(kind: BeastId) {
 		if (!isBeast(kind)) return

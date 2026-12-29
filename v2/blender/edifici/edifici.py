@@ -119,7 +119,7 @@ def merli(s, y, r, n, d):
         with s.at(math.sin(a) * r, y, math.cos(a) * r, a): [s.pietra((e * d[0] / 4, 0, 0), (d[0] / 2, d[1] * .52, d[2]), 0xa69f93) for e in (-1, 1)]; s.pietra((0, d[1] * .52, 0), (d[0] * .96, d[1] * .48, d[2] * .96), 0xb3ab9d)
 def impalcato(s, r, y, c=ASSE2):
     """Un pavimento tondo di tavole."""
-    if not s.A: s.pal((0, y - .12, 0), [(r, 0), (r, .12), (0, .121)], c, LEGNO, 14); return
+    if not s.A: a = np.linspace(0, TAU, 15); P = np.stack([np.stack([np.sin(a) * q, 0 * a + y, np.cos(a) * q], -1) for q in (r, .01)]); s.griglia(P, rgb(c), LEGNO, verso=su, N=np.tile(su, (2, 15, 1)), grana=P[..., [2, 0]]); return
     n = round(2 * r / .22)
     for i in range(n): x = -r + (i + .5) * 2 * r / n; l = math.sqrt(max(.02, r * r - x * x)); s.box((x, y - .06, 0), (2 * r / n - .008, .06, 2 * l), s.tono(c, .14), lungo=2)
     s.pal((0, y - .1, 0), [(r, 0), (r, .03), (0, .031)], 0x2a2018, LISCIO, 48)
@@ -245,7 +245,7 @@ def pale(A, seme=1, s=None):
             with s.at(0, 0, 0, .16):
                 for k in range(13 if A else 7): s.trave((-.05, .95 + k * (.295 if A else .58), 0), (1.05, .95 + k * (.295 if A else .58), 0), .04, .05, ASSE2)
                 for x in (.52, 1.03) if A else (1.03,): s.trave((x, .9, 0), (x, 4.6, 0), .045, .05, ASSE2)
-                n, m = (12, 40) if A else (3, 5); U, W = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, m)); P = np.stack([.07 + U * .93, 1. + W * 3.5, .045 + .05 * np.sin(U * math.pi) * (1 + .4 * np.sin(W * 13 * math.pi))], -1); s.griglia(P, rgb(0xefe5cc), TELA, verso=V(0, 0, 1), doppia=True, grana=np.stack([U * .93, W * 3.5], -1))
+                n, m = (12, 40) if A else (3, 5); U, W = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, m)); P = np.stack([.07 + U * .93, 1. + W * 3.5, .045 + .05 * np.sin(U * math.pi) * (1 + (.4 * np.sin(W * 13 * math.pi) if A else 0))], -1); s.griglia(P, rgb(0xefe5cc), TELA, verso=V(0, 0, 1), doppia=True, grana=np.stack([U * .93, W * 3.5], -1))
     s.tornio((0, 0, 0), (0, 0, 1), [(.05, -.22), (.30, -.12), (.30, .12), (.14, .16), (.10, .26), (0, .27)], rgb(ASSE2), LEGNO, s.lati(32, 8)); s.tornio((0, 0, 0), (0, 0, 1), [(.305, -.10), (.315, -.09), (.315, -.04), (.305, -.03)], rgb(FERRAIO), FERRO, s.lati(32, 8), tappi=False); return s
 
 def alambicco(s, x, z):
@@ -273,9 +273,9 @@ def segheria(A, seme=1):
     s = Opera(A, seme); r = s.r
     for x in (-3.8, 0, 3.8):
         for z in (-2.3, 2.3): s.box((x, -.3, z), (.32, 3.7, .32), TRAVE, lungo=1); s.pietra((x, -.3, z), (.6, .42, .6), PIETRA)
-        s.trave((x, 3.42, -2.5), (x, 3.42, 2.5), .22, .26); s.trave((x, 3.5, 0), (x, 5., 0), .18, .18)
+        s.trave((x, 3.30, -2.38), (x, 3.30, 2.38), .20, .24); s.trave((x, 3.5, 0), (x, 5., 0), .18, .18)
     for z in (-2.3, 2.3):
-        s.trave((-4.2, 3.44, z), (4.2, 3.44, z), .26, .28)
+        s.trave((-4.2, 3.33, z), (4.2, 3.33, z), .24, .26)
         for x in (-3.8, 0, 3.8): [s.trave((x, 2.5, z), (x + e * .8, 3.35, z), .12, .14, sopra=V(0, 0, 1)) for e in (-1, 1) if abs(x + e * .9) < 4]
     s.capanna(8.2, 4.8, 3.55, 1.7, 0x9a7c48, None, .6, 'scandole'); n = 24 if A else 10
     for i in range(n): s.box((-4.1 + (i + .5) * 8.2 / n, -.05, 0), (8.2 / n - .012, .15, 5.), s.tono(ASSE2, .14), lungo=2)
@@ -355,8 +355,8 @@ def miniera_oro(A, seme=1): return miniera(A, seme, True)
 def tettoia(s, w, d, tall, tetto, tipo='coppi'):
     for x in (-1, 1):
         for z in (-1, 1): s.box((x * w / 2, -.3, z * d / 2), (.24, .3 + tall, .24), TRAVE, lungo=1); s.trave((x * w / 2, tall - .75, z * d / 2), (x * (w / 2 - .6), tall - .1, z * d / 2), .1, .12, sopra=V(0, 0, 1)); s.pietra((x * w / 2, -.3, z * d / 2), (.5, .4, .5), PIETRA)
-    for z in (-1, 1): s.trave((-w / 2 - .1, tall - .08, z * d / 2), (w / 2 + .1, tall - .08, z * d / 2), .22, .24)
-    for x in (-1, 1): s.trave((x * w / 2, tall - .06, -d / 2), (x * w / 2, tall - .06, d / 2), .2, .2); s.trave((x * w / 2, tall, 0), (x * w / 2, tall + d * .32, 0), .16, .16)
+    for z in (-1, 1): s.trave((-w / 2 - .1, tall - .22, z * d / 2), (w / 2 + .1, tall - .22, z * d / 2), .20, .22)
+    for x in (-1, 1): s.trave((x * w / 2, tall - .20, -d / 2), (x * w / 2, tall - .20, d / 2), .18, .2); s.trave((x * w / 2, tall - .1, 0), (x * w / 2, tall + d * .32 - .08, 0), .16, .16)
     s.capanna(w, d, tall, d * .32, tetto, None, .45, tipo)
 def fonderia(A, seme=1):
     s = Opera(A, seme); T = [0x94705c, 0x80604e, 0xa67e66, 0x6e5244, 0x8a6a58]
@@ -426,7 +426,7 @@ def affumicatoio(A, seme=1):
 def telo(s, p, w, L, c, seme):
     """Una tela tinta stesa sulla corda, a cavallo, con le pieghe che si allargano verso l'orlo."""
     n, m = (90, 60) if s.A else (12, 7); cala = lambda u: .05 * np.sin(u * math.pi * 3) ** 2
-    for e, giu in ((1, L), (-1, L * .55)): U, W = np.meshgrid(np.linspace(0, 1, n), np.linspace(1, 0, m)); f = np.sin(U * TAU * 3 + seme + W * .7) * .055 + np.sin(U * TAU * 5.3 + seme * 2.1) * .022; st = 1 - .07 * np.sin(math.pi * np.minimum(1, W * 1.4)) * (1 - W * .4); P = np.stack([p[0] + w * (.5 + (U - .5) * st), p[1] + .03 - cala(U) * (1 - W) - W * giu - np.sin(U * TAU * 1.5 + seme) * .03 * W, p[2] + e * (.028 + .05 * np.sqrt(W)) + f * np.minimum(1, .25 + W * 1.1) + .05 * W], -1); k = np.stack([U * .9 + .05, W * giu], -1); s.griglia(P, rgb(c) * (.86 + .14 * (1 - W))[..., None] * (1 + .10 * np.sin(W * 9 + seme) * W)[..., None], TELA, verso=V(0, 0, e), grana=k, doppia=True, stoffa=np.stack([W * giu * .13, 0 * W], -1))
+    for e, giu in ((1, L), (-1, L * .16)): U, W = np.meshgrid(np.linspace(0, 1, n), np.linspace(1, 0, m)); f = np.sin(U * TAU * 3 + seme + W * .7) * .055 + np.sin(U * TAU * 5.3 + seme * 2.1) * .022; st = 1 - .07 * np.sin(math.pi * np.minimum(1, W * 1.4)) * (1 - W * .4); P = np.stack([p[0] + w * (.5 + (U - .5) * st), p[1] + .03 - cala(U) * (1 - W) - W * giu - np.sin(U * TAU * 1.5 + seme) * .03 * W, p[2] + e * (.028 + .05 * np.sqrt(W)) + f * np.minimum(1, .25 + W * 1.1) + .05 * W], -1); k = np.stack([U * .9 + .05, W * giu], -1); s.griglia(P, rgb(c) * (.86 + .14 * (1 - W))[..., None] * (1 + .10 * np.sin(W * 9 + seme) * W)[..., None], TELA, verso=V(0, 0, e), grana=k, doppia=True, stoffa=np.stack([W * giu * .13, 0 * W], -1))
     for u in (.02, .34, .67, .98): s.box((p[0] + w * u, p[1] - .05, p[2]), (.03, .13, .09), 0xc8a468)
 def tessitoria(A, seme=1):
     s = Opera(A, seme); D = [0xb93f4a, 0x3f6fa8, 0xd8a53c]

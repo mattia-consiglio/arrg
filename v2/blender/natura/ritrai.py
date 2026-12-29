@@ -6,10 +6,10 @@ from modelli import costruisci
 a = sys.argv[sys.argv.index('--') + 1:]; nome, seme, cart = a[0], int(a[1]), a[2]; viste = a[3].split(','); notte = 'notte' in a; kw = dict(q.split('=', 1) for q in a if '=' in q)
 t = time.time(); scena.vuota(); c = costruisci(nome, 'leggera' not in a, seme, float(kw.get('posa', .12))); P = np.concatenate([p for q in c.pezzi.values() for p in q['P']]); print(nome, 'costruito', round(time.time() - t, 1), 's', sum(len(f) for q in c.pezzi.values() for f in q['F']), 'facce', flush=True)
 scena.scheda(int(kw.get('campioni', 64)), int(kw.get('w', 900)), int(kw.get('h', 900))); in_blender(c, materie.natura(notte), nome)
-lo, hi = np.percentile(P, .2, 0), np.percentile(P, 99.8, 0); lo[1] = max(0, lo[1]); ctr = (lo + hi) / 2; dim = float(max(hi[1] - lo[1], hi[0] - lo[0], hi[2] - lo[2]))
+lo, hi = np.percentile(P, .2, 0), np.percentile(P, 99.8, 0); ARIA = kw.get('terra') == 'aria'; lo[1] = lo[1] if ARIA else max(0, lo[1]); ctr = (lo + hi) / 2; dim = float(max(hi[1] - lo[1], hi[0] - lo[0], hi[2] - lo[2]))
 sabbia = kw.get('terra') == 'sabbia'
 if kw.get('terra') == 'mare': scena.mare(notte=notte)
-else: scena.terreno(max(8, dim * 3), **(dict(colore=((.42, .33, .20), (.56, .46, .30))) if sabbia else {}))
+elif not ARIA: scena.terreno(max(8, dim * 3), **(dict(colore=((.42, .33, .20), (.56, .46, .30))) if sabbia else {}))
 scena.cielo(notte, (.62, -.50, .62) if not notte else (.9, .15, .55))
 if notte and hasattr(c, 'lumi'):
     # i lumi dell'edificio: lanterne, finestre, fuochi
@@ -20,6 +20,6 @@ elif notte:
     # una lanterna a olio posata lì accanto
     L = V(ctr[0] + dim * .12, .22, ctr[2] + dim * .52); l = bpy.data.lights.new('Lanterna', 'POINT'); l.energy = 9 * max(1, dim) ** 2; l.color = (1., .50, .16); l.shadow_soft_size = .05; o = bpy.data.objects.new('Lanterna', l); bpy.context.scene.collection.objects.link(o); o.location = (L[0], -L[2], L[1] + .12)
     from forme import Cantiere, VETRO, FERRO; g = Cantiere(); g.tornio(L - V(0, .2, 0), (0, 1, 0), [(.07, 0), (.075, .03), (.05, .05)], rgb(0x24262b), FERRO, 12); g.tornio(L - V(0, .15, 0), (0, 1, 0), [(.045, 0), (.055, .08), (.04, .17)], rgb(0xffd56b), VETRO, 12, tappi=False, dove='luci'); g.tornio(L + V(0, .02, 0), (0, 1, 0), [(.06, 0), (.05, .03), (.015, .07)], rgb(0x24262b), FERRO, 12); ma = {**materie.natura(), 3: materie.ferro(), ('luci', 4): materie.lume(20., vista=3.)}; [setattr(q, 'visible_shadow', False) for q in in_blender(g, ma, 'Lanterna').values()]
-V_ = dict(ingresso=((.28, .12, 1), dim * .55, V(ctr[0], lo[1] + dim * .22, hi[2] * .6)), tetto=((.7, .8, .7), dim * .42, V(ctr[0], hi[1] * .72, 0)), retro=((-.8, .45, -.8), dim * 1.3, ctr), gioco=((1, .816, 1), dim * 1.35, ctr), fianco=((.75, .16, .75), dim * 1.3, ctr), dietro=((-.8, .25, -.6), dim * 1.3, ctr), alto=((.02, 1, .05), dim * 1.4, ctr), vicino=((.8, .3, .6), dim * .42, ctr + V(0, dim * .12, 0)), chioma=((.6, .1, .8), dim * .30, V(ctr[0], hi[1] - dim * .28, hi[2] * .5)), tronco=((.8, .25, .6), dim * .30, V(0, dim * .13, 0)), lato=((1, .12, .0), dim * 1.12, ctr), davanti=((.25, .15, 1), dim * .9, ctr), testa=((.9, .2, .5), dim * .34, V(ctr[0], hi[1] - dim * .14, hi[2] - dim * .16)))
+V_ = dict(sotto=((.5, -.7, .8), dim * 1.3, ctr), ingresso=((.28, .12, 1), dim * .55, V(ctr[0], lo[1] + dim * .22, hi[2] * .6)), tetto=((.7, .8, .7), dim * .42, V(ctr[0], hi[1] * .72, 0)), retro=((-.8, .45, -.8), dim * 1.3, ctr), gioco=((1, .816, 1), dim * 1.35, ctr), fianco=((.75, .16, .75), dim * 1.3, ctr), dietro=((-.8, .25, -.6), dim * 1.3, ctr), alto=((.02, 1, .05), dim * 1.4, ctr), vicino=((.8, .3, .6), dim * .42, ctr + V(0, dim * .12, 0)), chioma=((.6, .1, .8), dim * .30, V(ctr[0], hi[1] - dim * .28, hi[2] * .5)), tronco=((.8, .25, .6), dim * .30, V(0, dim * .13, 0)), lato=((1, .12, .0), dim * 1.12, ctr), davanti=((.25, .15, 1), dim * .9, ctr), testa=((.9, .2, .5), dim * .34, V(ctr[0], hi[1] - dim * .14, hi[2] - dim * .16)))
 for v in viste: d, w, k = V_[v]; scena.scatta(kw.get('pre', nome + '_') + v, k, d, w * float(kw.get('largo', 1)), cartella=cart)
 if 'salva' in kw: bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(kw['salva']), compress=True)

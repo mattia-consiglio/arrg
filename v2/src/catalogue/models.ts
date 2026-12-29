@@ -209,6 +209,7 @@ for (const [id, name, near] of [['canna', 'Canna da zucchero', 0.5], ['grano', '
 	fineNature(`${name} nel campo`, 'Prova: tre piante diverse, copiate girate', [1, 2, 3].map(i => `natura/${id}${i}`), s => { for (let i = 0; i < 12; i++) s.fine(`natura/${id}${(i % 3) + 1}`, ((i % 4) - 1.5) * near, (Math.floor(i / 4) - 1) * 0.6, i * 1.7) })
 for (const i of [1, 2]) fineNature(`Pino dei Caraibi ${i}`, 'Prova: il pino che cresce davvero in queste isole, con gli aghi lunghi a ciuffi', `natura/pino${i}`)
 for (const [name, note, file, stride] of [['Cavallo', 'baio, con collare, sella, tirelle e briglia', 'cavallo1', 1.34], ['Cavallo grigio', 'pomellato', 'cavallo2', 1.34], ['Asino', 'orecchie lunghe, criniera dritta, la croce scura sulle spalle', 'asino1', 0.985]] as const) fineNature(name, `Prova: ${note}`, `natura/${file}`, s => s.fineBeast(`natura/${file}`, stride))
+fineNature('Gabbiano', 'Prova: il gabbiano dei Caraibi, testa nera e becco rosso; ingrandito due volte e mezzo, come nel gioco', 'natura/gabbiano1', s => s.fineBird('natura/gabbiano1', 1, 2.5))
 
 const ships = group('N', 'Navi')
 for (const [category, note] of [['flagship', 'La nave che guidi; cambia forma con il livello'], ['cargo', 'Nave da carico: stiva grande, pochi cannoni'], ['bomb', 'Nave da attacco con i mortai sul ponte'], ['ward', 'Nave da difesa: tanta vita, è lenta']] as const)

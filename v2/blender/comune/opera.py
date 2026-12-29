@@ -47,7 +47,7 @@ class Opera(Cantiere):
         # un foglio a due facce ha uno spessore: due facce nello stesso posto si mangiano a vicenda
         if not doppia: return super().griglia(P, tinta, kind, **kw)
         P = np.asarray(P, float); N = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0)); N = unit(N + 1e-12); kw.pop('verso', None); kw.pop('N', None)
-        for e in (1, -1): super().griglia(P + N * e * .005, tinta, kind, N=N * e, dritto=True, **kw)
+        for e in (1, -1): super().griglia(P + N * e * (.005 if s.A else .014), tinta, kind, N=N * e, dritto=True, **kw)
     def metti(s, P, N, F, tinta, grana, kind, **kw):
         # le figure ripetute sono un poco più scure dei pezzi veri: qui si riprende la luce
         if not s.A and kind in (LEGNO, INTONACO, MURO, CONCIO, MATTONI, SCORZA): tinta = np.minimum(1., np.asarray(tinta, float) * (1.45 if kind == LEGNO else 1.3))

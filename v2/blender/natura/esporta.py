@@ -7,7 +7,7 @@ a = [q for q in sys.argv[sys.argv.index('--') + 1:] if not q.startswith('da=')];
 def fai(nome, seme):
     b = BESTIE[nome](False, seme) if nome in BESTIE else None; c = b.posa(0, 0) if b else costruisci(nome, False, seme); giu, su = (lambda dove, k: dove != 'luci'), (lambda dove, k: dove in ('luci', 'fuoco', 'fiamma')); d = c.insieme(giu); K = np.asarray(d['K']).ravel(); foglia = np.isin(np.round(K).astype(int), FOGLIE); O = np.ones(len(K))
     # le foglie portano già la loro ombra: qui si conta quella dei solidi, chiusi dal terreno
-    if (~foglia).any(): sol = ~foglia; i = np.where(sol)[0]; O[i] = leggera.ombre(d['P'], d['N'], d['T'], lontano=getattr(c, 'lontano', .9), sotto=0.)[i] if len(d['T']) < 60000 else 1
+    if (~foglia).any(): sol = ~foglia; i = np.where(sol)[0]; O[i] = leggera.ombre(d['P'], d['N'], d['T'], lontano=getattr(c, 'lontano', .9), sotto=-9. if nome == 'gabbiano' else 0.)[i] if len(d['T']) < 60000 else 1
     if b:
         # sedici momenti del passo, e per ultimo la bestia ferma
         d['pose'] = []
