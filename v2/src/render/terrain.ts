@@ -125,6 +125,8 @@ interface Decor extends Point {
 	/** Quanto terreno resta in ombra attorno, e quanto. */
 	shade: { r: number; k: number }
 	draw: (b: Builder, detailed: boolean) => void
+	/** Come si vede a media distanza, per le piante. Senza, si semplifica il modello stesso. */
+	simple?: (b: Builder) => void
 	/** Sulla mappa non si vede: si salta. */
 	small: boolean
 	/** Raggio di ciò che ingombra ad altezza d'uomo, per le piante. Null se non ingombra affatto; senza, lo dice il modello. */
@@ -549,14 +551,14 @@ export class Terrain {
 				if (s.y < 0.7 || s.y > 11.5) continue
 				const slope = this.steep(x, z, s.y)
 				const seed = hash(cx, cz, 3)
-				const put = (r: number, k: number, small: boolean, trunk: number, draw: (b: Builder, detailed: boolean) => void) => (small ? shrubs : this.decor).push({ x, z, y: s.y, shade: { r, k }, small, trunk, draw })
+				const put = (r: number, k: number, small: boolean, trunk: number, draw: (b: Builder, detailed: boolean) => void, simple: (b: Builder) => void) => (small ? shrubs : this.decor).push({ x, z, y: s.y, shade: { r, k }, small, trunk, draw, simple })
 				if (luck < tree && slope < 0.75) {
 					const coast = s.inland < 9
 					const kind = coast || (biome === 'farm' && seed < 0.35) || (biome === 'rock' && seed < 0.6) ? 'palm' : biome === 'mountain' || (biome === 'forest' && noise(cx * 0.07, cz * 0.07) > 0.5) ? 'pine' : 'broad'
-					put(kind === 'palm' ? 1.5 : 2.3, kind === 'palm' ? 0.3 : 0.5, false, kind === 'pine' ? 0.8 : 0.34, (b, detailed) => flora.tree(b, kind, x, s.y, z, seed, detailed))
+					put(kind === 'palm' ? 1.5 : 2.3, kind === 'palm' ? 0.3 : 0.5, false, kind === 'pine' ? 0.8 : 0.34, (b, detailed) => flora.tree(b, kind, x, s.y, z, seed, detailed), b => flora.tree(b, kind, x, s.y, z, seed, true, true))
 					this.solids.push({ x, z, r: 0.9 })
 					trees.push(p)
-				} else if (luck >= tree && luck < shrub && slope < 0.8 && s.sand < 0.4) put(0.9, 0.4, true, 0.75, b => flora.bush(b, x, s.y, z, seed))
+				} else if (luck >= tree && luck < shrub && slope < 0.8 && s.sand < 0.4) put(0.9, 0.4, true, 0.75, b => flora.bush(b, x, s.y, z, seed), b => flora.simpleBush(b, x, s.y, z, seed))
 				else if (luck >= shrub) {
 					const crag = 0.55 + seed * 0.65
 					shrubs.push({ x, z, y: s.y, shade: { r: crag * 1.3, k: 0.25 }, small: true, trunk: crag * 1.15, crag, draw: () => {} })

@@ -108,6 +108,8 @@ export class Wakes {
 	private readonly flow = new THREE.BufferAttribute(new Float32Array(MAX_VERTICES * 4), 4)
 	private readonly index = new THREE.BufferAttribute(new Uint16Array(MAX_VERTICES * 5), 1)
 	private readonly uniforms = { uTime: { value: 0 }, uFade: { value: 1 }, uFoam: { value: foam() } }
+	/** Le onde lunghe dietro ogni nave: sono il nastro più largo, e il più caro. */
+	swell = true
 	private vertices = 0
 	private indices = 0
 
@@ -159,11 +161,17 @@ export class Wakes {
 		for (const [id, trail] of this.trails) {
 			while (trail.marks.length && time - trail.marks[0].time > LIFE) trail.marks.shift()
 			if (!trail.marks.length) this.trails.delete(id)
-			else if (fade > 0) for (const band of ['swell', 'churn', 'left', 'right'] as const) this.ribbon(trail, band, time)
+			else if (fade > 0) for (const band of ['swell', 'churn', 'left', 'right'] as const) if (band !== 'swell' || this.swell) this.ribbon(trail, band, time)
 		}
 		this.geometry.setDrawRange(0, this.indices)
-		this.positions.needsUpdate = this.wake.needsUpdate = this.flow.needsUpdate = this.index.needsUpdate = true
 		this.mesh.visible = this.indices > 0
+		if (!this.mesh.visible) return
+		// Alla scheda video si manda solo ciò che è stato scritto, non tutto lo spazio riservato.
+		for (const attribute of [this.positions, this.wake, this.flow, this.index]) {
+			attribute.clearUpdateRanges()
+			attribute.addUpdateRange(0, attribute === this.index ? this.indices : this.vertices * attribute.itemSize)
+			attribute.needsUpdate = true
+		}
 	}
 
 	private ribbon({ marks, length, beam }: Trail, band: Band, time: number) {

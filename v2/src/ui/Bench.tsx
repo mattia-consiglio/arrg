@@ -5,7 +5,7 @@ import { IconButton, Stepper } from './controls'
 import { beastUrl, Icon } from './Icon'
 import type { Hud, Session } from './session'
 
-const HELPS: [keyof Trials, string, string][] = [
+const HELPS: [Exclude<keyof Trials, 'least' | 'lookouts'>, string, string][] = [
 	['heal', 'Vita infinita', 'Tutta la vita torna ogni secondo'],
 	['hold', 'Stiva infinita', 'Spegnendola il carico resta a bordo'],
 	['supplies', 'Provviste ferme', 'Cibo, acqua e rum non calano'],
@@ -98,7 +98,7 @@ export function Bench({ hud, session }: { hud: Hud; session: Session }) {
 			<small>Cosa stava disegnando il gioco se la scheda video è caduta, da copiare.</small>
 			<button onClick={() => window.location.assign('/diagnosi.html')}>Apri la diagnosi</button>
 			<button onClick={() => window.location.assign('/v2/?prova')}>Prova la grafica un pezzo alla volta</button>
-			<button onClick={() => window.location.assign('/v2/?sforzo')}>Prova sotto sforzo</button>
+			<button onClick={() => window.location.assign('/v2/?stress')}>Stress test</button>
 			<h3>Ridai un porto al nemico</h3>
 			{hud.ports.every(p => p.id === HOME_PORT) && <small>Hai solo il porto di partenza, che non si può perdere.</small>}
 			{hud.ports

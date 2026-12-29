@@ -515,7 +515,7 @@ export class Game {
 
 	/** Chi guarda il mare per il giocatore: porti, mercantili e la sua nave. */
 	private eyes() {
-		const eyes: Circle[] = []
+		const eyes: Circle[] = [...(this.trials.lookouts ?? [])]
 		for (const { owner, dock, vision } of this.world.ports) if (owner === 'player') eyes.push({ ...dock, r: vision })
 		// Con tutti i porti di un'isola si vede anche il mare tutto intorno.
 		for (const { id, center, radius } of this.world.islands)
@@ -1377,6 +1377,17 @@ export class Game {
 		return true
 	}
 
+	/** Per le prove: fa comparire un nemico in un punto. */
+	summon(spawn: EnemySpawn) {
+		return this.addShip('enemy', spawn)
+	}
+
+	/** Per le prove: toglie dal mare delle navi, senza che affondino e senza che tornino. */
+	banish(ids: ReadonlySet<number>) {
+		const { world } = this
+		world.ships = world.ships.filter(s => !ids.has(s.id))
+	}
+
 	/** Per le prove: porta subito il giocatore, con chi lo segue, nel mare libero più vicino a un punto. */
 	teleport(to: Point) {
 		const { player } = this
@@ -2116,6 +2127,7 @@ export class Game {
 		this.world.events.push({ type: 'hit', shipId: ship.id, fromId, at, damage: amount, look })
 		if (ship.owner === 'enemy' && this.ship(fromId)) this.alarm(ship, fromId)
 		if (this.trials.heal && ship.id === this.world.playerId) ship.hp = Math.max(1, ship.hp)
+		if (this.trials.least && ship.id === this.world.playerId) ship.hp = Math.max(statsFor(ship).maxHp * this.trials.least, ship.hp)
 		if (ship.hp > 0) return
 		// Chi segue il giocatore combatte per lui: esperienza e barili sono suoi.
 		const own = fromId === this.world.playerId || (this.ship(fromId)?.post && this.ship(fromId)!.post!.kind !== 'guard')

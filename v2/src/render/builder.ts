@@ -520,6 +520,21 @@ export class Builder {
 		for (const [lamps, into] of [[model.lamps, this.lamps], [model.glows, this.glows]]) for (let i = 0; i < lamps.length; i += 3) into.push(x + (lamps[i] * c + lamps[i + 2] * s) * scale, y + lamps[i + 1] * scale, z + (lamps[i + 2] * c - lamps[i] * s) * scale)
 	}
 
+	/** Aggiunge un altro modello così com'è, ma solo i triangoli di `index` e i vertici che servono a loro. */
+	append(other: Builder, index: number[]) {
+		const moved = new Map<number, number>()
+		for (const i of index) {
+			let to = moved.get(i)
+			if (to === undefined) {
+				moved.set(i, (to = this.positions.length / 3))
+				for (const key of ['positions', 'normals', 'colors', 'skins'] as const) this[key].push(other[key][i * 3], other[key][i * 3 + 1], other[key][i * 3 + 2])
+				this.wind.push(other.wind[i * 2], other.wind[i * 2 + 1])
+			}
+			this.index.push(to)
+		}
+		for (const v of other.lamps) this.lamps.push(v)
+	}
+
 	geometry() {
 		const geometry = new THREE.BufferGeometry()
 		const put = (name: string, values: number[], n: number) => geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, n))

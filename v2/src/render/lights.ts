@@ -105,6 +105,8 @@ export class Lights {
 	private readonly spot = new THREE.Vector3()
 	private readonly outward = new THREE.Vector3()
 	private count = 0
+	/** Ogni lampada fa la sua ombra a persone, case e alberi. Pesa su chi calcola, non su chi disegna. */
+	casting = true
 	private readonly shades = new THREE.InstancedBufferGeometry()
 	private readonly casts = ['aPool', 'aBase', 'aTint'].map(() => new THREE.InstancedBufferAttribute(new Float32Array(MOST_SHADES * 4), 4))
 	private readonly lamps: Lamp[] = []
@@ -209,6 +211,7 @@ export class Lights {
 	private castShades() {
 		const [pools, bases, tints] = this.casts
 		let n = 0
+		if (!this.casting) this.lamps.length = 0
 		for (const { x, y, z, floor, reach, color, power, from = { x, z } } of this.lamps) {
 			const up = y - floor
 			for (const { x: bx, z: bz, r, high, floor: under } of this.blockers) {

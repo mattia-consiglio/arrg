@@ -21,10 +21,10 @@
       <button id="copy">Copia tutto</button>
       <button id="card">Controlla se il 3D è bloccato</button>
       <a class="button" href="/v2/?prova">Prova la grafica un pezzo alla volta</a>
-      <a class="button" href="/v2/?sforzo">Prova sotto sforzo</a>
+      <a class="button" href="/v2/?stress">Stress test</a>
       <a class="plain" href="/v2/">Torna al gioco</a>
       <textarea id="text" readonly aria-label="Testo della diagnosi"></textarea>
-      <p>La prova un pezzo alla volta dura circa un minuto, quella sotto sforzo circa sette: il gioco si guida da solo, su una copia della partita. Se la grafica cade, torna qui: l'ultima parte provata è già scritta.</p>
+      <p>La prova un pezzo alla volta dura circa un minuto, lo stress test quasi otto minuti: il gioco si guida da solo, senza toccare la tua partita. Se la grafica cade, torna qui: l'ultima parte provata è già scritta.</p>
     </main>
     <script>
       // Niente moduli né file esterni: deve funzionare anche quando il resto non si carica.
@@ -50,7 +50,7 @@
         var trail = parsed('arrg2.trail')
         parts.push('', '== ULTIMA PARTITA ==', trail ? trail.about.concat(trail.notes).join('\n') : 'niente')
         parts.push('', '== ULTIMA PROVA GUIDATA ==', stored('arrg2.diagnosis') || 'mai fatta')
-        parts.push('', '== ULTIMA PROVA SOTTO SFORZO ==', stored('arrg2.stress') || 'mai fatta')
+        parts.push('', '== ULTIMO STRESS TEST ==', stored('arrg2.stress') || 'mai fatta')
         box.value = parts.join('\n')
       }
       document.getElementById('copy').onclick = function () {

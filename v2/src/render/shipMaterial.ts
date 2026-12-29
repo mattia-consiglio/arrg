@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { foam } from './foam'
+import { graded } from './lod'
 import { patched, type Atmosphere, type Shader } from './materials'
 
 /** La stessa pelle, piena o velata dalla nebbia. `base` è il materiale da cui parte. */
@@ -47,7 +48,7 @@ export class Fading {
 		this.mesh.castShadow = share > 0.5
 		if (!full && !this.hollow) {
 			this.veiled = this.skin.veiled()
-			this.hollow = new THREE.Mesh(this.mesh.geometry, this.skin.hollow)
+			this.hollow = graded(new THREE.Mesh(this.mesh.geometry, this.skin.hollow))
 			this.hollow.renderOrder = -1
 			this.mesh.add(this.hollow)
 		}

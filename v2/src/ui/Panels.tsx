@@ -43,7 +43,8 @@ import { capacity, decimal, listed } from './format'
 import { Icon, type IconName } from './Icon'
 import { Select } from './Select'
 import type { SyncResult } from './cloud'
-import { openSave, PRESETS, shelved, type FoundSave, type Smoothing } from './save'
+import { presetOf, PRESETS, type Quality } from '../render/quality'
+import { openSave, shelved, type FoundSave } from './save'
 import type { Hud, Session } from './session'
 
 export type PanelName = 'ship' | 'shop' | 'routes' | 'settings' | 'harbours'
@@ -702,6 +703,18 @@ const Offer = ({ icon, name, detail, verb = 'Migliora', bill, gold, locked, affo
 
 // --- Impostazioni ---
 
+/** Le voci della grafica, da quella che pesa di più. */
+const KNOBS: { key: keyof Quality; name: string; help: string; choices: [string, Quality[keyof Quality]][] }[] = [
+	{ key: 'detail', name: 'Dettagli in lontananza', help: 'Quanto restano precisi alberi, case, persone e navi quando sono piccoli o ai bordi dello schermo', choices: [['Pochi', 0], ['Normali', 1], ['Tutti', 2]] },
+	{ key: 'shadows', name: 'Ombre del sole', help: 'Spente, ne resta una leggera sotto ai piedi', choices: [['Spente', 0], ['Semplici', 1], ['Precise', 2]] },
+	{ key: 'lampShadows', name: 'Ombre delle lampade', help: 'Di notte persone, case e alberi fermano la luce di ogni lampada', choices: [['Spente', false], ['Accese', true]] },
+	{ key: 'sea', name: 'Mare', help: 'Ricco: creste di schiuma e riflessi del sole. Semplice: senza onde lunghe dietro le navi e spruzzi sugli scogli', choices: [['Semplice', 0], ['Normale', 1], ['Ricco', 2]] },
+	{ key: 'sharp', name: 'Nitidezza', help: 'Quanti punti si disegnano. Bassa aiuta molto i telefoni lenti', choices: [['Bassa', false], ['Alta', true]] },
+	{ key: 'smoothing', name: 'Bordi morbidi', help: "Leviga ombre e scalette. Spenti, l'immagine cambia del tutto al prossimo avvio", choices: [['Spenti', 0], ['Normali', 1], ['Massimi', 2]] },
+	{ key: 'richEffects', name: 'Fumo ed esplosioni', help: 'Schegge, scintille e sbuffi in battaglia', choices: [['Pochi', false], ['Tanti', true]] },
+	{ key: 'cubeFog', name: 'Nebbia a strati', help: 'Nuvole con spessore sul mare mai visto', choices: [['Spenta', false], ['Accesa', true]] },
+]
+
 export function SettingsPanel({ hud, session, close }: Props) {
 	const { settings } = hud
 	return (
@@ -717,50 +730,37 @@ export function SettingsPanel({ hud, session, close }: Props) {
 					onChange={e => session.change({ autoCenter: e.target.checked })}
 				/>
 			</label>
-			<div className="row">
+			<div className="row knob">
 				<span className="name">
 					Grafica
-					<small>Tre scelte pronte. Sotto puoi cambiare ogni voce da sola</small>
+					<small>{presetOf(settings) ? 'Scelte pronte, dalla più veloce alla più ricca' : 'Su misura: tocca una scelta pronta per tornare indietro'}</small>
 				</span>
 				<span className="choices">
 					{PRESETS.map(({ name, set }) => (
-						<button key={name} aria-pressed={(Object.keys(set) as (keyof typeof set)[]).every(k => settings[k] === set[k])} onClick={() => session.change(set)}>
+						<button key={name} aria-pressed={presetOf(settings) === name} onClick={() => session.change(set)}>
 							{name}
 						</button>
 					))}
 				</span>
 			</div>
-			<label className="row">
-				<span className="name">
-					Effetti di alta qualità
-					<small>Ombre, esplosioni dettagliate e massima risoluzione. Spegnili se il gioco scatta</small>
-				</span>
-				<input
-					type="checkbox"
-					checked={settings.richEffects}
-					onChange={e => session.change({ richEffects: e.target.checked })}
-				/>
-			</label>
-			<div className="row">
-				<span className="name">
-					Bordi morbidi
-					<small>Leviga le ombre e le scalette di tutta l'immagine. Spenti, l'immagine cambia del tutto al prossimo avvio</small>
-				</span>
-				<span className="choices">
-					{(['Spenti', 'Normali', 'Massimi'] as const).map((name, level) => (
-						<button key={name} aria-pressed={settings.smoothing === level} onClick={() => session.change({ smoothing: level as Smoothing })}>
+			<details className="tuning">
+				<summary>Regola la grafica voce per voce</summary>
+				{KNOBS.map(({ key, name, help, choices }) => (
+					<div className="row knob" key={key}>
+						<span className="name">
 							{name}
-						</button>
-					))}
-				</span>
-			</div>
-			<label className="row">
-				<span className="name">
-					Nebbia a strati
-					<small>Nuvole con spessore sul mare mai visto. Spegnila se il gioco scatta</small>
-				</span>
-				<input type="checkbox" checked={settings.cubeFog} onChange={e => session.change({ cubeFog: e.target.checked })} />
-			</label>
+							<small>{help}</small>
+						</span>
+						<span className="choices">
+							{choices.map(([label, value]) => (
+								<button key={label} aria-label={`${name}: ${label}`} aria-pressed={settings[key] === value} onClick={() => session.change({ [key]: value })}>
+									{label}
+								</button>
+							))}
+						</span>
+					</div>
+				))}
+			</details>
 			<label className="row">
 				<span className="name">
 					Danni in numeri

@@ -74,6 +74,8 @@ function DiagnosisCard({ session }: { session: Session }) {
 		const lock = (on: boolean) => {
 			for (const el of card.current?.parentElement?.children ?? []) if (el !== card.current) el.toggleAttribute('inert', on)
 			document.body.classList.toggle('testing', on)
+			// Nel viaggio filmato non si vede altro che il gioco, anche quando è finito.
+			document.body.classList.toggle('filming', session.straining)
 		}
 		const refresh = () => {
 			setText(read())
@@ -84,6 +86,7 @@ function DiagnosisCard({ session }: { session: Session }) {
 		return () => {
 			window.clearInterval(timer)
 			lock(false)
+			document.body.classList.remove('filming')
 		}
 	}, [read, session])
 	const copy = () =>
@@ -91,12 +94,19 @@ function DiagnosisCard({ session }: { session: Session }) {
 			() => setCopied(true),
 			() => setCopied(false),
 		)
+	if (stress?.running)
+		return (
+			<section ref={card} className="diagnosis slim" aria-label="Stress test in corso">
+				<p>{stress.caption}</p>
+				<button onClick={stress.stop}>Ferma</button>
+			</section>
+		)
 	return (
-		<section ref={card} className={`diagnosis ${stress?.running ? 'slim' : ''}`} aria-label="Diagnosi della grafica">
+		<section ref={card} className="diagnosis" aria-label="Diagnosi della grafica">
 			<button onClick={copy}>{copied ? 'Copiata' : 'Copia la diagnosi'}</button>
-			{stress?.running && <button onClick={stress.stop}>Ferma</button>}
+			{stress && <button onClick={() => location.reload()}>Rifai</button>}
 			<a href="/v2/">Torna al gioco</a>
-			<pre>{stress?.running ? text.split('\n').find(line => line.startsWith('In corso')) : text}</pre>
+			<pre>{text}</pre>
 			{session.testing && <p>Durante la prova i comandi sono bloccati e lo schermo resta acceso.</p>}
 		</section>
 	)

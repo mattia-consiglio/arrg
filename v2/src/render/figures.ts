@@ -1,3 +1,4 @@
+import { grade, graded } from './lod'
 import * as THREE from 'three'
 import type { GoodId } from '../sim/types'
 import { BODY, FIST, FORE, HANDLE, HANDS, HIP, HIPS, HOLD, HOLDS, LIP, NECK, PRESS, SHOULDER, SHOULDERS, UPPER, type Grip } from './body'
@@ -300,6 +301,9 @@ const made = (draw: (b: Builder) => void) => {
 	return b.geometry()
 }
 
+/** Quanto sono grandi, in metri, i particolari che una persona perde da lontano. */
+const GRADES = [0.03, 0.08, 0.16]
+
 /** Tutti i pezzi di tutti: ogni fotogramma si svuota e si riempie di nuovo. */
 export class Cast {
 	readonly group = new THREE.Group()
@@ -314,7 +318,7 @@ export class Cast {
 
 	constructor({ solid, shadow, clothes }: IslandMaterials) {
 		const hang = <K extends string>(into: Record<K, THREE.InstancedMesh>, name: K, geometry: THREE.BufferGeometry, most: number, look: THREE.Material, dark: THREE.Material, shades: boolean) => {
-			const mesh = new THREE.InstancedMesh(geometry, look, most)
+			const mesh = graded(new THREE.InstancedMesh(grade(geometry, GRADES), look, most))
 			mesh.customDepthMaterial = dark
 			mesh.frustumCulled = false
 			mesh.castShadow = shades

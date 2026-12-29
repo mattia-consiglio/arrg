@@ -2,6 +2,7 @@ import { cannonsOf, CATEGORIES, MAX_LOOK_LEVEL, shipLength } from '../sim/data'
 import type { BeastId, CategoryId, FactionId, Owner, Ship } from '../sim/types'
 import { SHIP_LOOKS, type Look, type Mast } from './shipLooks'
 import { add, CANVAS, clamp, GLASS, IRON, mix, PLAIN, PLANKS, Shipyard, smooth, spread, unit, type Finish, type V3 } from './shipyard'
+import { grade } from './lod'
 
 /** Unità in cui sono misurati i fianchi in `shipLooks`. */
 const STEP = 0.17
@@ -636,20 +637,27 @@ export function buildShip(owner: Owner | FactionId, category: ShipCategory, look
 	}
 	if (level >= 6) yard.tube([aft(0, roof, 0.05), add(aft(0, roof, 0.05), [0, 1.5, -0.3])], 0.03, WOOD.mast, { kind: PLANKS })
 
-	return { body: yard.geometry(), lights: lamps.geometry(), muzzles: muzzles.sort((a, b) => a.z - b.z) }
+	return { body: grade(yard.geometry(), [0.08, 0.2, 0.45]), lights: lamps.geometry(), muzzles: muzzles.sort((a, b) => a.z - b.z) }
 }
 
 const cache = new Map<string, ReturnType<typeof buildShip>>()
 
-function modelOf(ship: Pick<Ship, 'owner' | 'category' | 'level'> & { faction?: FactionId | null }) {
+type Looks = Pick<Ship, 'owner' | 'category' | 'level'> & { faction?: FactionId | null }
+
+/** Due navi con la stessa chiave sono uguali. */
+const keyOf = (ship: Looks) => `${ship.faction ?? ship.owner}-${ship.category}-${Math.min(ship.level, MAX_LOOK_LEVEL)}`
+
+function modelOf(ship: Looks) {
 	const side = ship.faction ?? ship.owner
 	const level = Math.min(ship.level, MAX_LOOK_LEVEL)
-	const key = `${side}-${ship.category}-${level}`
+	const key = keyOf(ship)
 	let model = cache.get(key)
 	if (!model) cache.set(key, (model = buildShip(side, ship.category as ShipCategory, level)))
 	return model
 }
 
+/** Il suo modello è già pronto, senza doverlo costruire. */
+export const shipBuilt = (ship: Ship) => cache.has(keyOf(ship))
 export const shipGeometry = (ship: Ship) => modelOf(ship).body
 /** Solo finestre e fanali: di notte si disegnano sopra il buio. */
 export const shipLights = (ship: Ship) => modelOf(ship).lights

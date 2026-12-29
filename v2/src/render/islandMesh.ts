@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { Builder } from './builder'
 import { ledge, stone } from './crags'
-import { flotsam, tuft } from './flora'
+import { BLADES, flotsam, tuft } from './flora'
 import type { IslandMaterials } from './islandSkin'
 import { sourcesOf, type Lights } from './lights'
+import { graded, layer, thinned } from './lod'
 import { GLOW_ORDER } from './night'
 import { mix, smooth } from './sculpt'
 import type { Surface, Terrain } from './terrain'
@@ -30,15 +31,40 @@ interface Chunk {
 	x: number
 	z: number
 	bounds: THREE.Sphere
+	/** Quanto spazio occupa davvero, dalle radici alla cima degli alberi. */
+	box: THREE.Box3
 	far: Model
 	near: Model | null
 	/** Da rifare: l'isola è cambiata. */
 	farOld: boolean
 	nearOld: boolean
+	/** Da 1 al centro della visuale a meno verso i bordi: lì bastano meno dettagli. */
+	weight: number
 }
+
+/** I particolari che un riquadro perde a media distanza e sulla mappa, in metri. */
+const MIDDLE = 0.1
+const DISTANT = 0.25
+/** Dove cade l'ombra della cima dell'albero più alto: il sole sta sempre dalla stessa parte, e un riquadro alle spalle dell'ombra non serve. */
+const SHADOW_FALL = new THREE.Vector3(-35, 0, -75).multiplyScalar(14 / 105)
+/** Quanto conta stare ai bordi dell'inquadratura invece che al centro, dove si guarda. */
+const ASIDE = 0.5
 
 /** Quanto lontano si preparano i riquadri che non si vedono ancora. */
 const SOON = 130
+
+/** Foglie, vento e fili d'erba, che il modello della mappa non ha, sporgono di poco. */
+const boxOf = ({ solids }: Model) => {
+	const box = new THREE.Box3()
+	for (const { geometry } of solids) {
+		geometry.computeBoundingBox()
+		box.union(geometry.boundingBox!)
+	}
+	return box.expandByScalar(2)
+}
+
+/** Millisecondi spesi a costruire in questo fotogramma, da tutte le isole. */
+export const building = { spent: 0 }
 
 /** Disegna un'isola: semplice sulla mappa, con ogni filo d'erba nel gioco. */
 export class IslandMesh {
@@ -62,11 +88,12 @@ export class IslandMesh {
 		const to = (v: number) => Math.floor((v + radius + 8) / CHUNK)
 		for (let z = from(center.z); z <= to(center.z); z++)
 			for (let x = from(center.x); x <= to(center.x); x++) {
-				const far = yield* this.build(x * CHUNK, z * CHUNK, false)
+				const chunk = { x, z, weight: 1 }
+				const far = yield* this.build(chunk, false)
 				yield
 				if (!far) continue
 				const middle = new THREE.Vector3((x + 0.5) * CHUNK, 6, (z + 0.5) * CHUNK)
-				this.chunks.push({ x, z, bounds: new THREE.Sphere(middle, REACH), far, near: null, farOld: false, nearOld: false })
+				this.chunks.push(Object.assign(chunk, { bounds: new THREE.Sphere(middle, REACH), box: boxOf(far), far, near: null, farOld: false, nearOld: false }))
 			}
 	}
 
@@ -96,8 +123,10 @@ export class IslandMesh {
 	/** Il riquadro che si sta costruendo, un pezzetto a fotogramma. */
 	private work: { chunk: Chunk; detailed: boolean; steps: Generator<void, Model | null> } | null = null
 
-	/** Costruisce i riquadri inquadrati fino all'istante `until`; con `whole` ne finisce comunque uno. `knows` dice dove si è già stati. */
-	update(frustum: THREE.Frustum, focus: THREE.Vector3, detailed: boolean, until: number, whole: boolean, knows: (p: THREE.Vector3) => boolean) {
+	private readonly around = new THREE.Box3()
+
+	/** Costruisce i riquadri inquadrati fino all'istante `until`; con `whole` ne finisce comunque uno. `sight` è quanto è lontano il bordo dell'inquadratura. `knows` dice dove si è già stati. */
+	update(frustum: THREE.Frustum, focus: THREE.Vector3, detailed: boolean, until: number, whole: boolean, sight: number, knows: (p: THREE.Vector3) => boolean) {
 		// Una lavorazione appena costruita prende il posto del lotto vuoto.
 		if (this.built !== this.terrain.built) this.refresh()
 		const away = (chunk: Chunk) => chunk.bounds.center.distanceTo(focus)
@@ -118,8 +147,9 @@ export class IslandMesh {
 			const soon = () => (detailed ? this.chunks.filter(c => !c.near && away(c) < SOON).sort((a, b) => away(a) - away(b))[0] : undefined)
 			const near = close ?? soon()
 			const chunk = near ?? this.chunks.find(c => c.farOld)
-			return chunk ? { chunk, detailed: !!near, steps: this.build(chunk.x * CHUNK, chunk.z * CHUNK, !!near) } : null
+			return chunk ? { chunk, detailed: !!near, steps: this.build(chunk, !!near) } : null
 		}
+		const began = performance.now()
 		while (performance.now() < until || (whole && this.waiting === waiting.length)) {
 			this.work ??= next()
 			if (!this.work) break
@@ -130,14 +160,21 @@ export class IslandMesh {
 			const old = near ? chunk.near : chunk.far
 			if (old) this.drop(old)
 			if (near) Object.assign(chunk, { near: value, nearOld: false })
-			else Object.assign(chunk, { far: value, farOld: false })
+			else Object.assign(chunk, { far: value, box: boxOf(value!), farOld: false })
 			this.work = null
 			if (waiting.includes(chunk) && near) this.waiting--
 		}
-		for (const { far, near, bounds } of this.chunks) {
-			far.group.visible = !detailed || !near
+		building.spent += performance.now() - began
+		for (const chunk of this.chunks) {
+			const { far, near, bounds } = chunk
+			chunk.weight = 1 - ASIDE * smooth(0.25, 1, away(chunk) / sight)
+			// Chi sta fuori dall'inquadratura conta solo se la sua ombra ci arriva dentro.
+			const casts = frustum.intersectsBox(chunk.box) || frustum.intersectsBox(this.around.copy(chunk.box).translate(SHADOW_FALL))
+			for (const model of [far, near]) for (const mesh of model?.solids ?? []) mesh.castShadow = casts
+			// Nascosto, non si deve nemmeno guardare che cosa contiene.
+			far.group.visible = casts && (!detailed || !near)
 			if (!near) continue
-			near.group.visible = detailed
+			near.group.visible = casts && detailed
 			// Le finestre accese non devono tradire un'isola mai vista.
 			if (near.lamps) near.lamps.visible = this.lamps.visible && knows(bounds.center)
 		}
@@ -158,28 +195,47 @@ export class IslandMesh {
 	}
 
 	/** Si ferma spesso, così il gioco non aspetta. null se nel riquadro c'è solo mare. */
-	private *build(x0: number, z0: number, detailed: boolean): Generator<void, Model | null> {
+	private *build(chunk: Pick<Chunk, 'x' | 'z' | 'weight'>, detailed: boolean): Generator<void, Model | null> {
+		const [x0, z0] = [chunk.x * CHUNK, chunk.z * CHUNK]
 		const things = new Builder()
+		/** Le stesse cose a media distanza: i triangoli di `things`, ma meno, e piante con meno foglie. */
+		const middle: number[] = []
+		/** Le piante semplici, che hanno vertici loro. */
+		const plants = new Builder()
 		let news = false
 		for (const d of [...this.terrain.decorIn(x0, z0, x0 + CHUNK, z0 + CHUNK)]) {
 			if (!detailed && d.small) continue
-			const from = things.index.length
-			d.draw(things, detailed)
-			// Da lontano i campi non hanno la recinzione: quelli si guardano da vicino.
-			if (detailed || !d.fenced) news = this.terrain.obstacles.learn(d, things, from) || news
+			if (detailed) {
+				const from = things.index.length
+				d.draw(things, true)
+				news = this.terrain.obstacles.learn(d, things, from) || news
+				yield
+				if (d.simple) d.simple(plants)
+				else for (const i of thinned(things, MIDDLE, from)) middle.push(i)
+			} else {
+				const whole = new Builder()
+				d.draw(whole, false)
+				// Da lontano i campi non hanno la recinzione: quelli si guardano da vicino.
+				if (!d.fenced) news = this.terrain.obstacles.learn(d, whole, 0) || news
+				yield
+				things.append(whole, d.simple || d.fenced ? whole.index : thinned(whole, DISTANT))
+			}
 			yield
 		}
 		if (news) this.terrain.walks.forget()
-		const ground = yield* this.ground(x0, z0, detailed ? FINE : COARSE, detailed ? things : null)
+		const ground = yield* this.ground(x0, z0, detailed ? FINE : COARSE, detailed ? things : null, middle)
 		if (!ground && !things.index.length) return null
 
 		yield
+		const full = things.index.length
+		if (plants.index.length) things.append(plants, plants.index)
 		const model = things.index.length ? things.geometry() : null
+		if (model && detailed) layer(model, things.index.slice(0, full), [{ cell: MIDDLE, index: middle.concat(things.index.slice(full)) }])
 		yield
 		const group = new THREE.Group()
 		const solids: THREE.Mesh[] = []
 		const place = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
-			const mesh = new THREE.Mesh(geometry, material)
+			const mesh = graded(new THREE.Mesh(geometry, material), () => chunk.weight)
 			mesh.castShadow = mesh.receiveShadow = true
 			mesh.userData.islandId = this.terrain.island.id
 			solids.push(mesh)
@@ -196,6 +252,8 @@ export class IslandMesh {
 			group.add(lamps)
 		}
 		group.updateMatrixWorld()
+		// Un pezzo di isola non si sposta mai: non serve ricontrollarlo a ogni fotogramma.
+		group.updateMatrixWorld = () => {}
 		this.group.add(group)
 		return { group, solids, lamps }
 	}
@@ -226,8 +284,8 @@ export class IslandMesh {
 	}
 	private readonly face = new THREE.Vector3()
 
-	/** La pelle del terreno, e se c'è `litter` anche l'erba, i sassi e ciò che porta il mare. */
-	private *ground(x0: number, z0: number, steps: number, litter: Builder | null): Generator<void, THREE.BufferGeometry | null> {
+	/** La pelle del terreno, e se c'è `litter` anche l'erba, i sassi e ciò che porta il mare. In `middle` va ciò che se ne vede a media distanza: i fiori. */
+	private *ground(x0: number, z0: number, steps: number, litter: Builder | null, middle: number[]): Generator<void, THREE.BufferGeometry | null> {
 		const { terrain } = this
 		const cell = CHUNK / steps
 		// Un giro di punti in più, per pendenze che combaciano con il riquadro accanto.
@@ -275,7 +333,11 @@ export class IslandMesh {
 				const [lx, lz] = [x + (seed - 0.5) * cell * 0.9, z + (hash(Math.round(x / cell), Math.round(z / cell), 23) - 0.5) * cell * 0.9]
 				const ly = () => terrain.surface(lx, lz).y
 				if (here.sand < 0.3 && here.soil < 0.3 && rock < 0.3 && here.y < 12 && here.y > 0.6) {
-					if (luck < 0.26) tuft(litter, lx, ly(), lz, seed)
+					if (luck < 0.26) {
+						const from = litter.index.length + BLADES
+						tuft(litter, lx, ly(), lz, seed)
+						for (let k = from; k < litter.index.length; k++) middle.push(litter.index[k])
+					}
 				} else if (here.sand > 0.8 && here.y > 0.35 && luck < 0.045) flotsam(litter, lx, ly(), lz, seed)
 				else if (here.cliff > 0.45 && here.inland > -1.6 && here.inland < 4) {
 					// Gli scogli escono dalla scarpata verso il mare; attorno, i sassi che se ne sono staccati.
@@ -322,8 +384,10 @@ export class IslandMesh {
 		put('normal', normals, skin.normals, 3)
 		put('color', colors, skin.colors, 3)
 		put('aGround', kinds, skin.kinds, 4)
-		for (const i of crags.index) index.push(wide * wide + i)
-		geometry.setIndex(index)
+		if (litter) {
+			const crag = (i: number) => wide * wide + i
+			layer(geometry, index.concat(crags.index.map(crag)), [{ cell: MIDDLE, index: index.concat(thinned(crags, MIDDLE).map(crag)) }])
+		} else geometry.setIndex(index)
 		geometry.computeBoundingSphere()
 		return geometry
 	}

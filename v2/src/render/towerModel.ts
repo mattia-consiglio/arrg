@@ -4,6 +4,7 @@ import { Builder, type Paint } from './builder'
 import { barrel, ensign, merlon } from './buildings'
 import type { P } from './sculpt'
 import { hash } from './voxel'
+import { grade } from './lod'
 
 const TAU = Math.PI * 2
 const GUNS = 8
@@ -53,7 +54,7 @@ export function towerGeometry(owner: Owner) {
 	b.lathe([0, 7, 0], [[0.13, 0], [0.08, 6.2]], 8, WOOD)
 	const pole: P = [0, 11, 0.05]
 	ensign(b, pole, 3.4, 2, owner)
-	const geometry = b.geometry()
+	const geometry = grade(b.geometry(), [0.08, 0.2, 0.45])
 	cache.set(owner, geometry)
 	return geometry
 }

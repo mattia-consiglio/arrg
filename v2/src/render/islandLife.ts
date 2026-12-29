@@ -285,14 +285,17 @@ export class IslandLife {
 		this.cast.end()
 	}
 
+	/** Il paese di un porto, con chi ci abita: serve a chi deve inquadrarlo. */
+	settlement(portId: number) {
+		return this.settlements.find(s => s.quarter.port.id === portId)
+	}
+
 	private floor(p: Point) {
 		return Math.max(...this.terrains.map(terrain => terrain.ground(p)))
 	}
 
-	/** La luce del faro: ferma attorno alla torre, e una striscia che corre sull'acqua sotto il fascio. */
-	shine(lights: Lights, power: number, focus: Point, reach: number) {
-		if (!this.group.visible) return
-		// Persone, carretti, alberi e case fermano la luce delle lampade.
+	/** Persone, carretti, alberi e case fermano la luce delle lampade. */
+	private block(lights: Lights, focus: Point, reach: number) {
 		for (const terrain of this.terrains) for (const blocker of terrain.blockers) if (Math.hypot(blocker.x - focus.x, blocker.z - focus.z) < reach) lights.block(blocker)
 		for (const { folk, quarter } of this.settlements) {
 			if (Math.hypot(quarter.site.x - focus.x, quarter.site.z - focus.z) > NEAR) continue
@@ -303,6 +306,12 @@ export class IslandLife {
 			const floor = this.terrains[0] ? this.floor({ x, z }) : 0
 			discs.slice(1, 6).forEach(({ x, z, core }) => lights.block({ x, z, floor, r: core * 0.7, high: 1.4 }))
 		}
+	}
+
+	/** La luce del faro: ferma attorno alla torre, e una striscia che corre sull'acqua sotto il fascio. */
+	shine(lights: Lights, power: number, focus: Point, reach: number) {
+		if (!this.group.visible) return
+		if (lights.casting) this.block(lights, focus, reach)
 		for (const { mesh, ground } of this.beams) {
 			if (!mesh.visible) continue
 			const { x, y, z } = mesh.position
