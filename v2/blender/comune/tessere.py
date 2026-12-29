@@ -5,7 +5,7 @@ python tessere.py cartella   → materie.webp (la tinta: 128 non cambia il color
 import math, os, sys
 import numpy as np
 
-N = 512
+N = int(os.environ.get('TESSERA', 512))
 yy, xx = np.mgrid[0:N, 0:N] / N
 clamp = lambda v, a=0., b=1.: np.clip(v, a, b)
 def smooth(a, b, v): t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t)
@@ -84,11 +84,103 @@ def emblema():
     """Il teschio: rosso è l'inchiostro, verde i buchi. Non è una tinta e non si ripete."""
     a, b = teschio(); return np.stack([a, b, 0 * a], -1) * 1.99, np.zeros((N, N)), 0., np.zeros((N, N))
 
+# --- la natura: rametti fotografati dai modelli veri (natura/rami.py), poi scorze, pietre, terra e pelo ---
+RAMI = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'natura', 'rami')
+def foto(k):
+    """Un rametto: la tinta senza sfondo, la pendenza delle foglie, e la sagoma al posto del riflesso."""
+    from PIL import Image
+    c, v = (np.asarray(Image.open(os.path.join(RAMI, f'{k}_{q}.png')).convert('RGBA'), float)[::-1] / 255 for q in ('colore', 'verso')); a = c[..., 3]; lin = np.where(c[..., :3] < .04045, c[..., :3] / 12.92, ((c[..., :3] + .055) / 1.055) ** 2.4); pieno = a > .5; lin = lin / lin[pieno].mean(0)
+    # il colore si allarga oltre il bordo, così da lontano non resta un alone
+    w = (a > .6).astype(float); t = lin * w[..., None]; ris = lin.copy(); fatto = w > 0
+    for r in (2, 5, 14, 60, 200):
+        f = np.exp(-.5 * (np.fft.fftfreq(N)[:, None] ** 2 + np.fft.rfftfreq(N)[None] ** 2) * (2 * math.pi * r) ** 2); sf = lambda q: np.fft.irfft2(np.fft.rfft2(q) * f, (N, N)); d = sf(w); ok = ~fatto & (d > .02); ris[ok] = np.stack([sf(t[..., j]) for j in range(3)], -1)[ok] / d[ok][:, None]; fatto |= ok
+    n = v[..., :3] * 2 - 1; sx, sy = np.where(pieno, -n[..., 0], 0), np.where(pieno, -n[..., 2], 0); return clamp(ris, .12, 1.98), (sx * .5, sy * .5), 1., a
+for k_ in (8, 9, 10, 11, 12, 27): TESSERE[k_] = lambda k=k_: foto(k)
+grigio = lambda t, r=0., b=0.: np.stack([t * (1 + r), t, t * (1 + b)], -1)
+
+@tessera(13)
+def scorza():
+    w = rumore(131, 9, 3, .55) + rumore(132, 20, 6, .6) * .5; s = 1 - np.abs(w) * .9; so = smooth(.25, .85, s); f = rumore(133, 90, 22, .6); li = smooth(.9, 1.7, frattale(134, 4, 5)); t = 1.12 - so * .62 + f * .07; c = grigio(t, so * -.05, so * -.12); return c * (1 - li[..., None] * .35) + li[..., None] * .35 * np.array([1.5, 1.75, 1.5]), -so * .9 + f * .12, 1.3, .06 * (1 - so)
+@tessera(14)
+def scorza_palma():
+    y = yy * 6 + rumore(141, 2, 2) * .07; f = y % 1; a = smooth(0, .12, f) * (1 - smooth(.82, 1, f) * .8); fi = rumore(142, 60, 7, .6); return grigio(.62 + a * .5 + fi * .07 + rumore(143, 4) * .05, 0, -.03), a * .9 + fi * .12, 1.2, np.full((N, N), .06)
+def pietre(seme, righe, minimo, malta, angolo, storto):
+    """Corsi di pietra che si ripetono: distanza dal bordo di ogni pezzo e i suoi numeri a caso."""
+    r = np.random.RandomState(seme); dx, dy = rumore(seme + 1, 4) * storto, rumore(seme + 2, 4) * storto; y = ((yy + dy) % 1) * righe; k = y.astype(int) % righe; fy = y - np.floor(y); x = (xx + dx) % 1; d = np.zeros((N, N)); num = np.zeros((N, N), int); cont = 0
+    for q in range(righe):
+        n = r.randint(*minimo); tagli = np.sort((np.arange(n) + r.uniform(-.28, .28, n)) / n + r.rand()) % 1; tagli = np.sort(tagli); m = k == q; i = np.searchsorted(tagli, x[m]) - 1; a = tagli[i] - (i < 0); b = tagli[(i + 1) % n] + (i == n - 1); X = x[m]; l, rr = (X - a) * righe, (b - X) * righe; e = np.stack([np.minimum(l, rr), np.minimum(fy[m], 1 - fy[m])], -1); v = np.maximum(0, angolo - e); d[m] = angolo - np.hypot(v[:, 0], v[:, 1]) - malta; num[m] = cont + i % n; cont += n
+    return d, r.rand(cont + 1, 4)[num]
+@tessera(15)
+def muro():
+    d, c = pietre(151, 8, (5, 8), .035, .32, .012); d = d + rumore(152, 24) * .012; p = smooth(0, .05, d); g, m = frattale(153, 14, 5, .7), frattale(154, 3, 4); pori = smooth(1.4, 2.4, rumore(155, 60)); li = smooth(1.0, 1.7, m) * p
+    t = mix(.60 + g * .06, .82 + c[..., 0] * .40 + g * .10 - pori * .18, p); col = grigio(t, (c[..., 1] - .4) * .14 * p, -(c[..., 1] - .3) * .20 * p); return mix(col, np.array([1.25, 1.30, .92]) * t[..., None], li[..., None] * .5), p * (.8 + (xx * 0 + c[..., 2]) * .3) + clamp(d, 0, .25) * 1.2 + g * .11 - pori * .15, 1.6, .05 * p
+@tessera(16)
+def concio():
+    d, c = pietre(161, 4, (3, 4), .012, .06, .0); p = smooth(0, .03, d); g, sc = frattale(162, 18, 5, .75), rumore(163, 70, 25, .6); m = frattale(164, 2, 5); t = mix(.55, .92 + c[..., 0] * .20 + g * .06 + sc * .04 + m * .05, p); col = smooth(.4, 2., rumore(165, 14, 1.2, .5)) * .16; return grigio(t * (1 - col), (c[..., 1] - .5) * .08, -(c[..., 1] - .5) * .1), p * 1.1 + g * .12 + sc * .10, 1.4, .06 * p
+@tessera(17)
+def roccia():
+    a, b, _ = celle(171, 5); a2, b2, k2 = celle(172, 13); g = frattale(173, 5, 6, .66); cr = smooth(.10, .0, b + g * .03) * .6 + smooth(.07, 0, b2 + g * .03) * .55; st = rumore(174, 2, 16, .6); r = np.random.RandomState(9).rand(169)[k2]; li = smooth(.9, 1.5, frattale(175, 6, 5)); h = -a * .5 - a2 * .22 + g * .30 + st * .08 - cr * .8; t = 1.0 + g * .13 + st * .05 + (r - .5) * .16 - cr * .45; col = grigio(t, .03 * st, -.05 * st); return mix(col, np.array([1.35, 1.38, .98]) * t[..., None], li[..., None] * .4), h, 2., .05 + 0 * g
+@tessera(18)
+def intonaco():
+    g, m = frattale(181, 12, 5, .7), frattale(182, 2, 5, .6); on = rumore(183, 9, 14, .8); a, b, _ = celle(184, 4); cr = smooth(.022, .004, b + rumore(185, 12) * .012) * smooth(.2, 1., m); col = smooth(.6, 2.2, rumore(186, 16, 1.3, .5)); t = 1. + m * .045 + g * .025 - cr * .38 - col * .10; return grigio(t, .012 * m, -.035 * m - col * .04), g * .10 + on * .10 - cr * .5, 1.2, np.full((N, N), .05)
+@tessera(19)
+def coppi():
+    """Otto coppi per fila e sei file: u di lato, v verso il colmo."""
+    n, q = 8, 6; r = np.random.RandomState(19); c = r.rand(q, n, 4); v = yy * q; k = v.astype(int); fv = v - k; X = xx * n; i = X.astype(int); fx = (X - i - .5) * 2; ca = c[k, i]; ondul = np.sqrt(clamp(1 - (fx / .94) ** 2)); bordo = smooth(0, .10, fv - (ca[..., 0] - .5) * .08); g, li = frattale(191, 14, 5, .7), smooth(.8, 1.6, frattale(192, 5, 5)); vuoto = smooth(.90, 1.0, np.abs(fx)); t = (.80 + ca[..., 1] * .36 + g * .07) * mix(.42, 1, bordo) * mix(1, .35, vuoto) * (.58 + .46 * ondul) * (1 - .18 * smooth(.75, 1, fv)); col = grigio(t, (ca[..., 2] - .5) * .16, -(ca[..., 2] - .5) * .2); return mix(col, np.array([1.1, 1.35, .95]) * t[..., None], li[..., None] * .45), ondul * 2.2 + (1 - fv) * .8 * bordo + g * .1, 1.5, .08 * (1 - vuoto)
+@tessera(20)
+def paglia():
+    f = rumore(201, 70, 5, .5) + rumore(202, 130, 9, .5) * .6; l = (yy * 5 + rumore(203, 30, 2) * .06) % 1; return grigio(.92 + f * .17 - smooth(.88, 1., l) * .4 + l * .12, .02 * f, -.06 * f), f * .4 - l * .8, 1.3, np.full((N, N), .10)
+@tessera(21)
+def pelo():
+    """Pelo corto: v corre nel verso del pelo."""
+    f = rumore(211, 80, 14, .5) * .7 + rumore(212, 150, 30, .5) * .6; m = frattale(213, 3, 4); return grigio(1. + f * .10 + m * .05, .01 * m, -.02 * m), f * .30, 1., clamp(.22 + f * .04)
+@tessera(22)
+def terra():
+    g, m = frattale(221, 6, 6, .72), frattale(222, 2, 4); a, b, k = celle(223, 22, 1.1); c = np.random.RandomState(3).rand(484, 2)[k]; sa = smooth(.30, .20, a) * (c[..., 0] > .80); t = .95 + g * .15 + m * .08; col = grigio(t, .03, -.05); return mix(col, np.array([1.5, 1.6, 1.75]) * (.7 + c[..., 1] * .5)[..., None], sa[..., None] * .8), g * .4 + sa * .9 * (1 - a * 2), 1.6, .05 + sa * .05
+@tessera(23)
+def sabbia():
+    on = np.sin((yy * 9 + rumore(231, 2, 2) * .16 + xx * 2) * 2 * math.pi); g, m = rumore(232, 170), frattale(233, 3, 5); sp = smooth(2.2, 3., rumore(234, 110)); t = 1. + on * .045 + g * .045 + m * .05 + sp * .3; return grigio(t, 0, -.03 * m), on * .5 + g * .07 + m * .2, 1.2, .06 + sp * .5
+@tessera(24)
+def prato():
+    """Erba vista dall'alto: migliaia di fili, i più alti coprono gli altri."""
+    from PIL import Image, ImageDraw
+    S = 2; r = np.random.RandomState(24); im = Image.new('F', (N * S, N * S), .30); d = ImageDraw.Draw(im); fol = frattale(241, 3, 3)
+    for i in range(9000):
+        x, y = r.rand(2) * N; a = r.normal(1.57, .9); L = r.uniform(12, 34); w = r.uniform(1.6, 3.4); t0 = i / 9000; tono = .42 + t0 * .75 + r.uniform(-.12, .12) + fol[int(y), int(x)] * .05; px, py = -math.sin(a) * w / 2, math.cos(a) * w / 2; ex, ey = x + math.cos(a) * L, y + math.sin(a) * L; mx, my = (x + ex) / 2 + r.uniform(-3, 3), (y + ey) / 2
+        for ox in (-N, 0, N):
+            for oy in (-N, 0, N):
+                if -40 < x + ox < N + 40 and -40 < y + oy < N + 40: q = lambda u, v: ((u + ox) * S, (v + oy) * S); d.polygon([q(x + px, y + py), q(mx + px * .8, my + py * .8), q(ex, ey), q(mx - px * .8, my - py * .8), q(x - px, y - py)], fill=tono); d.line([q(x, y), q(mx, my), q(ex, ey)], fill=tono * 1.12)
+    t = np.asarray(im.resize((N, N), Image.BOX)); t = t / t.mean(); m = frattale(242, 2, 4); return np.stack([t * (1 + m * .06), t, t * (.96 - m * .05)], -1), t * .9, 1., .10 * clamp(t)
+@tessera(25)
+def squame():
+    """Pelle di bestia marina: scaglie a file sfalsate, v verso la coda."""
+    n = 14; y = yy * n; k = np.floor(y); best = np.full((N, N), -9.); num = np.zeros((N, N), int)
+    for o in (0, 1): q = k + o; X = xx * n + (q % 2) * .5; i = np.floor(X); fx = X - i - .5; fy = q + .9 - y; e = 1 - np.hypot(fx / .56, fy / 1.05); m = (e > 0) & (best < -5); best = np.where(m, e, best); num = np.where(m, (i % n + (q % n) * n).astype(int), num)
+    e = clamp(best, 0, 1); c = np.random.RandomState(25).rand(n * n + 1)[num % (n * n)]; g = frattale(251, 8, 5); t = .55 + smooth(0, .25, e) * .42 + c * .20 + g * .06; return grigio(t, -.02 * g, .04 * g), smooth(0, .35, e) * .9 + g * .08, 1.4, .30 + .35 * smooth(.05, .3, e)
+@tessera(26)
+def crine():
+    """Ciocche di crine: v dall'attaccatura alla punta, la sagoma si sfrangia."""
+    f = rumore(261, 60, 1.4, .45) * .7 + rumore(262, 130, 2.5, .45) * .6; r = np.random.RandomState(26); a = np.zeros((N, N))
+    for i in range(46): x0 = r.uniform(.06, .94); L = r.uniform(.62, .99) * (1 - .5 * abs(x0 - .5)); w = r.uniform(.016, .042); st = r.uniform(-.05, .05); cx = x0 + st * np.sin(yy * 4 + i) + (x0 - .5) * -.25 * yy; a = np.maximum(a, smooth(1, .7, np.abs(xx - cx) / (w * np.sqrt(clamp(1 - yy / L)) + 1e-4)) * (yy < L))
+    return grigio(1. + f * .18, .02 * f, -.03 * f), f * .5, 1., a
+
+# sui tronchi la grana corre lungo u: i solchi seguono il legno, gli anelli della palma lo girano
+def coricata(f):
+    def g(): c, h, k, l = f(); return c.transpose(1, 0, 2), h.T, k, np.broadcast_to(l, (N, N)).T
+    return g
+for k_ in (13, 14): TESSERE[k_] = coricata(TESSERE[k_])
+
 def scrivi(cartella):
     from PIL import Image
     n = max(TESSERE) + 1; T, R = np.zeros((n * N, N, 3), np.uint8), np.zeros((n * N, N, 3), np.uint8); T[:] = 128; R[:] = (128, 128, 12)
     for i, f in sorted(TESSERE.items()):
-        c, h, forza, lustro = f(); s = slice(i * N, (i + 1) * N); T[s] = np.clip(c * 128, 0, 255).round(); a, b = pendenza(h, forza); R[s] = np.stack([clamp(.5 + a * .5), clamp(.5 + b * .5), clamp(lustro)], -1) * 255
-    os.makedirs(cartella, exist_ok=True); Image.fromarray(T).save(os.path.join(cartella, 'materie.webp'), quality=88, method=6); Image.fromarray(R).save(os.path.join(cartella, 'rilievi.webp'), quality=88, method=6)
+        c, h, forza, lustro = f(); s = slice(i * N, (i + 1) * N); T[s] = np.clip(c * 128, 0, 255).round(); a, b = h if isinstance(h, tuple) else pendenza(h, forza); R[s] = np.stack([clamp(.5 + a * .5), clamp(.5 + b * .5), clamp(np.broadcast_to(lustro, (N, N)))], -1) * 255
+    os.makedirs(cartella, exist_ok=True); Image.fromarray(T).save(os.path.join(cartella, 'materie.webp'), quality=80, method=6); Image.fromarray(R).save(os.path.join(cartella, 'rilievi.webp'), quality=80, method=6)
     for f in ('materie.webp', 'rilievi.webp'): print(f, n, 'tessere', os.path.getsize(os.path.join(cartella, f)) // 1024, 'KB')
-if __name__ == '__main__': scrivi(sys.argv[1])
+def grande(k, cartella):
+    """Una tessera in grande per i modelli ricchi: tinta e altezza in due immagini."""
+    from PIL import Image
+    c, h, forza, lustro = TESSERE[k](); h = (h - h.min()) / (h.max() - h.min() + 1e-9); Image.fromarray((np.clip(c, 0, 2) * 127.5).astype(np.uint8)[::-1]).save(os.path.join(cartella, f'{k}_tinta.png')); Image.fromarray((h * 65535).astype(np.uint16)[::-1]).save(os.path.join(cartella, f'{k}_altezza.png'))
+if __name__ == '__main__':
+    if sys.argv[1] == 'grande': os.makedirs(sys.argv[2], exist_ok=True); [grande(int(k), sys.argv[2]) for k in sys.argv[3:]]
+    else: scrivi(sys.argv[1])

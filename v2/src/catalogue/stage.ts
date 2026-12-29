@@ -22,6 +22,7 @@ import { hash } from '../render/voxel'
 import { createShipMaterials } from '../render/shipMaterial'
 import { COLORS, shipGeometry, shipLights, type ShipCategory } from '../render/shipModel'
 import { fineModel, painted } from '../render/fine'
+import { createLandMaterials } from '../render/fineLand'
 import { stowed } from '../render/wagons'
 
 /** Ciò che si muove: riceve il tempo e quanto ne è passato. */
@@ -63,6 +64,7 @@ export class Stage {
 	private readonly hulls: ReturnType<typeof createShipMaterials>
 	/** Le pelli delle navi fatte con Blender: si preparano la prima volta che servono. */
 	private fineHulls: ReturnType<typeof createShipMaterials> | null = null
+	private fineSkins: ReturnType<typeof createLandMaterials> | null = null
 	private readonly cast: Cast
 	private readonly lights = new Lights()
 	private readonly veil = new Night(this.lights.map.texture)
@@ -424,6 +426,18 @@ export class Stage {
 		const mesh = this.add(new THREE.Mesh(geometry, hulls[wear].solid), 0, 0, 0.35)
 		if (model.parts.luci) this.glow(mesh, model.parts.luci)
 		mesh.customDepthMaterial = hulls[wear].shadow
+	}
+
+	/** Una cosa delle isole ricavata dal modello in alta definizione fatto con Blender. */
+	fine(name: string, x = 0, z = 0, yaw = 0, size = 1) {
+		const model = fineModel(name)
+		if (!model) return
+		const skins = (this.fineSkins ??= createLandMaterials(this.atmosphere))
+		const mesh = this.add(new THREE.Mesh(model.parts.corpo, skins.solid), x, z, yaw)
+		mesh.scale.setScalar(size)
+		if (model.parts.luci) this.glow(mesh, model.parts.luci)
+		mesh.customDepthMaterial = skins.shadow
+		return mesh
 	}
 
 	/** Un mostro a riposo, con le sue braccia che si muovono. */

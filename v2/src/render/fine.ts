@@ -107,10 +107,16 @@ async function stacked(url: string) {
 	const picture = new Image()
 	picture.src = url
 	await picture.decode()
-	const [side, count] = [picture.width, picture.height / picture.width]
-	const pen = Object.assign(document.createElement('canvas'), { width: side, height: picture.height }).getContext('2d', { willReadFrequently: true })!
-	pen.drawImage(picture, 0, 0)
-	const texture = new THREE.DataArrayTexture(new Uint8Array(pen.getImageData(0, 0, side, picture.height).data.buffer), side, side, count)
+	const count = picture.height / picture.width
+	// Sui telefoni basta metà: un quarto della memoria, e da lontano non si nota.
+	const side = matchMedia('(pointer: coarse)').matches ? picture.width / 2 : picture.width
+	const pen = Object.assign(document.createElement('canvas'), { width: side, height: side }).getContext('2d', { willReadFrequently: true })!
+	const data = new Uint8Array(side * side * 4 * count)
+	for (let i = 0; i < count; i++) {
+		pen.drawImage(picture, 0, i * picture.width, picture.width, picture.width, 0, 0, side, side)
+		data.set(pen.getImageData(0, 0, side, side).data, i * side * side * 4)
+	}
+	const texture = new THREE.DataArrayTexture(data, side, side, count)
 	texture.wrapS = texture.wrapT = THREE.RepeatWrapping
 	texture.magFilter = THREE.LinearFilter
 	texture.minFilter = THREE.LinearMipmapLinearFilter
@@ -125,7 +131,9 @@ const materials = typeof document === 'undefined' ? Promise.resolve() : Promise.
 })
 
 /** Quanta superficie copre un giro di ogni materia: vedi v2/blender/comune/tessere.py. */
-const SPANS = [[1, 1], [4.8, 2.4], [1, 1], [1.6, 1.6], [2, 2], [12.566, 6.2832], [2, 2], [1, 1]]
+const SPANS = [[1, 1], [4.8, 2.4], [1, 1], [1.6, 1.6], [2, 2], [12.566, 6.2832], [2, 2], [1, 1],
+	// Rametti, fronda, erba, scorze; poi muro, conci, roccia, intonaco, coppi, paglia, pelo, terra, sabbia, prato, squame, crine, ciuffo di pino.
+	[1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1.2, 1.2], [1, 1], [2.4, 2.4], [2.4, 2.4], [3.2, 3.2], [3.6, 3.6], [1.7, 1.9], [1.6, 1.6], [0.5, 0.5], [2.2, 2.2], [3.2, 3.2], [1.6, 1.6], [2, 2], [1, 1], [1, 1]]
 
 /** Legno, tela, ferro, vetro, corda e doratura, presi dalla pila. `aGrain.z` dice quale. */
 export const pictured = (shader: Shader) => {

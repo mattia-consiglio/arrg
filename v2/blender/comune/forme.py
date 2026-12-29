@@ -87,7 +87,7 @@ class Cantiere:
                 b = unit(np.cross(n, V(0, 1, .01))); c2 = np.cross(n, b)
                 s.metti(ring, np.tile(n, (m, 1)), F, tinta, np.stack([ring @ b, ring @ c2], -1) + o, kind, **{k: v for k, v in kw.items() if k == 'dove'})
 
-    def tubo(s, pts, r, tinta, kind=LISCIO, lati=8, tappi=True, giro=0., grana=(0, 0), schiaccia=None, **kw):
+    def tubo(s, pts, r, tinta, kind=LISCIO, lati=8, tappi=True, giro=0., grana=(0, 0), schiaccia=None, stoffa_y=0, **kw):
         """Un palo, una cima, una canna: passa da tutti i punti. `r` è un numero o uno per punto."""
         P = np.asarray(pts, float); n = len(P); r = np.broadcast_to(np.asarray(r, float), (n,))
         T = unit(np.gradient(P, axis=0) if n > 2 else np.repeat(P[1:] - P[:1], n, 0))
@@ -110,6 +110,7 @@ class Cantiere:
         t = np.asarray(tinta, float); t = np.repeat(t[:, None], lati + 1, 1) if t.ndim == 2 else t
         i = np.arange(n * (lati + 1)).reshape(n, lati + 1)
         F = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
+        if stoffa_y: q = G.reshape(-1, 3)[:, 1]; kw = dict(kw, stoffa=np.stack([np.maximum(0, q) * stoffa_y, 0 * q], 1))
         s.metti(G.reshape(-1, 3), N.reshape(-1, 3), F, t.reshape(-1, 3) if t.ndim == 3 else t, g.reshape(-1, 2), kind, **kw)
         if tappi:
             for e, sg in ((0, -1), (n - 1, 1)):
@@ -183,6 +184,16 @@ class Cantiere:
         P = np.asarray(c, float) + n * r; N = unit(n / r)
         i = np.arange(P.shape[0] * P.shape[1]).reshape(P.shape[:2]); F = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
         s.metti(P.reshape(-1, 3), N.reshape(-1, 3), F, tinta, np.stack([U * r.mean(), W * r.mean()], -1).reshape(-1, 2), kind, **kw)
+
+    def stampa(s, modello, M, t, tinte, kind, ombra=None, mosso=None, N=None, dove=None):
+        """Tante copie della stessa forma. `modello` = (P, N, F, uv); M (k,3,3) ha per colonne lato, lungo e fuori; `N` sostituisce le normali, una per copia."""
+        P0, N0, F0, U0 = modello; k, n = len(M), len(P0); M = np.asarray(M, float); t = np.asarray(t, float)
+        if not k: return
+        P = np.einsum('kij,nj->kni', M, P0) + t[:, None]; Nn = unit(np.einsum('kij,nj->kni', M / np.linalg.norm(M, axis=1, keepdims=True), N0)) if N is None else np.repeat(np.asarray(N)[:, None], n, 1)
+        F = (F0[None] + np.arange(k)[:, None, None] * n).reshape(-1, F0.shape[1]); C = np.repeat(np.asarray(tinte, float)[:, None], n, 1)
+        if ombra is not None: C = C * np.asarray(ombra).reshape(k, -1, 1)
+        S = None if mosso is None else np.stack([np.broadcast_to(np.asarray(mosso, float).reshape(k, -1), (k, n)), np.zeros((k, n))], -1).reshape(-1, 2)
+        s.metti(P.reshape(-1, 3), Nn.reshape(-1, 3), F, C.reshape(-1, 3), np.tile(U0, (k, 1)), kind, stoffa=S, dove=dove)
 
     def insieme(s, scelti=None):
         """Tutti i pezzi scelti in una tabella sola, a triangoli, senza quelli sottili come un filo di niente."""

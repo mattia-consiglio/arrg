@@ -42,10 +42,11 @@ const lantern = () => {
 	return button
 }
 
-/** I modelli fatti con Blender arrivano dal loro file quando si guardano: `then` parte subito se il file c'è già. */
+/** I modelli fatti con Blender arrivano dai loro file quando si guardano: `then` parte subito se ci sono già. */
 function whenReady({ file }: Model, then: () => void) {
-	if (!file || fineModel(file)) return then()
-	loadFine(file).then(then, (error: unknown) => console.error(`Il modello ${file} non si è caricato`, error))
+	const files = [file ?? []].flat()
+	if (files.every(fineModel)) return then()
+	Promise.all(files.map(loadFine)).then(then, (error: unknown) => console.error(`Il modello ${file} non si è caricato`, error))
 }
 
 /** Disegna un modello com'è nel gioco, in un quadrato. */
@@ -230,7 +231,7 @@ follow()
 /** Per fare le tavole di confronto senza aprire la pagina a mano: si può cambiare angolo, ingrandimento e momento del gesto. */
 async function shoot(id: string, size: number, { yaw = Math.PI / 4, pitch = Math.asin(GAME_VIEW.y), zoom = 1, pan = { x: 0, y: 0 }, secs = 0, night = false } = {}) {
 	const model = all.find(m => m.id === id)!
-	if (model.file) await loadFine(model.file)
+	await Promise.all([model.file ?? []].flat().map(loadFine))
 	const was = stage.dark
 	stage.dark = night ? 1 : 0
 	portrait(model, size)

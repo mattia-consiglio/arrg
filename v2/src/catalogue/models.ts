@@ -20,8 +20,8 @@ export interface Model {
 	name: string
 	note: string
 	make: (stage: Stage) => Frame | void
-	/** Il file da cui arriva, se è fatto con Blender. */
-	file?: string
+	/** I file da cui arriva, se è fatto con Blender. */
+	file?: string | string[]
 }
 export interface Group {
 	letter: string
@@ -33,7 +33,7 @@ const groups: Group[] = []
 const group = (letter: string, title: string) => {
 	const models: Model[] = []
 	groups.push({ letter, title, models })
-	return (name: string, note: string, make: Model['make'], file?: string) => void models.push({ id: `${letter}${models.length + 1}`, name, note, make, file })
+	return (name: string, note: string, make: Model['make'], file?: Model['file']) => void models.push({ id: `${letter}${models.length + 1}`, name, note, make, file })
 }
 const FRONT = Math.PI / 4 - 0.6
 const smith = { apron: 0x6a4a34, hat: null, beard: true } as const
@@ -160,6 +160,18 @@ for (const [draw, name, note] of [[bush, 'Cespugli', 'Alcuni in fiore'], [tuft, 
 nature('Ceppo', 'Ciò che resta di un albero tagliato, con le radici', s => void s.prop(b => stump(b, 0, 0, 0, 0.3)))
 for (const [id, name] of [['cane', 'Canna da zucchero'], ['grain', 'Grano'], ['cotton', 'Cotone']] as [CropId, string][])
 	nature(name + ' nel campo', 'Piante coltivate, pronte da raccogliere', s => { for (let i = 0; i < 12; i++) s.add(new THREE.Mesh(cropModel(id, i % 3), s.materials.solid), (i % 4) * 0.5 - 0.75, Math.floor(i / 4) * 0.6 - 0.6, i * 1.7) })
+
+const fineNature = (name: string, note: string, file: string | string[], make: Model['make'] = s => void s.fine([file].flat()[0])) => nature(`${name}, da Blender`, note, make, file)
+for (const [id, name, note] of [['palma', 'Palma', 'le fronde pesano e si piegano da sole'], ['abete', 'Abete', 'palchi di rami che scendono e rialzano la punta'], ['latifoglia', 'Latifoglia', 'i rami sono cresciuti cercando la luce']])
+	for (const i of [1, 2, 3]) fineNature(`${name} ${i}`, `Prova: ${note}`, `natura/${id}${i}`)
+for (const [i, name, note] of [[1, 'Cespuglio tondo', 'fitto, con il buio tra i rami'], [2, 'Cespuglio fiorito', 'fiori a cinque petali'], [3, 'Cespuglio sciolto', 'foglie lunghe e rami che spuntano']] as const) fineNature(name, `Prova: ${note}`, `natura/cespuglio${i}`)
+const tufts = [1, 2, 3, 4, 5]
+fineNature('Ciuffi d’erba', 'Prova: fili veri, qualcuno in fiore', tufts.map(i => `natura/ciuffo${i}`), s => { for (const [k, i] of tufts.entries()) s.fine(`natura/ciuffo${i}`, (k % 3) * 0.7 - 0.7, k > 2 ? 0.45 : -0.45, k) })
+for (const [i, note] of [[1, 'sassi e capesante'], [2, 'una stella marina tra le conchiglie'], [3, 'un legno portato dal mare'], [4, 'una noce di cocco e una cima']] as const) fineNature(`Resti sulla riva ${i}`, `Prova: ${note}`, `natura/riva${i}`, s => { s.land = { top: 'sand' }; s.fine(`natura/riva${i}`) })
+fineNature('Ceppo', 'Prova: gli anelli degli anni e le schegge del taglio', 'natura/ceppo1')
+for (const [id, name, near] of [['canna', 'Canna da zucchero', 0.5], ['grano', 'Grano', 0.4], ['cotone', 'Cotone', 0.6]] as const)
+	fineNature(`${name} nel campo`, 'Prova: tre piante diverse, copiate girate', [1, 2, 3].map(i => `natura/${id}${i}`), s => { for (let i = 0; i < 12; i++) s.fine(`natura/${id}${(i % 3) + 1}`, ((i % 4) - 1.5) * near, (Math.floor(i / 4) - 1) * 0.6, i * 1.7) })
+for (const i of [1, 2]) fineNature(`Pino dei Caraibi ${i}`, 'Prova: il pino che cresce davvero in queste isole, con gli aghi lunghi a ciuffi', `natura/pino${i}`)
 
 const ships = group('N', 'Navi')
 for (const [category, note] of [['flagship', 'La nave che guidi; cambia forma con il livello'], ['cargo', 'Nave da carico: stiva grande, pochi cannoni'], ['bomb', 'Nave da attacco con i mortai sul ponte'], ['ward', 'Nave da difesa: tanta vita, è lenta']] as const)

@@ -110,6 +110,50 @@ def tela(inchiostro=(.012, .012, .016)):
     nr = q.rilievo(h, .32, .008); q.set(Base_Color=c, Roughness=.9, Normal=nr); q.b.inputs['Sheen Weight'].default_value = .12
     tl = q.n('BsdfTranslucent'); q.l(q.mescola(1., c, (1., .87, .66), 'MULTIPLY'), tl.inputs[0]); q.l(nr, tl.inputs['Normal']); mx = q.n('MixShader'); mx.inputs[0].default_value = .30; q.l(q.b.outputs[0], mx.inputs[1]); q.l(tl.outputs[0], mx.inputs[2]); q.l(mx.outputs[0], q.out.inputs[0]); return q.m
 
+def corteccia(palma=False):
+    """La scorza: solchi lunghi e placche; quella della palma ha gli anelli delle fronde cadute."""
+    q = Nodi('Scorza di palma' if palma else 'Corteccia'); u = q.uv(); X = q.xyz(u); p = q.posto(); c = q.tinta()
+    if palma:
+        on = q.math('ADD', q.math('MULTIPLY', X[0], 9.), q.math('MULTIPLY', q.rumore(p, 6, 4, .6), .9)); f = q.math('FRACT', on); a = q.rampa(f, (0., 0.), (.12, .9), (.8, 1.), (1., 0.)); fi = q.rumore(q.vec(u, (6, 60, 1)), 1.3, 6, .7); h = q.math('ADD', a, q.math('MULTIPLY', fi, .5)); buio = q.rampa(a, (.0, .75), (.6, 0.)); forza = .45
+    else:
+        w = q.rumore(q.vec(u, (2.2, 15, 1)), 1., 8, .66, 1.3); v = q.rumore(q.vec(u, (7, 34, 1), (3, 5, 0)), 1., 6, .7, .6); h = q.math('ADD', q.rampa(w, (.36, 0.), (.56, 1.)), q.math('MULTIPLY', v, .45)); buio = q.rampa(w, (.36, .85), (.52, 0.)); forza = .8
+    c = q.mescola(buio, c, (.022, .014, .009)); c = q.mescola(.7, c, q.rampa(q.rumore(p, 9, 7, .7), (.3, .62), (.7, 1.25)), 'MULTIPLY'); lic = q.rampa(q.rumore(p, 3.1, 8, .7), (.56, 0.), (.68, .75)); c = q.mescola(q.math('MULTIPLY', lic, .6), c, (.30, .33, .24)); mus = q.math('MULTIPLY', q.rampa(q.rumore(p, 4.3, 7, .7), (.48, 0.), (.62, 1.)), q.rampa(q.xyz(p)[2], (.15, .8), (1.2, 0.))); c = q.mescola(mus, c, (.05, .085, .018))
+    q.set(Base_Color=c, Roughness=.92, Normal=q.rilievo(h, forza, .03 if not palma else .015)); return q.m
+
+def foglia(nome='Foglia', vene=9., lucida=.42, passa=.42):
+    """Una foglia vera: nervature, la faccia di sopra lucida, la luce che la attraversa. La grana è (di lato da -1 a 1, dal picciolo alla punta)."""
+    q = Nodi(nome); X = q.xyz(q.uv()); p = q.posto(); c = q.tinta(); ax = q.math('ABSOLUTE', X[0]); mid = q.rampa(ax, (.0, 1.), (.09, 0.)); la = q.math('ABSOLUTE', q.math('SUBTRACT', q.math('FRACT', q.math('SUBTRACT', q.math('MULTIPLY', X[1], vene), q.math('MULTIPLY', ax, vene * .30))), .5)); lat = q.rampa(la, (.0, .8), (.10, 0.)); ven = q.math('MAXIMUM', mid, lat); n = q.rumore(p, 7, 6, .65)
+    c = q.mescola(.6, c, q.rampa(n, (.3, .7), (.7, 1.25)), 'MULTIPLY'); c = q.mescola(q.math('MULTIPLY', ven, .42), c, q.mescola(1., c, (1.9, 1.7, 1.5), 'MULTIPLY')); sec = q.math('MULTIPLY', q.rampa(q.rumore(p, 19, 4, .6), (.64, 0.), (.72, .8)), q.rampa(ax, (.4, .1), (1., 1.))); c = q.mescola(sec, c, (.16, .085, .02)); die = q.n('NewGeometry').outputs['Backfacing']; c = q.mescola(q.math('MULTIPLY', die, .35), c, (.20, .26, .13))
+    nr = q.rilievo(q.math('ADD', q.math('MULTIPLY', ven, -.7), q.math('MULTIPLY', n, .4)), .35, .004); q.set(Base_Color=c, Roughness=lucida, Normal=nr); q.b.inputs['Specular IOR Level'].default_value = .42; tl = q.n('BsdfTranslucent'); q.l(q.mescola(1., c, (1.35, 1.5, .55), 'MULTIPLY'), tl.inputs[0]); q.l(nr, tl.inputs['Normal']); mx = q.n('MixShader'); mx.inputs[0].default_value = passa; q.l(q.b.outputs[0], mx.inputs[1]); q.l(tl.outputs[0], mx.inputs[2]); q.l(mx.outputs[0], q.out.inputs[0]); return q.m
+
+# quanto copre ogni tessera (come SPANS in fine.ts), quanto è ruvida e quanto sporge
+PIETRE = {15: ('Muro', 2.4, 2.4, .9, .045), 16: ('Conci', 2.4, 2.4, .85, .02), 17: ('Roccia', 3.2, 3.2, .88, .12), 18: ('Intonaco', 3.6, 3.6, .92, .012), 19: ('Coppi', 1.7, 1.9, .82, .05), 20: ('Paglia', 1.6, 1.6, .8, .02), 21: ('Pelo', .5, .5, .55, .004), 22: ('Terra', 2.2, 2.2, .95, .05), 23: ('Sabbia', 3.2, 3.2, .95, .03), 24: ('Prato', 1.6, 1.6, .85, .05), 25: ('Squame', 2., 2., .32, .03)}
+def tessera(k, notte=False):
+    """La stessa tessera della versione leggera, quattro volte più fitta, con grana, macchie e sporco in più."""
+    import os, sys, subprocess, tempfile
+    nome, su, sv, ruvido, alto = PIETRE[k]; cart = os.path.join(tempfile.gettempdir(), 'arrg_tessere'); f = os.path.join(cart, f'{k}_altezza.png')
+    if not os.path.exists(f): subprocess.run(['python', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tessere.py'), 'grande', cart, str(k)], env={**{q: v for q, v in os.environ.items() if not q.startswith('PYTHON')}, 'TESSERA': '1536'}, check=True)
+    q = Nodi(nome); p = q.posto(); v = q.vec(q.uv(), (1 / su, 1 / sv, 1)); a, b = (bpy.data.images.load(os.path.join(cart, f'{k}_{n}.png'), check_existing=True) for n in ('tinta', 'altezza')); a.colorspace_settings.name = b.colorspace_settings.name = 'Non-Color'; ta, tb = q.n('TexImage', image=a), q.n('TexImage', image=b, interpolation='Cubic'); q.l(v, ta.inputs[0]); q.l(v, tb.inputs[0])
+    n, m, fi = q.rumore(p, 34, 7, .72), q.rumore(p, 1.1, 7, .62), q.rumore(p, 7, 7, .66); c = q.mescola(1., q.tinta(), q.mescola(1., ta.outputs[0], (2, 2, 2), 'MULTIPLY'), 'MULTIPLY'); c = q.mescola(.75, c, q.rampa(m, (.3, .62), (.7, 1.25)), 'MULTIPLY'); c = q.mescola(.6, c, q.rampa(n, (.3, .7), (.7, 1.22)), 'MULTIPLY')
+    if k in (15, 16, 17, 18, 19):
+        ao = q.rampa(q.tasca(.22, 8), (.2, .75), (.85, 0.)); c = q.mescola(ao, c, (.028, .024, .018)); z = q.xyz(p)[2]; um = q.math('MULTIPLY', q.rampa(fi, (.42, 0.), (.62, .8)), q.rampa(z, (.0, 1.), (.9, 0.))); c = q.mescola(um, c, (.05, .062, .024)); cola = q.rumore(q.vec(p, (7, 7, .45)), 1., 5, .62); c = q.mescola(q.rampa(cola, (.56, 0.), (.76, .35)), c, (.055, .045, .03))
+    r = q.math('ADD', ruvido - .1, q.math('MULTIPLY', fi, .2)); h = q.math('ADD', tb.outputs[0], q.math('MULTIPLY', n, .22 if k != 25 else .06)); q.set(Base_Color=c, Roughness=r, Normal=q.rilievo(h, .75, alto)); q.b.inputs['Specular IOR Level'].default_value = .5 if k in (21, 25) else .28
+    if k == 21: q.b.inputs['Sheen Weight'].default_value = .15
+    if k == 25: q.b.inputs['Coat Weight'].default_value = .5; q.b.inputs['Coat Roughness'].default_value = .18
+    return q.m
+def crine():
+    q = Nodi('Crine'); u = q.uv(); n = q.rumore(q.vec(u, (60, 1.5, 1)), 1., 3, .6); q.set(Base_Color=q.mescola(1., q.tinta(), q.rampa(n, (.3, .6), (.7, 1.4)), 'MULTIPLY'), Roughness=.42); q.b.inputs['Specular IOR Level'].default_value = .5; return q.m
+class Pigro(dict):
+    """Le materie si preparano solo quando un modello le usa."""
+    def __init__(s, fare): s.fare = fare
+    def __contains__(s, k): return k in s.fare
+    def __missing__(s, k): s[k] = v = s.fare[k](); return v
+    def get(s, k, d=None): return s[k] if k in s.fare else d
+def natura(notte=False):
+    f = foglia(); d = {k: (lambda m=m: m) for k, m in _piante(f).items()}; d.update({k: (lambda k=k: tessera(k)) for k in PIETRE}); d.update({2: lambda: tela(), 3: ferro, 4: vetro, 5: corda, 6: oro, 26: crine}); return Pigro(d)
+def _piante(f):
+    ago = foglia('Ago', 1., .5, .25); return {0: liscio(), 1: legno(bagnato=False), 8: f, 9: ago, 10: foglia('Fronda', 1.2, .45, .35), 11: f, 12: foglia('Erba', 1., .55, .4), 13: corteccia(), 14: corteccia(True)}
+
 def tutte(notte=False, inchiostro=(.012, .012, .016)):
     L = legno(); f = lume(9. if notte else 0., vista=1.7); V = vetro(); lam = lume(75., (1., .45, .11), 3.2) if notte else Nodi('Fanale')
     if not notte:
