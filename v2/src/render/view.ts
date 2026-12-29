@@ -650,7 +650,7 @@ export class View {
 		const { shadow } = this.sun
 		const { detail, shadows, sea, lampShadows, smoothing, cubeFog, richEffects } = quality
 		this.quality = quality
-		this.shade = shadows === 1 ? 0.25 : detail === 2 ? 0 : 0.1
+		this.shade = shadows === 1 ? 0.25 : detail === 2 ? 0 : 0.15
 		this.clouds.enabled = cubeFog
 		this.particles.setRich(richEffects)
 		this.lights.casting = lampShadows

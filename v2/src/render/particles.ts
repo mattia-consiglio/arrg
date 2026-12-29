@@ -74,9 +74,12 @@ export class Particles {
 	private readonly data = new THREE.InstancedInterleavedBuffer(new Float32Array(MAX * STRIDE), STRIDE)
 	private readonly time = { value: 0 }
 	private readonly color = new THREE.Color()
-	private next = 0
-	/** Quando svanisce l'ultimo. */
-	private until = -1
+	/** Quando svanisce ogni cubetto: il posto di chi è svanito si riusa, così si disegnano solo i vivi. */
+	private readonly ends = new Float64Array(MAX)
+	/** Prima di qui i posti sono tutti presi. */
+	private free = 0
+	/** A chi tocca lasciare il posto quando sono troppi. */
+	private oldest = 0
 	private quality = QUALITY.high
 	private readonly puffs = new Puffs()
 	private readonly shards = new Shards()
@@ -108,10 +111,16 @@ export class Particles {
 		this.quality = on ? QUALITY.high : QUALITY.low
 	}
 
-	/** Quando sono troppi, il nuovo prende il posto del più vecchio. */
+	/** Un posto libero, il primo che c'è. Se sono troppi se ne va uno dei più vecchi. */
+	private place() {
+		const { most } = this.quality
+		while (this.free < most && this.ends[this.free] > this.time.value) this.free++
+		if (this.free < most) return this.free++
+		return (this.oldest = (this.oldest + 1) % most)
+	}
+
 	add({ x, y, z, vx = 0, vy = 0, vz = 0, gravity = 0, drag = 0, size = 0.3, grow = 0, flat = false, life = 1, color, to = color, glow = 1, delay = 0 }: Partial<Particle> & { x: number; y: number; z: number; color: number }) {
-		const i = this.next % this.quality.most
-		this.next = i + 1
+		const i = this.place()
 		const born = this.time.value + delay
 		const { array } = this.data
 		const start = i * STRIDE
@@ -119,7 +128,7 @@ export class Particles {
 		this.color.setHex(color).multiplyScalar(glow).toArray(array, start + 12)
 		this.color.setHex(to).multiplyScalar(glow).toArray(array, start + 15)
 		this.geometry.instanceCount = Math.max(this.geometry.instanceCount, i + 1)
-		this.until = Math.max(this.until, born + life)
+		this.ends[i] = born + life
 		this.send(start)
 	}
 
@@ -381,6 +390,10 @@ export class Particles {
 		this.puffs.update(dt)
 		this.shards.update(dt)
 		this.time.value += dt
-		this.mesh.visible = this.time.value < this.until
+		this.free = 0
+		let count = this.geometry.instanceCount
+		while (count > 0 && this.ends[count - 1] <= this.time.value) count--
+		this.geometry.instanceCount = count
+		this.mesh.visible = count > 0
 	}
 }
