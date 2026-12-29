@@ -47,7 +47,7 @@ class Nodi:
         if sopra is not None: s.l(sopra, q.inputs['Normal'])
         return q.outputs[0]
     def xyz(s, v): q = s.n('SeparateXYZ'); s.l(v, q.inputs[0]); return q.outputs
-    def posto(s): return s.n('NewGeometry').outputs['Position']
+    def posto(s): return s.n('TexCoord').outputs['Object']  # legato al pezzo: se la nave dondola, venature e strappi dondolano con lei
     def tasca(s, dist=.12, campioni=8):
         """Quanto un punto è chiuso tra altri: lì si raccoglie lo sporco."""
         q = s.n('AmbientOcclusion', samples=campioni); q.inputs['Distance'].default_value = dist; return q.outputs['AO']
