@@ -51,7 +51,8 @@ def tela():
 
 @tessera(3)
 def ferro():
-    m = frattale(21, 6, 6, .6); g = rumore(22, 120); rug = smooth(.3, 1.6, m); t = 1.0 + g * .07 - rug * .12; return np.stack([t * (1 + rug * .55), t * (1 + rug * .10), t * (1 - rug * .20)], -1), m * .12 + g * .05, 1., .75 - rug * .5
+    # ghisa opaca con la ruggine a chiazze: lì il colore si scalda e la luce non rimbalza più
+    m = frattale(21, 5, 6, .62); g = rumore(22, 120); pori = smooth(1.2, 2.4, rumore(23, 70)); rug = smooth(.35, 1.25, m + g * .12); t = 1. + g * .08 + frattale(24, 9, 4) * .06 - pori * .25; return np.stack([t * mix(1., 1.95, rug), t * mix(1., 1.10, rug), t * mix(1., .72, rug)], -1), m * .14 + g * .07 - pori * .3 + rug * .12, 1.5, clamp(.34 - rug * .30 + g * .03, .02, .5)
 
 @tessera(4)
 def vetro(): m = frattale(31, 3, 3); return np.repeat((1 + m * .12)[..., None], 3, 2), m * .16, 1., np.full((N, N), 1.)
@@ -172,7 +173,8 @@ def mattoni():
 @tessera(29)
 def viscida():
     """Pelle bagnata: pori, vene chiare e macchie, lucida dove sporge."""
-    d1, d2, _ = celle(291, 26)[:3]; po = smooth(.02, .30, d2 - d1); g, m = frattale(292, 24, 5, .6), frattale(293, 4, 5, .6); v = smooth(.10, .02, np.abs(frattale(294, 5, 4, .5))); t = .98 + m * .10 + g * .05 - (1 - po) * .12 + v * .10; return grigio(t, 0, 0), po * .34 + g * .16 + v * .12, 2.6, clamp(.20 + po * .16 + g * .07 + m * .05, .04, .6)
+    # la lucidità è una mappa: opaca quasi ovunque, bagnata solo a chiazze e sul colmo delle grinze
+    d1, d2, _ = celle(291, 26)[:3]; po = smooth(.02, .30, d2 - d1); g, m = frattale(292, 24, 5, .6), frattale(293, 4, 5, .6); v = smooth(.10, .02, np.abs(frattale(294, 5, 4, .5))); solco = smooth(.16, .02, np.abs(frattale(295, 7, 5, .6, 15))); bagna = smooth(.25, 1.3, frattale(296, 3, 5, .6)); t = .98 + m * .11 + g * .06 - (1 - po) * .14 + v * .08 - solco * .16 - bagna * .05; return grigio(t, 0, 0), po * .40 + g * .20 + v * .10 - solco * .45, 3.1, clamp(.035 + bagna * (.17 + po * .08) + g * .015 - solco * .06, .01, .5)
 
 # sui tronchi la grana corre lungo u: i solchi seguono il legno, gli anelli della palma lo girano
 def coricata(f):

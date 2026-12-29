@@ -123,17 +123,31 @@ def impalcato(s, r, y, c=ASSE2):
     n = round(2 * r / .22)
     for i in range(n): x = -r + (i + .5) * 2 * r / n; l = math.sqrt(max(.02, r * r - x * x)); s.box((x, y - .06, 0), (2 * r / n - .008, .06, 2 * l), s.tono(c, .14), lungo=2)
     s.pal((0, y - .1, 0), [(r, 0), (r, .03), (0, .031)], 0x2a2018, LISCIO, 48)
+def interno(s, r, y0, y1, buchi, lume, forza, fondo=None):
+    """La stanza tonda dentro una torre: il muro visto da dentro con gli stessi vani, le loro spalle, il soffitto e il lume al centro."""
+    a = np.unique(np.r_[np.linspace(0, TAU, s.lati(72, 14) + 1), [(b[0] + e * b[2] / 2 / r) % TAU for b in buchi for e in (-1, 1)]]); y = np.unique(np.r_[np.linspace(y0, y1, s.lati(14, 3)), [v for b in buchi for v in (b[1], b[1] + b[3])]]); am, ym = (a[:-1] + a[1:]) / 2, (y[:-1] + y[1:]) / 2
+    tieni = ~np.any([(np.abs((am - b[0] + math.pi) % TAU - math.pi) < b[2] / 2 / r)[None] & ((ym > b[1]) & (ym < b[1] + b[3]))[:, None] for b in buchi], 0); S, Y = np.sin(a)[None] * np.ones((len(y), 1)), y[:, None] * np.ones(len(a)); K = np.cos(a)[None] * np.ones((len(y), 1)); N = np.stack([-S, 0 * S, -K], -1); G = np.stack([a[None] * r * np.ones((len(y), 1)), Y], -1)
+    s.griglia(np.stack([S * r, Y, K * r], -1), rgb(0x9c9282), MURO, N=N, grana=G, dritto=True, tieni=tieni)
+    giro = lambda q, h: np.stack([np.sin(a) * q, 0 * a + h, np.cos(a) * q], -1); s.griglia(np.stack([giro(r, y1), giro(.01, y1)]), rgb(0x5a422c), LEGNO, N=np.tile(-su, (2, len(a), 1)), dritto=True)
+    if not s.A:  # di notte la stanza è chiara vicino al lume e scura lontano: i cannoni ci si stagliano davanti
+        caldo = lambda P: (lambda t: rgb(0xffcf84) * (1 - t) + rgb(0x7a3a14) * t)(np.clip((np.linalg.norm(P - V(*lume), axis=-1, keepdims=True) - r * .75) / (r * .8), 0, 1))
+        P = np.stack([S * (r - .02), Y, K * (r - .02)], -1); s.griglia(P, caldo(P) * .85, LISCIO, N=N, dritto=True, tieni=tieni, dove='dentro')
+        if fondo is not None: P = np.stack([giro(r - .02, fondo), giro(r * .5, fondo), giro(.01, fondo)]); s.griglia(P, caldo(P) * .6, LISCIO, N=np.tile(su, (3, len(a), 1)), dritto=True, dove='dentro')
+    s.lume(lume, forza, (1., .50, .17))
+def spalle(s, w, h, z0, z1, c=0x9a9082):
+    """Le quattro facce dentro lo spessore di un vano."""
+    for P, n in (([(-w / 2, 0), (-w / 2, h)], (1, 0, 0)), ([(w / 2, 0), (w / 2, h)], (-1, 0, 0)), ([(-w / 2, h), (w / 2, h)], (0, -1, 0)), ([(-w / 2, 0), (w / 2, 0)], (0, 1, 0))): s.griglia(np.array([[(p[0], p[1], q) for q in (z0, z1)] for p in P]), rgb(c), CONCIO, N=np.tile(V(*n), (2, 2, 1)), dritto=True)
 def torre(A, seme=1):
-    s = Opera(A, seme); s.tondo([(1.80, -.3), (1.75, .5), (1.60, .6), (1.42, 4.6), (1.78, 5.1), (1.78, 5.45)], 0xa69f93, MURO, s.lati(80, 16)); s.tondo([(1.44, 5.45), (1.44, 5.2)], 0x8a8378, MURO, s.lati(80, 16), giro=(0, TAU)); a = np.linspace(0, TAU, s.lati(80, 16) + 1); s.griglia(np.stack([np.stack([np.sin(a) * r, 0 * a + 5.45, np.cos(a) * r], -1) for r in (1.78, 1.40)]), rgb(0x9a9388), CONCIO, verso=su, N=np.tile(su, (2, len(a), 1))); merli(s, 5.44, 1.60, 9, (.62, .62, .36)); impalcato(s, 1.44, 5.36)
+    s = Opera(A, seme); FER = ((.8, 2.6), (2.4, 3.4), (-.6, 3.8), (1.6, 4.), (3.6, 2.2)); VANI = [(a, y, .17, .8) for a, y in FER]; interno(s, 1.14, .9, 4.95, VANI, (0, 3.2, 0), 1.6); s.tondo([(1.80, -.3), (1.75, .5), (1.60, .6), (1.42, 4.6), (1.78, 5.1), (1.78, 5.45)], 0xa69f93, MURO, s.lati(80, 16), buchi=VANI); s.tondo([(1.44, 5.45), (1.44, 5.2)], 0x8a8378, MURO, s.lati(80, 16), giro=(0, TAU)); a = np.linspace(0, TAU, s.lati(80, 16) + 1); s.griglia(np.stack([np.stack([np.sin(a) * r, 0 * a + 5.45, np.cos(a) * r], -1) for r in (1.78, 1.40)]), rgb(0x9a9388), CONCIO, verso=su, N=np.tile(su, (2, len(a), 1))); merli(s, 5.44, 1.60, 9, (.62, .62, .36)); impalcato(s, 1.44, 5.36)
     with s.at(0, .06, 1.90):
         for e in (-1, 1): [s.pietra((e * .60, i * .3, -.14), (.36 if i % 2 else .28, .29, .50), PIETRA) for i in range(5)]
         s.box((0, 0, -.24), (.9, 1.56, .36), 0x141210, LISCIO, smusso=0); s.pietra((0, 1.5, -.12), (1.5, .3, .52), 0xb0a89a)
         with s.at(0, 0, .10): s.porta(.78, 1.44, gradino=False)
         [s.pietra((e * .4, -.24, .42), (.78, .22, .5), PIETRA) for e in (-1, 1)]
-    for a, y in ((.8, 2.6), (2.4, 3.4), (-.6, 3.8), (1.6, 4.), (3.6, 2.2)):
+    for a, y in FER:
         r = 1.6 - (y + .4 - .6) / 4 * .18
-        with s.at(math.sin(a) * r, y, math.cos(a) * r, a): s.feritoia()
-    s.pal((0, 5.3, 0), [(.1, 0), (.09, .4), (.055, 4.6)], TRAVE, LEGNO, s.lati(20, 7)); s.palla((0, 9.95, 0), .13, rgb(0xd8b25a), ORO, s.lati(24, 8)); s.lanterna((.85, 5.42, .5), 1.1); s.lanterna((.95, 1.55, 1.72), .8); s.trave((.95, 2.02, 1.4), (.95, 2.02, 1.8), .035, .035, FERRAIO, FERRO); return s
+        with s.at(math.sin(a) * r, y, math.cos(a) * r, a): s.feritoia(aperta=True); spalle(s, .17, .8, .03, 1.13 - r)
+    s.pal((0, 5.3, 0), [(.1, 0), (.09, .4), (.055, 4.6)], TRAVE, LEGNO, s.lati(20, 7)); s.palla((0, 9.95, 0), .13, rgb(0xd8b25a), ORO, s.lati(24, 8)); s.lanterna((.85, 5.42, .5), 1.1); s.lanterna((.95, 1.55, 1.72), .8); s.trave((.95, 2.02, 1.0), (.95, 2.02, 1.8), .035, .035, FERRAIO, FERRO); return s
 
 def bandiera(s, p, L, H, seme=1):
     """Nera, con il teschio dipinto, tesa dal vento."""
@@ -144,17 +158,26 @@ def fortino(A, seme=1):
     s = Opera(A, seme); r = np.random.RandomState(3); k = Creta(); k.uovo((0, -.5, 0), (4.0, 1.5, 4.0), .5)
     for i in range(13): a = i / 13 * TAU + r.rand() * .3; g = .75 + r.rand() * .65; k.uovo((math.sin(a) * 3.5, r.rand() * .45 - .2, math.cos(a) * 3.5), (g * 1.1, g * .85, g), .18)
     s.roccia(k, 0x7d7871, .07, 1500, .8, 5)
-    s.tondo([(3.15, .5), (2.95, 1.6), (2.72, 1.7), (2.64, 3.15), (2.74, 3.2), (2.74, 3.36), (2.62, 3.4), (2.55, 5.8), (3.1, 6.5), (3.1, 7.)], 0xa69f93, MURO, s.lati(110, 20), piede=.6); s.tondo([(2.6, 7.), (2.6, 6.8)], 0x8a8378, MURO, s.lati(90, 20)); a = np.linspace(0, TAU, s.lati(90, 20) + 1); s.griglia(np.stack([np.stack([np.sin(a) * q, 0 * a + 7., np.cos(a) * q], -1) for q in (3.1, 2.56)]), rgb(0x9a9388), CONCIO, verso=su, N=np.tile(su, (2, len(a), 1))); merli(s, 7., 2.84, 12, (.86, .85, .48)); impalcato(s, 2.6, 6.94)
+    # dentro c'è una stanza vera: pavimento, affusti e un lume appeso; fuori si vede solo la canna che esce dal vano
+    CANNONI = [(i / 8 * TAU, 3.62, .94, 1.) for i in range(8)]; FER = [(i / 4 * TAU + .39, 5., .2, .66) for i in range(4)]; interno(s, 2.25, 3.44, 5.75, CANNONI + FER, (0, 5.05, 0), 20., 3.52); impalcato(s, 2.25, 3.5)
+    if A: s.lanterna((0, 4.95, 0), 1.3); s.tubo([(0, 5.62, 0), (0, 5.75, 0)], .012, rgb(FERRAIO), FERRO, 8); [s.trave((-2.2, 5.66, z), (2.2, 5.66, z), .16, .16) for z in (-1.3, -.45, .45, 1.3)]
+    if A:  # palle, polvere, calcatoi: quello che serve a chi carica
+        s.pal((.12, 4.08, -.2), [(.05, 0), (.05, .02), (.035, .03), (.033, .14), (.004, .16)], 0xe9dcc0, LISCIO, 12); s.palla((.12, 4.265, -.2), (.014, .035, .014), rgb(0xffb040), LISCIO, 10, dove='fiamma'); s.lume((.12, 4.32, -.2), 8., (1., .50, .17))
+        s.botte((.12, 3.5, -.2), .62); s.botte((-.42, 3.5, .22), .55)
+        for i in range(8):
+            with s.at(0, 3.5, 0, (i + .5) / 8 * TAU):
+                for j, (x, y) in enumerate(((-.13, .1), (.13, .1), (0, .3))): s.palla((x, y, 1.98), .125, rgb(0x2c2d31), FERRO, 20)
+                s.tubo([(.30, .02, 1.9), (.34, 1.9, 2.17)], .022, rgb(0x8a6444), LEGNO, 8); s.pal((.34, 1.86, 2.16), [(.07, 0), (.075, .03), (.075, .2), (.06, .23)], 0x5a4030, LEGNO, 16)
+    s.tondo([(3.15, .5), (2.95, 1.6), (2.72, 1.7), (2.64, 3.15), (2.74, 3.2), (2.74, 3.36), (2.62, 3.4), (2.55, 5.8), (3.1, 6.5), (3.1, 7.)], 0xa69f93, MURO, s.lati(110, 20), piede=.6, buchi=CANNONI + FER); s.tondo([(2.6, 7.), (2.6, 6.8)], 0x8a8378, MURO, s.lati(90, 20)); a = np.linspace(0, TAU, s.lati(90, 20) + 1); s.griglia(np.stack([np.stack([np.sin(a) * q, 0 * a + 7., np.cos(a) * q], -1) for q in (3.1, 2.56)]), rgb(0x9a9388), CONCIO, verso=su, N=np.tile(su, (2, len(a), 1))); merli(s, 7., 2.84, 12, (.86, .85, .48)); impalcato(s, 2.6, 6.94)
     for i in range(8):
         with s.at(0, 0, 0, i / 8 * TAU):
             with s.at(0, 3.62, 2.60):
                 for e in (-1, 1): s.pietra((e * .60, -.02, 0), (.26, .54, .34), PIETRA); s.pietra((e * .62, .52, 0), (.30, .5, .34), PIETRA)
-                s.pietra((0, 1., .01), (1.5, .26, .36), 0xb0a89a); s.pietra((0, -.2, .02), (1.3, .2, .4), 0xb0a89a); s.box((0, 0, -.02), (.96, 1., .22), 0x0b0b0d, LISCIO, smusso=0)
-                s.griglia(np.array([[(-.46, .02, .092), (.46, .02, .092)], [(-.46, .98, .092), (.46, .98, .092)]]), rgb(0xffb050) * .5, VETRO, N=np.tile(V(0, 0, 1), (2, 2, 1)), dove='luci')
-            s.cannone((0, 4.14, 2.3), (0, 0, 1), 1.6, 1.22)
+                s.pietra((0, 1., .01), (1.5, .26, .36), 0xb0a89a); s.pietra((0, -.2, .02), (1.3, .2, .4), 0xb0a89a); spalle(s, .94, 1., .14, -.36)
+            s.affusto((0, 3.5, 1.62), 0, 2.95, 1.02)
     for i in range(4):
         a = i / 4 * TAU + .39
-        with s.at(math.sin(a) * 2.58, 5., math.cos(a) * 2.58, a): s.feritoia(.2, .66)
+        with s.at(math.sin(a) * 2.58, 5., math.cos(a) * 2.58, a): s.feritoia(.2, .66, True); spalle(s, .2, .66, .03, -.34)
     with s.at(0, 1.5, 2.80):
         for e in (-1, 1): [s.pietra((e * .72, i * .34, -.02), (.40 if i % 2 else .3, .33, .36), PIETRA) for i in range(5)]
         s.box((0, 0, -.16), (1.1, 1.72, .2), 0x0b0b0d, LISCIO, smusso=0); s.pietra((0, 1.68, .02), (1.9, .32, .4), 0xb0a89a)
@@ -313,7 +336,7 @@ def fonte(A, seme=1):
     for i in range(64 if A else 40):
         b = (i + r.rand() * .7) / (64 if A else 40) * TAU; g = .15 + r.rand() ** 2 * .36; x, z = P(b, 1.03 + r.rand() * .05 + g * .06)
         if math.hypot(x - 6, z - 2.6) > 1.6: s.sassi([(x, g * .35, z, g)], [0x99948a, 0x7f8276, 0x8a8068][i % 3])
-    for i in range(170 if A else 24): g = .035 + r.rand() * .06; x, z = P(r.rand() * TAU, .93 + r.rand() * .22); s.sassi([(x, .10, z, g * (1 if A else 1.6))], 0xa39c8c if i % 2 else 0x77736a)
+    for i in range(170 if A else 24): g = .035 + r.rand() * .06; b, k = r.rand() * TAU, .93 + r.rand() * .22; x, z = P(b, k); s.sassi([(x, .10 if k < 1.02 else g * .3, z, g * (1 if A else 1.6))], 0xa39c8c if i % 2 else 0x77736a)
     for i in range(15):  # ninfee
         b = (4.4 if i < 9 else .9) + (r.rand() - .5) * 1.3; x, z = P(b, .52 + r.rand() * .32); g = .22 + r.rand() * .18; t = r.rand() * 6 + np.linspace(.25, TAU - .25, 30 if A else 9); y = .15 if A else .23; c = rgb([0x5d8f3c, 0x4b7d38, 0x7a9a42][i % 3]); k = [0, .5, .92, 1.] if A else [0, 1.]; s.griglia(np.stack([np.stack([x + np.sin(t) * g * q, y + 0 * t + (.02 if q > .95 else 0) + .004 * np.sin(t * 9), z + np.cos(t) * g * q], -1) for q in k][::-1]), c, 0, verso=su, N=np.tile(su, (len(k), len(t), 1)))
         if i % 4 == 1:
@@ -342,13 +365,13 @@ def miniera(A, seme=1, oro=False):
         s.trave((-m - .35, h, z0 - .2), (m + .35, h, z0 - .2), .34, .36, T(0x6a4c34))
     s.griglia(np.array([[(-m - .4, 0, GALL['a']), (m + .4, 0, GALL['a'])], [(-m - .4, h + .3, GALL['a']), (m + .4, h + .3, GALL['a'])]]), rgb(0x020202), LISCIO, verso=V(0, 0, 1))
     s.sassi([(e * (m + .5 + r.rand() * 2.6), .12, GALL['da'] + .2 + r.rand() * 1.7, .12 + r.rand() ** 2 * .3) for e in (-1, 1) for _ in range(16 if A else 8)])
-    s.lanterna((m - .42, h - .95, GALL['da'] + .10)); s.trave((m - .42, h - .45, GALL['da'] + .1), (m - .42, h - .1, GALL['da'] + .1), .03, .03, FERRAIO, FERRO); s.lume((0, 2.2, -.8), 1.4)
+    s.lanterna((m - .42, h - .95, GALL['da'] + .10)); s.trave((m - .42, h - .45, GALL['da'] + .1), (m - .42, h + .12, GALL['da'] + .1), .03, .03, FERRAIO, FERRO); s.lume((0, 2.2, -.8), 1.4)
     z = GALL['a'] + .6
     while z < 8.4: s.box((s.r.normal(0, .03), sale(z) - .06, z), (1.7, .12, .24), s.tono(ASSE2, .12) * (1 if z > .5 else .25)); z += .72
     for e in (-1, 1): s.trave((e * .52, .12, 2.3), (e * .52, .12, 8.3), .07, .11, 0x8b8f94, FERRO); s.trave((e * .52, .12 + sale(GALL['a']), GALL['a']), (e * .52, .12, 2.3), .07, .11, 0x55585e, FERRO); s.trave((e * .52, 0, 8.75), (e * .52, .72, 8.45), .15, .15)
     s.trave((-.75, .62, 8.42), (.75, .62, 8.42), .2, .22)
     for x, z, g in ((6.4, 7, 1.), (-7, 6.8, .85)):
-        for i in range(34 if A else 12): a = i * 2.4; q = math.sqrt(i) * (.24 if A else .40) * g; s.sassi([(x + math.sin(a) * q, max(.10, (.55 - q * .32) * g), z + math.cos(a) * q, r.uniform(.16, .30) * g * (.8 if A else 1.15))], (0xe6b840 if i % 3 == 0 else 0x8a7a5a) if oro else (0xb07a4e if i % 3 == 0 else 0x6f7a84))
+        for i in range(34 if A else 12): a = i * 2.4; q = math.sqrt(i) * (.24 if A else .40) * g; s.sassi([(x + math.sin(a) * q, max(.05, (.55 - q * .32) * g), z + math.cos(a) * q, r.uniform(.16, .30) * g * (.8 if A else 1.15))], (0xe6b840 if i % 3 == 0 else 0x8a7a5a) if oro else (0xb07a4e if i % 3 == 0 else 0x6f7a84))
     return s
 def miniera_oro(A, seme=1): return miniera(A, seme, True)
 
@@ -373,7 +396,7 @@ def fonderia(A, seme=1):
         for k in range(3): 
             for j in range(3): x, z = -2.96 + i * .64 + (k - 1) * .142, 5.45 + (j - 1) * .37; caldo = i < 2; s.box((x, .04, z), (.125, .10, .34), (0xff6a1a if i == 0 else 0xa83a14) if caldo else 0x8a8f96, LISCIO if caldo else FERRO, smusso=.02, lungo=2, dove='fuoco' if i == 0 else None)
     with s.at(3.1, 0, -.2): tettoia(s, 4.6, 4.2, 2.9, 0x51535a); s.tronco((-.6, 0, .8), (-.6, .55, .8), .33, 0x6a5039); s.incudine((-.6, .55, .8)); s.lanterna((0, 2.05, 2.1)); s.corda_((0, 2.6, 2.1), (0, 2.8, 2.1), .012); [s.box((1.2 + (k % 3) * .2, .02 + (k // 6) * .11, -.9 + (k // 3 % 2) * .42), (.16, .10, .38), 0x7d828a, FERRO, smusso=.02, lungo=2) for k in range(18)]
-    r = np.random.RandomState(2); [s.sassi([(-5.0 + r.normal(0, .45), .15 + r.rand() * .4 * (i > 9), 2.8 + r.normal(0, .5), r.uniform(.14, .30))], 0x6f7a84 if i % 3 else 0xb07a4e) for i in range(34 if A else 12)]; return s
+    r = np.random.RandomState(2); [s.sassi([(-5.0 + r.normal(0, .45), .07 + r.rand() * .4 * (i > 9), 2.8 + r.normal(0, .5), r.uniform(.14, .30))], 0x6f7a84 if i % 3 else 0xb07a4e) for i in range(34 if A else 12)]; return s
 
 def arsenale(A, seme=1):
     s = Opera(A, seme); bottega(s, 8.4, 5.2, 3.7, 0x9f988c, 0x51535a, MURO, [((-2, 0, 1.2, 2.1), 'p'), ((-3.5, 1., .7, 1.), 'f'), ((3.3, 1., .8, 1.), 'f')]); ciminiera(s, -3, -1.5, 9.6, 0x857f77, kind=MURO)
@@ -471,6 +494,10 @@ def gemma(s, p, g, c, yaw=0., pitch=0., lati=8):
         for R0, R1 in ((C(.01, -.75), C(.98, 0)), (C(.98, 0), C(1., .07)), (C(1., .07), C(.60, .38, 0))):
             for i in range(lati): Q = np.stack([R0[i:i + 2], R1[i:i + 2]]); o = Q.mean((0, 1)) * V(1, .3, 1); n = np.cross(Q[0, 1] - Q[0, 0], Q[1].mean(0) - Q[0].mean(0)); n = unit(n) * (1 if n @ o >= 0 else -1); s.griglia(Q, rgb(c) * s.r.uniform(.6, 1.5), 35 if s.A else VETRO, N=np.tile(n, (2, 2, 1)), dritto=True)
         T = C(.60, .38); s.metti(np.r_[[V(0, .38 * g, 0)], T], np.tile(su, (lati + 2, 1)), [(0, i, i + 1, i + 1) for i in range(1, lati + 1)], rgb(c) * 1.4, np.zeros((lati + 2, 2)), 35 if s.A else VETRO)
+def posata(s, p, g, c, yaw, lati):
+    """Una gemma sdraiata su una faccia: in piedi sulla punta non ci sta."""
+    r = .98 * math.cos(math.pi / lati); q = math.atan2(.75, r)
+    with s.at(p[0], p[1] + .75 * math.cos(q) * g, p[2], yaw, q): gemma(s, (0, 0, 0), g, c, -math.pi / lati, 0., lati)
 def gioielleria(A, seme=1):
     s = Opera(A, seme); V_ = 0x5a4a78
     with s.at(0, 0, -.8):
@@ -478,17 +505,17 @@ def gioielleria(A, seme=1):
     with s.at(1.3, .2, 1.95):  # la vetrina sporgente
         s.box((0, 0, 0), (2.9, .68, .96), 0x6a4a34); [s.box((x, .1, .485), (.84, .48, .03), 0x7d5a40) for x in (-.95, 0, .95)]; s.box((0, .68, .02), (3.0, .07, 1.06), 0x8a6444); s.box((0, .76, .0), (2.7, .03, .86), 0x3a2c50, TELA, smusso=0)
         g = s.r
-        for i in range(9 if A else 5): x = -1.1 + i * 2.2 / (8 if A else 4); s.pal((x, .78, .1 + (i % 2) * .16), [(.07, 0), (.06, .05), (.03, .10 + (i % 3) * .06)], 0xe8bd48, ORO, s.lati(16, 6)); gemma(s, (x, .98 + (i % 3) * .06, .1 + (i % 2) * .16), .08, [0xc8203a, 0x2a6ad0, 0x1f9a58, 0xe0a820, 0x8a3ac8, 0xd8e4f0][i % 6], i, .3)
+        for i in range(9 if A else 5): x = -1.1 + i * 2.2 / (8 if A else 4); s.pal((x, .78, .1 + (i % 2) * .16), [(.07, 0), (.06, .05), (.03, .10 + (i % 3) * .06)], 0xe8bd48, ORO, s.lati(16, 6)); gemma(s, (x, .925 + (i % 3) * .06, .1 + (i % 2) * .16), .08, [0xc8203a, 0x2a6ad0, 0x1f9a58, 0xe0a820, 0x8a3ac8, 0xd8e4f0][i % 6], i, .3)
         for e in (-1, 1):
             for z in (-.4, .46): s.box((e * 1.38, .75, z), (.10, 1.55, .10), 0x8a6444, lungo=1)
         for z in (.46,): s.box((0, 2.24, z), (2.86, .10, .10), 0x8a6444); [s.box((x, .75, z), (.05, 1.5, .06), 0x8a6444, lungo=1) for x in np.linspace(-1.38, 1.38, 7 if A else 4)[1:-1]]; [s.box((0, .75 + y, z), (2.7, .035, .05), 0x8a6444) for y in ((.5, 1.) if A else (.75,))]
-        s.griglia(np.array([[(-1.35, .78, .44), (1.35, .78, .44)], [(-1.35, 2.26, .44), (1.35, 2.26, .44)]]), rgb(0xffd58a) * .6, VETRO, N=np.tile(V(0, 0, 1), (2, 2, 1)), dove='luci'); s.griglia(np.array([[(-1.35, .78, -.42), (1.35, .78, -.42)], [(-1.35, 2.26, -.42), (1.35, 2.26, -.42)]]), rgb(0x6a5a80), INTONACO, N=np.tile(V(0, 0, 1), (2, 2, 1))); s.lume((0, 1.9, .1), 1.6); s.lume((0, 1.6, .9), 1.)
+        (None if A else s.chiarore((0, 1.52, .44), 2.7, 1.48, .8, (0, .3))); s.griglia(np.array([[(-1.35, .78, -.42), (1.35, .78, -.42)], [(-1.35, 2.26, -.42), (1.35, 2.26, -.42)]]), rgb(0x6a5a80), INTONACO, N=np.tile(V(0, 0, 1), (2, 2, 1))); s.lume((0, 1.9, .1), 1.6); s.lume((0, 1.6, .9), 1.)
         s.box((0, 2.34, .02), (3.0, .08, 1.12), 0x6a4a34)
         with s.at(0, 2.42, .62, 0, .50 - math.pi / 2): s.falda(3.1, 1.15, V_)
     s.box((-3.8, -.3, 3.4), (.18, 4., .18), TRAVE, lungo=1); s.trave((-3.9, 3.4, 3.4), (-2.2, 3.4, 3.4), .12, .12); s.trave((-3.75, 2.8, 3.4), (-3.15, 3.38, 3.4), .08, .1, sopra=V(0, 0, 1)); [s.tubo([(x, 3.36, 3.4), (x * .5 - 1.3, 3.02, 3.4)], .012, rgb(FERRAIO), FERRO, s.lati(8, 3)) for x in (-2.95, -2.25)]
     gemma(s, (-2.6, 2.74, 3.4), .42, 0xc8203a, .2); s.lanterna((-3.45, 2.6, 3.4), .9)
     with s.at(1.4, 0, 4.2):
-        s.banco(2.6, .9, .92); s.box((0, .925, .02), (2.3, .05, .72), 0x5a3a26); s.box((0, .975, .02), (2.16, .012, .6), 0x2c2438, TELA, smusso=0); [gemma(s, (-.87 + i * .35, 1.06, (i % 2) * .26 - .1), .10, [0xc8203a, 0x2a6ad0, 0x1f9a58, 0xe0a820, 0x8a3ac8, 0xd8e4f0][i], i * .7, .35, [8, 4, 6, 10, 8, 4][i]) for i in range(6)]
+        s.banco(2.6, .9, .92); s.box((0, .925, .02), (2.3, .05, .72), 0x5a3a26); s.box((0, .975, .02), (2.16, .012, .6), 0x2c2438, TELA, smusso=0); [posata(s, (-.87 + i * .35, .987, (i % 2) * .26 - .1), .10, [0xc8203a, 0x2a6ad0, 0x1f9a58, 0xe0a820, 0x8a3ac8, 0xd8e4f0][i], i * .7 + .4, [8, 4, 6, 10, 8, 4][i]) for i in range(6)]
     return s
 def legname(A, seme=1):
     s = Opera(A, seme); s.catasta((-3.4, 0, .4), math.pi / 2, 5, 4.4); s.catasta((2.4, 0, 2.6), math.pi / 2 + .15, 4, 4.)
@@ -498,19 +525,29 @@ def legname(A, seme=1):
     with s.at(-.2, .5, 5.2, .7, 0, .62): s.tubo([(0, -.02, 0), (.02, .4, 0), (0, .82, 0)], [.02, .017, .022], rgb(ASSE), LEGNO, s.lati(12, 5)); s.cassa((-.08, .03, 0), (.24, .10, .035), rgb(0x8a8f96), FERRO, .008 if A else 0)
     return s
 
+FASCIO = unit(V(-.93, -.03, .36))
+def lenti(s, c, d):
+    """Due lenti a gradini, davanti e dietro la lampada: raccolgono la luce e la mandano in due fasci. Dietro ne esce molta meno."""
+    x = unit(np.cross(su, d)); y = np.cross(d, x); a = np.linspace(0, TAU, 65); s.fasci = [(c, d, 1.), (c, -d, .30)]
+    for e in (1, -1):
+        o = c + d * e * .46; R = [0, .16, .16, .24, .24, .31, .31, .37, .37, .42, .42, .46]; Z = [.12, .055, .10, .045, .10, .045, .10, .045, .10, .045, .10, .045]
+        P = np.stack([o + (np.cos(a)[:, None] * x + np.sin(a)[:, None] * y) * r + d * e * z for r, z in zip(R, Z)]); s.griglia(P, rgb(0xcfe0d8), 42, verso=d * e)
+        for r in (.475,): s.tubo(o + (np.cos(a)[:, None] * x + np.sin(a)[:, None] * y) * r + d * e * .05, .022, rgb(0xb08a3a), ORO, 12, tappi=False)
+        for q in (-1, 1): s.trave(o + x * q * .33 - su * .33 + d * e * .04, o + x * q * .36 - su * 1.10 + d * e * .04, .035, .035, 0xb08a3a, ORO)
 def faro(A, seme=1, epoca=False):
     """Il faro a strisce del gioco. Con `epoca` è di pietra a vista, con la lanterna a olio e i vetri piccoli."""
     s = Opera(A, seme); W, R_ = 0xf0ebdf, 0xb93a2c; R = lambda y: 2.05 - y / 13.4 * .8; L = s.lati(110, 20); s.tondo([(2.62, -.3), (2.5, .8)], PIETRA, MURO, L); a = np.linspace(0, TAU, L + 1); s.griglia(np.stack([np.stack([np.sin(a) * q, 0 * a + .8, np.cos(a) * q], -1) for q in (2.5, 1.95)]), rgb(0xa09888), CONCIO, verso=su, N=np.tile(su, (2, len(a), 1)))
     if epoca: s.tondo([(R(.8), .8), (R(13.4), 13.4)], 0xb8ae9a, MURO, L)
     else: [s.tondo([(R(y), y), (R(y + 2.1), y + 2.1)], R_ if i % 2 else W, INTONACO, L, piede=1. if i else .72) for i, y in enumerate(.8 + np.arange(6) * 2.1)]
-    s.tondo([(1.25, 13.3), (1.35, 13.42), (1.75, 13.65), (1.78, 13.7), (1.78, 13.85)], 0xa69f93, CONCIO, L, piede=1.); s.griglia(np.stack([np.stack([np.sin(a) * q, 0 * a + 13.85, np.cos(a) * q], -1) for q in (1.78, .5)]), rgb(0x9a9388), CONCIO, verso=su, N=np.tile(su, (2, len(a), 1)))
+    s.tondo([(1.25, 13.3), (1.35, 13.42), (1.75, 13.65), (1.78, 13.7), (1.78, 13.85)], 0xa69f93, CONCIO, L, piede=1.); s.griglia(np.stack([np.stack([np.sin(a) * q, 0 * a + 13.85, np.cos(a) * q], -1) for q in (1.78, .01)]), rgb(0x9a9388), CONCIO, verso=su, N=np.tile(su, (2, len(a), 1)))
     for i in range(16 if A else 12): q = i / (16 if A else 12) * TAU; s.pal((math.sin(q) * 1.66, 13.85, math.cos(q) * 1.66), [(.045, 0), (.02, .06), (.02, .36), (.034, .40), (.02, .44), (.02, .74)] if A else [(.028, 0), (.028, .74)], 0x2c2e33, FERRO, s.lati(12, 3), tappi=False); s.trave((math.sin(q) * 1.4, 13.55, math.cos(q) * 1.4), (math.sin(q) * 1.7, 13.68, math.cos(q) * 1.7), .12, .12, 0x8a8378, CONCIO) if A else None
     for y, g in ((14.6, .032), (14.25, .016)): s.tubo(np.stack([np.sin(a) * 1.66, 0 * a + y, np.cos(a) * 1.66], 1), g, rgb(0x2c2e33), FERRO, s.lati(12, 3), tappi=False)
     s.pal((0, 13.85, 0), [(.92, 0), (.92, .14), (.84, .16)], 0x2c2e33, FERRO, s.lati(60, 10), tappi=False); n = 10; q = np.linspace(0, TAU, n + 1) + TAU / 20; r0 = .84
     for i in range(n):
-        p0, p1 = (V(math.sin(b) * r0, 0, math.cos(b) * r0) for b in q[i:i + 2]); m = unit(p0 + p1); G = np.stack([np.stack([p0, p1]) + su * 14.0, np.stack([p0, p1]) + su * 15.62]); (s.griglia(G, rgb(0x5a727a), VETRO, verso=m, N=np.tile(m, (2, 2, 1))) if not A else None); s.griglia(G + m * .004, rgb(0xffd98c), VETRO, verso=m, N=np.tile(m, (2, 2, 1)), dove='luci'); s.box((p0[0] * 1.02, 13.95, p0[2] * 1.02), (.06, 1.7, .06), 0x2c2e33, FERRO, lungo=1); [s.trave(p0 * 1.01 + su * y, p1 * 1.01 + su * y, .03, .03, 0x2c2e33, FERRO) for y in ((14.4, 14.8, 15.2) if A else (14.8,))]
+        p0, p1 = (V(math.sin(b) * r0, 0, math.cos(b) * r0) for b in q[i:i + 2]); m = unit(p0 + p1); G = np.stack([np.stack([p0, p1]) + su * 14.0, np.stack([p0, p1]) + su * 15.62]); s.griglia(G, rgb(0x5a727a), LIMPIDO if A else VETRO, N=np.tile(m, (2, 2, 1))); (None if A else s.griglia(G + m * .004, rgb(0xffd98c), VETRO, verso=m, N=np.tile(m, (2, 2, 1)), dove='luci')); s.box((p0[0] * 1.02, 13.95, p0[2] * 1.02), (.06, 1.7, .06), 0x2c2e33, FERRO, lungo=1); [s.trave(p0 * 1.01 + su * y, p1 * 1.01 + su * y, .03, .03, 0x2c2e33, FERRO) for y in ((14.4, 14.8, 15.2) if A else (14.8,))]
     # dentro, la lampada a olio con il suo riflettore
-    s.pal((0, 13.9, 0), [(.30, 0), (.10, .1), (.07, .5), (.26, .6), (.28, .74), (.12, .8)], 0xb08a3a, ORO, s.lati(32, 6)); s.palla((0, 14.95, 0), (.10, .22, .10), rgb(0xffb040), LISCIO, s.lati(16, 6), dove='fiamma'); s.lume((0, 15., 0), 30.)
+    s.pal((0, 13.85, 0), [(.30, 0), (.30, .05), (.10, .15), (.07, .5), (.26, .6), (.28, .74), (.12, .8)], 0xb08a3a, ORO, s.lati(32, 6)); s.palla((0, 14.95, 0), (.10, .22, .10), rgb(0xffb040), LISCIO, s.lati(16, 6), dove='fiamma'); s.lume((0, 15., 0), 9.)
+    if A: lenti(s, V(0, 14.95, 0), FASCIO)
     s.pal((0, 15.6, 0), [(.84, .0), (1.15, .02), (1.12, .10), (.98, .3), (.55, .82), (.20, 1.0), (.12, 1.05), (.12, 1.2), (.17, 1.26), (.10, 1.34), (.03, 1.4), (.02, 1.8)], (0x4a4c50 if epoca else R_), FERRO if A else LISCIO, s.lati(72, 14))
     with s.at(0, .1, 2.58):
         for e in (-1, 1): [s.pietra((e * .72, i * .33, -.24), (.40 if i % 2 else .3, .32, .86), PIETRA) for i in range(6)]

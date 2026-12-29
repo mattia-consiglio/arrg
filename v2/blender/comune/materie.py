@@ -68,8 +68,9 @@ def legno(nome='Legno', bagnato=True, scala=1., lucido=.62):
     return q.m
 
 def ferro():
-    q = Nodi('Ferro'); p = q.posto(); n = q.rumore(p, 26, 8, .7); m = q.rumore(p, 5, 5, .6); c = q.mescola(q.rampa(n, (.52, 0.), (.72, .6)), q.tinta(), (.085, .034, .014)); c = q.mescola(q.rampa(q.tasca(.06), (.3, .6), (.9, 0.)), c, (.03, .014, .008))
-    q.set(Base_Color=c, Metallic=.72, Roughness=q.math('ADD', .34, q.math('MULTIPLY', m, .34)), Normal=q.rilievo(n, .22, .004)); return q.m
+    """Ghisa e ferro battuto lasciati all'aria di mare: opachi, con i pori della colata e la ruggine a chiazze, più fitta negli angoli."""
+    q = Nodi('Ferro'); p = q.posto(); M = q.math; grana, pori, larga = q.rumore(p, 26, 8, .7), q.rumore(p, 95, 4, .7), q.rumore(p, 4.2, 7, .68); chiuso = q.rampa(q.tasca(.10), (.35, .55), (.9, 0.)); rug = M('MINIMUM', M('ADD', q.rampa(M('ADD', M('MULTIPLY', larga, .72), M('MULTIPLY', grana, .28)), (.53, 0.), (.68, .75)), M('MULTIPLY', chiuso, .7)), 1.); tono = q.mescola(grana, (.16, .058, .020), (.34, .135, .045))
+    c = q.mescola(.7, q.tinta(), q.rampa(grana, (.3, .65), (.7, 1.3)), 'MULTIPLY'); c = q.mescola(M('MULTIPLY', rug, .80), c, tono); q.set(Base_Color=c, Metallic=M('MULTIPLY', M('SUBTRACT', 1., rug), .45), Roughness=M('ADD', M('ADD', .50, M('MULTIPLY', rug, .32)), M('MULTIPLY', M('SUBTRACT', grana, .5), .35)), Normal=q.rilievo(M('ADD', M('ADD', M('MULTIPLY', grana, .6), M('MULTIPLY', pori, .5)), M('MULTIPLY', rug, .35)), .5, .008)); return q.m
 
 def oro(tinta=None):
     """Legno intagliato e dorato: foglia d'oro lisa sugli spigoli, scura nelle pieghe."""
@@ -137,7 +138,7 @@ def tessera(k, notte=False):
     n, m, fi = q.rumore(p, 34, 7, .72), q.rumore(p, 1.1, 7, .62), q.rumore(p, 7, 7, .66); c = q.mescola(1., q.tinta(), q.mescola(1., ta.outputs[0], (2, 2, 2), 'MULTIPLY'), 'MULTIPLY'); c = q.mescola(.75, c, q.rampa(m, (.3, .62), (.7, 1.25)), 'MULTIPLY'); c = q.mescola(.6, c, q.rampa(n, (.3, .7), (.7, 1.22)), 'MULTIPLY')
     if k in (15, 16, 17, 18, 19, 28):
         ao = q.rampa(q.tasca(.22, 8), (.2, .75), (.85, 0.)); c = q.mescola(ao, c, (.028, .024, .018)); z = q.xyz(p)[2]; um = q.math('MULTIPLY', q.rampa(fi, (.42, 0.), (.62, .8)), q.rampa(z, (.0, 1.), (.9, 0.))); c = q.mescola(um, c, (.05, .062, .024)); cola = q.rumore(q.vec(p, (7, 7, .45)), 1., 5, .62); c = q.mescola(q.rampa(cola, (.56, 0.), (.76, .35)), c, (.055, .045, .03))
-    r = q.math('ADD', ruvido - .1, q.math('MULTIPLY', fi, .2)); h = q.math('ADD', tb.outputs[0], q.math('MULTIPLY', n, .22 if k != 25 else .06)); q.set(Base_Color=c, Roughness=r, Normal=q.rilievo(h, .75, alto)); q.b.inputs['Specular IOR Level'].default_value = .5 if k in (21, 25) else .28
+    r = q.math('ADD', ruvido - .1, q.math('MULTIPLY', fi, .2)) if k != 25 else q.math('ADD', q.rampa(q.math('ADD', q.math('MULTIPLY', m, .6), q.math('MULTIPLY', fi, .4)), (.40, .34), (.60, .72)), q.math('MULTIPLY', q.math('SUBTRACT', n, .5), .3)); h = q.math('ADD', tb.outputs[0], q.math('MULTIPLY', n, .22 if k != 25 else .06)); q.set(Base_Color=c, Roughness=r, Normal=q.rilievo(h, .75, alto)); q.b.inputs['Specular IOR Level'].default_value = .5 if k in (21, 25) else .28
     if k == 21: q.b.inputs['Sheen Weight'].default_value = .15
     if k == 25: q.b.inputs['Coat Weight'].default_value = .5; q.b.inputs['Coat Roughness'].default_value = .18
     return q.m
@@ -150,6 +151,29 @@ def acqua():
     q = Nodi('Acqua dolce'); p = q.posto(); q.set(Base_Color=(.35, .62, .60, 1), Roughness=.03, Normal=q.rilievo(q.rumore(p, 3, 4, .5), .12, .02)); q.b.inputs['IOR'].default_value = 1.333; q.b.inputs['Transmission Weight'].default_value = .9; return q.m
 def gemma():
     q = Nodi('Gemma'); q.set(Base_Color=q.tinta(), Roughness=.02); q.b.inputs['IOR'].default_value = 1.9; q.b.inputs['Transmission Weight'].default_value = .55; q.b.inputs['Coat Weight'].default_value = 1.; return q.m
+def stanza(forza=0., vista=1.5):
+    """Un vetro di notte. La luce non sta sul vetro: si calcola dove lo sguardo tocca il muro in fondo alla stanza, e lì è chiara attorno al lume."""
+    q = Nodi('Stanza'); M = q.math; u, v, _ = q.xyz(q.uv()); g = q.n('NewGeometry'); vm = lambda op, a, b: (lambda k: (q.l(a, k.inputs[0]), q.l(b, k.inputs[1]) if isinstance(b, bpy.types.NodeSocket) else setattr(k.inputs[1], 'default_value', b), k)[2])(q.n('VectorMath', operation=op))
+    I, N = g.outputs['Incoming'], g.outputs['Normal']; T = vm('NORMALIZE', vm('CROSS_PRODUCT', N, (0, 0, -1)).outputs[0], (0, 0, 0)).outputs[0]; dz = M('MAXIMUM', M('ABSOLUTE', vm('DOT_PRODUCT', I, N).outputs['Value']), .15); tx = M('DIVIDE', vm('DOT_PRODUCT', I, T).outputs['Value'], dz); ty = M('DIVIDE', q.xyz(I)[2], dz)
+    def punto(prof): return M('SUBTRACT', M('PINGPONG', M('SUBTRACT', M('SUBTRACT', u, M('MULTIPLY', tx, prof)), .38), .85), 0.), M('SUBTRACT', M('SUBTRACT', v, M('MULTIPLY', ty, prof)), .34)
+    def lontano(prof): a, b = punto(prof); return M('ADD', M('MULTIPLY', a, a), M('MULTIPLY', b, b))
+    fondo = M('EXPONENT', M('MULTIPLY', lontano(.8), -6.5)); fiamma = M('EXPONENT', M('MULTIPLY', lontano(.4), -170.)); alone = M('EXPONENT', M('MULTIPLY', lontano(.4), -16.)); sporco = q.rampa(q.rumore(q.posto(), 9, 5, .6), (.3, .72), (.65, 1.))
+    c = q.mescola(q.rampa(fondo, (.05, 0.), (.9, 1.)), (.20, .050, .010), (1., .46, .15)); lum = M('ADD', M('ADD', M('MULTIPLY', M('ADD', fondo, .16), .62), M('MULTIPLY', alone, .42)), M('MULTIPLY', fiamma, 3.)); lum = M('MULTIPLY', lum, sporco); lp = q.n('LightPath').outputs['Is Camera Ray']; e = q.n('Emission'); q.l(c, e.inputs[0]); q.l(M('MULTIPLY', lum, M('ADD', M('MULTIPLY', lp, vista - forza), forza)), e.inputs[1])
+    q.l((e if forza else q.n('BsdfTransparent')).outputs[0], q.out.inputs[0]); return q.m
+def limpido():
+    """Vetro sottile e pulito: lascia passare la luce e riflette appena."""
+    q = Nodi('Vetro limpido'); m = q.n('MixShader'); m.inputs[0].default_value = .10; q.l(q.n('BsdfTransparent').outputs[0], m.inputs[1]); b = q.n('BsdfGlossy'); b.inputs['Roughness'].default_value = .05; q.l(b.outputs[0], m.inputs[2]); q.l(m.outputs[0], q.out.inputs[0]); return q.m
+def lente(notte=False):
+    """La lente del faro: cristallo verdino, che di notte è piena della luce della lampada."""
+    q = Nodi('Lente'); q.set(Base_Color=(.80, .92, .87, 1), Roughness=.06); i = q.b.inputs; i['Transmission Weight'].default_value = .85; i['IOR'].default_value = 1.3; i['Coat Weight'].default_value = .5
+    if notte: i['Emission Color'].default_value = (1., .74, .40, 1); i['Emission Strength'].default_value = 2.2
+    return q.m
+def fascio(forza, raggio=.42, apre=.085, muore=11.):
+    """L'aria accesa davanti alla lente. È un volume: più chiaro al centro, senza bordo, e si perde con la distanza."""
+    q = Nodi('Fascio'); M = q.math; x, y, z = q.xyz(q.n('TexCoord').outputs['Object']); w = M('ADD', raggio, M('MULTIPLY', z, apre)); w2 = M('MULTIPLY', w, w); r2 = M('ADD', M('MULTIPLY', x, x), M('MULTIPLY', y, y)); d = M('EXPONENT', M('MULTIPLY', M('DIVIDE', r2, w2), -2.6)); f = M('MULTIPLY', M('DIVIDE', d, w2), M('EXPONENT', M('DIVIDE', z, -muore))); f = M('MULTIPLY', f, M('SMOOTH_MIN', M('MULTIPLY', z, 1.6), 1., .4)); v = q.n('Emission'); v.inputs[0].default_value = (1., .74, .42, 1); q.l(M('MULTIPLY', M('MAXIMUM', f, 0.), forza), v.inputs[1]); q.l(v.outputs[0], q.out.inputs['Volume']); q.t.nodes.remove(q.b); return q.m
+def alone(forza, R=3.4):
+    """Il bagliore attorno a una lampada fortissima."""
+    q = Nodi('Alone'); M = q.math; x, y, z = q.xyz(q.n('TexCoord').outputs['Object']); r2 = M('ADD', M('ADD', M('MULTIPLY', x, x), M('MULTIPLY', y, y)), M('MULTIPLY', z, z)); k = M('MAXIMUM', M('SUBTRACT', 1., M('DIVIDE', M('SQRT', r2), R)), 0.); f = M('MULTIPLY', M('DIVIDE', 1., M('ADD', r2, .10)), M('MULTIPLY', k, k)); v = q.n('Emission'); v.inputs[0].default_value = (1., .68, .34, 1); q.l(M('MULTIPLY', f, forza), v.inputs[1]); q.l(v.outputs[0], q.out.inputs['Volume']); q.t.nodes.remove(q.b); return q.m
 def acceso(forza):
     """Ciò che arde: il colore è quello del punto."""
     q = Nodi('Acceso'); e = q.n('Emission'); q.l(q.tinta(), e.inputs[0]); e.inputs[1].default_value = forza; q.l(e.outputs[0], q.out.inputs[0]); return q.m
@@ -158,7 +182,10 @@ def viscida(guscio=False):
     q = Nodi('Guscio' if guscio else 'Pelle viscida'); p = q.posto(); a, b, m = q.rumore(p, 9, 7, .62), q.rumore(p, 42, 5, .6), q.rumore(p, 2.2, 6, .6); c = q.mescola(.7, q.tinta(), q.rampa(a, (.32, .45), (.68, 1.3)), 'MULTIPLY'); c = q.mescola(.6, c, q.rampa(m, (.35, .55), (.65, 1.25)), 'MULTIPLY')
     v = q.n('TexVoronoi'); q.l(p, v.inputs['Vector']); v.inputs['Scale'].default_value = 34 if not guscio else 22; mac = q.math('MULTIPLY', q.rampa(v.outputs['Distance'], (.22, 1.), (.38, 0.)), q.rampa(q.rumore(p, 5, 4, .6), (.42, 0.), (.60, 1.))); c = q.mescola(q.math('MULTIPLY', mac, .55), c, (.10, .035, .05)); chi = q.rampa(q.rumore(p, 6.5, 3, .5), (.62, 0.), (.72, 1.)); c = q.mescola(q.math('MULTIPLY', chi, .22), c, (.85, .70, .62))
     ao = q.n('AmbientOcclusion', samples=6); ao.inputs['Distance'].default_value = .35; c = q.mescola(.85, c, q.rampa(ao.outputs['AO'], (.25, (.28, .16, .18)), (.95, (1, 1, 1))), 'MULTIPLY')
-    q.set(Base_Color=c, Roughness=q.math('ADD', .34 if not guscio else .40, q.math('MULTIPLY', a, .30)), Normal=q.rilievo(q.math('ADD', q.math('ADD', a, q.math('MULTIPLY', b, .45)), q.math('MULTIPLY', mac, .5)), .5, .022)); i = q.b.inputs; i['Subsurface Weight'].default_value = 0. if guscio else .10; i['Subsurface Radius'].default_value = (.10, .04, .03); i['Coat Weight'].default_value = .45; q.l(q.rampa(m, (.35, .06), (.7, .38)), i['Coat Roughness']); return q.m
+    # la lucidità cambia da zona a zona: asciutta e opaca in alto, bagnata a chiazze, lucida solo vicino all'acqua. E un rilievo vero: pieghe, pori, grinze
+    M = q.math; z = q.xyz(p)[2]; chiazze = q.rampa(q.rumore(p, 1.5, 7, .66), (.50, 0.), (.66, 1.)); riva = q.rampa(M('ADD', M('MULTIPLY', z, .45), M('MULTIPLY', q.rumore(p, 2.6, 5, .6), .5)), (.42, 1.), (.85, 0.)); bagna = M('MINIMUM', M('ADD', M('MULTIPLY', chiazze, .62), riva), 1.); poro = q.rampa(v.outputs['Distance'], (.0, 0.), (.45, 1.)); grinze = q.n('TexNoise'); q.l(q.vec(p, (1, 1, 3.2)), grinze.inputs['Vector']); grinze.inputs['Scale'].default_value = 6.5; grinze.inputs['Detail'].default_value = 9; grinze.inputs['Distortion'].default_value = .8; solco = M('ABSOLUTE', M('SUBTRACT', grinze.outputs[0], .5))
+    ruv = M('ADD', M('SUBTRACT', .74 if not guscio else .62, M('MULTIPLY', bagna, .40 if not guscio else .32)), M('MULTIPLY', M('SUBTRACT', b, .5), .5 if not guscio else .25)); h = M('ADD', M('ADD', M('MULTIPLY', a, .8), M('MULTIPLY', b, .4 if not guscio else .12)), M('ADD', M('MULTIPLY', poro, .30), M('MULTIPLY', M('MINIMUM', solco, .10), 4.)))
+    q.set(Base_Color=q.mescola(M('MULTIPLY', bagna, .35), c, q.mescola(1., c, (.6, .6, .6), 'MULTIPLY')), Roughness=ruv, Normal=q.rilievo(h, .75 if not guscio else .5, .032)); i = q.b.inputs; i['Specular IOR Level'].default_value = .45; i['Subsurface Weight'].default_value = 0. if guscio else .06; i['Subsurface Radius'].default_value = (.10, .04, .03); q.l(M('MULTIPLY', bagna, .36), i['Coat Weight']); q.l(M('ADD', .16, M('MULTIPLY', b, .3)), i['Coat Roughness']); return q.m
 def bulbo():
     q = Nodi('Occhio'); q.set(Base_Color=q.tinta(), Roughness=.22); i = q.b.inputs; i['Coat Weight'].default_value = 1.; i['Coat Roughness'].default_value = .02; i['Subsurface Weight'].default_value = .1; i['Subsurface Radius'].default_value = (.03, .02, .02); return q.m
 def suolo():
@@ -178,12 +205,12 @@ class Pigro(dict):
     def __missing__(s, k): s[k] = v = s.fare[k](); return v
     def get(s, k, d=None): return s[k] if k in s.fare else d
 def natura(notte=False):
-    f = foglia(); d = {k: (lambda m=m: m) for k, m in _piante(f).items()}; d.update({k: (lambda k=k: tessera(k)) for k in PIETRE}); d.update({2: lambda: tela(), 3: ferro, 4: vetro, 5: corda, 6: oro, 26: crine, 32: pietra, 33: lambda: pietra('Cotto', True), 29: viscida, 37: bulbo, 39: suolo, 38: lambda: viscida(True), 34: acqua, 35: gemma, 36: lambda: gelatina()(notte), ('luci', 0): lambda: acceso(1.5 if notte else .5), ('luci', 4): lambda: lume(10. if notte else 0., vista=1.8), ('fuoco', 0): lambda: acceso(7. if notte else 2.6), ('fiamma', 0): lambda: acceso(12. if notte else 3.6)}); return Pigro(d)
+    f = foglia(); d = {k: (lambda m=m: m) for k, m in _piante(f).items()}; d.update({k: (lambda k=k: tessera(k)) for k in PIETRE}); d.update({2: lambda: tela(), 3: ferro, 4: vetro, 5: corda, 6: oro, 26: crine, 32: pietra, 33: lambda: pietra('Cotto', True), 29: viscida, 37: bulbo, 39: suolo, 38: lambda: viscida(True), 34: acqua, 35: gemma, 36: lambda: gelatina()(notte), ('luci', 40): lambda: stanza(2.2 if notte else 0.), 41: limpido, 42: lambda: lente(notte), ('luci', 0): lambda: acceso(1.5 if notte else .5), ('luci', 4): lambda: lume(10. if notte else 0., vista=1.8), ('fuoco', 0): lambda: acceso(7. if notte else 2.6), ('fiamma', 0): lambda: acceso(12. if notte else 3.6)}); return Pigro(d)
 def _piante(f):
     ago = foglia('Ago', 1., .5, .25); return {0: liscio(), 1: legno(bagnato=False), 8: f, 9: ago, 10: foglia('Fronda', 1.2, .45, .35), 11: f, 12: foglia('Erba', 1., .55, .4), 13: corteccia(), 14: corteccia(True)}
 
 def tutte(notte=False, inchiostro=(.012, .012, .016)):
-    L = legno(); f = lume(9. if notte else 0., vista=1.7); V = vetro(); lam = lume(75., (1., .45, .11), 3.2) if notte else Nodi('Fanale')
+    L = legno(); f = stanza(2.6 if notte else 0.); V = vetro(); lam = lume(75., (1., .45, .11), 3.2) if notte else Nodi('Fanale')
     if not notte:
         lam.set(Base_Color=(.8, .62, .3, 1), Roughness=.12); lam.b.inputs['Transmission Weight'].default_value = .6; lam = lam.m
     return {0: liscio(), 1: L, 2: tela(inchiostro), 3: ferro(), 4: V, 5: corda(), 6: oro(), ('luci', 4): f, ('fanali', 4): lam}

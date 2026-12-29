@@ -5,7 +5,7 @@ from modelli import costruisci, BESTIE
 QUADRI = 16
 a = [q for q in sys.argv[sys.argv.index('--') + 1:] if not q.startswith('da=')]; FOGLIE = (8, 9, 10, 11, 12, 26, 27)
 def fai(nome, seme):
-    b = BESTIE[nome](False, seme) if nome in BESTIE else None; c = b.posa(0, 0) if b else costruisci(nome, False, seme); giu, su = (lambda dove, k: dove != 'luci'), (lambda dove, k: dove in ('luci', 'fuoco', 'fiamma')); d = c.insieme(giu); K = np.asarray(d['K']).ravel(); foglia = np.isin(np.round(K).astype(int), FOGLIE); O = np.ones(len(K))
+    b = BESTIE[nome](False, seme) if nome in BESTIE else None; c = b.posa(0, 0) if b else costruisci(nome, False, seme); giu, su = (lambda dove, k: dove not in ('luci', 'dentro')), (lambda dove, k: dove in ('luci', 'fuoco', 'fiamma')); d = c.insieme(giu); K = np.asarray(d['K']).ravel(); foglia = np.isin(np.round(K).astype(int), FOGLIE); O = np.ones(len(K))
     # le foglie portano già la loro ombra: qui si conta quella dei solidi, chiusi dal terreno
     if (~foglia).any(): sol = ~foglia; i = np.where(sol)[0]; O[i] = leggera.ombre(d['P'], d['N'], d['T'], lontano=getattr(c, 'lontano', .9), sotto=-9. if nome == 'gabbiano' or DA == 'mostri' else 0.)[i] if len(d['T']) < 60000 else 1
     if b:
@@ -16,5 +16,7 @@ def fai(nome, seme):
     if len(l['P']):
         parti['luci'] = l
         if b and DA == 'mostri': l['pose'] = [(q['P'], q['N']) for q in (b.posa(k / QUADRI, k < QUADRI).insieme(su) for k in range(QUADRI + 1))]
+    l = c.insieme(lambda dove, k: dove == 'dentro')  # ciò che un lume rischiara dentro: si vede dai vani, ma non illumina i muri fuori
+    if len(l['P']): parti['dentro'] = l
     leggera.scrivi(os.path.join(a[0], f'{nome}{seme}.bin'), parti)
 for q in a[1:]: n, s = q.split(':'); fai(n, int(s))

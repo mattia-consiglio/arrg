@@ -77,6 +77,8 @@ export class Stage {
 	private readonly lights = new Lights()
 	private readonly veil = new Night(this.lights.map.texture)
 	private readonly lamp = lampMaterial()
+	/** I vetri fatti con Blender: ogni punto ha il suo chiarore, più forte davanti al lume che sta dentro. */
+	private readonly inner = Object.assign(lampMaterial(), { vertexColors: true, color: new THREE.Color(0xffffff) })
 	/** Le luci di ogni modello, e chi ne ferma il chiarore. */
 	private panes: { mesh: THREE.Object3D; sources: Source[] }[] = []
 	/** Ciò che splende sui mostri, e il chiarore che mandano attorno. */
@@ -300,7 +302,7 @@ export class Stage {
 
 	render() {
 		const { dark, lights } = this
-		this.lamp.opacity = dark
+		this.lamp.opacity = this.inner.opacity = dark
 		this.scene.background = dark ? this.sky.night : this.sky.day
 		this.veil.update(dark)
 		lights.begin()
@@ -352,12 +354,12 @@ export class Stage {
 		return mesh
 	}
 
-	/** I vetri di un modello, che di notte si accendono e fanno luce attorno. */
-	private glow(mesh: THREE.Mesh, panes: THREE.BufferGeometry) {
-		const lit = new THREE.Mesh(panes, this.lamp)
+	/** I vetri di un modello, che di notte si accendono e fanno luce attorno. Con `casts` falso si vedono soltanto: è una stanza rischiarata da dentro. */
+	private glow(mesh: THREE.Mesh, panes: THREE.BufferGeometry, material = this.lamp, casts = true) {
+		const lit = new THREE.Mesh(panes, material)
 		lit.renderOrder = GLOW_ORDER
 		mesh.add(lit)
-		this.panes.push({ mesh: lit, sources: sourcesOf(panes) })
+		if (casts) this.panes.push({ mesh: lit, sources: sourcesOf(panes) })
 	}
 
 	/** Lo specchio d'acqua della fonte, lo stesso del gioco. */
@@ -495,7 +497,8 @@ export class Stage {
 		const skins = (this.fineSkins ??= createLandMaterials(this.atmosphere))
 		const mesh = this.add(new THREE.Mesh(model.parts.corpo, skins.solid), x, z, yaw)
 		mesh.scale.setScalar(size)
-		if (model.parts.luci) this.glow(mesh, model.parts.luci)
+		if (model.parts.luci) this.glow(mesh, model.parts.luci, this.inner)
+		if (model.parts.dentro) this.glow(mesh, model.parts.dentro, this.inner, false)
 		mesh.customDepthMaterial = skins.shadow
 		return mesh
 	}

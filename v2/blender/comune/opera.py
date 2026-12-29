@@ -9,6 +9,7 @@ from forme import *
 from scultura import Creta, dirada, vicini
 
 SCORZA, MURO, CONCIO, ROCCIA, INTONACO, COPPI, PAGLIA, TERRA, MATTONI = 13, 15, 16, 17, 18, 19, 20, 22, 28
+STANZA, LIMPIDO = 40, 41  # solo nel ricco: un vetro di notte con la stanza dietro, e uno pulito
 TRAVE, ASSE, ASSE2, PIETRA, FERRAIO, RAME, PORTA = 0x5f4530, 0xb58a5a, 0x8d6d4a, 0xaaa397, 0x45474c, 0xc8733f, 0x6b4a2e
 TAU = 2 * math.pi
 su = V(0, 1, 0)
@@ -118,16 +119,21 @@ class Opera(Cantiere):
             if not m.any(): continue
             q = s.stampi.setdefault((kind, k), scatolina(3 if matt else 6, .10 if matt else (.34 if kind == MURO else .09), k + 3, .012 if matt else (.045 if kind == MURO else .008))); ca, sa = np.cos(an[m])[:, None], np.sin(an[m])[:, None]; t, u = T[m] * ca + U[m] * sa, U[m] * ca - T[m] * sa
             u0 = q[0][:, :2] * (.4 if not matt else .2); q = (q[0], q[1], q[2], u0); s.stampa(q, np.stack([t * (W[m] - malta)[:, None], u * (H[m] - malta)[:, None], N[m] * d], -1), P[m], C[m], 32)
-    def tondo(s, prof, tinta, kind=MURO, lati=None, c=(0, 0), piede=.7, filari=None, tinte=None, giro=(0, TAU), tappo=False):
-        """Un muro che gira: `prof` è una lista (raggio, altezza)."""
-        col = rgb(tinta) if isinstance(tinta, int) else tinta; prof = np.asarray(prof, float); n = lati or s.lati(72, 16); a = np.linspace(*giro, n + 1); pietra = s.A and kind in (MURO, CONCIO, MATTONI); m = len(prof); per = max(1, round(prof[:, 0].max() * (giro[1] - giro[0]) / (1.8 if kind == MATTONI else 3.6 if kind == INTONACO else 1.7 if kind == COPPI else 2.4))) * (1.8 if kind == MATTONI else 3.6 if kind == INTONACO else 1.7 if kind == COPPI else 2.4); lung = np.r_[0, np.linalg.norm(np.diff(prof, axis=0), axis=1).cumsum()]
+    def tondo(s, prof, tinta, kind=MURO, lati=None, c=(0, 0), piede=.7, filari=None, tinte=None, giro=(0, TAU), tappo=False, buchi=()):
+        """Un muro che gira: `prof` è una lista (raggio, altezza). `buchi`: (angolo, basso, larghezza, altezza) dei vani veri."""
+        col = rgb(tinta) if isinstance(tinta, int) else tinta; prof = np.asarray(prof, float); n = lati or s.lati(72, 16); a = np.linspace(*giro, n + 1); mezzo = lambda b, r: b[2] / 2 / r; buchi = [(b[0] % TAU, *b[1:]) for b in buchi]; rm = float(np.mean([p[0] for p in prof])); a = np.unique(np.r_[a, [q for b in buchi for e in (-1, 1) for q in [(b[0] + e * mezzo(b, rm)) % TAU]]]); n = len(a) - 1; pietra = s.A and kind in (MURO, CONCIO, MATTONI); m = len(prof); per = max(1, round(prof[:, 0].max() * (giro[1] - giro[0]) / (1.8 if kind == MATTONI else 3.6 if kind == INTONACO else 1.7 if kind == COPPI else 2.4))) * (1.8 if kind == MATTONI else 3.6 if kind == INTONACO else 1.7 if kind == COPPI else 2.4); lung = np.r_[0, np.linalg.norm(np.diff(prof, axis=0), axis=1).cumsum()]
         for k in range(m - 1):
-            (r0, y0), (r1, y1) = prof[k], prof[k + 1]; q = max(1, int(np.hypot(r1 - r0, y1 - y0) / (.25 if s.A else 1.3))); t = np.linspace(0, 1, q + 1); R, Y = r0 + (r1 - r0) * t - (.05 if pietra else 0), y0 + (y1 - y0) * t; nn = unit(V(y1 - y0, r0 - r1)); N = np.stack([np.sin(a) * nn[0], 0 * a + nn[1], np.cos(a) * nn[0]], -1)[None] * np.ones((q + 1, 1, 1)); P = np.stack([c[0] + np.sin(a) * R[:, None], Y[:, None] * np.ones(n + 1), c[1] + np.cos(a) * R[:, None]], -1); g = np.stack([a[None] / (giro[1] - giro[0]) * per * np.ones((q + 1, 1)), (lung[k] + (lung[k + 1] - lung[k]) * t)[:, None] * np.ones(n + 1)], -1); om = piede + (1 - piede) * smooth(prof[:, 1].min(), prof[:, 1].min() + 1.4, Y)[:, None] * np.ones(n + 1); s.griglia(P, col * (.5 if pietra else 1), kind, N=N, grana=g, ombra=om, dritto=True)
+            (r0, y0), (r1, y1) = prof[k], prof[k + 1]; q = max(1, int(np.hypot(r1 - r0, y1 - y0) / (.25 if s.A else 1.3))); t = np.linspace(0, 1, q + 1); t = np.unique(np.r_[t, [(v - y0) / (y1 - y0) for b in buchi for v in (b[1], b[1] + b[3]) if min(y0, y1) < v < max(y0, y1)]]) if abs(y1 - y0) > 1e-6 else t; q = len(t) - 1; R, Y = r0 + (r1 - r0) * t - (.05 if pietra else 0), y0 + (y1 - y0) * t; nn = unit(V(y1 - y0, r0 - r1)); N = np.stack([np.sin(a) * nn[0], 0 * a + nn[1], np.cos(a) * nn[0]], -1)[None] * np.ones((q + 1, 1, 1)); P = np.stack([c[0] + np.sin(a) * R[:, None], Y[:, None] * np.ones(n + 1), c[1] + np.cos(a) * R[:, None]], -1); g = np.stack([a[None] / (giro[1] - giro[0]) * per * np.ones((q + 1, 1)), (lung[k] + (lung[k + 1] - lung[k]) * t)[:, None] * np.ones(n + 1)], -1); om = piede + (1 - piede) * smooth(prof[:, 1].min(), prof[:, 1].min() + 1.4, Y)[:, None] * np.ones(n + 1); am, ym = (a[:-1] + a[1:]) / 2, (Y[:-1] + Y[1:]) / 2; tieni = ~np.any([(np.abs((am - b[0] + math.pi) % TAU - math.pi) < mezzo(b, rm))[None] & ((ym > b[1]) & (ym < b[1] + b[3]))[:, None] for b in buchi], 0) if buchi else None
+            s.griglia(P, col * (.5 if pietra else 1), kind, N=N, grana=g, ombra=om, dritto=True, tieni=tieni)
             if pietra and abs(y1 - y0) > .1:
                 alto, medio = filari or {MURO: (.27, .46), CONCIO: (.42, .62), MATTONI: (.075, .225)}[kind]; e = max(1, round(np.hypot(r1 - r0, y1 - y0) / alto)); f = lambda y, r0=r0, r1=r1, y0=y0, y1=y1: r0 + (r1 - r0) * (y - y0) / (y1 - y0)
                 for i in range(e):
                     ya = y0 + (y1 - y0) * i / e; h = (y1 - y0) / e; rr = f(ya + h / 2); medio = min(medio, rr * (.42 if kind == MURO else .40)) if kind != MATTONI else medio; L = rr * (giro[1] - giro[0]); of = s.r.rand() * medio
-                    s.filari([(of, L + of, min(ya, ya + h), abs(h), i)], medio, kind, col, tinte, lambda x, y, rr=rr, nn=nn: (np.stack([c[0] + np.sin(giro[0] + x / rr) * rr, y, c[1] + np.cos(giro[0] + x / rr) * rr], -1), np.stack([np.cos(giro[0] + x / rr), 0 * x, -np.sin(giro[0] + x / rr)], -1), np.stack([np.sin(giro[0] + x / rr) * nn[0], 0 * x + nn[1], np.cos(giro[0] + x / rr) * nn[0]], -1)))
+                    tr = [(of, L + of)]; yb = min(ya, ya + h); hb = abs(h)
+                    for b in buchi:
+                        if min(yb + hb, b[1] + b[3]) - max(yb, b[1]) > .3 * hb:
+                            for j in (-1, 0, 1): x_ = b[0] * rr + j * TAU * rr; tr = [w_ for x0, x1 in tr for w_ in ((x0, min(x1, x_ - b[2] / 2 - .03)), (max(x0, x_ + b[2] / 2 + .03), x1)) if w_[1] - w_[0] > .05]
+                    s.filari([(x0, x1, yb, hb, i) for x0, x1 in tr], medio, kind, col, tinte, lambda x, y, rr=rr, nn=nn: (np.stack([c[0] + np.sin(giro[0] + x / rr) * rr, y, c[1] + np.cos(giro[0] + x / rr) * rr], -1), np.stack([np.cos(giro[0] + x / rr), 0 * x, -np.sin(giro[0] + x / rr)], -1), np.stack([np.sin(giro[0] + x / rr) * nn[0], 0 * x + nn[1], np.cos(giro[0] + x / rr) * nn[0]], -1)))
         if tappo: r, y = prof[-1]; P = np.stack([np.stack([c[0] + np.sin(a) * q, 0 * a + y, c[1] + np.cos(a) * q], -1) for q in (r, .001)]); s.griglia(P, col, kind, N=np.tile(su, (2, n + 1, 1)), grana=P[..., [0, 2]], dritto=True)
     def pietra(s, p, d, c=PIETRA, kind=MURO, seme=None):
         """Una pietra squadrata a mano, con `p` al centro della base."""
@@ -216,7 +222,7 @@ class Opera(Cantiere):
         s.box((0, -.09, .03), (w + .24, .09, .24), col); s.box((0, h, .0), (w + .2, .10, .16), col)
         for e in (-1, 1): s.box((e * (w / 2 + .035), 0, -.01), (.07, h, .14), col, lungo=1)
         nx, ny = (3, 4) if A else (2, 2); X, Y = np.linspace(-w / 2, w / 2, nx * 2 + 1 if A else 3), np.linspace(0, h, ny + 1)
-        s.griglia(np.array([[(-w / 2, 0, z), (w / 2, 0, z)], [(-w / 2, h, z), (w / 2, h, z)]]), rgb(0x24404c), VETRO, N=np.tile(V(0, 0, 1), (2, 2, 1))); s.griglia(np.array([[(-w / 2, 0, z + .004), (w / 2, 0, z + .004)], [(-w / 2, h, z + .004), (w / 2, h, z + .004)]]), rgb(0xffd58a), VETRO, N=np.tile(V(0, 0, 1), (2, 2, 1)), dove='luci')
+        s.griglia(np.array([[(-w / 2, 0, z), (w / 2, 0, z)], [(-w / 2, h, z), (w / 2, h, z)]]), rgb(0x24404c), VETRO, N=np.tile(V(0, 0, 1), (2, 2, 1))); s.griglia(np.array([[(-w / 2, 0, z + .004), (w / 2, 0, z + .004)], [(-w / 2, h, z + .004), (w / 2, h, z + .004)]]), rgb(0xffd58a), STANZA, N=np.tile(V(0, 0, 1), (2, 2, 1)), dove='luci') if A else s.chiarore((0, h / 2, z + .004), w, h)
         for x in X[1:-1]: s.box((x, 0, z + .02), (.05 if abs(x) < 1e-6 else .018, h, .035), col, lungo=1)
         for y in Y[1:-1]: s.box((0, y - .01, z + .018), (w, .02 if A else .04, .03), col)
         for e in (-1, 1): s.box((e * (w / 2 - .02), 0, z + .02), (.045, h, .04), col, lungo=1) if A else None
@@ -247,8 +253,11 @@ class Opera(Cantiere):
         a = np.linspace(0, TAU, 21 if A else 6); s.tubo(np.stack([w * .34 + .05 * np.sin(a), h * .47 - .05 + .05 * np.cos(a), z + .045 + 0 * a], 1), .009, rgb(0x2e3034), FERRO, s.lati(8, 3), tappi=False)
         if gradino:
             for k, (y, zz, l) in enumerate(((-.17, .30, .60), (-.36, .62, .9))): [s.pietra((e * (w + .4) * .25 * (1 + k * .15), y, zz), ((w + .4) / 2 * (1 + k * .15), .17, .5), PIETRA) for e in (-1, 1)]
-    def feritoia(s, w=.16, h=.8):
-        s.box((0, -.02, -.02), (w, h, .05), 0x0e0e10, LISCIO); s.griglia(np.array([[(-w / 2, 0, .012), (w / 2, 0, .012)], [(-w / 2, h, .012), (w / 2, h, .012)]]), rgb(0xffd58a), VETRO, N=np.tile(V(0, 0, 1), (2, 2, 1)), dove='luci'); s.lume((0, h / 2, .2), .10)
+    def chiarore(s, p, w, h, k=1., fuoco=(.12, -.12)):
+        """Il vetro di notte, nel leggero: chiaro davanti al lume e più scuro verso gli angoli, così la luce sta dentro."""
+        x, y = np.meshgrid(np.array([-.5, .12, .5]), np.array([-.5, -.12, .5])); d = np.hypot(x - fuoco[0], y - fuoco[1]); t = np.clip(d / .72, 0, 1)[..., None]; s.griglia(np.stack([p[0] + x * w, p[1] + y * h, p[2] + 0 * x], -1), (rgb(0xffe2a0) * (1 - t) + rgb(0xa8541c) * t) * k, VETRO, N=np.tile(V(0, 0, 1), (3, 3, 1)), dove='luci')
+    def feritoia(s, w=.16, h=.8, aperta=False):
+        if not aperta: s.box((0, -.02, -.02), (w, h, .05), 0x0e0e10, LISCIO); s.griglia(np.array([[(-w / 2, 0, .012), (w / 2, 0, .012)], [(-w / 2, h, .012), (w / 2, h, .012)]]), rgb(0xffd58a), VETRO, N=np.tile(V(0, 0, 1), (2, 2, 1)), dove='luci'); s.lume((0, h / 2, .2), .10)
         for e in (-1, 1): s.pietra((e * (w / 2 + .10), -.04, .01), (.20, h * .52, .16), PIETRA); s.pietra((e * (w / 2 + .12), -.04 + h * .53, .01), (.24, h * .52, .16), PIETRA)
         s.pietra((0, h, .02), (w + .5, .2, .18), PIETRA); s.pietra((0, -.18, .02), (w + .44, .15, .2), PIETRA)
     def lanterna(s, p, g=1.):
@@ -259,6 +268,7 @@ class Opera(Cantiere):
             for k in a: s.tubo([(math.sin(k) * .118, 0, math.cos(k) * .118), (math.sin(k) * .128, .30, math.cos(k) * .128)], .009, F, FERRO, s.lati(8, 3), tappi=False)
             s.tornio((0, .29, 0), su, [(.155, 0), (.16, .015), (.13, .05), (.06, .11), (.045, .12), (.045, .15), (.06, .16), (.015, .20)], F, FERRO, s.lati(24, 6))
             if s.A: q = np.linspace(0, TAU, 21); s.tubo(np.stack([np.sin(q) * .035, .52 + np.cos(q) * .035, 0 * q], 1), .006, F, FERRO, 8, tappi=False)
+            else: s.tubo([(0, .46, 0), (0, .60, 0)], .012, F, FERRO, 3, tappi=False)  # il gancio
             s.lume((0, .15, 0), .9)
     # --- la roba intorno ---
     def botte(s, p, g=1., corica=False, yaw=0., c=0x9a693c):
@@ -319,15 +329,18 @@ class Opera(Cantiere):
         for i in range(n): s.box((0, h - .04, (i - (n - 1) / 2) * d / n), (w, .06, d / n - .006), s.tono(ASSE, .1), lungo=0)
     def cannone(s, p, dir, L, g=1.):
         """Una canna colata: bottone, rinforzi, orecchioni e l'anima buia."""
-        d = unit(V(*dir)); k = L * g; prof = [(.02, -.12), (.07, -.105), (.085, -.075), (.06, -.05), (.06, -.035), (.2, -.015), (.265, 0), (.275, .02), (.25, .035), (.246, .2), (.27, .21), (.27, .235), (.228, .25), (.208, .44), (.232, .45), (.232, .475), (.196, .49), (.162, .86), (.18, .87), (.18, .885), (.168, .895), (.212, .955), (.214, .985), (.19, 1), (.105, 1), (.10, .985), (.095, .7)] if s.A else [(.09, -.1), (.265, 0), (.245, .2), (.2, .45), (.162, .86), (.212, .96), (.19, 1), (.10, 1), (.09, .85)]; F = rgb(0x3c3e43); T = np.array([F] * len(prof)); T[-2:] = rgb(0x040404); s.tornio(p, d, np.array(prof) * [g, L], T, FERRO, s.lati(36, 9), tappi=False); u = unit(np.cross(d, su)); q = V(*p) + d * L * .42; s.tubo([q - u * .36 * g, q + u * .36 * g], .055 * g, F, FERRO, s.lati(16, 5))
-    def affusto(s, p, yaw=0.):
+        d = unit(V(*dir)); k = L * g; prof = [(.02, -.12), (.07, -.105), (.085, -.075), (.06, -.05), (.06, -.035), (.2, -.015), (.265, 0), (.275, .02), (.25, .035), (.246, .2), (.27, .21), (.27, .235), (.228, .25), (.208, .44), (.232, .45), (.232, .475), (.196, .49), (.162, .86), (.18, .87), (.18, .885), (.168, .895), (.212, .955), (.214, .985), (.19, .997), (.105, 1)] if s.A else [(.09, -.1), (.265, 0), (.245, .2), (.2, .45), (.162, .86), (.212, .96), (.19, .995), (.105, 1)]; F = rgb(0x3c3e43); s.tornio(p, d, np.array(prof) * [g, L], F, FERRO, s.lati(36, 9), tappi=False); s.tornio(p, d, np.array([(.105, 1.), (.10, .985), (.095, .7), (.002, .695)] if s.A else [(.105, 1.), (.09, .9), (.002, .895)]) * [g, L], rgb(0x060505), LISCIO, s.lati(36, 9), tappi=False); u = unit(np.cross(d, su)); q = V(*p) + d * L * .42; s.tubo([q - u * .36 * g, q + u * .36 * g], .055 * g, F, FERRO, s.lati(16, 5))
+    def affusto(s, p, yaw=0., canna=2.1, g=.92):
         with s.at(*p, yaw):
+            if not s.A and canna != 2.1:  # quello che sta dentro una torre si intravede appena
+                for e in (-1, 1): s.box((e * .25, .05, .06), (.12, .54, .96), 0x7a4a34, lungo=2)
+                s.box((0, .22, -.3), (.44, .14, .3), 0x7a4a34); s.cannone((0, .66, -.75), (0, .02, 1), canna, g); return
             for e in (-1, 1):
                 for z0, l, h in ((-.72, .42, .22), (-.36, .4, .32), (.18, .72, .42)): s.box((e * .25, .17, z0 + l / 2 - .02), (.12, h, l), 0x7a4a34, lungo=2)
                 for z in (-.5, .38): s.pal((e * .31, .16, z), [(.17, 0), (.17, .10), (.04, .101)], TRAVE, LEGNO, s.lati(24, 8), asse=(e, 0, 0)); (s.pal((e * .415, .16, z), [(.045, 0), (.04, .03), (0, .031)], FERRAIO, FERRO, 12, asse=(e, 0, 0)) if s.A else None)
                 s.box((e * .25, .565, .09), (.13, .05, .22), FERRAIO, FERRO)
             for z in (-.5, .38): s.trave((-.36, .16, z), (.36, .16, z), .11, .11)
-            s.box((0, .30, -.45), (.38, .10, .36), 0x7a4a34); s.cannone((0, .66, -.75), (0, .02, 1), 2.1, .92)
+            s.box((0, .30, -.45), (.38, .10, .36), 0x7a4a34); s.cannone((0, .66, -.75), (0, .02, 1), canna, g)
     def incudine(s, p):
         with s.at(*p):
             I = rgb(0x5a5d63); s.tubo([(0, 0, 0), (0, .05, 0), (0, .10, 0), (0, .16, 0), (0, .22, 0)], [.20, .20, .115, .105, .2], I, FERRO, s.lati(20, 6)); s.cassa((.04, .265, 0), (.62, .13, .24), I, FERRO, .018 if s.A else 0); s.tubo([(-.26, .265, 0), (-.42, .275, 0), (-.60, .31, 0)], [.095, .065, .006], I, FERRO, s.lati(16, 5))

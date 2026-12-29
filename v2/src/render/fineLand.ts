@@ -82,7 +82,7 @@ const surface = (shader: Shader) => {
 			float large = texture(uTones, vec3(vGrain * vec2(0.055, 0.041) + 0.37, 2.0)).g * 2.0;
 			diffuseColor.rgb *= board.rgb * 2.0 * (leaf ? 1.0 : mix(1.0, large * large, 0.6));`,
 		)
-		.replace('#include <specularmap_fragment>', 'bool metal = kind == 3 || kind == 6 || kind == 4;\nfloat specularStrength = leaf ? 0.03 : relief.b * (metal ? 1.0 : 0.8);')
+		.replace('#include <specularmap_fragment>', 'bool metal = kind == 6 || kind == 4;\nfloat specularStrength = leaf ? 0.03 : relief.b * (metal ? 1.0 : 0.8);')
 		// Una foglia prende la luce come la chioma intera: la normale non si gira mai.
 		.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;')
 		.replace(
@@ -101,7 +101,7 @@ const surface = (shader: Shader) => {
 		.replace(
 			'#include <emissivemap_fragment>',
 			`float rim = 1.0 - abs(normal.z);
-			totalEmissiveRadiance += vec3(0.34, 0.50, 0.62) * rim * rim * rim * (kind == 4 ? 0.5 : kind == 3 || kind == 25 || kind == 29 ? 0.25 : 0.0);
+			totalEmissiveRadiance += vec3(0.34, 0.50, 0.62) * rim * rim * rim * (kind == 4 ? 0.5 : kind == 3 || kind == 25 || kind == 29 ? 0.06 + relief.b * 0.5 : 0.0);
 			if (kind == 6) {
 				vec3 bounce = reflect(-normalize(vViewPosition), normal);
 				float upward = dot(bounce, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));

@@ -37,14 +37,14 @@ class Cantiere:
         q['C'].append(col); q['G'].append(z2 if grana is None else grana); q['S'].append(z2 if stoffa is None else stoffa)
         q['D'].append(z2 + 9 if disegno is None else disegno); q['I'].append(np.full(n, inchiostro)); q['n'] += n
 
-    def griglia(s, P, tinta, kind=LISCIO, N=None, grana=None, verso=None, doppia=False, ombra=None, dritto=False, **kw):
+    def griglia(s, P, tinta, kind=LISCIO, N=None, grana=None, verso=None, doppia=False, ombra=None, dritto=False, tieni=None, **kw):
         """P ha forma (righe, colonne, 3). `verso` dice da che parte guarda; con `dritto` le facce seguono le normali date."""
         P = np.asarray(P, float); r, c = P.shape[:2]
         # chi dà le normali dice già da che parte si guarda: le facce le seguono sempre
         if dritto or (N is not None and np.shape(N) == P.shape and ombra is None and not doppia and all(np.ndim(v) < 2 for v in kw.values() if not isinstance(v, str))):
             q = np.cross(P[:-1, 1:] - P[:-1, :-1], P[1:, :-1] - P[:-1, :-1])
             if (q * np.asarray(N)[:-1, :-1]).sum() < 0:
-                P, N = P[::-1], np.asarray(N)[::-1]; grana = None if grana is None else np.asarray(grana)[::-1]; tinta = np.asarray(tinta)[::-1] if np.ndim(tinta) == 3 else tinta
+                P, N = P[::-1], np.asarray(N)[::-1]; tieni = None if tieni is None else tieni[::-1]; grana = None if grana is None else np.asarray(grana)[::-1]; tinta = np.asarray(tinta)[::-1] if np.ndim(tinta) == 3 else tinta
         if N is None:
             du = np.gradient(P, axis=1) if c > 2 else np.repeat(P[:, 1:] - P[:, :1], c, 1)
             dv = np.gradient(P, axis=0) if r > 2 else np.repeat(P[1:] - P[:1], r, 0)
@@ -56,6 +56,7 @@ class Cantiere:
             N = unit(N)
         i = np.arange(r * c).reshape(r, c)
         F = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
+        if tieni is not None: F = F[np.asarray(tieni).reshape(-1)]  # i vani: le caselle che non ci sono
         if verso is not None and (N.reshape(-1, 3).mean(0) @ np.asarray(verso, float)) < 0: N, F = -N, F[:, ::-1]
         if grana is None:
             du = np.linalg.norm(np.diff(P, axis=1), axis=-1).mean(0); dv = np.linalg.norm(np.diff(P, axis=0), axis=-1).mean(1)
@@ -92,10 +93,10 @@ class Cantiere:
                 b = unit(np.cross(n, V(0, 1, .01))); c2 = np.cross(n, b)
                 s.metti(ring, np.tile(n, (m, 1)), F, tinta, np.stack([ring @ b, ring @ c2], -1) + o, kind, **{k: v for k, v in kw.items() if k == 'dove'})
 
-    def tubo(s, pts, r, tinta, kind=LISCIO, lati=8, tappi=True, giro=0., grana=(0, 0), schiaccia=None, stoffa_y=0, **kw):
+    def tubo(s, pts, r, tinta, kind=LISCIO, lati=8, tappi=True, giro=0., grana=(0, 0), schiaccia=None, stoffa_y=0, dritto=None, **kw):
         """Un palo, una cima, una canna: passa da tutti i punti. `r` è un numero o uno per punto."""
         P = np.asarray(pts, float); n = len(P); r = np.broadcast_to(np.asarray(r, float), (n,))
-        T = unit(np.gradient(P, axis=0) if n > 2 else np.repeat(P[1:] - P[:1], n, 0))
+        T = unit(np.gradient(P, axis=0) if n > 2 else np.repeat(P[1:] - P[:1], n, 0)) if dritto is None else np.tile(dritto, (n, 1))
         A = np.zeros_like(P); ref = V(0, 1, 0) if abs(T[0][1]) < .9 else V(1, 0, 0); a = unit(np.cross(ref, T[0]))
         for i in range(n):
             a = a - T[i] * (a @ T[i]); a = unit(a) if np.linalg.norm(a) > 1e-6 else unit(np.cross(V(0, 0, 1), T[i])); A[i] = a
@@ -130,7 +131,7 @@ class Cantiere:
         """Una forma che gira attorno a un asse: `prof` dà raggio e posto lungo l'asse."""
         c, asse = np.asarray(c, float), unit(asse)
         prof = np.asarray(prof, float)
-        if not spigoli: return s.tubo(c + asse * prof[:, 1:2], prof[:, 0], tinta, kind, lati, **kw)
+        if not spigoli: return s.tubo(c + asse * prof[:, 1:2], prof[:, 0], tinta, kind, lati, dritto=asse * (-1 if prof[-1, 1] < prof[0, 1] else 1), **kw)  # un orlo piatto o un profilo che rientra non torce la forma
         t = np.asarray(tinta, float)
         for k in range(len(prof) - 1):
             a, b = prof[k], prof[k + 1]
