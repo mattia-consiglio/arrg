@@ -755,7 +755,9 @@ namespace Arrg.Regole
             var limit = Progress.MaxPerStat(player.level);
             for (var i = 0; i < 3; i++) if (points[i] < 0 || points[i] > limit) return PointsProblem.Invalid;
             if (points.Spent > Progress.FreePoints(player) + player.points.Spent) return PointsProblem.Invalid;
-            if (Data.StatsFor(player, points).hold < Progress.CargoUsed(player.cargo)) return PointsProblem.Hold;
+            // Chi ha già la stiva oltre il limite può sempre distribuirli, se non la rimpicciolisce.
+            var room = Data.StatsFor(player, points).hold;
+            if (room < Progress.CargoUsed(player.cargo) && (!Data.Gentle || room < Data.StatsFor(player).hold)) return PointsProblem.Hold;
             if (!MovesPoints(points) || player.freeRespec) return PointsProblem.None;
             return Port == null ? PointsProblem.Port : player.gold < Progress.RespecCost(player.level) ? PointsProblem.Gold : PointsProblem.None;
         }

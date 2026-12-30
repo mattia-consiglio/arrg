@@ -262,6 +262,14 @@ namespace Arrg.Regole
         /// <summary>Quanto rallenta una nave con la stiva piena.</summary>
         const double Heaviest = 0.1;
         /// <summary>La parte di velocità che resta con questo carico: a stiva piena un decimo in meno.</summary>
+        /// <summary>
+        /// L'inizio più facile: fino a questo livello chi affonda non perde livelli, ciò che perde resta in mare, e premi e bottino entrano anche oltre la stiva.
+        /// Il gioco nel browser non ce l'ha: per confrontare le due versioni si spegne con `Gentle`.
+        /// </summary>
+        public const int LearningLevel = 3;
+        public static bool Gentle = true;
+        public static bool Learning(Ship ship) => Gentle && ship.level <= LearningLevel;
+
         public static double UnderLoad(double load) => 1 - Heaviest * Math.Min(1, Math.Max(0, load));
 
         /// <summary>Cannoni su ogni fianco, dalla barca al vascello a tre ponti. Oltre l'ultimo aspetto della nave non aumentano.</summary>

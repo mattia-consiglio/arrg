@@ -94,7 +94,7 @@ namespace Arrg.Regole
         {
             var p = g.player;
             var t = g.tally;
-            return Json.Map(
+            var json = Json.Map(
                 ("version", Json.Of(Version)), ("opened", Json.Of(0)), ("at", Json.Of(now)), ("map", Json.Of((double)g.map)), ("time", Json.Of(g.time)),
                 ("tally", Json.Map(("seconds", Json.Of(t.seconds)), ("sunk", Json.Of(t.sunk)), ("beasts", Json.Of(t.beasts)), ("conquered", Json.Of(t.conquered)), ("lost", Json.Of(t.lost)))),
                 ("seas", Json.List(g.seas.Select(s => Json.Map(("number", Json.Of(s.number)), ("map", Json.Of((double)s.map)), ("generated", Json.Of(s.generated)), ("beaten", Json.Of(s.beaten)),
@@ -113,6 +113,9 @@ namespace Arrg.Regole
                 ("routes", Json.List(g.routes.Select(r => Json.Map(("stops", Json.List(r.stops.Select(StopOf))), ("next", Json.Of(r.next)), ("earned", Json.Of(r.earned)), ("renew", Json.Of(r.renew)), ("losses", Json.Of(r.losses)),
                     ("selling", Json.Of(r.selling)), ("level", Json.Of(r.level)), ("ship", r.ship == null ? Json.Null : Json.Map(("x", Json.Of(r.ship.x)), ("z", Json.Of(r.ship.z)), ("heading", Json.Of(r.ship.heading)), ("hp", Json.Of(r.ship.hp)),
                         ("level", Json.Of(r.ship.level)), ("points", Points(Data.PointsFor(Category.Cargo, r.ship.level))), ("gear", Numbers(gears, i => r.ship.gear[i])), ("cargo", Cargo(r.ship.cargo)), ("gold", Json.Of(r.ship.gold)))))))));
+            if (g.wreck.Count > 0)
+                json.fields["wreck"] = Json.List(g.wreck.Select(b => Json.Map(("x", Json.Of(b.x)), ("z", Json.Of(b.z)), ("life", Json.Of(b.life)), ("gold", Json.Of(b.gold)), ("good", Id(b.good)), ("amount", Json.Of(b.amount)))));
+            return json;
         }
 
         // --- Lettura ---
@@ -221,6 +224,8 @@ namespace Arrg.Regole
                     post = new Post((PostKind)Index(posts, s["post"]["kind"].text, 0), s["post"]["id"].Int()),
                 });
             }
+            foreach (var b in save["wreck"].Items)
+                game.wreck.Add(new Barrel { own = true, x = b["x"].Number(), z = b["z"].Number(), life = b["life"].Number(), gold = b["gold"].Number(), good = GoodOf(b["good"]), amount = b["amount"].Number() });
             foreach (var s in save["guards"].Items) game.guards.Add(new SavedGuard { x = s["x"].Number(), z = s["z"].Number(), port = s["port"].Int(), hp = s["hp"].number, left = s["left"].number });
             return game.ports.Exists(q => q.owner == Owner.Player) && game.seas.Count > 0 ? game : null;
         }

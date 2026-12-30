@@ -197,7 +197,17 @@ namespace Arrg.Regole
             return island == null ? (0, 1) : (Held(game, island), PortsOf(game, island).Count);
         }
 
-        public static readonly Mission[] All =
+        /// <summary>La missione che insegna a ripartire dopo una sconfitta, e il conto di quando la sconfitta è arrivata.</summary>
+        public const string Defeat = "sconfitta";
+        static bool Beaten(Game game) => Tally(game, Defeat) > 0;
+        /// <summary>Una propria perdita ancora in mare, la più vicina.</summary>
+        static Barrel Wreck(Game game) => game.world.barrels.Where(b => b.own).OrderBy(b => M.Distance(b.At, Here(game))).FirstOrDefault();
+        /// <summary>È il momento della sconfitta: la missione è in corso e non si è ancora affondati.</summary>
+        public bool AwaitsDefeat => Teaching && !Beaten(game);
+        public bool Teaching => Current?.id == Defeat && (game.Player?.level ?? 0) <= Data.LearningLevel;
+
+        public static readonly Mission[] All = Listed.Where(m => Data.Gentle || m.id != Defeat).ToArray();
+        static Mission[] Listed => new[]
         {
             new Mission
             {
@@ -226,6 +236,13 @@ namespace Arrg.Regole
                 text = g => $"Attracca a {g.NearestPort().name}: la nave si ripara da sola",
                 met = g => g.Player != null && g.Port != null && g.Player.hp >= Data.StatsFor(g.Player).maxHp - 0.5,
                 aim = AtHome,
+            },
+            new Mission
+            {
+                id = Defeat, chapter = 0, title = "Impara a ripartire", reward = new Reward(80),
+                text = g => Beaten(g) ? "Torna dove sei affondato e passa sopra i tuoi barili" : g.Sheltered ? "Prendi il largo: là fuori c'è una nave più forte di te" : "Una nave di livello 6 ti dà la caccia: è troppo forte, ma qui non perdi niente",
+                met = g => LevelOf(g) > Data.LearningLevel || g.Player != null && (Beaten(g) && Wreck(g) == null || Tally(g, "sunk-6") > 0),
+                aim = g => Beaten(g) ? Wreck(g) is Barrel b ? new Aim(b.At) : null : g.Sheltered ? OpenSea(g) : null,
             },
             new Mission
             {
@@ -389,7 +406,9 @@ namespace Arrg.Regole
             log.counts = old == null ? new Dictionary<string, int>() : new Dictionary<string, int>(old.counts);
             var veteran = AdmiralsBeaten(game) > 0;
             var done = All.Where(m => !(old?.known.Contains(m.id) ?? false) && !log.met.Contains(m.id))
-                .Where(m => veteran && m.chapter < 4 || LevelOf(game) >= Chapters[m.chapter].outgrown || m.id != "salpa" && m.met(game)).ToList();
+                .Where(m => veteran && m.chapter < 4 || LevelOf(game) >= Chapters[m.chapter].outgrown || m.id != "salpa" && m.met(game)
+                    // La lezione della sconfitta è arrivata dopo: chi è già più avanti non deve tornare indietro.
+                    || m.id == Defeat && story.SkipWhile(x => x != m).Any(x => log.met.Contains(x.id))).ToList();
             foreach (var m in done)
             {
                 log.met.Add(m.id);
@@ -474,7 +493,7 @@ namespace Arrg.Regole
             if (player == null) return (ClaimProblem.Sunk, 0, 0);
             var need = mission.reward.goods.Sum(g => g.amount * Data.Of(g.id).size);
             var free = Math.Max(0, Data.StatsFor(player).hold - Progress.CargoUsed(player.cargo));
-            if (need > free) return (ClaimProblem.Hold, need, free);
+            if (need > free && !Data.Learning(player)) return (ClaimProblem.Hold, need, free);
             // Come al cantiere, l'equipaggiamento non supera il livello della nave.
             var gear = mission.reward.gear;
             if (gear != null && player.gear[(int)gear.Value] >= player.level) return (ClaimProblem.Gear, player.gear[(int)gear.Value] + 1, 0);

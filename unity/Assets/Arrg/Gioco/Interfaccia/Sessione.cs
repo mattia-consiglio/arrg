@@ -67,6 +67,9 @@ namespace Arrg.Gioco
             if (bottino.Count > RigheBottino) bottino.RemoveAt(0);
         }
 
+        /// <summary>Si sta spiegando la prima sconfitta.</summary>
+        public bool lezione;
+
         public void Avanza(float dt)
         {
             if (messaggio != null && (messaggioResta -= dt) <= 0) messaggio = null;
@@ -135,7 +138,11 @@ namespace Arrg.Gioco
                     break;
                 case EventType.Vanished: Dici("Non c'è più: qualcun altro l'ha affondata", 4); break;
                 case EventType.LostInterest: Dici("Ha smesso di inseguirti"); break;
-                case EventType.Respawn: Dici($"Riparti da {gioco.NearestPort().name}, livello {gioco.Player?.level}", 5); break;
+                case EventType.Lesson:
+                    if (e.flag) lezione = true;
+                    else Dici("Una nave di livello 6! È troppo forte per te: scopri che cosa succede se affondi", 7);
+                    break;
+                case EventType.Respawn: Dici(mondo.barrels.Exists(b => b.own) ? "Riparti dal porto: le tue cose sono ancora in mare, dove sei affondato" : $"Riparti da {gioco.NearestPort().name}, livello {gioco.Player?.level}", 5); break;
             }
         }
 

@@ -76,6 +76,7 @@ namespace Arrg.Gioco
             ["affonda"] = Affonda(1, true),
             ["bottino"] = new Passi { icona = "hold", la = Qui("Passa sopra i barili", "Dentro ci sono l'oro e le merci della nave affondata. Le merci occupano posto nella stiva.") },
             ["porto"] = new Passi { icona = "port", la = Qui(TuoPorto, "In porto la nave si ripara, l'equipaggio si riposa e nessuno ti attacca."), intanto = "Ferma al molo la nave si ripara e l'equipaggio si riposa" },
+            [Missions.Defeat] = new Passi { icona = "hold", la = Qui("Riprendi le tue cose", "Passa sopra i barili: dentro c'è la metà di ciò che portavi. Per un po' nessuno può colpirti.") },
             ["rinforza"] = InPorto("hull", "L'oro si spende in porto: serve a rendere la nave più forte.", 2, C("offerta hull", "Compra lo scafo rinforzato", "La nave ha più vita e resiste a più cannonate. Costa oro e assi, che si tengono in stiva."), Cantiere),
             ["livello-2"] = Affonda(1, false, "star"),
             ["punti"] = new Passi
@@ -106,7 +107,7 @@ namespace Arrg.Gioco
         static readonly Passi Vuoto = new Passi();
         public static Passi Di(string id) => Tutti.TryGetValue(id, out var p) ? p : Vuoto;
         /// <summary>I barili si raccolgono, ma se non ce ne sono prima va affondato qualcuno.</summary>
-        public static Passi Ora(Mission m, Arrg.Regole.Game gioco) => Di((m.id == "bottino" || m.id == "dieci-barili") && gioco.world.barrels.Count == 0 ? "cinque-1" : m.id);
+        public static Passi Ora(Mission m, Arrg.Regole.Game gioco) => Di((m.id == "bottino" || m.id == "dieci-barili") && gioco.world.barrels.Count == 0 ? "cinque-1" : m.id == Missions.Defeat && gioco.missions.AwaitsDefeat ? "salpa" : m.id);
 
         /// <summary>Dalla mappa al bersaglio, dall'ultimo passo al primo.</summary>
         public IEnumerable<Consiglio> Cercando(Ricerca r)
@@ -150,7 +151,7 @@ namespace Arrg.Gioco
         {
             Vector2 Schermata(Vector2 p) { var g = radice.worldBound.size; return new Vector2(p.x / g.x * Screen.width, (1 - p.y / g.y) * Screen.height); }
             // Prima ciò che copre tutto: la festa, il livello nuovo, chi è stato via.
-            foreach (var nome in new[] { "salpa", "riscuoti", "punti nuovi" }) if ((nome == "salpa" ? aiuto : nome == "riscuoti" ? s.Festa != null : s.livelloNuovo != null) && Trova(nome) is VisualElement e) return (nome, Schermata(e.worldBound.center), false);
+            foreach (var nome in new[] { "salpa", "capito", "riscuoti", "punti nuovi" }) if ((nome == "salpa" ? aiuto : nome == "capito" ? s.lezione : nome == "riscuoti" ? s.Festa != null : s.livelloNuovo != null) && Trova(nome) is VisualElement e) return (nome, Schermata(e.worldBound.center), false);
             var c = dito.Adesso;
             return c == null ? null : (c.Value.cosa, c.Value.tasto ? Schermata(c.Value.dove) : c.Value.dove, c.Value.trascina);
         }
@@ -160,7 +161,7 @@ namespace Arrg.Gioco
         {
             var m = s.Seguita;
             var io = gioco.Player;
-            if (m == null || io == null || Opzioni.Ha("zitta") || aiuto || aperto == Pannello.Impostazioni || s.InModifica != null || s.Festa != null || s.vittoria != null || s.lontano != null || m.met(gioco) || s.Tace(m)) { dito.Aggiorna(dt, null, null, null); return; }
+            if (m == null || io == null || Opzioni.Ha("zitta") || aiuto || aperto == Pannello.Impostazioni || s.InModifica != null || s.Festa != null || s.vittoria != null || s.lontano != null || s.lezione || m.met(gioco) || s.Tace(m)) { dito.Aggiorna(dt, null, null, null); return; }
             var scoperto = aperto == Pannello.Niente && s.ricerca == null && s.livelloNuovo == null && s.manca == null;
             var passi = Passi.Ora(m, gioco);
             var arrivo = io.path.Count > 0 ? io.path[io.path.Count - 1] : (Pt?)null;

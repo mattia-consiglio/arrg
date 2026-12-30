@@ -235,12 +235,12 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .verticale .fondo { bottom: 66px; }
 .verticale .carta { width: 96%; max-width: 96%; }
 .verticale .missione { left: 8px; right: 8px; top: 160px; }
-.verticale .festa.semplice { padding-top: 214px; }
+.verticale .festa.semplice { padding-top: 240px; }
 .verticale .scatto { bottom: 170px; }
 .verticale .conquista { bottom: 210px; }
-.verticale .messaggi { top: 214px; }
+.verticale .messaggi { top: 240px; }
 .verticale .messaggio { max-width: 88%; }
-.verticale .assedio { top: 264px; }
+.verticale .assedio { top: 290px; }
 .verticale .bottino { right: 8px; top: 88px; }
 .verticale .scheda { left: 0; right: 0; translate: 0 0; top: 12%; bottom: 0; width: auto; max-width: 100%; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .verticale .velo .scheda { top: 25%; }

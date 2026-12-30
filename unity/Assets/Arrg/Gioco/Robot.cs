@@ -76,7 +76,7 @@ namespace Arrg.Gioco
             passo++;
             mio.perche = "nessun tocco";
             // Le schede che coprono tutto si chiudono comunque.
-            if (cosa == "salpa" || cosa == "riscuoti" || cosa == "punti nuovi") { mio.PremiPerProva(cosa); yield break; }
+            if (cosa == "salpa" || cosa == "capito" || cosa == "riscuoti" || cosa == "punti nuovi") { mio.PremiPerProva(cosa); yield break; }
             if (come == "sbaglia" && passo % 2 == 0)
             {
                 if (trascina) { var via = Vector2.ClampMagnitude(centro - p, Mathf.Min(centro.x, centro.y) * .5f); yield return Tocca(centro - via * .5f, centro + via * .5f); yield break; }
@@ -114,7 +114,7 @@ namespace Arrg.Gioco
             var mio = GetComponent<Schermo>();
             // Una nave più forte, per arrivare in fretta alle missioni di dopo.
             if (Opzioni.Ha("livello")) { partita.gioco.SetLevel(Opzioni.Numero("livello", 6)); partita.gioco.Player.gold += 5000; }
-            Scrivi("inizio: " + Stato());
+            Scrivi($"inizio: {Stato()}{(Application.isFocused ? "" : ", finestra dietro alle altre")}");
             Time.timeScale = Opzioni.Numero("fretta", 4);
             var fine = Time.realtimeSinceStartup + Opzioni.Numero("secondi", 60);
             string ultima = null, fatto = null;
@@ -132,10 +132,12 @@ namespace Arrg.Gioco
                 var (cosa, p, trascina) = c.Value;
                 uguali = cosa == fatto ? uguali + 1 : 0;
                 if (uguali == 0) Scrivi($"{cosa} a {p.x:0},{p.y:0}");
-                if (uguali == 25) { Scrivi("BLOCCATO su " + cosa); yield return Fotografa("bloccato"); }
+                if (uguali == 25) { Scrivi($"BLOCCATO su {cosa}, {(Application.isFocused ? "in primo piano" : "dietro")}"); yield return Fotografa("bloccato"); }
                 fatto = cosa;
                 var centro = new Vector2(Screen.width, Screen.height) / 2;
                 if (trascina) { var via = Vector2.ClampMagnitude(centro - p, Mathf.Min(centro.x, centro.y) * .5f); yield return Tocca(centro - via * .5f, centro + via * .5f); }
+                // Windows non dà i tocchi ai pulsanti di una finestra che non è in primo piano: con più prove insieme capita sempre.
+                else if (!Application.isFocused && !cosa.StartsWith("mare")) mio.PremiPerProva(cosa);
                 else yield return Tocca(p, p);
             }
             yield return Fotografa("ultima");

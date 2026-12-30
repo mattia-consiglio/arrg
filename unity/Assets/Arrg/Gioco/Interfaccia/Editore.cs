@@ -240,17 +240,19 @@ namespace Arrg.Gioco
             yield return T("Con la vela lo raggiungi, con le spade lo attacchi, anche se si sposta. Chi è nella nebbia si trova di sicuro dentro il cerchio rosso.", "nota");
             yield return D("riga a-capo", Bottone(null, "Tutti", () => r.livello = null, acceso: r.livello == null), Tutti(tutti.Select(f => f.level).Distinct().OrderBy(n => n).Select(n => Bottone(null, n.ToString(), () => r.livello = n, acceso: r.livello == n).Guida("livello " + n, r.livello != n))));
             var mostra = tutti.Where(f => r.livello == null || f.level == r.livello).ToList();
-            foreach (var f in mostra) yield return Preda(f, false);
+            // La guida indica una nave libera: torri e difensori di un porto sono un brutto inizio.
+            var facile = mostra.Find(f => string.IsNullOrEmpty(f.guards)) ?? mostra.FirstOrDefault();
+            foreach (var f in mostra) yield return Preda(f, false, f == facile);
             if (mostra.Count == 0) yield return T("Niente di questo livello nel mare che conosci.", "nota");
         }
 
         /// <summary>Un nemico o un covo trovato, con il tasto che ci porta ad attaccarlo.</summary>
-        Nodo Preda(Found f, bool preso)
+        Nodo Preda(Found f, bool preso, bool guida = false)
         {
             var dove = f.at.r > 0 ? "Nella nebbia, ma in questa zona" : f.seen ? "In vista" : "Sempre qui";
             var testo = f.lairId != null && f.left > 0 ? $"Torna tra {Orologio(f.left)}" : string.IsNullOrEmpty(f.guards) ? dove : $"Difende {f.guards}. {dove}";
             return D(preso ? "voce presa" : "voce", I(f.category is Category c ? Ic(c) : "danger", 38), Pezzi.Nome($"{(f.category is Category k ? Data.Of(k).name : "Mostro")} Liv {f.level}", $"{testo}, a {(f.at.r > 0 ? "circa " : "")}{f.far:0} m"),
-                Quadro("center", () => { s.ricerca.toccato = f.key; s.Mostra(f.at); }), Quadro("sails", () => s.Raggiungi(f)), B("quadro fuoco", () => s.Caccia(f), I("attack", 28)).Guida("caccia", !preso)).Chiave((preso ? "x" : "f") + f.key);
+                Quadro("center", () => { s.ricerca.toccato = f.key; s.Mostra(f.at); }), Quadro("sails", () => s.Raggiungi(f)), B("quadro fuoco", () => s.Caccia(f), I("attack", 28)).Guida("caccia", guida)).Chiave((preso ? "x" : "f") + f.key);
         }
     }
 }

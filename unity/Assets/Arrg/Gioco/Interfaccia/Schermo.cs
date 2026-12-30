@@ -97,6 +97,7 @@ namespace Arrg.Gioco
                 else s.mostrata = "cinque-1";
                 if (passo == "attacca") s.Attacca();
             }
+            if (p[0] == "lezione") s.lezione = true;
             if (p[0] == "premio") gioco.missions.log.met.Add(Missions.All[0].id);
             if (p[0] == "cerca") s.Cerca(new Ricerca { cosa = p.Length > 1 ? Ricerca.Cosa.Navi : Ricerca.Cosa.Merci });
         }
@@ -173,6 +174,7 @@ namespace Arrg.Gioco
                 festa != null ? Festa(festa) : null,
                 s.vittoria != null ? Vittoria() : null,
                 s.lontano != null ? Lontano() : null,
+                s.lezione ? Lezione() : null,
                 aiuto ? Aiuto() : null,
             };
         }
@@ -375,6 +377,7 @@ namespace Arrg.Gioco
             var nuove = Data.Abilities.Where(a => a.level == livello);
             return D("nuovo-livello", D("blocca foglio colonna centro", T("Sei salito al livello"), T(livello.ToString(), "titolone"),
                 Tutti(nuove.Select(a => T($"Nuova abilità, {a.name}: {a.effect.ToLower()}", "piccolo"))),
+                livello == Data.LearningLevel + 1 ? T("Da ora chi affonda perde metà del livello, e nella stiva entra solo quello che ci sta", "piccolo") : null,
                 Bottone("star", $"Hai {Progress.FreePoints(Nave)} punti da assegnare", () => { s.livelloNuovo = null; Apri(Pannello.Nave); }, true).Guida("punti nuovi")));
         }
 
@@ -392,6 +395,13 @@ namespace Arrg.Gioco
                     Fatto_("danger", "Mostri battuti", conto.beasts.ToString()), Fatto_("port", "Porti conquistati", conto.conquered.ToString()), Fatto_("ship", "Volte che ti hanno affondato", conto.lost.ToString())) : null,
                 Bottone(null, "Continua", () => s.vittoria = null, true));
         }
+
+        /// <summary>La prima sconfitta è voluta: qui si dice che cosa succede di solito.</summary>
+        Nodo Lezione() => Avviso(T("Affondato, ma va bene così", "titolone"),
+            T("Contro una nave di livello 6 non potevi vincere. Riparti dal tuo porto con la nave riparata."),
+            T("Metà di ciò che portavi è rimasta in mare: torna là e riprenditela. Per 45 secondi nessuno può colpirti."),
+            T($"Di solito chi affonda perde anche metà del livello. Fino al livello {Data.LearningLevel} no: stai ancora imparando.", "nota"),
+            Bottone(null, "Ho capito", () => s.lezione = false, true).Guida("capito"));
 
         Nodo Lontano()
         {

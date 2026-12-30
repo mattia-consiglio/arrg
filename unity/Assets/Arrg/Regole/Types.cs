@@ -200,6 +200,8 @@ namespace Arrg.Regole
         public double life;
         /// <summary>Va da solo verso il giocatore.</summary>
         public bool drawn;
+        /// <summary>L'ha perso il giocatore affondando: aspetta molto più degli altri, e resta salvato.</summary>
+        public bool own;
         /// <summary>La stiva era piena quando il giocatore ci è passato.</summary>
         public bool refused;
         public Pt At { get => new Pt(x, z); set { x = value.x; z = value.z; } }
@@ -454,6 +456,8 @@ namespace Arrg.Regole
         Restocked,
         /// <summary>Una missione appena compiuta.</summary>
         Mission,
+        /// <summary>La nave della lezione è in arrivo. Con `flag` ha già affondato il giocatore.</summary>
+        Lesson,
     }
 
     /// <summary>Qualcosa che è successo. Ogni tipo usa solo i campi che gli servono.</summary>

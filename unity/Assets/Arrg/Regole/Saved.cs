@@ -18,6 +18,8 @@ namespace Arrg.Regole
         /// <summary>Navi da guerra. Per chi scorta, l'ordine porta il posto della rotta nell'elenco invece del suo numero.</summary>
         public List<SavedWarship> fleet = new List<SavedWarship>();
         public Tally tally = new Tally();
+        /// <summary>Ciò che il giocatore ha perso in mare e può ancora riprendere.</summary>
+        public List<Barrel> wreck = new List<Barrel>();
         /// <summary>I difensori dei porti nemici, colpiti o affondati. Chi manca dall'elenco sta bene.</summary>
         public List<SavedGuard> guards = new List<SavedGuard>();
         /// <summary>Null nelle partite di prima delle missioni.</summary>
