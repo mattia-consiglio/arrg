@@ -37,7 +37,15 @@ namespace Arrg.Gioco
             void Elenco() { Apri(Pannello.Missioni); if (aperto == Pannello.Missioni) tutte.MarkSeen(); }
             return D("riga missione",
                 B("traguardo", Elenco, I(m == null ? "star" : Passi.Di(m.id).icona, 24), Nome(m?.title ?? "Missioni", ora), m == null ? null : T(A(m, gioco, "/") ?? "", "forte"), nuove > 0 ? T(nuove.ToString(), "avviso") : null).Chiave(m?.id),
-                premi > 0 ? B("quadro fuoco", Elenco, I("chest", 30), T(premi.ToString(), "avviso")).Guida("forziere") : null);
+                premi > 0 ? B("forziere", Elenco, I("chest", 40), T(premi.ToString(), "avviso")).Guida("forziere") : null).Vivo(SottoLoStato);
+        }
+
+        /// <summary>In verticale la missione sta sotto lo stato della nave, che cresce quando i numeri vanno a capo.</summary>
+        void SottoLoStato(VisualElement e)
+        {
+            var stato = sotto.Q(null, "stato");
+            var alto = stato == null || !radice.ClassListContains("verticale") ? new StyleLength(StyleKeyword.Null) : stato.layout.yMax + 6;
+            if (!float.IsNaN(alto.value.value) && e.style.top != alto) e.style.top = alto;
         }
 
         Nodo Riscuoti(Mission m, Action poi = null) => B("fuoco", () =>

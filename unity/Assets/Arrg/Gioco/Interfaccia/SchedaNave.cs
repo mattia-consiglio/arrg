@@ -84,7 +84,7 @@ namespace Arrg.Gioco
                 Bottone(null, "Vai", () => { s.VaiAlPorto(p.id); Chiudi(); }, true, d.length <= 0));
         })));
 
-        bool chiedeNuova;
+        bool chiedeNuova, avanzate;
 
         Nodo SchedaImpostazioni()
         {
@@ -98,18 +98,6 @@ namespace Arrg.Gioco
             Nodo Suono(string nome, string sotto, float volume, bool acceso, Action<float> cambia, Action accendi) =>
                 D("voce", Nome(nome, sotto), Cursore(volume, x => { cambia(x); partita.Applica(); }).Spento(!acceso), Quadro(acceso ? "sound" : "mute", () => { accendi(); partita.Applica(); }));
             return Scheda("Impostazioni", Chiudi, null, null,
-                T("Grafica", "capo"),
-                D("voce a-capo", Nome("Qualità", v.tutto == Insieme.Automatica ? "Si regola da sola per restare fluida" : v.tutto == Insieme.Miei ? "Regolata a mano, voce per voce" : "Regola insieme tutte le voci qui sotto"),
-                    Scelta(v.tutto, x => { v.Tutte(x); partita.Applica(); }, (Insieme.Bassa, "Bassa"), (Insieme.Media, "Media"), (Insieme.Alta, "Alta"), (Insieme.Automatica, "Automatica"))),
-                Livelli("Ombre", "Ombre del sole, della luna e delle lanterne", v.ombre, x => v.ombre = x),
-                Livelli("Luci di notte", "Quante lanterne illuminano davvero ciò che hanno intorno", v.luci, x => v.luci = x),
-                Livelli("Fumo e schizzi", "Cannonate, incendi, spruzzi e camini", v.fumo, x => v.fumo = x),
-                Livelli("Fasci dei fari", "La luce che gira nell'aria; da medio in su illumina anche il mare", v.fari, x => v.fari = x),
-                Livelli("Bagliori", "L'alone attorno a fuochi e finestre", v.bagliori, x => v.bagliori = x),
-                Livelli("Nuvole", "Lo spessore della nebbia sul mare mai visto", v.nuvole, x => v.nuvole = x, false),
-                Livelli("Dettagli", "Fin da quanto lontano si vedono erba, sassi e finiture", v.dettagli, x => v.dettagli = x, false),
-                Livelli("Nitidezza", "Quanti punti si disegnano: è ciò che pesa di più", v.nitidezza, x => v.nitidezza = x, false),
-                D("voce a-capo", Nome("Fotogrammi al secondo", "Di più è più fluido, ma scalda e consuma"), Scelta(v.fps, x => { v.fps = x; partita.Applica(); }, (60, "60"), (120, "120"))),
                 T("Suoni", "capo"),
                 Suono("Musica", "Temi di navigazione e di battaglia", v.musica, v.musicaAccesa, x => v.musica = x, () => v.musicaAccesa = !v.musicaAccesa),
                 Suono("Effetti sonori", "Mare, cannoni, monete e tocchi sui pulsanti", v.suoni, v.suoniAccesi, x => v.suoni = x, () => v.suoniAccesi = !v.suoniAccesi),
@@ -120,7 +108,21 @@ namespace Arrg.Gioco
                 D("voce", Nome(chiedeNuova ? "Cominciare una partita nuova?" : "Partita nuova", chiedeNuova ? "Quella in corso si mette da parte: potrai riprenderla da qui" : "Isole, porti, nemici e mostri in posti sempre diversi"),
                     chiedeNuova ? Bottone(null, "Annulla", () => chiedeNuova = false) : null,
                     Bottone(null, chiedeNuova ? "Comincia" : "Nuova", () => { if (chiedeNuova) partita.CambiaPartita(true); else chiedeNuova = true; }, chiedeNuova)),
-                partita.CeUnAltra && !chiedeNuova ? D("voce", Nome("Partita messa da parte", "Quella in corso prende il suo posto"), Bottone(null, "Riprendi", () => partita.CambiaPartita(false))) : null);
+                partita.CeUnAltra && !chiedeNuova ? D("voce", Nome("Partita messa da parte", "Quella in corso prende il suo posto"), Bottone(null, "Riprendi", () => partita.CambiaPartita(false))) : null,
+                T("Grafica", "capo"),
+                D("voce a-capo", Nome("Qualità", v.tutto == Insieme.Automatica ? "Si regola da sola per restare fluida" : v.tutto == Insieme.Miei ? "Regolata a mano nelle avanzate" : "Regola tutto insieme"),
+                    Scelta(v.tutto, x => { v.Tutte(x); partita.Applica(); }, (Insieme.Bassa, "Bassa"), (Insieme.Media, "Media"), (Insieme.Alta, "Alta"), (Insieme.Automatica, "Automatica"))),
+                Bottone(null, avanzate ? "Nascondi le avanzate" : "Avanzate", () => avanzate = !avanzate),
+                !avanzate ? null : Tutti(
+                    Livelli("Ombre", "Ombre del sole, della luna e delle lanterne", v.ombre, x => v.ombre = x),
+                    Livelli("Luci di notte", "Quante lanterne illuminano davvero ciò che hanno intorno", v.luci, x => v.luci = x),
+                    Livelli("Fumo e schizzi", "Cannonate, incendi, spruzzi e camini", v.fumo, x => v.fumo = x),
+                    Livelli("Fasci dei fari", "La luce che gira nell'aria; da medio in su illumina anche il mare", v.fari, x => v.fari = x),
+                    Livelli("Bagliori", "L'alone attorno a fuochi e finestre", v.bagliori, x => v.bagliori = x),
+                    Livelli("Nuvole", "Lo spessore della nebbia sul mare mai visto", v.nuvole, x => v.nuvole = x, false),
+                    Livelli("Dettagli", "Fin da quanto lontano si vedono erba, sassi e finiture", v.dettagli, x => v.dettagli = x, false),
+                    Livelli("Nitidezza", "Quanti punti si disegnano: è ciò che pesa di più", v.nitidezza, x => v.nitidezza = x, false),
+                    D("voce a-capo", Nome("Fotogrammi al secondo", "Di più è più fluido, ma scalda e consuma"), Scelta(v.fps, x => { v.fps = x; partita.Applica(); }, (60, "60"), (120, "120")))));
         }
     }
 }

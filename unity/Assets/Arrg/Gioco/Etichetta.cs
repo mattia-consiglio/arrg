@@ -35,7 +35,8 @@ namespace Arrg.Gioco
             var area = Screen.safeArea;
             var testo = new GUIContent(scritta);
             var grande = stile.CalcSize(testo);
-            var x = area.x + area.width / 2 - grande.x / 2;
+            // In orizzontale al centro ci sono la missione e il forziere: sta accanto ai pulsanti di destra.
+            var x = area.width > area.height ? area.xMax - grande.x - area.height * .15f : area.x + area.width / 2 - grande.x / 2;
             var y = Screen.height - area.yMax + 4;
             var colore = GUI.color;
             GUI.color = new Color(0, 0, 0, .4f);

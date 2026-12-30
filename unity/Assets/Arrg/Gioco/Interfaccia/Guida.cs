@@ -155,7 +155,7 @@ namespace Arrg.Gioco
         {
             var m = s.Seguita;
             var io = gioco.Player;
-            if (m == null || io == null || aiuto || s.InModifica != null || s.Festa != null || s.vittoria != null || s.lontano != null || m.met(gioco) || m.chapter > 1 && s.mostrata != m.id) { dito.Aggiorna(dt, null, null, null); return; }
+            if (m == null || io == null || aiuto || aperto == Pannello.Impostazioni || s.InModifica != null || s.Festa != null || s.vittoria != null || s.lontano != null || m.met(gioco) || m.chapter > 1 && s.mostrata != m.id) { dito.Aggiorna(dt, null, null, null); return; }
             var scoperto = aperto == Pannello.Niente && s.ricerca == null && s.livelloNuovo == null && s.manca == null;
             var passi = Passi.Ora(m, gioco);
             var arrivo = io.path.Count > 0 ? io.path[io.path.Count - 1] : (Pt?)null;

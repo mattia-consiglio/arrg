@@ -99,10 +99,14 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .palle { background-color: rgba(243, 228, 193, 0.94); }
 .poche { background-color: var(--rosso); }
 .poche Label { color: #fff1c9; }
-.missione { position: absolute; left: 372px; top: 6px; max-width: 360px; }
-.traguardo { background-color: rgba(243, 228, 193, 0.94); flex-shrink: 1; min-height: 44px; margin: 0; }
+.missione { position: absolute; left: 372px; top: 6px; }
+/* La missione è un promemoria, non un pulsante: un velo scuro sul mare, senza bordo, sempre largo uguale. Si tocca lo stesso. */
+.pulsante.traguardo { width: 212px; min-height: 38px; margin: 0; padding: 4px 6px; justify-content: flex-start; border-width: 0; border-radius: 8px; background-color: rgba(24, 16, 10, 0.5); }
+.pulsante.traguardo:active { background-color: rgba(24, 16, 10, 0.62); scale: 1; }
 .traguardo > .nome { min-width: 60px; }
-.missione > .fuoco { margin-left: 8px; }
+.traguardo Label { color: #fff1c9; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75); }
+.pulsante.forziere { width: 44px; height: 44px; min-height: 44px; margin: 0 0 0 8px; padding: 0; border-width: 0; background-color: rgba(0, 0, 0, 0); }
+.forziere > .icona { margin: 0; }
 .premi > .stretta { margin-right: 8px; }
 .centrato { -unity-text-align: middle-center; }
 
@@ -222,7 +226,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .verticale .cerca { bottom: 68px; }
 .verticale .fondo { bottom: 66px; }
 .verticale .carta { width: 96%; max-width: 96%; }
-.verticale .missione { left: 8px; right: 8px; top: 186px; max-width: 100%; }
+.verticale .missione { left: 8px; right: 8px; top: 186px; }
 .verticale .festa.semplice { padding-top: 240px; }
 .verticale .scatto { bottom: 170px; }
 .verticale .conquista { bottom: 210px; }

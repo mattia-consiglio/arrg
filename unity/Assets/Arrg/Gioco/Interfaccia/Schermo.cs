@@ -83,6 +83,8 @@ namespace Arrg.Gioco
                 if (trovato.x != null) s.Porta(trovato.g, trovato.x.id, gioco.OwnPorts.First(m => m.Buys(trovato.g)).id);
             }
             if (p[0] == "festa") s.ProvaFesta(Missions.All[p.Length > 1 ? int.Parse(p[1]) : 0].id);
+            if (p[0] == "impostazioni") avanzate = p.Length > 1;
+            if (p[0] == "premio") gioco.missions.log.met.Add(Missions.All[0].id);
             if (p[0] == "cerca") s.Cerca(new Ricerca { cosa = p.Length > 1 ? Ricerca.Cosa.Navi : Ricerca.Cosa.Merci });
         }
 
