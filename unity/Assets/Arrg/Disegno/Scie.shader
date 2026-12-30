@@ -23,6 +23,9 @@ Shader "Arrg/Scie" {
                     float orlo = smoothstep(.45, .85, abs(u)) * (1 - smoothstep(.92, 1, abs(u))), mezzo = 1 - smoothstep(.5, .95, abs(u));
                     float2 pende = -sin(fase + mosso * 1.3) * .055 * mezzo * i.corso.z * Pendenza(fase, p) - sin(storto + mosso * 1.6) * .085 * orlo * i.corso.z * Pendenza(storto, p);
                     c = Versante(pende * (.75 + mosso)); c.a *= forza * pow(1 - eta, 1.4) * (1 - smoothstep(.7, 1.8, fwidth(fase))) * smoothstep(0, .06, eta);
+                #if defined(_MARE_RICCO)
+                    c.a *= smoothstep(.3, .7, Rumore(p * .23 + 5) * .65 + Rumore(p * .8) * .35); // a chiazze, non a pettine
+                #endif
                 } else if (i.scia.w > .5) {
                     float via = u + mosso * .7, cresta = exp(-via * via * 5), rotta = .62 + .38 * cos(giro * 1.7 * i.corso.y + u * 2.4 + mosso * 2);
                     c = Versante(Pendenza(cresta * .34 * i.corso.w, p)); c.a *= forza * (1 - smoothstep(.25, 1, eta)) * (1 - smoothstep(.7, 1, abs(u)));

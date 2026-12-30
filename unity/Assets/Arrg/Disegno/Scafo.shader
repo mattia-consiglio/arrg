@@ -47,10 +47,15 @@ Shader "Arrg/Scafo" {
                 float off = (via - Cresta(s, v)) / (.3 + max(0, s) * .05), cresta = smoothstep(.05, .45, CrestaAlta(s, lungo, largo, v)) * exp(-off * off * 1.3) * smoothstep(-.4, .3, s) * (1 - smoothstep(lungo * .45, lungo, s) * .6);
                 float dentro = step(via, Cresta(s, v)) * smoothstep(0, 1, s) * v * .45, lambe = (.62 + .12 * sin(t * 1.7 + p.y * .9)) * exp(-via * (4.2 - v * 1.6)) + v * .3 * exp(-via * 1.9);
                 float2 poppa = float2(p.x / (largo * .95 + .2), (p.y + lungo * .5 + .9) / 1.9); float bolle = v * 1.05 * exp(-dot(poppa, poppa) * 1.1) * step(p.y, -lungo * .5 + .6), quanta = max(max(cresta * 1.05, dentro), max(lambe, bolle));
+            #if defined(_MARE_RICCO) // lontano dallo scafo la schiuma si sfilaccia e finisce prima del foglio su cui è disegnata
+                float strappo = (Rumore(i.mare * .9) - .5) * 1.6 + (Rumore(i.mare * 2.9) - .5) * .8, sfuma = 1 - smoothstep(.6, 3, via + strappo);
+                dentro = v * .45 * smoothstep(0, 1, s) * smoothstep(.15, -.5, via - Cresta(s, v) + strappo * .3); bolle = v * 1.05 * exp(-dot(poppa, poppa) * 1.1) * smoothstep(.9, -.3, p.y + lungo * .5);
+                quanta = max(max(cresta * 1.05, dentro), max(lambe, bolle)) * sfuma;
+            #endif
                 c = Sopra(c, half4(.15, .5, .53, clamp(quanta * .55 - .05, 0, .5))); 
             #if defined(_MARE_RICCO) // l'onda di prua si rovescia in fuori, e lungo i fianchi scorre una schiuma stirata dalla corsa
                 float rotola = v * v * exp(-max(0, s) / (lungo * .3)) * smoothstep(-.5, .2, s) * smoothstep(.95, .1, abs(via - Cresta(s, v)) / (.45 + largo * .12)), scorre = v * .5 * exp(-via * 1.4) * smoothstep(0, lungo * .3, s) * (.6 + .8 * Rumore(float2(p.x * 2.2, p.y * .45 + t * v * 2.4)));
-                half4 bianca = Bianco(i.mare, max(quanta * 1.05, max(rotola * 1.25, scorre))); c = Sopra(c, half4(bianca.rgb * (.88 + .3 * clamp(alto, 0, .7)), bianca.a * .95));
+                half4 bianca = Bianco(i.mare, max(quanta * 1.05, max(rotola * 1.25, scorre * sfuma))); c = Sopra(c, half4(bianca.rgb * (.88 + .3 * clamp(alto, 0, .7)), bianca.a * .95));
             #else
                 c = Sopra(c, half4(half3(.8, .91, .9) * (.84 + .3 * clamp(alto, 0, .7)), Pizzo(i.mare, quanta) * .94));
             #endif

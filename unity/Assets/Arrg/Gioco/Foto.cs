@@ -93,7 +93,7 @@ namespace Arrg.Gioco
             come[0] = come[0].Replace("bassa", "");
             Vector4 punto = default;
             var orlo = partita.mari.mari[0].orlo;
-            float Quanto(Vector4 q, bool scoglio) => orlo.Sum(p => (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) < 144 ? scoglio ? p.w : 1 - p.w * 3 : 0);
+            float Quanto(Vector4 q, bool scoglio) => orlo.Sum(p => (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) < 144 ? scoglio ? p.w : 1 - Mathf.Max(p.w, 0) * 3 : 0);
             Vector4 Cerca(bool scoglio) => orlo.Where((p, i) => i % 9 == 0 && Mathf.Cos(p.z) > .6f && M.Distance(new Pt(p.x, p.y), io.At) < 220).OrderByDescending(p => Quanto(p, scoglio)).First();
             if (come[0] == "nave" || come[0] == "costa")
             {

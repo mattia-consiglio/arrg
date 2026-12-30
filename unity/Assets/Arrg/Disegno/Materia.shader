@@ -55,6 +55,7 @@ Shader "Arrg/Materia" {
                 half3 orm = SAMPLE_TEXTURE2D_ARRAY(_Orm, sampler_Orm, i.uv.xy, i.k.x).rgb; s.smoothness = 1 - orm.g; s.metallic = orm.b;
                 if (i.k.y > 4.5) { s.smoothness = min(s.smoothness, .15); s.metallic = 0; } // l'osso e il ventre del serpente: opachi e ruvidi
                 s.normalTS = UnpackNormal(SAMPLE_TEXTURE2D_ARRAY(_Normali, sampler_Normali, i.uv.xy, i.k.x));
+                UNITY_BRANCH if (i.k.y < -.5 && i.ws.y < 3.6) { half2 colpo = Schiaffo(i.ws, abs(i.n.x) > abs(i.n.z) ? i.ws.z : i.ws.x); s.albedo *= lerp(1, .42, colpo.x); s.smoothness = lerp(s.smoothness, .8, colpo.y); }
             #if defined(_FOGLIA)
                 if (i.k.x > 6.5 && i.k.x < 7.5) { s.albedo = i.c.rgb; s.normalTS = half3(0, 0, 1); } // l'emblema ha già il suo colore
             #endif

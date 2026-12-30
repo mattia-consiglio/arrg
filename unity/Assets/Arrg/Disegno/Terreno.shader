@@ -42,16 +42,19 @@ Shader "Arrg/Terreno" {
                 SurfaceData s = (SurfaceData)0; s.alpha = 1; s.smoothness = .12; s.occlusion = 1; s.albedo = col * i.pesi.a;
                 half bagnato = saturate(1 - (i.ws.y - .05) / .4); half velo = 0, lucido = 0, basso = 0; half4 bianca = 0;
             #if defined(_MARE_RICCO)
+                UNITY_BRANCH if (roccia > .01 && i.ws.y < 3.4) {
+                    half2 colpo = Schiaffo(i.ws, fianco.x) * roccia; bagnato = max(bagnato, colpo.x); lucido = colpo.y * .7;
+                }
                 UNITY_BRANCH if (i.ws.y < 1.3) {
                     // L'onda che si stende sulla spiaggia: quanto è alta la sabbia dice quanto manca all'acqua per arrivarci.
-                    float2 p = NelGioco(i.ws); float su = max(0, i.ws.y) / .24 + (Rumore(p * .9) - .5) * .9 + (Rumore(p * 3.1) - .5) * .25, giro = Giro(p), onda = floor(giro), f = giro - onda, fin = Arriva(p, onda), acqua = fin * Stesa(f), dentro = acqua - su;
+                    float2 p = NelGioco(i.ws); float su = max(0, i.ws.y) / .24 + (Rumore(p * .9) - .5) * .9 + (Rumore(p * 3.1) - .5) * .25, giro = Giro(p), onda = floor(giro), f = giro - onda, fin = Arriva(p, onda), acqua = max(fin * Stesa(f), .64), dentro = acqua - su;
                     // La sabbia ricorda le ultime onde: chi è stata coperta da meno è più scura, e si riasciuga a chiazze.
-                    half umido = smoothstep(.55, .1, i.ws.y - .02); float lenta = lerp(2.4, 1, saturate(su / 3.4)) + .9 * Rumore(p * .8);
-                    for (int k = 0; k < 5; k++) { float r = Arriva(p, onda - k), eta = k + f - Lascia(su / r); if (k == 0 && f < SALE) eta = dentro > 0 ? 0 : 9; if (eta > -.05) { half preso = smoothstep(-.1, .55, r - su + (Rumore(p * 2.3) - .5) * .5); umido = max(umido, preso * (1 - smoothstep(.05, 1, eta / lenta))); lucido = max(lucido, preso * (1 - smoothstep(0, .5, eta))); } }
+                    half umido = max(bagnato * roccia, smoothstep(.55, .1, i.ws.y - .02)); float lenta = lerp(2.4, 1, saturate(su / 3.4)) + .9 * Rumore(p * .8);
+                    for (int k = 0; k < 5; k++) { float r = Arriva(p, onda - k), eta = k + f - Lascia(su / r); if (k == 0 && f < SALE) eta = dentro > 0 ? 0 : 9; if (eta > -.05) { half preso = smoothstep(-.1, .55, r - su + (Rumore(p * 2.3) - .5) * .5); umido = max(umido, (1 - roccia) * preso * (1 - smoothstep(.05, 1, eta / lenta))); lucido = max(lucido, (1 - roccia) * preso * (1 - smoothstep(0, .5, eta))); } }
                     velo = smoothstep(0, .12, dentro) * (1 - roccia); bagnato = max(umido, velo); basso = velo * exp(-su * 1.1); lucido = max(lucido, velo * .6);
                     // Il bordo bianco che avanza, la schiuma che lo segue e quella che resta sulla sabbia quando l'acqua torna indietro.
                     float orlo = smoothstep(-.05, .08, dentro) * smoothstep(.55, .1, dentro) * (1 - smoothstep(.3, .85, f)), resto = smoothstep(0, .25, fin - su) * smoothstep(1.5, .1, fin - su) * step(SALE, f) * (1 - smoothstep(.25, .95, f)) * .55;
-                    bianca = Bianco(p, max(orlo * 1.05, max(velo * Coperta(f), resto))); bianca.a *= (1 - roccia) * step(-.02, su);
+                    bianca = Bianco(p, max(orlo * 1.05, max(velo * Coperta(f), resto))); bianca.a *= 1 - roccia;
                 }
             #endif
                 s.albedo *= lerp(1, .5, bagnato); s.smoothness = lerp(.12, .7, bagnato);

@@ -2,12 +2,12 @@
 #define ARRG_MATERIA
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
-#include "Comune.hlsl"
+#include "Riva.hlsl"
 
 CBUFFER_START(UnityPerMaterial)
     half4 _Luce; half _Copre, _Lati;
 CBUFFER_END
-TEXTURE2D(_Pose); TEXTURE2D(_Versi); float _Righe;
+TEXTURE2D(_Pose); TEXTURE2D(_Versi); float _Righe, _RocceBagnate;
 #if defined(_PERSONA)
 Texture2D _Persona;
 uint4 PersonaDi(uint2 qui) { uint4 a = uint4(round(_Persona.Load(int3(qui.x * 2, qui.y, 0)) * 255)), b = uint4(round(_Persona.Load(int3(qui.x * 2 + 1, qui.y, 0)) * 255)); return uint4(a.xz + a.yw * 256, b.xz + b.yw * 256); }
@@ -74,7 +74,9 @@ V Prepara(A i) {
     o.ws = Vento(TransformObjectToWorld(i.p), i.k.zw);
 #endif
     o.n = TransformObjectToWorldNormal(i.n); o.t = half4(TransformObjectToWorldDir(i.t.xyz), i.t.w * GetOddNegativeScale());
-    o.uv = float4(i.uv, i.e); o.k = i.k.xy; o.c = half4(i.c.rgb * i.c.rgb, i.c.a);
+    o.uv = float4(i.uv, i.e); o.k = i.k.xy;
+    if (_RocceBagnate > .5 && abs(i.k.x - 17) < .5 && i.k.y < .5 && UNITY_MATRIX_M._m13 < .2) o.k.y = -1; // scogli piantati nel mare: le onde li bagnano
+    o.c = half4(i.c.rgb * i.c.rgb, i.c.a);
 #if defined(_PADRONE)
     if (i.k.y > .5 && i.k.y < 3.5) o.c.rgb *= 2 * (i.k.y < 1.5 ? UNITY_ACCESS_INSTANCED_PROP(Copie, _ColoreA) : i.k.y < 2.5 ? UNITY_ACCESS_INSTANCED_PROP(Copie, _ColoreB) : UNITY_ACCESS_INSTANCED_PROP(Copie, _ColoreC)).rgb;
     o.fascia = UNITY_ACCESS_INSTANCED_PROP(Copie, _ColoreB).rgb;

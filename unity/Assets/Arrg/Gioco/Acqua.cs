@@ -175,7 +175,7 @@ namespace Arrg.Gioco
         float campoCoste;
         bool ricca;
         /// <summary>Onde che si rompono, sabbia che si bagna e spruzzi: solo con il mare al massimo.</summary>
-        public bool Ricca { get => ricca; set { ricca = value; Shader.SetKeyword(GlobalKeyword.Create("_MARE_RICCO"), value); } }
+        public bool Ricca { get => ricca; set { ricca = value; Shader.SetKeyword(GlobalKeyword.Create("_MARE_RICCO"), value); Shader.SetGlobalFloat("_RocceBagnate", value ? 1 : 0); } }
         public void Libera() => coste.Dispose();
 
         /// <summary>Gli spruzzi di prua e quelli della costa. Qui si dice solo dove: il resto lo fa la scheda grafica.</summary>

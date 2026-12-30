@@ -23,7 +23,7 @@ Shader "Arrg/Spruzzi" {
             float Fianco(float y, float lungo, float largo) { float k = saturate(2 * y / lungo); return abs(y) > lungo * .5 ? 0 : largo * .88 * pow(max(0, 1 - pow(k, 2.1)), .72); }
 
             V Punta(uint v : SV_VertexID, uint n : SV_InstanceID) {
-                V o = (V)0; o.cs = float4(2, 2, 2, 1); uint k = v / 6; v %= 6; bool nebbia = k % (_Costa < .5 ? 7 : 4) == 0;
+                V o = (V)0; o.cs = float4(2, 2, 2, 1); uint k = v / 6; v %= 6; bool nebbia = k % (_Costa < .5 ? 7 : 3) == 0;
                 float2 a = float2(v == 1 || v == 2 || v == 4 ? 1 : -1, v == 2 || v == 4 || v == 5 ? 1 : -1); float t, vita, grande, fitto; float2 p, va; float alto, su, cade = 9;
                 if (_Costa < .5) {
                     float4 d = _Dove[n], s = _Scafo[n]; float lungo = s.x, largo = s.y, corsa = _Corsa[n], veloce = saturate(corsa / 9); if (corsa < 1.5) return o;
@@ -32,26 +32,26 @@ Shader "Arrg/Spruzzi" {
                     // La prua beccheggia: quando ricade nell'onda l'acqua si alza a ventaglio.
                     float batte = .62 + .6 * smoothstep(-.1, .9, sin(((_OraNavi - t) * 1.3 + s.w) * .8 + .6)), forza = veloce * veloce * (.55 + largo * .22) * batte; if (forza < .03 || h.w > .25 + forza) return o;
                     float lato = k & 1 ? 1 : -1, dietro = h.x * h.x * lungo * .34, fianco = Fianco(lungo * .5 - dietro, lungo, largo);
-                    float2 parte = float2(lato * (fianco + .12), lungo * .5 - dietro), spinta = float2(lato * (1.2 + 4.2 * h.y) * sqrt(forza), corsa * (.55 + .25 * h.z)); // la goccia corre ancora un po' con la nave
+                    float2 parte = float2(lato * (fianco + .12), lungo * .5 - dietro), spinta = float2(lato * (1.8 + 4 * h.y) * sqrt(forza), corsa * (.55 + .25 * h.z)); // la goccia corre ancora un po' con la nave
                     alto = .15; su = (2 + 5 * g.x * g.x + 1.4 * g.y) * sqrt(forza) * (1 - .6 * dietro / (lungo * .34)); if (nebbia) { su *= .75; cade = 7; }
                     float2 qui = parte + spinta * t - float2(0, corsa * t);
-                    qui.x = lato * max(abs(qui.x), Fianco(qui.y, lungo, largo) + .1 + h.y * .25); // scivola lungo lo scafo che si allarga: mai sopra il ponte
+                    qui.x = lato * max(abs(qui.x), Fianco(qui.y, lungo, largo) + .1 + h.y * .25 + (nebbia ? .35 : 0)); // scivola lungo lo scafo che si allarga: mai sopra il ponte
                     float si = sin(d.z), co = cos(d.z); p = d.xy + float2(si, co) * qui.y + float2(co, -si) * qui.x; va = float2(si, co) * spinta.y + float2(co, -si) * spinta.x;
-                    grande = nebbia ? lerp(.16, .5, frac(giro)) * (.6 + forza * .5) : (.014 + .042 * g.z * g.z * g.z) * (.8 + forza * .4); fitto = (nebbia ? .9 * saturate(forza * 1.4) : .95) * d.w;
+                    grande = nebbia ? lerp(.16, .5, frac(giro)) * (.6 + forza * .5) : (.012 + .028 * g.z * g.z * g.z) * (.8 + forza * .4); fitto = (nebbia ? .9 * saturate(forza * 1.4) : .95) * d.w;
                 } else {
-                    float4 r = _Coste[n]; float2 fuori = float2(sin(r.z), cos(r.z)), lungo = float2(fuori.y, -fuori.x); float4 h = Caso(float3(k, r.xy)); bool scoglio = r.w > .35;
+                    float4 r = _Coste[n]; float2 fuori = float2(sin(r.z), cos(r.z)), lungo = float2(fuori.y, -fuori.x); float4 h = Caso(float3(k, r.xy)); bool scoglio = r.w > .35; if (r.w < 0) return o;
                     // Sulla sabbia le gocce saltano dalla cresta che si rompe, sugli scogli da dove l'onda sbatte.
-                    float via = scoglio ? 1.5 + h.x * 2.4 : 1.8 + h.x * 3.2; p = r.xy + fuori * via + lungo * (h.y - .5) * 1.4; float giro = GiroV(p) + via / 7.5, numero = floor(giro), grossa = Grossa(p, numero - 1);
-                    float4 g = Caso(float3(k + 300, numero % 977, r.x + r.y)); t = frac(giro) / GIRI_AL_SECONDO - g.w * (scoglio ? .35 : .1); vita = (scoglio ? 1.7 : .5) * (nebbia ? .75 : 1); if (nebbia && !scoglio) return o;
+                    float via = scoglio ? 1.5 + h.x * 2.4 : 1 + h.x * 6; p = r.xy + fuori * via + lungo * (h.y - .5) * 1.4; float giro = GiroV(p) + via / 7.5, numero = floor(giro), grossa = Grossa(p, numero - 1);
+                    float4 g = Caso(float3(k + 300, numero % 977, r.x + r.y)); t = frac(giro) / GIRI_AL_SECONDO - g.w * (scoglio ? .35 : .1); vita = (scoglio ? 1.7 : .5) * (nebbia ? .75 : 1);
                     if (t < 0 || t > vita || g.x > (scoglio ? .4 : .15) + grossa * .75) return o;
-                    float forza = scoglio ? .6 + .5 * grossa : .35 + .65 * grossa; alto = scoglio ? .1 : .2; su = scoglio ? (2.2 + 4.6 * g.y * g.y + 1.2 * g.z) * forza : (.7 + 1.5 * g.y) * forza; if (nebbia) { su *= .8; cade = 7; }
-                    va = fuori * (scoglio ? .3 + g.z * 1.5 : -1.3 - g.z * .7) + lungo * (h.z - .5) * 1.6; p += va * t;
-                    grande = nebbia ? lerp(.28, scoglio ? .95 : .5, t / vita) * forza : (.014 + .034 * h.w * h.w * h.w) * (scoglio ? 1.25 : .9); fitto = .95;
+                    float forza = scoglio ? .6 + .5 * grossa : .35 + .65 * grossa; alto = .1; su = scoglio ? (2.2 + 4.6 * g.y * g.y + 1.2 * g.z) * forza : (.8 + 1.7 * g.y) * forza; if (nebbia) { su *= .8; cade = 7; }
+                    va = fuori * (scoglio ? .3 + g.z * 1.5 : -1.1 - g.z * .5) + lungo * (h.z - .5) * 1.6; p += va * t;
+                    grande = nebbia ? lerp(scoglio ? .28 : .22, scoglio ? .95 : .42, t / vita) * forza : (.012 + .022 * h.w * h.w * h.w) * (scoglio ? 1.25 : .9); fitto = scoglio ? .95 : .8;
                 }
                 float y = alto + su * t - .5 * cade * t * t; if (y < 0 && !nebbia) return o;
                 float eta = t / vita; float3 ws = float3(-p.x, max(y, .1), p.y), vs = TransformWorldToView(ws); float4 centro = TransformWorldToHClip(ws); float2 q = a;
                 { float2 dir = mul((float3x3)UNITY_MATRIX_V, float3(-va.x, su - cade * t, va.y)).xy; float l = length(dir); dir = l > .01 ? dir / l : float2(0, 1); q = float2(-dir.y, dir.x) * a.x + dir * a.y * (nebbia ? 1.45 : 1 + min(l * .2, 3.5)); }
-                vs += float3(q * grande, nebbia ? grande : .1); o.cs = mul(UNITY_MATRIX_P, float4(vs, 1)); o.qui = float3(a, mul(UNITY_MATRIX_I_V, float4(vs, 1)).y); o.k = float3(eta, frac(k * .618 + n * .37), nebbia);
+                vs += float3(q * grande, nebbia ? grande * 1.8 : .1); o.cs = mul(UNITY_MATRIX_P, float4(vs, 1)); o.qui = float3(a, mul(UNITY_MATRIX_I_V, float4(vs, 1)).y); o.k = float3(eta, frac(k * .618 + n * .37), nebbia);
                 o.c = half4(Vela(half3(1.35, 1.48, 1.48) * LuceQui(ws, centro), ws), fitto * (1 - Foschia(p) * .9)); return o;
             }
             half4 Colore(V i) : SV_Target {
@@ -59,8 +59,8 @@ Shader "Arrg/Spruzzi" {
                 if (i.k.z > .5) { // un ventaglio: tante gocce fitte al centro e rade ai bordi, tenute insieme da un velo che si apre
                     half bordo = saturate(1 - r), a = bordo * bordo * .5 * (1 - eta);
                     [unroll] for (int s = 0; s < 3; s++) {
-                        float2 q = (i.qui.xy * float2(1, .62) + i.k.y * float2(17.3, 9.1) + s * 3.7) * (4.6 + s * 4); float4 h = Caso(float3(floor(q), s + floor(i.k.y * 64)));
-                        half raggio = (.2 + .3 * h.z) * smoothstep(h.w * .75, h.w * .75 + .25, bordo * (1.5 - eta * .7)); a = max(a, smoothstep(raggio, raggio * .45, length(frac(q) - .32 - .36 * h.xy)) * step(.02, raggio) * (1 - .15 * s));
+                        float gira = (frac(i.k.y * 7.7 + s * .37) - .5) * 1.1; float2 q = mul(float2x2(cos(gira), -sin(gira), sin(gira), cos(gira)), i.qui.xy) * float2(1, .62) * (4.8 + s * 4.4) + i.k.y * float2(173, 91) + s * 3.7; q.x += frac(sin(floor(q.y) * 12.99) * 437.5); float4 h = Caso(float3(floor(q), s + floor(i.k.y * 64)));
+                        half raggio = (.12 + .34 * h.z * h.z) * smoothstep(h.w * .75, h.w * .75 + .25, bordo * (1.5 - eta * .7)); a = max(a, smoothstep(raggio, raggio * .45, length(frac(q) - .22 - .56 * h.xy)) * step(.02, raggio) * (1 - .15 * s));
                     }
                     a *= smoothstep(0, .06, eta) * (1 - eta * eta * eta) * smoothstep(0, .35, i.qui.z) * i.c.a; return half4(i.c.rgb * a, a);
                 }

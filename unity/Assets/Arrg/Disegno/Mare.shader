@@ -59,7 +59,7 @@ Shader "Arrg/Mare" {
                 blu *= 1 + clamp(chiaro * 1.25 + (cresta - .5) * .9, -.5, .8) * largo * calmo;
                 blu += half3(.01, .085, .09) * smoothstep(.52, .8, cresta) * largo * calmo;
                 blu += half3(.24, .35, .39) * smoothstep(.36, .8, chiaro) * largo * calmo * .6;
-                half3 mare = blu * tinta; half schiuma = 0; half2 pendio = 0;
+                half3 mare = blu * tinta; float alza = 0; half schiuma = 0; half2 pendio = 0;
                 UNITY_BRANCH if (riva < 19) {
                 #if defined(_MARE_RICCO)
                     if (terra < muro) riva = max(Liscia((p - _Centro.xy) / PASSO + .5), .02); // qui il mare si vede, quindi è mare anche dove la riva passa per un pelo
@@ -88,10 +88,11 @@ Shader "Arrg/Mare" {
                     // Quando si chiude, il bianco rotola in testa e si lascia dietro una coperta di schiuma che si buca e si sfilaccia.
                     float testa = max(smoothstep(.9, .97, dietro), 1 - smoothstep(.02, .16, dietro)), coperta = pow(1 - dietro, 1.6) * smoothstep(9, 2, riva); float2 tira = p - largoVerso * (riva * .4);
                     float fresca = 1 - frac(Giro(p)), quanta = chiude * max(testa * (.75 + .4 * Rumore(p * 1.7 - t * .3)), coperta * .72); quanta = max(quanta, filo * vivo * smoothstep(.5, .8, increspa) * .55);
-                    quanta = max(quanta, scoglio * smoothstep(3.6, .4, riva + (increspa - .5)) * (.35 + .75 * fresca * fresca)); // attorno agli scogli ribolle dopo ogni colpo
+                    quanta = max(quanta, scoglio * smoothstep(5.6, 2, riva + (increspa - .5) * 2.4) * (.42 + .75 * fresca)); // attorno agli scogli ribolle dopo ogni colpo
                     quanta = max(quanta, smoothstep(1.3, .1, riva + (Rumore(p * 1.4 + float2(t * .3, -t * .2)) - .5) * .9) * (.3 + .55 * fresca) * smoothstep(-1.4, .1, riva));
                     // Sul filo della sabbia acqua e schiuma sono le stesse del velo che sale sulla spiaggia: così non si vede dove finisce uno e comincia l'altro.
                     float passo1 = 1 - fresca, unisce = smoothstep(2.6, .1, riva) * (1 - scoglio); quanta = lerp(quanta, Coperta(passo1), unisce); mare = lerp(mare, ACQUA_BASSA * tinta, unisce);
+                    alza = unisce * .6; // sul filo la sabbia, un dito più alta, non deve fare ombra sull'acqua
                     half4 bianca = Bianco(tira, quanta); bianca.a *= .94 - _Mappa * .35; mare = lerp(mare, bianca.rgb, bianca.a); schiuma = bianca.a;
                 #else
                     schiuma = rompe * max(filo * (.55 + .45 * smoothstep(.3, .6, Rumore(p * 1.7 - t * .2))), Pizzo(p, max(1 - dietro * 1.5, 0)) * .8);
@@ -111,7 +112,7 @@ Shader "Arrg/Mare" {
                     half3 misto = lerp(sqrt(mare), sqrt(alone), forte); mare = misto * misto;
                 }
                 half2 g = pende * .55 + (e.yx - .5) * .35 - pendio * .5; half3 n = normalize(half3(g.x, 1, -g.y) * half3(calmo, 1, calmo));
-                float3 mosso = i.ws + float3(g.x, 0, g.y) * .5; // le onde muovono il bordo delle ombre
+                float3 mosso = i.ws + float3(g.x * .5, alza, g.y * .5); // le onde muovono il bordo delle ombre
                 InputData inputData = Punto(i.ws, i.cs, n); inputData.shadowCoord = TransformWorldToShadowCoord(mosso);
                 half3 v = inputData.viewDirectionWS; Light sole = GetMainLight(inputData.shadowCoord); half lucido = 1 - schiuma;
                 half3 luce = SampleSH(half3(0, 1, 0)) + sole.color * (saturate(dot(half3(n.x * .5, 1, n.z * .5), sole.direction)) * sole.shadowAttenuation);

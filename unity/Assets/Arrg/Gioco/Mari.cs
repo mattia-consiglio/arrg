@@ -245,8 +245,14 @@ namespace Arrg.Gioco
                     float dx = A(i + 2, j) - A(i - 2, j), dz = A(i, j + 2) - A(i, j - 2), quanto = Mathf.Sqrt(dx * dx + dz * dz);
                     if (quanto < 8) continue;
                     // Dal centro della casella ci si sposta fino alla riva vera.
-                    float via = (40 - qui) / 10f;
-                    punti.Add(new Vector4((float)centro.x + (i + .5f - Lato / 2f) * metro + dx / quanto * via, (float)centro.z + (j + .5f - Lato / 2f) * metro + dz / quanto * via, Mathf.Atan2(dx, dz), dati[(j * Lato + i) * 4 + 2] / 255f));
+                    float via = (40 - qui) / 10f, scoglio = dati[(j * Lato + i) * 4 + 2] / 255f;
+                    // Dove la costa fa una piega la distanza dalla riva non cresce dritta: lì gli spruzzi cadrebbero fuori dalla cresta, e non si fanno.
+                    if (scoglio <= .35f)
+                    {
+                        int ci = Mathf.RoundToInt(i + dx / quanto * (via + 3) / metro), cj = Mathf.RoundToInt(j + dz / quanto * (via + 3) / metro);
+                        if (ci < 0 || cj < 0 || ci >= Lato || cj >= Lato || Mathf.Abs(A(ci, cj) - 70) > 6) scoglio = -1;
+                    }
+                    punti.Add(new Vector4((float)centro.x + (i + .5f - Lato / 2f) * metro + dx / quanto * via, (float)centro.z + (j + .5f - Lato / 2f) * metro + dz / quanto * via, Mathf.Atan2(dx, dz), scoglio));
                 }
             return punti.ToArray();
         }
