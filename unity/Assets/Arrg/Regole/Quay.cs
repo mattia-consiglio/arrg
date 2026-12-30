@@ -59,6 +59,9 @@ namespace Arrg.Regole
             return Place(port, (index % 2 != 0 ? 14 : -14) * open, 22 + 13 * Math.Floor((index - 1) / 2.0));
         }
 
+        /// <summary>Una cala appartata, lontana dal molo e dai cannoni delle torri: qui i contrabbandieri aspettano le barche del porto.</summary>
+        public static Pt CoveBerth(IReadOnlyList<Island> islands, Port port, int index) => Place(port, -(40 + 13 * index) * OpenSide(islands, port), 14);
+
         /// <summary>Al largo del pontile, in linea con il posto di ormeggio: da qui si entra di poppa e si esce di prua.</summary>
         public static Pt ApproachTo(Port port, int level, Category category, double side) =>
             Place(port, Math.Sign(side) * Offside(level, category), PierEnd + Data.ShipLength(level) / 2 + 3);

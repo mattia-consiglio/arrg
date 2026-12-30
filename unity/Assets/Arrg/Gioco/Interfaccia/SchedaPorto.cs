@@ -207,7 +207,7 @@ namespace Arrg.Gioco
                 var ora = scambio ??= new Goods();
                 ora[g] = Math.Max(-Progress.UnitsOf(io.cargo, g), Math.Min(Progress.MostOf(g, io, ora, p), quanto));
             }
-            yield return D("riga", I("hold", 26), Stiva(io.cargo, stiva, t), T($"{Progress.CargoUsed(io.cargo) + Progress.TradeSize(t):0}/{Capienza(stiva)}"));
+            yield return D("riga", I("hold", 26), Stiva(io.cargo, stiva, t), T($"{Progress.UsedAfter(io.cargo, t):0}/{Capienza(stiva)}"));
             yield return T("Con + compri, con − vendi quello che hai a bordo. Poi conferma.", "nota");
             var rifiutate = Data.AllGoods.Where(g => io.cargo[g] >= 1 && !Progress.BuysHere(p, g)).ToList();
             if (rifiutate.Count > 0)

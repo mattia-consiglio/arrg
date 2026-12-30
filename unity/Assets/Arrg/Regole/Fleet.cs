@@ -21,7 +21,9 @@ namespace Arrg.Regole
         public double seconds;
         /// <summary>Probabilità che un giro intero fili liscio, mai più del 99%.</summary>
         public double chance;
-        /// <summary>Non attraversa nessuna zona di caccia.</summary>
+        /// <summary>Secondi di navigazione di ogni tratto.</summary>
+        public double[] times;
+        /// <summary>Non attraversa nessuna zona di caccia, e non tocca porti nemici.</summary>
         public bool quiet;
     }
 
@@ -60,7 +62,11 @@ namespace Arrg.Regole
         int PlaceOf(Route route) => game.world.routes.FindIndex(r => r.id == route.id);
 
         /// <summary>Ogni rotta ha un posto suo, di lato al molo che resta libero per il giocatore.</summary>
-        public Pt Berth(Port port, Route route) => game.navigator.NearestSea(Quay.TraderBerth(game.world.islands, port, PlaceOf(route)));
+        public Pt Berth(Port port, Route route)
+        {
+            var place = Math.Max(0, PlaceOf(route));
+            return game.navigator.NearestSea(port.owner == Owner.Enemy ? Quay.CoveBerth(game.world.islands, port, place) : Quay.TraderBerth(game.world.islands, port, place));
+        }
 
         List<Pt> Chain(Pt from, IEnumerable<Pt> points)
         {
@@ -79,7 +85,7 @@ namespace Arrg.Regole
             // Il carico minimo non cambia la strada.
             foreach (var s in route.stops)
             {
-                key.Append(s.portId).Append(',').Append((int)s.deliver).Append(',').Append(s.load == null ? -1 : (int)s.load).Append(s.collect ? "c" : "");
+                key.Append(s.portId).Append(',').Append((int)s.deliver).Append(',').Append(s.load == null ? -1 : (int)s.load).Append(s.collect ? "c" : "").Append(s.dark ? "d" : "").Append(portOf(s.portId).owner == Owner.Enemy ? "e" : "").Append(s.dose.ToString("R"));
                 foreach (var p in s.via) key.Append(' ').Append(p.x.ToString("R")).Append(' ').Append(p.z.ToString("R"));
                 key.Append(';');
             }
@@ -103,7 +109,8 @@ namespace Arrg.Regole
             var legs = stops.Select((stop, i) => Chain(berths[i], stop.via.Append(berths[(i + 1) % berths.Count]))).ToList();
             var trips = Itinerary.TripsOf(stops, portOf);
             bool Loaded(int leg) => trips.Any(t => t.from < t.to ? t.from <= leg && leg < t.to : leg >= t.from || leg < t.to);
-            double sailing = 0, exposure = 0;
+            var exposure = 0.0;
+            var times = new double[legs.Count];
             var guarded = M.Pow(Escorted, escorts);
             for (var i = 0; i < legs.Count; i++)
             {
@@ -114,7 +121,7 @@ namespace Arrg.Regole
                 foreach (var to in legs[i])
                 {
                     var d = M.Distance(at, to);
-                    sailing += d / speed;
+                    times[i] += d / speed;
                     var steps = (int)Math.Max(1, Math.Ceiling(d / 3));
                     for (var k = 0; k < steps; k++)
                     {
@@ -129,7 +136,56 @@ namespace Arrg.Regole
                 }
             }
             route.planKey = key;
-            return route.plan = new RoutePlan { legs = legs, seconds = sailing + legs.Count * MinStop, chance = Math.Min(0.99, M.Exp(-exposure)), quiet = exposure == 0 };
+            return route.plan = new RoutePlan
+            {
+                legs = legs, times = times, seconds = Lasting(stops, times), chance = Math.Min(0.99, M.Exp(-exposure)),
+                quiet = exposure == 0 && !stops.Exists(s => portOf(s.portId).owner == Owner.Enemy),
+            };
+        }
+
+        /// <summary>Durata di un giro. Chi fa contrabbando a volte aspetta prima di partire: si fa la media di qualche giorno.</summary>
+        double Lasting(List<Stop> stops, double[] times)
+        {
+            const int rounds = 6;
+            var visits = new double?[stops.Count];
+            double t = 0, first = 0;
+            for (var round = 0; round <= rounds; round++)
+            {
+                if (round == 1) first = t;
+                for (var i = 0; i < times.Length; i++)
+                {
+                    var next = (i + 1) % stops.Count;
+                    var last = visits[next];
+                    t += MinStop;
+                    t += Patience(stops, i, t, times[i], last == null ? 0 : last.Value + Smuggling.DoseOf(stops[next]) * Smuggling.Renewal - t) + times[i];
+                    visits[next] = t;
+                }
+            }
+            return (t - first) / rounds;
+        }
+
+        /// <summary>
+        /// Quanto aspettare alla tappa `i` prima di andare in un porto nemico: che sia di nuovo rifornito, tra `restock`
+        /// secondi, e che ci si arrivi col buio se così è stato chiesto. Tornare prima vorrebbe dire rischiare per niente.
+        /// </summary>
+        double Patience(List<Stop> stops, int i, double time, double travel, double restock)
+        {
+            var next = stops[(i + 1) % stops.Count];
+            var goal = portOf(next.portId);
+            // Fermarsi ad aspettare in un porto nemico sarebbe peggio.
+            if (goal.owner != Owner.Enemy || portOf(stops[i].portId).owner == Owner.Enemy) return 0;
+            var ready = Math.Max(0, restock - travel);
+            return next.dark && Seas.In(game.world, goal.dock).Rule != SeaRule.Night ? ready + Smuggling.UntilDark(time + ready, travel) : ready;
+        }
+
+        /// <summary>Secondi che una nave in un porto del giocatore aspetta ancora prima di andare da un nemico, 0 se non aspetta.</summary>
+        public double Lingers(Route route)
+        {
+            var stops = route.stops;
+            if (route.waiting == null || stops.Count < 2 || ShipOf(route) == null) return 0;
+            var goal = portOf(stops[(route.next + 1) % stops.Count].portId);
+            if (goal.owner != Owner.Enemy) return 0;
+            return Patience(stops, route.next, game.world.time, Plan(route).times[route.next], Smuggling.NoticeOf(goal) * Smuggling.Renewal);
         }
 
         /// <summary>Vero se in quel punto un mercantile può essere avvistato.</summary>
@@ -197,13 +253,23 @@ namespace Arrg.Regole
             }
 
             route.waiting += dt;
+            if (port.owner == Owner.Enemy)
+            {
+                // Lo scambio si fa appena arrivati: poi si va via senza dare nell'occhio.
+                if (route.waiting >= MinStop) Depart(route, ship);
+                return;
+            }
             var stats = Data.StatsFor(ship);
             ship.hp = Math.Min(stats.maxHp, ship.hp + stats.maxHp * Repair * dt);
             if (route.stops.Count < 2) return;
             Load(route, ship);
-            if (route.waiting < MinStop || ship.hp < stats.maxHp || Awaited(route) != null) return;
-            if (stop.load != null && stop.least == 0 && route.waiting < MaxStop && Progress.CargoUsed(ship.cargo) < stats.hold / 2) return;
-            // Riparte.
+            if (route.waiting < MinStop || ship.hp < stats.maxHp || Awaited(route) != null || Lingers(route) > 0) return;
+            if (stop.load != null && stop.least == 0 && route.waiting < MaxStop && Progress.CargoUsed(ship.cargo) < stats.hold / 2 && Progress.UnitsOf(ship.cargo, stop.load.Value) < Cap(route.stops, route.next)) return;
+            Depart(route, ship);
+        }
+
+        void Depart(Route route, Ship ship)
+        {
             var leg = Plan(route).legs[route.next];
             route.next = (route.next + 1) % route.stops.Count;
             route.waiting = null;
@@ -222,6 +288,7 @@ namespace Arrg.Regole
             var stops = route.stops;
             var next = route.next;
             var port = portOf(stops[next].portId);
+            if (port.owner == Owner.Enemy) { Smuggle(route, ship, port); return; }
             double gold = 0, chests = 0;
             if (next == 0)
             {
@@ -242,7 +309,7 @@ namespace Arrg.Regole
                 ship.cargo[id] -= kept;
                 port.stock[id] += kept;
                 var left = units - kept;
-                var amount = fate == Fate.Sell ? Math.Ceiling(left / Itinerary.SalesFrom(stops, next, id, portOf)) : Math.Min(left, Math.Floor(Production.RoomFor(port, id)));
+                var amount = fate == Fate.Stock ? 0 : fate == Fate.Sell ? Math.Ceiling(left / Itinerary.SalesFrom(stops, next, id, portOf)) : Math.Min(left, Math.Floor(Production.RoomFor(port, id)));
                 ship.cargo[id] = Math.Max(0, ship.cargo[id] - amount);
                 if (fate == Fate.Sell) gold += amount * Progress.SellPrice(id, port);
                 else port.stock[id] += amount;
@@ -255,6 +322,81 @@ namespace Arrg.Regole
             game.world.events.Add(new GameEvent(EventType.Sold) { gold = gold, flag = chests > gold / 2, portId = port.id, at = ship });
         }
 
+        /// <summary>Uno scambio di nascosto in un porto nemico: si vende, si compra, e si spera che nessuno se ne accorga.</summary>
+        void Smuggle(Route route, Ship ship, Port port)
+        {
+            var world = game.world;
+            var stops = route.stops;
+            var next = route.next;
+            var stop = stops[next];
+            var dose = Smuggling.DoseOf(stop);
+            var contact = port.contact;
+            var captain = game.Captain;
+            var earned = 0.0;
+            foreach (var id in Data.AllGoods)
+            {
+                var units = Progress.UnitsOf(ship.cargo, id);
+                if (units == 0 || Itinerary.FateAt(stops, next, id, portOf) != Fate.Sell) continue;
+                var amount = Math.Min(Math.Ceiling(units / Itinerary.SalesFrom(stops, next, id, portOf)), Smuggling.RoomAt(port, contact.sold, dose, id));
+                ship.cargo[id] = Math.Max(0, ship.cargo[id] - amount);
+                contact.sold += amount * Data.Of(id).size;
+                earned += amount * Smuggling.PriceOf(id, port);
+            }
+            earned = Math.Floor(earned);
+            double paid = 0, bought = 0;
+            var good = stop.load ?? Good.Food;
+            if (stop.load != null && Smuggling.OffersOf(port).Contains(good) && Carries(stops, next))
+            {
+                var purse = Math.Floor(captain?.gold ?? 0);
+                var price = Smuggling.CostOf(good, port);
+                var space = Math.Floor((Data.StatsFor(ship).hold - Progress.CargoUsed(ship.cargo)) / Data.Of(good).size);
+                var amount = Math.Min(space, Math.Min(Smuggling.RoomAt(port, contact.bought, dose, good), Math.Floor(purse / price)));
+                if (amount > 0)
+                {
+                    paid = Math.Min(purse, Math.Ceiling(amount * price));
+                    bought = amount;
+                    contact.bought += amount * Data.Of(good).size;
+                    ship.cargo[good] += amount;
+                }
+            }
+            // Una nave che non ha trattato niente è solo di passaggio.
+            if (bought == 0 && earned == 0) return;
+            if (captain != null) captain.gold -= paid;
+            if (game.Random() < Smuggling.RiskOf(Smuggling.NoticeOf(port), Seas.NightIn(world.time, Seas.In(world, port.dock).Rule)))
+            {
+                var lost = Progress.CargoUsed(ship.cargo);
+                ship.cargo = new Goods();
+                route.earned -= paid;
+                Smuggling.Shame(contact);
+                world.events.Add(new GameEvent(EventType.Caught) { portId = port.id, shipId = ship.id, lost = lost, paid = paid, flag = game.Chase(port, ship) });
+                // Via subito: finita la fuga riprende dalla tappa dopo, non torna da chi l'ha scoperto.
+                Depart(route, ship);
+                return;
+            }
+            if (captain != null) captain.gold += earned;
+            route.earned += earned - paid;
+            var before = Smuggling.StandingOf(port);
+            Smuggling.Reward(contact);
+            var after = Smuggling.StandingOf(port);
+            world.events.Add(new GameEvent(EventType.Smuggled) { portId = port.id, good = good, amount = bought, paid = paid, gold = earned, text = after == before ? null : after.name, at = ship });
+        }
+
+        /// <summary>Quanta merce ha senso caricare a una tappa: un porto nemico ne prende poca, e quella in più rischierebbe per niente.</summary>
+        public double Cap(List<Stop> stops, int i)
+        {
+            if (stops[i].load == null) return double.PositiveInfinity;
+            var size = Data.Of(stops[i].load.Value).size;
+            var sum = 0.0;
+            foreach (var trip in Itinerary.TripsOf(stops, portOf))
+            {
+                if (trip.from != i) continue;
+                var port = portOf(stops[trip.to].portId);
+                if (port.owner != Owner.Enemy) return double.PositiveInfinity;
+                sum += Math.Floor(Smuggling.LimitOf(port) * Smuggling.DoseOf(stops[trip.to]) / size + 1e-6);
+            }
+            return sum;
+        }
+
         /// <summary>Vero se la merce che si carica a quella tappa interessa a qualcuno: altrimenti resterebbe in stiva per sempre.</summary>
         bool Carries(List<Stop> stops, int i) => stops[i].load != null && Itinerary.TripsOf(stops, portOf).Exists(t => t.from == i);
 
@@ -263,13 +405,28 @@ namespace Arrg.Regole
         {
             var stop = route.stops[route.next];
             var ship = ShipOf(route);
-            if (ship == null || route.waiting == null || route.stops.Count < 2 || stop.load == null || stop.least == 0 || !Carries(route.stops, route.next)) return null;
+            if (ship == null || route.waiting == null || route.stops.Count < 2 || stop.load == null || stop.least == 0 || portOf(stop.portId).owner == Owner.Enemy || !Carries(route.stops, route.next)) return null;
             var good = stop.load.Value;
             var aboard = Progress.UnitsOf(ship.cargo, good);
             // Più di così in stiva non entra: con la nave piena si parte comunque.
-            var room = Math.Max(0, Math.Floor((Data.StatsFor(ship).hold - Progress.CargoUsed(ship.cargo)) / Data.Of(good).size));
-            var need = Math.Min(stop.least, aboard + room);
+            var room = Math.Max(0, RoomFor(route, ship, good));
+            var need = Math.Min(Math.Min(stop.least, aboard + room), Cap(route.stops, route.next));
             return aboard < need ? (good, aboard, need) : ((Good, double, double)?)null;
+        }
+
+        /// <summary>Quanto si può ancora caricare di una merce. Di palle solo quante ne mancano alle tappe dopo, o la stiva resterebbe sempre piena.</summary>
+        double RoomFor(Route route, Ship ship, Good good)
+        {
+            var space = Math.Floor((Data.StatsFor(ship).hold - Progress.CargoUsed(ship.cargo)) / Data.Of(good).size);
+            if (!Ammo.Is(good)) return space;
+            var lacking = 0.0;
+            foreach (var trip in Itinerary.TripsOf(route.stops, portOf))
+            {
+                if (trip.from != route.next) continue;
+                if (trip.fate != Fate.Stock) return space;
+                lacking += Materials.LackingOf(portOf(route.stops[trip.to].portId), good);
+            }
+            return Math.Min(space, lacking - ship.cargo[good]);
         }
 
         void Load(Route route, Ship ship)
@@ -280,7 +437,7 @@ namespace Arrg.Regole
             if (stop.load == null || !Carries(route.stops, route.next)) return;
             var good = stop.load.Value;
             // Ciò che serve qui per il prossimo miglioramento non parte.
-            var amount = Math.Min(Math.Floor(port.stock[good] - Materials.ReserveOf(port, good)), Math.Floor((Data.StatsFor(ship).hold - Progress.CargoUsed(ship.cargo)) / Data.Of(good).size));
+            var amount = Math.Min(Cap(route.stops, route.next) - Progress.UnitsOf(ship.cargo, good), Math.Min(Math.Floor(port.stock[good] - Materials.ReserveOf(port, good)), RoomFor(route, ship, good)));
             if (amount <= 0) return;
             port.stock[good] -= amount;
             ship.cargo[good] += amount;

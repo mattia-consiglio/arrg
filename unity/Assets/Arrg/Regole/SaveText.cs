@@ -26,9 +26,9 @@ namespace Arrg.Regole
         static readonly string[] goods =
         {
             "food", "water", "rum", "cane", "wood", "iron", "grain", "flour", "biscuit", "plank", "ingot", "cannon", "ration", "cotton", "cloth",
-            "nugget", "bullion", "jewel", "claw", "tooth", "ink", "glow", "lamp", "scale", "heart", "moon", "salt", "bone",
+            "nugget", "bullion", "jewel", "scrap", "bound", "ball", "claw", "tooth", "ink", "glow", "lamp", "scale", "heart", "moon", "salt", "bone",
         };
-        static readonly string[] gears = { "hull", "guns", "sails", "armour" }, works = { "store", "work", "step", "tower" };
+        static readonly string[] gears = { "hull", "guns", "sails", "armour" }, works = { "store", "work", "step", "tower" }, workshops = { "wood", "iron", "both" };
         static readonly string[] posts = { "follow", "guard", "escort" }, delivers = { "auto", "store", "sell", "keep" }, owners = { "player", "enemy" };
         static readonly string[] categories = { "boss", "flagship", "cargo", "bomb", "ward", "tower" };
 
@@ -47,6 +47,46 @@ namespace Arrg.Regole
                 ("via", Json.List(s.via.Select(p => Json.Map(("x", Json.Of(p.x)), ("z", Json.Of(p.z)))))));
             if (s.collect) json.fields["collect"] = Json.Of(true);
             if (s.least > 0) json.fields["least"] = Json.Of(s.least);
+            if (s.dose > 0) json.fields["dose"] = Json.Of(s.dose);
+            if (s.dark) json.fields["dark"] = Json.Of(true);
+            return json;
+        }
+
+        static Json Id(Good? good) => good == null ? Json.Null : Json.Of(goods[(int)good.Value]);
+        static Json Names(IEnumerable<string> names) => Json.List(names.Select(Json.Of));
+        static Json LogOf(MissionLog log)
+        {
+            var json = Json.Map(("met", Names(log.met)), ("claimed", Names(log.claimed)), ("counts", Json.Map(log.counts.Select(c => (c.Key, Json.Of(c.Value))).ToArray())), ("known", Names(log.known)), ("seen", Names(log.seen)));
+            if (log.taken != null) json.fields["taken"] = Names(log.taken);
+            return json;
+        }
+
+        static Json PlayerOf(SavedPlayer p)
+        {
+            var json = Json.Map(("x", Json.Of(p.x)), ("z", Json.Of(p.z)), ("heading", Json.Of(p.heading)), ("hp", Json.Of(p.hp)), ("gold", Json.Of(p.gold)), ("level", Json.Of(p.level)), ("xp", Json.Of(p.xp)),
+                ("points", Points(p.points)), ("gear", Numbers(gears, i => p.gear[i])), ("cargo", Cargo(p.cargo)), ("mood", Json.Of(p.mood)), ("freeRespec", Json.Of(p.freeRespec)), ("dockPort", Json.Maybe(p.dockPort)));
+            if (p.prefers != null) json.fields["prefers"] = Id(p.prefers);
+            if (p.quota != null) json.fields["quota"] = Json.Of(p.quota.Value);
+            return json;
+        }
+
+        static Json PortOf(SavedPort q)
+        {
+            var json = Json.Map(("id", Json.Of(q.id)), ("owner", Json.Of(owners[(int)q.owner])), ("chest", Json.Of(q.chest)), ("stock", Cargo(q.stock)), ("levels", Numbers(works, i => q.levels[i])),
+                ("share", Json.Of(q.share)), ("truceUntil", Json.Of(q.truceUntil)), ("workshop", q.workshop == null ? Json.Null : Json.Of(workshops[(int)q.workshop.Value])),
+                ("garrison", Json.Map(("ward", Json.Of(q.garrison.ward)), ("bomb", Json.Of(q.garrison.bomb)), ("level", Json.Of(q.garrison.level)), ("losses", Json.Of(q.garrison.losses)))));
+            if (q.craft != null) json.fields["craft"] = Id(q.craft);
+            if (q.refit != null) json.fields["refit"] = Json.Of(q.refit.Value);
+            if (q.shelf != null) json.fields["shelf"] = Json.Of(q.shelf.Value);
+            if (q.goal != null) json.fields["goal"] = Json.Of(q.goal.Value);
+            return json;
+        }
+
+        static Json WarshipOf(SavedWarship s)
+        {
+            var json = Json.Map(("x", Json.Of(s.x)), ("z", Json.Of(s.z)), ("heading", Json.Of(s.heading)), ("hp", Json.Of(s.hp)), ("level", Json.Of(s.level)), ("points", Points(s.points)),
+                ("category", Json.Of(categories[(int)s.category])), ("post", Place(s.post)));
+            if (s.cargo != null) json.fields["cargo"] = Cargo(s.cargo);
             return json;
         }
 
@@ -59,11 +99,9 @@ namespace Arrg.Regole
                 ("tally", Json.Map(("seconds", Json.Of(t.seconds)), ("sunk", Json.Of(t.sunk)), ("beasts", Json.Of(t.beasts)), ("conquered", Json.Of(t.conquered)), ("lost", Json.Of(t.lost)))),
                 ("seas", Json.List(g.seas.Select(s => Json.Map(("number", Json.Of(s.number)), ("map", Json.Of((double)s.map)), ("generated", Json.Of(s.generated)), ("beaten", Json.Of(s.beaten)),
                     ("lairs", Json.List(s.lairs.Select(v => Json.Of(v)))), ("explored", Json.Of(Pack(s.explored))))))),
-                ("player", Json.Map(("x", Json.Of(p.x)), ("z", Json.Of(p.z)), ("heading", Json.Of(p.heading)), ("hp", Json.Of(p.hp)), ("gold", Json.Of(p.gold)), ("level", Json.Of(p.level)), ("xp", Json.Of(p.xp)),
-                    ("points", Points(p.points)), ("gear", Numbers(gears, i => p.gear[i])), ("cargo", Cargo(p.cargo)), ("mood", Json.Of(p.mood)), ("freeRespec", Json.Of(p.freeRespec)), ("dockPort", Json.Maybe(p.dockPort)))),
-                ("ports", Json.List(g.ports.Select(q => Json.Map(("id", Json.Of(q.id)), ("owner", Json.Of(owners[(int)q.owner])), ("chest", Json.Of(q.chest)), ("stock", Cargo(q.stock)), ("levels", Numbers(works, i => q.levels[i])),
-                    ("share", Json.Of(q.share)), ("truceUntil", Json.Of(q.truceUntil)),
-                    ("garrison", Json.Map(("ward", Json.Of(q.garrison.ward)), ("bomb", Json.Of(q.garrison.bomb)), ("level", Json.Of(q.garrison.level)), ("losses", Json.Of(q.garrison.losses)))))))),
+                ("armed", Json.Of(g.armed)), ("player", PlayerOf(p)), ("ports", Json.List(g.ports.Select(PortOf))),
+                ("missions", g.missions == null ? Json.Null : LogOf(g.missions)),
+                ("contacts", Json.List(g.contacts.Select(c => Json.Map(("id", Json.Of(c.id)), ("trust", Json.Of(c.contact.trust)), ("bought", Json.Of(c.contact.bought)), ("sold", Json.Of(c.contact.sold)), ("friend", Json.Of(c.contact.friend)), ("welcome", Json.Of(c.welcome)))))),
                 ("guards", Json.List(g.guards.Select(s =>
                 {
                     var json = Json.Map(("x", Json.Of(s.x)), ("z", Json.Of(s.z)), ("port", Json.Of(s.port)));
@@ -71,8 +109,7 @@ namespace Arrg.Regole
                     if (s.left != null) json.fields["left"] = Json.Of(s.left.Value);
                     return json;
                 }))),
-                ("fleet", Json.List(g.fleet.Select(s => Json.Map(("x", Json.Of(s.x)), ("z", Json.Of(s.z)), ("heading", Json.Of(s.heading)), ("hp", Json.Of(s.hp)), ("level", Json.Of(s.level)), ("points", Points(s.points)),
-                    ("category", Json.Of(categories[(int)s.category])), ("post", Place(s.post)))))),
+                ("fleet", Json.List(g.fleet.Select(WarshipOf))),
                 ("routes", Json.List(g.routes.Select(r => Json.Map(("stops", Json.List(r.stops.Select(StopOf))), ("next", Json.Of(r.next)), ("earned", Json.Of(r.earned)), ("renew", Json.Of(r.renew)), ("losses", Json.Of(r.losses)),
                     ("selling", Json.Of(r.selling)), ("level", Json.Of(r.level)), ("ship", r.ship == null ? Json.Null : Json.Map(("x", Json.Of(r.ship.x)), ("z", Json.Of(r.ship.z)), ("heading", Json.Of(r.ship.heading)), ("hp", Json.Of(r.ship.hp)),
                         ("level", Json.Of(r.ship.level)), ("points", Points(Data.PointsFor(Category.Cargo, r.ship.level))), ("gear", Numbers(gears, i => r.ship.gear[i])), ("cargo", Cargo(r.ship.cargo)), ("gold", Json.Of(r.ship.gold)))))))));
@@ -107,6 +144,16 @@ namespace Arrg.Regole
         static StatPoints Points(Json json, Category category, int level) =>
             json.IsNull ? Data.PointsFor(category, level) : new StatPoints(json["life"].Int(), json["attack"].Int(), json["hold"].Int());
 
+        static Good? GoodOf(Json json) { var i = json.text == null ? -1 : Array.IndexOf(goods, json.text); return i < 0 ? (Good?)null : (Good)i; }
+        static List<string> Texts(Json json) => json.Items.Select(i => i.text).Where(t => t != null).ToList();
+        static MissionLog LogOf(Json json)
+        {
+            if (json.IsNull) return null;
+            var log = new MissionLog { met = Texts(json["met"]), claimed = Texts(json["claimed"]), known = Texts(json["known"]), taken = json["taken"].IsNull ? null : Texts(json["taken"]), seen = Texts(json["seen"]) };
+            foreach (var pair in json["counts"].fields ?? new Dictionary<string, Json>()) log.counts[pair.Key] = pair.Value.Int();
+            return log;
+        }
+
         static SavedGame Game(Json save)
         {
             var p = save["player"];
@@ -121,6 +168,7 @@ namespace Arrg.Regole
                     x = p["x"].Number(), z = p["z"].Number(), heading = p["heading"].Number(), hp = p["hp"].Number(Full), gold = p["gold"].Number(), level = p["level"].Int(), xp = p["xp"].Number(),
                     points = Points(p["points"], Category.Flagship, p["level"].Int()), gear = Levels(gears, p["gear"], new int[4]), cargo = Cargo(p["cargo"]), mood = p["mood"].Number(Data.StartingMood),
                     freeRespec = p["freeRespec"].Flag, dockPort = p["dockPort"].number == null ? (int?)null : p["dockPort"].Int(),
+                    prefers = GoodOf(p["prefers"]), quota = p["quota"].number,
                 },
                 seas = save["seas"].Items.Select(s => new SavedSea
                 {
@@ -128,6 +176,10 @@ namespace Arrg.Regole
                     lairs = s["lairs"].Items.Select(l => l.Number()).ToArray(), explored = Unpack(s["explored"].text), owed = s["owed"].Number(),
                 }).ToList(),
             };
+            game.armed = save["armed"].Flag;
+            game.missions = LogOf(save["missions"]);
+            foreach (var c in save["contacts"].Items)
+                game.contacts.Add(new SavedContact { id = c["id"].Int(), welcome = c["welcome"].Number(1), contact = new Contact { trust = c["trust"].Number(), bought = c["bought"].Number(), sold = c["sold"].Number(), friend = c["friend"].Flag } });
             foreach (var q in save["ports"].Items)
             {
                 var g = q["garrison"];
@@ -135,13 +187,15 @@ namespace Arrg.Regole
                 {
                     id = q["id"].Int(), owner = q["owner"].text == "enemy" ? Owner.Enemy : Owner.Player, chest = q["chest"].Number(), stock = Cargo(q["stock"]), levels = Levels(works, q["levels"], new[] { 1, 1, 0, 0 }),
                     share = q["share"].Number(1), truceUntil = q["truceUntil"].Number(), garrison = new Garrison { ward = g["ward"].Int(), bomb = g["bomb"].Int(), level = Math.Max(1, g["level"].Int(1)), losses = g["losses"].Int() },
+                    craft = GoodOf(q["craft"]), refit = q["refit"].number, shelf = q["shelf"].number, goal = q["goal"].number,
+                    workshop = Array.IndexOf(workshops, q["workshop"].text) is var w && w >= 0 ? (WorkshopId)w : (WorkshopId?)null,
                 });
             }
             foreach (var r in save["routes"].Items)
             {
-                var stops = r["stops"].Items.Select(s => new Stop(s["portId"].Int(), s["load"].text == null || Array.IndexOf(goods, s["load"].text) < 0 ? (Good?)null : (Good)Array.IndexOf(goods, s["load"].text))
+                var stops = r["stops"].Items.Select(s => new Stop(s["portId"].Int(), GoodOf(s["load"]))
                 {
-                    deliver = (Deliver)Index(delivers, s["deliver"].text, 0), collect = s["collect"].Flag, least = s["least"].Int(),
+                    deliver = (Deliver)Index(delivers, s["deliver"].text, 0), collect = s["collect"].Flag, least = s["least"].Int(), dose = Math.Max(0, s["dose"].Number()), dark = s["dark"].Flag,
                     via = s["via"].Items.Select(v => new Pt(v["x"].Number(), v["z"].Number())).ToList(),
                 }).ToList();
                 if (stops.Count == 0) return null;
@@ -163,7 +217,7 @@ namespace Arrg.Regole
                 var level = Math.Max(1, s["level"].Int(1));
                 game.fleet.Add(new SavedWarship
                 {
-                    x = s["x"].Number(), z = s["z"].Number(), heading = s["heading"].Number(), hp = s["hp"].Number(Full), level = level, points = Points(s["points"], category, level), category = category,
+                    x = s["x"].Number(), z = s["z"].Number(), heading = s["heading"].Number(), hp = s["hp"].Number(Full), level = level, points = Points(s["points"], category, level), category = category, cargo = s["cargo"].IsNull ? null : Cargo(s["cargo"]),
                     post = new Post((PostKind)Index(posts, s["post"]["kind"].text, 0), s["post"]["id"].Int()),
                 });
             }

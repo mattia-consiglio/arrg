@@ -68,9 +68,16 @@ namespace Arrg.Regole
         /// <summary>Una nave nuova, al livello 1.</summary>
         static List<Material> NewShip(Category kind) => For(Data.NewShipNeeds(kind), 1);
 
-        /// <summary>Quanto tenere da parte di una merce per il miglioramento, o la nave, che ne chiede di più.</summary>
+        /// <summary>Quanto tenere da parte di una merce: per il miglioramento, o la nave, che ne chiede di più, e per la difesa.</summary>
         public static double ReserveOf(Port port, Good good)
         {
+            if (Ammo.Is(good))
+            {
+                // Le palle uguali o migliori contano già per la scorta.
+                var better = 0.0;
+                foreach (var id in Ammo.Kinds) { if (id == good) break; better += Math.Floor(port.stock[id]); }
+                return Math.Max(0, port.goal - better);
+            }
             var most = 0.0;
             void Weigh(List<Material> list) { foreach (var m in list) if (m.good == good) most = Math.Max(most, m.amount); }
             foreach (var id in AllWorks) Weigh(WorksMaterials(id, port));
@@ -167,7 +174,7 @@ namespace Arrg.Regole
         /// <summary>La produzione principale del porto, se non mancano spazio e materie prime. `pace`: il ritmo, se non quello di adesso.</summary>
         public static Output OutputOf(Port port, double? pace = null)
         {
-            var speed = SpeedAt(port.Level(WorksId.Work)) * (pace ?? port.pace);
+            var speed = SpeedAt(port.Level(WorksId.Work)) * (pace ?? port.pace) * port.welcome;
             if (port.makes != null) return new Output { good = port.makes.good, perMinute = port.makes.perMinute * speed, from = raw };
             return port.turns == null ? null : new Output { good = port.turns.to, perMinute = port.turns.perMinute * speed, from = new[] { (port.turns.from, port.turns.ratio) } };
         }
@@ -176,7 +183,7 @@ namespace Arrg.Regole
         public static Output StepOf(Port port, int? level = null, double? pace = null)
         {
             var at = level ?? port.Level(WorksId.Step);
-            return port.step == null || at == 0 ? null : new Output { good = port.step.to, perMinute = port.step.perMinute * SpeedAt(at) * (port.share * (pace ?? port.pace)), from = port.step.from };
+            return port.step == null || at == 0 ? null : new Output { good = port.step.to, perMinute = port.step.perMinute * SpeedAt(at) * (port.refit > 0 ? 0 : port.share * (pace ?? port.pace) * port.welcome), from = port.step.from };
         }
 
         /// <summary>
@@ -344,11 +351,11 @@ namespace Arrg.Regole
 
         public static double RespecCost(int level) => 30 * level;
 
-        /// <summary>Spazio occupato in stiva. Le frazioni consumate liberano posto solo a unità intere.</summary>
+        /// <summary>Spazio occupato in stiva. Le frazioni consumate liberano posto solo a unità intere, e una cassa di palle iniziata occupa il suo.</summary>
         public static double CargoUsed(Goods cargo)
         {
             var sum = 0.0;
-            foreach (var id in Data.AllGoods) sum += Math.Ceiling(cargo[id]) * Data.Of(id).size;
+            foreach (var id in Data.AllGoods) sum += Math.Ceiling(Math.Ceiling(cargo[id]) * Data.Of(id).size);
             return sum;
         }
 
@@ -405,11 +412,11 @@ namespace Arrg.Regole
             return Math.Ceiling(sum);
         }
 
-        /// <summary>Stiva occupata in più dopo lo scambio.</summary>
-        public static double TradeSize(Goods trade)
+        /// <summary>Stiva occupata dopo lo scambio.</summary>
+        public static double UsedAfter(Goods cargo, Goods trade)
         {
             var sum = 0.0;
-            foreach (var id in Data.AllGoods) sum += trade[id] * Data.Of(id).size;
+            foreach (var id in Data.AllGoods) sum += Math.Ceiling(Math.Ceiling(cargo[id] + trade[id]) * Data.Of(id).size);
             return sum;
         }
 
@@ -421,9 +428,11 @@ namespace Arrg.Regole
                 if (n == 0) continue;
                 if (!(n > 0 ? SellsHere(port, id) : BuysHere(port, id)) || n != Math.Floor(n) || n < -UnitsOf(ship.cargo, id)) return false;
             }
-            var change = TradeSize(trade);
+            // Le palle in vendita sono poche.
+            if (port != null && trade[Good.Ball] > Math.Floor(port.shelf)) return false;
+            var used = UsedAfter(ship.cargo, trade);
             // Una stiva già troppo piena si può sempre alleggerire.
-            return (change <= 0 || CargoUsed(ship.cargo) + change <= Data.StatsFor(ship).hold) && TradeCost(trade, port) <= ship.gold;
+            return (used <= CargoUsed(ship.cargo) || used <= Data.StatsFor(ship).hold) && TradeCost(trade, port) <= ship.gold;
         }
 
         /// <summary>Vero se il porto ha quella merce da vendere, o la vuole comprare.</summary>
@@ -434,7 +443,7 @@ namespace Arrg.Regole
         public static double MostOf(Good id, Ship ship, Goods trade, Port port)
         {
             var low = trade[id];
-            var high = Math.Max(low, Data.StatsFor(ship).hold);
+            var high = Math.Max(low, Math.Ceiling(Data.StatsFor(ship).hold / Data.Of(id).size));
             var trial = trade.Copy();
             while (low < high)
             {

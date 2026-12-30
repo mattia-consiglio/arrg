@@ -228,7 +228,8 @@ namespace Arrg.Regole
             Give(ship, new Post(PostKind.Guard, ports[0].id));
         }
 
-        Ship Leader(Post post)
+        /// <summary>Chi segue o scorta, null per chi difende un porto.</summary>
+        internal Ship Leader(Post post)
         {
             if (post.kind == PostKind.Guard) return null;
             return game.world.ShipBy(post.kind == PostKind.Follow ? game.world.playerId : game.world.RouteBy(post.id)?.shipId);

@@ -19,7 +19,9 @@ namespace Arrg.Regole
     {
         /// <summary>Un giorno dura otto minuti, di cui tre di notte.</summary>
         public const double Day = 480;
-        const double Dusk = 300 / Day;
+        /// <summary>Secondi dall'alba al tramonto.</summary>
+        public const double Nightfall = 300;
+        const double Dusk = Nightfall / Day;
         const int LairCount = 10;
         /// <summary>Quanti in più nel mare dei mostri.</summary>
         const int MoreLairs = 6;

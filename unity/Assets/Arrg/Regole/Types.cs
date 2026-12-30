@@ -7,11 +7,13 @@ namespace Arrg.Regole
     /// <summary>`Tower` è un fortino in mare: segue le stesse regole delle navi, ma sta fermo. Da `Crab` in poi sono mostri.</summary>
     public enum Category { Boss, Flagship, Cargo, Bomb, Ward, Tower, Crab, Shark, Octopus, Jelly, Angler, Serpent, Kraken }
     public enum Faction { Navy, Bucs }
-    /// <summary>L'ordine conta: è quello in cui le merci si scaricano e si mostrano. Le nuove vanno in fondo.</summary>
+    /// <summary>L'ordine conta: è quello in cui le merci si scaricano e si mostrano. Aggiungerne una non rovina le partite salvate, che le chiamano per nome.</summary>
     public enum Good
     {
         Food, Water, Rum, Cane, Wood, Iron,
         Grain, Flour, Biscuit, Plank, Ingot, Cannon, Ration, Cotton, Cloth, Nugget, Bullion, Jewel,
+        /// <summary>Ciò che sparano i cannoni: palle di fortuna, rinforzate e di cannone.</summary>
+        Scrap, Bound, Ball,
         Claw, Tooth, Ink, Glow, Lamp, Scale, Heart, Moon, Salt, Bone,
     }
     public enum GearId { Hull, Guns, Sails, Armour }
@@ -27,6 +29,8 @@ namespace Arrg.Regole
     public enum WorksId { Store, Work, Step, Tower }
     /// <summary>`Auto` lascia ciò che il porto lavora e vende ciò che non serve più avanti.</summary>
     public enum Deliver { Auto, Store, Sell, Keep }
+    /// <summary>Le palle di fortuna si fanno con quello che c'è.</summary>
+    public enum WorkshopId { Wood, Iron, Both }
     public enum AbilityId { Salvage, Dash, Arms, Freight, Course }
     /// <summary>`Night` è sempre notte, `Dry` non ha quasi acqua dolce, `Beasts` è pieno di mostri.</summary>
     public enum SeaRule { Night, Dry, Beasts }
@@ -146,6 +150,14 @@ namespace Arrg.Regole
         public Assault assault;
         /// <summary>Per le prove: la stiva non finisce mai.</summary>
         public bool boundless;
+        /// <summary>Le palle con cui sparerebbe adesso: contano per danno e gittata. Null per i nemici e per chi non ne ha.</summary>
+        public Good? ammo;
+        /// <summary>Le palle da usare per prime, finché ce ne sono. Con null si usano le migliori.</summary>
+        public Good? prefers;
+        /// <summary>Bordate da avere a bordo uscendo da un porto. Con null vale `Ammo.Quota`.</summary>
+        public double? quota;
+        /// <summary>Finite le palle si sparano pezzi del proprio scafo.</summary>
+        public bool stripping;
 
         public Pt At { get => new Pt(x, z); set { x = value.x; z = value.z; } }
         public static implicit operator Pt(Ship s) => new Pt(s.x, s.z);
@@ -160,7 +172,7 @@ namespace Arrg.Regole
         public bool heal;
         /// <summary>Stiva senza limiti.</summary>
         public bool hold;
-        /// <summary>Le provviste non calano.</summary>
+        /// <summary>Provviste e palle di cannone non calano.</summary>
         public bool supplies;
         /// <summary>L'ora del giorno resta ferma.</summary>
         public bool clock;
@@ -312,6 +324,16 @@ namespace Arrg.Regole
         public Turns turns;
         /// <summary>Passaggio successivo della filiera, più lento: si costruisce a parte e lavora sul posto.</summary>
         public Step step;
+        /// <summary>Tutto ciò che si può scegliere come passaggio successivo, per primo quello con cui il porto nasce.</summary>
+        public Step[] crafts;
+        /// <summary>Secondi prima che la lavorazione appena scelta cominci, 0 se è pronta.</summary>
+        public double refit;
+        /// <summary>Palle di cannone in vendita: le portano altri mercanti, e tornano piano piano.</summary>
+        public double shelf;
+        /// <summary>Palle da tenere sempre in magazzino: i mercantili riempiono fin qui e caricano solo ciò che avanza.</summary>
+        public double goal = Ammo.Goal;
+        /// <summary>Con cosa si fanno qui le palle di fortuna, null se non se ne fanno.</summary>
+        public WorkshopId? workshop;
         /// <summary>Quanto lavora il passaggio successivo: 0 fermo, 1 al massimo.</summary>
         public double share = 1;
         /// <summary>Ritmo di lavoro in questo momento: 1 di giorno, meno di notte.</summary>
@@ -328,6 +350,10 @@ namespace Arrg.Regole
         /// <summary>Ora vera fino a cui nessuno può attaccarlo.</summary>
         public double truceUntil;
         public Garrison garrison = new Garrison();
+        /// <summary>I rapporti di contrabbando, finché il porto è nemico.</summary>
+        public Contact contact = new Contact();
+        /// <summary>Quanto rende in più un porto conquistato dove il giocatore era già conosciuto: 1 è normale.</summary>
+        public double welcome = 1;
 
         public int Level(WorksId id) => levels[(int)id];
         public bool Buys(Good id) => buys[(int)id];
@@ -340,8 +366,21 @@ namespace Arrg.Regole
             next.levels = (int[])levels.Clone();
             next.garrison = garrison.Copy();
             next.prices = prices.Copy();
+            next.contact = contact.Copy();
             return next;
         }
+    }
+
+    /// <summary>Come va il contrabbando con un porto nemico.</summary>
+    public sealed class Contact
+    {
+        /// <summary>Consegne riuscite, meno quelle finite male.</summary>
+        public double trust;
+        /// <summary>Spazio di merce comprata e venduta da poco: cala con il tempo.</summary>
+        public double bought, sold;
+        /// <summary>Il giocatore è stato Socio: la gente se ne ricorda anche dopo un attacco.</summary>
+        public bool friend;
+        public Contact Copy() => (Contact)MemberwiseClone();
     }
 
     public sealed class Stop
@@ -353,6 +392,9 @@ namespace Arrg.Regole
         public double least;
         /// <summary>Svuota la cassa del porto. L'oro diventa del giocatore arrivando alla prima tappa.</summary>
         public bool collect;
+        /// <summary>In un porto nemico: quanta parte della sua quantità usare, 0 se la solita, e se arrivarci solo col buio.</summary>
+        public double dose;
+        public bool dark;
         /// <summary>Punti di navigazione verso la tappa successiva.</summary>
         public List<Pt> via = new List<Pt>();
         public Stop() { }
@@ -404,6 +446,14 @@ namespace Arrg.Regole
         /// <summary>Chi si andava a cercare non c'è più.</summary>
         Vanished,
         Lair, Raid, Repelled, Lost, Emerge, Dive, Brawl, United, Boss, BossBeaten, Opened, Loot,
+        /// <summary>Uno scambio di contrabbando riuscito, o scoperto.</summary>
+        Smuggled, Caught,
+        /// <summary>Il giocatore ha provato a sparare senza palle.</summary>
+        Dry,
+        /// <summary>Palle caricate da sole entrando in un proprio porto.</summary>
+        Restocked,
+        /// <summary>Una missione appena compiuta.</summary>
+        Mission,
     }
 
     /// <summary>Qualcosa che è successo. Ogni tipo usa solo i campi che gli servono.</summary>
@@ -417,8 +467,12 @@ namespace Arrg.Regole
         public Style style;
         public Category category;
         public Good good;
-        /// <summary>`Sold`: è soprattutto oro raccolto dalle casse. `Spotted`: ci si voleva solo avvicinare. `SafeWater`: si è entrati. `Loot`: la stiva è piena.</summary>
+        /// <summary>`Sold`: è soprattutto oro raccolto dalle casse. `Spotted`: ci si voleva solo avvicinare. `SafeWater`: si è entrati. `Loot`: la stiva è piena. `Caught`: le navi di guardia inseguono il mercantile.</summary>
         public bool flag;
+        /// <summary>`Smuggled`: oro speso, e merce comprata in `good` e `amount`. `Caught`: oro e spazio di merce perduti.</summary>
+        public double paid, lost;
+        /// <summary>`Smuggled`: il gradino di fiducia appena raggiunto, o null. `Mission`: quale.</summary>
+        public string text;
         public Ship ship;
         public Port port;
         public Shot shot;

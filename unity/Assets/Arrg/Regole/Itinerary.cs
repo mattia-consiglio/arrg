@@ -4,7 +4,8 @@ using System.Linq;
 
 namespace Arrg.Regole
 {
-    public enum Fate { Store, Sell, Keep }
+    /// <summary>`Stock` riempie la scorta di palle del porto e tiene a bordo il resto.</summary>
+    public enum Fate { Store, Sell, Keep, Stock }
     public sealed class Trip
     {
         public Good good;
@@ -43,6 +44,7 @@ namespace Arrg.Regole
         /// <summary>Ciò che una nave può caricare lì: quello che il porto produce e quello che ha in magazzino da parte.</summary>
         public static List<Good> LoadsAt(Port port)
         {
+            if (port.owner == Owner.Enemy) return Smuggling.OffersOf(port);
             var made = MakesHere(port);
             return made.Concat(Data.AllGoods.Where(id => !made.Contains(id) && port.stock[id] - Materials.ReserveOf(port, id) >= 1 && !Needs(port, id))).ToList();
         }
@@ -51,22 +53,29 @@ namespace Arrg.Regole
         public static Stop StopAt(Port port) => new Stop(port.id, ProductOf(port));
 
         /// <summary>Vero se una merce portata lì ci resta, comprata o messa in magazzino.</summary>
-        static bool Accepts(Stop stop, Good good, Func<int, Port> portOf) =>
-            stop.deliver == Deliver.Store || stop.deliver != Deliver.Keep && stop.load != good && portOf(stop.portId).Buys(good);
+        static bool Accepts(Stop stop, Good good, Func<int, Port> portOf)
+        {
+            var port = portOf(stop.portId);
+            if (port.owner == Owner.Enemy) return stop.deliver != Deliver.Keep && stop.load != good && Smuggling.Wants(port, good);
+            return stop.deliver == Deliver.Store || stop.deliver != Deliver.Keep && stop.load != good && port.Buys(good);
+        }
 
         /// <summary>Cosa fa una nave con una merce che porta alla tappa `i`.</summary>
         public static Fate FateAt(List<Stop> stops, int i, Good good, Func<int, Port> portOf)
         {
             var stop = stops[i];
+            var port = portOf(stop.portId);
+            // In un porto nemico non c'è un magazzino del giocatore: o si vende, o resta a bordo.
+            if (port.owner == Owner.Enemy) return Accepts(stop, good, portOf) ? Fate.Sell : Fate.Keep;
             if (stop.deliver == Deliver.Store) return Fate.Store;
             if (stop.deliver == Deliver.Keep) return Fate.Keep;
-            var port = portOf(stop.portId);
             // Una merce che nessuna tappa vuole si lascia in magazzino, invece di occupare la stiva per sempre.
             var wanted = Fate.Store;
             for (var k = 0; k < stops.Count; k++) if (k != i && Accepts(stops[k], good, portOf)) { wanted = Fate.Keep; break; }
             if (stop.deliver == Deliver.Sell) return port.Buys(good) ? Fate.Sell : wanted;
             // Qui la si carica: quella avanzata dal giro prima resta a bordo.
             if (stop.load == good) return wanted;
+            if (Ammo.Is(good)) return Fate.Stock;
             if (Needs(port, good)) return Fate.Store;
             for (var k = 1; k < stops.Count; k++)
             {
@@ -136,9 +145,18 @@ namespace Arrg.Regole
             if (!next.Exists(s => s.portId == toId)) next.Insert(from + 1, new Stop(toId));
             var to = next.Find(s => s.portId == toId);
             if (to.load == good) to.load = null;
-            var back = ProductOf(portOf(toId));
-            if (to.load == null && !to.collect && back != null && portOf(fromId).Buys(back.Value) && !MakesHere(portOf(fromId)).Contains(back.Value)) to.load = back;
+            Port start = portOf(fromId), end = portOf(toId);
+            // Da un porto nemico non si compra niente senza averlo chiesto.
+            var back = end.owner == Owner.Enemy ? null : ProductOf(end);
+            if (to.load == null && !to.collect && back != null && (start.owner == Owner.Enemy ? Smuggling.Wants(start, back.Value) : start.Buys(back.Value)) && !MakesHere(start).Contains(back.Value)) to.load = back;
             return next;
+        }
+
+        /// <summary>Il giro comincia sempre da un porto del giocatore: lì l'oro raccolto diventa suo. Null se non ne tocca nessuno.</summary>
+        public static List<Stop> HomeFirst(List<Stop> stops, Func<int, Port> portOf)
+        {
+            var home = stops.FindIndex(s => portOf(s.portId).owner == Owner.Player);
+            return home < 0 ? null : stops.Skip(home).Concat(stops.Take(home)).ToList();
         }
     }
 }

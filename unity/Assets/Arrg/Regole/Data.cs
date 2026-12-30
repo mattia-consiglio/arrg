@@ -53,7 +53,7 @@ namespace Arrg.Regole
         /// <summary>Prodotta da una filiera: si vende ma non si compra.</summary>
         public bool made;
         /// <summary>Spazio occupato da una unità.</summary>
-        public int size = 1;
+        public double size = 1;
         /// <summary>Livello del giocatore che serve per produrla come passaggio successivo.</summary>
         public int level = 1;
         /// <summary>Consumo dell'equipaggio rispetto al cibo, 0 se è solo merce.</summary>
@@ -88,7 +88,7 @@ namespace Arrg.Regole
         public const double SafeRadius = 36;
         /// <summary>Entro questi metri dal molo di un proprio porto un tocco sul mare fa attraccare.</summary>
         public const double Docking = 30;
-        public const int GoodCount = 28;
+        public const int GoodCount = 31;
 
         static readonly CategoryInfo[] categories =
         {
@@ -131,6 +131,10 @@ namespace Arrg.Regole
             new GoodInfo { name = "Oro grezzo", made = true, price = 16, workshop = "Miniera d'oro" },
             new GoodInfo { name = "Lingotti d'oro", made = true, level = 8, price = 60, workshop = "Zecca" },
             new GoodInfo { name = "Gioielli", made = true, level = 8, price = 190, workshop = "Oreficeria" },
+            // Otto palle nello spazio di una cassa.
+            new GoodInfo { name = "Palle di fortuna", size = 0.125, made = true, price = 0.8 },
+            new GoodInfo { name = "Palle rinforzate", size = 0.125, made = true, price = 1 },
+            new GoodInfo { name = "Palle di cannone", size = 0.125, made = true, level = 4, price = 1.5, workshop = "Fonderia di palle" },
             new GoodInfo { name = "Chela gigante", rare = true, price = 30 },
             new GoodInfo { name = "Dente di squalo", rare = true, price = 44 },
             new GoodInfo { name = "Inchiostro nero", rare = true, price = 64 },
@@ -160,7 +164,9 @@ namespace Arrg.Regole
         public static bool IsSold(Good id) => !Of(id).rare && !Of(id).made;
         /// <summary>Quanto cibo vale una unità: si mangiano in quest'ordine, quando il cibo è finito.</summary>
         public static readonly (Good id, double worth)[] Meals = { (Biscuit, 3), (Ration, 5) };
-        public static Goods StartingGoods() => new Goods { [Food] = 12, [Water] = 12, [Rum] = 6 };
+        public static Goods StartingGoods() => new Goods { [Food] = 12, [Water] = 12, [Rum] = 6, [Ball] = 60 };
+        /// <summary>Danno e gittata rispetto a una palla vera.</summary>
+        public static (double damage, double range) ShotOf(Good? ammo) => ammo == Bound ? (0.9, 0.96) : ammo == Scrap ? (0.75, 0.92) : (1, 1);
         public const double StartingMood = 80;
 
         public static readonly (string name, string effect, double price)[] Gear =
@@ -205,7 +211,7 @@ namespace Arrg.Regole
             [Water] = Maker(3, Ingot, 1), [Cane] = Maker(3, Ingot, 1), [Rum] = Maker(3, Ingot, 2), [Grain] = Maker(3, Ingot, 1),
             [Flour] = Maker(3, Cloth, 2), [Biscuit] = Maker(3, Ingot, 2), [Ration] = Maker(3, Ingot, 1), [Wood] = Maker(3, Ingot, 2),
             [Plank] = Maker(3, Ingot, 2), [Iron] = Maker(4), [Ingot] = Maker(4), [Cannon] = Maker(4), [Cotton] = Maker(3, Ingot, 1),
-            [Cloth] = Maker(3, Ingot, 2), [Nugget] = Maker(4), [Bullion] = Maker(3, Ingot, 2), [Jewel] = Maker(3, Cloth, 2),
+            [Cloth] = Maker(3, Ingot, 2), [Nugget] = Maker(4), [Bullion] = Maker(3, Ingot, 2), [Jewel] = Maker(3, Cloth, 2), [Ball] = Maker(4),
         };
         /// <summary>Oltre ai materiali si paga il lavoro, almeno questa parte del prezzo.</summary>
         public const double Labour = 0.4;
@@ -271,14 +277,15 @@ namespace Arrg.Regole
         static readonly int[] noGear = new int[4];
         public static ShipStats StatsFor(Ship ship) => StatsFor(ship, ship.points);
         /// <summary>Come sarebbe la nave con altri punti.</summary>
-        public static ShipStats StatsFor(Ship ship, StatPoints points) => StatsFor(ship.category, ship.level, points, ship.gear, ship.mood, ship.cargo, ship.boundless);
+        public static ShipStats StatsFor(Ship ship, StatPoints points) => StatsFor(ship.category, ship.level, points, ship.gear, ship.mood, ship.cargo, ship.boundless, ship.ammo);
         /// <summary>`cargo`: ciò che ha a bordo. Più pesa, più la nave è lenta. Con null si conta vuota.</summary>
-        public static ShipStats StatsFor(Category category, int level, StatPoints points, int[] gear = null, double mood = 50, Goods cargo = null, bool boundless = false)
+        public static ShipStats StatsFor(Category category, int level, StatPoints points, int[] gear = null, double mood = 50, Goods cargo = null, bool boundless = false, Good? ammo = null)
         {
             gear ??= noGear;
             var spirit = MoodFactor(mood);
             var info = Of(category);
             var beast = info.beast;
+            var shot = ShotOf(ammo);
             // Quanto pesa una bordata intera: con più cannoni si divide in più colpi.
             var battery = 2 + level / 3;
             var cannons = category == Category.Tower ? battery : CannonsOf(category, level);
@@ -287,11 +294,11 @@ namespace Arrg.Regole
             return new ShipStats
             {
                 maxHp = M.Round((60 + points.life * 14) * GearBonus(GearId.Hull, gear[0]) * GearBonus(GearId.Armour, gear[3]) * (beast?.tough ?? info.tough)),
-                damage = (4 + points.attack) * GearBonus(GearId.Guns, gear[1]) * (battery * (beast?.might ?? 1) / (beast?.shots ?? cannons)),
+                damage = (4 + points.attack) * GearBonus(GearId.Guns, gear[1]) * shot.damage * (battery * (beast?.might ?? 1) / (beast?.shots ?? cannons)),
                 cannons = beast?.shots ?? cannons,
                 hold = boundless ? EndlessHold : room,
                 speed = (8.65 + Math.Min(level, 10) * 0.1) * info.speed * GearBonus(GearId.Sails, gear[2]) * spirit * (cargo != null && beast == null ? UnderLoad(WeightOf(cargo) / room) : 1),
-                range = range * (beast?.reach ?? 1) + (category == Category.Tower ? 6 : 0),
+                range = (range * (beast?.reach ?? 1) + (category == Category.Tower ? 6 : 0)) * shot.range,
                 radius = RadiusOf(category, level),
                 reload = 2.6 / spirit,
             };

@@ -75,6 +75,7 @@ namespace Arrg.Regole
         public readonly Yard yard;
         public readonly Factions factions;
         public readonly Vision vision;
+        public readonly Missions missions;
         /// <summary>Il numero da cui nasce tutto il mondo.</summary>
         public readonly long map;
         /// <summary>Ciò che c'è in ogni mare, anche in quelli ancora chiusi: quelli si vedono soltanto.</summary>
@@ -87,6 +88,7 @@ namespace Arrg.Regole
         public Game(long seed = 1, SavedGame saved = null, Func<double> now = null)
         {
             Now = now ?? RealTime;
+            missions = new Missions(this);
             map = saved?.map ?? seed;
             world = new World { time = saved?.time ?? 0, seed = seed, bounds = Chart.BoundsOf(1), tally = saved?.tally.Copy() ?? new Tally() };
             var seas = saved == null ? null : saved.seas ?? new List<SavedSea> { new SavedSea { number = 1, map = map } };
@@ -105,6 +107,20 @@ namespace Arrg.Regole
                     port.stock = old.stock.Copy();
                     port.levels = (int[])old.levels.Clone();
                     port.garrison = old.garrison.Copy();
+                    port.refit = old.refit ?? port.refit;
+                    port.shelf = old.shelf ?? port.shelf;
+                    port.goal = old.goal ?? port.goal;
+                    port.workshop = old.workshop;
+                    var craft = old.craft == null ? null : Array.Find(port.crafts, c => c.to == old.craft);
+                    if (craft != null) Seas.Learn(port, craft);
+                }
+            if (saved != null)
+                foreach (var old in saved.contacts)
+                {
+                    var port = world.PortBy(old.id);
+                    if (port == null) continue;
+                    port.contact = old.contact.Copy();
+                    port.welcome = port.owner == Owner.Player ? old.welcome : 1;
                 }
             GradeGoods();
             vision = new Vision(world.bounds);
@@ -128,9 +144,12 @@ namespace Arrg.Regole
             yard = new Yard(this);
             sieges = new Sieges(this);
             factions = new Factions(this);
+            if (saved != null && !saved.armed) Issue();
             foreach (var shore in shores) if (shore.sea.open) Populate(shore, saved?.guards);
             vision.Look(Eyes(), Landfalls());
             if (seas != null) foreach (var s in seas) if (s.owed > 0) Away(s.owed, s.number);
+            if (saved != null) missions.Resume(saved.missions);
+            if (!missions.log.met.Contains("affonda")) PlaceFirstPrey();
         }
 
         void Restore(Ship player, SavedPlayer old)
@@ -146,6 +165,8 @@ namespace Arrg.Regole
             player.mood = old.mood;
             player.freeRespec = old.freeRespec;
             player.dockPort = old.dockPort;
+            player.prefers = old.prefers;
+            player.quota = old.quota;
             player.hp = Math.Max(1, Math.Min(Data.StatsFor(player).maxHp, old.hp));
             var berth = world.PortBy(old.dockPort);
             player.docked = berth != null;
@@ -183,6 +204,7 @@ namespace Arrg.Regole
             ship.At = navigator.NearestSea(at);
             ship.heading = old.heading;
             ship.points = old.points;
+            if (old.cargo != null) ship.cargo = old.cargo.Copy();
             ship.hp = Math.Min(old.hp, ship.hp);
             if (old.post.kind == PostKind.Follow && M.Distance(ship, player) > LeftBehind)
             {
@@ -197,7 +219,7 @@ namespace Arrg.Regole
         public SavedGame Save()
         {
             var ship = Captain;
-            var saved = new SavedGame { map = map, time = world.time, tally = world.tally.Copy(), seas = new List<SavedSea>() };
+            var saved = new SavedGame { map = map, time = world.time, tally = world.tally.Copy(), seas = new List<SavedSea>(), missions = missions.log.Copy(), armed = true };
             foreach (var sea in world.seas)
                 saved.seas.Add(new SavedSea
                 {
@@ -208,20 +230,26 @@ namespace Arrg.Regole
             saved.player = new SavedPlayer
             {
                 x = ship.x, z = ship.z, heading = ship.heading, hp = ship.hp, gold = ship.gold, level = ship.level, xp = ship.xp, points = ship.points,
-                gear = (int[])ship.gear.Clone(), cargo = ship.cargo.Copy(), mood = ship.mood, freeRespec = ship.freeRespec,
+                gear = (int[])ship.gear.Clone(), cargo = ship.cargo.Copy(), mood = ship.mood, freeRespec = ship.freeRespec, prefers = ship.prefers, quota = ship.quota,
                 // Conta solo se è già in porto, non se ci sta andando.
                 dockPort = ship.docked ? ship.dockPort : null,
             };
             foreach (var p in world.ports)
                 if (p.owner == Owner.Player || p.Level(WorksId.Store) > 1 || p.Level(WorksId.Work) > 1 || p.Level(WorksId.Step) > 0)
-                    saved.ports.Add(new SavedPort { id = p.id, owner = p.owner, chest = p.chest, share = p.share, truceUntil = p.truceUntil, stock = p.stock.Copy(), levels = (int[])p.levels.Clone(), garrison = p.garrison.Copy() });
+                    saved.ports.Add(new SavedPort
+                    {
+                        id = p.id, owner = p.owner, chest = p.chest, share = p.share, truceUntil = p.truceUntil, stock = p.stock.Copy(), levels = (int[])p.levels.Clone(), garrison = p.garrison.Copy(),
+                        craft = p.step?.to, refit = p.refit, shelf = p.shelf, goal = p.goal, workshop = p.workshop,
+                    });
+            foreach (var p in world.ports)
+                if (p.welcome != 1 || p.contact.friend || p.contact.trust != 0 || p.contact.bought != 0 || p.contact.sold != 0) saved.contacts.Add(new SavedContact { id = p.id, contact = p.contact.Copy(), welcome = p.welcome });
             foreach (var s in world.ships)
                 if (s.owner == Owner.Enemy && s.guards != null && s.hp < Data.StatsFor(s).maxHp) saved.guards.Add(new SavedGuard { port = s.guards.Value, x = s.home.x, z = s.home.z, hp = s.hp });
             foreach (var r in world.respawns) if (r.spawn.guards != null) saved.guards.Add(new SavedGuard { port = r.spawn.guards.Value, x = r.spawn.home.x, z = r.spawn.home.z, left = r.left });
             foreach (var s in squadron.Ships)
                 saved.fleet.Add(new SavedWarship
                 {
-                    category = s.category, x = s.x, z = s.z, heading = s.heading, hp = s.hp, level = s.level, points = s.points,
+                    category = s.category, x = s.x, z = s.z, heading = s.heading, hp = s.hp, level = s.level, points = s.points, cargo = s.cargo.Copy(),
                     post = s.post == null ? new Post(PostKind.Follow, 0) : s.post.kind == PostKind.Escort ? new Post(PostKind.Escort, world.routes.FindIndex(r => r.id == s.post.id)) : s.post,
                 });
             foreach (var r in world.routes)
@@ -347,6 +375,28 @@ namespace Arrg.Regole
             port.pace = Seas.PaceIn(world.time + ahead, world.seas[port.sea - 1].Rule);
             port.chest = Math.Min(port.chestSize, port.chest + port.income * seconds / 60);
             Production.Produce(port, seconds);
+            Ammo.Run(port, seconds);
+        }
+
+        /// <summary>Una nave debole appena fuori dalla zona sicura, in vista dal porto: chi comincia non deve cercarla lontano.</summary>
+        void PlaceFirstPrey()
+        {
+            var port = NearestPort();
+            var far = (port.safeRadius + port.vision) / 2;
+            // Prima il largo, poi via via di lato.
+            for (var i = 0; i < 12; i++)
+            {
+                var angle = port.dockHeading + (i % 2 != 0 ? 1 : -1) * ((i + 1) / 2) * (M.TAU / 12);
+                var home = new Pt(port.dock.x + M.Sin(angle) * far, port.dock.z + M.Cos(angle) * far);
+                if (IsSafe(home) || M.Distance(navigator.NearestSea(home), home) > 1) continue;
+                var seed = world.seed;
+                var prey = AddShip(Owner.Enemy, new EnemySpawn(Category.Flagship, 1, home.x, home.z, 8));
+                // Il resto del mondo nasce uguale, con o senza di lei.
+                world.seed = seed;
+                // Già malconcia: ad armi pari la prima battaglia si vince per un soffio.
+                prey.hp *= 0.45;
+                return;
+            }
         }
 
         /// <summary>Recupera il tempo passato a gioco chiuso, al massimo un giorno. Con `sea` solo in quel mare. L'orologio del mondo resta fermo.</summary>
@@ -363,6 +413,7 @@ namespace Arrg.Regole
                 foreach (var port in ports) RunPort(port, dt, t);
                 fleet.AwayStep(dt, timers, routes);
             }
+            foreach (var port in world.ports) if (port.owner == Owner.Enemy && (sea == 0 || port.sea == sea)) Smuggling.Calm(port, total);
             foreach (var port in world.ports) port.pace = Seas.PaceIn(world.time, world.seas[port.sea - 1].Rule);
             world.events.Clear();
             return (total, (Player?.gold ?? 0) - before);
@@ -370,7 +421,9 @@ namespace Arrg.Regole
 
         void UpdatePorts(double dt)
         {
-            foreach (var p in world.ports) if (p.owner == Owner.Player) RunPort(p, dt);
+            foreach (var p in world.ports)
+                if (p.owner == Owner.Player) RunPort(p, dt);
+                else Smuggling.Calm(p, dt);
             // In porto si ritira l'oro intero, gli spiccioli restano in cassa.
             var port = Port;
             if (port == null || port.chest < 5) return;
@@ -387,6 +440,8 @@ namespace Arrg.Regole
             port.chest = 0;
             port.stock = new Goods();
             port.levels[(int)WorksId.Tower] = 0;
+            port.welcome = 1;
+            port.refit = 0;
             GradeGoods();
             PlaceGuards(port);
             var player = Player;
@@ -398,7 +453,7 @@ namespace Arrg.Regole
                 var left = route.stops.Where(s => s.portId != port.id).Select(s => s.Copy(false)).ToList();
                 var stops = left.Where((s, i) => i == 0 || s.portId != left[i - 1].portId).ToList();
                 if (stops.Count > 2 && stops[0].portId == stops[stops.Count - 1].portId) stops.RemoveAt(stops.Count - 1);
-                SetStops(route.id, stops.Count > 0 ? stops : new List<Stop> { new Stop(NearestPort().id) });
+                SetStops(route.id, stops.Exists(s => Owns(s.portId)) ? stops : new List<Stop> { new Stop(NearestPort().id) });
             }
             foreach (var ship in squadron.Mates(new Post(PostKind.Guard, port.id))) squadron.Reassign(ship);
             world.events.Add(new GameEvent(EventType.Lost) { portId = port.id });
@@ -464,6 +519,8 @@ namespace Arrg.Regole
                 ship.faction = world.nextId % 2 != 0 ? Faction.Navy : Faction.Bucs;
             ship.hp = Data.StatsFor(ship).maxHp;
             if (!own && ship.category == Category.Cargo) Stow(ship, M.Least(world.ports, p => M.Distance(p.dock, ship)));
+            // Una nave da guerra affondata lascia una parte delle sue palle.
+            if (!own && (ship.category == Category.Boss || IsWarring(ship.category))) ship.cargo[Good.Ball] = Ammo.BallsFor(ship, Ammo.FoeOutfit);
             world.ships.Add(ship);
             return ship;
         }
@@ -473,6 +530,8 @@ namespace Arrg.Regole
         {
             var ship = AddShip(Owner.Player, new EnemySpawn(category, level, at.x, at.z, 0));
             ship.cargo = new Goods();
+            // Una nave da guerra si vara armata: poi si rifornisce nei porti.
+            if (ship.IsWarship) ship.cargo[Good.Ball] = Ammo.BallsFor(ship, Ammo.Outfit);
             ship.mood = 50;
             return ship;
         }
@@ -496,6 +555,7 @@ namespace Arrg.Regole
             FollowLead(dt);
             Seek(dt);
             RollCall(dt);
+            Arm(dt);
             for (var i = 0; i < awake.Count; i++)
             {
                 var ship = awake[i];
@@ -518,6 +578,7 @@ namespace Arrg.Regole
             UpdateBarrels(dt);
             UpdateRespawns(dt);
             vision.Step(dt, Eyes, Landfalls);
+            missions.Step(dt);
         }
 
         /// <summary>Navi lontane da tutto ciò che è del giocatore: non si muovono, così un mondo di tanti mari pesa come uno solo. I mercantili invece viaggiano sempre.</summary>
@@ -755,6 +816,8 @@ namespace Arrg.Regole
             {
                 ship.docked = true;
                 world.events.Add(new GameEvent(EventType.Docked) { portId = ship.dockPort.Value });
+                var amount = Refill(ship, Port);
+                if (amount > 0) world.events.Add(new GameEvent(EventType.Restocked) { amount = amount, portId = ship.dockPort.Value });
             }
             if (ship.docked)
             {
@@ -1026,8 +1089,26 @@ namespace Arrg.Regole
             if (ship.category != Category.Tower && InSafeWater(ship) || InSafeWater(target)) return;
             var stats = Data.StatsFor(ship);
             if (M.Distance(ship, target) > stats.range || !Bears(ship, target)) return;
+            var own = ship.owner == Owner.Player ? SupplyOf(ship) : null;
+            if (ship.owner == Owner.Player && own == null)
+            {
+                if (ship.id != world.playerId) return;
+                if (!warned) world.events.Add(new GameEvent(EventType.Dry));
+                warned = true;
+                return;
+            }
+            if (ship.id == world.playerId) warned = false;
             ship.reloadLeft = stats.reload;
-            for (var i = 0; i < stats.cannons; i++) Launch(ship, target, HitLook.Ball, i * Volley / Math.Max(5, stats.cannons), (i + 0.5) / stats.cannons * 2 - 1);
+            // Con poche palle spara solo una parte dei cannoni.
+            var fired = stats.cannons;
+            if (own?.store != null)
+            {
+                fired = Math.Min(fired, (int)Math.Floor(own.Value.store[own.Value.kind]));
+                own.Value.store[own.Value.kind] -= fired;
+            }
+            if (own?.hull == true) ship.hp -= stats.maxHp * Ammo.HullPrice;
+            // Anche la prima aspetta un attimo: il lampo e il rumore si vedono alla fine dell'attesa.
+            for (var i = 0; i < fired; i++) Launch(ship, target, HitLook.Ball, (i + 0.2) * Volley / Math.Max(5, stats.cannons), (i + 0.5) / stats.cannons * 2 - 1);
         }
 
         /// <summary>Qualcosa che vola verso dove sarà il bersaglio, con un po' di errore.</summary>
@@ -1104,6 +1185,12 @@ namespace Arrg.Regole
             world.events.Add(new GameEvent(EventType.Hit) { shipId = ship.id, fromId = fromId, at = at, damage = amount, look = look });
             var from = world.ShipBy(fromId);
             if (ship.owner == Owner.Enemy && from != null) Alarm(ship, fromId);
+            // Chi attacca un porto non ci commercia più: solo la scorta di un mercantile inseguito è scusata.
+            if (ship.guards != null && from?.owner == Owner.Player && from.post?.kind != PostKind.Escort)
+            {
+                var attacked = world.PortBy(ship.guards);
+                if (attacked != null) attacked.contact.trust = 0;
+            }
             if (trials.heal && ship.id == world.playerId) ship.hp = Math.Max(1, ship.hp);
             if (ship.hp > 0) return;
             // Chi segue il giocatore combatte per lui: esperienza e barili sono suoi.
@@ -1112,6 +1199,7 @@ namespace Arrg.Regole
             Sink(ship, winner != null && Data.KnowsHow(winner, AbilityId.Salvage));
             if (winner == null) return;
             if (ship.IsBeast) world.tally.beasts++; else world.tally.sunk++;
+            if (!ship.IsBeast && ship.category != Category.Tower) missions.Count("sunk-" + ship.level);
             GainXp(winner, ship.IsBeast ? Progress.XpForBeast(ship.level) : Progress.XpForSinking(ship.level));
         }
 
@@ -1190,6 +1278,8 @@ namespace Arrg.Regole
             ship.freeRespec = ship.level > 1;
             for (var i = 0; i < ship.gear.Length; i++) ship.gear[i] = Math.Min(ship.gear[i], ship.level);
             ship.cargo = Data.StartingGoods();
+            ship.cargo[Good.Ball] = Math.Max(ship.cargo[Good.Ball], Ammo.BallsFor(ship, Ammo.Outfit));
+            ship.stripping = false;
             ship.mood = Data.StartingMood;
         }
 
@@ -1226,6 +1316,7 @@ namespace Arrg.Regole
             }
             if (barrel.good != null) return TakeLoot(player, barrel);
             player.gold += barrel.gold;
+            missions.Count("barrels");
             world.events.Add(new GameEvent(EventType.Pickup) { at = barrel.At, gold = barrel.gold });
             return false;
         }
@@ -1240,6 +1331,8 @@ namespace Arrg.Regole
             // Mentre si resta sopra il barile l'avviso di stiva piena compare una volta sola.
             if (taken > 0 || !barrel.refused) world.events.Add(new GameEvent(EventType.Loot) { good = id, amount = taken, flag = full, at = barrel.At });
             barrel.amount -= taken;
+            // Un barile preso a metà si conta quando è vuoto.
+            if (!full) missions.Count("barrels");
             barrel.drawn = false;
             barrel.refused = full;
             return full;

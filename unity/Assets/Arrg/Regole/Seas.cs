@@ -107,9 +107,30 @@ namespace Arrg.Regole
             var own = new[] { port.makes?.good, port.turns?.to, port.step?.to };
             var building = Materials.BuildsWith(port);
             port.buys = Data.AllGoods.Select(id =>
-                Data.Supplies.Contains(id) || Data.Of(id).rare || port.turns?.from == id || port.step != null && port.step.from.Any(f => f.good == id) ||
+                Data.Supplies.Contains(id) || Ammo.Is(id) || Data.Of(id).rare || port.turns?.from == id || port.step != null && port.step.from.Any(f => f.good == id) ||
                 building.Contains(id) && !own.Contains(id) || port.demand.Contains(id)).ToArray();
-            port.sells = Data.AllGoods.Select(id => Data.Supplies.Contains(id) || Data.IsSold(id) && (port.makes?.good == id || port.turns?.to == id)).ToArray();
+            port.sells = Data.AllGoods.Select(id => Data.Supplies.Contains(id) || id == Good.Ball || Data.IsSold(id) && (port.makes?.good == id || port.turns?.to == id)).ToArray();
+        }
+
+        /// <summary>Ciò che un porto può imparare a fare come seconda lavorazione, oltre a quella con cui nasce.</summary>
+        static readonly Step balls = new Step(Good.Ball, 48, (Good.Ingot, 1.0 / Ammo.BallsPerIngot)), guns = new Step(Good.Cannon, 0.5, (Good.Ingot, 4)), biscuits = new Step(Good.Biscuit, 3, (Good.Flour, 1));
+
+        /// <summary>Le palle di cannone si possono fare ovunque arrivino lingotti, i cannoni solo dove c'è un cantiere, le gallette dove nasce la farina.</summary>
+        static Step[] CraftsOf(Port port)
+        {
+            var list = new List<Step>();
+            if (port.step != null) list.Add(port.step);
+            list.Add(balls);
+            if (port.shipyard && port.turns?.to != Good.Cannon) list.Add(guns);
+            if (port.turns?.to == Good.Flour) list.Add(biscuits);
+            return list.ToArray();
+        }
+
+        /// <summary>Cambia la seconda lavorazione di un porto, e con lei ciò che compra.</summary>
+        internal static void Learn(Port port, Step step)
+        {
+            port.step = step;
+            OpenMarket(port);
         }
 
         /// <summary>Un porto come si presenta in un certo mare.</summary>
@@ -129,7 +150,9 @@ namespace Arrg.Regole
                 }
             }
             OpenMarket(port);
+            port.crafts = CraftsOf(port);
             port.defence = new Defence(port.defence.level + sea.rise, port.defence.towers, port.defence.ships);
+            port.shelf = Ammo.ShelfSize(port);
             port.income = M.Round(port.income * (1 + sea.rise / 10.0));
             port.chestSize = M.Round(port.chestSize * (1 + sea.rise / 10.0));
             return port;

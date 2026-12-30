@@ -1,7 +1,8 @@
 // Gioca una partita con comandi a caso e scrive lo stato, un numero dopo l'altro. Traccia.cs fa lo stesso: i due file devono essere uguali.
 // node --import ./carica.mjs traccia.mjs <seme> <secondi> <file>
 import { writeFileSync } from 'node:fs'
-const sim = new URL('../../../v2/src/sim/', import.meta.url)
+// Le regole del browser da confrontare: ARRG_V2 indica un'altra cartella `v2/src`, per esempio quella con le funzioni non ancora unite.
+const sim = new URL('sim/', process.env.ARRG_V2 ? new URL(`file:///${process.env.ARRG_V2.replace(/\/*$/, '/')}`) : new URL('../../../v2/src/', import.meta.url))
 const load = name => import(new URL(name + '.ts', sim).href)
 const [{ Game }, data, { nextRandom }, fleetMod] = await Promise.all([load('game'), load('data'), load('atlas').then(async a => (a.nextRandom ? a : load('random').catch(() => load('path')))), load('itinerary')])
 const [seed, seconds, file] = [Number(process.argv[2]), Number(process.argv[3]), process.argv[4]]
@@ -21,7 +22,7 @@ export function dumpTo(out, game, tick) {
 	for (const s of w.ships) {
 		let cargo = 0
 		GOODS.forEach((id, i) => (cargo += s.cargo[id] * (i + 1)))
-		o.push(s.id, CATS.indexOf(s.category), n(s.owner === 'enemy'), s.level, s.x, s.z, s.heading, s.speed, s.hp, s.gold, s.xp, s.mood, cargo, n(s.targetId), n(s.chasing), s.path.length, s.aggro, s.reloadLeft, n(s.dockPort), n(s.docked), n(s.guards), n(s.raids), s.dash)
+		o.push(s.id, CATS.indexOf(s.category), n(s.owner === 'enemy'), s.level, s.x, s.z, s.heading, s.speed, s.hp, s.gold, s.xp, s.mood, cargo, n(s.targetId), n(s.chasing), s.path.length, s.aggro, s.reloadLeft, n(s.dockPort), n(s.docked), n(s.guards), n(s.raids), s.dash, s.ammo ? GOODS.indexOf(s.ammo) : -1, n(!!s.stripping))
 	}
 	o.push(w.shots.length)
 	for (const s of w.shots) o.push(s.id, s.time, s.delay, s.end.x, s.end.z, s.damage)
@@ -31,11 +32,13 @@ export function dumpTo(out, game, tick) {
 	for (const p of w.ports) {
 		let stock = 0
 		GOODS.forEach((id, i) => (stock += p.stock[id] * (i + 1)))
-		o.push(p.id, n(p.owner === 'enemy'), p.chest, stock, p.levels.store * 1000 + p.levels.work * 100 + p.levels.step * 10 + p.levels.tower, p.dock.x, p.dock.z, p.dockHeading)
+		o.push(p.id, n(p.owner === 'enemy'), p.chest, stock, p.levels.store * 1000 + p.levels.work * 100 + p.levels.step * 10 + p.levels.tower, p.dock.x, p.dock.z, p.dockHeading, p.refit, p.shelf, p.goal, p.contact.trust, p.contact.bought, p.contact.sold, p.welcome, p.step ? GOODS.indexOf(p.step.to) : -1)
 	}
 	for (const l of w.lairs) o.push(l.id, l.x, l.z, l.level, l.left, n(l.shipId))
 	o.push(w.routes.length)
-	for (const t of w.routes) o.push(t.id, t.shipId, t.next, n(t.waiting), t.earned, t.losses, t.stops.length)
+	for (const t of w.routes) o.push(t.id, t.shipId, t.next, n(t.waiting), t.earned, t.losses, t.stops.length, t.stops.length > 1 ? game.fleet.plan(t).seconds : 0, game.fleet.lingers(t))
+	const { log, current } = game.missions, aim = current?.aim?.(game), how = current?.progress?.(game)
+	o.push(log.met.length, log.claimed.length, log.taken.length, Object.values(log.counts).reduce((a, b) => a + b, 0), n(aim?.at.x), n(aim?.at.z), n(how?.[0]), n(how?.[1]), game.missions.fresh)
 	o.push(w.events.length)
 	w.events.length = 0
 	out.push(o.length, ...o)
@@ -45,7 +48,7 @@ function command(game) {
 	const w = game.world, p = game.player
 	const own = w.ports.filter(q => q.owner === 'player')
 	const mine = w.ships.filter(s => s.owner === 'player' && s.id !== w.playerId && s.category !== 'tower')
-	const c = Math.floor(r() * 34)
+	const c = Math.floor(r() * 54)
 	if (!p) return
 	if (c === 0) game.sailTo({ x: p.x + (r() - 0.5) * 300, z: p.z + (r() - 0.5) * 300 })
 	else if (c === 1) game.dockAt(pick(own).id)
@@ -60,7 +63,10 @@ function command(game) {
 	else if (c === 10) { if (mine.length) { const s = pick(mine), k = KINDS[Math.floor(r() * 3)]; game.order(s.id, { kind: k, id: k === 'follow' ? 0 : k === 'guard' ? pick(own).id : (w.routes[0]?.id ?? 0) }) } }
 	else if (c === 11 || c === 12) {
 		if (w.routes.length) {
-			const t = pick(w.routes), a = pick(own).id, b = pick(own).id, k = Math.floor(r() * 3)
+			const t = pick(w.routes)
+			// Una rotta già scelta di solito si lascia lavorare.
+			if (t.stops.length > 1 && r() < 0.8) return
+			const a = pick(own).id, b = pick(own).id, k = Math.floor(r() * 3)
 			t.renew = true
 			game.setStops(t.id, k === 0 ? game.fleet.between(a, b) : k === 1 ? game.fleet.collection(a) : game.fleet.distribution(pick(GOODS), a))
 		}
@@ -84,9 +90,53 @@ function command(game) {
 	else if (c === 28) game.moveGoods(pick(GOODS), Math.floor(r() * 20) - 10)
 	else if (c === 29) { const a = Math.floor(r() * p.level), b = Math.floor(r() * p.level); game.assignPoints({ life: a, attack: b, hold: p.points.life + p.points.attack + p.points.hold - a - b }) }
 	else if (c === 30) { if (r() < 0.3) game.surrender(pick(own).id); game.setShare(r()) }
-	else if (c === 31) { if (r() < 0.5) game.sieges.launch(pick(own)); else game.factions.launch(p) }
+	else if (c === 31) { if (r() < 0.5) { if (own.length > 1) game.sieges.launch(pick(own.slice(1))) } else game.factions.launch(p) }
 	else if (c === 32) { for (const q of own) for (const g of GOODS) q.stock[g] += 10; game.away(900) }
 	else if (c === 33) { const boss = w.ships.find(s => s.category === 'boss'); if (boss) { boss.hp = 1; game.teleport(boss); game.attack(boss.id) } }
+	else if (c === 34) { if (!game.strip(true)) for (const g of ['ball', 'bound', 'scrap']) p.cargo[g] = 0 }
+	else if (c === 35) game.scrap(pick(GOODS), 1 + Math.floor(r() * 9))
+	else if (c === 36) game.prefer([undefined, 'ball', 'bound', 'scrap'][Math.floor(r() * 4)])
+	else if (c === 37) game.setQuota(Math.floor(r() * 20))
+	else if (c === 38) { if (game.port) game.chooseCraft(pick(game.port.crafts).to) }
+	else if (c === 39) { const q = pick(own); game.setArms(q.id, { goal: Math.floor(r() * 300) }); game.setArms(q.id, { workshop: [null, 'wood', 'iron', 'both'][Math.floor(r() * 4)] }) }
+	else if (c >= 40 && c <= 42) {
+		const foes = w.ports.filter(q => q.owner === 'enemy' && game.smuggles(q.id))
+		if (w.routes.length && foes.length) {
+			const t = pick(w.routes)
+			if (t.stops.length > 1 && r() < 0.8) return
+			const a = pick(foes), b = pick(own), load = pick(GOODS), back = [a.makes?.good, a.turns?.to, a.step?.to].find(g => g) ?? null
+			for (const g of GOODS) b.stock[g] += 20
+			const there = { portId: a.id, deliver: 'auto', load: r() < 0.7 ? back : null, dose: [1 / 3, 1 / 2, 1][Math.floor(r() * 3)], dark: r() < 0.5, via: [] }
+			const here = { portId: b.id, deliver: 'auto', load, least: r() < 0.5 ? 10 : 0, via: [] }
+			game.setStops(t.id, r() < 0.5 ? [there, here] : [here, there])
+		}
+	}
+	else if (c === 43) { const m = game.missions; for (const x of m.owed) m.claim(x.id) }
+	else if (c === 44) { const m = game.missions, all = ['cinque-1', 'dieci-barili', 'dieci-2', 'tre-porti', 'migliora', 'guerra', 'mostro', 'cinque-mostri']; for (const id of all) if (r() < 0.6) m.accept(id); if (r() < 0.2) m.leave(pick(all)); m.markSeen() }
+	else if (c === 45) { const t = Object.fromEntries(GOODS.map(g => [g, 0])); t.ball = Math.floor(r() * 60) - 20; game.trade(t); game.moveGoods('ball', Math.floor(r() * 80) - 40) }
+	else if (c >= 49) {
+		// Un contrabbandiere già arrivato: a piedi ci vorrebbero troppi minuti.
+		for (const t of w.routes) {
+			const i = t.stops.findIndex(x => w.ports.find(q => q.id === x.portId).owner === 'enemy'), ship = w.ships.find(x => x.id === t.shipId)
+			if (i < 0 || !ship) continue
+			const at = game.fleet.berth(w.ports.find(q => q.id === t.stops[i].portId), t)
+			Object.assign(ship, { x: at.x, z: at.z, path: [] })
+			Object.assign(t, { next: i, waiting: null })
+			const load = t.stops[(i + 1) % t.stops.length].load
+			if (load) ship.cargo[load] += 5
+		}
+	}
+	else if (c >= 46) {
+		// Navi nuove, da un cantiere che ha tutto ciò che serve.
+		const yard = own.find(q => q.shipyard)
+		if (!yard) return
+		game.teleport(yard.dock)
+		Object.assign(p, { dockPort: yard.id, docked: true })
+		p.gold += 5000
+		for (const g of GOODS) yard.stock[g] += 40
+		for (let i = 0; i < 4; i++) game.buyTrader()
+		game.buyWarship(r() < 0.5 ? 'ward' : 'bomb')
+	}
 }
 
 export const game = new Game(seed)

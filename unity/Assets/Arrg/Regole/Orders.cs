@@ -310,6 +310,9 @@ namespace Arrg.Regole
             var port = Prize;
             if (port == null) return false;
             port.owner = Owner.Player;
+            // Dove il giocatore era Socio la gente lavora più volentieri.
+            port.welcome = port.contact.friend ? Smuggling.Welcome : 1;
+            port.contact = new Contact();
             GradeGoods();
             port.truceUntil = Sieges.TruceFrom(Now());
             // La cassa del nemico è il bottino, si ritira subito.
@@ -357,6 +360,7 @@ namespace Arrg.Regole
             if (player == null || port == null || !Progress.CanTrade(player, trade, port)) return false;
             player.gold -= Progress.TradeCost(trade, port);
             foreach (var id in Data.AllGoods) player.cargo[id] = Math.Max(0, player.cargo[id] + trade[id]);
+            port.shelf -= Math.Max(0, trade[Good.Ball]);
             return true;
         }
 
@@ -430,6 +434,38 @@ namespace Arrg.Regole
             return true;
         }
         bool SettleHere(Bill bill) => Port != null && Settle(bill, new List<Port> { Port });
+
+        /// <summary>Il prezzo per passare a un'altra lavorazione. Finché non se ne è costruita una si sceglie gratis.</summary>
+        public double CraftCost(Port port) => port.Level(WorksId.Step) > 0 ? M.Round(Production.WorksCost(WorksId.Step, port.Level(WorksId.Step)) / 2) : 0;
+
+        /// <summary>Sceglie la seconda lavorazione del porto in cui si è. Il livello resta, ma per un po' non si produce.</summary>
+        public bool ChooseCraft(Good good)
+        {
+            var port = Port;
+            var step = port == null ? null : Array.Find(port.crafts, c => c.to == good);
+            if (step == null || port.step?.to == good || Data.Of(good).level > Player.level || !Pay(CraftCost(port))) return false;
+            Seas.Learn(port, step);
+            if (port.Level(WorksId.Step) > 0) port.refit = CraftRefit;
+            GradeGoods();
+            return true;
+        }
+
+        /// <summary>Quante palle un porto del giocatore tiene per sé. Si decide anche da lontano.</summary>
+        public bool SetGoal(int portId, double goal)
+        {
+            var port = world.PortBy(portId);
+            if (port?.owner != Owner.Player) return false;
+            port.goal = Math.Max(0, M.Round(goal));
+            return true;
+        }
+        /// <summary>Con cosa un porto del giocatore fa le palle di fortuna, null per non farne.</summary>
+        public bool SetWorkshop(int portId, WorkshopId? workshop)
+        {
+            var port = world.PortBy(portId);
+            if (port?.owner != Owner.Player) return false;
+            port.workshop = workshop;
+            return true;
+        }
 
         public bool Upgrade(WorksId id)
         {
@@ -537,7 +573,10 @@ namespace Arrg.Regole
         public Port MooredAt(Ship ship)
         {
             var route = world.RouteOf(ship.id);
-            if (route != null) return route.waiting == null ? null : world.PortBy(route.stops[route.next].portId);
+            if (route != null) {
+                var port = route.waiting == null ? null : world.PortBy(route.stops[route.next].portId);
+                return port?.owner == Owner.Player ? port : null;
+            }
             return world.ports.Find(p => p.owner == Owner.Player && M.Distance(p.dock, ship) <= p.safeRadius);
         }
 
@@ -643,11 +682,22 @@ namespace Arrg.Regole
             return true;
         }
 
+        bool Owns(int portId) => world.PortBy(portId)?.owner == Owner.Player;
+
+        /// <summary>Vero se con quel porto nemico si può fare contrabbando: basta averlo visto.</summary>
+        public bool Smuggles(int portId)
+        {
+            var port = world.PortBy(portId);
+            return port?.owner == Owner.Enemy && vision.Knows(port.dock);
+        }
+
         /// <summary>Cambia le tappe di una rotta. La nave riparte dal punto più vicino. Con una tappa sola va lì e si ferma.</summary>
         public bool SetStops(int routeId, List<Stop> stops)
         {
             var route = world.RouteBy(routeId);
-            if (route == null || stops.Count == 0 || !stops.TrueForAll(s => world.PortBy(s.portId)?.owner == Owner.Player)) return false;
+            if (route == null || !stops.TrueForAll(s => Owns(s.portId) || Smuggles(s.portId))) return false;
+            stops = Itinerary.HomeFirst(stops, id => world.PortBy(id));
+            if (stops == null) return false;
             for (var i = 0; i < stops.Count && stops.Count > 1; i++) if (stops[i].portId == stops[(i + 1) % stops.Count].portId) return false;
             route.stops = stops;
             // Con una rotta nuova la nave non è più in vendita.
@@ -664,8 +714,15 @@ namespace Arrg.Regole
         {
             var player = Player;
             if (player == null || player.gear[(int)id] >= player.level || !SettleHere(GearQuote(id))) return false;
-            ChangeHull(player, () => player.gear[(int)id]++);
+            FitGear(id);
             return true;
+        }
+
+        /// <summary>Monta un livello di equipaggiamento già pagato.</summary>
+        internal void FitGear(GearId id)
+        {
+            var player = Player;
+            if (player != null) ChangeHull(player, () => player.gear[(int)id]++);
         }
 
         /// <summary>Oro per punto vita dove si trova la nave: in un porto amico il suo prezzo, altrove quello di mare.</summary>
@@ -833,6 +890,8 @@ namespace Arrg.Regole
                 var extra = Progress.CargoUsed(player.cargo) - Data.StatsFor(player).hold;
                 if (extra > 0) player.cargo[id] = Math.Max(0, Math.Ceiling(player.cargo[id]) - Math.Ceiling(extra / Data.Of(id).size));
             }
+            var space = Math.Floor((Data.StatsFor(player).hold - Progress.CargoUsed(player.cargo)) / Data.Of(Good.Ball).size);
+            player.cargo[Good.Ball] += Math.Max(0, Math.Min(space, Ammo.BallsFor(player, Ammo.Quota) - Ammo.In(player.cargo)));
             return true;
         }
 

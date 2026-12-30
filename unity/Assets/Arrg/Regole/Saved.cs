@@ -20,7 +20,14 @@ namespace Arrg.Regole
         public Tally tally = new Tally();
         /// <summary>I difensori dei porti nemici, colpiti o affondati. Chi manca dall'elenco sta bene.</summary>
         public List<SavedGuard> guards = new List<SavedGuard>();
+        /// <summary>Null nelle partite di prima delle missioni.</summary>
+        public MissionLog missions;
+        /// <summary>Il contrabbando: i porti nemici con cui si è trattato, e quelli conquistati dove ci si ricorda del giocatore.</summary>
+        public List<SavedContact> contacts = new List<SavedContact>();
+        /// <summary>Falso nelle partite di prima delle munizioni: allora le palle non finivano mai, e si parte con una scorta.</summary>
+        public bool armed;
     }
+    public sealed class SavedContact { public int id; public Contact contact; public double welcome = 1; }
     public sealed class SavedPlayer
     {
         public double x, z, heading, hp, gold, xp, mood;
@@ -30,6 +37,8 @@ namespace Arrg.Regole
         public Goods cargo = new Goods();
         public bool freeRespec;
         public int? dockPort;
+        public Good? prefers;
+        public double? quota;
     }
     public sealed class SavedPort
     {
@@ -39,6 +48,10 @@ namespace Arrg.Regole
         public Goods stock = new Goods();
         public int[] levels = { 1, 1, 0, 0 };
         public Garrison garrison = new Garrison();
+        /// <summary>La seconda lavorazione scelta. Se manca è quella con cui il porto nasce, e così per il resto.</summary>
+        public Good? craft;
+        public double? refit, shelf, goal;
+        public WorkshopId? workshop;
     }
     public sealed class SavedRoute
     {
@@ -64,6 +77,8 @@ namespace Arrg.Regole
         public int level;
         public StatPoints points;
         public Post post;
+        /// <summary>Null nelle partite di prima delle munizioni.</summary>
+        public Goods cargo;
     }
     /// <summary>Un difensore si riconosce dal suo posto. Ha `hp` se è in piedi, `left` secondi al ritorno se è affondato.</summary>
     public sealed class SavedGuard { public int port; public double x, z; public double? hp, left; }

@@ -11,6 +11,8 @@ namespace Prove
     {
         static BinaryWriter output;
         static long dice;
+        /// <summary>Quante volte è successa ogni cosa: ciò che manca dall'elenco non è stato messo alla prova.</summary>
+        static readonly SortedDictionary<EventType, int> seen = new SortedDictionary<EventType, int>();
         static double R() => M.NextRandom(ref dice);
         static T Pick<T>(IList<T> list) => list[(int)Math.Floor(R() * list.Count)];
         static double N(int? v) => v ?? -1;
@@ -23,17 +25,23 @@ namespace Prove
             var o = new List<double> { tick, w.time, (int)w.seed, w.nextId, N(w.siege?.portId), N(w.playerRespawn), w.seas.Count, w.lairs.Count, game.vision.known, w.respawns.Count, w.ships.Count };
             double Sum(Goods goods) { var sum = 0.0; for (var i = 0; i < goods.v.Length; i++) sum += goods.v[i] * (i + 1); return sum; }
             foreach (var s in w.ships)
-                o.AddRange(new[] { s.id, (int)s.category, N(s.owner == Owner.Enemy), s.level, s.x, s.z, s.heading, s.speed, s.hp, s.gold, s.xp, s.mood, Sum(s.cargo), N(s.targetId), N(s.chasing), s.path.Count, s.aggro, s.reloadLeft, N(s.dockPort), N(s.docked), N(s.guards), N(s.raids), s.dash });
+                o.AddRange(new[] { s.id, (int)s.category, N(s.owner == Owner.Enemy), s.level, s.x, s.z, s.heading, s.speed, s.hp, s.gold, s.xp, s.mood, Sum(s.cargo), N(s.targetId), N(s.chasing), s.path.Count, s.aggro, s.reloadLeft, N(s.dockPort), N(s.docked), N(s.guards), N(s.raids), s.dash, s.ammo == null ? -1 : (int)s.ammo, N(s.stripping) });
             o.Add(w.shots.Count);
             foreach (var s in w.shots) o.AddRange(new[] { s.id, s.time, s.delay, s.end.x, s.end.z, s.damage });
             o.Add(w.barrels.Count);
             foreach (var b in w.barrels) o.AddRange(new[] { b.id, b.x, b.z, b.life, b.gold, b.amount });
             o.Add(w.ports.Count);
-            foreach (var p in w.ports) o.AddRange(new[] { p.id, N(p.owner == Owner.Enemy), p.chest, Sum(p.stock), p.levels[0] * 1000 + p.levels[1] * 100 + p.levels[2] * 10 + p.levels[3], p.dock.x, p.dock.z, p.dockHeading });
+            foreach (var p in w.ports) o.AddRange(new[] { p.id, N(p.owner == Owner.Enemy), p.chest, Sum(p.stock), p.levels[0] * 1000 + p.levels[1] * 100 + p.levels[2] * 10 + p.levels[3], p.dock.x, p.dock.z, p.dockHeading, p.refit, p.shelf, p.goal, p.contact.trust, p.contact.bought, p.contact.sold, p.welcome, p.step == null ? -1 : (int)p.step.to });
             foreach (var l in w.lairs) o.AddRange(new[] { l.id, l.x, l.z, l.level, l.left, N(l.shipId) });
             o.Add(w.routes.Count);
-            foreach (var t in w.routes) o.AddRange(new[] { t.id, t.shipId, t.next, N(t.waiting), t.earned, t.losses, t.stops.Count });
+            foreach (var t in w.routes) o.AddRange(new[] { t.id, t.shipId, t.next, N(t.waiting), t.earned, t.losses, t.stops.Count, t.stops.Count > 1 ? game.fleet.Plan(t).seconds : 0, game.fleet.Lingers(t) });
+            var log = game.missions.log;
+            var current = game.missions.Current;
+            var aim = current?.aim?.Invoke(game);
+            var how = current?.progress?.Invoke(game);
+            o.AddRange(new[] { log.met.Count, log.claimed.Count, log.taken.Count, log.counts.Values.Sum(), N(aim?.at.x), N(aim?.at.z), N(how?.now), N(how?.goal), game.missions.Fresh });
             o.Add(w.events.Count);
+            foreach (var e in w.events) seen[e.type] = (seen.TryGetValue(e.type, out var times) ? times : 0) + 1;
             w.events.Clear();
             output.Write((double)o.Count);
             foreach (var v in o) output.Write(v);
@@ -45,7 +53,7 @@ namespace Prove
             var p = game.Player;
             var own = game.OwnPorts;
             var mine = w.ships.FindAll(s => s.owner == Owner.Player && s.id != w.playerId && s.category != Category.Tower);
-            var c = (int)Math.Floor(R() * 34);
+            var c = (int)Math.Floor(R() * 54);
             if (p == null) return;
             if (c == 0) { var x = p.x + (R() - 0.5) * 300; game.SailTo(new Pt(x, p.z + (R() - 0.5) * 300)); }
             else if (c == 1) game.DockAt(Pick(own).id);
@@ -68,6 +76,8 @@ namespace Prove
             {
                 if (w.routes.Count == 0) return;
                 var t = Pick(w.routes);
+                // Una rotta già scelta di solito si lascia lavorare.
+                if (t.stops.Count > 1 && R() < 0.8) return;
                 int a = Pick(own).id, b = Pick(own).id;
                 var k = (int)Math.Floor(R() * 3);
                 t.renew = true;
@@ -102,9 +112,68 @@ namespace Prove
             else if (c == 28) { var g = Pick(Data.AllGoods); game.MoveGoods(g, Math.Floor(R() * 20) - 10); }
             else if (c == 29) { int a = (int)Math.Floor(R() * p.level), b = (int)Math.Floor(R() * p.level); game.AssignPoints(new StatPoints(a, b, p.points.Spent - a - b)); }
             else if (c == 30) { if (R() < 0.3) game.Surrender(Pick(own).id); game.SetShare(R()); }
-            else if (c == 31) { if (R() < 0.5) game.sieges.Launch(Pick(own)); else game.factions.Launch(p); }
+            else if (c == 31) { if (R() < 0.5) { if (own.Count > 1) game.sieges.Launch(Pick(own.GetRange(1, own.Count - 1))); } else game.factions.Launch(p); }
             else if (c == 32) { foreach (var q in own) foreach (var g in Data.AllGoods) q.stock[g] += 10; game.Away(900); }
             else if (c == 33) { var boss = w.ships.Find(s => s.category == Category.Boss); if (boss != null) { boss.hp = 1; game.Teleport(boss); game.Attack(boss.id); } }
+            else if (c == 34) { if (!game.Strip(true)) foreach (var g in Ammo.Kinds) p.cargo[g] = 0; }
+            else if (c == 35) { var g = Pick(Data.AllGoods); game.Scrap(g, 1 + Math.Floor(R() * 9)); }
+            else if (c == 36) game.Prefer(new Good?[] { null, Good.Ball, Good.Bound, Good.Scrap }[(int)Math.Floor(R() * 4)]);
+            else if (c == 37) game.SetQuota(Math.Floor(R() * 20));
+            else if (c == 38) { if (game.Port != null) game.ChooseCraft(Pick(game.Port.crafts).to); }
+            else if (c == 39) { var q = Pick(own); game.SetGoal(q.id, Math.Floor(R() * 300)); game.SetWorkshop(q.id, new WorkshopId?[] { null, WorkshopId.Wood, WorkshopId.Iron, WorkshopId.Both }[(int)Math.Floor(R() * 4)]); }
+            else if (c >= 40 && c <= 42)
+            {
+                var foes = w.ports.FindAll(q => q.owner == Owner.Enemy && game.Smuggles(q.id));
+                if (w.routes.Count == 0 || foes.Count == 0) return;
+                var t = Pick(w.routes);
+                if (t.stops.Count > 1 && R() < 0.8) return;
+                Port a = Pick(foes), b = Pick(own);
+                var load = Pick(Data.AllGoods);
+                foreach (var g in Data.AllGoods) b.stock[g] += 20;
+                var there = new Stop(a.id, R() < 0.7 ? a.makes?.good ?? a.turns?.to ?? a.step?.to : null) { dose = Smuggling.Doses[(int)Math.Floor(R() * 3)], dark = R() < 0.5 };
+                var here = new Stop(b.id, load) { least = R() < 0.5 ? 10 : 0 };
+                game.SetStops(t.id, R() < 0.5 ? new List<Stop> { there, here } : new List<Stop> { here, there });
+            }
+            else if (c == 43) { foreach (var m in game.missions.Owed) game.missions.Claim(m.id); }
+            else if (c == 44)
+            {
+                var all = new[] { "cinque-1", "dieci-barili", "dieci-2", "tre-porti", "migliora", "guerra", "mostro", "cinque-mostri" };
+                foreach (var id in all) if (R() < 0.6) game.missions.Accept(id);
+                if (R() < 0.2) game.missions.Leave(Pick(all));
+                game.missions.MarkSeen();
+            }
+            else if (c == 45) { var t = new Goods(); t[Good.Ball] = Math.Floor(R() * 60) - 20; game.Trade(t); game.MoveGoods(Good.Ball, Math.Floor(R() * 80) - 40); }
+            else if (c >= 49)
+            {
+                // Un contrabbandiere già arrivato: a piedi ci vorrebbero troppi minuti.
+                foreach (var t in w.routes)
+                {
+                    var i = t.stops.FindIndex(x => w.PortBy(x.portId).owner == Owner.Enemy);
+                    var ship = w.ShipBy(t.shipId);
+                    if (i < 0 || ship == null) continue;
+                    var at = game.fleet.Berth(w.PortBy(t.stops[i].portId), t);
+                    ship.x = at.x;
+                    ship.z = at.z;
+                    ship.path = new List<Pt>();
+                    t.next = i;
+                    t.waiting = null;
+                    var load = t.stops[(i + 1) % t.stops.Count].load;
+                    if (load != null) ship.cargo[load.Value] += 5;
+                }
+            }
+            else if (c >= 46)
+            {
+                // Navi nuove, da un cantiere che ha tutto ciò che serve.
+                var yard = own.Find(q => q.shipyard);
+                if (yard == null) return;
+                game.Teleport(yard.dock);
+                p.dockPort = yard.id;
+                p.docked = true;
+                p.gold += 5000;
+                foreach (var g in Data.AllGoods) yard.stock[g] += 40;
+                for (var i = 0; i < 4; i++) game.BuyTrader();
+                game.BuyWarship(R() < 0.5 ? Category.Ward : Category.Bomb);
+            }
         }
 
         /// <summary>Riprende la partita salvata dal browser, scrive come va avanti e la salva di nuovo per il browser.</summary>
@@ -146,7 +215,8 @@ namespace Prove
                     if (i % 45 == 0) Command(game);
                     if (i % 15 == 0) Dump(game, i);
                 }
-                Console.WriteLine($"C#      {watch.ElapsedMilliseconds} ms, livello {game.Player?.level} porti {game.OwnPorts.Count} mari {game.world.seas.Count}");
+                Console.WriteLine($"C#      {watch.ElapsedMilliseconds} ms, livello {game.Player?.level} porti {game.OwnPorts.Count} mari {game.world.seas.Count}, missioni {game.missions.log.met.Count}");
+                Console.WriteLine(string.Join(", ", seen.Select(p => $"{p.Key} {p.Value}")));
             }
         }
     }

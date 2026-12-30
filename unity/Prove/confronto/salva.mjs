@@ -6,7 +6,7 @@ globalThis.localStorage = { map: new Map(), getItem(k) { return this.map.get(k) 
 const [, , mode, seed, dir] = process.argv
 process.argv = [process.argv[0], process.argv[1], seed, '240', '-']
 const { game: played, dumpTo, Game } = await import('./traccia.mjs')
-const save = await import(new URL('../../../v2/src/ui/save.ts', import.meta.url).href)
+const save = await import((process.env.ARRG_V2 ? new URL(`file:///${process.env.ARRG_V2.replace(/\/*$/, '/')}ui/save.ts`) : new URL('../../../v2/src/ui/save.ts', import.meta.url)).href)
 let text
 if (mode === 'scrivi') {
 	while (!played.player) played.step(1 / 30)

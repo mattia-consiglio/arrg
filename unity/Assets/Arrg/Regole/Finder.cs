@@ -88,7 +88,7 @@ namespace Arrg.Regole
         public static readonly Good[][] Chains =
         {
             new[] { Good.Cane, Good.Rum, Good.Ration }, new[] { Good.Grain, Good.Flour, Good.Biscuit, Good.Ration }, new[] { Good.Wood, Good.Plank },
-            new[] { Good.Iron, Good.Ingot, Good.Cannon }, new[] { Good.Water }, new[] { Good.Cotton, Good.Cloth }, new[] { Good.Nugget, Good.Bullion, Good.Jewel },
+            new[] { Good.Iron, Good.Ingot, Good.Cannon }, new[] { Good.Iron, Good.Ingot, Good.Ball }, new[] { Good.Water }, new[] { Good.Cotton, Good.Cloth }, new[] { Good.Nugget, Good.Bullion, Good.Jewel },
         };
 
         /// <summary>Da cosa si ricava una merce, ovunque la si lavori.</summary>
@@ -97,7 +97,8 @@ namespace Arrg.Regole
             foreach (var port in game.world.ports)
             {
                 if (port.turns?.to == good) return new List<Good> { port.turns.from };
-                if (port.step?.to == good) return port.step.from.Select(m => m.good).ToList();
+                var craft = port.step?.to == good ? port.step : Array.Find(port.crafts, c => c.to == good);
+                if (craft != null) return craft.from.Select(m => m.good).ToList();
             }
             return new List<Good>();
         }
