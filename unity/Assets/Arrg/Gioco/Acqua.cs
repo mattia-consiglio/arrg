@@ -15,7 +15,7 @@ namespace Arrg.Gioco
     public sealed class Acqua
     {
         const float Passo = .7f, Vita = 7, Apre = .34f, VitaSchizzo = 2.6f;
-        const int MaxPunti = 24000, MaxScafi = 64;
+        const int MaxPunti = 24000, MaxScafi = 64, MaxFerme = 8;
 
         /// <summary>Un punto dove la nave è passata, con la direzione di allora.</summary>
         struct Segno { public float x, z, sin, cos, veloce, ora, visibile, strada, svolta; }
@@ -27,7 +27,7 @@ namespace Arrg.Gioco
         readonly Mesh nastro, griglia, quadretti;
         readonly Punto[] punti = new Punto[MaxPunti];
         readonly ushort[] indici = new ushort[MaxPunti * 5];
-        readonly Vector4[] dove = new Vector4[MaxScafi], scafo = new Vector4[MaxScafi], colpiDove = new Vector4[32];
+        readonly Vector4[] dove = new Vector4[MaxScafi], scafo = new Vector4[MaxScafi], colpiDove = new Vector4[32], rive = new Vector4[MaxScafi], ferma = new Vector4[MaxFerme], fermaScafo = new Vector4[MaxFerme];
         readonly Matrix4x4[] ferme = Enumerable.Repeat(Matrix4x4.identity, MaxScafi).ToArray();
         readonly List<(Pt p, float nato, float forza)> colpi = new List<(Pt, float, float)>();
         readonly MaterialPropertyBlock blocco = new MaterialPropertyBlock();
@@ -61,13 +61,15 @@ namespace Arrg.Gioco
             return m;
         }
 
-        public void Comincia(float ora) { this.ora = ora; scafiOra = 0; }
+        public void Comincia(float ora) { this.ora = ora; scafiOra = quanteFerme = 0; }
 
         /// <summary>L'acqua che si muove attorno a uno scafo.</summary>
         public void Scafo(Pt p, double rotta, float lungo, float largo, float veloce, float fase, float visibile, float corsa = 0)
         {
             if (scafiOra >= MaxScafi || visibile <= .01f) return;
             corse[scafiOra] = corsa;
+            rive[scafiOra] = ricca ? Riva((float)p.x, (float)p.z, lungo) : Vector4.zero;
+            if (rive[scafiOra].w > 0 && quanteFerme < MaxFerme) { ferma[quanteFerme] = new Vector4((float)p.x, (float)p.z, (float)rotta, 1); fermaScafo[quanteFerme++] = new Vector4(lungo, largo, 0, 0); }
             dove[scafiOra] = new Vector4((float)p.x, (float)p.z, (float)rotta, visibile);
             scafo[scafiOra++] = new Vector4(lungo, largo, Mathf.Clamp01(veloce), fase);
         }
@@ -153,6 +155,7 @@ namespace Arrg.Gioco
                 blocco.Clear();
                 blocco.SetVectorArray("_Dove", dove);
                 blocco.SetVectorArray("_Scafo", scafo);
+                blocco.SetVectorArray("_Costa", rive);
                 Graphics.RenderMeshInstanced(new RenderParams(scafi) { worldBounds = spazio, matProps = blocco }, griglia, 0, ferme, scafiOra);
             }
             colpi.RemoveAll(c => ora - c.nato > VitaSchizzo);
@@ -170,13 +173,26 @@ namespace Arrg.Gioco
         readonly Vector4[] vicine = new Vector4[MaxCoste];
         readonly GraphicsBuffer coste;
         readonly MaterialPropertyBlock bloccoNavi = new MaterialPropertyBlock(), bloccoCosta = new MaterialPropertyBlock();
-        int quanteCoste, mariPronti;
+        int quanteCoste, mariPronti, quanteFerme;
         Pt doveCoste = new Pt(1e9, 0);
         float campoCoste;
         bool ricca;
         /// <summary>Onde che si rompono, sabbia che si bagna e spruzzi: solo con il mare al massimo.</summary>
         public bool Ricca { get => ricca; set { ricca = value; Shader.SetKeyword(GlobalKeyword.Create("_MARE_RICCO"), value); Shader.SetGlobalFloat("_RocceBagnate", value ? 1 : 0); } }
         public void Libera() => coste.Dispose();
+
+        /// <summary>Da che parte sta il largo e quanto dista la riva, per una nave tra le onde della costa: lì le onde le schiumano contro.</summary>
+        Vector4 Riva(float x, float z, float lungo)
+        {
+            var (meglio, dx, dz) = (1e9f, 0f, 0f);
+            for (var i = 0; i < quanteCoste; i++)
+            {
+                float a = x - vicine[i].x, b = z - vicine[i].y, d = a * a + b * b;
+                if (d < meglio) (meglio, dx, dz) = (d, a, b);
+            }
+            var via = Mathf.Sqrt(meglio);
+            return via > 14 + lungo * .5f || via < .5f ? Vector4.zero : new Vector4(dx / via, dz / via, via, 1);
+        }
 
         /// <summary>Gli spruzzi di prua e quelli della costa. Qui si dice solo dove: il resto lo fa la scheda grafica.</summary>
         public void Spruzzi(Bounds spazio, Pt centro, float campo, Mari mari)
@@ -205,6 +221,9 @@ namespace Arrg.Gioco
             }
             if (quanteCoste == 0) return;
             bloccoCosta.SetFloat("_Costa", 1);
+            bloccoCosta.SetInt("_QuanteFerme", quanteFerme);
+            bloccoCosta.SetVectorArray("_Ferma", ferma);
+            bloccoCosta.SetVectorArray("_FermaScafo", fermaScafo);
             bloccoCosta.SetBuffer("_Coste", coste);
             Graphics.RenderPrimitives(new RenderParams(spruzziCosta) { worldBounds = spazio, matProps = bloccoCosta }, MeshTopology.Triangles, GocceCosta * 6, quanteCoste);
         }

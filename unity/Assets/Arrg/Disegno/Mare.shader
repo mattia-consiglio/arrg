@@ -86,7 +86,7 @@ Shader "Arrg/Mare" {
                     float faccia = smoothstep(.8, .9, dietro) * (1 - smoothstep(.97, 1, dietro)), dorso = smoothstep(0, .06, dietro) * (1 - smoothstep(.1, .5, dietro)), chiude = smoothstep(8, 4.5, riva + (increspa - .5) * 3) * smoothstep(.4, .8, grande);
                     pendio = largoVerso * ((faccia * 1.5 - dorso * .5) * vivo); mare *= 1 + clamp(dot(pendio, half2(.42, .9)) * .8, -.35, .55); mare = lerp(mare, half3(.1, .6, .55) * tinta, faccia * vivo * .5);
                     // Quando si chiude, il bianco rotola in testa e si lascia dietro una coperta di schiuma che si buca e si sfilaccia.
-                    float testa = max(smoothstep(.9, .97, dietro), 1 - smoothstep(.02, .16, dietro)), coperta = pow(1 - dietro, 1.6) * smoothstep(9, 2, riva); float2 tira = p - largoVerso * (riva * .4);
+                    float rotto = dietro + (Rumore(p * 1.9 + t * .4) - .5) * .09, testa = max(smoothstep(.83, .92, rotto), 1 - smoothstep(.02, .13, dietro)), coperta = pow(1 - dietro, 1.6) * smoothstep(9, 2, riva); float2 tira = p - largoVerso * (riva * .22);
                     float fresca = 1 - frac(Giro(p)), quanta = chiude * max(testa * (.75 + .4 * Rumore(p * 1.7 - t * .3)), coperta * .72); quanta = max(quanta, filo * vivo * smoothstep(.5, .8, increspa) * .55);
                     quanta = max(quanta, scoglio * smoothstep(5.6, 2, riva + (increspa - .5) * 2.4) * (.2 + .85 * pow(1 - dietro, 1.4))); // attorno agli scogli ribolle dopo ogni colpo
                     quanta = max(quanta, smoothstep(1.3, .1, riva + (Rumore(p * 1.4 + float2(t * .3, -t * .2)) - .5) * .9) * (.3 + .55 * fresca) * smoothstep(-1.4, .1, riva));
@@ -111,12 +111,12 @@ Shader "Arrg/Mare" {
                     // Mescolati come li vede l'occhio: altrimenti il mare schiarirebbe la vinaccia più della tela.
                     half3 misto = lerp(sqrt(mare), sqrt(alone), forte); mare = misto * misto;
                 }
-                half2 g = pende * .55 + (e.yx - .5) * .35 - pendio * .5; half3 n = normalize(half3(g.x, 1, -g.y) * half3(calmo, 1, calmo));
+                half2 g = pende * .55 + (e.yx - .5) * .35 - pendio * .5; half cavalca = 1 - .9 * saturate(length(pendio) * 1.5); /* sulla cresta che si alza niente macchie di sole o di luna */ half3 n = normalize(half3(g.x, 1, -g.y) * half3(calmo, 1, calmo));
                 float3 mosso = i.ws + float3(g.x * .5, alza, g.y * .5); // le onde muovono il bordo delle ombre
                 InputData inputData = Punto(i.ws, i.cs, n); inputData.shadowCoord = TransformWorldToShadowCoord(mosso);
                 half3 v = inputData.viewDirectionWS; Light sole = GetMainLight(inputData.shadowCoord); half lucido = 1 - schiuma;
                 half3 luce = SampleSH(half3(0, 1, 0)) + sole.color * (saturate(dot(half3(n.x * .5, 1, n.z * .5), sole.direction)) * sole.shadowAttenuation);
-                half fre = .02 + .5 * pow(1 - saturate(dot(n, v)), 5); half3 brilla = sole.color * (pow(saturate(dot(n, normalize(sole.direction + v))), 180) * 2.2 * sole.shadowAttenuation * calmo) + SampleSH(half3(0, 1, 0)) * fre;
+                half fre = .02 + .5 * pow(1 - saturate(dot(n, v)), 5); half3 brilla = sole.color * (pow(saturate(dot(n, normalize(sole.direction + v))), 180) * 2.2 * cavalca * sole.shadowAttenuation * calmo) + SampleSH(half3(0, 1, 0)) * fre;
                 #if defined(_ADDITIONAL_LIGHTS)
                 uint quante = GetAdditionalLightsCount();
                 LIGHT_LOOP_BEGIN(quante)

@@ -30,7 +30,7 @@ float Coperta(float f) { return max(max(0, .82 - f * .95), .82 * smoothstep(.86,
 
 /// La roccia che l'onda ha colpito: resta scura, cola a rivoli e si riasciuga dall'alto prima della prossima. x: quanto è bagnata, y: quanto luccica.
 half2 Schiaffo(float3 ws, float lungo) {
-    float2 p = float2(-ws.x, ws.z); float giro = GiroRicco(p) + .3, f = frac(giro), bagna = .6 + 1.7 * Grossa(p, floor(giro) - 1) + (Rumore(p * 1.1) - .5) * .9, cola = Rumore(float2(lungo * 2.6, ws.y * .3)) - .5;
+    float2 p = float2(-ws.x, ws.z); float giro = GiroRicco(p) + .17, f = frac(giro), bagna = .6 + 1.7 * Grossa(p, floor(giro) - 1) + (Rumore(p * 1.1) - .5) * .9, cola = Rumore(float2(lungo * 2.6, ws.y * .3)) - .5;
     float resta = lerp(bagna, .35, smoothstep(.1, 1.05, f)) + cola * 1.3 * smoothstep(0, .25, f); half scura = smoothstep(.3, -.3, ws.y - resta);
     return half2(scura, scura * (1 - smoothstep(.1, .9, f) * .7));
 }

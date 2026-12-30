@@ -14,7 +14,7 @@ Shader "Arrg/Spruzzi" {
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #include "Riva.hlsl"
             #include "Gocce.hlsl"
-            float _Costa, _OraNavi; float4 _Dove[64], _Scafo[64]; float _Corsa[64];
+            float _Costa, _OraNavi; float4 _Dove[64], _Scafo[64]; float _Corsa[64]; int _QuanteFerme; float4 _Ferma[8], _FermaScafo[8];
             StructuredBuffer<float4> _Coste; // x, z, verso del largo in radianti, quanto è di scoglio
             struct V { float4 cs : SV_POSITION; float3 qui : TEXCOORD0; nointerpolation half4 c : COLOR; nointerpolation float3 k : TEXCOORD1; }; // k: età, caso, 1 se è nebbiolina
             float4 Caso(float3 p) { float4 q = frac(p.xyzx * float4(.1031, .103, .0973, .1099)); q += dot(q, q.wzxy + 33.33); return frac((q.xxyz + q.yzzw) * q.zywx); }
@@ -24,8 +24,9 @@ Shader "Arrg/Spruzzi" {
 
             V Punta(uint v : SV_VertexID, uint n : SV_InstanceID) {
                 V o = (V)0; o.cs = float4(2, 2, 2, 1); uint k = v / 6; v %= 6; bool nebbia = k % (_Costa < .5 ? 5 : 3) == 0;
-                float2 a = float2(v == 1 || v == 2 || v == 4 ? 1 : -1, v == 2 || v == 4 || v == 5 ? 1 : -1); float t, vita, grande, fitto; float2 p, va; float alto, su, cade = 9;
+                float2 a = float2(v == 1 || v == 2 || v == 4 ? 1 : -1, v == 2 || v == 4 || v == 5 ? 1 : -1); float t, vita, grande, fitto; float2 p, va; float alto, su, cade = 9, tira = 1.8;
                 if (_Costa < .5) {
+                    tira = .05;
                     float4 d = _Dove[n], s = _Scafo[n]; float lungo = s.x, largo = s.y, corsa = _Corsa[n], veloce = saturate(corsa / 9); if (corsa < 1.5) return o;
                     float4 h = Caso(float3(k, n * 7 + 3, 1)); vita = (.55 + h.x * .75) * (nebbia ? .7 : 1) * (.7 + largo * .12); float giro = _OraNavi / vita + h.y, ciclo = floor(giro); t = frac(giro) * vita;
                     h = Caso(float3(k, n * 7 + 3, ciclo % 977 + 5)); float4 g = Caso(float3(k + 400, ciclo % 977, n));
@@ -33,25 +34,32 @@ Shader "Arrg/Spruzzi" {
                     float batte = .62 + .6 * smoothstep(-.1, .9, sin(((_OraNavi - t) * 1.3 + s.w) * .8 + .6)), forza = veloce * veloce * (.55 + largo * .22) * batte; if (forza < .03 || h.w > .25 + forza) return o;
                     float lato = k & 1 ? 1 : -1, dietro = h.x * h.x * lungo * .34, fianco = Fianco(lungo * .5 - dietro, lungo, largo);
                     float2 parte = float2(lato * (fianco + .12), lungo * .5 - dietro), spinta = float2(lato * (1.8 + 4 * h.y) * sqrt(forza), corsa * (.55 + .25 * h.z)); // la goccia corre ancora un po' con la nave
-                    alto = .15; su = (2 + 5 * g.x * g.x + 1.4 * g.y) * sqrt(forza) * (1 - .6 * dietro / (lungo * .34)); if (nebbia) { su *= .55; cade = 7; }
+                    alto = .15; su = (2 + 5 * g.x * g.x + 1.4 * g.y) * sqrt(forza) * (1 - .6 * dietro / (lungo * .34)) * lerp(.65, 1, saturate((largo - .8) / 1.6)); /* da una barca bassa l'acqua si alza meno: non deve salire a bordo */ if (nebbia) { su *= .55; cade = 7; }
                     float2 qui = parte + spinta * t - float2(0, corsa * t);
                     qui.x = lato * max(abs(qui.x), Fianco(qui.y, lungo, largo) + .1 + h.y * .25 + (nebbia ? .35 : 0)); // scivola lungo lo scafo che si allarga: mai sopra il ponte
                     float si = sin(d.z), co = cos(d.z); p = d.xy + float2(si, co) * qui.y + float2(co, -si) * qui.x; va = float2(si, co) * spinta.y + float2(co, -si) * spinta.x;
-                    grande = nebbia ? lerp(.16, .5, frac(giro)) * (.6 + forza * .5) : (.012 + .028 * g.z * g.z * g.z) * (.8 + forza * .4); fitto = (nebbia ? .9 * saturate(forza * 1.4) : .95) * d.w;
+                    grande = nebbia ? lerp(.16, .5, frac(giro)) * (.6 + forza * .5) : (.01 + .018 * g.z * g.z * g.z) * (.8 + forza * .4); fitto = (nebbia ? .9 * saturate(forza * 1.4) : .95) * d.w;
                 } else {
                     float4 r = _Coste[n]; float2 fuori = float2(sin(r.z), cos(r.z)), lungo = float2(fuori.y, -fuori.x); float4 h = Caso(float3(k, r.xy)); bool scoglio = r.w > .35; if (r.w < 0) return o;
                     // Sulla sabbia le gocce saltano dalla cresta che si rompe, sugli scogli da dove l'onda sbatte.
-                    float via = scoglio ? 1.5 + h.x * 2.4 : 1 + h.x * 6; p = r.xy + fuori * via + lungo * (h.y - .5) * 1.4; float giro = GiroV(p) + via / 7.5, numero = floor(giro), grossa = Grossa(p, numero - 1);
+                    float via = scoglio ? 1.5 + h.x * 2.4 : 1 + h.x * 6; p = r.xy + fuori * via + lungo * (h.y - .5) * 1.4; float giro = GiroV(p) + (scoglio ? via - 1 : via) / 7.5, numero = floor(giro), grossa = Grossa(p, numero - 1);
                     float4 g = Caso(float3(k + 300, numero % 977, r.x + r.y)); t = frac(giro) / GIRI_AL_SECONDO - g.w * (scoglio ? .35 : .1); vita = (scoglio ? 1.7 : .5) * (nebbia ? .75 : 1);
                     if (t < 0 || t > vita || g.x > (scoglio ? .4 : .15) + grossa * .75) return o;
                     float forza = scoglio ? .6 + .5 * grossa : .35 + .65 * grossa; alto = .1; su = scoglio ? (2.2 + 4.6 * g.y * g.y + 1.2 * g.z) * forza : (.8 + 1.7 * g.y) * forza; if (nebbia) { su *= .8; cade = 7; }
                     va = fuori * (scoglio ? .3 + g.z * 1.5 : -1.1 - g.z * .5) + lungo * (h.z - .5) * 1.6; p += va * t;
-                    grande = nebbia ? lerp(scoglio ? .28 : .22, scoglio ? .95 : .42, t / vita) * forza : (.012 + .022 * h.w * h.w * h.w) * (scoglio ? 1 : .9); fitto = scoglio ? .95 : .8;
+                    grande = nebbia ? lerp(scoglio ? .28 : .22, scoglio ? .95 : .42, t / vita) * forza : (.01 + .015 * h.w * h.w * h.w) * (scoglio ? 1 : .9); fitto = scoglio ? .95 : .8;
+                    // Una nave tra le onde: l'acqua le sbatte sulla fiancata e schizza su, ma dentro non entra mai.
+                    for (int s = 0; s < _QuanteFerme; s++) {
+                        float4 d = _Ferma[s]; float2 f = _FermaScafo[s].xy, da = p - d.xy; float si = sin(d.z), co = cos(d.z); float2 q = float2(dot(da, float2(co, -si)), dot(da, float2(si, co)));
+                        if (abs(q.x) > f.y + 2 || abs(q.y) > f.x * .5 + 2) continue; tira = .05;
+                        float fianco = Fianco(q.y, f.x, f.y) + .15 + (nebbia ? grande * 1.3 : 0); if (abs(q.y) > f.x * .5 + .3 || abs(q.x) > fianco) continue;
+                        q.x = (q.x < 0 ? -1 : 1) * (fianco + frac(abs(q.x) * 7.3) * .3); p = d.xy + float2(si, co) * q.y + float2(co, -si) * q.x; su *= lerp(1.15, 1.6, saturate((f.y - .8) / 1.6));
+                    }
                 }
                 float y = alto + su * t - .5 * cade * t * t; if (y < 0 && !nebbia) return o;
                 float eta = t / vita; float3 ws = float3(-p.x, max(y, .1), p.y), vs = TransformWorldToView(ws); float4 centro = TransformWorldToHClip(ws); float2 q = a;
-                { float2 dir = mul((float3x3)UNITY_MATRIX_V, float3(-va.x, su - cade * t, va.y)).xy; float l = length(dir); dir = l > .01 ? dir / l : float2(0, 1); q = float2(-dir.y, dir.x) * a.x + dir * a.y * (nebbia ? 1.45 : 1 + min(l * .2, 3.5)); }
-                vs += float3(q * grande, nebbia ? grande * 1.8 : .1); o.cs = mul(UNITY_MATRIX_P, float4(vs, 1)); o.qui = float3(a, mul(UNITY_MATRIX_I_V, float4(vs, 1)).y); o.k = float3(eta, frac(k * .618 + n * .37), nebbia);
+                { float2 dir = mul((float3x3)UNITY_MATRIX_V, float3(-va.x, su - cade * t, va.y)).xy; float l = length(dir); dir = l > .01 ? dir / l : float2(0, 1); q = float2(-dir.y, dir.x) * a.x + dir * a.y * (nebbia ? 1.45 : 1 + min(l * .14, 2.4)); }
+                vs += float3(q * grande, nebbia ? grande * tira : .04); o.cs = mul(UNITY_MATRIX_P, float4(vs, 1)); o.qui = float3(a, mul(UNITY_MATRIX_I_V, float4(vs, 1)).y); o.k = float3(eta, frac(k * .618 + n * .37), nebbia);
                 o.c = half4(Vela(half3(1.35, 1.48, 1.48) * LuceQui(ws, centro), ws), fitto * (1 - Foschia(p) * .9)); return o;
             }
             half4 Colore(V i) : SV_Target {
