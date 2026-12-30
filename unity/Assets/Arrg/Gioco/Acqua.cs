@@ -69,6 +69,8 @@ namespace Arrg.Gioco
             if (scafiOra >= MaxScafi || visibile <= .01f) return;
             corse[scafiOra] = corsa;
             rive[scafiOra] = ricca ? Riva((float)p.x, (float)p.z, lungo) : Vector4.zero;
+            // Quando la prua arriva tra i frangenti li spacca: più spruzzi di quanti ne farebbe a quella velocità in mare aperto.
+            if (rive[scafiOra].w > 0) corse[scafiOra] += 4.5f * Mathf.Clamp01(corsa / 1.5f) * Mathf.Clamp01((lungo * .5f + 9 - rive[scafiOra].z) / 5);
             if (rive[scafiOra].w > 0 && quanteFerme < MaxFerme) { ferma[quanteFerme] = new Vector4((float)p.x, (float)p.z, (float)rotta, 1); fermaScafo[quanteFerme++] = new Vector4(lungo, largo, 0, 0); }
             dove[scafiOra] = new Vector4((float)p.x, (float)p.z, (float)rotta, visibile);
             scafo[scafiOra++] = new Vector4(lungo, largo, Mathf.Clamp01(veloce), fase);

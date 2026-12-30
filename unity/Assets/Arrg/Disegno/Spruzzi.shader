@@ -56,6 +56,7 @@ Shader "Arrg/Spruzzi" {
                         q.x = (q.x < 0 ? -1 : 1) * (fianco + frac(abs(q.x) * 7.3) * .3); p = d.xy + float2(si, co) * q.y + float2(co, -si) * q.x; su *= lerp(1.15, 1.6, saturate((f.y - .8) / 1.6));
                     }
                 }
+                if (!nebbia) { float vicino = max(1, -TransformWorldToView(float3(-p.x, .5, p.y)).z) * .0008; fitto *= lerp(1, .6, saturate(grande / vicino - 1)); grande = min(grande, vicino); } // vicino alla telecamera le gocce restano gocce, non coriandoli
                 float y = alto + su * t - .5 * cade * t * t; if (y < 0 && !nebbia) return o;
                 float eta = t / vita; float3 ws = float3(-p.x, max(y, .1), p.y), vs = TransformWorldToView(ws); float4 centro = TransformWorldToHClip(ws); float2 q = a;
                 { float2 dir = mul((float3x3)UNITY_MATRIX_V, float3(-va.x, su - cade * t, va.y)).xy; float l = length(dir); dir = l > .01 ? dir / l : float2(0, 1); q = float2(-dir.y, dir.x) * a.x + dir * a.y * (nebbia ? 1.45 : 1 + min(l * .14, 2.4)); }

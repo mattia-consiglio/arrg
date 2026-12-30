@@ -23,6 +23,9 @@ Shader "Arrg/Scie" {
             V Punta(float3 p : POSITION, float4 scia : TEXCOORD0, float4 corso : TEXCOORD1) { V o; o.p = p.xz; o.scia = scia; o.corso = corso; o.cs = SulMare(p.xz, .045); return o; }
             half4 Colore(V i) : SV_Target {
                 float2 p = i.p; float u = i.scia.x, eta = saturate(i.scia.y), forza = i.scia.z, mosso = Rumore(p * 1.3 + _Ora * .2) - .5, fine = Rumore(p * 3.1 - _Ora * .3) - .5, giro = 6.2832 / max(i.corso.z, .5); half4 c = 0;
+                #if defined(_MARE_RICCO) // quando la nave rallenta il nastro si stringe e si piega: lì l'onda si spegne invece di diventare una riga
+                    float piega = (1 - smoothstep(1.25, 2, length(Pendenza(u, p)) * i.corso.w)) * smoothstep(.02, .3, forza);
+                #endif
                 if (i.scia.w > 1.5) {
                     float lato = abs(u) * i.corso.w, ondeggia = ONDEGGIA,
                         fase = giro * (i.corso.y + lato * lato * .055) + ondeggia, storto = giro * 1.35 * (i.corso.y * .58 + lato * 1.25);
@@ -31,15 +34,16 @@ Shader "Arrg/Scie" {
                     c = Versante(pende * (.75 + mosso)); c.a *= forza * pow(1 - eta, 1.4) * (1 - smoothstep(.7, 1.8, fwidth(fase))) * smoothstep(0, .06, eta);
                 #if defined(_MARE_RICCO)
                     c.a *= .28 * smoothstep(.4, .75, Rumore(p * .23 + 5) * .6 + Rumore(p * .8) * .4); // a chiazze, non a pettine
+                    c.a *= piega;
                 #endif
                 } else if (i.scia.w > .5) {
                     float via = u + mosso * .7, cresta = exp(-via * via * 5), rotta = .62 + .38 * cos(giro * 1.7 * i.corso.y + u * 2.4 + mosso * 2);
                     c = Versante(Pendenza(cresta * .34 * i.corso.w, p)); c.a *= forza * (1 - smoothstep(.25, 1, eta)) * (1 - smoothstep(.7, 1, abs(u)));
                     
-                #if defined(_MARE_RICCO)
-                    c.a *= .55;
-                #endif
                     half quanta = forza * cresta * (1.05 - eta * 2.6) * lerp(1, rotta, smoothstep(.02, .25, eta));
+                #if defined(_MARE_RICCO)
+                    c.a *= .55 * piega; quanta *= piega;
+                #endif
                 #if defined(_MARE_RICCO)
                     half4 bianca = Bianco(p, quanta * 1.12); bianca.a *= .92; c = Sopra(c, bianca);
                 #else

@@ -226,60 +226,117 @@ namespace Arrg.Gioco
         }
 
         /// <summary>
-        /// Il cielo in un mezzo cerchio: il sole lo attraversa da un lato all'altro tra alba e tramonto, la mezzaluna tra tramonto e alba.
-        /// Sotto, in piccolo, l'orario.
+        /// Il cielo in un mezzo cerchio, senza riquadro né orario: la linea si riempie da sinistra a destra dall'alba al tramonto con il sole, e dal tramonto all'alba con la luna.
         /// </summary>
         Nodo Cielo_()
         {
             var mare = Seas.In(mondo, gioco.Player?.At ?? s.vista.centro);
             var o = Monsters.DayTimeAt(Seas.SkyTime(mondo.time, mare.Rule), mare.Rule == SeaRule.Night);
             double alba = Monsters.DawnHour, sera = Monsters.DuskHour;
-            // Dove la notte non finisce mai la luna resta in cima.
+            // Dove la notte non finisce mai la lancetta resta in cima.
             var quota = o.endless ? .5 : o.hour >= alba && o.hour < sera ? (o.hour - alba) / (sera - alba) : (o.hour - sera + 24) % 24 / (24 - sera + alba);
-            var minuti = (int)(o.hour % 1 * 6) * 10;
             var notte = o.endless || o.hour < alba || o.hour >= sera;
-            return Tutti(Disegno("arco", x => Arco(x, (float)quota, notte)), T($"{Math.Floor(o.hour):0}:{minuti:00}"));
+            return Disegno("arco", x => Arco(x, (float)quota, notte, o.endless ? 0 : (float)o.hour));
         }
 
-        static void Arco(MeshGenerationContext x, float quota, bool notte)
+        static readonly (float ora, Color alto, Color basso)[] Cieli =
         {
-            float w = x.visualElement.contentRect.width, h = x.visualElement.contentRect.height;
-            const float orlo = 9;
-            var r = Mathf.Min(w / 2, h) - orlo;
-            var c = new Vector2(w / 2, h - 3);
+            (0, Tinta(0x0d1740), Tinta(0x263a7a)), (5, Tinta(0x0d1740), Tinta(0x263a7a)), (6.2f, Tinta(0x5a5fa8), Tinta(0xf2a66a)), (8, Tinta(0x2b87cc), Tinta(0x8fd0ee)),
+            (18, Tinta(0x2b87cc), Tinta(0x8fd0ee)), (20.2f, Tinta(0x5b4a94), Tinta(0xf0915a)), (21.6f, Tinta(0x0d1740), Tinta(0x263a7a)), (24, Tinta(0x0d1740), Tinta(0x263a7a)),
+        };
+        static Color Tinta(int c, float quanta = 1) => new Color((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, quanta);
+
+        const float RaggioCielo = 54, RaggioLinea = 60;
+        const int Spicchi = 72;
+
+        /// <summary>Un pezzo di anello con un colore per ogni punto. L'angolo parte da sinistra e va verso destra, in gradi.</summary>
+        static void Anello(MeshGenerationContext x, Vector2 c, float misura, float da, float a, float[] raggi, Func<float, float, Color> tinta)
+        {
+            if (a - da < .05f) return;
+            int n = Mathf.Max(1, Mathf.CeilToInt((a - da) / 180 * Spicchi)), k = raggi.Length;
+            var m = x.Allocate((n + 1) * k, n * (k - 1) * 6);
+            for (var i = 0; i <= n; i++)
+            {
+                var g = Mathf.Lerp(da, a, (float)i / n) * Mathf.Deg2Rad;
+                float cos = Mathf.Cos(g), sin = Mathf.Sin(g);
+                foreach (var r in raggi) m.SetNextVertex(new Vertex { position = new Vector3(c.x - cos * r * misura, c.y - sin * r * misura, Vertex.nearZ), tint = tinta(r, sin * r) });
+            }
+            for (var i = 0; i < n; i++) for (var j = 0; j < k - 1; j++)
+            {
+                int v = i * k + j, w = v + k;
+                foreach (var q in new[] { v, v + 1, w + 1, v, w + 1, w }) m.SetNextIndex((ushort)q);
+            }
+        }
+
+        static void Arco(MeshGenerationContext x, float quota, bool notte, float ora)
+        {
+            // Le misure sono pensate per un disegno largo 132: qui si adattano a quanto è largo davvero.
+            var k = x.visualElement.contentRect.width / 132;
+            var c = new Vector2(x.visualElement.contentRect.width / 2, x.visualElement.contentRect.height - 3 * k);
+            var angolo = 3.4f + Mathf.Clamp01(quota) * (180 - 6.8f);
+            // Cielo e linea svaniscono verso la base; sole, luna e lancetta restano pieni.
+            float Svanisce(float alto) { var t = Mathf.Clamp01(alto / 36); return 1 - .95f * (1 - t * t * (3 - 2 * t)); }
+            Color Con(Color t, float quanta) { t.a *= quanta; return t; }
+
+            var i = 0;
+            while (i < Cieli.Length - 2 && Cieli[i + 1].ora <= ora) i++;
+            var f = Mathf.InverseLerp(Cieli[i].ora, Cieli[i + 1].ora, ora);
+            Color cima = Color.Lerp(Cieli[i].alto, Cieli[i + 1].alto, f), fondo = Color.Lerp(Cieli[i].basso, Cieli[i + 1].basso, f);
+            var raggi = new float[10];
+            for (var j = 0; j < raggi.Length; j++) raggi[j] = RaggioCielo * j / (raggi.Length - 1);
+            Anello(x, c, k, 0, 180, raggi, (_, alto) => Con(Color.Lerp(fondo, cima, alto / RaggioCielo), .4f * Svanisce(alto)));
+
+            // I due orli sfumano in un punto, così non si vedono i gradini.
+            Color fatta = notte ? Tinta(0xcfdcff) : Tinta(0xffcc3f), resta = notte ? Tinta(0xcfdcff, .28f) : Tinta(0x0c141c, .45f);
+            var linea = new[] { RaggioCielo - .45f, RaggioCielo + .45f, RaggioLinea - .45f, RaggioLinea + .45f };
+            Anello(x, c, k, 0, angolo, linea, (r, alto) => Con(fatta, r > RaggioLinea || r < RaggioCielo ? 0 : Svanisce(alto)));
+            Anello(x, c, k, angolo, 180, linea, (r, alto) => Con(resta, r > RaggioLinea || r < RaggioCielo ? 0 : Svanisce(alto)));
+
             var p = x.painter2D;
-            var tinta = notte ? new Color(.75f, .84f, 1) : new Color(1, .82f, .32f);
-            // Il cielo.
-            p.fillColor = notte ? new Color(.05f, .08f, .2f, .62f) : new Color(.10f, .30f, .46f, .5f);
-            p.BeginPath(); p.Arc(c, r, 180, 360); p.ClosePath(); p.Fill();
-            // La strada da fare, e sopra quella già fatta.
-            var ora = 180 + 180 * Mathf.Clamp01(quota);
             p.lineCap = LineCap.Round;
-            p.lineWidth = 4;
-            p.strokeColor = new Color(.09f, .06f, .04f, .55f);
-            p.BeginPath(); p.Arc(c, r, 180, 360); p.Stroke();
-            p.strokeColor = tinta;
-            if (ora > 181) { p.BeginPath(); p.Arc(c, r, 180, ora); p.Stroke(); }
-            var qui = c + new Vector2(Mathf.Cos(ora * Mathf.Deg2Rad), Mathf.Sin(ora * Mathf.Deg2Rad)) * r;
-            p.fillColor = new Color(.09f, .06f, .04f); p.BeginPath(); p.Arc(qui, 7, 0, 360); p.Fill();
-            p.fillColor = tinta; p.BeginPath(); p.Arc(qui, 5, 0, 360); p.Fill();
-            // Dentro, il simbolo.
-            var m = c - new Vector2(0, r * .46f);
-            p.fillColor = tinta;
+            p.lineJoin = LineJoin.Round;
+            var m = c - new Vector2(0, 24 * k);
             if (notte)
             {
                 // Il bordo fuori è un cerchio, quello dentro un arco più stretto che torna alla prima punta.
-                p.BeginPath(); p.Arc(m, 11, 50, 310); p.Arc(m + new Vector2(7.1f, 0), 8.43f, 270, 90, ArcDirection.CounterClockwise); p.ClosePath(); p.Fill();
-                return;
+                const float gira = -24.5f;
+                p.BeginPath();
+                p.Arc(m, 14 * k, 52 + gira, 308 + gira);
+                p.Arc(m + 13.6f * k * new Vector2(Mathf.Cos(gira * Mathf.Deg2Rad), Mathf.Sin(gira * Mathf.Deg2Rad)), 12.1f * k, 245.7f + gira, 114.3f + gira, ArcDirection.CounterClockwise);
+                p.ClosePath();
+                p.strokeColor = Tinta(0x16224f); p.lineWidth = 1.6f * k; p.Stroke();
+                p.fillColor = Tinta(0xeef3ff); p.Fill();
             }
-            p.BeginPath(); p.Arc(m, 6.5f, 0, 360); p.Fill();
-            p.strokeColor = tinta;
-            p.lineWidth = 2.2f;
-            for (var i = 0; i < 8; i++)
+            else
             {
-                var via = new Vector2(Mathf.Cos(i * Mathf.PI / 4), Mathf.Sin(i * Mathf.PI / 4));
-                p.BeginPath(); p.MoveTo(m + via * 9); p.LineTo(m + via * 12); p.Stroke();
+                void Sole(Color tinta, float bordo)
+                {
+                    p.fillColor = p.strokeColor = tinta;
+                    p.BeginPath(); p.Arc(m, (8.5f + bordo) * k, 0, 360); p.Fill();
+                    p.lineWidth = (3 + bordo * 2) * k;
+                    for (var q = 0; q < 8; q++)
+                    {
+                        var via = new Vector2(Mathf.Cos(q * Mathf.PI / 4), Mathf.Sin(q * Mathf.PI / 4));
+                        p.BeginPath(); p.MoveTo(m + via * 13.5f * k); p.LineTo(m + via * 16.5f * k); p.Stroke();
+                    }
+                }
+                Sole(Tinta(0xa8590a), .8f);
+                Sole(Tinta(0xffd24a), 0);
             }
+
+            // La lancetta, sempre puntata al centro.
+            var verso = new Vector2(-Mathf.Cos(angolo * Mathf.Deg2Rad), -Mathf.Sin(angolo * Mathf.Deg2Rad));
+            var lato = new Vector2(-verso.y, verso.x);
+            void Lancetta(Color tinta, float bordo)
+            {
+                p.fillColor = p.strokeColor = tinta;
+                p.lineWidth = (1.6f + bordo * 2) * k;
+                p.BeginPath();
+                p.MoveTo(c + verso * 47.8f * k + lato * 1.2f * k); p.LineTo(c + verso * 63.2f * k + lato * 1.2f * k); p.LineTo(c + verso * 63.2f * k - lato * 1.2f * k); p.LineTo(c + verso * 47.8f * k - lato * 1.2f * k);
+                p.ClosePath(); p.Fill(); p.Stroke();
+            }
+            Lancetta(Tinta(0x3a1d0e), .65f);
+            Lancetta(Tinta(0xfff6df), 0);
         }
 
         Nodo Attrezzi()
