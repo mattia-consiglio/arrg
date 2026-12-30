@@ -296,6 +296,11 @@ namespace Arrg.Gioco
                 double dentro = terra.Coast(px, pz).inland, vx = terra.Coast(px - 1.5, pz).inland - terra.Coast(px + 1.5, pz).inland, vz = terra.Coast(px, pz - 1.5).inland - terra.Coast(px, pz + 1.5).inland, quanto = M.Hypot(vx, vz);
                 if (quanto < 0.6) return;
                 (vx, vz) = (vx / quanto, vz / quanto);
+                // Ai capi, dove la roccia lascia il posto alla spiaggia, un blocco sporgerebbe sulla sabbia.
+                foreach (var lato in new[] { -2.4, 2.4 }) if (terra.At(px + vz * lato * scala, pz - vx * lato * scala).cliff < 0.3) return;
+                // Su una punta stretta si vedrebbe il retro piatto, e davanti alla sabbia resterebbe sospeso.
+                var dietro = terra.At(px - vx * 4 * scala, pz - vz * 4 * scala);
+                if (dietro.inland < 2.6 * scala || dietro.sand > 0.6) return;
                 var via = dentro - scala * (0.7 + quale * 2);
                 (px, pz) = (px + vx * via, pz + vz * via);
                 var prato = (terra.At(px - vx * 3 * scala, pz - vz * 3 * scala).y + terra.At(px - vx * scala, pz - vz * scala).y) / 2;

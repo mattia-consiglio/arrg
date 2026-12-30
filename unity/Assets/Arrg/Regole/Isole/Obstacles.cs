@@ -108,6 +108,15 @@ namespace Arrg.Regole.Isole
             return true;
         }
 
+        /// <summary>Le caselle che una cosa occupa nel mondo.</summary>
+        public static IEnumerable<(int i, int j)> Spread(Prop prop)
+        {
+            var plan = Plan(prop.model);
+            if (plan == null) yield break;
+            double sin = Math.Sin(prop.yaw), cos = Math.Cos(prop.yaw);
+            foreach (var q in plan) yield return (M.RoundInt((prop.x + (q.x * cos + q.z * sin) * prop.scale) / Cell), M.RoundInt((prop.z + (q.z * cos - q.x * sin) * prop.scale) / Cell));
+        }
+
         void Look(double x, double z)
         {
             var zone = Key((int)Math.Floor(x / Zone), (int)Math.Floor(z / Zone));

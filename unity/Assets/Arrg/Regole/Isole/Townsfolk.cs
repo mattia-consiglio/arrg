@@ -153,7 +153,7 @@ namespace Arrg.Regole.Isole
             else if (work == Work.Lighthouse)
             {
                 Hire(me => Stand(me, Gesture.Broom, Land.Facing(site, port.dockHeading, 2, 4), site, false, false, Dust));
-                var mill = quarter.At(Land.MillAt.inland, Land.MillAt.side);
+                var mill = quarter.Mill;
                 if (good != null) for (var i = 0; i < 3; i++) { var k = i; Hire(me => Supply(me, Land.Facing(mill, yaw, k - 1, 4.4), mill, port.turns == null ? new Good[0] : new[] { port.turns.from }, good, false)); }
             }
             if (quarter.annex != null && port.step != null)
@@ -179,6 +179,7 @@ namespace Arrg.Regole.Isole
             Hire(Idle, Trade.None, true);
             for (var i = 0; i < 2; i++) Hire(me => Play(me), Trade.Child);
             Hire(null, Trade.Watch, false);
+            for (var i = 0; i < land.island.crowd; i++) Hire(Idle, Trade.None, i % 2 == 0);
             // Incudini e forme sono ostacoli nuovi.
             land.walks.Forget();
         }

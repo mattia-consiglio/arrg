@@ -11,7 +11,8 @@ float Giro(float2 p) { return GiroRicco(p); }
 #else
 float Giro(float2 p) { return _Ora * .15 + Rumore(p * .021) * 3 + Rumore(p * .09) * .4; }
 #endif
-float GiroV(float2 p) { return _Ora * .15 + RumoreV(p * .021) * 1.1 + RumoreV(p * .09) * .16; }
+float _MareMedio; // 1 quando gli spruzzi accompagnano il mare semplice, che ha un passo suo lungo la costa
+float GiroV(float2 p) { return _Ora * .15 + RumoreV(p * .021) * lerp(1.1, 3, _MareMedio) + RumoreV(p * .09) * lerp(.16, .4, _MareMedio); }
 /// Quanto è grossa l'onda numero n in quel punto, da 0 a 1.
 float Grossa(float2 p, float n) { return smoothstep(.25, .65, RumoreV(p * .055 + n * 5.3)); }
 /// Fin dove si stende sulla sabbia, in metri.
@@ -31,7 +32,7 @@ float Coperta(float f) { return max(max(0, .82 - f * .95), .82 * smoothstep(.86,
 /// La roccia che l'onda ha colpito: resta scura, cola a rivoli e si riasciuga dall'alto prima della prossima. x: quanto è bagnata, y: quanto luccica.
 half2 Schiaffo(float3 ws, float lungo) {
     float2 p = float2(-ws.x, ws.z); float giro = GiroRicco(p) + .07, f = frac(giro), bagna = .6 + 1.7 * Grossa(p, floor(giro) - 1) + (Rumore(p * 1.1) - .5) * .9, cola = Rumore(float2(lungo * 2.6, ws.y * .3)) - .5;
-    float resta = lerp(bagna, .35, smoothstep(.1, 1.05, f)) + cola * 1.3 * smoothstep(0, .25, f); half scura = smoothstep(.3, -.3, ws.y - resta);
+    float resta = lerp(.35, lerp(bagna, .35, smoothstep(.1, .97, f)), smoothstep(0, .05, f)) /* l'acqua sale in un attimo, ma sale: senza, tra una roccia già colpita e quella accanto resterebbe un taglio */ + cola * 1.3 * smoothstep(0, .25, f); half scura = smoothstep(.3, -.3, ws.y - resta);
     return half2(scura, scura * (1 - smoothstep(.1, .9, f) * .7));
 }
 

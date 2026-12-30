@@ -75,6 +75,7 @@ namespace Arrg.Gioco
                 Casella("Forme degli urti", "Navi in giallo, terra in rosso, ostacoli per la gente in viola", banco.forme, x => banco.forme = x),
             }));
             parti.Add(D("voce a-capo", Nome("Telecamera libera", "Vola come un drone, con il gioco che va avanti"), Bottone(null, "Vola", () => ApriFoto(false))));
+            parti.Add(D("voce a-capo", Nome("Isole di prova", "Lo stesso generatore del gioco: si sceglie com'è fatta l'isola e si cercano i difetti"), Bottone(null, "Genera", () => ApriProva(Recipe.Any(Caso))).Guida("isole di prova")));
             parti.Add(D("voce a-capo", Nome("Tutti i modelli", "Uno alla volta, nel loro ambiente"), Bottone(null, "Guarda", ApriModelli)));
             parti.Add(Prove());
             parti.Add(D("voce a-capo", Nome("Quanto pesa ogni effetto", "Alza e abbassa una voce alla volta, poi propone un profilo: circa un minuto e un quarto"), Bottone(null, "Misura", () => partita.ApriGiro(Voyage.Plan.Items))));

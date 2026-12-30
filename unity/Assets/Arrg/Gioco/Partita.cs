@@ -73,9 +73,12 @@ namespace Arrg.Gioco
             string problema = null;
             var salvata = giro != null ? null : scaffale.Load(out problema);
             if (problema != null) Debug.LogWarning("Salvataggio: " + problema);
-            gioco = giro?.viaggio.game ?? new Arrg.Regole.Game(salvata?.game == null ? Opzioni.Numero("seme", UnityEngine.Random.Range(1, int.MaxValue)) : 1, salvata?.game, Adesso);
+            if (giro == null && Opzioni.Testo("isola") is string codice && !Banco.chiesta) { Banco.chiesta = true; Banco.isola = Recipe.Read(codice, out _) ?? Recipe.Any(() => UnityEngine.Random.value * .999999); }
+            if (Banco.isola != null) salvata = null;
+            gioco = giro?.viaggio.game ?? (Banco.isola != null ? new Arrg.Regole.Game(1, null, Adesso, Banco.isola) : null) ?? new Arrg.Regole.Game(salvata?.game == null ? Opzioni.Numero("seme", UnityEngine.Random.Range(1, int.MaxValue)) : 1, salvata?.game, Adesso);
             // Durante una prova di velocità la partita è rimasta ferma: non si è stati via.
             if (salvata != null && Giro.finito == null) { var via = (Adesso() - salvata.at) / 1000; if (via > 30) Assente(via); }
+            if (Banco.isola != null) { gioco.Discover(); gioco.SetHour(10); gioco.SetTrials(new Trials { heal = true, supplies = true }); }
             if (Opzioni.Ha("ora")) gioco.SetHour(Opzioni.Numero("ora", 12));
 
             camera_ = new GameObject("Camera").AddComponent<Camera>();
@@ -99,6 +102,14 @@ namespace Arrg.Gioco
             acqua = new Acqua(catalogo);
             gente = new Gente(catalogo);
             vista = new Vista(gioco, camera_);
+            if (Banco.isola != null)
+            {
+                vista.Fissa(Banco.guarda ?? new Pt(0, 0), Banco.guarda != null ? 40 : (float)Recipe.Sizes[Banco.isola.size] * 1.9f);
+                banco.scelto = Banco.guarda;
+                Banco.guarda = null;
+                if (Banco.avviso != null) sessione.Dici(Banco.avviso, 7);
+                Banco.avviso = null;
+            }
             vista.volo.suolo = p => mari.Suolo(p);
             if (Opzioni.Ha("campo")) vista.altezza = Opzioni.Numero("campo", 46);
             mari = new Mari(catalogo, transform);
@@ -181,6 +192,7 @@ namespace Arrg.Gioco
             if (!vista.libera) SegniSulMare();
             giro?.viaggio.Settle();
             if (banco.forme) banco.Forme(this, segni);
+            if (Banco.isola != null && giro == null) banco.Linee_(this, segni);
             var spazio = new Bounds(Posto.Di(vista.Centro), Vector3.one * (vista.Campo * 4 + 200));
             acqua.Disegna(spazio, 1 - vista.Mappa);
             if (vista.Mappa < .5f) acqua.Spruzzi(spazio, vista.Centro, vista.Campo, mari);
@@ -289,6 +301,7 @@ namespace Arrg.Gioco
         /// <summary>Un tocco sullo schermo: una nave si sceglie, due tocchi la attaccano, il mare è una rotta, un'isola il suo porto.</summary>
         public void Tocca(Vector2 dove, bool doppio)
         {
+            if (Banco.isola != null) return;
             if (banco.salto) { banco.Salta(this, vista.SulMare(dove)); return; }
             var dopo = primaDelTocco();
             Esegui(dove, doppio);
@@ -390,7 +403,7 @@ namespace Arrg.Gioco
         public void Salva()
         {
             salva = OgniQuanto;
-            if (Opzioni.Ha("foto") || cambia || giro != null) return;
+            if (Opzioni.Ha("foto") || cambia || giro != null || Banco.isola != null) return;
             scaffale.Save(gioco.Save(), Adesso());
         }
 
@@ -399,6 +412,7 @@ namespace Arrg.Gioco
         {
             if (gioco == null) return;
             if (giro != null) { giro.Uscito(); return; }
+            if (Banco.isola != null) return;
             if (via) { Salva(); lasciata = Adesso(); return; }
             if (lasciata <= 0) return;
             var secondi = (Adesso() - lasciata) / 1000;
@@ -443,6 +457,21 @@ namespace Arrg.Gioco
         {
             if (!Banco.inProva) return;
             Banco.inProva = false;
+            Riavvia();
+        }
+
+        /// <summary>Apre un'isola di prova su una partita a parte, che non si salva mai.</summary>
+        public void ApriIsola(Recipe r, Pt? guarda = null)
+        {
+            if (Banco.isola == null) Salva();
+            Banco.isola = r.Copy();
+            Banco.guarda = guarda;
+            Riavvia();
+        }
+        public void LasciaIsola()
+        {
+            Collaudo.ultimo?.Ferma();
+            Banco.isola = null;
             Riavvia();
         }
 

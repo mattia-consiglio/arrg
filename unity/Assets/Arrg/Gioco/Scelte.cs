@@ -116,6 +116,7 @@ namespace Arrg.Gioco
             p.cielo.maxVive = Tra(luci, 1, 3, 6, 14);
             p.vita.fari = fari;
             p.acqua.Ricca = mare == Grado.Alto && !Opzioni.Ha("marenormale");
+            p.acqua.Media = mare == Grado.Medio || mare == Grado.Alto && !p.acqua.Ricca;
             p.effetti.quantita = Tra(fumo, 0, .4f, .7f, 1);
             p.folla.dettaglio = Tra(dettagli, .5f, .55f, .8f, 1.15f);
             p.folla.ombraMinima = Tra(ombre, 1, .02f, .01f, .005f);

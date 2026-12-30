@@ -248,6 +248,12 @@ namespace Arrg.Regole
         public double radius;
         /// <summary>Terra emersa: unione di cerchi.</summary>
         public Circle[] land;
+        /// <summary>Solo per le isole di prova: quanto contano rilievi e alberi, quanta roccia in più o in meno sulla costa e quanta gente in più per porto.</summary>
+        /// <summary>Con quale versione delle regole si dispone ciò che sta sull'isola. Una partita tiene quella con cui è nata, così le sue isole non cambiano mai.</summary>
+        public int rules = 1;
+        public const int NewestRules = 2;
+        public double relief = 1, woods = 1, rocks;
+        public int crowd;
     }
 
     public sealed class Makes { public Good good; public double perMinute; public Makes(Good good, double perMinute) { this.good = good; this.perMinute = perMinute; } }

@@ -1,0 +1,144 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Arrg.Regole.Isole
+{
+    /// <summary>Un difetto di un'isola: cosa non va e dove.</summary>
+    public sealed class Flaw
+    {
+        public enum Kind { Overlap, Hanging, Wet, Door, Road, Depot, Tree, Field, Stuck, Merged, Crossed }
+        public Kind kind;
+        public string text;
+        public Pt at;
+    }
+
+    /// <summary>Guarda un'isola appena nata e cerca ciò che non dovrebbe mai succedere: edifici uno nell'altro o nell'acqua, porte chiuse, strade che mancano, gente bloccata.</summary>
+    public static class Inspector
+    {
+        /// <summary>Quanto può scendere il terreno sotto un edificio: le fondamenta arrivano fin lì.</summary>
+        const double Footing = 0.95;
+
+        public static string NameOf(Flaw.Kind kind) => kind switch
+        {
+            Flaw.Kind.Overlap => "Edifici uno nell'altro", Flaw.Kind.Hanging => "Edifici sospesi", Flaw.Kind.Wet => "Edifici nell'acqua", Flaw.Kind.Door => "Porte bloccate",
+            Flaw.Kind.Road => "Strade che mancano", Flaw.Kind.Depot => "Magazzini isolati", Flaw.Kind.Tree => "Alberi sui sentieri", Flaw.Kind.Field => "Campi che mancano",
+            Flaw.Kind.Stuck => "Gente bloccata", Flaw.Kind.Merged => "Gente che si attraversa", _ => "Gente dentro le cose",
+        };
+
+        static bool Built(Prop p) => p.kind is PropKind.House or PropKind.Tower or PropKind.Slip or PropKind.Depot or PropKind.Work or PropKind.Annex or PropKind.Mill;
+        static string Called(Prop p) => p.kind switch
+        {
+            PropKind.House => "una casa", PropKind.Tower => "la torre", PropKind.Slip => "lo scalo", PropKind.Depot => "un magazzino", PropKind.Mill => "il mulino", PropKind.Annex => "la seconda bottega", _ => "la bottega",
+        };
+
+        /// <summary>I difetti di ciò che sta fermo.</summary>
+        public static List<Flaw> Look(Land land)
+        {
+            var flaws = new List<Flaw>();
+            void Say(Flaw.Kind kind, Pt at, string text) => flaws.Add(new Flaw { kind = kind, at = at, text = text });
+            var built = land.props.Where(Built).ToList();
+            var plans = built.ToDictionary(p => p, p => new HashSet<(int, int)>(Obstacles.Spread(p)));
+            for (var i = 0; i < built.Count; i++)
+                for (var j = i + 1; j < built.Count; j++)
+                {
+                    Prop a = built[i], b = built[j];
+                    if (M.Distance(a.At, b.At) > 26) continue;
+                    var shared = plans[a].Count(plans[b].Contains);
+                    // Una o due caselle sono il bordo che si arrotonda, non un muro dentro l'altro.
+                    if (shared > 3) Say(Flaw.Kind.Overlap, a.At, $"{Called(a)} e {Called(b)}{(a.port != null && a.port == b.port ? " di " + a.port.name : "")} si toccano");
+                }
+            foreach (var p in built)
+            {
+                var plan = plans[p];
+                if (plan.Count == 0) continue;
+                double least = double.PositiveInfinity, wet = 0;
+                foreach (var (i, j) in plan)
+                {
+                    var q = new Pt(i * Obstacles.Cell, j * Obstacles.Cell);
+                    var y = land.Ground(q);
+                    least = Math.Min(least, y);
+                    if (y < 0) wet++;
+                }
+                if (p.kind == PropKind.Slip) continue;
+                if (wet / plan.Count > 0.02) Say(Flaw.Kind.Wet, p.At, $"{Called(p)} sta per il {wet / plan.Count * 100:0}% nell'acqua");
+                else if (p.y - least > Footing) Say(Flaw.Kind.Hanging, p.At, $"sotto {Called(p)} il terreno scende di {p.y - least:0.0} metri");
+            }
+            foreach (var q in land.quarters)
+            {
+                var gate = q.At(18.6, 1);
+                var homes = land.Homes(q).ToList();
+                foreach (var h in homes)
+                {
+                    if (!land.props.Exists(p => p.kind == PropKind.House && M.Distance(p.At, h.at) < 0.1)) { Say(Flaw.Kind.Wet, h.at, $"una casa di {q.port.name} non c'è: il suo posto è nell'acqua"); continue; }
+                    var door = Land.DoorOf(h, q.port.owner, 1.3);
+                    if (land.obstacles.Hit(door.x, door.z, Land.Elbows)) Say(Flaw.Kind.Door, door, $"davanti alla porta di una casa di {q.port.name} c'è qualcosa");
+                    else if (!Walkable(land, door, gate)) Say(Flaw.Kind.Door, door, $"da una casa di {q.port.name} non si arriva alla strada");
+                }
+                var works = land.props.Where(p => p.port == q.port).ToList();
+                if (!Land.IsField(q.work) && !works.Exists(p => p.kind == PropKind.Work)) Say(Flaw.Kind.Wet, q.site, $"la bottega di {q.port.name} non c'è: il suo posto è nell'acqua");
+                if (q.annex != null && !works.Exists(p => p.kind == PropKind.Annex)) Say(Flaw.Kind.Wet, q.annex.spot, $"la seconda bottega di {q.port.name} non c'è: il suo posto è nell'acqua");
+                if (!works.Exists(p => p.kind == PropKind.Tower)) Say(Flaw.Kind.Wet, q.Tower, $"la torre di {q.port.name} non c'è: il suo posto è nell'acqua");
+                if (Land.IsField(q.work) && land.Plots(q).Count == 0) Say(Flaw.Kind.Field, q.site, $"{q.port.name} vive dei campi ma non ne ha nessuno");
+                if (!Walkable(land, q.At(6, 0), gate)) Say(Flaw.Kind.Road, q.At(6, 0), $"dal molo di {q.port.name} non si arriva al paese");
+                if (q.depot == null) Say(Flaw.Kind.Depot, q.site, $"{q.port.name} non ha un magazzino");
+                else if (!Walkable(land, q.depot.yard, gate)) Say(Flaw.Kind.Depot, q.depot.yard, $"dal magazzino non si arriva a {q.port.name}");
+            }
+            // Senza una strada si è uniti solo se si passa per un altro paese.
+            var joined = new HashSet<Quarter>(land.quarters.Take(1));
+            for (var grown = true; grown;) { grown = false; foreach (var r in land.roads) if (joined.Contains(r.a) != joined.Contains(r.b)) { joined.Add(r.a); joined.Add(r.b); grown = true; } }
+            foreach (var q in land.quarters) if (!joined.Contains(q)) Say(Flaw.Kind.Road, q.At(18.6, 1), $"{q.port.name} non ha una strada verso gli altri porti");
+            foreach (var p in land.props)
+                if (p.kind is PropKind.Plant or PropKind.Rock && land.OnPath(p.At, p.kind == PropKind.Plant && p.small ? 0.3 : p.trunk * p.scale)) Say(Flaw.Kind.Tree, p.At, $"{(p.kind == PropKind.Rock ? "un masso" : p.small ? "un cespuglio" : "un albero")} in mezzo a un sentiero");
+            return flaws;
+        }
+
+        static bool Walkable(Land land, Pt a, Pt b)
+        {
+            var path = land.walks.Path(land.obstacles.Free(a, Land.Elbows), land.obstacles.Free(b, Land.Elbows));
+            for (var i = 1; i < path.Count; i++)
+            {
+                if (!land.obstacles.Clear(path[i - 1], path[i], 0.15)) return false;
+                var n = (int)Math.Ceiling(M.Distance(path[i - 1], path[i]) / 1.5);
+                for (var k = 0; k <= n; k++) if (land.Ground(new Pt(path[i - 1].x + (path[i].x - path[i - 1].x) * k / Math.Max(1, n), path[i - 1].z + (path[i].z - path[i - 1].z) * k / Math.Max(1, n))) < -0.1) return false;
+            }
+            return true;
+        }
+
+        static double Width(Person p) => (p.trade == Trade.Child ? 0.26 : p.woman ? 0.35 : 0.31) * p.size;
+
+        /// <summary>Fa vivere l'isola per un po' e segna chi resta bloccato, chi si attraversa e chi passa dentro le cose. Ogni difetto si dice una volta sola.</summary>
+        public static List<Flaw> Live(Land land, double seconds, Func<bool> stop = null)
+        {
+            var flaws = new List<Flaw>();
+            var crowd = new Crowd();
+            var folks = land.quarters.Select(q => new Townsfolk(q, land, crowd)).ToList();
+            var wagons = Wagon.Of(land, crowd);
+            var said = new HashSet<(Flaw.Kind, int, int)>();
+            var inside = new Dictionary<Person, int>();
+            void Say(Flaw.Kind kind, Pt at, string text) { if (said.Add((kind, (int)Math.Floor(at.x / 4), (int)Math.Floor(at.z / 4)))) flaws.Add(new Flaw { kind = kind, at = at, text = text }); }
+            var steps = (int)(seconds * 10);
+            for (var i = 0; i < steps && stop?.Invoke() != true; i++)
+            {
+                var hour = new Hour { rest = i > steps * 0.65 && i < steps * 0.8, work = true, step = true, ship = i % 900 > 300 };
+                foreach (var f in folks) f.Update(i * 0.1, 0.1, hour);
+                foreach (var w in wagons) w.Update(i * 0.1, 0.1, hour.rest, wagons);
+                if (i < 50) continue; // appena nati si sistemano
+                var seen = folks.SelectMany(f => f.people).Where(p => !p.hidden).ToList();
+                for (var k = 0; k < seen.Count; k++)
+                {
+                    var p = seen[k];
+                    if (p.stuck > 12) Say(Flaw.Kind.Stuck, p.At, $"una persona resta ferma e non riesce a passare, dopo {i / 10} secondi");
+                    var hit = p.Going && land.obstacles.Hit(p.x, p.z, 0.1);
+                    inside[p] = hit ? (inside.TryGetValue(p, out var n) ? n : 0) + 1 : 0;
+                    // Sfiorare un angolo capita; restarci mezzo secondo no.
+                    if (inside[p] > 5) Say(Flaw.Kind.Crossed, p.At, $"una persona cammina dentro qualcosa, dopo {i / 10} secondi");
+                    for (var j = k + 1; j < seen.Count; j++) if (M.Hypot(seen[j].x - p.x, seen[j].z - p.z) < Width(p) + Width(seen[j]) - 0.03) Say(Flaw.Kind.Merged, p.At, $"due persone si attraversano, dopo {i / 10} secondi");
+                    foreach (var w in wagons) if (w.discs.Any(d => M.Hypot(d.x - p.x, d.z - p.z) < d.r + Width(p) - 0.25)) Say(Flaw.Kind.Merged, p.At, $"un carretto passa addosso a una persona, dopo {i / 10} secondi");
+                }
+            }
+            foreach (var f in folks) f.Leave();
+            return flaws;
+        }
+    }
+}

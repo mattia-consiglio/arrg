@@ -77,6 +77,7 @@ namespace Arrg.Gioco
 
         static void Metti(Mazzo m, in Matrix4x4 dove, Vector4 colore) { m.dove.Add(dove); m.colori.Add(colore); }
         public void Trattino(Pt p, float grande, Vector4 colore, float y = .15f) => Metti(trattini, Matrix4x4.TRS(Posto.Di(p, y), Quaternion.identity, new Vector3(.5f * grande, .1f, .5f * grande)), colore);
+        public void Riga(Vector3 a, Vector3 b, float largo, Vector4 colore) { if (a != b) Metti(trattini, Matrix4x4.TRS((a + b) / 2, Quaternion.LookRotation(b - a), new Vector3(largo, .04f, Vector3.Distance(a, b) + largo * .3f)), colore); }
         public void Cerchio(Pt p, float raggio, Vector4 colore, float y = .2f) => Metti(cerchi, Matrix4x4.TRS(Posto.Di(p, y), Quaternion.identity, new Vector3(raggio, 1, raggio)), colore);
         public void Disco(Pt p, float raggio, Vector4 colore, float y = .14f) => Metti(dischi, Matrix4x4.TRS(Posto.Di(p, y), Quaternion.identity, new Vector3(raggio, 1, raggio)), colore);
         public void Gittata(Pt p, double rotta, float raggio, Vector4 colore) => Metti(gittate, Matrix4x4.TRS(Posto.Di(p, .2f), Posto.Giro(rotta), new Vector3(raggio, 1, raggio)), colore);

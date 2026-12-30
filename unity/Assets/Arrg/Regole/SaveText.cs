@@ -95,7 +95,7 @@ namespace Arrg.Regole
             var p = g.player;
             var t = g.tally;
             var json = Json.Map(
-                ("version", Json.Of(Version)), ("opened", Json.Of(0)), ("at", Json.Of(now)), ("map", Json.Of((double)g.map)), ("time", Json.Of(g.time)),
+                ("version", Json.Of(Version)), ("opened", Json.Of(0)), ("at", Json.Of(now)), ("map", Json.Of((double)g.map)), ("isles", Json.Of(g.isles)), ("time", Json.Of(g.time)),
                 ("tally", Json.Map(("seconds", Json.Of(t.seconds)), ("sunk", Json.Of(t.sunk)), ("beasts", Json.Of(t.beasts)), ("conquered", Json.Of(t.conquered)), ("lost", Json.Of(t.lost)))),
                 ("seas", Json.List(g.seas.Select(s => Json.Map(("number", Json.Of(s.number)), ("map", Json.Of((double)s.map)), ("generated", Json.Of(s.generated)), ("beaten", Json.Of(s.beaten)),
                     ("lairs", Json.List(s.lairs.Select(v => Json.Of(v)))), ("explored", Json.Of(Pack(s.explored))))))),
@@ -164,7 +164,7 @@ namespace Arrg.Regole
             var t = save["tally"];
             var game = new SavedGame
             {
-                map = (long)save["map"].Number(), time = save["time"].Number(),
+                map = (long)save["map"].Number(), isles = Math.Max(1, Math.Min(Island.NewestRules, save["isles"].Int(1))), time = save["time"].Number(),
                 tally = new Tally { seconds = t["seconds"].Number(), sunk = t["sunk"].Int(), beasts = t["beasts"].Int(), conquered = t["conquered"].Int(), lost = t["lost"].Int() },
                 player = new SavedPlayer
                 {

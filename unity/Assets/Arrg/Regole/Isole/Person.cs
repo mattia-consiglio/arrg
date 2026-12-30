@@ -143,6 +143,8 @@ namespace Arrg.Regole.Isole
         /// <summary>Sta andando da un posto all'altro.</summary>
         public bool Going => act != null && act.kind == Act.Kind.To;
         public Act Doing => act;
+        /// <summary>La strada che ha ancora davanti.</summary>
+        public IEnumerable<Pt> Way => act != null && act.kind != Act.Kind.Do && act.kind != Act.Kind.Inside && course != null ? course.From(gone, 400) : new Pt[0];
 
         // Dove sarebbe senza farsi da parte, e quanto si è scostato: lo scarto cambia sempre piano, anche nelle curve strette.
         double lineX, lineZ, asideX, asideZ;

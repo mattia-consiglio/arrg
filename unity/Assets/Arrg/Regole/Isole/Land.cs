@@ -27,6 +27,11 @@ namespace Arrg.Regole.Isole
         /// <summary>Dove si porta ciò che si produce. Due porti vicini ne hanno uno in comune.</summary>
         public Depot depot;
         internal double sin, cos;
+        /// <summary>I posti delle case e della torre, scelti dove il terreno regge. Null con le regole di prima, che li hanno fissi.</summary>
+        internal List<Home> homes;
+        internal Pt? tower, mill;
+        public Pt Mill => mill ?? At(Land.MillAt.inland, Land.MillAt.side);
+        public Pt Tower => tower ?? At(6, 13);
         /// <summary>Coordinate dal molo: quanto si entra nell'isola e quanto ci si sposta di lato.</summary>
         public Pt At(double inland, double side) => new Pt(port.dock.x - sin * (inland + 9) + cos * side, port.dock.z - cos * (inland + 9) - sin * side);
     }
@@ -103,6 +108,9 @@ namespace Arrg.Regole.Isole
         struct Lane { public Pt a, b; public double wide; }
         struct Field { public Pt middle; public double sin, cos; }
         struct Base { public Pt at; public double y; }
+        struct Pad { public Pt at; public double r, y; }
+        /// <summary>Il piano su cui poggia ogni edificio, con le regole nuove.</summary>
+        readonly List<Pad> pads = new List<Pad>();
 
         public readonly Island island;
         public readonly List<Quarter> quarters;
@@ -172,9 +180,23 @@ namespace Arrg.Regole.Isole
             walks = new Trails(Passage, 0.8, (a, b) => obstacles.Clear(a, b, Elbows));
             quarters = ports.Where(p => p.islandId == island.id).Select(MakeQuarter).ToList();
             foreach (var q in quarters) while (q.port.shipyard && q.slip < 18 && Ground(q.At(q.slip - 4, SlipSide)) < 0.5) q.slip++;
+            if (Newer) foreach (var q in quarters) PlaceSite(q);
             foreach (var q in quarters) PlaceAnnex(q);
+            if (Newer) foreach (var q in quarters) PlaceMill(q);
+            if (Newer) foreach (var q in quarters) PlaceTower(q);
+            if (Newer) foreach (var q in quarters) PlaceHomes(q);
             foreach (var q in quarters) if (q.work == Work.Spring) pools.Add(new Base { at = q.site, y = Ground(q.site) });
             bases.AddRange(quarters.SelectMany(Homes).Select(h => new Base { at = h.at, y = Ground(h.at) }).ToList());
+            if (Newer)
+            {
+                // Ogni edificio poggia su un suo piano: le quote si prendono tutte prima, così non dipendono dall'ordine.
+                var all = quarters.SelectMany(q => Homes(q).Select(h => (h.at, 3.3)).Append((q.Tower, 3.0))
+                    .Concat(IsField(q.work) || q.work == Work.Spring ? new (Pt, double)[0] : new[] { (q.site, q.work == Work.Lighthouse ? 4.2 : 8.2) })
+                    .Concat(q.work == Work.Lighthouse ? new[] { (q.Mill, 4.0) } : new (Pt, double)[0])
+                    .Concat(q.annex == null ? new (Pt, double)[0] : new[] { (q.annex.spot, 7.6) })).Select(b => new Pad { at = b.Item1, r = b.Item2, y = Ground(b.Item1) }).ToList();
+                bases.Clear();
+                pads.AddRange(all);
+            }
             foreach (var q in quarters) Pave(q);
             foreach (var q in quarters) Obstruct(q);
             Connect();
@@ -204,11 +226,19 @@ namespace Arrg.Regole.Isole
                 var p = q.At(spot.inland, spot.side);
                 var worst = 0.0;
                 foreach (var f in flats) if (f.port != q.port) worst = Math.Max(worst, f.r + AnnexRoom - M.Distance(f.At, p));
+                // Anche lontano dalla propria bottega, dai propri campi e dalla propria strada.
+                if (Newer)
+                {
+                    worst = Math.Max(worst, 17 - M.Distance(q.site, p));
+                    worst = Math.Max(worst, AnnexRoom + 3 - ToLane(new Lane { a = q.At(3, 0.3), b = q.At(28, 1) }, p));
+                    if (IsField(q.work)) foreach (var (inland, side) in FieldsAt) worst = Math.Max(worst, AnnexRoom + 8 - M.Distance(q.At(inland, side), p));
+                    return Inside(p, AnnexRoom) - 2.5 - worst;
+                }
                 return Coast(p.x, p.z).inland - AnnexRoom - 1.5 - worst;
             }
             var best = annexes[0];
             var room = double.NegativeInfinity;
-            foreach (var spot in annexes)
+            foreach (var spot in Newer ? annexes.Concat(moreAnnexes) : annexes)
             {
                 var r = Room(spot);
                 if (r > room) { best = spot; room = r; }
@@ -219,10 +249,127 @@ namespace Arrg.Regole.Isole
             flats.Add(new Flat { x = at.x, z = at.z, r = AnnexRoom, site = true, port = q.port, quarter = q });
         }
 
+        // --- Regole 2: ogni edificio cerca un posto dove sta tutto all'asciutto, in piano e lontano dagli altri ---
+
+        bool Newer => island.rules >= 2;
+
+        /// <summary>Quanto è dentro la costa il punto più esposto di un cerchio.</summary>
+        double Inside(Pt p, double r)
+        {
+            var least = Coast(p.x, p.z).inland;
+            for (var i = 0; i < 8; i++) least = Math.Min(least, Coast(p.x + Math.Sin(i * Math.PI / 4) * r, p.z + Math.Cos(i * Math.PI / 4) * r).inland);
+            return least;
+        }
+
+        /// <summary>Il posto di lavoro si sposta se finirebbe in mare o addosso a un altro paese.</summary>
+        void PlaceSite(Quarter q)
+        {
+            if (q.work == Work.Lighthouse || IsField(q.work)) return;
+            var flat = flats.Find(f => f.quarter == q && f.site);
+            double Room(Pt p)
+            {
+                var worst = Math.Min(0, Inside(p, 8) - 2.5);
+                foreach (var f in flats) if (f.quarter != q) worst = Math.Min(worst, M.Distance(f.At, p) - f.r - 10);
+                return worst;
+            }
+            var best = q.site;
+            var most = Room(best);
+            foreach (var inland in new[] { 33, 30, 37, 42, 47 })
+                foreach (var side in new[] { 0, 6, -6, 12, -12 })
+                {
+                    if (most >= 0) break;
+                    var p = q.At(inland, side);
+                    var r = Room(p) - Math.Abs(side) * 0.02;
+                    if (r > most) { best = p; most = r; }
+                }
+            q.site = best;
+            flat.x = best.x; flat.z = best.z;
+        }
+
+        /// <summary>Quanto manca, o avanza, perché un edificio largo `r` stia qui senza toccare gli altri.</summary>
+        double Clear(Pt p, double r, Quarter mine)
+        {
+            var least = Inside(p, r) - 2;
+            foreach (var q in quarters)
+            {
+                least = Math.Min(least, M.Distance(p, q.port.dock) - 9 - r);
+                if (!IsField(q.work)) least = Math.Min(least, q.work == Work.Lighthouse ? M.Distance(p, q.site) - r - 4 : q.work == Work.Mine ? M.Distance(p, Facing(q.site, q.yaw, 0, -2)) - r - 12 : Math.Min(M.Distance(p, q.site), M.Distance(p, Facing(q.site, q.yaw, -1, 4))) - r - 7.6);
+                else foreach (var (inland, side) in FieldsAt) if (q != mine) least = Math.Min(least, M.Distance(p, q.At(inland, side)) - r - 7);
+                if (q.work == Work.Lighthouse) least = Math.Min(least, M.Distance(p, q.Mill) - r - 3.6);
+                if (q.annex != null) least = Math.Min(least, Math.Min(M.Distance(p, q.annex.spot), M.Distance(p, Facing(q.annex.spot, q.yaw, -1, 4))) - r - 7);
+                if (q.port.shipyard) least = Math.Min(least, M.Distance(p, q.At(q.slip, SlipSide)) - r - 6);
+                if (q.tower is Pt t) least = Math.Min(least, M.Distance(p, t) - r - 2.8);
+                if (q.homes != null) foreach (var h in q.homes) least = Math.Min(least, M.Distance(p, h.at) - r - 3.2);
+                // La strada del paese resta libera.
+                least = Math.Min(least, ToLane(new Lane { a = q.At(3, 0.3), b = q.At(28, 1) }, p) - r - 1.8);
+            }
+            return least;
+        }
+
+        /// <summary>Il mulino accanto al faro, dove sta tutto a terra.</summary>
+        void PlaceMill(Quarter q)
+        {
+            if (q.work != Work.Lighthouse) return;
+            double Room(Pt p)
+            {
+                var least = Math.Min(Inside(p, 3.8) - 2, Math.Min(M.Distance(p, q.site) - 8, ToLane(new Lane { a = q.At(3, 0.3), b = q.At(28, 1) }, p) - 5.4));
+                foreach (var f in flats) if (f.quarter != q) least = Math.Min(least, M.Distance(f.At, p) - f.r - 4);
+                return least;
+            }
+            var best = q.Mill;
+            var most = Room(best);
+            foreach (var (inland, side) in new[] { (20.0, 11.0), (24.0, -10.0), (24.0, 10.0), (28.0, -9.0), (28.0, 9.0), (32.0, 0.0), (36.0, 8.0), (36.0, -8.0), (16.0, 13.0), (16.0, -13.0), (12.0, 11.0), (12.0, -11.0) })
+            {
+                if (most >= 0) break;
+                var p = q.At(inland, side);
+                var room = Room(p);
+                if (room > most) { best = p; most = room; }
+            }
+            q.mill = best;
+        }
+
+        void PlaceTower(Quarter q)
+        {
+            Pt? best = null;
+            var most = double.NegativeInfinity;
+            foreach (var (inland, side) in new[] { (6.0, 13.0), (9.0, 15.0), (8.0, -13.0), (12.0, 17.0), (15.0, 19.0), (12.0, -17.0), (20.0, 17.0), (20.0, -18.0), (26.0, 14.0), (27.0, -15.0), (34.0, 15.0), (34.0, -16.0), (9.0, 7.0), (9.0, -8.0) })
+            {
+                var p = q.At(inland, side);
+                var room = Clear(p, 2.4, q);
+                if (room > most) { best = p; most = room; }
+                if (room >= 0) break;
+            }
+            q.tower = best;
+        }
+
+        /// <summary>Le case ai loro posti di sempre se il terreno regge; altrimenti in altri lì attorno, o qualcuna in meno.</summary>
+        void PlaceHomes(Quarter q)
+        {
+            q.homes = new List<Home>();
+            var wanted = q.work == Work.Lighthouse ? 2 : q.port.shipyard ? 6 : 7;
+            var field = IsField(q.work);
+            foreach (var (inland, side) in homesAt.Take(wanted).Concat(moreHomes))
+            {
+                if (q.homes.Count == wanted) break;
+                // Dove si semina non si costruisce.
+                if (field && inland > 22) continue;
+                var at = q.At(inland, side);
+                if (Clear(at, 2.9, q) < 0) continue;
+                var home = HomeAt(q, q.homes.Count, inland, side);
+                // La porta deve restare libera, di chiunque sia il porto.
+                if (Clear(DoorOf(home, Owner.Player, 1.3), 0.1, q) < -1 || Clear(DoorOf(home, Owner.Enemy, 1.3), 0.1, q) < -1) continue;
+                q.homes.Add(home);
+            }
+        }
+        static readonly (double, double)[] moreAnnexes = Enumerable.Range(0, 6).SelectMany(i => Enumerable.Range(0, 8).Select(j => (16.0 + i * 8, (j % 2 == 0 ? 1.0 : -1.0) * (13 + j / 2 * 7)))).ToArray();
+        static readonly (double inland, double side)[] moreHomes = { (21.8, -15), (21.8, 15), (15.4, 15), (9, -15), (28, -8.5), (28, 9), (28, 16), (28, -16), (12, 8), (12, -8), (18.6, 8), (18.6, -8), (34, 12), (34, -12), (24.8, 8), (24.8, -8) };
+        Home HomeAt(Quarter q, int i, double inland, double side) => new Home { at = q.At(inland, side), inland = inland, side = side, seed = q.port.id * 5 + i, yaw = q.port.dockHeading - Math.Sign(side) * Math.PI / 2 + (Hash(q.port.id, i) - 0.5) * 0.3 };
+
         static readonly (double inland, double side)[] homesAt = { (9, -8), (9, 7), (15.4, -9), (15.4, 8), (21.8, -8), (21.8, 8), (15.4, -17) };
         /// <summary>Le case, con la porta verso la strada che va dal molo al posto di lavoro.</summary>
         public IEnumerable<Home> Homes(Quarter q)
         {
+            if (q.homes != null) { foreach (var h in q.homes) yield return h; yield break; }
             var n = q.work == Work.Lighthouse ? 2 : q.port.shipyard ? 6 : 7;
             for (var i = 0; i < n; i++)
             {
@@ -294,6 +441,11 @@ namespace Arrg.Regole.Isole
             foreach (var h in Homes(q)) AddLane(q.At(h.inland, h.side - Math.Sign(h.side) * 1.6), q.At(h.inland - 0.6, 0.8), 0.65);
         }
 
+        /// <summary>Un sentiero passa a meno di `room` da qui?</summary>
+        public bool OnPath(Pt p, double room) => laneMap.TryGetValue(((int)Math.Floor(p.x / Patch), (int)Math.Floor(p.z / Patch)), out var near) && near.Exists(lane => ToLane(lane, p) < lane.wide * 0.6 + room);
+        /// <summary>I sentieri come si tracciano: da dove a dove, e quanto sono larghi.</summary>
+        public IEnumerable<(Pt a, Pt b, double wide)> Paths => lanes.Select(l => (l.a, l.b, l.wide));
+
         /// <summary>Un punto spostato quanto basta per restare a `room` metri da ogni edificio.</summary>
         public Pt Skirt(Pt p, double room)
         {
@@ -309,7 +461,7 @@ namespace Arrg.Regole.Isole
         {
             void Block(Pt p, double r) => solids.Add(new Circle(p, r));
             foreach (var h in Homes(q)) Block(h.at, 2.9);
-            Block(q.At(6, 13), 2.4);
+            Block(q.Tower, 2.4);
             if (q.port.shipyard) Block(q.At(q.slip, SlipSide), 5.6);
             if (q.annex != null) Block(q.annex.spot, 5);
             // Attorno alle forme della fonderia si gira: dentro c'è metallo rovente.
@@ -325,7 +477,7 @@ namespace Arrg.Regole.Isole
                 case Work.Mine: for (var side = -6; side <= 6; side += 6) Block(Facing(q.site, q.yaw, side, -4.4), side != 0 ? 5 : 5.6); break;
                 case Work.Lighthouse:
                     Block(q.site, 3);
-                    Block(q.At(MillAt.inland, MillAt.side), 3);
+                    Block(q.Mill, 3);
                     break;
                 default:
                     foreach (var (inland, side) in FieldsAt) fields.Add(new Field { middle = q.At(inland, side), sin = q.sin, cos = q.cos });
@@ -402,6 +554,9 @@ namespace Arrg.Regole.Isole
                 var nearby = roads.Where(r => r.a == q || r.b == q).SelectMany(r => r.path).Where(p => M.Distance(p, gate) > 14 && M.Distance(p, gate) < 34).ToList();
                 var around = new[] { (20, 14), (20, -14), (27, 15), (27, -16), (38, 14), (38, -14), (11, 14), (11, -14) }.Select(s => q.At(s.Item1, s.Item2)).ToList();
                 q.depot = MakeDepot(nearby) ?? MakeDepot(around);
+                // Se lì non c'è posto si cerca più lontano, tutt'attorno al paese.
+                for (var ring = 10; Newer && q.depot == null && ring < 140; ring += 7)
+                    q.depot = MakeDepot(Enumerable.Range(0, 16).Select(i => new Pt(gate.x + Math.Sin(i * Math.PI / 8) * (ring % 70), gate.z + Math.Cos(i * Math.PI / 8) * (ring % 70))).Where(p => Coast(p.x, p.z).inland > 2).ToList(), ring >= 70);
                 if (q.depot == null) continue;
                 var path = trails.Path(gate, q.depot.yard);
                 for (var i = 1; i < path.Count; i++) AddLane(path[i - 1], path[i], 0.9);
@@ -410,7 +565,7 @@ namespace Arrg.Regole.Isole
         }
 
         /// <summary>Costruisce un magazzino accanto a uno di questi punti, dove il terreno è più libero e più piano. Null se non c'è posto.</summary>
-        Depot MakeDepot(List<Pt> points)
+        Depot MakeDepot(List<Pt> points, bool tight = false)
         {
             Depot best = null;
             var least = double.PositiveInfinity;
@@ -421,9 +576,10 @@ namespace Arrg.Regole.Isole
                     var spot = new Pt(p.x + Math.Sin(a) * 8.5, p.z + Math.Cos(a) * 8.5);
                     var s = At(spot.x, spot.z);
                     if (s.inland < DepotRoom + 2 || s.y > 11) continue;
-                    if (solids.Exists(o => M.Distance(o, spot) < o.r + DepotRoom + (o.r > 4 ? 3 : 0))) continue;
+                    if (solids.Exists(o => M.Distance(o, spot) < o.r + DepotRoom + (o.r > 4 ? 3 : 0) + (Newer && !tight ? 1 : 0) - (tight ? 0.8 : 0))) continue;
+                    if (Newer && Inside(spot, DepotRoom) < (tight ? 0.8 : 2)) continue;
                     if (fields.Exists(f => Enumerable.Range(0, 6).Any(i => InField(f, new Pt(spot.x + Math.Sin(i) * DepotRoom, spot.z + Math.Cos(i) * DepotRoom))))) continue;
-                    if (lanes.Exists(lane => ToLane(lane, spot) < lane.wide + 4)) continue;
+                    if (lanes.Exists(lane => ToLane(lane, spot) < lane.wide + (tight ? 3.4 : 4))) continue;
                     var yaw = Showing(a + Math.PI);
                     // Meglio in piano, e con la porta proprio verso la strada.
                     var score = Steep(spot.x, spot.z, s.y) * 6 + Math.Abs(Wrap(yaw - a - Math.PI)) * 2 + Math.Abs(s.y - Ground(p));
@@ -431,6 +587,7 @@ namespace Arrg.Regole.Isole
                 }
             if (best == null) return null;
             flats.Add(new Flat { x = best.spot.x, z = best.spot.z, r = DepotRoom + 1, site = true, y = Ground(best.spot) });
+            if (Newer) pads.Add(new Pad { at = best.spot, r = 6, y = Ground(best.spot) });
             solids.Add(new Circle(best.spot, 5.3));
             depots.Add(best);
             AddLane(best.yard, M.Least(points, p => M.Distance(p, best.yard)), 1.3);
@@ -444,10 +601,15 @@ namespace Arrg.Regole.Isole
         (double inland, double cliff) Coast(double x, double z, double shore)
         {
             var inland = -shore + (Noise.At(x * 0.16, z * 0.16) - 0.5) * 5 + (Noise.At(x * 0.6 + 9, z * 0.6) - 0.5) * 0.9 - 0.5;
+            // Il pontile arriva sempre a terra: dove la costa rientra troppo, una lingua di sabbia lo raggiunge.
+            if (Newer && quarters != null)
+                foreach (var q in quarters)
+                    if (Math.Abs(q.port.dock.x - x) < 32 && Math.Abs(q.port.dock.z - z) < 32)
+                        inland = Math.Max(inland, 3.6 - 0.8 * ToLane(new Lane { a = q.At(7.5, 0), b = q.At(17, 0.6) }, new Pt(x, z)));
             // Vicino ai moli la costa è sempre di sabbia.
             var harbour = double.PositiveInfinity;
             if (quarters != null) foreach (var q in quarters) harbour = Math.Min(harbour, M.Hypot(q.port.dock.x - x, q.port.dock.z - z));
-            var cliff = harbour <= 24 ? 0 : Smooth(0, 0.09, Noise.At(x * 0.034 + 80, z * 0.034) - 1 + cliffs[biome]) * (harbour >= 34 ? 1 : Smooth(24, 34, harbour));
+            var cliff = harbour <= 24 ? 0 : Smooth(0, 0.09, Noise.At(x * 0.034 + 80, z * 0.034) - 1 + cliffs[biome] + island.rocks) * (harbour >= 34 ? 1 : Smooth(24, 34, harbour));
             return (inland, cliff);
         }
 
@@ -472,7 +634,7 @@ namespace Arrg.Regole.Isole
             // I paesi stanno ai piedi delle colline: un pianoro ritagliato in un pendio sembrerebbe una cava.
             var calm = 1.0;
             foreach (var f in flats) if (double.IsNaN(f.y)) calm = Math.Min(calm, 0.1 + 0.9 * Smooth(0, 1, (M.Hypot(f.x - x, f.z - z) - f.r * 0.8) / foothills[biome]));
-            var y = beach + step * calm + rise * height[biome] * (0.2 + hills * 0.95) * calm;
+            var y = beach + step * calm + rise * height[biome] * island.relief * (0.2 + hills * 0.95) * calm;
             var level = 0.0;
             foreach (var f in flats)
             {
@@ -499,6 +661,13 @@ namespace Arrg.Regole.Isole
             }
             foreach (var b in bases)
                 if (Math.Abs(b.at.x - x) < 6 && Math.Abs(b.at.z - z) < 6) y = Math.Max(y, Math.Min(b.y - Math.Max(0, M.Hypot(b.at.x - x, b.at.z - z) - 3) * 0.4, inland * 0.45));
+            foreach (var b in pads)
+            {
+                double dx = b.at.x - x, dz = b.at.z - z, far = b.r + 3.5;
+                if (Math.Abs(dx) > far || Math.Abs(dz) > far) continue;
+                var d = M.Hypot(dx, dz);
+                if (d < far) y = Mix(Math.Min(b.y, 0.6 + inland * 0.9), y, Smooth(b.r, far, d));
+            }
             // Sotto il pontile la spiaggia resta più bassa delle assi, e ci arriva proprio dove si sale.
             foreach (var q in quarters ?? none)
             {
@@ -559,7 +728,7 @@ namespace Arrg.Regole.Isole
             var start = q.At(Landing, 0);
             props.Add(new Prop { model = "edifici/molo1", x = start.x, z = start.z, yaw = heading, trunk = -1, kind = PropKind.Pier, port = port });
             foreach (var h in Homes(q)) Add("edifici/casa1", h.at, h.yaw, 3.4, 0.5, PropKind.House, port);
-            Add("edifici/torre1", q.At(6, 13), heading, 2.6, 0.5, PropKind.Tower, port);
+            Add("edifici/torre1", q.Tower, heading, 2.6, 0.5, PropKind.Tower, port);
             if (port.shipyard) Add("edifici/scalo1", q.At(q.slip, SlipSide), heading, 4, 0.35, PropKind.Slip, port);
             Build(q);
             // Le pale di un mulino stanno sempre sottovento.
@@ -597,7 +766,7 @@ namespace Arrg.Regole.Isole
                 case Work.Mine: Add(q.port.makes?.good == Good.Nugget ? "edifici/miniera_oro1" : "edifici/miniera1", q.site, q.yaw, 7, 0.45, PropKind.Work, q.port); break;
                 case Work.Lighthouse:
                     Add("edifici/faro1", q.site, q.port.dockHeading, 3.6, 0.5, PropKind.Work, q.port);
-                    Add("edifici/mulino1", q.At(MillAt.inland, MillAt.side), Downwind, 3.4, 0.5, PropKind.Mill, q.port);
+                    Add("edifici/mulino1", q.Mill, Downwind, 3.4, 0.5, PropKind.Mill, q.port);
                     break;
             }
         }
@@ -622,7 +791,7 @@ namespace Arrg.Regole.Isole
             var shrubs = new List<Prop>();
             // Davanti alle botteghe niente chiome: devono vedersi.
             var fronts = quarters.SelectMany(q => new[] { (Pt?)q.annex?.spot, q.site }).Where(p => p != null).Select(p => new Circle(Facing(p.Value, Viewer, 0, 9), 7.5)).Concat(depots.Select(d => new Circle(Facing(d.spot, Viewer, 0, 8), 7))).ToList();
-            var kept = quarters.SelectMany(q => new[] { new Circle(q.port.dock, 18), new Circle(q.At(6, 13), 4), new Circle(q.At(q.slip, SlipSide), q.port.shipyard ? 8 : 0) }).Concat(homes.Select(h => new Circle(h.at, 4.4))).Concat(stumps.Select(s => new Circle(s, 1.7))).ToList();
+            var kept = quarters.SelectMany(q => new[] { new Circle(q.port.dock, 18), new Circle(q.Tower, 4), new Circle(q.At(q.slip, SlipSide), q.port.shipyard ? 8 : 0) }).Concat(homes.Select(h => new Circle(h.at, 4.4))).Concat(stumps.Select(s => new Circle(s, 1.7))).ToList();
             bool Busy(Pt p) =>
                 flats.Exists(f => f.site && M.Distance(p, f.At) < f.r + 2) || fronts.Exists(c => M.Distance(p, c) < c.r) || kept.Exists(c => M.Distance(p, c) < c.r) || lanes.Exists(lane => ToLane(lane, p) < lane.wide + 1.2);
             var n = (int)Math.Ceiling(island.radius / PlotSide);
@@ -633,7 +802,7 @@ namespace Arrg.Regole.Isole
                     var luck = Hash(cx, cz, 9);
                     // I boschi hanno radure e macchie fitte.
                     var wood = 0.25 + 1.5 * Smooth(0.3, 0.65, Noise.At(cx * 0.11, cz * 0.11 + 60));
-                    var tree = trees[biome] * PlotSide * PlotSide * wood;
+                    var tree = trees[biome] * island.woods * PlotSide * PlotSide * wood;
                     var shrub = tree + 0.02;
                     if (luck > shrub + 0.012) continue;
                     var p = new Pt((cx + Hash(cx, cz, 1)) * PlotSide, (cz + Hash(cx, cz, 2)) * PlotSide);

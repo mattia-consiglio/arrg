@@ -1,0 +1,61 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Arrg.Regole;
+using Arrg.Regole.Isole;
+
+namespace Prove
+{
+    /// <summary>Le isole di prova: il codice le rifà identiche, e quante hanno difetti. Con 0 si guardano le isole vere.</summary>
+    static class RicetteProva
+    {
+        static readonly int Regole = int.TryParse(Environment.GetEnvironmentVariable("REGOLE"), out var r) ? r : Island.NewestRules;
+
+        public static void Run(string impronte, int quante, double secondi)
+        {
+            GenteProva.Impronte(impronte);
+            var random = new Random(7);
+            var bene = true;
+            void Vero(bool ok, string cosa) { if (!ok) { bene = false; Console.WriteLine("FALLITO " + cosa); } }
+            for (var i = 0; i < 200; i++)
+            {
+                var r = Recipe.Any(random.NextDouble);
+                var letta = Recipe.Read(" " + r.Code.ToLower() + "\n", out var g);
+                Vero(letta != null && letta.Code == r.Code && g == Recipe.Generator, r.Code);
+            }
+            foreach (var no in new[] { null, "", "ciao", "ISOLA-1-0-0", "ISOLA-1-00000-99999999999999", "ISOLA-X-00000-00000100000000" }) Vero(Recipe.Read(no, out _) == null, "codice sbagliato accettato: " + no);
+            string Impronta(Land l) => string.Join(";", l.props.Select(p => $"{p.model} {p.x:F3} {p.y:F3} {p.z:F3} {p.yaw:F3}"));
+            var giochi = new List<(string nome, Func<Land> terra)>();
+            if (quante > 0)
+                for (var i = 0; i < quante; i++)
+                {
+                    var r = Recipe.Any(random.NextDouble);
+                    r.rules = Regole;
+                    giochi.Add((r.Code, () => { var s = Shore.Found(1, 1, true, null, r); return new Land(s.islands[0], s.ports); }));
+                    if (i < 3) Vero(Impronta(giochi[i].terra()) == Impronta(giochi[i].terra()), "non si rifà uguale " + r.Code);
+                }
+            else for (var i = 0; i < -quante; i++) { var seme = i + 1; for (var k = 0; k < 4; k++) { var quale = k; giochi.Add(($"vera {seme}/{k + 1}", () => { var s = Shore.Found(1, seme, true, null, null, Regole); return new Land(s.islands[quale], s.ports); })); } }
+            for (var i = 0; i < 12; i++) { var g = new Game(1, null, () => 0, Recipe.Any(random.NextDouble)); for (var k = 0; k < 300; k++) g.Step(0.1); }
+            var conti = new Dictionary<Flaw.Kind, int>();
+            var esempi = new Dictionary<Flaw.Kind, List<string>>();
+            var orologio = System.Diagnostics.Stopwatch.StartNew();
+            int sane = 0;
+            Parallel.ForEach(giochi, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 4) }, v =>
+            {
+                List<Flaw> f;
+                try { var l = v.terra(); f = Inspector.Look(l); if (secondi > 0) f.AddRange(Inspector.Live(l, secondi)); }
+                catch (Exception e) { lock (conti) { bene = false; Console.WriteLine("ERRORE " + v.nome + " " + e); } return; }
+                lock (conti)
+                {
+                    if (f.Count == 0) sane++;
+                    foreach (var g in f.GroupBy(x => x.kind)) { conti[g.Key] = (conti.TryGetValue(g.Key, out var n) ? n : 0) + 1; if (!esempi.TryGetValue(g.Key, out var l)) esempi[g.Key] = l = new List<string>(); if (l.Count < 9) l.Add($"{v.nome}: {g.First().text} ({g.First().at.x:F1} {g.First().at.z:F1}), {g.Count()} volte"); }
+                }
+            });
+            if (Environment.GetEnvironmentVariable("MOSTRA") is string chi) foreach (var v in giochi.Where(v => v.nome == chi)) { var l = v.terra(); foreach (var f in Inspector.Look(l)) Console.WriteLine("  " + f.text); foreach (var q in l.quarters) { Console.WriteLine($"{q.port.name} lavoro {q.work} sito {q.site.x:F0} {q.site.z:F0} molo {q.port.dock.x:F0} {q.port.dock.z:F0} seconda {(q.annex == null ? "-" : $"{q.annex.inland} {q.annex.side}")} case {l.Homes(q).Count()} magazzino {(q.depot == null ? "no" : "sì")} cantiere {q.port.shipyard}"); foreach (var (d, lato) in new[] { (3.0, 0.3), (6.0, 0.0), (10.0, 0.5), (13.0, 1.0), (18.6, 1.0), (24.0, 1.0) }) { var p = q.At(d, lato); var a = l.At(p.x, p.z); Console.Write($"   {d}: y {a.y:F2} dentro {a.inland:F1} ostacolo {l.obstacles.Hit(p.x, p.z, .4)} libero {l.Free(p)};"); } Console.WriteLine(); } for (var z = 40; z >= -40; z -= 2) { var riga = ""; for (var x = -60; x <= 60; x++) { var p = new Pt(l.island.center.x + x * l.island.radius / 60, l.island.center.z + z * l.island.radius / 40); riga += l.obstacles.Hit(p.x, p.z, .3) ? "#" : l.Ground(p) < 0 ? " " : l.OnPath(p, .2) ? "+" : "."; } Console.WriteLine(riga); } }
+            Console.WriteLine($"{giochi.Count} isole, {sane} senza difetti, {orologio.ElapsedMilliseconds} ms");
+            foreach (var c in conti.OrderByDescending(c => c.Value)) { Console.WriteLine($"  {Inspector.NameOf(c.Key)}: {c.Value} isole"); foreach (var e in esempi[c.Key]) Console.WriteLine("      " + e); }
+            Console.WriteLine(bene ? "TUTTO BENE" : "FALLITO");
+        }
+    }
+}

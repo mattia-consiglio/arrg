@@ -31,12 +31,12 @@ namespace Arrg.Regole
         public Func<(List<Lair> lairs, List<EnemySpawn> spawns)> dwellers;
 
         /// <summary>Fa nascere un mare al suo posto nel mondo. Lo stesso numero di partenza dà sempre lo stesso mondo.</summary>
-        public static Shore Found(int number, long firstMap, bool open, SavedSea saved = null)
+        public static Shore Found(int number, long firstMap, bool open, SavedSea saved = null, Recipe trial = null, int rules = 1)
         {
             var info = Seas.Of(number);
             var map = saved?.map ?? (number == 1 ? firstMap : Seas.MapOf(firstMap, number));
             var generated = saved?.generated ?? true;
-            var atlas = generated ? Atlas.Generate(map) : Atlas.First;
+            var atlas = trial != null && number == 1 ? trial.Draw() : generated ? Atlas.Generate(map) : Atlas.First;
             var at = Chart.OriginOf(number);
             var lands = number == 1 ? Names.Islands(map, Chart.IslandsEach) : Names.FarIslands(firstMap, number, Chart.IslandsEach);
             var harbours = number == 1 ? Names.Ports(map, Chart.PortsEach) : Names.FarPorts(firstMap, number, Chart.PortsEach);
@@ -46,7 +46,7 @@ namespace Arrg.Regole
                 islands = atlas.islands.Select((island, i) => new Island
                 {
                     id = Chart.IdIn(number, island.id, Chart.IslandsEach), sea = number, name = lands[i], biome = island.biome, radius = island.radius,
-                    center = island.center.Plus(at), land = Array.ConvertAll(island.land, c => c.Moved(at)),
+                    center = island.center.Plus(at), land = Array.ConvertAll(island.land, c => c.Moved(at)), rules = trial?.rules ?? rules, relief = island.relief, woods = island.woods, rocks = island.rocks, crowd = island.crowd,
                 }).ToList(),
                 ports = atlas.ports.Select((model, i) =>
                 {

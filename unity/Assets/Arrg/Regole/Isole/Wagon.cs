@@ -60,6 +60,8 @@ namespace Arrg.Regole.Isole
             Trace();
             crowd.Join(this);
         }
+        /// <summary>Il pezzo di giro che ha davanti.</summary>
+        public IEnumerable<Pt> Way => course.From(at, 40);
         public void Leave() => crowd.Leave(this);
 
         /// <summary>Un punto del convoglio: quanti metri dietro la bestia. Il carro ha la sua misura, la bestia cresce con la taglia.</summary>

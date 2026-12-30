@@ -178,7 +178,9 @@ namespace Arrg.Gioco
         int quanteCoste, mariPronti, quanteFerme;
         Pt doveCoste = new Pt(1e9, 0);
         float campoCoste;
-        bool ricca;
+        bool ricca, media;
+        /// <summary>Con la qualità media restano solo gli spruzzi delle onde contro la costa, e la metà.</summary>
+        public bool Media { set { media = value; Shader.SetGlobalFloat("_MareMedio", value ? 1 : 0); } }
         /// <summary>Onde che si rompono, sabbia che si bagna e spruzzi: solo con il mare al massimo.</summary>
         public bool Ricca { get => ricca; set { ricca = value; Shader.SetKeyword(GlobalKeyword.Create("_MARE_RICCO"), value); Shader.SetGlobalFloat("_RocceBagnate", value ? 1 : 0); } }
         public void Libera() => coste.Dispose();
@@ -199,8 +201,8 @@ namespace Arrg.Gioco
         /// <summary>Gli spruzzi di prua e quelli della costa. Qui si dice solo dove: il resto lo fa la scheda grafica.</summary>
         public void Spruzzi(Bounds spazio, Pt centro, float campo, Mari mari)
         {
-            if (!ricca || campo > 170) return;
-            if (scafiOra > 0)
+            if (!ricca && !media || campo > (ricca ? 170 : 90)) return;
+            if (ricca && scafiOra > 0)
             {
                 bloccoNavi.SetVectorArray("_Dove", dove);
                 bloccoNavi.SetVectorArray("_Scafo", scafo);
@@ -227,7 +229,7 @@ namespace Arrg.Gioco
             bloccoCosta.SetVectorArray("_Ferma", ferma);
             bloccoCosta.SetVectorArray("_FermaScafo", fermaScafo);
             bloccoCosta.SetBuffer("_Coste", coste);
-            Graphics.RenderPrimitives(new RenderParams(spruzziCosta) { worldBounds = spazio, matProps = bloccoCosta }, MeshTopology.Triangles, GocceCosta * 6, quanteCoste);
+            Graphics.RenderPrimitives(new RenderParams(spruzziCosta) { worldBounds = spazio, matProps = bloccoCosta }, MeshTopology.Triangles, GocceCosta * (ricca ? 6 : 3), quanteCoste);
         }
 
         /// <summary>La schiuma vera è una rete di bolle con i bordi bianchi: rosso la rete larga, verde quella fitta, blu un rumore morbido.</summary>

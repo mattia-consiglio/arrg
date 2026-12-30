@@ -92,7 +92,7 @@ Shader "Arrg/Mare" {
                     float botto = frac(Giro(p)), colpita = .35 + .65 * grande, fin = 1 + 5 * colpita * (1 - exp(-botto * 5)) + (increspa - .5) * 2.4;
                     quanta = max(quanta, scoglio * smoothstep(fin, fin - 2.2, riva) * (.15 + colpita * pow(1 - botto, 1.5)));
                     quanta = max(quanta, scoglio * smoothstep(.84, .95, botto) * smoothstep(2.6, .6, riva) * (.4 + .7 * colpita));
-                    float torna = riva - 1 - botto * 9, eco = scoglio * exp(-torna * torna * 1.6) * smoothstep(.05, .2, botto) * smoothstep(.95, .35, botto) * colpita; quanta = max(quanta, eco * (.25 + .5 * increspa)); mare = lerp(mare, half3(.16, .62, .6) * tinta, eco * .35);
+                    float torna = riva - 1 - botto * 9, eco = scoglio * exp(-torna * torna * 1.6) * smoothstep(.05, .2, botto) * smoothstep(.95, .35, botto) * colpita; quanta = max(quanta, eco * (.5 + .5 * increspa)); mare = lerp(mare, half3(.16, .62, .6) * tinta, eco * .35);
                     quanta = max(quanta, smoothstep(1.3, .1, riva + (Rumore(p * 1.4 + float2(t * .3, -t * .2)) - .5) * .9) * (.3 + .55 * fresca) * smoothstep(-1.4, .1, riva));
                     // Sul filo della sabbia acqua e schiuma sono le stesse del velo che sale sulla spiaggia: così non si vede dove finisce uno e comincia l'altro.
                     float passo1 = 1 - fresca, unisce = smoothstep(2.6, .1, riva) * (1 - scoglio); quanta = lerp(quanta, Coperta(passo1), unisce); mare = lerp(mare, ACQUA_BASSA * tinta, unisce);
@@ -101,7 +101,7 @@ Shader "Arrg/Mare" {
                 #else
                     schiuma = rompe * max(filo * (.55 + .45 * smoothstep(.3, .6, Rumore(p * 1.7 - t * .2))), Pizzo(p, max(1 - dietro * 1.5, 0)) * .8);
                     schiuma = max(schiuma, filo * vivo * smoothstep(.55, .8, increspa) * .45);
-                    float colpo = 1 - frac(Giro(p)), bordo = riva - scoglio * (.5 + 1.6 * colpo) + (Rumore(p * 1.4 + float2(t * .3, -t * .2)) - .5) * 1.1;
+                    float colpo = 1 - frac(Giro(p)), bordo = riva - scoglio * (.1 + 3.4 * colpo * colpo * smoothstep(0, .06, 1 - colpo) + .9 * smoothstep(.08, 0, colpo)) /* contro una parete il bianco esplode quando l'onda la tocca, poi si ritira */ + (Rumore(p * 1.4 + float2(t * .3, -t * .2)) - .5) * 1.1;
                     schiuma = max(schiuma, smoothstep(.75, .15, bordo) * .9 * lerp(.12, 1, smoothstep(-1.4, .1, riva))); // dove il mare entra nella sabbia resta un velo, non una macchia bianca schiuma = max(schiuma, Pizzo(p + float2(t * .12, 0), .35 + .35 * colpo) * smoothstep(3.4, 1, riva - scoglio) * .75);
                     schiuma *= .9 - _Mappa * .35; mare = lerp(mare, half3(.8, .91, .9), schiuma);
                 #endif

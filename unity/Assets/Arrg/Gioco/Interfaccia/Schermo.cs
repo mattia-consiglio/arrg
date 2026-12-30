@@ -67,7 +67,7 @@ namespace Arrg.Gioco
             stratoCartelli = strato;
             partita.primaDelTocco = PrimaDelTocco;
             aiuto = PlayerPrefs.GetInt("aiuto", 0) == 0 && !Opzioni.Ha("foto");
-            if (partita.giro != null) aiuto = false; else Raccogli();
+            if (partita.giro != null || Banco.isola != null) aiuto = false; else Raccogli();
             var apri = Opzioni.Testo("scheda");
             if (apri != null) Prova(apri);
         }
@@ -157,6 +157,7 @@ namespace Arrg.Gioco
         {
             if (partita.giro != null) return PannelloGiro();
             if (s.vista.libera) return PannelloFoto();
+            if (Banco.isola != null) return PannelloIsola();
             var io = gioco.Player;
             var mio = gioco.Port;
             if (aperto == Pannello.Porto && (luogo == null || mondo.PortBy(luogo)?.owner != Owner.Player) || (aperto == Pannello.Nave || aperto == Pannello.Munizioni) && io == null) Chiudi();

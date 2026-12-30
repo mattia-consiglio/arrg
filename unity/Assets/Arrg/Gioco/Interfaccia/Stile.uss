@@ -322,3 +322,15 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .suggerisce { position: absolute; left: 0; right: 0; top: 112px; align-items: center; }
 .suggerisce-dentro { width: 330px; max-width: 92%; padding: 10px 12px; }
 .verticale .suggerisce { top: 200px; }
+
+/* Le isole di prova */
+.isola-su { position: absolute; left: 8px; right: 8px; top: 8px; flex-direction: row; align-items: center; flex-wrap: wrap; }
+.isola-su > .pulsante { margin-right: 6px; }
+.isola-codice { background-color: rgba(30, 18, 8, 0.62); border-radius: 9px; padding: 3px 10px; margin-right: 6px; color: #fff3d6; font-size: 13px; }
+.isola-giu { position: absolute; left: 8px; right: 8px; bottom: 8px; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+.isola-giu > .pulsante { margin: 2px 3px; min-height: 40px; }
+.scheda.isola { left: auto; translate: 0 0; right: 8px; top: 64px; bottom: 64px; width: 380px; max-width: 46%; }
+.verticale .scheda.isola { left: 8px; right: 8px; top: 48%; bottom: 108px; width: auto; max-width: 100%; }
+.mestiere { width: 150px; -unity-text-align: middle-center; -unity-font-style: bold; white-space: normal; }
+.tinta { width: 22px; height: 22px; border-radius: 5px; margin-right: 10px; flex-shrink: 0; }
+.vai { -unity-font-style: bold; color: #8a5a2c; margin-left: 8px; }

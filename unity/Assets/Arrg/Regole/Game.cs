@@ -67,6 +67,8 @@ namespace Arrg.Regole
         /// <summary>Quanto il bersaglio può stare verso prua o poppa: oltre, i cannoni di fianco non lo vedono.</summary>
         static readonly double broadside = M.Sin(M.PI / 4);
 
+        /// <summary>L'isola di prova da cui è nato il primo mare, null in una partita vera.</summary>
+        public readonly Recipe trial;
         public readonly World world;
         public readonly Navigator navigator = new Navigator();
         public readonly Fleet fleet;
@@ -87,11 +89,16 @@ namespace Arrg.Regole
 
         static double RealTime() => (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
 
-        public Game(long seed = 1, SavedGame saved = null, Func<double> now = null)
+        /// <summary>La versione delle regole delle isole con cui è nata questa partita.</summary>
+        public readonly int isles;
+
+        public Game(long seed = 1, SavedGame saved = null, Func<double> now = null, Recipe trial = null)
         {
+            this.trial = trial;
             Now = now ?? RealTime;
             missions = new Missions(this);
             map = saved?.map ?? seed;
+            isles = saved?.isles ?? Island.NewestRules;
             world = new World { time = saved?.time ?? 0, seed = seed, bounds = Chart.BoundsOf(1), tally = saved?.tally.Copy() ?? new Tally() };
             var seas = saved == null ? null : saved.seas ?? new List<SavedSea> { new SavedSea { number = 1, map = map } };
             var open = 1;
@@ -222,7 +229,7 @@ namespace Arrg.Regole
         public SavedGame Save()
         {
             var ship = Captain;
-            var saved = new SavedGame { wreck = world.barrels.FindAll(b => b.own), map = map, time = world.time, tally = world.tally.Copy(), seas = new List<SavedSea>(), missions = missions.log.Copy(), armed = true };
+            var saved = new SavedGame { wreck = world.barrels.FindAll(b => b.own), map = map, isles = isles, time = world.time, tally = world.tally.Copy(), seas = new List<SavedSea>(), missions = missions.log.Copy(), armed = true };
             foreach (var sea in world.seas)
                 saved.seas.Add(new SavedSea
                 {
@@ -272,7 +279,7 @@ namespace Arrg.Regole
         {
             for (var number = shores.Count + 1; number <= count; number++)
             {
-                var shore = Shore.Found(number, map, number <= open, saved?.Find(s => s.number == number));
+                var shore = Shore.Found(number, map, number <= open, saved?.Find(s => s.number == number), trial, isles);
                 foreach (var port in shore.ports) port.truceUntil = Sieges.TruceFrom(Now());
                 shores.Add(shore);
                 world.seas.Add(shore.sea);

@@ -17,7 +17,7 @@ namespace Arrg.Officina
     /// Legge i .glb di Blender. Ogni nodo "_LOD0/1/2" diventa una maglia con al massimo cinque pezzi: tutte le materie
     /// opache stanno in uno solo, perché il numero della materia è scritto in ogni punto. X e V si capovolgono.
     /// </summary>
-    [ScriptedImporter(14, "glb")]
+    [ScriptedImporter(15, "glb")]
     public sealed class GlbImporter : ScriptedImporter
     {
         const float Casella = 0.25f, Basso = 0.35f, Alto = 1.7f;
@@ -174,6 +174,7 @@ namespace Arrg.Officina
 
             // Le scogliere hanno il retro che finisce a filo del mare: il piede si allunga sotto, così da nessun lato sembrano sospese sull'acqua.
             if (nome.StartsWith("scogliera")) for (var i = 0; i < P.Count; i++) if (P[i].y < .02f) P[i] += Vector3.down * 1.6f;
+            if (nome.StartsWith("scogliera")) Arrotonda(P, pezzi.Values.SelectMany(l => l).ToList());
 
             // Le rocce hanno facce mancanti, soprattutto nelle versioni leggere: con le facce doppie da un buco si vede la roccia dietro e non il mare.
             if (nome.StartsWith("scogli")) foreach (var lista in pezzi.Values) for (int i = 0, fine = lista.Count; i < fine; i += 3) { lista.Add(lista[i]); lista.Add(lista[i + 2]); lista.Add(lista[i + 1]); }
@@ -224,6 +225,27 @@ namespace Arrg.Officina
             if (impronta && impronta.nome.StartsWith("terreno/scogli")) impronta.fette = Fette(P, pezzi.Values.SelectMany(l => l).ToList());
             if (impronta) impronta.impronta = Impronta(P, pezzi.Values.SelectMany(l => l).ToList());
             return new Livello { maglia = mesh, materie = pezzi.Keys.Select(k => (Materia)k).ToArray() };
+        }
+
+        /// <summary>Il prato in cima a una scogliera non sporge come una tettoia: segue la roccia e scende ai bordi. E i fianchi, tagliati dritti, girano dentro la terra.</summary>
+        static void Arrotonda(List<Vector3> p, List<int> t)
+        {
+            var fette = Fette(p, t);
+            var mezza = p.Max(v => Mathf.Abs(v.x));
+            for (var i = 0; i < p.Count; i++)
+            {
+                var v = p[i];
+                if (v.y > 3.1f)
+                {
+                    var giro = Mathf.Repeat(Mathf.Atan2(-v.x, v.z) / (Mathf.PI * 2) * 32, 32);
+                    int a = (int)giro & 31, b = (a + 1) & 31;
+                    float roccia = Mathf.Max(.4f, Mathf.Lerp(fette[6 * 32 + a], fette[6 * 32 + b], giro - (int)giro)), via = new Vector2(v.x, v.z).magnitude, stretta = Mathf.Min(1, roccia * .97f / Mathf.Max(.01f, via));
+                    v = new Vector3(v.x * stretta, v.y - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.5f, 1, via * stretta / roccia)) * .6f, v.z * stretta);
+                }
+                var lato = v.x / mezza;
+                v.z -= lato * lato * mezza * .45f;
+                p[i] = v;
+            }
         }
 
         /// <summary>Quanto è larga una roccia in 32 direzioni, a otto altezze.</summary>

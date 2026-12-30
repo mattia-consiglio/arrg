@@ -22,9 +22,9 @@ namespace Arrg.Regole
         /// <summary>La prima rotta non deve essere un viaggio infinito.</summary>
         const double FirstTrip = 500;
         /// <summary>Moli di porti diversi.</summary>
-        const double DocksApart = 80;
+        internal const double DocksApart = 80;
 
-        sealed class Dice
+        internal sealed class Dice
         {
             long state;
             public Dice(long seed) { state = seed; }
@@ -33,7 +33,7 @@ namespace Arrg.Regole
         }
 
         /// <summary>Un nucleo, un giro di colline che ci si sovrappongono e qualche punta più al largo.</summary>
-        static List<Circle> ShapeFor(double size, Dice dice)
+        internal static List<Circle> ShapeFor(double size, Dice dice)
         {
             var core = size * dice.Between(0.42, 0.52);
             var shape = new List<Circle> { new Circle(0, 0, core) };

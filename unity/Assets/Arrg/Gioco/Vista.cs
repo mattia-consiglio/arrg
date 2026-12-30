@@ -10,7 +10,9 @@ namespace Arrg.Gioco
     public sealed class Vista
     {
         // Nel browser ci si fermava a 26 metri: qui si arriva a vedere le persone.
-        const float Minima = 8, Massima = 95, MappaMinima = 260, Insisti = 1.12f, Allarga = 2.4f, TornaDopo = 2.5f, Dentro = .7f;
+        /// <summary>Un'isola di prova si guarda tutta intera, senza passare dalla mappa.</summary>
+        static float Massima => Banco.isola != null ? 250 : 95;
+        const float Minima = 8, MappaMinima = 260, Insisti = 1.12f, Allarga = 2.4f, TornaDopo = 2.5f, Dentro = .7f;
         static readonly float Isometrica = Mathf.Atan(1 / Mathf.Sqrt(2)), Alto = Mathf.PI / 2 - .001f;
 
         readonly Arrg.Regole.Game gioco;
@@ -79,6 +81,9 @@ namespace Arrg.Gioco
             fermo = -Guarda;
         }
 
+        /// <summary>Mette la visuale su un punto e ce la lascia.</summary>
+        public void Fissa(Pt dove, float quanto) { mappa = segue = centra = false; visita = null; centro = dove; altezza = quanto; }
+
         public void Porta(Pt dove, float quanto)
         {
             mappaScelta = dove;
@@ -97,7 +102,7 @@ namespace Arrg.Gioco
                 return;
             }
             var vuole = altezza * (altezza >= Massima ? tira : 1) * fattore;
-            tira = Mathf.Max(1, vuole / Massima);
+            tira = Banco.isola != null ? 1 : Mathf.Max(1, vuole / Massima);
             if (tira > Insisti) { tira = 1; mappa = true; mappaAltezza = MappaMinima * 1.2f; mappaScelta = centro; }
             else altezza = Mathf.Clamp(vuole, Minima, Massima);
         }

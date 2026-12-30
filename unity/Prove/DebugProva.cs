@@ -66,5 +66,9 @@ static class DebugProva
         Passa(20);
         var testo = SaveText.Write(g.Save(), 0);
         Dice("si salva e si rilegge", SaveText.Read(testo, out _) != null);
+            Dice("una partita nuova tiene le regole nuove delle isole", g.isles == Island.NewestRules && SaveText.Read(testo, out _).game.isles == Island.NewestRules);
+            var vecchia = System.Text.RegularExpressions.Regex.Replace(testo, "\"isles\":\\s*\\d+,?", "");
+            var ripresa = new Game(1, SaveText.Read(vecchia, out _).game);
+            Dice("una partita di prima resta con le isole di prima", vecchia != testo && ripresa.isles == 1 && ripresa.world.islands.TrueForAll(i => i.rules == 1) && ripresa.Save().isles == 1);
     }
 }

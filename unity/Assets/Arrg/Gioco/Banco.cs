@@ -1,15 +1,32 @@
 using System;
 using Arrg.Regole;
+using Arrg.Regole.Isole;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace Arrg.Gioco
 {
+    /// <summary>Le linee che si accendono sopra un'isola di prova.</summary>
+    [Flags] public enum Linee { Strade = 1, Sentieri = 2, Ingombri = 4, Ingressi = 8, Percorsi = 16, Difetti = 32 }
+
     /// <summary>Il banco di prova: ciò che il debug tiene acceso. Ciò che cambia la partita vale solo sulla copia.</summary>
     public sealed class Banco
     {
         /// <summary>Si sta giocando su una copia: resta vero anche ricaricando la scena, non chiudendo il gioco.</summary>
         public static bool inProva;
+
+        /// <summary>L'isola di prova aperta, se ce n'è una, e il punto da guardare appena nasce.</summary>
+        public static Recipe isola;
+        public static Pt? guarda;
+        public static string avviso;
+        /// <summary>Quella chiesta all'avvio si apre una volta sola.</summary>
+        internal static bool chiesta;
+        public static Linee linee_ = Regola;
+        const Linee Regola = Linee.Strade | Linee.Sentieri | Linee.Ingressi | Linee.Difetti;
+        public Linee linee { get => linee_; set => linee_ = value; }
+        /// <summary>I difetti dell'isola di prova, appena la ricerca finisce, e quello scelto nell'elenco.</summary>
+        public System.Collections.Generic.List<Flaw> difetti;
+        public Pt? scelto;
 
         /// <summary>Quanto corre il gioco: 0 fermo, 1 normale.</summary>
         public float velocita = 1;
@@ -47,7 +64,50 @@ namespace Arrg.Gioco
             partita.vista.Torna();
         }
 
-        static readonly Vector4 Nave = new Vector4(1, .85f, .1f, .95f), Terra = new Vector4(1, .15f, .1f, .8f), Cosa = new Vector4(1, .1f, .9f, .9f);
+        public static readonly Vector4 Strada = new Vector4(1, .62f, .05f, .8f), Sentiero = new Vector4(.9f, .88f, .7f, .5f), Porta = new Vector4(.1f, .85f, .2f, .95f), Percorso = new Vector4(.05f, .55f, 1, .85f), Difetto = new Vector4(1, .05f, .03f, .95f);
+
+        /// <summary>Strade, sentieri, ingressi, percorsi e difetti dell'isola di prova.</summary>
+        public void Linee_(Partita partita, Segni segni)
+        {
+            Isola isola = null;
+            foreach (var m in partita.mari.mari) foreach (var i in m.isole) if (i.isola.id == 1) isola = i;
+            if (isola == null) return;
+            var terra = isola.terra;
+            var campo = partita.vista.Campo;
+            var fine = Mathf.Max(.09f, campo / 900);
+            float Y(Pt p) => Mathf.Max(0, (float)terra.Ground(p));
+            void Tratto(Pt a, Pt b, float largo, Vector4 colore, float su)
+            {
+                // Spezzato a passi corti, così segue il terreno.
+                var n = Mathf.Max(1, Mathf.CeilToInt((float)M.Distance(a, b) / 1.5f));
+                for (var k = 0; k < n; k++)
+                {
+                    Pt p = new Pt(a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n), q = new Pt(a.x + (b.x - a.x) * (k + 1) / n, a.z + (b.z - a.z) * (k + 1) / n);
+                    segni.Riga(Posto.Di(p, Y(p) + su), Posto.Di(q, Y(q) + su), largo, colore);
+                }
+            }
+            if ((linee & Linee.Sentieri) != 0) foreach (var (a, b, largo) in terra.Paths) Tratto(a, b, Mathf.Max(fine * 2, (float)largo * .5f), Sentiero, .12f);
+            if ((linee & Linee.Strade) != 0) foreach (var s in terra.roads) for (var i = 1; i < s.path.Count; i++) Tratto(s.path[i - 1], s.path[i], fine * 3, Strada, .3f);
+            if ((linee & Linee.Ingressi) != 0)
+                foreach (var q in terra.quarters)
+                    foreach (var c in terra.Homes(q))
+                    {
+                        var p = Arrg.Regole.Isole.Land.DoorOf(c, q.port.owner, 1.3);
+                        var male = difetti != null && difetti.Exists(d => d.kind == Flaw.Kind.Door && M.Distance(d.at, p) < .5);
+                        segni.Disco(p, Mathf.Max(.45f, campo / 160), male ? Difetto : Porta, Y(p) + .25f);
+                    }
+            if ((linee & Linee.Percorsi) != 0) partita.gente.Percorsi(isola, (a, b) => Tratto(a, b, fine * 1.6f, Percorso, .42f));
+            if ((linee & Linee.Ingombri) != 0 && campo < 90) partita.mari.Ostacoli(partita.vista.centro, Mathf.Min(30, campo * .8f), (p, y) => segni.Palla(Posto.Di(p, y + .15), .12f, Cosa));
+            if ((linee & Linee.Difetti) != 0 && difetti != null)
+                foreach (var d in difetti)
+                {
+                    var qui = scelto is Pt x && M.Distance(x, d.at) < .1;
+                    segni.Cerchio(d.at, Mathf.Max(2.4f, campo / 34) * (qui ? 1.25f + Mathf.Sin(Time.unscaledTime * 5) * .15f : 1), Difetto, Y(d.at) + (qui ? 1.2f : .8f));
+                }
+        }
+
+        static readonly Vector4 Nave = new Vector4(1, .85f, .1f, .95f), Terra = new Vector4(1, .15f, .1f, .8f), Forma = new Vector4(1, .1f, .9f, .9f);
+        public static readonly Vector4 Cosa = Forma;
         /// <summary>I cerchi che le regole usano per gli urti: navi in giallo, terra in rosso. A terra, in viola, ciò che la gente aggira.</summary>
         public void Forme(Partita partita, Segni segni)
         {

@@ -244,6 +244,13 @@ namespace Arrg.Regole.Isole
             for (var i = 1; i < points.Count; i++) marks[i] = marks[i - 1] + M.Distance(points[i], points[i - 1]);
             length = marks[marks.Length - 1];
         }
+        /// <summary>Da qui in avanti, per `far` metri al massimo.</summary>
+        public IEnumerable<Pt> From(double s, double far)
+        {
+            yield return At(s).at;
+            for (var i = 0; i < points.Count; i++) if (marks[i] > s && marks[i] < s + far) yield return points[i];
+            yield return At(Math.Min(length, s + far)).at;
+        }
         public (Pt at, double heading) At(double s)
         {
             int low = 0, high = points.Count - 1;

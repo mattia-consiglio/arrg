@@ -7,6 +7,8 @@ namespace Arrg.Regole
     {
         /// <summary>Seme del mondo.</summary>
         public long map;
+        /// <summary>La versione delle regole con cui sono fatte le isole. Le partite di prima non ce l'hanno: è la 1.</summary>
+        public int isles = 1;
         /// <summary>I mari già visti, dal primo. Se mancano c'è solo il primo, con la mappa disegnata a mano.</summary>
         public List<SavedSea> seas;
         public SavedPlayer player;
