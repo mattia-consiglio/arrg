@@ -78,9 +78,13 @@ def polpo(fase, nave):
 def pescatrice(fase, nave):
     """0 la lanterna attira, 1 si lancia a fauci aperte, 2 addenta la poppa, 3 la strappa verso il fondo."""
     m = mostri.Pescatrice(RICCO); m.ALZA = 0.; m.apre = tra(fase, 0., .42, .30, .24); m.asta = tra(fase, 0., .30, .85, .90); return m, Posto(tra(fase, 2.5, .4, 0, .15), tra(fase, -3.7, -.1, .70, .05), tra(fase, -17.5, -13.2, -9.5, -9.7), tra(fase, -.15, 0, 0, .05), tra(fase, 0, 0, 0, .10), tra(fase, -.04, -.30, 0, .06)), {}
+def muovi_serpente(m, fase):
+    """Tutto il corpo lavora: sale ondeggiando, si carica di lato e indietro, morde, e mentre tira le anse frustano. Nel morso la testa resta sull'albero."""
+    lato = lambda f: np.interp(f, *zip(*[(0, 3.0), (.5, .5), (1, -4.6), (1.4, -4.2), (2, 0), (3, 0)])); dietro = lambda f: np.interp(f, *zip(*[(0, 0), (.5, -1.), (1, -4.2), (1.4, -4.), (2, 0), (3, 0)])); alto = lambda f: np.interp(f, *zip(*[(0, 0), (1, 1.5), (2, 0), (3, 0)])); rit = lambda g: lambda r: sum(g(np.clip(fase + e - np.asarray(r) * .55, 0, 3)) for e in (-.12, -.06, 0, .06, .12)) / 5 * np.where(np.asarray(r) > 0, 1, 1)
+    m.apre = tra(fase, 0., .44, -.06, -.16); m.onda(rit(lato), rit(dietro), rit(alto), 2.6 * fase, 1.); m.giro = (float(-.05 * lato(fase)), float(tra(fase, .06, -.12, 0, .12)), 0.); return m
 def serpente(fase, nave):
     """0 affiora di fianco, 1 si alza e spalanca la bocca, 2 azzanna l'albero maestro con le vele, 3 lo tira giù con tutto il peso."""
-    m = mostri.Serpente(RICCO); m.apre = tra(fase, 0., .44, -.06, -.16); return m, Posto(tra(fase, -15.5, -12.6, -9.3, -9.2), tra(fase, -3.2, .9, .2, -1.0), tra(fase, -3.4, -2.8, -2.8, -2.8), math.pi / 2, tra(fase, 0, .05, 0, -.10), tra(fase, .03, -.26, .02, .14)), {}
+    m = mostri.Serpente(RICCO); muovi_serpente(m, fase); return m, Posto(tra(fase, -15.5, -12.6, -9.3, -9.2), tra(fase, -3.2, .9, .2, -1.0), tra(fase, -3.4, -2.8, -2.8, -2.8), math.pi / 2, tra(fase, 0, .05, 0, -.10), tra(fase, .03, -.26, .02, .14)), {}
 SCENE = dict(kraken=kraken, polpo=polpo, pescatrice=pescatrice, serpente=serpente)
 NAVE = lambda fase, chi: Posto(0, tra(fase, 0, 0, -.05, -.25), 0, 0, tra(fase, 0, 0, .02, .07), tra(fase, 0, 0, -.04, -.17)) if chi == 'pescatrice' else Posto(0, tra(fase, 0, 0, -.1, -.45), 0, 0, tra(fase, 0, .03, .10, .20), tra(fase, 0, 0, .02, .05))
 def corpo_nave(P):

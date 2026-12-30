@@ -10,6 +10,10 @@ from attacco import Posto, strada, unisci, braccio_, fuori_nave, TRATTI
 TT = np.linspace(0, 1, TRATTI + 1); PONTE = 1.5  # l'altezza della murata di una nave media
 def su(a, b, t): return float(smooth(a, b, t))
 def sbalzo(t, *punti): return float(np.interp(t, *zip(*punti)))
+def morbido(t, *punti):
+    """Una curva liscia per i punti dati, che parte e arriva ferma e non li supera."""
+    T, Y = np.array(punti, float).T; t = np.clip(np.asarray(t, float), T[0], T[-1]); h = np.diff(T); s = np.diff(Y) / h; m = np.r_[0, np.where(s[1:] * s[:-1] > 0, 2 * s[1:] * s[:-1] / (s[1:] + s[:-1] + 1e-9), 0), 0]; i = np.clip(np.searchsorted(T, t, 'right') - 1, 0, len(h) - 1); u = (t - T[i]) / h[i]
+    return Y[i] * (1 + 2 * u) * (1 - u) ** 2 + m[i] * h[i] * u * (1 - u) ** 2 + Y[i + 1] * u * u * (3 - 2 * u) + m[i + 1] * h[i] * u * u * (u - 1)
 def nave_a(D): return lambda P: np.minimum(np.minimum(P[:, 2] - D, D + 3.7 - P[:, 2]), np.minimum(PONTE - P[:, 1], P[:, 1] + 1.))
 def catena(m, posto, riposo, lungo, raggio, alzata, giu, k1, k2, solido):
     """Un braccio di lunghezza fissa: dal riposo si alza (k1) e poi cade (k2), prima la base e per ultima la punta. Rende la via nelle misure del modello."""
@@ -75,7 +79,10 @@ def medusa():
     return scena, [dict(t=c, posto=[x, 1.0, D]) for _, c, x in quali]
 def serpente():
     def scena(t, q):
-        m = mostri.Serpente(False); alza = m.ALZA; m.ALZA = 0.; ca = max(su(c - .75, c - .2, t) * (1 - su(c - .17, c - .02, t)) for c in (1.15, 2.1)); co = max(su(c - .16, c, t) * (1 - su(c + .1, c + .5, t)) for c in (1.15, 2.1)); m.collo = -4.2 * ca + 4.6 * co; m.apre = .12 * ca + .42 * co; return m, Posto(0, alza + .25 * ca - .2 * co, 0, 0, 0, -.05 * ca + .06 * co)
+        m = mostri.Serpente(False); alza = m.ALZA; m.ALZA = 0.; ca = max(su(c - .75, c - .2, t) * (1 - su(c - .17, c - .02, t)) for c in (1.15, 2.1)); co = max(su(c - .16, c, t) * (1 - su(c + .1, c + .5, t)) for c in (1.15, 2.1)); m.apre = .12 * ca + .42 * co; vivo = su(0, .45, t) * (1 - su(2.25, 2.7, t))
+        # si carica di lato e all'indietro, scatta attraversando la mira, e le anse arrivano dopo
+        lato = lambda t: morbido(t, (0, 0), (.45, 2.6), (.92, 5.0), (1.15, -.6), (1.32, -2.6), (1.60, -4.2), (1.92, -5.0), (2.10, .6), (2.28, 2.2), (2.7, 0)); avanti = lambda t: morbido(t, (0, 0), (.45, -1.6), (.95, -5.2), (1.15, 5.0), (1.30, 4.2), (1.62, -1.5), (1.93, -4.8), (2.10, 5.0), (2.28, 3.6), (2.7, 0)); alto = lambda t: morbido(t, (0, 0), (.45, .6), (.95, 2.0), (1.15, -1.0), (1.32, -1.4), (1.62, .6), (1.93, 1.8), (2.10, -1.0), (2.28, -1.0), (2.7, 0))
+        rit = lambda f: lambda r: f(np.clip(t - np.asarray(r) * .30, 0, 2.7)) * np.where(np.asarray(r) > 0, vivo + (1 - vivo) * (1 - smooth(0, .3, r)), 1); m.onda(rit(lato), rit(avanti), rit(alto), 6.4 * t, vivo); v = (lato(t + .02) - lato(t - .02)) / .04; m.giro = (float(-.045 * lato(t)), float(np.clip(-.016 * v, -.30, .30) * vivo), float(-.10 * ca + .10 * co)); return m, Posto(0, alza, 0, 0, 0, 0)
     return scena, [dict(t=c, posto='bocca') for c in (1.15, 2.1)]
 def pescatrice():
     def scena(t, q):
@@ -83,7 +90,7 @@ def pescatrice():
     return scena, [dict(t=.5, posto='bocca')]
 def polpo(): return schiaffi('polpo', mostri.Polpo, 5.8, [(0, 1.35, 1.5, False), (7, 1.95, -1.5, False), (1, 1.51, 5.2, True), (6, 2.11, -5.2, True)], 9.5)
 def kraken(): return schiaffi('kraken', mostri.Kraken, 8.6, [(0, 1.35, 1.3, False), (9, 1.95, -1.9, False), (1, 2.55, 4.6, False), (8, 1.51, -8., True), (2, 2.11, 8.5, True)], 14)
-MOMENTI = dict(granchio=(2.65, [.3, .55, .68, .78, .87, .95, 1.05, 1.3, 1.6, 1.85, 2.05, 2.3]), squalo=(1.4, [.07, .14, .22, .30, .36, .42, .5, .6, .7, .8, .95, 1.1, 1.25]), medusa=(3.1, [.35, .7, 1.05, 1.25, 1.38, 1.5, 1.62, 1.74, 1.86, 1.98, 2.1, 2.22, 2.38, 2.6, 2.85]), serpente=(2.7, [.4, .7, .95, 1.05, 1.15, 1.27, 1.45, 1.65, 1.85, 2.0, 2.1, 2.22, 2.4]), pescatrice=(2.2, [.18, .32, .42, .5, .6, .7, .8, .92, 1.04, 1.16, 1.28, 1.4, 1.55, 1.75, 1.95]), polpo=(3.05, [.3, .6, .85, 1.05, 1.16, 1.26, 1.35, 1.51, 1.68, 1.78, 1.87, 1.95, 2.11, 2.3, 2.5, 2.72, 2.9]), kraken=(3.65, [.3, .6, .85, 1.05, 1.16, 1.26, 1.35, 1.51, 1.68, 1.78, 1.87, 1.95, 2.11, 2.28, 2.38, 2.47, 2.55, 2.75, 2.95, 3.2, 3.42]))
+MOMENTI = dict(granchio=(2.65, [.3, .55, .68, .78, .87, .95, 1.05, 1.3, 1.6, 1.85, 2.05, 2.3]), squalo=(1.4, [.07, .14, .22, .30, .36, .42, .5, .6, .7, .8, .95, 1.1, 1.25]), medusa=(3.1, [.35, .7, 1.05, 1.25, 1.38, 1.5, 1.62, 1.74, 1.86, 1.98, 2.1, 2.22, 2.38, 2.6, 2.85]), serpente=(2.7, [.2, .4, .6, .8, .95, 1.05, 1.15, 1.25, 1.4, 1.55, 1.7, 1.85, 2.0, 2.1, 2.2, 2.35, 2.5]), pescatrice=(2.2, [.18, .32, .42, .5, .6, .7, .8, .92, 1.04, 1.16, 1.28, 1.4, 1.55, 1.75, 1.95]), polpo=(3.05, [.3, .6, .85, 1.05, 1.16, 1.26, 1.35, 1.51, 1.68, 1.78, 1.87, 1.95, 2.11, 2.3, 2.5, 2.72, 2.9]), kraken=(3.65, [.3, .6, .85, 1.05, 1.16, 1.26, 1.35, 1.51, 1.68, 1.78, 1.87, 1.95, 2.11, 2.28, 2.38, 2.47, 2.55, 2.75, 2.95, 3.2, 3.42]))
 if __name__ == '__main__':
     a = [x for x in sys.argv[sys.argv.index('--') + 1:] if x != 'leggero']; cart = a[0]
     for chi in a[1:] or list(MOMENTI):
