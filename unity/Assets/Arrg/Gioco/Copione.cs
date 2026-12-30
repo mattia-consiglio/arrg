@@ -10,7 +10,7 @@ namespace Arrg.Gioco
 {
     /// <summary>
     /// "-copione file": usa il gioco con dita finte, un gesto per riga, e scatta foto di ciò che si vede. Serve a chi lo prova senza poterlo toccare.
-    /// tocca x y | tocca "scritta" | trascina x y x y secondi | pizzica da a secondi | aspetta secondi | foto nome. Le posizioni vanno da 0 a 1, da sinistra e dall'alto.
+    /// tocca x y | tocca "scritta" | trascina x y x y secondi | pizzica da a secondi | gira gradi secondi | insieme quanto secondi | scorri quanto secondi (due dita) | scuoti | aspetta secondi | foto nome. Le posizioni vanno da 0 a 1, da sinistra e dall'alto.
     /// </summary>
     public sealed class Copione : MonoBehaviour
     {
@@ -57,6 +57,7 @@ namespace Arrg.Gioco
             while (!partita.mari.mari[0].pronto) yield return null;
             yield return new WaitForSecondsRealtime(2);
             var mio = GetComponent<Schermo>();
+            if (Opzioni.Ha("senzadebug")) { partita.scelte.debug = false; partita.Applica(); }
             if (Opzioni.Testo("scheda") is string scheda) { mio.PremiPerProva("salpa"); yield return null; mio.Prova(scheda); yield return new WaitForSecondsRealtime(1.5f); }
             foreach (var intera in File.ReadAllLines(file))
             {
@@ -77,6 +78,25 @@ namespace Arrg.Gioco
                     Vector2 mezzo = Punto(.5f, .45f), via = Vector2.right * Mathf.Min(Screen.width, Screen.height) / 2;
                     yield return Muovi(mezzo - via * N(p[1]), mezzo - via * N(p[2]), mezzo + via * N(p[1]), mezzo + via * N(p[2]), N(p[3]));
                 }
+                else if (p[0] == "gira" || p[0] == "insieme" || p[0] == "scorri")
+                {
+                    // Due dita: "gira gradi secondi", oppure insieme in su o di lato di una parte di schermo.
+                    Vector2 mezzo = Punto(.5f, .45f), via = Vector2.right * Mathf.Min(Screen.width, Screen.height) * .22f, passo = p[0] == "insieme" ? new Vector2(0, N(p[1]) * Screen.height) : new Vector2(N(p[1]) * Screen.width, 0);
+                    if (p[0] == "gira")
+                    {
+                        var pezzi = 6;
+                        int uno = tocco++, due = tocco++;
+                        Vector2 Q(float f) => (Vector2)(Quaternion.Euler(0, 0, N(p[1]) * f) * via);
+                        Manda(uno, mezzo - Q(0), TouchPhase.Began); Manda(due, mezzo + Q(0), TouchPhase.Began);
+                        yield return null;
+                        for (float t = 0, tutto = N(p[2]); t < tutto; t += Time.unscaledDeltaTime) { Manda(uno, mezzo - Q(t / tutto), TouchPhase.Moved); Manda(due, mezzo + Q(t / tutto), TouchPhase.Moved); yield return null; }
+                        for (; pezzi > 0; pezzi--) { Manda(uno, mezzo - Q(1), TouchPhase.Moved); Manda(due, mezzo + Q(1), TouchPhase.Moved); yield return null; }
+                        Manda(uno, mezzo - Q(1), TouchPhase.Ended); Manda(due, mezzo + Q(1), TouchPhase.Ended);
+                        yield return null;
+                    }
+                    else yield return Muovi(mezzo - via, mezzo - via + passo, mezzo + via, mezzo + via + passo, N(p[2]));
+                }
+                else if (p[0] == "scuoti") partita.banco.scosso?.Invoke();
                 else if (p[0] == "aspetta") yield return new WaitForSecondsRealtime(N(p[1]));
                 else if (p[0] == "foto")
                 {
@@ -86,6 +106,8 @@ namespace Arrg.Gioco
                     File.WriteAllBytes(Path.Combine(dove, p[1] + ".jpg"), t.EncodeToJPG(90));
                     Destroy(t);
                 }
+                if (p[0] == "tocca") Scrivi($"   debug {(partita.scelte.debug ? "attivo" : "spento")}, tocchi sulla versione {mio.tocchi}");
+                if (partita.vista.libera && partita.mostra == null) Scrivi($"   telecamera {volo.dove.x:0.0} {volo.dove.y:0.0} {volo.dove.z:0.0}, giro {Mathf.Repeat(volo.giro, 360):0}°, alzata {volo.alza:0}°");
                 if (partita.mostra != null) Scrivi($"   giro {Mathf.Repeat(volo.giro, 360):0}°, alzata {-volo.alza:0}°, a {volo.distanza:0.0} m");
             }
             Application.Quit();

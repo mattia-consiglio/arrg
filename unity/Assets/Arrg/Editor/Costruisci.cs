@@ -278,6 +278,14 @@ namespace Arrg.Officina
             Debug.Log("PREPARATO impronte");
         }
         [MenuItem("Arrg/Compila per PC")] public static void PC() { Prepara(); Compila(BuildTarget.StandaloneWindows64, "Build/PC/Arrg.exe"); }
+        /// <summary>Il gioco per PC con il sistema grafico del telefono, per cercare sul PC i difetti che si vedono solo lì.</summary>
+        [MenuItem("Arrg/Compila per PC con Vulkan")] public static void Vulkan()
+        {
+            Prepara();
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Vulkan });
+            try { Compila(BuildTarget.StandaloneWindows64, "Build/Vulkan/Arrg.exe"); }
+            finally { PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D12 }); AssetDatabase.SaveAssets(); }
+        }
         [MenuItem("Arrg/Compila per Android")] public static void Android() { Prepara(); Compila(BuildTarget.Android, "Build/Arrg.apk"); }
     }
 

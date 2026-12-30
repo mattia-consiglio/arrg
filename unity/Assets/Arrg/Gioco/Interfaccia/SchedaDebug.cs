@@ -12,32 +12,43 @@ namespace Arrg.Gioco
     public sealed partial class Schermo
     {
         const int TocchiPerSbloccare = 10;
-        int tocchi;
+        internal int tocchi;
         float ultimoTocco = -9;
         string sezioneDebug = "tempo", chiede;
         bool tuttiIPorti;
 
         Banco banco => partita.banco;
 
-        /// <summary>Il numero di versione in fondo alle impostazioni: sembra solo una scritta.</summary>
-        Nodo Versione() => B("versione", () =>
+        /// <summary>Il numero di versione in fondo alle impostazioni: sembra solo una scritta. Dal secondo tocco dice quanti ne mancano.</summary>
+        Nodo Versione()
         {
-            tocchi = Time.unscaledTime - ultimoTocco < 1.5f ? tocchi + 1 : 1;
-            ultimoTocco = Time.unscaledTime;
+            return B("versione", () =>
+            {
+                tocchi = Time.unscaledTime - ultimoTocco < Pausa ? tocchi + 1 : 1;
+                ultimoTocco = Time.unscaledTime;
+                if (partita.scelte.debug || tocchi < TocchiPerSbloccare) return;
+                partita.scelte.debug = true;
+                partita.Applica();
+                // Il pulsante appena comparso si vede subito.
+                radice.schedule.Execute(() => { var e = Trova("menu di debug"); e?.GetFirstAncestorOfType<UnityEngine.UIElements.ScrollView>()?.ScrollTo(e.parent); }).StartingIn(60);
+            }, T($"Arrg {Application.version}", "piccolo")).Guida("versione");
+        }
+        /// <summary>Che cosa dire a chi sta toccando la versione, o null.</summary>
+        string Mancano()
+        {
+            if (tocchi < 2 || Time.unscaledTime - ultimoTocco > Pausa) return null;
+            if (partita.scelte.debug) return "Modalità debug attiva: il pulsante è qui, sopra la versione";
             var mancano = TocchiPerSbloccare - tocchi;
-            if (partita.scelte.debug) { if (tocchi == 4) s.Dici("Il debug è già acceso"); }
-            else if (mancano <= 0) Sblocca();
-            else if (mancano <= 4) s.Dici(mancano == 1 ? "Ancora un tocco" : $"Ancora {mancano} tocchi");
-        }, T($"Arrg {Application.version}", "piccolo")).Guida("versione");
+            return mancano == 1 ? "Ti manca 1 tocco su 10 per attivare la modalità debug" : $"Ti mancano {mancano} tocchi su {TocchiPerSbloccare} per attivare la modalità debug";
+        }
+        /// <summary>Oltre questi secondi senza toccare si ricomincia a contare.</summary>
+        const float Pausa = 3;
 
-        void Sblocca()
+        /// <summary>Scuotendo il telefono compare solo l'icona a lato: il menu si apre toccandola.</summary>
+        void Scosso()
         {
-            tocchi = 0;
-            if (partita.scelte.debug) { if (aperto != Pannello.Debug) Apri(Pannello.Debug); return; }
-            partita.scelte.debug = true;
-            partita.Applica();
-            Chiudi();
-            s.Dici("Debug acceso: il pulsante è insieme agli altri", 5);
+            if (!partita.scelte.debug) { partita.scelte.debug = true; partita.Applica(); }
+            s.Dici("Modalità debug attiva: tocca l'ampolla per aprire il menu", 5);
         }
 
         /// <summary>Una sezione del menu: aperta mostra ciò che contiene, e chiude quella di prima.</summary>

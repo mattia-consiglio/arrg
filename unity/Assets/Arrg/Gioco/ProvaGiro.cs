@@ -24,6 +24,8 @@ namespace Arrg.Gioco
             if (partita.giro != null)
             {
                 if (Opzioni.Ha("senzafoto")) yield break;
+                // "-girofilm 1": una foto al secondo, per vedere che cosa resta sullo schermo da un tratto all'altro.
+                if (Opzioni.Ha("girofilm")) { while (!partita.giro.Pronto) yield return null; for (var n = 0; ; n++) { yield return Foto($"f{n:000}"); yield return new WaitForSecondsRealtime(.75f); } }
                 partita.giro.cambiaTratto = t => { if (partita.giro.prova == Arrg.Regole.Voyage.Plan.Tour) StartCoroutine(FraPoco($"{++quante:00}")); };
                 yield break;
             }

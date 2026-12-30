@@ -51,7 +51,7 @@ namespace Arrg.Gioco
             if (tutto != Insieme.Miei) return tutto.ToString().ToLower();
             return string.Join(", ", Array.ConvertAll(Giro.Voci, v => $"{v.nome.ToLower()} {v.leggi(this).ToString().ToLower()}")) + (nitidezza == Grado.Alto ? "" : $", nitidezza {nitidezza.ToString().ToLower()}");
         }
-        public void Salva() { if (!Opzioni.Ha("giro") && !Opzioni.Ha("ritmo") && !Opzioni.Ha("risparmio") && !Opzioni.Ha("foto") && !Opzioni.Ha("provadebug")) { PlayerPrefs.SetString(Dove, JsonUtility.ToJson(this)); PlayerPrefs.Save(); } }
+        public void Salva() { if (!Opzioni.Ha("copione") && !Opzioni.Ha("giro") && !Opzioni.Ha("ritmo") && !Opzioni.Ha("risparmio") && !Opzioni.Ha("foto") && !Opzioni.Ha("provadebug")) { PlayerPrefs.SetString(Dove, JsonUtility.ToJson(this)); PlayerPrefs.Save(); } }
 
         void Voci(Grado l) => ombre = luci = bagliori = nuvole = dettagli = nitidezza = fari = fumo = mare = l;
         public void Tutte(Insieme q)

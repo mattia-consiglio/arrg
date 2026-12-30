@@ -61,9 +61,10 @@ namespace Arrg.Gioco
             toccato = () => { resta = 0; partita.suoni.Tocco(); };
             partita.comandi.occupato = Occupato;
             premuto = Premuto;
-            banco.scosso = Sblocca;
+            banco.scosso = Scosso;
             s.vista.volo.occupato = Occupato;
             s.vista.volo.verticale = Verticale;
+            s.vista.volo.sullaLeva = SullaLeva;
             stratoCartelli = strato;
             partita.primaDelTocco = PrimaDelTocco;
             aiuto = PlayerPrefs.GetInt("aiuto", 0) == 0 && !Opzioni.Ha("foto");
@@ -182,6 +183,7 @@ namespace Arrg.Gioco
                 aperto == Pannello.Porto ? SchedaPorto(mondo.PortBy(luogo)) : null,
                 aperto == Pannello.Porti ? SchedaPorti() : null,
                 aperto == Pannello.Impostazioni ? SchedaImpostazioni() : null,
+                aperto == Pannello.Impostazioni && Mancano() is string dice ? D("tocchi", T(dice, "messaggio")) : null,
                 aperto == Pannello.Debug ? SchedaDebug() : null,
                 aperto == Pannello.Risultati && esito != null ? SchedaRisultati() : null,
                 Banco.inProva && banco.rapidi && libero ? Rapidi() : null,

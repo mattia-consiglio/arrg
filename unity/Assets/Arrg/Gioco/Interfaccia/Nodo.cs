@@ -99,8 +99,14 @@ namespace Arrg.Gioco
                 case Nodo.Tipo.Testo: e = new Label { enableRichText = true }; break;
                 case Nodo.Tipo.Icona: e = new Image { scaleMode = ScaleMode.ScaleToFit }; e.AddToClassList("icona"); break;
                 case Nodo.Tipo.Lista:
-                    var s = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden, touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped };
+                    var s = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden, touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped, scrollDecelerationRate = Scivola };
                     e = s;
+                    // Finché l'elenco scivola, il primo tocco serve solo a fermarlo e il pulsante non lo sente: mezzo secondo dopo aver tolto il dito sta fermo.
+                    IVisualElementScheduledItem basta = null;
+                    void Lasciato() { basta?.Pause(); s.scrollDecelerationRate = Scivola; basta = s.schedule.Execute(() => s.scrollDecelerationRate = 0); basta.ExecuteLater(450); }
+                    s.RegisterCallback<PointerUpEvent>(_ => Lasciato(), TrickleDown.TrickleDown);
+                    s.RegisterCallback<PointerCaptureOutEvent>(_ => Lasciato(), TrickleDown.TrickleDown);
+                    s.contentContainer.RegisterCallback<PointerCaptureOutEvent>(_ => Lasciato());
                     break;
                 case Nodo.Tipo.Cursore:
                     var c = new Slider(.05f, 1);
@@ -125,6 +131,8 @@ namespace Arrg.Gioco
             }
             return e;
         }
+
+        const float Scivola = .03f;
 
         /// <summary>Un tocco vale 1; i pulsanti che ripetono, tenuti premuti, continuano sempre più in fretta.</summary>
         static void Premi(VisualElement e, Memoria m)

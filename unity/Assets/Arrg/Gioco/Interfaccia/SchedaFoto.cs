@@ -20,6 +20,8 @@ namespace Arrg.Gioco
             partita.ferma = fermo;
             partita.scelta = null;
             s.vista.Libera(true);
+            // Per una foto ci si muove come su una mappa. Dal debug si vola, con la dolcezza che serve alle riprese.
+            s.vista.volo.mappa = fermo;
         }
 
         void ChiudiFoto()
@@ -46,11 +48,11 @@ namespace Arrg.Gioco
                     Banco.inProva ? Quadro("cannon", () => { partita.ferma = false; gioco.Broadside(0); }) : null),
                 D("foto-regola", T("Zoom", "chiara"), Cursore(Mathf.InverseLerp(75, 18, volo.apertura), x => volo.apertura = Mathf.Lerp(75, 18, x)).Chiave("zoom")),
                 luceScelta ? D("foto-regola", T("Ora", "chiara"), Cursore((cielo.finta ?? 12) / 24, x => cielo.finta = Mathf.Min(23.98f, x * 24)).Chiave("ora")) : null,
-                mobile || Opzioni.Ha("foto") ? D("leva", D("pomo").Vivo(e =>
+                mobile || Opzioni.Ha("foto") || Opzioni.Ha("copione") ? D("leva", D("pomo").Vivo(e =>
                 {
                     var l = Vector2.ClampMagnitude(volo.leva, 1) * 34;
                     e.style.translate = new Translate(l.x, -l.y);
-                })) : T("WASD muove, Q ed E abbassano e alzano, il mouse gira", "aiuto-volo"),
+                })).Guida("leva") : T(volo.mappa ? "Trascina per spostarti, tasto destro per girare, rotella per avvicinarti. Anche WASD, Q ed E" : "WASD muove, Q ed E abbassano e alzano, il mouse gira", "aiuto-volo"),
                 D("foto-giu", B("quadro", () => { }, T("▲")).Guida("volo su"), B("quadro", () => { }, T("▼")).Guida("volo giu")),
                 D("foto-scatta", B("scatto-foto", () => StartCoroutine(Scatta()), I("camera", 40)).Guida("scatta foto")),
                 s.messaggio != null ? D("messaggi", T(s.messaggio, "messaggio")) : null,
@@ -64,6 +66,13 @@ namespace Arrg.Gioco
             if (!s.vista.libera) return 0;
             var q = RuntimePanelUtils.ScreenToPanel(radice.panel, new Vector2(p.x, Screen.height - p.y));
             return Trova("volo su")?.worldBound.Contains(q) == true ? 1 : Trova("volo giu")?.worldBound.Contains(q) == true ? -1 : 0;
+        }
+
+        /// <summary>Vero sulla leva e poco attorno.</summary>
+        bool SullaLeva(Vector2 p)
+        {
+            if (!(Trova("leva") is VisualElement e)) return false;
+            return Vector2.Distance(RuntimePanelUtils.ScreenToPanel(radice.panel, new Vector2(p.x, Screen.height - p.y)), e.worldBound.center) < e.worldBound.width * .65f;
         }
 
         /// <summary>Per un attimo toglie tutto dallo schermo, lo fotografa e salva l'immagine.</summary>

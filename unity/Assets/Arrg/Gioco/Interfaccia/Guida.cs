@@ -148,6 +148,8 @@ namespace Arrg.Gioco
         {
             var e = radice.Query<TextElement>().Where(t => t.text == scritta && t.resolvedStyle.display != DisplayStyle.None && t.worldBound.width > 0).First();
             if (e == null) return null;
+            // Una scritta fuori dal pezzo di elenco che si vede non si può toccare.
+            if (e.GetFirstAncestorOfType<ScrollView>() is ScrollView elenco && !elenco.contentViewport.worldBound.Contains(e.worldBound.center)) return null;
             return new Vector2(e.worldBound.center.x / radice.worldBound.width * Screen.width, (1 - e.worldBound.center.y / radice.worldBound.height) * Screen.height);
         }
 
