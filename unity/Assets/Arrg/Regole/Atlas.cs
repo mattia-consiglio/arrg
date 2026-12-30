@@ -127,6 +127,75 @@ namespace Arrg.Regole
         }
 
         /// <summary>La mappa di un codice: lo stesso numero dà sempre la stessa.</summary>
+        public static Atlas Generate(long map, int rules)
+        {
+            var atlas = Generate(map);
+            if (rules < 3 || atlas == First) return atlas;
+            var isles = atlas.islands.ToList();
+            for (var at = 0; at < isles.Count; at++)
+            {
+                var isle = isles[at];
+                isle.rules = rules;
+                var here = atlas.ports.Where(p => p.islandId == isle.id).ToList();
+                var least = Wrong(isle, here);
+                if (least == 0) continue;
+                // Qualcosa non ci sta: si girano i moli attorno all'isola finché ogni edificio trova il suo posto. Se non basta si rifà l'isola, nello stesso punto e non più grande.
+                var best = (isle, docks: here.Select(p => (p.dockHeading, p.dock)).ToList(), how: Mend.None);
+                var luck = new Dice(map * 15_485_863 + isle.id * 97);
+                for (var shape = 0; shape <= Shapes && least > 0; shape++)
+                {
+                    var land = isle;
+                    if (shape > 0)
+                    {
+                        land = Data.MakeIsland(isle.id, isle.biome, isle.center, ShapeFor(isle.radius * 0.97, luck));
+                        if (land.radius > isle.radius) continue;
+                        land.rules = rules;
+                    }
+                    for (var attempt = 0; attempt < (shape == 0 ? Turns : Turns / 2) && least > 0; attempt++)
+                    {
+                        var turn = luck.Next() * M.TAU;
+                        for (var i = 0; i < here.Count; i++)
+                        {
+                            var heading = turn + (i + luck.Between(-0.18, 0.18)) / here.Count * M.TAU;
+                            here[i].dockHeading = M.Atan2(M.Sin(heading), M.Cos(heading));
+                            here[i].dock = Data.DockAt(land, here[i].dockHeading);
+                        }
+                        if (here.Any(a => here.Any(b => a != b && M.Distance(a.dock, b.dock) < DocksApart))) continue;
+                        var wrong = Wrong(land, here);
+                        if (wrong >= least) continue;
+                        least = wrong;
+                        best = (land, here.Select(p => (p.dockHeading, p.dock)).ToList(), shape == 0 ? Mend.Turned : Mend.Redrawn);
+                    }
+                }
+                for (var i = 0; i < here.Count; i++) (here[i].dockHeading, here[i].dock) = best.docks[i];
+                isles[at] = best.isle;
+                atlas.mends[isle.id] = best.how;
+            }
+            // Chi naviga si sceglie guardando i porti: se si sono spostati va rifatto.
+            if (atlas.mends.Count > 0) { atlas.islands = isles; atlas.spawns = Scatter(isles, atlas.ports.ToList(), new Dice(map * 104_729 + 72)); }
+            return atlas;
+        }
+
+        /// <summary>Quanti edifici, strade e porte non hanno trovato un posto buono. Un albero di troppo non conta: si toglie da solo.</summary>
+        internal static int Wrong(Island isle, IEnumerable<Port> ports)
+        {
+            var info = Seas.Of(1);
+            var land = new Isole.Land(isle, ports.Select(model =>
+            {
+                var port = Seas.PortIn(model, info);
+                (port.id, port.islandId, port.dock, port.dockHeading, port.name) = (model.id, model.islandId, model.dock, model.dockHeading, "");
+                return port;
+            }).ToList());
+            return Isole.Inspector.Look(land).Count(f => f.kind != Isole.Flaw.Kind.Tree);
+        }
+
+        /// <summary>Come è venuta un'isola: giusta subito, con i moli girati, o disegnata da capo.</summary>
+        public enum Mend { None, Turned, Redrawn }
+        /// <summary>Le isole che si sono dovute correggere da sole.</summary>
+        public readonly Dictionary<int, Mend> mends = new Dictionary<int, Mend>();
+        const int Shapes = 6;
+        const int Turns = 16;
+
         public static Atlas Generate(long map)
         {
             var dice = new Dice(map * 104_729 + 71);

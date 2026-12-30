@@ -33,14 +33,58 @@ namespace Arrg.Regole.Isole
         readonly List<Body> bodies = new List<Body>();
         double now;
 
-        public sealed class Queue { public readonly List<Body> line = new List<Body>(), busy = new List<Body>(); }
+        public sealed class Queue
+        {
+            public readonly List<Body> line = new List<Body>(), busy = new List<Body>();
+            /// <summary>Le tre corsie della porta: chi le sta usando, e se per entrare (1) o per uscire (-1).</summary>
+            readonly List<Body>[] lanes = { new List<Body>(), new List<Body>(), new List<Body>() };
+            readonly int[] ways = new int[3];
+            readonly Body[] spots = new Body[5];
+            /// <summary>Quanti sono passati, e la fila più lunga che qualcuno ha fatto, in secondi.</summary>
+            public int passed;
+            public double longest;
+            /// <summary>Dove si aspetta, calcolato una volta sola.</summary>
+            internal List<Pt> row;
+            /// <summary>Quanto stanno di lato le due corsie esterne.</summary>
+            internal double Gate;
+
+            /// <summary>Una corsia libera in quel verso, o -1. Al massimo due per verso: una resta sempre per chi va dall'altra parte.</summary>
+            public int Take(Body me, int way, int near)
+            {
+                int best = -1, same = 0;
+                for (var i = 0; i < 3; i++) if (lanes[i].Count > 0 && ways[i] == way) same++;
+                var least = 99;
+                for (var i = 0; i < 3; i++)
+                {
+                    var mine = lanes[i].Count > 0 && ways[i] == way;
+                    if (lanes[i].Count > (mine ? 1 : 0) || !mine && same >= 2) continue;
+                    // Chi entra usa volentieri i lati e chi esce il centro, così non si tagliano la strada.
+                    var cost = lanes[i].Count * 3 + (way > 0 == (i == 1) ? 2 : 0) + Math.Abs(i - near);
+                    if (cost < least) { best = i; least = cost; }
+                }
+                if (best >= 0) { lanes[best].Add(me); ways[best] = way; }
+                return best;
+            }
+            public void Clear(Body me) { foreach (var l in lanes) l.Remove(me); }
+            /// <summary>Un posto dentro, davanti alla merce, o -1 se sono tutti presi.</summary>
+            public int Spot(Body me, int near)
+            {
+                var best = -1;
+                for (var i = 0; i < spots.Length; i++) if (spots[i] == null && (best < 0 || Math.Abs(i - near) < Math.Abs(best - near))) best = i;
+                if (best >= 0) spots[best] = me;
+                return best;
+            }
+            public int Spots { get { var n = 0; foreach (var s in spots) if (s == null) n++; return n; } }
+            /// <summary>Se ne va del tutto, da dovunque fosse arrivato.</summary>
+            public void Drop(Body me) { line.Remove(me); busy.Remove(me); Clear(me); for (var i = 0; i < spots.Length; i++) if (spots[i] == me) spots[i] = null; }
+        }
         readonly Dictionary<object, Queue> queues = new Dictionary<object, Queue>();
 
         public void Join(Body body) => bodies.Add(body);
         public void Leave(Body body)
         {
             bodies.Remove(body);
-            foreach (var q in queues.Values) { q.line.Remove(body); q.busy.Remove(body); }
+            foreach (var q in queues.Values) q.Drop(body);
         }
 
         /// <summary>Segna chi si sta muovendo adesso.</summary>
@@ -146,6 +190,72 @@ namespace Arrg.Regole.Isole
         bool Other(Body b, Body me) => b != me && !b.hidden && Awake(b);
 
         /// <summary>Si può spostare un cerchio di `me` da dov'è a `to`? Ci si può sempre allontanare, e sfiorare di lato chi è già accanto.</summary>
+        /// <summary>Accompagna di lato, un passo piccolo per volta, chi sta davanti a un carretto che non riesce a ripartire.</summary>
+        internal void Shove(Body cart, Land land, double step)
+        {
+            foreach (var body in bodies)
+            {
+                if (!(body is Person p) || !Other(body, cart)) continue;
+                foreach (var d in cart.discs)
+                {
+                    double dx = p.x - d.x, dz = p.z - d.z, far = Math.Max(M.Hypot(dx, dz), 1e-3);
+                    if (far > d.core + p.discs[0].core + 0.3) continue;
+                    // Prima via dal carretto, poi un po' per volta attorno: dove c'è terra libera.
+                    var away = Math.Atan2(dx, dz);
+                    Pt? any = null;
+                    var gone = false;
+                    for (var k = 0; k < 7 && !gone; k++)
+                    {
+                        var a = away + (k + 1) / 2 * (k % 2 == 0 ? 1 : -1) * 0.5;
+                        var to = new Pt(p.x + Math.Sin(a) * step, p.z + Math.Cos(a) * step);
+                        if (land.obstacles.Hit(to.x, to.z, 0.25) && !land.obstacles.Hit(p.x, p.z, 0.25) || land.Ground(to) < 0.1) continue;
+                        any = any ?? to;
+                        if (Free(p, p.discs[0], to)) { p.Shift(to); gone = true; }
+                    }
+                    if (!gone && any is Pt t) p.Shift(t);
+                    break;
+                }
+            }
+        }
+
+        /// <summary>C'è qualcuno accanto che spinge per passare e non ci riesce?</summary>
+        internal bool Pinned(Body cart)
+        {
+            foreach (var body in bodies)
+                if (body is Person p && p.push > 0 && !p.hidden && Other(body, cart))
+                    foreach (var d in cart.discs) if (M.Hypot(p.x - d.x, p.z - d.z) < d.r + p.discs[0].r + 0.35) return true;
+            return false;
+        }
+
+        /// <summary>La gente ferma sui primi metri di un percorso, se è abbastanza da fare coda. Più lontano non si guarda: quando ci si arriva sarà andata via.</summary>
+        internal List<Pt> Queued(Person me, List<Pt> path)
+        {
+            var near = new List<Pt> { path[0] };
+            var gone = 0.0;
+            for (var i = 1; i < path.Count && gone < 14; i++) { gone += M.Distance(path[i], path[i - 1]); near.Add(path[i]); }
+            List<Pt> found = null;
+            var met = false;
+            foreach (var body in bodies)
+            {
+                if (!(body is Person p) || p == me || !p.InTheWay || M.Distance(p.At, me.At) > 18) continue;
+                (found = found ?? new List<Pt>()).Add(p.At);
+                met |= Trails.Meets(near, p.At, 0.7);
+            }
+            return met ? found : null;
+        }
+
+        /// <summary>I carretti fermi che un percorso incontrerebbe, e quanto girare al largo.</summary>
+        internal List<(Pt at, double r)> Standing(List<Pt> path, double elbows)
+        {
+            List<(Pt, double)> found = null;
+            foreach (var body in bodies)
+            {
+                if (!(body is Wagon w) || !w.Standing || !Array.Exists(body.discs, d => Trails.Meets(path, new Pt(d.x, d.z), d.r + elbows))) continue;
+                foreach (var d in body.discs) (found = found ?? new List<(Pt, double)>()).Add((new Pt(d.x, d.z), d.r + elbows));
+            }
+            return found;
+        }
+
         public bool Free(Body me, in Disc from, Pt to)
         {
             var step = M.Hypot(to.x - from.x, to.z - from.z);
@@ -156,7 +266,7 @@ namespace Arrg.Regole.Isole
                 {
                     var dx = to.x - d.x;
                     var dz = to.z - d.z;
-                    var sum = from.r + d.r;
+                    var sum = me is Wagon && me.stuck > 5 && body is Person ? from.core + d.core + 0.06 : from.r + d.r;
                     if (dx >= sum || dx <= -sum || dz >= sum || dz <= -sum) continue;
                     var far = M.Hypot(dx, dz);
                     if (far >= sum) continue;

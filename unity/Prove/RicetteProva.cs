@@ -27,6 +27,8 @@ namespace Prove
             foreach (var no in new[] { null, "", "ciao", "ISOLA-1-0-0", "ISOLA-1-00000-99999999999999", "ISOLA-X-00000-00000100000000" }) Vero(Recipe.Read(no, out _) == null, "codice sbagliato accettato: " + no);
             string Impronta(Land l) => string.Join(";", l.props.Select(p => $"{p.model} {p.x:F3} {p.y:F3} {p.z:F3} {p.yaw:F3}"));
             var giochi = new List<(string nome, Func<Land> terra)>();
+            var come = new int[3];
+            Land Conta(Shore s, int quale) { var l = new Land(s.islands[quale], s.ports); System.Threading.Interlocked.Increment(ref come[s.mends.TryGetValue(l.island.id, out var m) ? (int)m : 0]); return l; }
             if (quante > 0)
             {
                 // Quanti porti si perdono perché non ci stanno, e quanto ci vuole a disegnare un'isola con un filo solo.
@@ -40,16 +42,17 @@ namespace Prove
                 {
                     var r = Recipe.Any(random.NextDouble);
                     r.rules = Regole;
-                    giochi.Add((r.Code, () => { var s = Shore.Found(1, 1, true, null, r); return new Land(s.islands[0], s.ports); }));
+                    giochi.Add((r.Code, () => { var s = Shore.Found(1, 1, true, null, r); return Conta(s, 0); }));
                     if (i < 3) Vero(Impronta(giochi[i].terra()) == Impronta(giochi[i].terra()), "non si rifà uguale " + r.Code);
                 }
-            else for (var i = 0; i < -quante; i++) { var seme = i + 1; for (var k = 0; k < 4; k++) { var quale = k; giochi.Add(($"vera {seme}/{k + 1}", () => { var s = Shore.Found(1, seme, true, null, null, Regole); return new Land(s.islands[quale], s.ports); })); } }
+            else for (var i = 0; i < -quante; i++) { var seme = i + 1; for (var k = 0; k < 4; k++) { var quale = k; giochi.Add(($"vera {seme}/{k + 1}", () => { var s = Shore.Found(1, seme, true, null, null, Regole); return Conta(s, quale); })); } }
             for (var i = 0; i < 12; i++) { var g = new Game(1, null, () => 0, Recipe.Any(random.NextDouble)); for (var k = 0; k < 300; k++) g.Step(0.1); }
             var conti = new Dictionary<Flaw.Kind, int>();
             var esempi = new Dictionary<Flaw.Kind, List<string>>();
+            Array.Clear(come, 0, 3);
             var orologio = System.Diagnostics.Stopwatch.StartNew();
             int sane = 0;
-            Parallel.ForEach(giochi, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 4) }, v =>
+            Parallel.ForEach(giochi, new ParallelOptions { MaxDegreeOfParallelism = int.TryParse(Environment.GetEnvironmentVariable("INSIEME"), out var insieme) ? insieme : Math.Max(1, Environment.ProcessorCount - 4) }, v =>
             {
                 List<Flaw> f;
                 try { var l = v.terra(); f = Inspector.Look(l); if (secondi > 0) f.AddRange(Inspector.Live(l, secondi)); }
@@ -62,7 +65,7 @@ namespace Prove
             });
             if (Environment.GetEnvironmentVariable("MOSTRA") is string quella && Recipe.Read(quella, out _) is Recipe una) giochi.Add((quella, () => { var s = Shore.Found(1, 1, true, null, una); return new Land(s.islands[0], s.ports); }));
             if (Environment.GetEnvironmentVariable("MOSTRA") is string chi) foreach (var v in giochi.Where(v => v.nome == chi)) { var l = v.terra(); foreach (var f in Inspector.Look(l)) Console.WriteLine("  " + f.text); foreach (var q in l.quarters) { Console.WriteLine($"{q.port.name} lavoro {q.work} sito {q.site.x:F0} {q.site.z:F0} molo {q.port.dock.x:F0} {q.port.dock.z:F0} seconda {(q.annex == null ? "-" : $"{q.annex.inland} {q.annex.side}")} case {l.Homes(q).Count()} magazzino {(q.depot == null ? "no" : "sì")} cantiere {q.port.shipyard}"); foreach (var (d, lato) in new[] { (3.0, 0.3), (6.0, 0.0), (10.0, 0.5), (13.0, 1.0), (18.6, 1.0), (24.0, 1.0) }) { var p = q.At(d, lato); var a = l.At(p.x, p.z); Console.Write($"   {d}: y {a.y:F2} dentro {a.inland:F1} ostacolo {l.obstacles.Hit(p.x, p.z, .4)} libero {l.Free(p)};"); } Console.WriteLine(); } for (var z = 40; z >= -40; z -= 2) { var riga = ""; for (var x = -60; x <= 60; x++) { var p = new Pt(l.island.center.x + x * l.island.radius / 60, l.island.center.z + z * l.island.radius / 40); riga += l.obstacles.Hit(p.x, p.z, .3) ? "#" : l.Ground(p) < 0 ? " " : l.OnPath(p, .2) ? "+" : "."; } Console.WriteLine(riga); } }
-            Console.WriteLine($"{giochi.Count} isole, {sane} senza difetti, {orologio.ElapsedMilliseconds} ms");
+            Console.WriteLine($"{giochi.Count} isole, {sane} senza difetti, {orologio.ElapsedMilliseconds} ms; nate giuste {come[0]}, con i moli girati {come[1]}, ridisegnate {come[2]}");
             foreach (var c in conti.OrderByDescending(c => c.Value)) { Console.WriteLine($"  {Inspector.NameOf(c.Key)}: {c.Value} isole"); foreach (var e in esempi[c.Key]) Console.WriteLine("      " + e); }
             Console.WriteLine(bene ? "TUTTO BENE" : "FALLITO");
         }

@@ -111,6 +111,92 @@ namespace Arrg.Regole.Isole
         struct Pad { public Pt at; public double r, y; }
         /// <summary>Il piano su cui poggia ogni edificio, con le regole nuove.</summary>
         readonly List<Pad> pads = new List<Pad>();
+        /// <summary>Il fondo di una strada dei carri, un punto al metro, con la sua quota.</summary>
+        struct Bed { public Pt at; public double y; public int road; }
+        readonly Dictionary<(int, int), List<Bed>> beds = new Dictionary<(int, int), List<Bed>>();
+        int graded;
+        /// <summary>Mezza larghezza spianata, e quanto è lungo il raccordo con il terreno di fianco.</summary>
+        const double Flatbed = 2.7, Verge = 4.5;
+        /// <summary>Mezza larghezza della via dove si incrociano due carri.</summary>
+        const double Cartway = 2.1;
+
+        /// <summary>Spiana la strada lungo un percorso: niente gradini, salite dolci, e in piano da un lato all'altro.</summary>
+        void Grade(List<Pt> path)
+        {
+            if (!Tidier || path.Count < 2) return;
+            var course = new Course(path);
+            var n = Math.Max(2, (int)Math.Ceiling(course.length));
+            var at = new Pt[n + 1];
+            var y = new double[n + 1];
+            for (var i = 0; i <= n; i++) { at[i] = course.At(course.length * i / n).at; y[i] = Ground(at[i]); }
+            double first = y[0], last = y[n];
+            for (var turn = 0; turn < 3; turn++)
+            {
+                var soft = new double[n + 1];
+                for (var i = 0; i <= n; i++)
+                {
+                    double sum = 0; var many = 0;
+                    var reach = Math.Min(5, Math.Min(i, n - i));
+                    for (var k = -reach; k <= reach; k++) { sum += y[i + k]; many++; }
+                    soft[i] = sum / many;
+                }
+                y = soft;
+            }
+            // Dove sale troppo si taglia il dosso, mai si riempie.
+            const double most = 0.17;
+            for (var i = 1; i <= n; i++) y[i] = Math.Min(y[i], y[i - 1] + most);
+            for (var i = n - 1; i >= 0; i--) y[i] = Math.Min(y[i], y[i + 1] + most);
+            graded++;
+            for (var i = 0; i <= n; i++)
+            {
+                var bed = new Bed { at = at[i], y = y[i], road = graded };
+                const double far = Flatbed + Verge + 1;
+                for (var cx = (int)Math.Floor((at[i].x - far) / Patch); cx <= (int)Math.Floor((at[i].x + far) / Patch); cx++)
+                    for (var cz = (int)Math.Floor((at[i].z - far) / Patch); cz <= (int)Math.Floor((at[i].z + far) / Patch); cz++)
+                    {
+                        if (!beds.TryGetValue((cx, cz), out var list)) beds[(cx, cz)] = list = new List<Bed>();
+                        list.Add(bed);
+                    }
+            }
+        }
+        /// <summary>Quanto è largo lo specchio d'acqua di una fonte, dal centro alla riva.</summary>
+        public const double Pond = 5.2;
+        /// <summary>Questo punto è nell'acqua di una fonte?</summary>
+        public bool InPond(Pt p, double room = 0) => pools.Exists(o => M.Distance(o.at, p) < Pond + room);
+        /// <summary>Questo punto è sulla strada dei carri, o a meno di `room` metri dal suo mezzo?</summary>
+        public bool OnRoad(Pt p, double room) => beds.TryGetValue(((int)Math.Floor(p.x / Patch), (int)Math.Floor(p.z / Patch)), out var near) && near.Exists(b => M.Distance(b.at, p) < room);
+        /// <summary>A che altezza costruire accanto a una strada: quella del fondo più vicino, o del terreno se la strada è lontana.</summary>
+        double Roadside(Pt spot, Pt yard)
+        {
+            double least = 11, y = Ground(spot);
+            foreach (var list in beds.Values)
+                foreach (var b in list)
+                {
+                    var d = M.Distance(b.at, yard);
+                    if (d < least) { least = d; y = b.y; }
+                }
+            return y;
+        }
+        /// <summary>La quota dopo aver spianato le strade che passano di qui, nell'ordine in cui sono state fatte.</summary>
+        double Levelled(double x, double z, double y, double flat = Flatbed, double verge = Verge)
+        {
+            if (graded == 0 || !beds.TryGetValue(((int)Math.Floor(x / Patch), (int)Math.Floor(z / Patch)), out var near)) return y;
+            for (var i = 0; i < near.Count;)
+            {
+                var road = near[i].road;
+                double least = double.PositiveInfinity, sum = 0, all = 0;
+                for (; i < near.Count && near[i].road == road; i++)
+                {
+                    double dx = near[i].at.x - x, dz = near[i].at.z - z, d2 = dx * dx + dz * dz;
+                    if (d2 < least) least = d2;
+                    var w = 1 / (0.3 + d2); w *= w * w;
+                    sum += near[i].y * w; all += w;
+                }
+                var d = Math.Sqrt(least);
+                if (d < flat + verge) y = Mix(sum / all, y, Smooth(flat, flat + verge, d));
+            }
+            return y;
+        }
 
         public readonly Island island;
         public readonly List<Quarter> quarters;
@@ -215,6 +301,7 @@ namespace Arrg.Regole.Isole
             foreach (var d in depots) Add("edifici/magazzino1", d.spot, d.yaw, 4.8, 0.42, PropKind.Depot);
             PlantTrees();
             foreach (var p in props) obstacles.Add(p);
+            if (Tidier) foreach (var o in pools) obstacles.Add(new Prop { x = o.at.x, z = o.at.z, trunk = Pond });
             trails.Forget();
         }
 
@@ -266,7 +353,7 @@ namespace Arrg.Regole.Isole
 
         // --- Regole 3: nessun sentiero passa sotto un edificio ---
 
-        bool Tidier => island.rules >= 3;
+        internal bool Tidier => island.rules >= 3;
 
         /// <summary>Un sentiero che si allarga di `room` toccherebbe un edificio, qui?</summary>
         bool Barred(Pt p, double room)
@@ -292,11 +379,13 @@ namespace Arrg.Regole.Isole
         readonly List<Block> bodies = new List<Block>();
         readonly List<Circle> yards = new List<Circle>();
 
+        /// <summary>La via verso il magazzino: tre persone cariche una di fianco all'altra.</summary>
+        const double Broad = 2.3;
         IEnumerable<Lane> StreetOf(Quarter q)
         {
             yield return new Lane { a = q.At(-8, 0), b = q.At(3, 0.3), wide = 2 };
             yield return new Lane { a = q.At(3, 0.3), b = q.At(13, 1), wide = 1.5 };
-            if (q.work != Work.Lighthouse) yield return new Lane { a = q.At(13, 1), b = q.At(19.5, 1), wide = 1.4 };
+            if (q.work != Work.Lighthouse) yield return new Lane { a = q.At(13, 1), b = q.At(19.5, 1), wide = Tidier ? Broad : 1.4 };
         }
 
         /// <summary>Un edificio sta bene qui: tutto all'asciutto, staccato di `gap` dagli altri, fuori da vie, campi e cortili, e con il suo cortile libero.</summary>
@@ -313,7 +402,7 @@ namespace Arrg.Regole.Isole
                 var p = b.World(cell);
                 foreach (var o in near) if (o.Gap(p) < gap) return false;
                 foreach (var c in open) if (M.Hypot(c.x - p.x, c.z - p.z) < c.r) return false;
-                foreach (var l in paths) if (ToLane(l, p) < l.wide * 0.6 + 0.6) return false;
+                foreach (var l in paths) if (ToLane(l, p) < (l.wide == Cartway ? Cartway : l.wide * 0.6 + 0.6)) return false;
                 foreach (var f in sown) if (InField(f, p)) return false;
             }
             for (var i = 0; i < b.plan.cells.Length; i += 5) { var p = b.World(b.plan.cells[i]); if (Coast(p.x, p.z).inland < dry) return false; }
@@ -601,7 +690,7 @@ namespace Arrg.Regole.Isole
             AddLane(q.At(3, 0.3), q.At(13, 1), 1.5);
             if (Tidier)
             {
-                if (q.work != Work.Lighthouse) AddLane(q.At(13, 1), q.At(18.6, 1), 1.4);
+                if (q.work != Work.Lighthouse) AddLane(q.At(13, 1), q.At(18.6, 1), Broad);
                 if (!field && q.work != Work.Lighthouse)
                 {
                     var front = Plan.Of(SiteModel(q)).front;
@@ -724,10 +813,25 @@ namespace Arrg.Regole.Isole
             foreach (var o in pools) if (M.Distance(o.at, p) < 6.3) return new Footing(s.y, 60);
             // Tra due muri vicini non ci si incrocia: chi può fa il giro largo.
             if (Narrow(x, z)) return new Footing(s.y, 5);
-            return new Footing(s.y, s.soil > 0.4 ? 0.7 : 1 + s.sand * 0.4 + Math.Max(0, s.y - 9) * 0.5);
+            // I sentieri sono la prima scelta: sul prato si taglia solo se si fa molta meno strada.
+            return new Footing(s.y, s.soil > 0.4 ? 0.7 : 1.5 + s.sand * 0.4 + Math.Max(0, s.y - 9) * 0.5);
         }
         /// <summary>Ci si può fermare qui senza stare nell'acqua o addosso a qualcosa?</summary>
         public bool Free(Pt p) => Passage(p.x, p.z).toil < 40;
+
+        /// <summary>La via dei carri tra due punti: prima si cerca con il posto per due carri, poi più stretta.</summary>
+        List<Pt> Roadway(Pt a, Pt b)
+        {
+            if (Tidier)
+                foreach (var room in new[] { 1.95, 1.6, 1.25 })
+                {
+                    var path = new Trails(OnFoot, 1.6, (p, q) => !Bars(p, q, room)).Path(a, b);
+                    var good = true;
+                    for (var i = 1; i < path.Count && good; i++) good = !Bars(path[i - 1], path[i], room - 0.1) && Coast(path[i].x, path[i].z).inland >= 3;
+                    if (good) return path;
+                }
+            return trails.Path(a, b);
+        }
 
         /// <summary>Le strade tra i porti, le più corte che li uniscono tutti, e i magazzini lungo la via.</summary>
         void Connect()
@@ -746,11 +850,12 @@ namespace Arrg.Regole.Isole
                         if (far < least) { a = from; b = to; least = far; }
                     }
                 joined.Add(b);
-                var path = trails.Path(GateOf(a), GateOf(b));
+                var path = Roadway(GateOf(a), GateOf(b));
                 // Se tra i due c'è il mare la strada non si fa.
                 if (path.Exists(p => Coast(p.x, p.z).inland < 1)) continue;
                 roads.Add(new Road { a = a, b = b, path = path });
-                AddWay(path, 1.05);
+                Grade(path);
+                AddWay(path, Tidier ? Cartway : 1.05);
                 trails.Forget();
             }
             foreach (var road in roads.OrderBy(r => Trails.Measure(r.path)))
@@ -778,9 +883,26 @@ namespace Arrg.Regole.Isole
                 // Se lì non c'è posto si cerca più lontano, tutt'attorno al paese.
                 for (var ring = 10; Newer && q.depot == null && ring < 140; ring += 7)
                     q.depot = MakeDepot(Enumerable.Range(0, 16).Select(i => new Pt(gate.x + Math.Sin(i * Math.PI / 8) * (ring % 70), gate.z + Math.Cos(i * Math.PI / 8) * (ring % 70))).Where(p => Coast(p.x, p.z).inland > 2).ToList(), ring >= 70);
+                // E se nemmeno così, il primo posto dell'isola dove l'edificio ci sta davvero.
+                if (Tidier && q.depot == null)
+                {
+                    var spots = new List<Pt>();
+                    for (var i = -40; i <= 40; i++) for (var j = -40; j <= 40; j++) { var p = new Pt(gate.x + i * 1.5, gate.z + j * 1.5); if (Coast(p.x, p.z).inland > 4) spots.Add(p); }
+                    foreach (var p in spots.OrderBy(p => M.Distance(p, gate)))
+                    {
+                        for (var k = 0; k < 16 && q.depot == null; k++)
+                        {
+                            var yaw = k * M.TAU / 16;
+                            var yard = Facing(p, yaw, 0, 6.2);
+                            if (Fits(new Block("edifici/magazzino1", p, yaw), new Circle(yard, 1.4), 1.2)) q.depot = Raise(p, yaw, yard);
+                        }
+                        if (q.depot != null) break;
+                    }
+                }
                 if (q.depot == null) continue;
                 var path = trails.Path(gate, q.depot.yard);
-                AddWay(path, 0.9);
+                if (!roads.Exists(r => r.a == q || r.b == q)) Grade(path);
+                AddWay(path, Tidier ? Cartway : 0.9);
                 trails.Forget();
             }
         }
@@ -808,16 +930,26 @@ namespace Arrg.Regole.Isole
                     if (score < least) { best = new Depot { spot = spot, yaw = yaw, yard = Facing(spot, yaw, 0, 6.2) }; least = score; }
                 }
             if (best == null) return null;
-            flats.Add(new Flat { x = best.spot.x, z = best.spot.z, r = DepotRoom + 1, site = true, y = Ground(best.spot) });
-            if (Newer) pads.Add(new Pad { at = best.spot, r = 6, y = Ground(best.spot) });
-            solids.Add(new Circle(best.spot, 5.3));
-            if (Tidier) Put(new Block("edifici/magazzino1", best.spot, best.yaw), new Circle(best.yard, 1.8));
-            depots.Add(best);
+            best = Raise(best.spot, best.yaw, best.yard);
             var by = M.Least(points, p => M.Distance(p, best.yard));
-            if (!Tidier || !Bars(best.yard, by, 0.8)) AddLane(best.yard, by, 1.3);
+            var span = M.Distance(by, best.yard);
+            if (span > 1.5) Grade(new List<Pt> { new Pt(by.x + (best.yard.x - by.x) / span, by.z + (best.yard.z - by.z) / span), best.yard });
+            if (!Tidier || !Bars(best.yard, by, 0.8)) AddLane(best.yard, by, Tidier ? Broad : 1.3);
             AddLane(best.spot, best.yard, 2.8);
             trails.Forget();
             return best;
+        }
+        Depot Raise(Pt spot, double yaw, Pt yard)
+        {
+            var depot = new Depot { spot = spot, yaw = yaw, yard = yard };
+            var level = Tidier ? Roadside(spot, yard) : Ground(spot);
+            flats.Add(new Flat { x = spot.x, z = spot.z, r = DepotRoom + 1, site = true, y = level });
+            if (Newer) pads.Add(new Pad { at = spot, r = 6, y = Tidier ? level : Ground(spot) });
+            solids.Add(new Circle(spot, 5.3));
+            if (Tidier) Put(new Block("edifici/magazzino1", spot, yaw), new Circle(yard, 1.8));
+            depots.Add(depot);
+            trails.Forget();
+            return depot;
         }
 
         /// <summary>Dove passa la costa vera: quanto si è dentro la terra, negativo in mare, e quanto è di roccia.</summary>
@@ -878,6 +1010,7 @@ namespace Arrg.Regole.Isole
             // Dove la roccia affiora il profilo si spezza.
             var crag = Math.Max(cliff * Smooth(0.2, 1.5, inland), Smooth(8, 13, y)) * (1 - level);
             if (crag > 0) y += crag * ((Math.Abs(Noise.At(x * 0.42, z * 0.42) * 2 - 1) - 0.4) * 1.7 + (Noise.At(x * 1.1, z * 1.1) - 0.5) * 0.7);
+            y = Levelled(x, z, y);
             foreach (var pool in pools)
             {
                 var d = M.Hypot(pool.at.x - x, pool.at.z - z);
@@ -892,6 +1025,7 @@ namespace Arrg.Regole.Isole
                 var d = M.Hypot(dx, dz);
                 if (d < far) y = Mix(Math.Min(b.y, 0.6 + inland * 0.9), y, Smooth(b.r, far, d));
             }
+            if (pads.Count > 0) y = Levelled(x, z, y, 2, 1.4);
             // Sotto il pontile la spiaggia resta più bassa delle assi, e ci arriva proprio dove si sale.
             foreach (var q in quarters ?? none)
             {

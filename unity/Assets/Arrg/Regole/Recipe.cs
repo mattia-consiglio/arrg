@@ -89,40 +89,36 @@ namespace Arrg.Regole
             // Un codice vecchio rifà la sua isola, difetti compresi.
             if (rules < 3) return Draw(ports, -1);
             Atlas best = null;
-            var (least, left) = (int.MaxValue, 0);
-            for (var wanted = ports; wanted > 0; wanted--)
-                for (var attempt = 0; attempt < Turns; attempt++)
+            var (least, left, how) = (int.MaxValue, 0, Atlas.Mend.None);
+            for (var shape = 0; shape <= Shapes && least > 0; shape++)
+                for (var wanted = shape == 0 ? ports : best == null ? ports : ports - left; wanted > 0; wanted--)
                 {
-                    var atlas = Draw(wanted, attempt);
-                    if (atlas == null) continue;
-                    var wrong = Wrong(atlas);
-                    if (wrong == 0) { Left = ports - wanted; return atlas; }
-                    // Un porto in meno non è un pareggio: si preferisce tenerne di più.
-                    if (wrong < least) (best, least, left) = (atlas, wrong, ports - wanted);
+                    for (var attempt = 0; attempt < Turns; attempt++)
+                    {
+                        var atlas = Draw(wanted, attempt, shape);
+                        if (atlas == null) continue;
+                        var wrong = Atlas.Wrong(atlas.islands[0], atlas.ports);
+                        // Un porto in meno non è un pareggio: si preferisce tenerne di più.
+                        if (wrong < least) (best, least, left, how) = (atlas, wrong, ports - wanted, shape > 0 ? Atlas.Mend.Redrawn : attempt > 0 || wanted < ports ? Atlas.Mend.Turned : Atlas.Mend.None);
+                        if (wrong == 0) break;
+                    }
+                    if (least == 0 || shape > 0) break;
                 }
             Left = left;
+            if (best != null && how != Atlas.Mend.None) best.mends[1] = how;
             return best;
         }
-        const int Turns = 6;
+        const int Turns = 6, Shapes = 6;
 
-        /// <summary>Quanti edifici non hanno trovato un posto buono.</summary>
-        int Wrong(Atlas atlas)
+        Atlas Draw(int wanted, int attempt, int redo = 0)
         {
-            var isle = atlas.islands[0];
-            isle.rules = rules;
-            var info = Seas.Of(1);
-            var land = new Isole.Land(isle, atlas.ports.Select(model => { var port = Seas.PortIn(model, info); (port.id, port.islandId, port.dock, port.dockHeading, port.name) = (model.id, model.islandId, model.dock, model.dockHeading, ""); return port; }).ToList());
-            return Isole.Inspector.Look(land).Count(f => f.kind != Isole.Flaw.Kind.Tree);
-        }
-
-        Atlas Draw(int wanted, int attempt)
-        {
-            var dice = new Atlas.Dice(seed * 104_729 + 71);
+            var dice = new Atlas.Dice(seed * 104_729 + 71 + redo * 7_368_787L);
             var isle = Data.MakeIsland(1, biome, new Pt(0, 0), Outline(dice));
             isle.relief = reliefs[relief];
             isle.woods = woods[wood];
             isle.rocks = coast - 1;
             isle.crowd = crowds[crowd];
+            isle.rules = rules;
             var islands = new List<Island> { isle };
             foreach (var model in Data.Islands.Where(i => i.id != 1))
                 islands.Add(Data.MakeIsland(model.id, model.biome, new Pt(model.id == 2 ? 420 : model.id == 3 ? 420 : -420, model.id == 2 ? 420 : -420), model.land.Select(c => new Circle(c.x - model.center.x, c.z - model.center.z, c.r))));

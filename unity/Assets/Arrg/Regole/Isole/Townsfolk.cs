@@ -20,7 +20,6 @@ namespace Arrg.Regole.Isole
         /// <summary>Quanto la falce arriva davanti ai piedi.</summary>
         const double Blade = 1.2;
         /// <summary>Le due corsie del portone del magazzino: si entra da una, si esce dall'altra.</summary>
-        const double Gate = 0.78;
         /// <summary>Covoni a terra al massimo: oltre, chi falcia si ferma a portarli via.</summary>
         const int Most = 9;
         /// <summary>Dopo un'assenza si rifanno in fretta gli ultimi secondi, così nessuno compare dal nulla.</summary>
@@ -47,8 +46,13 @@ namespace Arrg.Regole.Isole
             public double potYaw;
             /// <summary>Quante persone stanno passando dalla porta.</summary>
             public int busy;
+            /// <summary>Qualcuno ne è uscito, da quando si guarda.</summary>
+            public bool used;
             /// <summary>Quando è uscito l'ultimo.</summary>
             internal double left = -9;
+            /// <summary>Chi aspetta di entrare, in ordine, e dove aspetta: di lato, così chi passa dalla porta ha la via libera.</summary>
+            internal readonly List<Person> line = new List<Person>();
+            internal List<Pt> row;
             /// <summary>Chi sta tornando: gli si lascia libera la porta.</summary>
             internal readonly HashSet<Person> bound = new HashSet<Person>();
         }
@@ -129,7 +133,7 @@ namespace Arrg.Regole.Isole
                     if (LogSpot(stump.At) is (Pt spot, Pt face)) Hire(me => Chop(me, spot, face), Trade.Rough);
             }
             else if (work == Work.Spring)
-                for (var i = 0; i < 4; i++) { var k = i; Hire(me => Fetch(me, k % 2 == 1 ? Front(4.4, 4.6) : Front(-1.5 - k, 5.4), k % 2 == 1 ? Front(6, 2.6) : Front(-1, 0)), Trade.Rough); }
+                for (var i = 0; i < 4; i++) { var k = i; var spot = Bank(k % 2 == 1 ? Front(4.4, 4.6) : Front(-1.5 - k, 5.4)); Hire(me => Fetch(me, spot, site), Trade.Rough); }
             else if (work == Work.Mine)
             {
                 cart = new Minecart();
@@ -253,17 +257,25 @@ namespace Arrg.Regole.Isole
             foreach (var crop in crops) crop.Update(clock, dt);
             cart?.Tick(dt);
             forge?.Tick(dt, forgeStep ? hour.step : hour.work);
+            if (!hour.rest) nightfall = clock;
+            else foreach (var p in people) if (Late(p)) p.Dusk();
             Crowd.Untangle(this);
             foreach (var p in people) p.Update(dt, this, live ? chip : null);
         }
 
         // --- Il terreno ---
 
-        public List<Pt> Reach(Pt a, Pt b)
+        public List<Pt> Reach(Pt a, Pt b, Person who)
         {
             // Chi si è scostato fin contro un muro prima se ne stacca: cercando da lì la strada taglierebbe lo spigolo.
             var from = land.obstacles.Free(a, Land.Elbows + 0.02);
-            var path = land.walks.Path(from, land.obstacles.Free(b, Land.Elbows));
+            var to = land.obstacles.Free(b, Land.Elbows);
+            var path = land.walks.Path(from, to, who.Taste, null, null);
+            // Un carretto fermo non si scansa: se sta sulla strada se ne cerca una che gli giri attorno.
+            // Lo stesso con la gente ferma, che però si scansa: si gira al largo solo se non è molto più lungo.
+            var standing = Crowd.Standing(path, Land.Elbows + 0.05);
+            var queued = Crowd.Queued(who, path);
+            if (standing != null || queued != null) path = land.walks.Path(from, to, who.Taste, standing, queued);
             if (from.x != a.x || from.z != a.z) path.Insert(0, a);
             return path;
         }
@@ -347,7 +359,7 @@ namespace Arrg.Regole.Isole
         bool Fits(Pt spot, double turn, double ahead, double room)
         {
             var work = Land.Facing(spot, turn, 0, ahead);
-            return land.Free(spot) && !land.obstacles.Hit(work.x, work.z, room) && land.Ground(work) > DryLand && Math.Abs(land.Ground(work) - land.Ground(spot)) < 0.3;
+            return land.Free(spot) && !land.OnRoad(spot, 3) && !land.OnRoad(work, 3) && !land.obstacles.Hit(work.x, work.z, room) && land.Ground(work) > DryLand && Math.Abs(land.Ground(work) - land.Ground(spot)) < 0.3;
         }
 
         /// <summary>Un artigiano al suo banco, di fianco alla bottega: chi lavora il legno sega, gli altri battono sull'incudine.</summary>
@@ -356,7 +368,7 @@ namespace Arrg.Regole.Isole
             if (makes == Good.Plank || makes == Good.Rum) { AddSaw(spot, quarter.yaw + Math.PI / 2, true, step); return; }
             var yaw = quarter.yaw;
             var stand = Land.Facing(spot, yaw, 0, AnvilAhead);
-            if (land.obstacles.Hit(spot.x, spot.z, 0.35) || !land.Free(stand)) return;
+            if (land.obstacles.Hit(spot.x, spot.z, 0.35) || !land.Free(stand) || land.OnRoad(stand, 3)) return;
             Block(spot, 0.2);
             var bench = new Bench { spot = spot, yaw = yaw + Math.PI };
             benches.Add(bench);
@@ -393,6 +405,10 @@ namespace Arrg.Regole.Isole
 
         // --- Le giornate ---
 
+        double nightfall;
+        /// <summary>È sera anche per lui: ognuno smette con i suoi tempi, non tutti nello stesso istante.</summary>
+        bool Late(Person me) => hour.rest && clock - nightfall > me.luck * 10;
+
         /// <summary>La vita di una persona: di giorno il suo mestiere, di notte a casa.</summary>
         IEnumerable<Act> Live(Person me, House home, Func<Person, IEnumerable<Act>> day)
         {
@@ -401,11 +417,24 @@ namespace Arrg.Regole.Isole
                 // Ognuno si sveglia con i suoi tempi.
                 yield return Act.Inside(1 + me.luck * 14, () => !hour.rest && Vacant(home));
                 foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
-                while (!hour.rest) foreach (var a in day(me)) yield return a;
-                yield return Act.Do(Gesture.Wait, me.luck * 6);
+                me.outs++;
+                home.used = true;
+                while (!hour.rest)
+                {
+                    foreach (var a in day(me))
+                    {
+                        a.loose = a.kind == Act.Kind.To || a.kind == Act.Kind.Do && !a.firm;
+                        if (a.loose && Late(me)) break;
+                        yield return a;
+                    }
+                    me.rounds++;
+                }
+                // Chi era già in casa ci resta.
+                if (me.hidden && M.Distance(me.At, home.inner) < 0.3) { me.load = Load.None; me.backs++; continue; }
                 foreach (var a in Knock(me, home)) yield return a;
                 me.load = Load.None;
                 foreach (var a in Cross(me, home, Within(me.At, home) ? me.At : home.door, home.inner)) yield return a;
+                me.backs++;
             }
         }
 
@@ -416,14 +445,18 @@ namespace Arrg.Regole.Isole
             {
                 yield return Act.Inside(12 + me.luck * 10, () => hour.rest && Vacant(home));
                 foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
+                me.outs++;
+                home.used = true;
                 for (var i = 0; hour.rest; i++)
                 {
                     var stop = i % 4 == 0 ? quarter.At(4.8, 0) : i % 4 == 1 ? Dry(13, 1) : i % 4 == 2 ? Yard : Land.Facing(quarter.site, quarter.yaw, 1.5, 7.5);
                     yield return Act.To(stop, 0.95);
                     yield return Act.Do(Gesture.Wait, 4 + me.luck * 4);
                 }
+                me.rounds++;
                 foreach (var a in Knock(me, home)) yield return a;
                 foreach (var a in Cross(me, home, Within(me.At, home) ? me.At : home.door, home.inner)) yield return a;
+                me.backs++;
             }
         }
 
@@ -441,9 +474,42 @@ namespace Arrg.Regole.Isole
         IEnumerable<Act> Knock(Person me, House home)
         {
             home.bound.Add(me);
-            yield return Act.To(Land.Facing(home.door, home.yaw, 0, 0.9));
-            // Chi facendo posto è finito nel vano della porta entra per primo: da lì non potrebbe scansarsi.
-            while (home.busy > 0 && !Within(me.At, home)) yield return Act.Do(Gesture.Wait, 0.4, home.door);
+            var front = Land.Facing(home.door, home.yaw, 0, 0.9);
+            var row = home.row ?? (home.row = Row(front, home.yaw, 0.75, 3));
+            Pt Slot(int i) => row.Count == 0 ? front : row[Math.Min(i, row.Count - 1)];
+            yield return Act.To(home.line.Count == 0 && home.busy == 0 ? front : Slot(home.line.Count));
+            home.line.Add(me);
+            try
+            {
+                for (var place = -1; ;)
+                {
+                    // Chi facendo posto è finito nel vano della porta entra per primo: da lì non potrebbe scansarsi.
+                    if (Within(me.At, home)) yield break;
+                    var now = home.line.IndexOf(me);
+                    if (now == 0 && home.busy == 0) break;
+                    if (now != place && place >= 0) yield return Act.To(Slot(now));
+                    else yield return Act.Do(Gesture.Wait, 0.4, home.door);
+                    place = now;
+                }
+                if (M.Distance(me.At, front) > 0.3) yield return Act.To(front);
+            }
+            finally { home.line.Remove(me); }
+        }
+
+        /// <summary>I posti di chi aspetta davanti a una porta: ai lati, dal più vicino, dove c'è spazio e si arriva dritti all'ingresso.</summary>
+        List<Pt> Row(Pt front, double yaw, double lane, double deep)
+        {
+            var row = new List<Pt>();
+            for (var r = 1.6; r < 7 && row.Count < 16; r += 0.55)
+                for (var k = 0; k < 14 && row.Count < 16; k++)
+                {
+                    var turn = (k / 2 * 0.24 + 0.1) * (k % 2 == 0 ? 1 : -1);
+                    var p = Land.Facing(front, yaw, Math.Sin(turn) * r, Math.Cos(turn) * r);
+                    if (Math.Abs(Math.Sin(turn) * r) < lane && r < deep || row.Exists(o => M.Distance(o, p) < 1.05)) continue;
+                    if (land.Ground(p) < DryLand || land.obstacles.Hit(p.x, p.z, 0.45) || !land.obstacles.Clear(p, front, 0.4)) continue;
+                    row.Add(p);
+                }
+            return row;
         }
 
         /// <summary>Ha già passato la soglia?</summary>
@@ -463,6 +529,15 @@ namespace Arrg.Regole.Isole
             home.bound.Remove(me);
         }
 
+        /// <summary>Quanto è larga la porta di un magazzino, misurata sul posto: le corsie esterne stanno a mezzo metro dagli stipiti.</summary>
+        double GateOf(Depot depot)
+        {
+            var half = 0.0;
+            bool Wall(double x) => land.obstacles.Inside(Land.Facing(depot.spot, depot.yaw, x, 2.4).x, Land.Facing(depot.spot, depot.yaw, x, 2.4).z);
+            while (half < 2 && !Wall(half) && !Wall(-half)) half += 0.05;
+            return Math.Max(0.7, Math.Min(1.1, half - 0.42));
+        }
+
         /// <summary>Entra in magazzino, posa ciò che ha in mano e prende `take`.</summary>
         IEnumerable<Act> Store(Person me, Load take)
         {
@@ -476,47 +551,54 @@ namespace Arrg.Regole.Isole
                 me.load = take;
                 yield break;
             }
-            // Una corsia per entrare e una per uscire: dentro si posa da una parte e si prende dall'altra, uno alla volta.
-            Pt At(double side, double ahead) => Land.Facing(depot.spot, depot.yaw, side * Gate, ahead);
+            // Tre corsie nella porta, due al massimo per verso: mentre due entrano uno può sempre uscire, e viceversa.
+            Pt At(double side, double ahead) => Land.Facing(depot.spot, depot.yaw, side, ahead);
             var queue = Crowd.At(depot);
-            // Chi trova altri davanti fa la fila lungo la facciata, e avanza quando tocca a lui.
-            // La fila sta dalla parte asciutta.
-            bool Good(int side) { for (var i = 0; i < 4; i++) if (land.Ground(At(side * (3.4 + i * 1.5), 3.7)) < DryLand) return false; return true; }
-            var row = Good(1) || !Good(-1) ? 1 : -1;
-            Pt Slot(int i) { while (i > 0 && land.Ground(At(row * (3.4 + i * 1.5), 3.7)) < DryLand) i--; return At(row * (3.4 + i * 1.5), 3.7); }
-            if (Crowd.Awake(queue.line) > 0 || Crowd.Awake(queue.busy) > 2) yield return Act.To(Slot(Crowd.Awake(queue.line)));
+            if (queue.Gate == 0) queue.Gate = GateOf(depot);
+            Pt Lane(int k, double ahead) => At((k - 1) * queue.Gate, ahead);
+            Pt Place(int k, double ahead) => At((k - 2) * 1.25, ahead);
+            var front = At(0, 5.4);
+            // Chi trova altri davanti aspetta ai lati dello spiazzo, e lascia libera la strada di chi esce.
+            var row = queue.row ?? (queue.row = Row(front, depot.yaw, queue.Gate + 0.95, 4.5));
+            Pt Slot(int i) => row.Count == 0 ? At(0, 6.2) : row[Math.Min(i, row.Count - 1)];
+            if (Crowd.Awake(queue.line) > 0 || queue.Spots == 0) yield return Act.To(Slot(Crowd.Awake(queue.line)));
+            else yield return Act.To(At(0, 6.2));
             queue.line.Add(me);
-            var waits = 0;
-            for (var place = -1; ;)
+            var since = clock;
+            try
             {
-                var now = Crowd.Awake(queue.line, me);
-                if (now <= 0 && Crowd.Awake(queue.busy) < 3) break;
-                if (now != place && place >= 0) yield return Act.To(Slot(now));
-                else
+                var lane = -1;
+                for (var place = -1; ;)
                 {
-                    yield return Act.Do(Gesture.Wait, 0.5, At(0, 3));
-                    // Di sera non si aspetta all'infinito: la consegna si fa domani.
-                    if (hour.rest && ++waits > 50) { queue.line.Remove(me); yield break; }
+                    var now = Crowd.Awake(queue.line, me);
+                    if (now <= 0 && queue.Spots > 0 && (lane = queue.Take(me, 1, (me.x - depot.spot.x) * Math.Cos(depot.yaw) - (me.z - depot.spot.z) * Math.Sin(depot.yaw) < 0 ? 0 : 2)) >= 0) break;
+                    if (now != place && place >= 0 && M.Distance(me.At, Slot(now)) > 0.6) yield return Act.To(Slot(now));
+                    else yield return Act.Do(Gesture.Wait, 0.4, At(0, 3));
+                    place = now;
                 }
-                place = now;
+                queue.line.Remove(me);
+                queue.busy.Add(me);
+                queue.longest = Math.Max(queue.longest, clock - since);
+                var spot = queue.Spot(me, lane * 2);
+                yield return Act.File(0, Lane(lane, 4.6), Lane(lane, 1.7), Place(spot, 0.45));
+                queue.Clear(me);
+                if (me.load.Any)
+                {
+                    me.load = Load.None;
+                    me.carried++;
+                    yield return Act.Do(Gesture.Drop, 1.6, Place(spot, -3), -1, true);
+                }
+                if (take.Any)
+                {
+                    yield return Act.Do(Gesture.Lift, 1.6, Place(spot, -3), -1, true);
+                    me.load = take;
+                }
+                while ((lane = queue.Take(me, -1, spot / 2)) < 0) yield return Act.Do(Gesture.Wait, 0.3, At(0, 5), -1, true);
+                yield return Act.File(0, Place(spot, 0.45), Lane(lane, 1.7), Lane(lane, 4.6));
+                queue.passed++;
             }
-            queue.line.Remove(me);
-            queue.busy.Add(me);
-            yield return Act.To(At(1, 3.7));
-            yield return Act.File(0, At(1, 3.4), At(1, 0.2));
-            if (me.load.Any)
-            {
-                me.load = Load.None;
-                yield return Act.Do(Gesture.Drop, 1.6, At(1, -3), -1, true);
-            }
-            yield return Act.File(0, At(1, 0.2), At(-1, 0.2));
-            if (take.Any)
-            {
-                yield return Act.Do(Gesture.Lift, 1.6, At(-1, -3), -1, true);
-                me.load = take;
-            }
-            yield return Act.File(0, At(-1, 0.2), At(-1, 3.4));
-            queue.busy.Remove(me);
+            // Anche chi lascia la fila per andare a casa libera il posto.
+            finally { queue.Drop(me); }
         }
 
         /// <summary>Senza lavoro c'è sempre qualcosa da fare: le piante di casa, la spesa, due chiacchiere se c'è con chi.</summary>
@@ -529,8 +611,8 @@ namespace Arrg.Regole.Isole
             {
                 lonely.Remove(host);
                 met[host] = me;
-                yield return Act.To(new Pt(host.x + 0.9, host.z + 0.6));
-                met.Remove(host);
+                try { yield return Act.To(new Pt(host.x + 0.9, host.z + 0.6)); }
+                finally { met.Remove(host); }
                 yield return Act.Do(Gesture.Talk, 12, host.At);
                 yield break;
             }
@@ -546,13 +628,14 @@ namespace Arrg.Regole.Isole
             if (luck < 0.62 && errands < 2 && (quarter.depot == null || Crowd.Awake(Crowd.At(quarter.depot).line) < 2))
             {
                 errands++;
-                foreach (var a in Store(me, Load.Of(Good.Food))) yield return a;
-                errands--;
+                try { foreach (var a in Store(me, Load.Of(Good.Food))) yield return a; }
+                finally { errands--; }
                 if (hour.rest) yield break;
                 foreach (var a in Knock(me, home)) yield return a;
                 foreach (var a in Cross(me, home, home.door, home.inner)) yield return a;
                 me.load = Load.None;
-                yield return Act.Inside(6 + me.luck * 10, () => Vacant(home));
+                yield return Act.Inside(6 + me.luck * 10, () => hour.rest || Vacant(home));
+                if (hour.rest) yield break;
                 foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
                 yield break;
             }
@@ -570,8 +653,8 @@ namespace Arrg.Regole.Isole
             }
             yield return Act.To(Somewhere());
             lonely.Add(me);
-            for (var i = 0; i < 6 && lonely.Contains(me); i++) yield return Act.Do(Gesture.Wait, 1);
-            if (lonely.Remove(me)) yield break;
+            try { for (var i = 0; i < 6 && lonely.Contains(me); i++) yield return Act.Do(Gesture.Wait, 1); if (lonely.Contains(me)) yield break; }
+            finally { lonely.Remove(me); }
             // Qualcuno sta arrivando: lo si aspetta e si chiacchiera guardandosi in faccia.
             met.TryGetValue(me, out var guest);
             while (guest != null && met.ContainsKey(me)) yield return Act.Do(Gesture.Wait, 0.5, guest.At);
@@ -604,6 +687,8 @@ namespace Arrg.Regole.Isole
                 for (var i = 0; i < crop.rows.Length && row < 0; i += 2) if (crop.Ripe(i) && crop.Ripe(i + 1) && !claimed.Contains((which, i)) && crop.rows[i].Count + (i + 1 < crop.rows.Length ? crop.rows[i + 1].Count : 0) > 0) row = i;
                 if (row < 0) continue;
                 claimed.Add((which, row));
+                try
+                {
                 double low = double.PositiveInfinity, high = double.NegativeInfinity;
                 for (var i = row; i < row + 2 && i < crop.rows.Length; i++) foreach (var p in crop.rows[i]) { low = Math.Min(low, p.x); high = Math.Max(high, p.x); }
                 var z = Crop.RowAt(row + 0.5);
@@ -637,8 +722,10 @@ namespace Arrg.Regole.Isole
                 yield return reap;
                 for (var r = row; r < row + 2; r++) crop.Reap(r, crop.area.x0, crop.area.x1 + 0.2, clock);
                 claimed.Remove((which, row));
-                yield return Act.Do(Gesture.Wait, 1.5 + me.luck * 2);
+                yield return Act.Do(Gesture.Wait, 1.5 + me.luck * 2, null, -1, true);
                 yield return Act.Along(0, crop.World(stop, z), Spot(way, z), Spot(way));
+                }
+                finally { claimed.Remove((which, row)); }
                 yield break;
             }
             foreach (var a in Idle(me)) yield return a;
@@ -658,10 +745,15 @@ namespace Arrg.Regole.Isole
             var crop = sheaf.crop;
             var edge = crop.Margin(sheaf.local.x * 2 < crop.area.x0 + crop.area.x1 ? -1 : 1);
             var way = new[] { crop.World(edge), crop.World(edge.x, sheaf.local.z + 0.5), crop.World(sheaf.local.x, sheaf.local.z + 0.6) };
-            yield return Act.To(way[0]);
-            yield return Act.Along(0, way);
-            yield return Act.Do(Gesture.Fill, 1.4, sheaf.at);
-            sheaves.Remove(sheaf);
+            try
+            {
+                yield return Act.To(way[0]);
+                yield return Act.Along(0, way);
+                yield return Act.Do(Gesture.Fill, 1.4, sheaf.at, -1, true);
+                sheaves.Remove(sheaf);
+            }
+            // Lasciato lì per la sera, domani lo può prendere chiunque.
+            finally { sheaf.taken = !sheaves.Contains(sheaf); }
             me.load = Load.Of(good ?? Good.Grain);
             yield return Act.Along(Person.Laden, way[2], way[1], way[0]);
             foreach (var a in Store(me, Load.None)) yield return a;
@@ -676,6 +768,28 @@ namespace Arrg.Regole.Isole
             yield return Act.Do(Gesture.Lift, 1.5, face);
             me.load = Load.Of(good ?? Good.Wood);
             foreach (var a in Store(me, Load.None)) yield return a;
+        }
+
+        readonly List<Pt> banks = new List<Pt>();
+        /// <summary>Un punto sull'orlo della fonte dove ci si arriva dritti da fuori, tra una pietra e l'altra, il più vicino a quello voluto.</summary>
+        Pt Bank(Pt wanted)
+        {
+            var site = quarter.site;
+            var best = wanted;
+            var least = double.PositiveInfinity;
+            for (var r = 4.8; r < 7; r += 0.3)
+                for (var k = 0; k < 48; k++)
+                {
+                    double dx = Math.Sin(k * M.TAU / 48), dz = Math.Cos(k * M.TAU / 48);
+                    var p = new Pt(site.x + dx * r, site.z + dz * r);
+                    var cost = M.Distance(p, wanted) + r * 1.5;
+                    if (cost >= least || land.Ground(p) < DryLand || banks.Exists(b => M.Distance(b, p) < 1.5)) continue;
+                    if (land.obstacles.Hit(p.x, p.z, 0.45) || !land.obstacles.Clear(p, new Pt(site.x + dx * 8, site.z + dz * 8), 0.42) || !land.Free(new Pt(site.x + dx * 8, site.z + dz * 8))) continue;
+                    best = p;
+                    least = cost;
+                }
+            banks.Add(best);
+            return best;
         }
 
         /// <summary>Riempie i secchi in un punto, e porta tutto in magazzino.</summary>
@@ -715,9 +829,8 @@ namespace Arrg.Regole.Isole
             var wait = Land.Facing(quarter.site, quarter.yaw, 3.4, 6.4);
             yield return Act.To(wait);
             while (!Pass(me)) yield return Act.Do(Gesture.Wait, 0.5, quarter.site);
-            yield return Act.To(line[0]);
-            yield return Act.Along(1.4, line);
-            passage = null;
+            try { yield return Act.To(line[0]); yield return Act.Along(1.4, line); }
+            finally { passage = null; }
         }
 
         /// <summary>Entra a piedi nella galleria, riempie il carrello, lo spinge fuori, lo ribalta e lo riporta dentro.</summary>
@@ -797,12 +910,12 @@ namespace Arrg.Regole.Isole
             }
             Pt stand = f.Place(Forge.Molds[mold], 6.8), face = f.Place(Forge.Molds[mold], 5.4);
             yield return Act.Along(0, me.At, stand);
-            yield return Act.Do(Gesture.Lift, 1.2, face);
+            yield return Act.Do(Gesture.Lift, 1.2, face, -1, true);
             f.Take(mold);
             me.load = Load.Of(Good.Ingot);
             yield return Act.Along(1.5, stand, corner, bend, inside);
             me.load = Load.None;
-            yield return Act.Do(Gesture.Drop, 0.9, pile);
+            yield return Act.Do(Gesture.Drop, 0.9, pile, -1, true);
             f.pile++;
             yield return Act.Along(0, inside, bend, corner);
         }
@@ -814,7 +927,7 @@ namespace Arrg.Regole.Isole
             Pt street = f.Place(5.4 + i * 0.95, 5.4), inside = f.Place(Forge.Pile.x + 0.7 + i * 0.95, Forge.Pile.z + 1.8);
             yield return Act.To(street);
             yield return Act.Along(0, street, inside);
-            yield return Act.Do(Gesture.Lift, 1.3, f.Place(Forge.Pile.x, Forge.Pile.z));
+            yield return Act.Do(Gesture.Lift, 1.3, f.Place(Forge.Pile.x, Forge.Pile.z), -1, true);
             if (f.pile > 0) { f.pile--; me.load = Load.Of(Good.Ingot); }
             yield return Act.Along(0, inside, street);
             if (me.load.Any) foreach (var a in Store(me, Load.None)) yield return a;
@@ -849,7 +962,7 @@ namespace Arrg.Regole.Isole
             if (hour.rest) yield break;
             yield return Act.Along(0, near, far);
             me.load = Load.None;
-            yield return Act.Do(Gesture.Drop, 1.8, quarter.At(-9 + i * 2, 6));
+            yield return Act.Do(Gesture.Drop, 1.8, quarter.At(-9 + i * 2, 6), -1, true);
             yield return Act.Along(0, far, near);
         }
 
@@ -860,7 +973,7 @@ namespace Arrg.Regole.Isole
             // Arrivati quando è già sera, non si comincia.
             if (hour.rest) yield break;
             yield return Act.Along(0, near, far);
-            for (var i = 0; i < 6 && !hour.rest; i++) yield return Act.Do(Gesture.Rod, 12, quarter.At(-30, 0.75));
+            for (var i = 0; i < 6 && !hour.rest; i++) yield return Act.Do(Gesture.Rod, 12, quarter.At(-30, 0.75), -1, true);
             yield return Act.Along(0, far, near);
             foreach (var a in Idle(me)) yield return a;
         }

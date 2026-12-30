@@ -18,12 +18,71 @@ namespace Arrg.Regole.Isole
 
         readonly Func<double, double, Footing> survey;
         readonly double cell;
+        readonly Func<Pt, Pt, bool> walls;
+        /// <summary>Ciò che adesso è fermo in mezzo alla strada, come un carretto che scarica: si gira al largo.</summary>
+        List<(Pt at, double r)> parked;
         readonly Func<Pt, Pt, bool> clear;
         readonly Dictionary<long, Footing> cells = new Dictionary<long, Footing>();
-        readonly Dictionary<(int, int, int, int), List<Pt>> known = new Dictionary<(int, int, int, int), List<Pt>>();
+        readonly Dictionary<(int, int, int, int, int), List<Pt>> known = new Dictionary<(int, int, int, int, int), List<Pt>>();
+        /// <summary>Quanti modi diversi di andare nello stesso posto: ognuno ha il suo, così non camminano tutti in fila indiana.</summary>
+        public const int Tastes = 4;
+        int taste;
+        /// <summary>Le caselle dove adesso c'è gente ferma, e quanto costa passarci.</summary>
+        Dictionary<long, double> busy;
+        /// <summary>Un po' di gusto personale sul terreno libero, e le code che si vedono da qui.</summary>
+        double Toll(int i, int j, double toil)
+        {
+            if (taste > 0 && toil < 3) toil *= 0.85 + 0.5 * Noise.Hash(Math.Floor(i * cell / 3.2) + taste * 131, Math.Floor(j * cell / 3.2), taste);
+            return busy != null && busy.TryGetValue(Key(i, j), out var more) ? toil + more : toil;
+        }
 
         /// <summary>`cell` è il lato di una casella; `clear` dice se si va dritti da un punto all'altro senza urtare niente.</summary>
-        public Trails(Func<double, double, Footing> survey, double cell = 1.6, Func<Pt, Pt, bool> clear = null) { this.survey = survey; this.cell = cell; this.clear = clear; }
+        public Trails(Func<double, double, Footing> survey, double cell = 1.6, Func<Pt, Pt, bool> clear = null) { this.survey = survey; this.cell = cell; walls = clear; this.clear = clear == null ? (Func<Pt, Pt, bool>)null : Passes; }
+
+        bool Passes(Pt a, Pt b)
+        {
+            if (!walls(a, b)) return false;
+            if (parked != null)
+                foreach (var (at, r) in parked)
+                {
+                    double dx = b.x - a.x, dz = b.z - a.z, long2 = dx * dx + dz * dz;
+                    var t = long2 < 1e-9 ? 0 : Noise.Clamp(((at.x - a.x) * dx + (at.z - a.z) * dz) / long2);
+                    var near = M.Hypot(a.x + dx * t - at.x, a.z + dz * t - at.z);
+                    // Chi ci sta già accanto può sempre allontanarsene.
+                    if (near < r && near < M.Distance(a, at) - 1e-6) return false;
+                }
+            return true;
+        }
+
+        /// <summary>Come `Path`, ma girando attorno a ciò che in questo momento è fermo per strada.</summary>
+        public List<Pt> Path(Pt a, Pt b, int taste, List<(Pt at, double r)> standing, List<Pt> people)
+        {
+            this.taste = taste;
+            parked = standing;
+            if (people != null)
+            {
+                busy = new Dictionary<long, double>();
+                var wide = 0.6 + cell * 0.5;
+                foreach (var p in people)
+                    for (var i = (int)Math.Floor((p.x - wide) / cell); i <= Math.Ceiling((p.x + wide) / cell); i++)
+                        for (var j = (int)Math.Floor((p.z - wide) / cell); j <= Math.Ceiling((p.z + wide) / cell); j++)
+                            if (M.Distance(Place(i, j), p) < wide) { busy.TryGetValue(Key(i, j), out var had); busy[Key(i, j)] = had + 5 / cell; }
+            }
+            try { return Find(a, b, standing == null && people == null ? known : null); }
+            finally { parked = null; busy = null; this.taste = 0; }
+        }
+        /// <summary>Un percorso urta qualcosa che sta fermo?</summary>
+        public static bool Meets(List<Pt> path, Pt at, double r)
+        {
+            for (var i = 1; i < path.Count; i++)
+            {
+                Pt a = path[i - 1], b = path[i];
+                double dx = b.x - a.x, dz = b.z - a.z, long2 = dx * dx + dz * dz;
+                var t = long2 < 1e-9 ? 0 : Noise.Clamp(((at.x - a.x) * dx + (at.z - a.z) * dz) / long2);
+                if (M.Hypot(a.x + dx * t - at.x, a.z + dz * t - at.z) < r) return true;
+            }
+            return false;
+        }
 
         static long Key(int i, int j) => (long)(i + 32768) * 65536 + (j + 32768);
         Footing At(int i, int j)
@@ -39,19 +98,25 @@ namespace Arrg.Regole.Isole
         public void Forget() { cells.Clear(); known.Clear(); }
 
         /// <summary>I punti da `a` a `b`, estremi compresi, con le curve arrotondate.</summary>
-        public List<Pt> Path(Pt a, Pt b)
+        public List<Pt> Path(Pt a, Pt b) => Find(a, b, known);
+
+        List<Pt> Find(Pt a, Pt b, Dictionary<(int, int, int, int, int), List<Pt>> known)
         {
             var (ai, aj) = Gate(a);
             var (bi, bj) = Gate(b);
-            var name = (ai, aj, bi, bj);
-            if (!known.TryGetValue(name, out var kept))
+            var name = (ai, aj, bi, bj, taste);
+            List<Pt> kept = null;
+            if (known == null || !known.TryGetValue(name, out kept))
             {
                 // Se l'arrivo è un angolino chiuso si cerca da lì: partendo dall'altra parte si guarderebbe tutta l'isola prima di scavalcare.
                 if (clear != null && Shut(bi, bj)) { kept = Search(bi, bj, ai, aj); kept.Reverse(); }
                 else kept = Search(ai, aj, bi, bj);
                 kept = Straighten(kept);
-                if (known.Count > 400) known.Clear();
-                known[name] = kept;
+                if (known != null)
+                {
+                    if (known.Count > 1200) known.Clear();
+                    known[name] = kept;
+                }
             }
             // Tagliando le curve o i capi si potrebbe urtare qualcosa: allora si resta più fedeli alle caselle.
             var soft = Soften(kept);
@@ -150,7 +215,7 @@ namespace Arrg.Regole.Isole
                     if (clear != null && !all && c.toil >= Blocked && Far(i + di, j + dj, si, sj) && Far(i + di, j + dj, ti, tj)) continue;
                     var length = di != 0 && dj != 0 ? 1.41 : 1;
                     var rise = Math.Abs(c.y - y) / cell;
-                    var total = spent + length * c.toil + rise * rise * 6 * length;
+                    var total = spent + length * Toll(i + di, j + dj, c.toil) + rise * rise * 6 * length;
                     // Tra due caselle libere può spuntare uno spigolo.
                     if (clear != null && c.toil < Blocked && (!cost.TryGetValue(next, out var had) || total < had) && !clear(Place(i, j), Place(i + di, j + dj))) total += Wall * 4;
                     if (cost.TryGetValue(next, out var old) && total >= old) continue;
@@ -180,7 +245,7 @@ namespace Arrg.Regole.Isole
             return kept;
         }
 
-        double Toil(double x, double z) => At(M.RoundInt(x / cell), M.RoundInt(z / cell)).toil;
+        double Toil(double x, double z) { int i = M.RoundInt(x / cell), j = M.RoundInt(z / cell); var toil = At(i, j).toil; return busy != null && busy.TryGetValue(Key(i, j), out var more) ? toil + more : toil; }
         bool Open(List<Pt> points, int i, int j)
         {
             Pt a = points[i], b = points[j];

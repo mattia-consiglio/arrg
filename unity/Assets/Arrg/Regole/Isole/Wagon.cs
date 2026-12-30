@@ -9,6 +9,8 @@ namespace Arrg.Regole.Isole
         const double Speed = 1.9;
         /// <summary>Quanto si tiene la destra, e quanto è larga la curva per tornare indietro.</summary>
         const double Lane = 0.75, Bend = 2;
+        /// <summary>Con le strade larghe per due: chi va e chi viene si passano accanto senza toccarsi.</summary>
+        const double Apart = 1.15;
         /// <summary>Distanza dall'animale all'asse delle ruote, e raggio delle ruote.</summary>
         public const double Shaft = 2.45, Wheel = 0.56;
         /// <summary>Aria tra il centro del carretto e una casa: metà carro, più un po'.</summary>
@@ -42,6 +44,8 @@ namespace Arrg.Regole.Isole
         Good from, to;
         bool started;
         double at;
+        /// <summary>Da quanto qualcuno non riesce a passargli accanto, e quanti metri deve ancora spostarsi per lasciarlo andare.</summary>
+        double pinned, creep, back, wait;
         readonly Land land;
         readonly Quarter a, b;
         readonly Course course;
@@ -64,6 +68,12 @@ namespace Arrg.Regole.Isole
         /// <summary>Il pezzo di giro che ha davanti.</summary>
         public IEnumerable<Pt> Way => course.From(at, 40);
         public void Leave() => crowd.Leave(this);
+        /// <summary>Fermo a caricare, per la notte, o perché davanti c'è qualcuno: chi cammina gli gira attorno.</summary>
+        internal bool Standing => halted >= 0 || stuck > 1;
+        /// <summary>Da quanti secondi è in viaggio e non riesce ad andare avanti: né carico, né scarico, né notte.</summary>
+        public double Idle { get; private set; }
+        /// <summary>Quanti metri di giro ha davanti in tutto, e se la strada è di due porti nemici.</summary>
+        public double Round => course.length;
 
         /// <summary>Un punto del convoglio: quanti metri dietro la bestia. Il carro ha la sua misura, la bestia cresce con la taglia.</summary>
         public Pt Spot(double behind) => course.At((at - behind + course.length) % course.length).at;
@@ -86,6 +96,19 @@ namespace Arrg.Regole.Isole
             return true;
         }
 
+        /// <summary>Il carretto che ci sbarra la strada, se è un carretto.</summary>
+        Wagon Facing(List<Wagon> others)
+        {
+            foreach (var o in others)
+                if (o != this)
+                    for (var i = 0; i < train.Length; i++)
+                    {
+                        var p = Spot(train[i].behind * size - 0.4);
+                        foreach (var d in o.discs) if (M.Hypot(p.x - d.x, p.z - d.z) < d.r + discs[i].r) return o;
+                    }
+            return null;
+        }
+
         public void Update(double time, double dt, bool rest, List<Wagon> others)
         {
             // Tra porti di bandiere diverse non si commercia.
@@ -99,16 +122,38 @@ namespace Arrg.Regole.Isole
             var closed = rest || a.port.owner != b.port.owner;
             double speed = 0, length = course.length;
             crowd.Mark(time, this);
+            var here = at;
+            var behind = false;
             if (halted < 0)
             {
                 var ahead = false;
-                foreach (var o in others) if (o != this && o.course == course && (o.at - at + length) % length < Gap) ahead = true;
+                foreach (var o in others) if (o != this && o.course == course && (o.at - at + length) % length < Gap) { ahead = true; behind |= o.halted >= 0; }
                 double To(double s) { var g = (s - at + length) % length; return g > 0 ? g : length; }
                 var next = To(stops[0]) < To(stops[1]) ? 0 : 1;
                 var stop = To(stops[next]);
                 if (!ahead) speed = Speed * Math.Min(1, 0.25 + stop / 3);
-                if (Open(dt * speed)) stuck = 0;
+                if ((wait -= dt) > 0) speed = 0;
+                else if (back <= 0 && Open(dt * speed)) stuck = 0;
                 else { speed = 0; stuck += dt; }
+                // Uno davanti non riesce a togliersi, chiuso tra il carretto e un muro: si indietreggia un poco e si aspetta che passi.
+                pinned = stuck > 1 && crowd.Pinned(this) ? pinned + dt : Math.Max(0, pinned - dt);
+                if (pinned > 3) { back = 2.2; pinned = 0; }
+                if (Idle > 9 && land.Tidier) crowd.Shove(this, land, dt * 0.6);
+                // Chi gli sta davanti si scosta; se non basta, si passa di stretta misura.
+                push = stuck > 3 ? 3 : 0;
+                if (back <= 0 && stuck > 9 && land.Tidier && Facing(others) == null) { back = 4; stuck = 0; }
+                // Due carretti di fronte: uno solo indietreggia, l'altro passa. Se il primo non può, dopo un po' tocca all'altro.
+                if (back <= 0 && stuck > 2 && land.Tidier)
+                {
+                    var o = Facing(others);
+                    if (o != null && o.back <= 0 && o.wait <= 0 && (o.halted >= 0 || (others.IndexOf(this) < others.IndexOf(o) ? stuck > 2 : stuck > 9))) { back = 7; stuck = 0; }
+                }
+                if (back > 0)
+                {
+                    var step = dt * 0.7;
+                    if (Open(-step)) { at = (at - step + length) % length; back -= step; } else back = 0;
+                    if (back <= 0) wait = 4;
+                }
                 if (speed > 0 && stop <= dt * speed + 1e-3)
                 {
                     at = stops[next];
@@ -118,8 +163,21 @@ namespace Arrg.Regole.Isole
                 }
                 else at = (at + dt * speed) % length;
             }
-            else Serve(dt, closed);
+            else
+            {
+                Serve(dt, closed);
+                // Qualcuno è rimasto preso tra il carretto e un muro: chi guida va avanti di un paio di metri e lo lascia passare.
+                pinned = crowd.Pinned(this) ? pinned + dt : Math.Max(0, pinned - dt);
+                if (pinned > 3) { creep = 2.5; pinned = 0; }
+                if (halted >= 0 && creep > 0)
+                {
+                    if (Open(dt * Speed * 0.4)) { speed = Speed * 0.4; at = (at + dt * speed) % length; }
+                    creep -= dt * Speed * 0.4;
+                }
+            }
             Trace();
+            // Dietro a un altro che carica si aspetta il proprio turno.
+            if (halted >= 0 || behind) Idle = 0; else if (at == here) Idle += dt; else Idle = Math.Max(0, Idle - dt * 3);
             walked += dt * speed;
             gait += (speed / Speed - gait) * Math.Min(1, dt * 5);
         }
@@ -137,6 +195,53 @@ namespace Arrg.Regole.Isole
             if (halted > loaded + Rest && !closed) { halted = -1; heaving = 0; }
         }
 
+        /// <summary>Quanto può salire la via dei carri, quanto può pendere di lato e quanto può essere alto un gradino.</summary>
+        public const double Climb = 0.3, Lean = 0.3, Bump = 0.22;
+        /// <summary>Mezza larghezza del cassone con le ruote.</summary>
+        public const double Hull = 0.8;
+        /// <summary>I punti in cui un carretto non passerebbe bene: salite, gradini, terreno più alto da un lato, curve a zigzag. Uno per tipo e per tratto.</summary>
+        public static List<(Pt at, string text)> Bumps(Land land)
+        {
+            var found = new List<(Pt, string)>();
+            var crowd = new Crowd();
+            var seen = new HashSet<Course>();
+            foreach (var w in Of(land, crowd))
+            {
+                w.Leave();
+                if (!seen.Add(w.course)) continue;
+                // La parte più larga del carro contro le piante vere, alambicchi e barili compresi, lungo tutto il giro.
+                double inside = 0; Pt hit = default;
+                for (var s = 0.0; s < w.course.length; s += 0.25)
+                {
+                    var p = w.course.At(s).at;
+                    if (land.obstacles.Hit(p.x, p.z, Hull)) { inside += 0.25; hit = p; }
+                }
+                if (inside > 0) found.Add((hit, $"un carretto passa dentro qualcosa per {inside:0.0} metri"));
+                (double much, Pt at) climb = default, lean = default, bump = default, zig = default;
+                var n = (int)(w.course.length / 0.5);
+                var ys = new double[n];
+                for (var i = 0; i < n; i++) ys[i] = land.Ground(w.course.At(i * 0.5).at);
+                for (var i = 0; i < n; i++)
+                {
+                    var (p, h) = w.course.At(i * 0.5);
+                    var rise = Math.Abs(ys[(i + 4) % n] - ys[i]) / 2;
+                    if (rise > climb.much) climb = (rise, p);
+                    var step = Math.Abs(ys[(i + 1) % n] + ys[(i + n - 1) % n] - 2 * ys[i]);
+                    if (step > bump.much) bump = (step, p);
+                    double sx = Math.Cos(h) * 0.8, sz = -Math.Sin(h) * 0.8;
+                    var side = Math.Abs(land.Ground(new Pt(p.x + sx, p.z + sz)) - land.Ground(new Pt(p.x - sx, p.z - sz))) / 1.6;
+                    if (side > lean.much) lean = (side, p);
+                    var turn = Math.Abs(Math.Atan2(Math.Sin(w.course.At((i + 3) % n * 0.5).heading - h), Math.Cos(w.course.At((i + 3) % n * 0.5).heading - h)));
+                    if (turn > zig.much) zig = (turn, p);
+                }
+                if (climb.much > Climb) found.Add((climb.at, $"la strada dei carri sale del {climb.much * 100:0}%"));
+                if (bump.much > Bump) found.Add((bump.at, $"la strada dei carri ha un gradino di {bump.much * 100:0} centimetri"));
+                if (lean.much > Lean) found.Add((lean.at, $"la strada dei carri pende di lato del {lean.much * 100:0}%"));
+                if (zig.much > 1.75) found.Add((zig.at, $"la strada dei carri gira di {zig.much * 180 / Math.PI:0} gradi in un metro e mezzo"));
+            }
+            return found;
+        }
+
         /// <summary>I carretti di un'isola: uno o due per ogni strada tra due porti, o tra il paese e un magazzino lontano.</summary>
         public static List<Wagon> Of(Land land, Crowd crowd)
         {
@@ -149,18 +254,19 @@ namespace Arrg.Regole.Isole
                 for (var k = 0; k < (course.length / 2 > Long ? 2 : 1); k++) all.Add(new Wagon(land, crowd, a, b, course, stops, (0.2 + k * 0.5) * course.length % course.length, seed + k * 7));
             }
             var n = 0;
-            foreach (var r in land.roads) Trip(r.a, r.b, r.a.depot == null || r.b.depot == null || r.a.depot == r.b.depot ? r.path : Between(r.path, r.a.depot.yard, r.b.depot.yard), n++);
+            foreach (var r in land.roads) Trip(r.a, r.b, r.a.depot == null || r.b.depot == null || r.a.depot == r.b.depot ? r.path : Between(r.path, r.a.depot.yard, r.b.depot.yard, land.Tidier), n++);
             foreach (var q in land.quarters)
                 if (q.depot != null && !land.roads.Exists(r => r.a == q || r.b == q)) Trip(q, q, land.walks.Path(q.At(18.6, 1), q.depot.yard), n++);
             return all;
         }
 
         /// <summary>Dalla porta di un magazzino all'altra, restando sulla strada. Se uno è lontano dalla via si va da un paese all'altro.</summary>
-        static List<Pt> Between(List<Pt> path, Pt a, Pt b)
+        static List<Pt> Between(List<Pt> path, Pt a, Pt b, bool straight)
         {
             int Nearest(Pt p) { var best = 0; for (var i = 1; i < path.Count; i++) if (M.Distance(path[i], p) < M.Distance(path[best], p)) best = i; return best; }
             int i0 = Nearest(a), j0 = Nearest(b);
             if (i0 >= j0 || M.Distance(path[i0], a) > Aside || M.Distance(path[j0], b) > Aside) return path;
+            if (straight) return path.GetRange(i0, j0 - i0 + 1);
             var line = new List<Pt> { a };
             for (var i = i0 + 1; i < j0; i++) line.Add(path[i]);
             line.Add(b);
@@ -172,19 +278,70 @@ namespace Arrg.Regole.Isole
         {
             var line = new Course(path);
             double from = Bend * 1.6, to = line.length - Bend * 1.6;
+            var shifts = new[] { 1, 0.75, 0.5, 0.25, 0, 1.3, -0.4, -0.8, 1.7, -1.2, 2.2, -1.7, -2.2 };
             Pt Side(double s, double side)
             {
                 var (p, way) = line.At(s);
+                if (land.Tidier)
+                {
+                    // Di solito al suo posto; dove un edificio sporge ci si stringe verso il mezzo, e se serve si passa dall'altra parte.
+                    Pt best = default;
+                    foreach (var room in new[] { Hull + 0.25, Hull + 0.05 })
+                        foreach (var k in shifts)
+                        {
+                            var q = new Pt(p.x - Math.Cos(way) * side * k, p.z + Math.Sin(way) * side * k);
+                            if (k == 1) best = q;
+                            if (!land.obstacles.Hit(q.x, q.z, room)) return q;
+                        }
+                    return best;
+                }
                 return land.Skirt(new Pt(p.x - Math.Cos(way) * side, p.z + Math.Sin(way) * side), Room);
+            }
+            // Si gira dove la curva ci sta tutta: se in fondo c'è un muro ci si ferma prima.
+            if (land.Tidier)
+            {
+                bool Round(double s, int way)
+                {
+                    var bow = new List<Pt> { Side(s - 1.6 * way, Apart * way) };
+                    bow.AddRange(Bow(s, way));
+                    bow.Add(Side(s - 1.6 * way, -Apart * way));
+                    var c = new Course(Trails.Soften(bow));
+                    for (var d = 0.0; d < c.length; d += 0.3) { var p = c.At(d).at; if (land.obstacles.Hit(p.x, p.z, Hull + 0.05) || land.Ground(p) < 0.3) return false; }
+                    return true;
+                }
+                double span = to - from, last = to, first = from;
+                while (last > from + span * 0.65 && !Round(last, 1)) last -= 0.8;
+                if (last > from + span * 0.65) to = last;
+                while (first < from + span * 0.35 && !Round(first, -1)) first += 0.8;
+                if (first < from + span * 0.35) from = first;
             }
             var steps = Math.Max(2, M.RoundInt((to - from) / 1.6));
             var there = new List<Pt>();
             var home = new List<Pt>();
+            var Lane = land.Tidier ? Apart : Wagon.Lane;
             for (var i = 0; i <= steps; i++)
             {
                 there.Add(Side(from + (to - from) * i / steps, Lane));
                 home.Add(Side(to - (to - from) * i / steps, -Lane));
             }
+            // Dove la via gira stretto i punti della corsia interna tornano indietro: si tolgono.
+            void Clean(List<Pt> lane)
+            {
+                if (!land.Tidier) return;
+                for (var again = true; again && lane.Count > 6;)
+                {
+                    again = false;
+                    for (var i = 1; i < lane.Count - 1; i++)
+                    {
+                        Pt p = lane[i - 1], q = lane[i], r = lane[i + 1];
+                        double ax = q.x - p.x, az = q.z - p.z, bx = r.x - q.x, bz = r.z - q.z, la = M.Hypot(ax, az), lb = M.Hypot(bx, bz);
+                        if (la > 0.5 && lb > 0.5 && ax * bx + az * bz > 0.5 * la * lb) continue;
+                        lane.RemoveAt(i); again = true; i--;
+                        if (i < 1) i = 0;
+                    }
+                }
+            }
+            Clean(there); Clean(home);
             // La curva in fondo, a goccia: si allarga a destra e rientra da sinistra.
             IEnumerable<Pt> Bow(double s, int way)
             {
@@ -203,19 +360,27 @@ namespace Arrg.Regole.Isole
             // Ci si ferma dove finisce la strada, prima della curva, ma mai davanti a una porta.
             var doors = new List<Pt>();
             foreach (var q in land.quarters) foreach (var h in land.Homes(q)) for (var out_ = 0; out_ < 3; out_++) doors.Add(Land.DoorOf(h, q.port.owner, out_ * 0.8));
-            double Stop(double s)
+            // Nemmeno davanti a un magazzino: lì passa tutto il paese.
+            foreach (var q in land.quarters) if (q.depot != null) for (var out_ = 3.4; out_ < 5.5; out_ += 1) { doors.Add(Land.Facing(q.depot.spot, q.depot.yaw, 0.7, out_)); doors.Add(Land.Facing(q.depot.spot, q.depot.yaw, -0.7, out_)); }
+            // Di fianco deve restare da passare: chi va a piedi non può aspettare che riparta.
+            double Stop(double s) => Halt(s, true) ?? Halt(s, false) ?? s;
+            double? Halt(double s, bool beside)
             {
-                for (var back = 0.0; back < Math.Min(16, far / 3); back += 0.5)
+                for (var back = 0.0; back < Math.Min(beside ? 24 : 16, far / 3); back += 0.5)
                 {
                     var free = true;
                     foreach (var (behind, core) in train)
                     {
                         var p = course.At((s - back - behind * 1.1 + course.length) % course.length).at;
                         foreach (var d in doors) if (M.Distance(p, d) < core + 0.85) free = false;
+                        if (!beside || !free) continue;
+                        var h = course.At((s - back - behind * 1.1 + course.length) % course.length).heading;
+                        bool Beside(int k) { for (var w = 0.55; w < 1.3; w += 0.3) if (land.obstacles.Hit(p.x + Math.Cos(h) * k * (core + w), p.z - Math.Sin(h) * k * (core + w), 0.42)) return false; return land.Ground(new Pt(p.x + Math.Cos(h) * k * (core + 1), p.z - Math.Sin(h) * k * (core + 1))) > 0.5; }
+                        if (!Beside(1) && !Beside(-1)) free = false;
                     }
                     if (free) return s - back;
                 }
-                return s;
+                return null;
             }
             return (course, new[] { Stop(far - 0.5), Stop(far + (course.length - 2 * far) / 2 + far - 0.5) });
         }

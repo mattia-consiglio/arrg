@@ -27,6 +27,8 @@ namespace Arrg.Regole
         public Sea sea;
         public List<Island> islands;
         public List<Port> ports;
+        /// <summary>Le isole che si sono corrette da sole alla nascita, e come.</summary>
+        public Dictionary<int, Atlas.Mend> mends;
         /// <summary>Chi ci vive. Si calcola solo quando il mare si apre.</summary>
         public Func<(List<Lair> lairs, List<EnemySpawn> spawns)> dwellers;
 
@@ -36,12 +38,13 @@ namespace Arrg.Regole
             var info = Seas.Of(number);
             var map = saved?.map ?? (number == 1 ? firstMap : Seas.MapOf(firstMap, number));
             var generated = saved?.generated ?? true;
-            var atlas = trial != null && number == 1 ? trial.Draw() : generated ? Atlas.Generate(map) : Atlas.First;
+            var atlas = trial != null && number == 1 ? trial.Draw() : generated ? Atlas.Generate(map, rules) : Atlas.First;
             var at = Chart.OriginOf(number);
             var lands = number == 1 ? Names.Islands(map, Chart.IslandsEach) : Names.FarIslands(firstMap, number, Chart.IslandsEach);
             var harbours = number == 1 ? Names.Ports(map, Chart.PortsEach) : Names.FarPorts(firstMap, number, Chart.PortsEach);
             return new Shore
             {
+                mends = atlas.mends.ToDictionary(m => Chart.IdIn(number, m.Key, Chart.IslandsEach), m => m.Value),
                 sea = new Sea { info = info, map = map, generated = generated, open = open, beaten = saved?.beaten ?? false },
                 islands = atlas.islands.Select((island, i) => new Island
                 {

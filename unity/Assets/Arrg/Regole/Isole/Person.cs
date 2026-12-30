@@ -45,6 +45,8 @@ namespace Arrg.Regole.Isole
         public int chips = -1;
         /// <summary>Non si sposta per far passare.</summary>
         public bool firm;
+        /// <summary>Calata la sera si lascia a metà: camminare verso il lavoro, aspettare, lavorare all'aperto. Non chi è dentro una porta, una galleria o su un molo.</summary>
+        internal bool loose;
         /// <summary>Quanti metri si sono fatti lungo una linea.</summary>
         public Action<double> each;
         /// <summary>Al chiuso, finché non dice di uscire.</summary>
@@ -63,7 +65,7 @@ namespace Arrg.Regole.Isole
     public interface IGround
     {
         /// <summary>Trova la strada.</summary>
-        List<Pt> Reach(Pt a, Pt b);
+        List<Pt> Reach(Pt a, Pt b, Person who);
         /// <summary>Dove poggiano i piedi.</summary>
         double Floor(Pt p);
         /// <summary>C'è posto per tenere la destra, qui e poco più avanti?</summary>
@@ -151,6 +153,8 @@ namespace Arrg.Regole.Isole
         /// <summary>In una calca: quando tocca a lui uscire, 0 adesso, -1 se non è in una calca. E da che parte.</summary>
         internal int turn = -1;
         internal double outward;
+        /// <summary>Quante volte ha finito un giro del suo lavoro, è uscito di casa e ci è tornato, e quanti carichi ha consegnato.</summary>
+        public int rounds, outs, backs, carried;
         internal Pt Line => new Pt(lineX, lineZ);
         /// <summary>Per quanto ancora fa di testa sua: da quella parte non si passava.</summary>
         double spare;
@@ -255,7 +259,7 @@ namespace Arrg.Regole.Isole
             double ax = 0, az = 0;
             if (walking && gone > tight && ground.Open(new Pt(lineX, lineZ), way))
             {
-                var wide = Math.Min(1, Math.Min(gone / 2, (course.length - gone) / 2)) * (Right + (luck - 0.5) * 0.5);
+                var wide = Math.Min(1, Math.Min(gone / 2, (course.length - gone) / 2)) * (Right + (luck - 0.5) * 0.8);
                 ax = -Math.Cos(way) * wide; az = Math.Sin(way) * wide;
             }
             // Chi si era scostato molto rientra piano, senza scatti.
@@ -366,6 +370,9 @@ namespace Arrg.Regole.Isole
             var far = Math.Max(M.Distance(a, b), 1e-3);
             return M.Distance(a, At) > 0.9 ? (Pt?)null : new Pt(a.x + (a.x - b.x) / far * 1.7, a.z + (a.z - b.z) / far * 1.7);
         }
+
+        /// <summary>Spostato di lato da un carretto: tiene la sua strada e la riprende appena è passato.</summary>
+        internal void Shift(Pt to) => Settle(course != null && act != null && act.kind != Act.Kind.Do ? Line : to, to);
 
         /// <summary>Chi sta fermo senza attrezzi in mano fa posto a chi deve passare.</summary>
         void GiveWay(double dt, IGround ground)
@@ -516,6 +523,19 @@ namespace Arrg.Regole.Isole
         /// <summary>Finito di camminare: si riparte da dove si è davvero.</summary>
         void Stop() { act = null; stuck = 0; Settle(At, At); }
 
+        /// <summary>Sta fermo in mezzo alla strada: chi arriva dopo gli gira attorno invece di mettersi in coda.</summary>
+        internal bool InTheWay => !hidden && still > 0.6;
+        /// <summary>I suoi gusti nel scegliere la strada.</summary>
+        internal int Taste => 1 + (int)(luck * 997) % Trails.Tastes;
+
+        /// <summary>È sera: chi può lascia lì e va a casa.</summary>
+        internal void Dusk()
+        {
+            if (act == null || !act.loose || retry.Exists(a => !a.loose)) return;
+            retry.Clear();
+            Stop();
+        }
+
         void Begin(IGround ground)
         {
             if (retry.Count > 0) { act = retry[0]; retry.RemoveAt(0); }
@@ -532,7 +552,7 @@ namespace Arrg.Regole.Isole
             lead = far > 0.05 ? far : 0;
             // Per raggiungere il posto di lavoro si cammina e basta: l'attrezzo si usa da lì in poi.
             if (lead > 0.25) gesture = Gesture.None;
-            if (act.kind == Act.Kind.To) course = new Course(ground.Reach(here, act.to));
+            if (act.kind == Act.Kind.To) course = new Course(ground.Reach(here, act.to, this));
             else if (lead == 0) course = new Course(act.along);
             else
             {

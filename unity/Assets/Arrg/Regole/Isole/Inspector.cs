@@ -7,7 +7,7 @@ namespace Arrg.Regole.Isole
     /// <summary>Un difetto di un'isola: cosa non va e dove.</summary>
     public sealed class Flaw
     {
-        public enum Kind { Overlap, Hanging, Wet, Door, Road, Depot, Tree, Field, Stuck, Merged, Crossed, Buried, Crammed }
+        public enum Kind { Overlap, Hanging, Wet, Door, Road, Depot, Tree, Field, Stuck, Merged, Crossed, Buried, Crammed, Late, Idle, Cart, Clash, Rough, Pond }
         public Kind kind;
         public string text;
         public Pt at;
@@ -23,7 +23,7 @@ namespace Arrg.Regole.Isole
         {
             Flaw.Kind.Overlap => "Edifici uno nell'altro", Flaw.Kind.Hanging => "Edifici sospesi", Flaw.Kind.Wet => "Edifici nell'acqua", Flaw.Kind.Door => "Porte bloccate",
             Flaw.Kind.Road => "Strade che mancano", Flaw.Kind.Depot => "Magazzini isolati", Flaw.Kind.Tree => "Alberi sui sentieri", Flaw.Kind.Field => "Campi che mancano",
-            Flaw.Kind.Stuck => "Gente bloccata", Flaw.Kind.Crammed => "Gente ammassata all'inizio", Flaw.Kind.Buried => "Sentieri sotto gli edifici", Flaw.Kind.Merged => "Gente che si attraversa", _ => "Gente dentro le cose",
+            Flaw.Kind.Stuck => "Gente bloccata", Flaw.Kind.Crammed => "Gente ammassata all'inizio", Flaw.Kind.Late => "Gente fuori la notte", Flaw.Kind.Idle => "Giornate incomplete", Flaw.Kind.Pond => "Gente o piante nella fonte", Flaw.Kind.Cart => "Carretti fermi senza motivo", Flaw.Kind.Clash => "Carretti uno nell'altro", Flaw.Kind.Rough => "Strade dei carri sconnesse", Flaw.Kind.Buried => "Sentieri sotto gli edifici", Flaw.Kind.Merged => "Gente che si attraversa", _ => "Gente dentro le cose",
         };
 
         static bool Built(Prop p) => p.kind is PropKind.House or PropKind.Tower or PropKind.Slip or PropKind.Depot or PropKind.Work or PropKind.Annex or PropKind.Mill;
@@ -109,6 +109,8 @@ namespace Arrg.Regole.Isole
             var joined = new HashSet<Quarter>(land.quarters.Take(1));
             for (var grown = true; grown;) { grown = false; foreach (var r in land.roads) if (joined.Contains(r.a) != joined.Contains(r.b)) { joined.Add(r.a); joined.Add(r.b); grown = true; } }
             foreach (var q in land.quarters) if (!joined.Contains(q)) Say(Flaw.Kind.Road, q.At(18.6, 1), $"{q.port.name} non ha una strada verso gli altri porti");
+            foreach (var p in land.props) if (p.kind == PropKind.Plant && land.InPond(p.At)) Say(Flaw.Kind.Pond, p.At, "una pianta di terra cresce nell'acqua della fonte");
+            foreach (var (at, text) in Wagon.Bumps(land)) Say(Flaw.Kind.Rough, at, text);
             foreach (var p in land.props)
                 if (p.kind is PropKind.Plant or PropKind.Rock && land.OnPath(p.At, p.kind == PropKind.Plant && p.small ? 0.3 : p.trunk * p.scale)) Say(Flaw.Kind.Tree, p.At, $"{(p.kind == PropKind.Rock ? "un masso" : p.small ? "un cespuglio" : "un albero")} in mezzo a un sentiero");
             return flaws;
@@ -128,6 +130,10 @@ namespace Arrg.Regole.Isole
 
         static double Width(Person p) => (p.trade == Trade.Child ? 0.26 : p.woman ? 0.35 : 0.31) * p.size;
 
+        /// <summary>Una giornata intera e la mattina dopo, in secondi di gioco.</summary>
+        public const double WholeDay = Monsters.Day * 1.15;
+        const double Morning = Monsters.Day * 0.1, Bedtime = 120;
+
         /// <summary>Fa vivere l'isola per un po' e segna chi resta bloccato, chi si attraversa e chi passa dentro le cose. Ogni difetto si dice una volta sola.</summary>
         public static List<Flaw> Live(Land land, double seconds, Func<bool> stop = null)
         {
@@ -139,9 +145,21 @@ namespace Arrg.Regole.Isole
             var inside = new Dictionary<Person, int>();
             void Say(Flaw.Kind kind, Pt at, string text) { if (said.Add((kind, (int)Math.Floor(at.x / 4), (int)Math.Floor(at.z / 4)))) flaws.Add(new Flaw { kind = kind, at = at, text = text }); }
             var steps = (int)(seconds * 10);
+            var dark = 0.0;
+            var abed = false;
             for (var i = 0; i < steps && stop?.Invoke() != true; i++)
             {
-                var hour = new Hour { rest = i > steps * 0.65 && i < steps * 0.8, work = true, step = true, ship = i % 900 > 300 };
+                // Con una giornata intera l'alba e il tramonto sono quelli veri: si comincia a metà mattina e si finisce la mattina dopo.
+                var whole = seconds >= Monsters.Day;
+                var night = whole ? Monsters.IsNight(i * 0.1 + Morning) : i > steps * 0.65 && i < steps * 0.8;
+                var hour = new Hour { rest = night, work = !night, step = !night, ship = i % 900 > 300 };
+                if (whole && night) dark += 0.1;
+                // Dopo tre minuti di buio sono tutti a casa, tranne il guardiano.
+                if (whole && night && dark >= Bedtime && !abed)
+                {
+                    abed = true;
+                    foreach (var f in folks) foreach (var p in f.people) if (!p.hidden && p.trade != Trade.Watch) Say(Flaw.Kind.Late, p.At, $"una persona è ancora fuori dopo {Bedtime:0} secondi di buio");
+                }
                 foreach (var f in folks) f.Update(i * 0.1, 0.1, hour);
                 foreach (var w in wagons) w.Update(i * 0.1, 0.1, hour.rest, wagons);
                 if (i == 0)
@@ -153,10 +171,18 @@ namespace Arrg.Regole.Isole
                         if (many > 6 && many * 2 > there.Count) Say(Flaw.Kind.Crammed, worst.At, $"{many} persone su {there.Count} cominciano nello stesso punto");
                     }
                 if (i < 20) continue; // appena nati si sistemano
+                for (var k = 0; k < wagons.Count; k++)
+                {
+                    var w = wagons[k];
+                    if (w.Idle > 25) Say(Flaw.Kind.Cart, new Pt(w.x, w.z), $"un carretto è fermo da {w.Idle:0} secondi senza motivo, dopo {i / 10} secondi");
+                    for (var j = k + 1; j < wagons.Count; j++)
+                        if (w.discs.Any(d => wagons[j].discs.Any(e => M.Hypot(d.x - e.x, d.z - e.z) < d.core + e.core - 0.12))) Say(Flaw.Kind.Clash, new Pt(w.x, w.z), $"due carretti si toccano, dopo {i / 10} secondi");
+                }
                 var seen = folks.SelectMany(f => f.people).Where(p => !p.hidden).ToList();
                 for (var k = 0; k < seen.Count; k++)
                 {
                     var p = seen[k];
+                    if (land.InPond(p.At, -0.3)) Say(Flaw.Kind.Pond, p.At, $"una persona è nell'acqua della fonte, dopo {i / 10} secondi");
                     if (p.stuck > 12) Say(Flaw.Kind.Stuck, p.At, $"una persona resta ferma e non riesce a passare, dopo {i / 10} secondi");
                     var hit = p.Going && land.obstacles.Inside(p.x, p.z);
                     inside[p] = hit ? (inside.TryGetValue(p, out var n) ? n : 0) + 1 : 0;
@@ -166,6 +192,15 @@ namespace Arrg.Regole.Isole
                     foreach (var w in wagons) if (w.discs.Any(d => M.Hypot(d.x - p.x, d.z - p.z) < d.r + Width(p) - 0.25)) Say(Flaw.Kind.Merged, p.At, $"un carretto passa addosso a una persona, dopo {i / 10} secondi");
                 }
             }
+            if (seconds >= Monsters.Day && stop?.Invoke() != true)
+                foreach (var f in folks)
+                {
+                    // Ognuno deve aver fatto almeno un giro del suo mestiere, essere tornato a casa ed esserne uscito di nuovo.
+                    foreach (var p in f.people)
+                        if (p.rounds == 0 || p.backs == 0 || p.outs == 0) Say(Flaw.Kind.Idle, p.At, $"una persona di {f.quarter.port.name} in un giorno intero ha finito {p.rounds} giri di lavoro, è uscita {p.outs} volte e rientrata {p.backs}");
+                    foreach (var h in f.houses) if (!h.used && f.people.Count >= f.houses.Count) Say(Flaw.Kind.Idle, h.door, $"in un giorno intero nessuno è uscito da una casa di {f.quarter.port.name}");
+                    if (f.quarter.depot != null && f.people.Sum(p => p.carried) == 0) Say(Flaw.Kind.Idle, f.quarter.depot.yard, $"in un giorno intero nessuno ha portato niente al magazzino di {f.quarter.port.name}");
+                }
             foreach (var f in folks) f.Leave();
             return flaws;
         }
