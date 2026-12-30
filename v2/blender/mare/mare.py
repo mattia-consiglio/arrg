@@ -41,17 +41,17 @@ def catena(s, pts, g, c=0x4a4d54, passo=2.9):
 def boa(A, seme=1):
     """Una boa di legno dipinto, consumata dal sale, con la gabbia e la lanterna: il lume sta a due metri."""
     s = Mare(A, seme); R, B = rgb(0xb5402e), rgb(0xece2cc); s.lontano = .4
-    doghe(s, [(.02, -.52), (.46, -.50), (.80, -.05), (.83, .22), (.80, .32), (.58, .74), (.36, 1.16), (.30, 1.22)] if A else [(.44, -.5), (.82, .0), (.80, .32), (.80, .321), (.59, .74), (.59, .741), (.31, 1.22)], 22 if A else 10, lambda y: R if y <= .3201 or y > .7405 else B)
-    for y, r in ((.02, .822), (.70, .60), (1.12, .385)): s.tornio((0, y, 0), su, [(r - .01, 0), (r + .012, .004), (r + (.012 if y < .1 else -.016), .052), (r - .03, .056)] if A else [(r + .014, 0), (r - .012, .06)], rgb(FERRO_), FERRO, s.lati(44, 10), tappi=False)
+    doghe(s, [(.02, -.52), (.46, -.50), (.80, -.05), (.83, .22), (.80, .32), (.58, .74), (.36, 1.16), (.30, 1.22)] if A else [(.44, -.5), (.82, .0), (.80, .32), (.80, .321), (.59, .74), (.59, .741), (.31, 1.22)], 22 if A else 16, lambda y: R if y <= .3201 or y > .7405 else B)
+    for y, r in ((.02, .822), (.70, .60), (1.12, .385)): s.tornio((0, y, 0), su, [(r - .01, 0), (r + .012, .004), (r + (.012 if y < .1 else -.016), .052), (r - .03, .056)] if A else [(r + .010, 0), (r - .016, .06)], rgb(FERRO_), FERRO, s.lati(44, 16), tappi=False)
     if A:  # il cavo di canapa che fa da parabordo
         a = np.linspace(0, TAU, 121); s.tubo(np.stack([np.sin(a) * .845, .27 + .012 * np.sin(a * 5), np.cos(a) * .845], 1), .042, rgb(0xb99f6e), CORDA, 14, tappi=False, grana=(0, 0)); [s.tubo(np.stack([np.sin(k) * (.845 + .05 * np.cos(q)), .27 + .05 * np.sin(q), np.cos(k) * (.845 + .05 * np.cos(q))], 1), .010, rgb(0x8f7a52), CORDA, 6, tappi=False) for k in np.arange(6) / 6 * TAU for q in [np.linspace(0, TAU, 17)]]
-    else: s.tornio((0, .22, 0), su, [(.82, 0), (.885, .045), (.80, .10)], rgb(0xb99f6e), CORDA, 10, tappi=False)
-    s.tornio((0, 1.2, 0), su, [(.38, 0), (.38, .05), (.30, .08), (.01, .081)], rgb(FERRO_), FERRO, s.lati(40, 8)); n = 6 if A else 4; s.tornio((0, 1.27, 0), su, [(.2, 0), (.2, .26), (.26, .32), (.26, .38), (.01, .381)], rgb(RUGGINE), FERRO, s.lati(32, 7))
+    else: s.tornio((0, .22, 0), su, [(.82, 0), (.885, .045), (.80, .10)], rgb(0xb99f6e), CORDA, 16, tappi=False)
+    s.tornio((0, 1.2, 0), su, [(.38, 0), (.38, .05), (.30, .08), (.01, .081)], rgb(FERRO_), FERRO, s.lati(40, 12)); n = 6 if A else 4; s.tornio((0, 1.27, 0), su, [(.2, 0), (.2, .26), (.26, .32), (.26, .38), (.01, .381)], rgb(RUGGINE), FERRO, s.lati(32, 7))
     for i in range(n):
         a = i * TAU / n + .26; x, z = math.sin(a), math.cos(a); s.tubo([(x * .31, 1.24, z * .31), (x * .31, 2.32, z * .31)], .018, rgb(FERRO_), FERRO, s.lati(10, 3), tappi=False)
         if A: [s.pal((x * .34 + z * e, 1.27, z * .34 - x * e), [(.024, 0), (.022, .02), (0, .024)], RUGGINE, FERRO, 6) for e in (-.05, .05)]
     for y in ((1.52, 1.98, 2.26) if A else (1.98,)): s.tornio((0, y, 0), su, [(.312, 0), (.335, .012), (.335, .028), (.312, .04)] if A else [(.335, 0), (.335, .05)], rgb(FERRO_), FERRO, s.lati(40, 8), tappi=False)
-    s.tornio((0, 2.28, 0), su, [(.40, 0), (.42, .03), (.30, .15), (.15, .24), (.12, .27), (.12, .34), (.17, .36), (.05, .44), (.01, .441)] if A else [(.42, 0), (.15, .24), (.15, .34), (.02, .42)], rgb(FERRO_), FERRO, s.lati(40, 8))
+    s.tornio((0, 2.28, 0), su, [(.40, 0), (.42, .03), (.30, .15), (.15, .24), (.12, .27), (.12, .34), (.17, .36), (.05, .44), (.01, .441)] if A else [(.42, 0), (.15, .24), (.15, .34), (.02, .42)], rgb(FERRO_), FERRO, s.lati(40, 12))
     if A: q = np.linspace(-.3, math.pi + .3, 24); s.tubo(np.stack([np.cos(q) * .07, 2.74 + np.sin(q) * .08, 0 * q], 1), .013, rgb(FERRO_), FERRO, 8)
     s.tubo([(0, 1.65, 0), (0, 2.28, 0)], [.235, .235], rgb(0x9ab0ac), VETRO, s.lati(36, 7), tappi=False); s.tubo([(0, 1.66, 0), (0, 2.27, 0)], [.24, .24], rgb(0xffd27a), VETRO, s.lati(36, 7), tappi=False, dove='luci')
     if A: s.tornio((0, 1.66, 0), su, [(.1, 0), (.13, .03), (.12, .11), (.05, .14), (.045, .19), (0, .191)], rgb(0xd8a850), ORO, 24)
@@ -65,7 +65,7 @@ def alga(s, p, giu, seme):
     for i in range(9 if s.A else 2): x, z = r.normal(0, .05, 2); l = giu * r.uniform(.5, 1.1); t = np.linspace(0, 1, 9 if s.A else 3); s.tubo(np.stack([p[0] + x + .03 * np.sin(t * 5 + i), p[1] - t * l, p[2] + z + .03 * np.cos(t * 4 + i)], 1), (.012 if s.A else .03) * (1 - t * .8), rgb([0x4a5a2a, 0x3c4a24, 0x66702f][i % 3]), LISCIO, s.lati(6, 3), schiaccia=None)
 def barile(A, seme=1):
     """Un barile che galleggia coricato, zuppo, con un capo di cima e le alghe."""
-    s = Mare(A, seme); s.lontano = .4
+    s = Mare(A, seme); s.lontano = .4; s.doghe_botte = 14
     with s.at(0, .10, -.5, .0, 0, .5, 1.22): s.botte((0, 0, 0), 1., True, 0, 0x6f4a2c)
     a = np.linspace(0, TAU * 1.0, 60 if A else 11); s.tubo(np.stack([np.sin(a) * .435, .10 + np.cos(a) * .435, .05 + .02 * np.sin(a * 2)], 1), .020 if A else .03, rgb(0xc2ab7c), CORDA, s.lati(10, 3), tappi=False); t = np.linspace(0, 1, 30 if A else 5); s.tubo(np.stack([.40 + t * .55, .10 - .09 * np.minimum(1, t * 2.2), .05 + .22 * np.sin(t * 5) * t], 1), .020 if A else .03, rgb(0xb09a6c), CORDA, s.lati(10, 3))
     alga(s, (-.36, .0, .2), .4, 3); alga(s, (.3, -.1, -.25), .35, 5); bagna(s, .13, .75, (VETRO, FERRO)); return s

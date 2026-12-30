@@ -286,14 +286,14 @@ class Opera(Cantiere):
     # --- la roba intorno ---
     def botte(s, p, g=1., corica=False, yaw=0., c=0x9a693c):
         with s.at(*p, yaw, math.pi / 2 if corica else 0, scala=g):
-            H, r = .82, .34; pan = lambda t: r * (.80 + .22 * np.sin(math.pi * (.06 + np.asarray(t) * .88))); n = 18 if s.A else 9; y = np.linspace(0, 1, 11 if s.A else 4)
+            H, r = .82, .34; pan = lambda t: r * (.80 + .22 * np.sin(math.pi * (.06 + np.asarray(t) * .88))); n = 18 if s.A else getattr(s, 'doghe_botte', 9); y = np.linspace(0, 1, 11 if s.A else 4)
             if s.A:
                 for i in range(n):
                     a0, a1 = (i + .02) / n * TAU, (i + .98) / n * TAU; a = np.linspace(a0, a1, 4); R = pan(y)[:, None]; P = np.stack([np.sin(a) * R, y[:, None] * H * np.ones(4), np.cos(a) * R], -1); N = np.tile(np.stack([np.sin(a), 0 * a, np.cos(a)], -1), (len(y), 1, 1)); s.griglia(P, s.tono(c, .14), LEGNO, N=N, grana=np.stack([P[..., 1], a * r * np.ones_like(R)], -1) + s.r.uniform(0, 20, 2), dritto=True); Q = P * V(.9, 1, .9); s.griglia(np.stack([Q[-1], P[-1]]), rgb(c) * .8, LEGNO, verso=su)
                 for yy, e in ((H * .94, 1), (H * .06, -1)): s.tornio((0, yy, 0), (0, e, 0), [(float(pan(.95)) * .97, 0), (0, .001)], rgb(c) * .75, LEGNO, 32)
                 for q in range(5): s.box((-.24 + q * .12, H * .941, 0), (.115, .012, math.sqrt(max(.01, .27 ** 2 - (abs(-.24 + q * .12)) ** 2)) * 2), s.tono(c, .12), lungo=2)
             else: s.tornio((0, 0, 0), su, np.c_[pan(y), y * H], rgb(c), LEGNO, n)
-            for t in (.05, .24, .72, .90): a, b = float(pan(t)), float(pan(t + .07)); s.tornio((0, t * H, 0), su, [(a - .004, 0), (a + .008, .002), (b + .008, .055), (b - .004, .057)] if s.A else [(a + .012, 0), (b + .012, .06)], rgb(0x4a4c50), FERRO, s.lati(36, n), tappi=False)
+            for t in (.05, .24, .72, .90): a, b = float(pan(t)), float(pan(t + .07)); s.tornio((0, t * H, 0), su, [(a - .004, 0), (a + .008, .002), (b + .008, .055), (b - .004, .057)] if s.A else [(a + .006, 0), (b + .006, .06)], rgb(0x4a4c50), FERRO, s.lati(36, n), tappi=False)
             if s.A: s.pal((0, H * .5, float(pan(.5))), [(.035, -.01), (.03, .02), (0, .022)], 0xc9a064, LEGNO, 12, asse=(0, 0, 1))
     def cassetta(s, p, g=.7, yaw=0., c=0xa9804f):
         with s.at(*p, yaw):
@@ -383,16 +383,17 @@ class Opera(Cantiere):
     def corda_(s, a, b, r=.018, cala=.0, c=0xc2ab7c):
         n = s.lati(18, 4 if cala else 2); t = np.linspace(0, 1, n); P = V(*a) + (V(*b) - V(*a)) * t[:, None]; P[:, 1] -= cala * 4 * t * (1 - t); s.tubo(P, r, rgb(c), CORDA, s.lati(10, 3), tappi=False)
     # --- rocce ---
-    def roccia(s, creta, tinta=0x7f7a73, passo=.12, tri=1500, taglia=1., seme=1, extra=None, buccia=None):
+    def roccia(s, creta, tinta=0x7f7a73, passo=.12, tri=1500, taglia=1., seme=1, extra=None, buccia=None, morbida=False):
         """Un ammasso scolpito, spaccato a facce. La materia si stende da tre lati, così non si stira mai."""
         r = np.random.RandomState(seme); K = r.normal(0, 1, (7, 3)); K = unit(K) * np.array([.8, 1.1, 1.6, 2.3, 3.3, 5, 7.5])[:, None] / taglia; f = r.rand(7) * 9; am = np.array([.20, .17, .13, .10, .07, .04, .025]) * taglia
         def rugoso(P):
+            if morbida and not s.A: q = P @ K[:4].T + f[:4]; return (np.sin(q) @ am[:4]) * .55 + blocchi(P + .12 * taglia * np.sin(P[:, [1, 2, 0]] * 2.1 / taglia), 1.15 * taglia, seme) * .22 + (extra(P) if extra else 0)  # un'altura intera: i gradini fini, diradati, si accavallano e la bucano
             q = P @ K.T + f; v = (np.abs(((q / np.pi) % 2) - 1) * 2 - 1) @ am; st = np.sin(P @ V(.3, 5.5, .8) / taglia + np.sin(P[:, 0] / taglia)) * .03 * taglia; return v * .45 + st + blocchi(P + .12 * taglia * np.sin(P[:, [1, 2, 0]] * 2.1 / taglia), 1.15 * taglia, seme) * .50 + (blocchi(P, .42 * taglia, seme + 5) * .40 if s.A else 0) + (extra(P) if extra else 0)
         P, N, F = intero(*creta.pelle(passo * (1 if s.A else 1.7), rugoso))
         if not s.A and buccia:  # un masso da solo: la buccia, a giri e fette, che non si piega mai su se stessa. I solchi seguono la forma vera
             from unity import guscio
             Q, T = guscio(P, np.concatenate([F[:, [0, 1, 2]], F[:, [0, 2, 3]]]), *buccia); g_ = np.cross(Q[T[:, 1]] - Q[T[:, 0]], Q[T[:, 2]] - Q[T[:, 0]]); m_ = Q[T].mean(1) - Q.mean(0); T = np.where((g_ * m_).sum(1)[:, None] < 0, T[:, ::-1], T); g_ = np.where((g_ * m_).sum(1)[:, None] < 0, -g_, g_); N = np.zeros_like(Q); [np.add.at(N, T[:, i], g_) for i in range(3)]; P, N, F = Q, unit(N), np.c_[T, T[:, 2]]
-        elif not s.A: Q, T = dirada(P, F, tri); N = N[vicini(Q, P)]; P = Q; F = np.c_[T, T[:, 2]]
+        elif not s.A: Q, T = dirada(P, F, tri); g_ = np.cross(Q[T[:, 1]] - Q[T[:, 0]], Q[T[:, 2]] - Q[T[:, 0]]); N = np.zeros_like(Q); [np.add.at(N, T[:, i], g_) for i in range(3)]; P, N, F = Q, unit(N), np.c_[T, T[:, 2]]  # la normale è quella della forma dirada: copiata dal punto vicino, nelle pieghe guardava dall'altra parte e faceva triangoli neri
         n0 = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); ax = np.abs(n0 * V(1, .9, 1)).argmax(1); c = rgb(tinta) if isinstance(tinta, int) else tinta; giu = P[:, 1]; T = c * (.72 + .28 * smooth(-.3, 1.2, giu - giu.min()))[:, None] * (1 + .10 * np.sin(P @ K[0] * 1.3 + 2))[:, None] * (1 + smooth(.5, .95, N[:, 1]) * .16)[:, None]
         for k in range(3):
             f_ = F[ax == k]

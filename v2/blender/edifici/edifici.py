@@ -421,14 +421,14 @@ def miniera(A, seme=1, oro=False):
     for c, g in (((0, .8, -5.4), (6.6, 5.6, 4.4)), ((-5.2, .2, -3.4), (3.8, 4.2, 3.6)), ((5.4, 0, -3.6), (3.9, 3.6, 3.6)), ((-2.3, 4, -3.2), (2.9, 2.2, 2.4)), ((2.4, 3.9, -3.1), (2.7, 2.1, 2.4)), ((-8.6, -.4, -4.4), (2.5, 2.2, 2.3)), ((8.6, -.5, -5), (2.7, 2.1, 2.5)), ((2.5, -.4, -9), (4.2, 2.9, 2.7)), ((-3.4, -.2, -8.4), (3., 3.1, 2.6)), ((-3.1, .4, .1), (1.9, 3.2, 2.2)), ((3.2, .3, 0), (2., 2.9, 2.1)), ((.2, 4.3, -.3), (2.8, 1.5, 1.9)), ((-4.6, -.3, 1.7), (1.4, 1.4, 1.2)), ((4.8, -.3, 1.5), (1.3, 1.1, 1.2))): k.uovo(c, g, .30)
     def vuota(P): return 0 * P[:, 0]
     k.osso((0, 1.2, 6), (0, 1.3, -4.4), 1.62, 1.6, (1, 1, 1), .12, togli=True); k.osso((-1.1, .3, 6), (-1.1, .5, -4.4), .75, .75, (1, 1, 1), .1, togli=True); k.osso((1.1, .3, 6), (1.1, .5, -4.4), .75, .75, (1, 1, 1), .1, togli=True); k.osso((0, 2.4, 6), (0, 2.5, -4.4), 1.0, 1.0, (1.5, 1, 1), .1, togli=True)
-    s.roccia(k, 0x7f7a73, .11 if A else .13, 3000, 1.5, 3); n = 7
+    s.roccia(k, 0x7f7a73, .11 if A else .17, 3400, 1.5, 3, morbida=True); n = 7
     for i in range(6):  # dentro: roccia scura, terra battuta e puntelli
         z0, z1 = (GALL['da'] + (GALL['a'] - GALL['da']) * q / 6 for q in (i, i + 1)); lu = max(.03, 1 - i / 4) ** 2; T = lambda c: rgb(c) * lu; y0, y1 = sale(z0), sale(z1); w = m + .35
         for e in (-1, 1): s.griglia(np.array([[(e * w, -.3, z0), (e * w, -.3, z1)], [(e * w, h + .3, z0), (e * w, h + .3, z1)]]), T(0x77706a), ROCCIA, verso=V(-e, 0, 0), N=np.tile(V(-e, 0, 0), (2, 2, 1)))
         s.griglia(np.array([[(-w, .02 + y0, z0), (w, .02 + y0, z0)], [(-w, .02 + y1, z1), (w, .02 + y1, z1)]]), T(0x7a5c40), TERRA, verso=su, N=np.tile(su, (2, 2, 1))); s.griglia(np.array([[(-w, h + .25, z0), (w, h + .25, z0)], [(-w, h + .25, z1), (w, h + .25, z1)]]), T(0x4a3826), LEGNO, verso=-su, N=np.tile(-su, (2, 2, 1)))
         if i % 2 or i > 4: continue
         for e in (-1, 1): s.trave((e * (m + .06), -.3, z0 - .2), (e * (m - .10), h - .1, z0 - .2), .32, .32, T(0x6a4c34)); s.trave((e * (m - .05), h - .95, z0 - .2), (e * (m - .8), h - .15, z0 - .2), .16, .18, T(0x6a4c34), sopra=V(0, 0, 1))
-        s.trave((-m - .35, h, z0 - .2), (m + .35, h, z0 - .2), .34, .36, T(0x6a4c34))
+        s.trave((-m - .38, h, z0 - .2), (m + .38, h, z0 - .2), .34, .36, T(0x6a4c34))
     s.griglia(np.array([[(-m - .4, 0, GALL['a']), (m + .4, 0, GALL['a'])], [(-m - .4, h + .3, GALL['a']), (m + .4, h + .3, GALL['a'])]]), rgb(0x020202), LISCIO, verso=V(0, 0, 1))
     s.sassi([(e * (m + .5 + r.rand() * 2.6), .12, GALL['da'] + .2 + r.rand() * 1.7, .12 + r.rand() ** 2 * .3) for e in (-1, 1) for _ in range(16 if A else 8)])
     s.lanterna((m - .42, h - .95, GALL['da'] + .10)); s.trave((m - .42, h - .45, GALL['da'] + .1), (m - .42, h + .12, GALL['da'] + .1), .03, .03, FERRAIO, FERRO); s.lume((0, 2.2, -.8), 1.4)
@@ -660,7 +660,7 @@ def lampione(A, seme=1):
     s.trave((0, 2.46, -.10), (0, 2.46, .52), .075, .085, TRAVE); s.trave((0, 2.05, .05), (0, 2.42, .36), .055, .06, TRAVE, sopra=V(1, 0, 0)); s.lanterna((0, 1.93, .42), .95)
     if A:
         q = np.linspace(0, TAU, 25); s.tubo(np.stack([np.sin(q) * .03, 2.40 + np.cos(q) * .035, .42 + 0 * q], 1), .006, rgb(FERRAIO), FERRO, 8, tappi=False); [s.pal((e * .068, y, .0), [(.014, 0), (.012, .006), (0, .008)], FERRAIO, FERRO, 8, asse=(e, 0, 0)) for e in (-1, 1) for y in (2.44, 2.50)]; [s.box((0, y, 0), (.142, .035, .142), FERRAIO, FERRO, .004) for y in (.18, 1.9)]
-    s.sassi([(math.sin(a) * .16, .03, math.cos(a) * .16, .055 + .02 * math.sin(a * 3)) for a in np.arange(9 if A else 0) * TAU / 9]); return s
+    s.sassi([(math.sin(a) * .16, .03, math.cos(a) * .16, .055 + .02 * math.sin(a * 3) + (0 if A else .02)) for a in (np.arange(9) * TAU / 9 if A else np.arange(5) * TAU / 5)]); return s
 def pozzo_solo(A, seme=1):
     """Il pozzo del villaggio, con il tetto, il verricello e il secchio."""
     s = Opera(A, seme); pozzo(s); r = np.random.RandomState(3); s.sassi([(math.sin(a) * 1.22, .03, math.cos(a) * 1.22, r.uniform(.05, .12)) for a in r.rand(26 if A else 9) * TAU], 0x9a9488); return s
@@ -668,21 +668,26 @@ def rotaie(s, P, D):
     """Due rotaie di ferro lungo la linea `P`, con il verso laterale `D`."""
     for e in (-1, 1):
         Q = P + D * e * .52; T = np.gradient(Q, axis=0); T = unit(T); n = len(Q); G = []
-        for u, h in ((-.035, .06), (-.035, .075), (-.016, .085), (-.016, .135), (-.03, .145), (-.03, .172), (.03, .172), (.03, .145), (.016, .135), (.016, .085), (.035, .075), (.035, .06)) if s.A else ((-.035, .05), (-.035, .172), (.035, .172), (.035, .05)): G.append(Q + D * u + su * h)
-        G = np.stack(G); C = rgb(0x6a5a50)[None, None] * np.ones((*G.shape[:2], 1)); C[(5 if s.A else 1):(7 if s.A else 3)] = rgb(0xa9adb2); N = np.stack([D * (-1 if k < len(G) / 2 else 1) for k in range(len(G))]); s.griglia(G, C, FERRO, verso=None, N=N if not s.A else None, grana=np.stack([np.arange(n)[None] * .2 * np.ones((len(G), 1)), np.arange(len(G))[:, None] * .03 * np.ones(n)], -1))
+        for u, h in ((-.035, .06), (-.035, .075), (-.016, .085), (-.016, .135), (-.03, .145), (-.03, .172), (.03, .172), (.03, .145), (.016, .135), (.016, .085), (.035, .075), (.035, .06)): G.append(Q + D * u + su * h)
+        G = np.stack(G); C = rgb(0x6a5a50)[None, None] * np.ones((*G.shape[:2], 1)); C[5:7] = rgb(0xa9adb2); s.griglia(G, C, FERRO, verso=None, grana=np.stack([np.arange(n)[None] * .2 * np.ones((len(G), 1)), np.arange(len(G))[:, None] * .03 * np.ones(n)], -1))
+def teste(s, P, D):
+    """Chiude le teste delle rotaie, che altrimenti si vedono vuote."""
+    for e in (-1, 1):
+        for k, v in ((0, -1), (-1, 1)):
+            q = P[k] + D[k] * e * .52; d = np.cross(D[k], su) * -v; U = [(-.035, .06), (-.035, .075), (-.016, .085), (-.016, .135), (-.03, .145), (-.03, .172)]; G = np.array([[q + D[k] * u * w + su * h for w in (1, -1)] for u, h in U]); s.griglia(G, rgb(0x6a5a50), FERRO, verso=d, N=np.tile(d, (6, 2, 1)))
 def binario(A, seme=1):
     """Un tratto di binari di due metri; il seme 2 è la curva: un ottavo di giro con raggio 2,55 metri, sempre lungo due metri."""
     s = Opera(A, seme); r = s.r; n = 3
     if seme == 2: R = 2 / (math.pi / 4); f = lambda t: (np.stack([R - R * np.cos(t * math.pi / 4), 0 * t, R * np.sin(t * math.pi / 4) - 1], -1), np.stack([np.cos(t * math.pi / 4), 0 * t, -np.sin(t * math.pi / 4)], -1))
     else: f = lambda t: (np.stack([0 * t, 0 * t, t * 2 - 1], -1), np.stack([1 + 0 * t, 0 * t, 0 * t], -1))
-    t = np.linspace(0, 1, (25 if A else 5) if seme == 2 else 2 if not A else 9); rotaie(s, *f(t))
+    t = np.linspace(0, 1, (25 if A else 5) if seme == 2 else 2 if not A else 9); rotaie(s, *f(t)); teste(s, *f(t))
     for i in range(n):
         q = (i + .5) / n; p, d = f(V(q)); p, d = p[0], d[0]; a = math.atan2(-d[2], d[0])
         with s.at(*p, a + r.normal(0, .015)):
             s.box((0, -.05, 0), (1.62 + r.uniform(-.05, .05), .115, .23), s.tono(ASSE2, .12), lungo=0)
             if A: [s.box((e * .52 + k * .055, .062, z), (.03, .025, .03), 0x4a3a34, FERRO, .004) for e in (-1, 1) for k in (-1, 1) for z in (-.05, .05)]
-    m = 70 if A else 2
-    for i in range(m): q = r.rand(); p, d = f(V(q)); g = r.uniform(.025, .06) * (1 if A else 1.6); x = r.uniform(-.92, .92); p = p[0] + d[0] * x; s.sassi([(p[0], .01, p[2], g)], 0x8a8176)
+    m = 70 if A else 5
+    for i in range(m): q = r.rand(); p, d = f(V(q)); g = r.uniform(.025, .06) * (1 if A else 1.3); x = r.uniform(-.92, .92); p = p[0] + d[0] * x; s.sassi([(p[0], .01, p[2], g)], 0x8a8176)
     return s
 def rete(A, seme=1):
     """Una rete da pesca stesa ad asciugare fra due pali, con i sugheri in cima e i piombi in fondo: 3 x 1,8 metri."""
