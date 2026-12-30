@@ -8,6 +8,7 @@ namespace Prove
         {
             if (args.Length == 4 && args[0] == "traccia") Traccia.Run(int.Parse(args[1]), double.Parse(args[2]), args[3]);
             else if (args.Length == 3 && args[0] == "riprendi") Traccia.Resume(args[1], args[2]);
+            else if (args.Length == 2 && args[0] == "isole") IsoleProva.Run(args[1]);
             else Console.WriteLine("Uso: traccia <seme> <secondi> <file>");
         }
     }

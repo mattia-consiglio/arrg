@@ -1,0 +1,711 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using static Arrg.Regole.Isole.Noise;
+
+namespace Arrg.Regole.Isole
+{
+    /// <summary>Cosa si fa in un porto: decide edifici, attrezzi e movimenti di chi ci lavora.</summary>
+    public enum Work { Cane, Grain, Cotton, Lumber, Spring, Mine, Craft, Lighthouse }
+
+    /// <summary>Un magazzino: dove sta, dove guarda e lo spiazzo davanti alla porta.</summary>
+    public sealed class Depot { public Pt spot, yard; public double yaw; }
+
+    /// <summary>Un paese attorno al suo molo.</summary>
+    public sealed class Quarter
+    {
+        public Port port;
+        public Work work;
+        /// <summary>Centro del terreno spianato dove si lavora.</summary>
+        public Pt site;
+        /// <summary>Dove guardano le botteghe.</summary>
+        public double yaw;
+        /// <summary>Quanto entra nell'isola lo scalo del cantiere: abbastanza da stare all'asciutto.</summary>
+        public double slip = 5;
+        /// <summary>L'edificio della seconda lavorazione. Null se il porto non può averla.</summary>
+        public Annex annex;
+        /// <summary>Dove si porta ciò che si produce. Due porti vicini ne hanno uno in comune.</summary>
+        public Depot depot;
+        internal double sin, cos;
+        /// <summary>Coordinate dal molo: quanto si entra nell'isola e quanto ci si sposta di lato.</summary>
+        public Pt At(double inland, double side) => new Pt(port.dock.x - sin * (inland + 9) + cos * side, port.dock.z - cos * (inland + 9) - sin * side);
+    }
+    public sealed class Annex { public Good good; public Pt spot; public double inland, side; }
+    public sealed class Road { public Quarter a, b; public List<Pt> path; }
+    public struct Home { public Pt at; public double inland, side, yaw; public int seed; }
+
+    /// <summary>Com'è il terreno in un punto: quota, sabbia, terra battuta e scogliera da 0 a 1, e quanto è dentro la costa (negativo in mare).</summary>
+    public struct Surface { public double y, sand, soil, cliff, inland; }
+
+    /// <summary>Un oggetto fermo sull'isola: quale modello, dove, girato di quanto.</summary>
+    public sealed class Prop
+    {
+        /// <summary>Nome nel catalogo dei modelli. Null per le rocce, che scelgono da sole.</summary>
+        public string model;
+        public double x, y, z, yaw, scale = 1, tall = 1;
+        /// <summary>Quanto terreno resta in ombra attorno, e quanto.</summary>
+        public double shadeR, shadeK;
+        /// <summary>Sulla mappa non si vede: si salta.</summary>
+        public bool small;
+        /// <summary>Raggio di ciò che ingombra ad altezza d'uomo. NaN: lo dice il modello. Negativo: non ingombra.</summary>
+        public double trunk = double.NaN;
+        /// <summary>Il porto a cui appartiene: cambia bandiera con lui.</summary>
+        public Port port;
+        /// <summary>Quale edificio è: serve a chi ci lavora.</summary>
+        public PropKind kind;
+        public Pt At => new Pt(x, z);
+    }
+    public enum PropKind { Plant, Rock, House, Pier, Tower, Slip, Depot, Work, Annex, Mill, Stump, Barrels }
+
+    public struct Area { public double x0, x1, z0, z1; }
+    /// <summary>Un campo da seminare. `Lift` è la quota del terreno rispetto al centro.</summary>
+    public sealed class Plot
+    {
+        public Work kind;
+        public Port port;
+        public Pt middle;
+        public double ground, yaw, seed;
+        public Func<double, double, double> Lift;
+        public Area area;
+    }
+    /// <summary>Una pianta di un campo, rispetto al centro.</summary>
+    public struct Sown { public int row, variant; public double x, y, z, yaw, size, light; }
+
+    /// <summary>La forma di un'isola e ciò che ci sta sopra. Ogni correzione alle isole si fa qui, e vale per tutte.</summary>
+    public sealed class Land
+    {
+        /// <summary>Altezza delle colline, in metri.</summary>
+        static readonly double[] height = { 3.2, 5.2, 20, 5.6 };
+        /// <summary>In quanto spazio attorno ai paesi le colline arrivano alla loro altezza.</summary>
+        static readonly double[] foothills = { 16, 24, 38, 20 };
+        /// <summary>Alberi per metro quadrato, e quanto è probabile una costa di roccia.</summary>
+        static readonly double[] trees = { 0.0075, 0.047, 0.019, 0.0075 };
+        static readonly double[] cliffs = { 0.5, 0.56, 0.68, 0.7 };
+        const double Beach = 4.5, PlotSide = 1.6, Landing = 5, Pool = 7, AnnexRoom = 6.5, Shared = 78, DepotRoom = 5.4, Patch = 12, Seaside = 3.5;
+        /// <summary>Quota del ponte dei moli.</summary>
+        public const double Deck = 1.2;
+        public const double PierHalf = 1.62, PierLong = 17.8;
+        /// <summary>Lo scalo del cantiere sta di lato al molo.</summary>
+        public const double SlipSide = -19;
+        /// <summary>Quanto spazio chiede una persona attorno a sé.</summary>
+        public const double Elbows = 0.32;
+        public const double FieldX = 7.2, FieldZ = 5.4, Furrow = 0.9;
+        /// <summary>Da che parte soffia il vento, lo stesso per tutto il mondo.</summary>
+        public const double WindX = 0.8643, WindZ = 0.5029;
+        public static readonly double Downwind = Math.Atan2(WindX, WindZ);
+        public static readonly (double inland, double side) MillAt = (20, -11);
+        public static readonly (double inland, double side)[] FieldsAt = { (30, -13), (30, 5), (43, -4) };
+        static readonly (double, double)[] annexes = { (29, 19), (29, -27), (22, 21), (42, 17), (44, -21), (50, 4), (20, -24) };
+        /// <summary>Da dove guarda la camera, che non gira mai.</summary>
+        const double Viewer = Math.PI / 4;
+
+        sealed class Flat { public double x, z, r, y = double.NaN; public bool site; public Port port; public Quarter quarter; public Pt At => new Pt(x, z); }
+        struct Lane { public Pt a, b; public double wide; }
+        struct Field { public Pt middle; public double sin, cos; }
+        struct Base { public Pt at; public double y; }
+
+        public readonly Island island;
+        public readonly List<Quarter> quarters;
+        public readonly List<Road> roads = new List<Road>();
+        public readonly List<Depot> depots = new List<Depot>();
+        /// <summary>Le strade tra i paesi.</summary>
+        public readonly Trails trails;
+        /// <summary>Le vie di chi va a piedi: girano attorno a ogni tronco e a ogni cassa.</summary>
+        public readonly Trails walks;
+        public readonly Obstacles obstacles;
+        public readonly List<Prop> props = new List<Prop>();
+
+        readonly List<Flat> flats = new List<Flat>();
+        readonly List<Lane> lanes = new List<Lane>();
+        readonly Dictionary<(int, int), List<Lane>> laneMap = new Dictionary<(int, int), List<Lane>>();
+        readonly List<Circle> solids = new List<Circle>();
+        readonly List<Field> fields = new List<Field>();
+        /// <summary>Attorno ai laghetti il terreno è proprio in piano, così l'erba non copre l'acqua.</summary>
+        readonly List<Base> pools = new List<Base>();
+        /// <summary>Sotto le case la spiaggia si alza, così le fondamenta non restano per aria.</summary>
+        readonly List<Base> bases = new List<Base>();
+        readonly Island[] only;
+        readonly int biome;
+
+        public static bool IsField(Work work) => work <= Work.Cotton;
+        public static Work WorkOf(Port port, Biome biome)
+        {
+            if (port.makes != null)
+                switch (port.makes.good)
+                {
+                    case Good.Cane: return Work.Cane;
+                    case Good.Grain: return Work.Grain;
+                    case Good.Wood: return Work.Lumber;
+                    case Good.Water: return Work.Spring;
+                    case Good.Iron: case Good.Nugget: return Work.Mine;
+                    case Good.Cotton: return Work.Cotton;
+                }
+            if (port.turns != null) return port.turns.to == Good.Flour ? Work.Lighthouse : Work.Craft;
+            return biome == Biome.Rock ? Work.Lighthouse : Work.Craft;
+        }
+
+        static double Wrap(double a) => Math.Atan2(Math.Sin(a), Math.Cos(a));
+        /// <summary>Le botteghe danno verso il molo, ma mai le spalle a chi guarda: altrimenti non si capirebbe cosa fanno.</summary>
+        static double Showing(double heading) => Viewer + Math.Max(-0.85, Math.Min(0.85, Wrap(heading - Viewer)));
+        /// <summary>Un punto davanti a un edificio girato di `yaw`: `dx` di lato, `dz` verso la facciata.</summary>
+        public static Pt Facing(Pt p, double yaw, double dx, double dz) => new Pt(p.x + Math.Cos(yaw) * dx + Math.Sin(yaw) * dz, p.z - Math.Sin(yaw) * dx + Math.Cos(yaw) * dz);
+
+        static double ToLane(in Lane lane, Pt p)
+        {
+            double dx = lane.b.x - lane.a.x, dz = lane.b.z - lane.a.z, long2 = dx * dx + dz * dz;
+            var t = Clamp(((p.x - lane.a.x) * dx + (p.z - lane.a.z) * dz) / (long2 == 0 ? 1 : long2));
+            return M.Hypot(p.x - lane.a.x - dx * t, p.z - lane.a.z - dz * t);
+        }
+        static bool InField(in Field f, Pt p)
+        {
+            double dx = p.x - f.middle.x, dz = p.z - f.middle.z;
+            return Math.Abs(dx * f.cos - dz * f.sin) < FieldX + 1.1 && Math.Abs(dx * f.sin + dz * f.cos) < FieldZ + 1.1;
+        }
+
+        public Land(Island island, IEnumerable<Port> ports)
+        {
+            this.island = island;
+            only = new[] { island };
+            biome = (int)island.biome;
+            trails = new Trails(OnFoot);
+            obstacles = new Obstacles(Ground);
+            walks = new Trails(Passage, 0.8, (a, b) => obstacles.Clear(a, b, Elbows));
+            quarters = ports.Where(p => p.islandId == island.id).Select(MakeQuarter).ToList();
+            foreach (var q in quarters) while (q.port.shipyard && q.slip < 18 && Ground(q.At(q.slip - 4, SlipSide)) < 0.5) q.slip++;
+            foreach (var q in quarters) PlaceAnnex(q);
+            foreach (var q in quarters) if (q.work == Work.Spring) pools.Add(new Base { at = q.site, y = Ground(q.site) });
+            bases.AddRange(quarters.SelectMany(Homes).Select(h => new Base { at = h.at, y = Ground(h.at) }).ToList());
+            foreach (var q in quarters) Pave(q);
+            foreach (var q in quarters) Obstruct(q);
+            Connect();
+            foreach (var q in quarters) Settle(q);
+            foreach (var d in depots) Add("edifici/magazzino1", d.spot, d.yaw, 4.8, 0.42, PropKind.Depot);
+            PlantTrees();
+            foreach (var p in props) obstacles.Add(p);
+            trails.Forget();
+        }
+
+        Quarter MakeQuarter(Port port)
+        {
+            var q = new Quarter { port = port, work = WorkOf(port, island.biome), sin = Math.Sin(port.dockHeading), cos = Math.Cos(port.dockHeading), yaw = Showing(port.dockHeading) };
+            q.site = q.work == Work.Lighthouse ? q.At(15, 0) : q.At(33, 0);
+            var town = q.At(14, 0);
+            flats.Add(new Flat { x = town.x, z = town.z, r = 11, port = port, quarter = q });
+            flats.Add(new Flat { x = q.site.x, z = q.site.z, r = q.work == Work.Lighthouse ? 7 : IsField(q.work) ? 19 : 12, site = true, port = port, quarter = q });
+            return q;
+        }
+
+        /// <summary>Sceglie il posto della seconda lavorazione: all'asciutto e lontano dagli altri paesi.</summary>
+        void PlaceAnnex(Quarter q)
+        {
+            if (q.port.step == null) return;
+            double Room((double inland, double side) spot)
+            {
+                var p = q.At(spot.inland, spot.side);
+                var worst = 0.0;
+                foreach (var f in flats) if (f.port != q.port) worst = Math.Max(worst, f.r + AnnexRoom - M.Distance(f.At, p));
+                return Coast(p.x, p.z).inland - AnnexRoom - 1.5 - worst;
+            }
+            var best = annexes[0];
+            var room = double.NegativeInfinity;
+            foreach (var spot in annexes)
+            {
+                var r = Room(spot);
+                if (r > room) { best = spot; room = r; }
+                if (r > 0) break;
+            }
+            var at = q.At(best.Item1, best.Item2);
+            q.annex = new Annex { good = q.port.step.to, spot = at, inland = best.Item1, side = best.Item2 };
+            flats.Add(new Flat { x = at.x, z = at.z, r = AnnexRoom, site = true, port = q.port, quarter = q });
+        }
+
+        static readonly (double inland, double side)[] homesAt = { (9, -8), (9, 7), (15.4, -9), (15.4, 8), (21.8, -8), (21.8, 8), (15.4, -17) };
+        /// <summary>Le case, con la porta verso la strada che va dal molo al posto di lavoro.</summary>
+        public IEnumerable<Home> Homes(Quarter q)
+        {
+            var n = q.work == Work.Lighthouse ? 2 : q.port.shipyard ? 6 : 7;
+            for (var i = 0; i < n; i++)
+            {
+                var (inland, side) = homesAt[i];
+                yield return new Home { at = q.At(inland, side), inland = inland, side = side, seed = q.port.id * 5 + i, yaw = q.port.dockHeading - Math.Sign(side) * Math.PI / 2 + (Hash(q.port.id, i) - 0.5) * 0.3 };
+            }
+        }
+
+        void AddLane(Pt a, Pt b, double wide)
+        {
+            var lane = new Lane { a = a, b = b, wide = wide };
+            lanes.Add(lane);
+            var reach = wide + 1.7;
+            for (var i = (int)Math.Floor((Math.Min(a.x, b.x) - reach) / Patch); i <= Math.Floor((Math.Max(a.x, b.x) + reach) / Patch); i++)
+                for (var j = (int)Math.Floor((Math.Min(a.z, b.z) - reach) / Patch); j <= Math.Floor((Math.Max(a.z, b.z) + reach) / Patch); j++)
+                {
+                    if (!laneMap.TryGetValue((i, j), out var list)) laneMap[(i, j)] = list = new List<Lane>();
+                    list.Add(lane);
+                }
+        }
+
+        /// <summary>I sentieri: la strada, un vialetto per ogni casa e lo spiazzo del lavoro.</summary>
+        void Pave(Quarter q)
+        {
+            var field = IsField(q.work);
+            AddLane(q.At(3, 0.3), q.At(13, 1), 1.5);
+            AddLane(q.At(13, 1), q.work == Work.Lighthouse ? q.At(12.5, 0) : field ? q.At(24, 1) : q.At(28, 1), 1.4);
+            if (field)
+            {
+                AddLane(q.At(24, 1), q.At(27, -4), 1);
+                AddLane(q.At(27, -4), q.At(37, -4), 0.9);
+            }
+            else if (q.work != Work.Lighthouse && q.work != Work.Spring)
+            {
+                AddLane(q.site, q.At(25, 2), 5);
+                AddLane(q.site, Facing(q.site, q.yaw, 0, 6), 5);
+            }
+            if (q.annex != null)
+            {
+                // Dal lato della strada, passando davanti ai campi e non in mezzo.
+                var door = q.At(q.annex.inland - 6, q.annex.side);
+                var bend = q.At(21, Math.Sign(q.annex.side) * 13);
+                AddLane(q.At(18.6, 1), bend, 0.9);
+                AddLane(bend, door, 0.9);
+                AddLane(door, q.annex.spot, 2);
+                AddLane(q.annex.spot, Facing(q.annex.spot, q.yaw, 0, 5), 3.4);
+            }
+            foreach (var h in Homes(q)) AddLane(q.At(h.inland, h.side - Math.Sign(h.side) * 1.6), q.At(h.inland - 0.6, 0.8), 0.65);
+        }
+
+        void Obstruct(Quarter q)
+        {
+            void Block(Pt p, double r) => solids.Add(new Circle(p, r));
+            foreach (var h in Homes(q)) Block(h.at, 2.9);
+            Block(q.At(6, 13), 2.4);
+            if (q.port.shipyard) Block(q.At(q.slip, SlipSide), 5.6);
+            if (q.annex != null) Block(q.annex.spot, 5);
+            // Attorno alle forme della fonderia si gira: dentro c'è metallo rovente.
+            if (q.annex?.good == Good.Ingot) Block(Facing(q.annex.spot, q.yaw, -2, 5), 3.2);
+            switch (q.work)
+            {
+                case Work.Craft:
+                    if (q.port.turns?.to == Good.Ingot) Block(Facing(q.site, q.yaw, -2, 5), 3.2);
+                    Block(q.site, 4.4);
+                    break;
+                case Work.Spring: Block(q.site, 5.6); break;
+                case Work.Lumber: Block(q.site, 4.6); break;
+                case Work.Mine: for (var side = -6; side <= 6; side += 6) Block(Facing(q.site, q.yaw, side, -4.4), side != 0 ? 5 : 5.6); break;
+                case Work.Lighthouse:
+                    Block(q.site, 3);
+                    Block(q.At(MillAt.inland, MillAt.side), 3);
+                    break;
+                default:
+                    foreach (var (inland, side) in FieldsAt) fields.Add(new Field { middle = q.At(inland, side), sin = q.sin, cos = q.cos });
+                    break;
+            }
+        }
+
+        /// <summary>Quanto è faticoso camminare in un punto: sui sentieri si va volentieri, in acqua e attraverso le case mai.</summary>
+        Footing OnFoot(double x, double z)
+        {
+            var s = At(x, z);
+            if (s.inland < 1.4) return new Footing(s.y, 60);
+            var p = new Pt(x, z);
+            foreach (var c in solids) if (M.Hypot(c.x - x, c.z - z) < c.r) return new Footing(s.y, 45);
+            foreach (var f in fields) if (InField(f, p)) return new Footing(s.y, 45);
+            return new Footing(s.y, s.soil > 0.4 ? 0.55 : 1 + s.sand * 0.4 + Math.Max(0, s.y - 9) * 0.5);
+        }
+        Footing Passage(double x, double z)
+        {
+            var s = At(x, z);
+            if (s.inland < 1.2) return new Footing(s.y, 60);
+            if (obstacles.Hit(x, z, Elbows + 0.1)) return new Footing(s.y, 400);
+            var p = new Pt(x, z);
+            foreach (var f in fields) if (InField(f, p)) return new Footing(s.y, 60);
+            foreach (var o in pools) if (M.Distance(o.at, p) < 6.3) return new Footing(s.y, 60);
+            return new Footing(s.y, s.soil > 0.4 ? 0.7 : 1 + s.sand * 0.4 + Math.Max(0, s.y - 9) * 0.5);
+        }
+        /// <summary>Ci si può fermare qui senza stare nell'acqua o addosso a qualcosa?</summary>
+        public bool Free(Pt p) => Passage(p.x, p.z).toil < 40;
+
+        /// <summary>Le strade tra i porti, le più corte che li uniscono tutti, e i magazzini lungo la via.</summary>
+        void Connect()
+        {
+            static Pt GateOf(Quarter q) => q.At(18.6, 1);
+            var joined = new List<Quarter>(quarters.Take(1));
+            while (joined.Count < quarters.Count)
+            {
+                Quarter a = null, b = null;
+                var least = double.PositiveInfinity;
+                foreach (var from in joined)
+                    foreach (var to in quarters)
+                    {
+                        if (joined.Contains(to)) continue;
+                        var far = M.Distance(GateOf(from), GateOf(to));
+                        if (far < least) { a = from; b = to; least = far; }
+                    }
+                joined.Add(b);
+                var path = trails.Path(GateOf(a), GateOf(b));
+                // Se tra i due c'è il mare la strada non si fa.
+                if (path.Exists(p => Coast(p.x, p.z).inland < 1)) continue;
+                roads.Add(new Road { a = a, b = b, path = path });
+                for (var i = 1; i < path.Count; i++) AddLane(path[i - 1], path[i], 1.05);
+                trails.Forget();
+            }
+            foreach (var road in roads.OrderBy(r => Trails.Measure(r.path)))
+            {
+                var whole = Trails.Measure(road.path);
+                if (whole > Shared || road.a.depot != null || road.b.depot != null) continue;
+                var middle = new List<Pt>();
+                var run = 0.0;
+                for (var i = 0; i < road.path.Count; i++)
+                {
+                    if (i > 0) run += M.Distance(road.path[i], road.path[i - 1]);
+                    if (Math.Abs(run / whole - 0.5) < 0.2) middle.Add(road.path[i]);
+                }
+                var depot = MakeDepot(middle);
+                if (depot != null) road.a.depot = road.b.depot = depot;
+            }
+            foreach (var q in quarters)
+            {
+                if (q.depot != null) continue;
+                // Da solo: lungo la sua strada appena fuori dal paese, o comunque lì vicino.
+                var gate = GateOf(q);
+                var nearby = roads.Where(r => r.a == q || r.b == q).SelectMany(r => r.path).Where(p => M.Distance(p, gate) > 14 && M.Distance(p, gate) < 34).ToList();
+                var around = new[] { (20, 14), (20, -14), (27, 15), (27, -16), (38, 14), (38, -14), (11, 14), (11, -14) }.Select(s => q.At(s.Item1, s.Item2)).ToList();
+                q.depot = MakeDepot(nearby) ?? MakeDepot(around);
+                if (q.depot == null) continue;
+                var path = trails.Path(gate, q.depot.yard);
+                for (var i = 1; i < path.Count; i++) AddLane(path[i - 1], path[i], 0.9);
+                trails.Forget();
+            }
+        }
+
+        /// <summary>Costruisce un magazzino accanto a uno di questi punti, dove il terreno è più libero e più piano. Null se non c'è posto.</summary>
+        Depot MakeDepot(List<Pt> points)
+        {
+            Depot best = null;
+            var least = double.PositiveInfinity;
+            foreach (var p in points)
+                for (var k = 0; k < 8; k++)
+                {
+                    var a = k / 8.0 * Math.PI * 2;
+                    var spot = new Pt(p.x + Math.Sin(a) * 8.5, p.z + Math.Cos(a) * 8.5);
+                    var s = At(spot.x, spot.z);
+                    if (s.inland < DepotRoom + 2 || s.y > 11) continue;
+                    if (solids.Exists(o => M.Distance(o, spot) < o.r + DepotRoom + (o.r > 4 ? 3 : 0))) continue;
+                    if (fields.Exists(f => Enumerable.Range(0, 6).Any(i => InField(f, new Pt(spot.x + Math.Sin(i) * DepotRoom, spot.z + Math.Cos(i) * DepotRoom))))) continue;
+                    if (lanes.Exists(lane => ToLane(lane, spot) < lane.wide + 4)) continue;
+                    var yaw = Showing(a + Math.PI);
+                    // Meglio in piano, e con la porta proprio verso la strada.
+                    var score = Steep(spot.x, spot.z, s.y) * 6 + Math.Abs(Wrap(yaw - a - Math.PI)) * 2 + Math.Abs(s.y - Ground(p));
+                    if (score < least) { best = new Depot { spot = spot, yaw = yaw, yard = Facing(spot, yaw, 0, 6.2) }; least = score; }
+                }
+            if (best == null) return null;
+            flats.Add(new Flat { x = best.spot.x, z = best.spot.z, r = DepotRoom + 1, site = true, y = Ground(best.spot) });
+            solids.Add(new Circle(best.spot, 5.3));
+            depots.Add(best);
+            AddLane(best.yard, M.Least(points, p => M.Distance(p, best.yard)), 1.3);
+            AddLane(best.spot, best.yard, 2.8);
+            trails.Forget();
+            return best;
+        }
+
+        /// <summary>Dove passa la costa vera: quanto si è dentro la terra, negativo in mare, e quanto è di roccia.</summary>
+        public (double inland, double cliff) Coast(double x, double z) => Coast(x, z, Geo.ShoreDistance(only, new Pt(x, z)));
+        (double inland, double cliff) Coast(double x, double z, double shore)
+        {
+            var inland = -shore + (Noise.At(x * 0.16, z * 0.16) - 0.5) * 5 + (Noise.At(x * 0.6 + 9, z * 0.6) - 0.5) * 0.9 - 0.5;
+            // Vicino ai moli la costa è sempre di sabbia.
+            var harbour = double.PositiveInfinity;
+            if (quarters != null) foreach (var q in quarters) harbour = Math.Min(harbour, M.Hypot(q.port.dock.x - x, q.port.dock.z - z));
+            var cliff = harbour <= 24 ? 0 : Smooth(0, 0.09, Noise.At(x * 0.034 + 80, z * 0.034) - 1 + cliffs[biome]) * (harbour >= 34 ? 1 : Smooth(24, 34, harbour));
+            return (inland, cliff);
+        }
+
+        /// <summary>Il terreno in un punto del mondo.</summary>
+        public Surface At(double x, double z)
+        {
+            var p = new Pt(x, z);
+            var shore = Geo.ShoreDistance(only, p);
+            if (shore > 6) return new Surface { y = -2, sand = 1, inland = -9 };
+            var (inland, cliff) = Coast(x, z, shore);
+            if (inland < 0) return new Surface { y = Math.Max(-2, inland * Mix(0.42, 1.5, cliff)), sand = 1 - cliff, cliff = cliff, inland = inland };
+
+            var wide = Beach * Mix(0.75 + Noise.At(x * 0.05, z * 0.05 + 30) * 0.8, 0.25, cliff);
+            // La sabbia sale piano, poi un gradino di duna dove comincia l'erba.
+            var beach = 0.24 * Math.Min(inland, wide) + 0.45 * Smooth(0, 2.2, inland - wide);
+            var step = cliff * (1.3 + Noise.At(x * 0.12, z * 0.12) * 2) * Smooth(0, 1.6, inland);
+            var mountain = island.biome == Biome.Mountain;
+            var rise = Clamp((inland - wide) / (mountain ? 34 : 18));
+            var hills = Noise.At(x * 0.055 + 40, z * 0.055) * 0.72 + Noise.At(x * 0.14, z * 0.14 + 20) * 0.2 + Noise.At(x * 0.36, z * 0.36) * 0.08;
+            // Le montagne hanno creste, non cupole.
+            if (mountain) hills = Mix(hills, 1 - Math.Abs(Noise.At(x * 0.062 + 40, z * 0.062) * 2 - 1), 0.42 * rise);
+            // I paesi stanno ai piedi delle colline: un pianoro ritagliato in un pendio sembrerebbe una cava.
+            var calm = 1.0;
+            foreach (var f in flats) if (double.IsNaN(f.y)) calm = Math.Min(calm, 0.1 + 0.9 * Smooth(0, 1, (M.Hypot(f.x - x, f.z - z) - f.r * 0.8) / foothills[biome]));
+            var y = beach + step * calm + rise * height[biome] * (0.2 + hills * 0.95) * calm;
+            var level = 0.0;
+            foreach (var f in flats)
+            {
+                var d = M.Hypot(f.x - x, f.z - z);
+                if (d >= f.r + 12) continue;
+                var t = Math.Max(0, (d - f.r) / 12);
+                level = Math.Max(level, 1 - t);
+                var lawn = double.IsNaN(f.y) ? 0 : f.y;
+                if (f.port != null)
+                {
+                    // Il paese sale appena, dal molo verso l'interno.
+                    var back = (f.port.dock.x - x) * f.quarter.sin + (f.port.dock.z - z) * f.quarter.cos - 9;
+                    lawn = 1.5 + 0.045 * Math.Max(0, back - 8);
+                }
+                y = Mix(Math.Min(lawn, beach + 0.9 * Smooth(0.5, 6, inland)), y, t * t * (3 - 2 * t));
+            }
+            // Dove la roccia affiora il profilo si spezza.
+            var crag = Math.Max(cliff * Smooth(0.2, 1.5, inland), Smooth(8, 13, y)) * (1 - level);
+            if (crag > 0) y += crag * ((Math.Abs(Noise.At(x * 0.42, z * 0.42) * 2 - 1) - 0.4) * 1.7 + (Noise.At(x * 1.1, z * 1.1) - 0.5) * 0.7);
+            foreach (var pool in pools)
+            {
+                var d = M.Hypot(pool.at.x - x, pool.at.z - z);
+                if (d < Pool + 4.5) y = Mix(pool.y, y, Smooth(Pool, Pool + 4.5, d));
+            }
+            foreach (var b in bases)
+                if (Math.Abs(b.at.x - x) < 6 && Math.Abs(b.at.z - z) < 6) y = Math.Max(y, Math.Min(b.y - Math.Max(0, M.Hypot(b.at.x - x, b.at.z - z) - 3) * 0.4, inland * 0.45));
+            // Sotto il pontile la spiaggia resta più bassa delle assi, e ci arriva proprio dove si sale.
+            foreach (var q in quarters ?? none)
+            {
+                double dx = q.port.dock.x - x, dz = q.port.dock.z - z;
+                if (Math.Abs(dx) > 24 || Math.Abs(dz) > 24) continue;
+                var back = dx * q.sin + dz * q.cos - 9 - Landing;
+                var aside = Math.Max(0, Math.Abs(dx * q.cos - dz * q.sin) - PierHalf - 0.5);
+                if (back < 5 && aside < 3) y = Math.Min(y, Deck - 0.5 + 0.42 * Smooth(-0.9, 0.7, back) + Math.Max(0, back - 0.7) * 0.2 + aside * 0.45);
+            }
+
+            var soil = 0.0;
+            if (laneMap.TryGetValue(((int)Math.Floor(x / Patch), (int)Math.Floor(z / Patch)), out var near))
+                foreach (var lane in near)
+                {
+                    var d = ToLane(lane, p);
+                    if (d < lane.wide + 1.5) soil = Math.Max(soil, 1 - Smooth(lane.wide * 0.55, lane.wide + 0.9, d + (Noise.At(x * 0.8, z * 0.8) - 0.5) * 1.4));
+                }
+            return new Surface { y = y, sand = (1 - Smooth(wide - 0.7, wide + 1, inland)) * (1 - cliff), soil = soil, cliff = cliff * (1 - Smooth(5, 9, inland)), inland = inland };
+        }
+        static readonly List<Quarter> none = new List<Quarter>();
+
+        /// <summary>Quota del terreno, dove poggiano i piedi.</summary>
+        public double Ground(Pt p) => At(p.x, p.z).y;
+        double Steep(double x, double z, double y) => M.Hypot(At(x + 0.8, z).y - y, At(x, z + 0.8).y - y) / 0.8;
+
+        Prop Add(string model, Pt at, double yaw, double r, double k, PropKind kind, Port port = null, double dry = 0.35)
+        {
+            var y = Ground(at);
+            if (y < dry) return null;
+            var prop = new Prop { model = model, x = at.x, y = y, z = at.z, yaw = yaw, shadeR = r, shadeK = k, kind = kind, port = port };
+            props.Add(prop);
+            return prop;
+        }
+
+        /// <summary>Quale bottega lavora una merce.</summary>
+        public static string CraftOf(Good good)
+        {
+            switch (good)
+            {
+                case Good.Rum: return "edifici/distilleria1";
+                case Good.Flour: return "edifici/mulino1";
+                case Good.Biscuit: return "edifici/forno1";
+                case Good.Plank: return "edifici/segheria1";
+                case Good.Ingot: return "edifici/fonderia1";
+                case Good.Ration: return "edifici/affumicatoio1";
+                case Good.Cloth: return "edifici/tessitoria1";
+                case Good.Bullion: return "edifici/zecca1";
+                case Good.Jewel: return "edifici/gioielleria1";
+                default: return "edifici/arsenale1";
+            }
+        }
+
+        /// <summary>Molo, case, torre con la bandiera e gli edifici del mestiere.</summary>
+        void Settle(Quarter q)
+        {
+            var port = q.port;
+            var heading = port.dockHeading;
+            var start = q.At(Landing, 0);
+            props.Add(new Prop { model = "edifici/molo1", x = start.x, z = start.z, yaw = heading, trunk = -1, kind = PropKind.Pier, port = port });
+            foreach (var h in Homes(q)) Add("edifici/casa1", h.at, h.yaw, 3.4, 0.5, PropKind.House, port);
+            Add("edifici/torre1", q.At(6, 13), heading, 2.6, 0.5, PropKind.Tower, port);
+            if (port.shipyard) Add("edifici/scalo1", q.At(q.slip, SlipSide), heading, 4, 0.35, PropKind.Slip, port);
+            Build(q);
+            // Le pale di un mulino stanno sempre sottovento.
+            if (q.annex != null) Add(CraftOf(q.annex.good), q.annex.spot, q.annex.good == Good.Flour ? Downwind : q.yaw, 5.4, 0.35, PropKind.Annex, port);
+        }
+
+        void Build(Quarter q)
+        {
+            switch (q.work)
+            {
+                case Work.Craft:
+                    var good = q.port.turns?.to ?? Good.Cannon;
+                    Add(CraftOf(good), q.site, good == Good.Flour ? Downwind : q.yaw, 5.6, 0.45, PropKind.Work, q.port);
+                    if (good == Good.Rum)
+                    {
+                        var by = Facing(q.site, q.yaw, 7.5, 5);
+                        for (var i = 0; i < 5; i++)
+                        {
+                            var cask = Add("merci/botte", new Pt(by.x + Math.Sin(i * 2.4) * (i == 0 ? 0 : 0.8), by.z + Math.Cos(i * 2.4) * (i == 0 ? 0 : 0.8)), i * 1.3, 0.6, 0.3, PropKind.Barrels, q.port);
+                            if (cask != null) { cask.scale = 1.5; cask.trunk = 0.4; cask.small = true; }
+                        }
+                    }
+                    break;
+                case Work.Lumber:
+                    Add("edifici/legname1", q.site, q.yaw, 5, 0.3, PropKind.Work, q.port);
+                    var n = 0;
+                    foreach (var p in Stumps(q))
+                    {
+                        var seed = Hash(n++, 8);
+                        var stump = Add("natura/ceppo1", p, seed * 97, 0.7, 0.3, PropKind.Stump);
+                        if (stump != null) { stump.small = true; stump.trunk = 0.5; stump.scale = 0.9 + Hash(seed * 1e5, 12) * 0.4; }
+                    }
+                    break;
+                case Work.Spring: Add("edifici/fonte1", q.site, q.yaw, 6, 0.12, PropKind.Work, q.port); break;
+                case Work.Mine: Add(q.port.makes?.good == Good.Nugget ? "edifici/miniera_oro1" : "edifici/miniera1", q.site, q.yaw, 7, 0.45, PropKind.Work, q.port); break;
+                case Work.Lighthouse:
+                    Add("edifici/faro1", q.site, q.port.dockHeading, 3.6, 0.5, PropKind.Work, q.port);
+                    Add("edifici/mulino1", q.At(MillAt.inland, MillAt.side), Downwind, 3.4, 0.5, PropKind.Mill, q.port);
+                    break;
+            }
+        }
+
+        /// <summary>I ceppi attorno a una falegnameria: mai su un sentiero, contro una casa o nell'acqua.</summary>
+        IEnumerable<Pt> Stumps(Quarter q)
+        {
+            if (q.work != Work.Lumber) yield break;
+            var homes = quarters.SelectMany(Homes).ToList();
+            for (var i = 0; i < 16; i++)
+            {
+                var p = Facing(q.site, i * 2.4, 0, 9 + Hash(i, 3) * 6);
+                if (Ground(p) > 0.8 && !lanes.Exists(lane => ToLane(lane, p) < lane.wide + 0.8) && !homes.Exists(h => M.Distance(p, h.at) < 4) && !depots.Exists(d => M.Distance(p, d.spot) < 5.5) && !pools.Exists(o => M.Distance(o.at, p) < 7.5)) yield return p;
+            }
+        }
+
+        void PlantTrees()
+        {
+            var homes = quarters.SelectMany(Homes).ToList();
+            var stumps = quarters.SelectMany(Stumps).ToList();
+            var planted = new List<Pt>();
+            var shrubs = new List<Prop>();
+            // Davanti alle botteghe niente chiome: devono vedersi.
+            var fronts = quarters.SelectMany(q => new[] { (Pt?)q.annex?.spot, q.site }).Where(p => p != null).Select(p => new Circle(Facing(p.Value, Viewer, 0, 9), 7.5)).Concat(depots.Select(d => new Circle(Facing(d.spot, Viewer, 0, 8), 7))).ToList();
+            var kept = quarters.SelectMany(q => new[] { new Circle(q.port.dock, 18), new Circle(q.At(6, 13), 4), new Circle(q.At(q.slip, SlipSide), q.port.shipyard ? 8 : 0) }).Concat(homes.Select(h => new Circle(h.at, 4.4))).Concat(stumps.Select(s => new Circle(s, 1.7))).ToList();
+            bool Busy(Pt p) =>
+                flats.Exists(f => f.site && M.Distance(p, f.At) < f.r + 2) || fronts.Exists(c => M.Distance(p, c) < c.r) || kept.Exists(c => M.Distance(p, c) < c.r) || lanes.Exists(lane => ToLane(lane, p) < lane.wide + 1.2);
+            var n = (int)Math.Ceiling(island.radius / PlotSide);
+            for (var j = -n; j <= n; j++)
+                for (var i = -n; i <= n; i++)
+                {
+                    int cx = M.RoundInt(island.center.x / PlotSide) + i, cz = M.RoundInt(island.center.z / PlotSide) + j;
+                    var luck = Hash(cx, cz, 9);
+                    // I boschi hanno radure e macchie fitte.
+                    var wood = 0.25 + 1.5 * Smooth(0.3, 0.65, Noise.At(cx * 0.11, cz * 0.11 + 60));
+                    var tree = trees[biome] * PlotSide * PlotSide * wood;
+                    var shrub = tree + 0.02;
+                    if (luck > shrub + 0.012) continue;
+                    var p = new Pt((cx + Hash(cx, cz, 1)) * PlotSide, (cz + Hash(cx, cz, 2)) * PlotSide);
+                    if (Geo.ShoreDistance(only, p) > 3 || Busy(p)) continue;
+                    var s = At(p.x, p.z);
+                    if (s.y < 0.7 || s.y > 11.5) continue;
+                    var slope = Steep(p.x, p.z, s.y);
+                    var seed = Hash(cx, cz, 3);
+                    if (luck < tree && slope < 0.75)
+                    {
+                        var kind = s.inland < 9 || (island.biome == Biome.Farm && seed < 0.35) || (island.biome == Biome.Rock && seed < 0.6) ? "palma"
+                            : island.biome == Biome.Mountain || (island.biome == Biome.Forest && Noise.At(cx * 0.07, cz * 0.07) > 0.5) ? (Hash(cx, cz, 4) < 0.55 ? "abete" : "pino") : "latifoglia";
+                        var palm = kind == "palma";
+                        var kinds = kind == "pino" ? 2 : 3;
+                        props.Add(new Prop
+                        {
+                            model = "natura/" + kind + (1 + (int)(Hash(seed * 1e4, 2) * kinds)), x = p.x, y = s.y, z = p.z, yaw = seed * M.TAU, scale = 0.82 + Hash(seed * 1e4, 1) * 0.42,
+                            shadeR = palm ? 1.5 : 2.3, shadeK = palm ? 0.3 : 0.5, trunk = kind == "abete" ? 0.8 : 0.34, tall = 0.86 + Hash(seed * 1e4, 3) * 0.28,
+                        });
+                        planted.Add(p);
+                    }
+                    else if (luck >= tree && luck < shrub && slope < 0.8 && s.sand < 0.4)
+                        shrubs.Add(new Prop { model = "natura/cespuglio" + (1 + (int)(Hash(seed * 1e5, 11) * 3)), x = p.x, y = s.y, z = p.z, yaw = seed * 97, scale = 0.8 + Hash(seed * 1e5, 12) * 0.6, shadeR = 0.9, shadeK = 0.4, small = true, trunk = 0.75 });
+                    else if (luck >= shrub)
+                    {
+                        var crag = 0.55 + seed * 0.65;
+                        shrubs.Add(new Prop { model = "terreno/masso" + (1 + (int)(Hash(seed * 1e5, 11) * 3)), x = p.x, y = s.y - 0.1, z = p.z, yaw = seed * 97, scale = crag, shadeR = crag * 1.3, shadeK = 0.25, small = true, trunk = crag * 1.15, kind = PropKind.Rock });
+                    }
+                }
+            // I cespugli e i massi stanno per conto loro: mai infilati in un tronco o uno nell'altro, né davanti a una porta.
+            foreach (var s in shrubs)
+            {
+                if (planted.Exists(o => M.Distance(o, s.At) < 1.7) || homes.Exists(h => M.Distance(h.at, s.At) < 5.6)) continue;
+                props.Add(s);
+                planted.Add(s.At);
+            }
+        }
+
+        /// <summary>Il rettangolo più largo di un campo dove la terra è tutta buona, recinzione compresa. Si accorcia dal lato che ne ha di meno.</summary>
+        static Area Arable(Func<double, double, bool> good)
+        {
+            var area = new Area { x0 = -FieldX, x1 = FieldX, z0 = -FieldZ, z1 = FieldZ };
+            int Bad(double x0, double x1, double z0, double z1)
+            {
+                var count = 0;
+                for (var i = 0; i <= 6; i++) for (var j = 0; j <= 6; j++) if (!good(x0 + (x1 - x0) * i / 6, z0 + (z1 - z0) * j / 6)) count++;
+                return count;
+            }
+            while (area.x1 - area.x0 > 1 && area.z1 - area.z0 > Furrow)
+            {
+                double a = area.x0 - 0.9, b = area.x1 + 0.9, c = area.z0 - 0.9, d = area.z1 + 1.6;
+                if (Bad(a, b, c, d) == 0) break;
+                // Quanta terra cattiva c'è lungo ogni lato: si toglie dal peggiore.
+                var sides = new[] { Bad(a, a + 1.6, c, d), Bad(b - 1.6, b, c, d), Bad(a, b, c, c + 1.6), Bad(a, b, d - 1.6, d) };
+                switch (Array.IndexOf(sides, sides.Max()))
+                {
+                    case 0: area.x0 += 0.5; break;
+                    case 1: area.x1 -= 0.5; break;
+                    case 2: area.z0 += Furrow; break;
+                    default: area.z1 -= Furrow; break;
+                }
+            }
+            return area;
+        }
+
+        /// <summary>I campi di un porto agricolo.</summary>
+        public List<Plot> Plots(Quarter q)
+        {
+            var list = new List<Plot>();
+            if (!IsField(q.work)) return list;
+            var homes = quarters.SelectMany(Homes).ToList();
+            foreach (var (inland, side) in FieldsAt)
+            {
+                var middle = q.At(inland, side);
+                var ground = Ground(middle);
+                // Dove c'è già il campo di un altro porto non si semina.
+                var taken = fields.TakeWhile(f => M.Distance(f.middle, middle) >= 0.01).ToList();
+                Pt World(double x, double z) => new Pt(middle.x + x * q.cos + z * q.sin, middle.z + z * q.cos - x * q.sin);
+                double Lift(double x, double z) { var p = World(x, z); return taken.Exists(f => InField(f, p)) ? double.PositiveInfinity : Ground(p) - ground; }
+                var area = Arable((x, z) => { var p = World(x, z); return Coast(p.x, p.z).inland > Seaside && !homes.Exists(h => M.Distance(h.at, p) < 3.1) && !taken.Exists(f => InField(f, p)); });
+                if (area.x1 - area.x0 > 4 && area.z1 - area.z0 > Furrow * 3) list.Add(new Plot { kind = q.work, port = q.port, middle = middle, ground = ground, yaw = q.port.dockHeading, seed = Hash(inland, side), Lift = Lift, area = area });
+            }
+            return list;
+        }
+
+        /// <summary>Il solco va seminato solo dove il terreno non scende troppo.</summary>
+        public static bool Tillable(Plot plot, double x, double z) => Math.Abs(plot.Lift(x, z - 0.5 * Furrow)) < 0.9 && Math.Abs(plot.Lift(x, z)) < 0.9 && Math.Abs(plot.Lift(x, z + 0.5 * Furrow)) < 0.9;
+
+        /// <summary>Dove sta ogni pianta di un campo, rispetto al suo centro.</summary>
+        public static IEnumerable<Sown> Sow(Plot plot)
+        {
+            var step = plot.kind == Work.Cane ? 0.52 : plot.kind == Work.Grain ? 0.4 : 0.7;
+            var a = plot.area;
+            for (var row = 0; row < (int)Math.Floor(FieldZ * 2 / Furrow); row++)
+            {
+                var z = -FieldZ + (row + 0.5) * Furrow;
+                for (var x = -FieldX + 0.25; x < FieldX; x += step)
+                {
+                    var s = Hash(M.Round(x * 9), row, M.Round(plot.seed * 1e4));
+                    // Qualche pianta manca.
+                    if (s > 0.94 || x < a.x0 || x > a.x1 || z < a.z0 || z > a.z1 || !Tillable(plot, x, z)) continue;
+                    yield return new Sown { row = row, x = x + (s - 0.5) * 0.15, y = plot.Lift(x, z) + 0.2, z = z + (Hash(row, M.Round(x * 7)) - 0.5) * 0.16, variant = (int)(s * 40) % 3, yaw = s * 40, size = 0.85 + s * 0.35, light = 0.82 + Hash(M.Round(x), row, 5) * 0.34 };
+                }
+            }
+        }
+    }
+}
