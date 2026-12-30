@@ -168,7 +168,6 @@ namespace Arrg.Gioco
                 libero && s.ricerca == null && io != null ? CartaMissione() : null,
                 D("ora", Cielo_(), Banco.inProva ? T("Prova", "di-prova") : null),
                 Attrezzi(),
-                libero && s.ricerca == null && !s.vista.mappa ? TastoFoto() : null,
                 s.bottino.Count > 0 && aperto == Pannello.Niente ? D("bottino", s.bottino.Select(r => D("riga stretta", T($"+{r.quanto:0} {r.nome}"), I(r.icona, 26), r.piena ? T("stiva piena", "piccolo male") : null).Chiave("b" + r.id)).ToArray()) : null,
                 libero && !s.vista.mappa && io != null && gioco.Prize != null ? D("conquista", B("fuoco", s.Conquista, I("land", 40), Nome("Conquista", gioco.Prize.name)).Guida("conquista")) : null,
                 InSospeso ? Suggerisci() : null,

@@ -58,7 +58,10 @@ Shader "Arrg/Materia" {
                 if (i.k.x > 6.5 && i.k.x < 7.5) { s.albedo = i.c.rgb; s.normalTS = half3(0, 0, 1); } // l'emblema ha già il suo colore
             #endif
             #if defined(_PADRONE)
-                if (i.uv.z > .002 && i.uv.w > .002 && i.uv.z < .998 && i.uv.w < .998) s.albedo = lerp(s.albedo, i.fascia, SAMPLE_TEXTURE2D_ARRAY_LOD(_Tinte, sampler_Tinte, i.uv.zw, 7, 1).a * .9);
+                if (i.uv.z > .002 && i.uv.w > .002 && i.uv.z < .998 && i.uv.w < .998) {
+                    half4 segno = SAMPLE_TEXTURE2D_ARRAY_LOD(_Tinte, sampler_Tinte, i.uv.zw, 7, 1); // occhi e denti sono chiari, o scuri se il teschio è chiaro
+                    s.albedo = lerp(s.albedo, lerp(i.fascia, dot(i.fascia, .33) < .25 ? half3(.9, .82, .65) : half3(.02, .02, .02), segno.r), segno.a * .9);
+                }
             #endif
                 s.albedo = saturate(s.albedo);
                 half3 n = normalize(i.n), t = normalize(i.t.xyz), b = cross(n, t) * i.t.w; half3 nw = normalize(s.normalTS.x * t + s.normalTS.y * b + s.normalTS.z * n); if (!davanti) nw = -nw;
@@ -72,6 +75,8 @@ Shader "Arrg/Materia" {
             #if defined(_VELO) // la pelle tesa lascia passare la luce da dietro
                 Light sole = GetMainLight(d.shadowCoord); s.emission = s.albedo * sole.color * saturate(dot(-nw, sole.direction)) * .5 * sole.shadowAttenuation; s.alpha = .55;
             #endif
+                half lume = -1 - i.uv.z; // la medusa di notte brilla dalle strisce chiare
+                if (lume > .001) s.emission += lerp(half3(.008, .1, .6), half3(.11, .56, 1), lume) * (.022 + 1.35 * lume) * _Buio;
                 half3 c = Illumina(d, s);
                 if (i.k.y > 3.5 && max(i.c.r, i.c.g) < .25) { // squame cangianti: verde di fronte, blu e viola di taglio
                     half g = 1 - saturate(dot(nw, d.viewDirectionWS)); Light sole = GetMainLight(); half3 h = normalize(sole.direction + d.viewDirectionWS);

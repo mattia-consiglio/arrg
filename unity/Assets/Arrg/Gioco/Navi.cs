@@ -267,8 +267,11 @@ namespace Arrg.Gioco
         {
             var esca = nave.category == Category.Angler;
             if (!esca && nave.category != Category.Jelly) return;
-            var posto = esca && modello.luci.Length > 0 ? modello.luci.OrderByDescending(l => l.posto.y).First().posto : new Vector3(0, 2.5f, 0);
-            cielo.vive.Add(new Viva { posto = m.dove.MultiplyPoint3x4(posto), colore = esca ? new Color(.45f, 1, .75f) : new Color(.35f, .75f, 1), forza = (2.6f + Mathf.Sin(ora * 3 + m.fase) * .4f) * cielo.Buio * m.visibile, raggio = 11 * scala });
+            var esce = cielo.Buio * m.visibile;
+            if (esce < .01f) return;
+            if (!esca) { var qui = Posto.DaUnity(m.dove.GetColumn(3)); cielo.meduse.Add(new Vector4((float)qui.x, (float)qui.z, 11 * scala, esce)); }
+            var posto = esca && modello.luci.Length > 0 ? modello.luci.OrderByDescending(l => l.posto.y).First().posto : new Vector3(0, 2.2f, 0);
+            cielo.vive.Add(new Viva { posto = m.dove.MultiplyPoint3x4(posto), colore = esca ? new Color(.45f, 1, .75f) : new Color(.31f, .67f, 1), forza = (2.6f + Mathf.Sin(ora * 3 + m.fase) * .4f) * esce, raggio = (esca ? 11 : 14) * scala });
         }
 
         // --- Navi rovinate, spruzzi e lanterne ---

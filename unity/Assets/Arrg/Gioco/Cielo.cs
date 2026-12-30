@@ -22,6 +22,9 @@ namespace Arrg.Gioco
         public int maxLampade = 24, maxVive = 6;
         /// <summary>Luci che si muovono o durano poco: lampi, incendi, forni, lanterne delle navi. Si riempie a ogni fotogramma.</summary>
         public readonly List<Viva> vive = new List<Viva>();
+        /// <summary>Le meduse che di notte fanno brillare l'acqua: dove, fin dove e quanto.</summary>
+        public readonly List<Vector4> meduse = new List<Vector4>();
+        readonly Vector4[] posti = new Vector4[4];
         readonly List<Light> mosse = new List<Light>();
         /// <summary>Le lanterne delle mura.</summary>
         public List<(Vector3 posto, Vector3 verso, float area)> mura;
@@ -95,7 +98,15 @@ namespace Arrg.Gioco
             var qui = Posto.Di(vista.centro);
             var campo = vista.Campo * Mathf.Max(1, (float)Screen.width / Screen.height);
             float Peso(Viva v) => v.forza * v.raggio / (1 + (v.posto - qui).sqrMagnitude / (campo * campo) * 6);
-            if (vista.Mappa > .5f) vive.Clear();
+            if (vista.Mappa > .5f) { vive.Clear(); meduse.Clear(); }
+            // Le più vicine a chi guarda fanno brillare l'acqua.
+            float Lontana(Vector4 m) => new Vector2(m.x - (float)vista.centro.x, m.y - (float)vista.centro.z).sqrMagnitude;
+            meduse.Sort((a, b) => Lontana(a).CompareTo(Lontana(b)));
+            var quante = Mathf.Min(meduse.Count, posti.Length);
+            for (var i = 0; i < quante; i++) posti[i] = meduse[i];
+            Shader.SetGlobalVectorArray("_Meduse", posti);
+            Shader.SetGlobalInteger("_QuanteMeduse", quante);
+            meduse.Clear();
             vive.Sort((a, b) => Peso(b).CompareTo(Peso(a)));
             for (var i = 0; i < Mathf.Max(mosse.Count, Mathf.Min(vive.Count, maxVive)); i++)
             {

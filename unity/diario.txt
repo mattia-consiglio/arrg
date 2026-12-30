@@ -1,0 +1,9 @@
+dopo 9 tocchi: bene, spento
+dopo 10 tocchi: bene, acceso
+vera: livello 1 oro 0 vita 102 missioni 0 mari 3
+copia: livello 1 oro 0 vita 102 missioni 0 mari 3  bene, uguale
+salto di 171 m
+nave chiamata: livello 15 a 45 m
+in pausa: bene, fermo
+copia cambiata: livello 20 oro 50090 vita 203 missioni 8 mari 3
+tornati: livello 1 oro 0 vita 102 missioni 0 mari 3  bene, come prima

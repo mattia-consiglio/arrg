@@ -17,7 +17,7 @@ namespace Arrg.Officina
     /// Legge i .glb di Blender. Ogni nodo "_LOD0/1/2" diventa una maglia con al massimo cinque pezzi: tutte le materie
     /// opache stanno in uno solo, perché il numero della materia è scritto in ogni punto. X e V si capovolgono.
     /// </summary>
-    [ScriptedImporter(8, "glb")]
+    [ScriptedImporter(10, "glb")]
     public sealed class GlbImporter : ScriptedImporter
     {
         const float Casella = 0.25f, Basso = 0.35f, Alto = 1.7f;
@@ -33,6 +33,7 @@ namespace Arrg.Officina
             public Vector2 uv;
             /// <summary>Materia, colore del padrone, e poi quanto si piega e quanto freme, o la casella delle pose.</summary>
             public ushort strato, padrone, a, b;
+            /// <summary>Dove cade l'emblema. Se non c'è, sotto a -1 sta quanta luce manda di notte quel punto.</summary>
             public ushort emblemaU, emblemaV;
         }
 
@@ -155,7 +156,7 @@ namespace Arrg.Officina
                         padrone = Mathf.FloatToHalf(iride ? 4 : Mathf.Round(di[i * 2])),
                         a = Mathf.FloatToHalf(sposta.Length > 0 ? id % Largo : vento[i * 2]),
                         b = Mathf.FloatToHalf(sposta.Length > 0 ? id / Largo : vento[i * 2 + 1]),
-                        emblemaU = Mathf.FloatToHalf(emblema == null ? -1 : emblema[i * 2]),
+                        emblemaU = Mathf.FloatToHalf(emblema == null ? -1 - di[i * 2 + 1] : emblema[i * 2]),
                         emblemaV = Mathf.FloatToHalf(emblema == null ? -1 : 1 - emblema[i * 2 + 1]),
                     });
                 }
@@ -169,6 +170,16 @@ namespace Arrg.Officina
                 int Indice(int i) => basi + (corti ? BitConverter.ToUInt16(dati, da + i * 2) : BitConverter.ToInt32(dati, da + i * 4));
                 for (var i = 0; i < indici["count"].Int(); i += 3) { lista.Add(Indice(i)); lista.Add(Indice(i + 2)); lista.Add(Indice(i + 1)); }
             }
+
+            // Nelle versioni leggere due punti nello stesso posto possono avere un vento diverso: muovendosi si staccherebbero, e nelle vele si aprirebbero crepe.
+            if (sposta.Length == 0)
+                foreach (var posto in Enumerable.Range(0, P.Count).GroupBy(i => Vector3Int.RoundToInt(P[i] * 1000)))
+                {
+                    var insieme = posto.ToArray();
+                    if (insieme.Length < 2) continue;
+                    ushort a = Mathf.FloatToHalf(insieme.Average(i => Mathf.HalfToFloat(altri[i].a))), b = Mathf.FloatToHalf(insieme.Average(i => Mathf.HalfToFloat(altri[i].b)));
+                    foreach (var i in insieme) { var punto = altri[i]; (punto.a, punto.b) = (a, b); altri[i] = punto; }
+                }
 
             // Le tangenti le calcola Unity su una maglia di prova.
             var prova = new Mesh { indexFormat = IndexFormat.UInt32 };

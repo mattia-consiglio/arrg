@@ -29,8 +29,6 @@ namespace Arrg.Gioco
             s.vista.Libera(false);
         }
 
-        Nodo TastoFoto() => D("tasto-foto", B("quadro", () => ApriFoto(true), I("camera", 28)).Guida("foto"));
-
         Nodo[] PannelloFoto()
         {
             if (scattando) return new Nodo[0];

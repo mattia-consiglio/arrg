@@ -12,7 +12,7 @@ Shader "Arrg/Mare" {
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Comune.hlsl"
         CBUFFER_START(UnityPerMaterial) float4 _Centro; half4 _Acqua; CBUFFER_END
-        TEXTURE2D(_Riva); SAMPLER(sampler_Riva); TEXTURE2D(_Onde); SAMPLER(sampler_Onde); half _Mappa; float4 _Porti[10]; // molo di ogni porto, e 1 se è del giocatore
+        TEXTURE2D(_Riva); SAMPLER(sampler_Riva); TEXTURE2D(_Onde); SAMPLER(sampler_Onde); half _Mappa; float4 _Porti[10]; float4 _Meduse[4]; int _QuanteMeduse; // molo di ogni porto, e 1 se è del giocatore
         struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; };
         V Punta(float3 p : POSITION) { V o; o.ws = TransformObjectToWorld(p); o.cs = TransformWorldToHClip(o.ws); return o; }
         ENDHLSL
@@ -91,6 +91,9 @@ Shader "Arrg/Mare" {
                     luce += lc * saturate(dot(n, l.direction)); brilla += lc * pow(saturate(dot(n, normalize(l.direction + v))), 60) * .5;
                 LIGHT_LOOP_END
                 #endif
+                for (int j = 0; j < _QuanteMeduse; j++) { // l'acqua attorno a una medusa brilla
+                    float2 da = (p - _Meduse[j].xy) / _Meduse[j].z; half resta = saturate(1 - dot(da, da)); brilla += half3(.012, .2, .62) * (.3 * resta * resta * _Meduse[j].w);
+                }
                 return half4(Vela(mare * luce + brilla * lucido, i.ws), 1);
             }
             ENDHLSL
