@@ -1,7 +1,7 @@
 """I sette mostri: granchio, squalo martello, polpo, medusa, rana pescatrice, serpente e kraken.
 
 Le misure sono in unità del gioco: una vale 20 centimetri. Il corpo è scolpito una volta sola; ogni posa lo piega e rifà le braccia."""
-import math
+import math, os
 import numpy as np
 from forme import *
 from opera import su, TAU, scatolina
@@ -18,7 +18,7 @@ def morso():
             t = .07 + .86 * (i + .5 + (caso(i, 1, giu) - .5) * .5) / n; c = 1 - abs(2 * t - 1); b = f(np.array([t]))[0]; h = caso(i, 5, giu); lu = (1.5 + 5.6 * h ** 1.7) * (.55 + .6 * c) * (1.25 if giu else 1.05); fu = unit(V(b[0], 0, b[2] - 6)); d = V(0, 1 if giu else -1, 0) + fu * ((.30 if giu else .12) * (caso(i, 6, giu) * 1.5 - .15)) + V(caso(i, 8, giu) - .5, 0, caso(i, 9, giu) - .5) * .30; D.append((b, unit(d), lu, min(.55, .19 + lu * .048), giu))
     return D
 OSSO, INCH = rgb(0xf3ead0), rgb(0x0b0a0d)
-UNITA = .2; LATI = (1, -1)
+AZZURRA = os.environ.get('MEMBRANA') == 'azzurra'; UNITA = .2; LATI = (1, -1)
 def me(a, b, w): w = np.asarray(w, float)[..., None]; return a + (b - a) * w
 def caso(*k): h = math.sin(sum((v + 1) * c for v, c in zip(k, (12.9898, 78.233, 37.719)))) * 43758.5453; return h - math.floor(h)
 def nube(P, f, seme=0):
@@ -76,7 +76,8 @@ class Mostro(Cantiere):
     def metti(s, P, N, F, tinta, grana, kind, *a, **k):
         if not s.A and kind in (IRIDE, TESTA, PLACCA): tinta = np.asarray(tinta, float) * np.where(np.asarray(tinta)[..., :1] < np.asarray(tinta)[..., 1:2] * .45, V(2.6, 1.95, 1.75), 1.15)  # nel gioco non c'è il velo cangiante di Cycles: l'azzurro di fondo parte più chiaro
         if not s.A and kind == IRIDE: grana = np.asarray(grana) * .62  # le squame del dorso, più grandi di quelle della testa
-        if not s.A and kind == VELO: tinta = np.asarray(tinta, float) * V(.55, .80, .92)
+        if not s.A and kind == VELO:  # gli stessi colori della membrana vera (materie.velo): i raggi restano scuri, la pelle è arancione
+            c_ = np.asarray(tinta, float); g_ = c_[..., 1]; tinta = c_ * V(.55, .80, .92) if AZZURRA else me(c_, np.stack([np.interp(g_, (.10, .40, .88), v) for v in ((.30, .95, 1.25), (.065, .23, .43), (.024, .075, .15))], -1), smooth(.07, .24, g_))
         super().metti(P, N, F, tinta, grana, (PELLE if kind in (GUSCIO, MOLLE, PESCE, GENGIVA, RETE) else 30 if kind == VELO else 31 if kind in (IRIDE, TESTA, PLACCA) else LISCIO if kind == DENTE else 32 if kind == OSSA else kind) if not s.A else kind, *a, **k)
     def corpo(s): pass
     def sposta(s, P, q): return P
