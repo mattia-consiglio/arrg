@@ -331,6 +331,10 @@ namespace Arrg.Gioco
                         else a.y = Dentro(posto.y > c.y + 1 ? c.y - 90 - g.y : c.y + 55, schermo.y - g.y);
                     // In orizzontale in alto c'è la missione, che deve restare da toccare.
                     if (largo) a.y = Mathf.Max(a.y, 60);
+                    // In alto a sinistra c'è lo stato della nave: la spiegazione gli va sotto, o accanto se sotto non entra.
+                    if (largo && di.sotto.Q(null, "stato") is VisualElement stato && stato.worldBound.Overlaps(new Rect(a, g)))
+                        if (stato.worldBound.yMax + 8 + g.y <= schermo.y - 8) a.y = stato.worldBound.yMax + 8;
+                        else a.x = stato.worldBound.xMax + 8;
                     return a;
                 }
                 float sotto = Mathf.Max(posto.y, r.yMax) + Oltre, sopra = Mathf.Min(posto.y, r.yMin) - g.y - (gira != 0 ? Oltre : 12);
