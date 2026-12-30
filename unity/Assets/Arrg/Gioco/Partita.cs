@@ -76,6 +76,8 @@ namespace Arrg.Gioco
             var dati = camera_.gameObject.AddComponent<UniversalAdditionalCameraData>();
             dati.renderPostProcessing = true;
             camera_.gameObject.AddComponent<AudioListener>();
+            suoni = camera_.gameObject.AddComponent<Suoni>();
+            suoni.Prepara(catalogo);
             volume = new GameObject("Effetti").AddComponent<Volume>();
             volume.transform.SetParent(transform, false);
             volume.isGlobal = true;
@@ -109,6 +111,8 @@ namespace Arrg.Gioco
 
         List<Circle> Sagome() => gioco.shores.SelectMany(s => s.islands.Select(i => new Circle(i.center.x, i.center.z, i.radius))).ToList();
 
+        public Suoni suoni;
+
         void Update()
         {
             var dt = Mathf.Min(Fotogramma, Time.unscaledDeltaTime);
@@ -124,6 +128,7 @@ namespace Arrg.Gioco
                 }
             sessione.Avanza(dt);
             scelte.Adatta(Time.unscaledDeltaTime);
+            suoni.Avanza(Time.unscaledDeltaTime, gioco.InBattle);
             vista.Metti(dt);
             Shader.SetGlobalFloat("_Mappa", vista.Mappa);
             mari.Avanza(vista.centro, Time.timeSinceLevelLoad < 20 ? 12 : 4);
@@ -299,6 +304,7 @@ namespace Arrg.Gioco
         void Succede(GameEvent e)
         {
             navi.Succede(e, vista);
+            suoni.Succede(e, vista);
             sessione.Succede(e);
             if (e.type == EventType.Splash) { acqua.Colpo(e.at, .45f); effetti.Tonfo((float)e.at.x, (float)e.at.z); }
             if (e.type == EventType.Emerge || e.type == EventType.Dive) effetti.Emerge(e.at);

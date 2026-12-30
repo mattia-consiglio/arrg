@@ -81,13 +81,15 @@ namespace Arrg.Officina
             c.effetti = Effetti();
             c.icone = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Arrg/Icone/icone.png");
             c.iconeDove = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Arrg/Icone/icone.json");
+            c.suoni = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Suoni" }).Select(AssetDatabase.GUIDToAssetPath).Select(AssetDatabase.LoadAssetAtPath<AudioClip>).OrderBy(s => s.name).ToArray();
+            c.suoniDati = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Suoni/suoni.json");
             Carattere();
             c.pannelli = Prendi(Fatte + "Pannelli.asset", ScriptableObject.CreateInstance<UnityEngine.UIElements.PanelSettings>);
             c.pannelli.themeStyleSheet = AssetDatabase.LoadAssetAtPath<UnityEngine.UIElements.ThemeStyleSheet>("Assets/Arrg/Gioco/Interfaccia/Tema.tss");
             c.pannelli.scaleMode = UnityEngine.UIElements.PanelScaleMode.ConstantPixelSize;
             EditorUtility.SetDirty(c.pannelli);
             EditorUtility.SetDirty(c);
-            Debug.Log($"CATALOGO {c.modelli.Length} modelli, strati {(c.tinte ? c.tinte.depth : 0)}");
+            Debug.Log($"CATALOGO {c.modelli.Length} modelli, {c.suoni.Length} suoni, strati {(c.tinte ? c.tinte.depth : 0)}");
         }
 
         /// <summary>

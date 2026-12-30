@@ -48,6 +48,7 @@ namespace Arrg.Gioco
 
         public void Applica(Partita p)
         {
+            p.suoni.Volumi(this);
             var pc = !Application.isMobilePlatform;
             var tubo = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             QualitySettings.vSyncCount = 0;

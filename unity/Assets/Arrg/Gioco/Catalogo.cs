@@ -13,7 +13,8 @@ namespace Arrg.Gioco
         public Texture2DArray tinte, normali, orm, personaColore, personaRilievo;
         public UnityEngine.Rendering.VolumeProfile effetti;
         public Texture2D icone;
-        public TextAsset iconeDove;
+        public TextAsset iconeDove, suoniDati;
+        public AudioClip[] suoni;
         public UnityEngine.UIElements.PanelSettings pannelli;
 
         [NonSerialized] Dictionary<string, Modello> perNome;

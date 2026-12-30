@@ -56,7 +56,7 @@ namespace Arrg.Gioco
             radice.Add(strato);
             radice.Add(sotto);
             cartelli = new Cartelli(partita, strato);
-            toccato = () => resta = 0;
+            toccato = () => { resta = 0; partita.suoni.Tocco(); };
             partita.comandi.occupato = Occupato;
             aiuto = PlayerPrefs.GetInt("aiuto", 0) == 0 && !Opzioni.Ha("foto");
             var apri = Opzioni.Testo("scheda");

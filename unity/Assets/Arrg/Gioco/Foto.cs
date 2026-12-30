@@ -91,10 +91,14 @@ namespace Arrg.Gioco
             var vista = partita.vista;
             var mio = gioco.world.ports.First(p => p.owner == Owner.Player);
             var faro = partita.mari.mari[0].isole.SelectMany(i => i.fari).FirstOrDefault();
+            var origine = Chart.OriginOf(1);
+            var lato = Chart.SidesOf(1).First();
+            var varco = new Pt(origine.x + lato.dx * Chart.Pitch / 2 + (lato.dx == 0 ? Chart.Gates[0] : 0), origine.z + lato.dz * Chart.Pitch / 2 + (lato.dz == 0 ? Chart.Gates[0] : 0));
             var viste = new (string nome, Pt dove, float campo, int ora, bool mappa)[]
             {
                 ("porto", mio.dock, 46, 11, false), ("isola", gioco.world.islands[0].center, 95, 9, false), ("vicino", new Pt(mio.dock.x - 14 * System.Math.Sin(mio.dockHeading), mio.dock.z - 14 * System.Math.Cos(mio.dockHeading)), 14, 15, false),
                 ("mare", gioco.Player.At, 30, 12, false), ("tramonto", mio.dock, 60, 20, false), ("notte", mio.dock, 46, 23, false), ("faro", faro?.At ?? mio.dock, 60, 23, false), ("mappa", mio.dock, 700, 12, true),
+                ("varco", varco, 110, 10, false), ("varconotte", varco, 110, 23, false), ("pranzo", mio.dock, 34, 12, false),
             };
             var solo = Opzioni.Testo("viste")?.Split(',');
             var testo = new StringBuilder($"{SystemInfo.graphicsDeviceName} {SystemInfo.graphicsDeviceType} {Screen.width}x{Screen.height}\n");
@@ -157,6 +161,7 @@ namespace Arrg.Gioco
                 File.WriteAllBytes(Path.Combine(dove, "scheda_" + s + ".png"), foto.EncodeToPNG());
                 Destroy(foto);
             }
+            if (Opzioni.Ha("registra")) { partita.suoni.Salva(Path.Combine(dove, "suoni.wav")); testo.Append("brani: " + string.Join(", ", partita.suoni.passati) + "\n"); }
             File.WriteAllText(Path.Combine(dove, "misure.txt"), testo.ToString());
             Debug.Log("FOTO FINITE\n" + testo);
             Application.Quit();
