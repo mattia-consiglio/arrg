@@ -18,6 +18,7 @@ namespace Arrg.Gioco
         /// <summary>Ora del giorno, da 0 a 24.</summary>
         public float Ora { get; private set; }
         public int maxLampade = 24;
+        public Grado ombre = Grado.Medio;
         static readonly int IdBuio = Shader.PropertyToID("_Buio"), IdLuce = Shader.PropertyToID("_Luce");
 
         public Cielo(Arrg.Regole.Game gioco, Transform radice)
@@ -45,7 +46,7 @@ namespace Arrg.Gioco
 
         static Color L(float r, float g, float b) => new Color(r, g, b);
 
-        public void Avanza(float dt, Vista vista, Folla folla, Mari mari, bool ombre)
+        public void Avanza(float dt, Vista vista, Folla folla, Mari mari)
         {
             Buio += (Adesso(vista.Centro) - Buio) * Posto.Passo(dt, .6f);
             // Sulla mappa la notte è più leggera, per leggerla bene.
@@ -61,7 +62,7 @@ namespace Arrg.Gioco
             var basso = 1 - Mathf.Sin(giorno * Mathf.PI);
             sole.color = luna ? L(.55f, .68f, 1) : Color.Lerp(L(1, .95f, .84f), L(1, .66f, .36f), basso * basso);
             sole.intensity = luna ? .32f * Mathf.InverseLerp(.5f, .9f, notte) : 2.1f * Mathf.InverseLerp(.5f, .1f, notte) * Mathf.Lerp(1, .75f, basso);
-            sole.shadows = ombre && vista.Mappa < .6f && sole.intensity > .02f ? LightShadows.Soft : LightShadows.None;
+            sole.shadows = ombre == Grado.Spento || vista.Mappa > .6f || sole.intensity <= .02f ? LightShadows.None : ombre == Grado.Basso ? LightShadows.Hard : LightShadows.Soft;
             sole.shadowStrength = 1 - vista.Mappa;
             RenderSettings.ambientSkyColor = Color.Lerp(L(.52f, .64f, .80f), L(.045f, .065f, .13f), notte);
             RenderSettings.ambientEquatorColor = Color.Lerp(L(.42f, .46f, .48f), L(.028f, .038f, .075f), notte);

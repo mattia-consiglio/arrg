@@ -1,0 +1,362 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Arrg.Regole;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Arrg.Gioco
+{
+    /// <summary>Le scritte sopra navi, porti, isole, covi e mari, e i punti da trascinare per deviare una rotta.</summary>
+    public sealed class Cartelli
+    {
+        /// <summary>Metri inquadrati oltre i quali i nomi dei porti si coprirebbero.</summary>
+        const float MappaVicina = 620;
+        const float Trascina = 8, TrattoCorto = 80;
+
+        sealed class Cartello { public VisualElement tutto, vita; public Label nome, sotto; public Image icona; public string classi = ""; public bool usato; }
+        sealed class Danno { public Label scritta; public int nave; public float eta, lato; }
+        readonly Dictionary<string, Cartello> cartelli = new Dictionary<string, Cartello>();
+        readonly List<Danno> danni = new List<Danno>();
+        readonly Partita partita;
+        readonly VisualElement strato;
+        readonly List<Rect> scritti = new List<Rect>();
+        float punto;
+
+        Arrg.Regole.Game gioco => partita.gioco;
+        Vista vista => partita.vista;
+        Sessione sessione => partita.sessione;
+
+        public Cartelli(Partita partita, VisualElement strato) { this.partita = partita; this.strato = strato; }
+
+        Cartello Prendi(string chiave, string classi)
+        {
+            if (!cartelli.TryGetValue(chiave, out var c))
+            {
+                c = new Cartello { tutto = new VisualElement { pickingMode = PickingMode.Ignore }, nome = new Label { pickingMode = PickingMode.Ignore }, sotto = new Label { pickingMode = PickingMode.Ignore } };
+                c.tutto.AddToClassList("cartello");
+                c.nome.AddToClassList("cartello-nome");
+                c.sotto.AddToClassList("cartello-sotto");
+                c.tutto.Add(c.nome);
+                c.tutto.Add(c.sotto);
+                strato.Add(c.tutto);
+                cartelli[chiave] = c;
+            }
+            c.usato = true;
+            if (c.classi != classi)
+            {
+                foreach (var k in c.classi.Split(' ')) if (k.Length > 0) c.tutto.RemoveFromClassList(k);
+                foreach (var k in classi.Split(' ')) if (k.Length > 0) c.tutto.AddToClassList(k);
+                c.classi = classi;
+            }
+            return c;
+        }
+
+        static void Scrivi(Label l, string testo)
+        {
+            if (l.text == testo) return;
+            l.text = testo;
+            l.style.display = testo.Length == 0 ? DisplayStyle.None : DisplayStyle.Flex;
+        }
+
+        void Icona(Cartello c, string nome)
+        {
+            if (c.icona == null)
+            {
+                if (nome == null) return;
+                c.icona = new Image { pickingMode = PickingMode.Ignore, image = Icone.Foglio, scaleMode = ScaleMode.ScaleToFit };
+                c.icona.AddToClassList("cartello-icona");
+                c.tutto.Insert(0, c.icona);
+            }
+            c.icona.style.display = nome == null ? DisplayStyle.None : DisplayStyle.Flex;
+            if (nome != null) { var dove = Icone.Dove(nome); if (c.icona.uv != dove) c.icona.uv = dove; }
+        }
+
+        Vector2 Sul(Pt p, float y = 0) { var v = vista.SulloSchermo(p, y); return new Vector2(v.x * punto, (Screen.height - v.y) * punto); }
+
+        void Metti(Cartello c, Vector2 dove, float chiaro = 1)
+        {
+            c.tutto.style.translate = new Translate(Mathf.Round(dove.x * 2) / 2, Mathf.Round(dove.y * 2) / 2);
+            c.tutto.style.opacity = chiaro;
+        }
+
+        public void Disponi(float puntoPerPixel)
+        {
+            punto = puntoPerPixel;
+            foreach (var c in cartelli.Values) c.usato = false;
+            scritti.Clear();
+            var mappa = vista.Mappa > .5f;
+            if (vista.Mappa < .02f || vista.Mappa > .98f || mappa) { Navi(mappa); if (mappa) DallAlto(); else Insegne(); Covi(mappa); }
+            List<string> via = null;
+            foreach (var (k, c) in cartelli) if (!c.usato) (via ??= new List<string>()).Add(k);
+            if (via != null) foreach (var k in via) { cartelli[k].tutto.RemoveFromHierarchy(); cartelli.Remove(k); }
+            Danni();
+            Maniglie();
+        }
+
+        bool Vicino(Vector2 p, float orlo = 60) => p.x > -orlo && p.y > -orlo && p.x < Screen.width * punto + orlo && p.y < Screen.height * punto + orlo;
+
+        void Navi(bool mappa)
+        {
+            var mondo = gioco.world;
+            foreach (var n in mondo.ships)
+            {
+                if (!gioco.Sees(n) || mappa && (n.category == Category.Tower || n.IsBeast)) continue;
+                var io = n.id == mondo.playerId;
+                var alta = mappa ? 0 : n.category == Category.Tower ? 13 : n.IsBeast ? 5 : (float)Data.ShipLength(n.level) * .95f;
+                var dove = Sul(n.At, alta);
+                if (!Vicino(dove)) continue;
+                var mia = n.owner == Owner.Player;
+                var c = Prendi("n" + n.id, $"nave {(io ? "io" : mia ? "mia" : "nemica")}{(mappa ? " in-mappa" : "")}{(n.targetId != null && !mia ? " arrabbiata" : "")}");
+                var chi = n.IsBeast ? Data.Of(n.category).name + " " : n.category == Category.Boss ? Pezzi.Grande(Seas.In(mondo, n.home).info.admiral) + " " : n.category == Category.Tower ? "Torre " : mia && !io && !mappa ? "Tua " : "";
+                Scrivi(c.nome, chi + "Liv " + n.level);
+                var massima = Data.StatsFor(n).maxHp;
+                Scrivi(c.sotto, mappa ? "" : $"{Math.Max(0, Math.Ceiling(n.hp)):0}/{massima:0}");
+                if (c.vita == null)
+                {
+                    var barra = new VisualElement { pickingMode = PickingMode.Ignore };
+                    barra.AddToClassList("vita");
+                    c.vita = new VisualElement { pickingMode = PickingMode.Ignore };
+                    barra.Add(c.vita);
+                    c.tutto.Insert(1, barra);
+                }
+                c.vita.style.width = Length.Percent((float)Math.Max(0, n.hp / massima) * 100);
+                Metti(c, dove);
+            }
+        }
+
+        // --- Dall'alto ---
+
+        /// <summary>Che parte ha un porto mentre si sceglie una merce: da dove prenderla o dove portarla.</summary>
+        (bool adatto, string testo)? Parte(Port p)
+        {
+            if (sessione.InModifica != null && sessione.presa is var (g, da))
+            {
+                if (da == null) return Itinerary.LoadsAt(p).Contains(g) && p.owner == Owner.Player ? (true, $"{Math.Floor(p.stock[g]):0} pronti") : (false, "");
+                if (p.id == da) return (true, "si carica qui");
+                return p.Buys(g) && !Itinerary.MakesHere(p).Contains(g) ? (true, Itinerary.MadeWith(p, g) is Good m ? $"ne fa {Pezzi.Piccolo(m)}" : $"paga {Pezzi.Decimale(Progress.SellPrice(g, p))}") : (false, "");
+            }
+            if (sessione.ricerca?.merce is Good c)
+                return Itinerary.LoadsAt(p).Contains(c) ? (true, "la produce") : p.Buys(c) && !Data.Supplies.Contains(c) ? (true, Itinerary.MadeWith(p, c) is Good m ? $"ne fa {Pezzi.Piccolo(m)}" : $"paga {Pezzi.Decimale(Progress.SellPrice(c, p))}") : (false, "");
+            return null;
+        }
+
+        void DallAlto()
+        {
+            var mondo = gioco.world;
+            var vicina = vista.Campo < MappaVicina;
+            var tappe = sessione.InModifica?.stops;
+            foreach (var m in mondo.seas)
+            {
+                if (vicina && mondo.seas.Count < 2) break;
+                var o = Chart.OriginOf(m.Number);
+                var c = Prendi("m" + m.Number, m.open ? "mare" : "mare chiuso");
+                Scrivi(c.nome, m.info.name);
+                Scrivi(c.sotto, m.open ? "" : "varchi chiusi");
+                Metti(c, Sul(new Pt(o.x, o.z - Chart.Pitch * .46)));
+                if (gioco.world.ShipBy(m.bossId) is Ship boss)
+                {
+                    var b = Prendi("b" + m.Number, "porto nemico");
+                    Icona(b, "crown");
+                    Scrivi(b.nome, Pezzi.Grande(m.info.admiral));
+                    Scrivi(b.sotto, "");
+                    Metti(b, Sul(boss.home));
+                }
+            }
+            if (!vicina && tappe == null)
+                foreach (var i in mondo.islands)
+                {
+                    var qui = mondo.ports.Where(p => p.islandId == i.id).ToList();
+                    if (!qui.Any(p => gioco.vision.Knows(p.dock))) continue;
+                    var miei = qui.Count(p => p.owner == Owner.Player);
+                    var c = Prendi("i" + i.id, miei == qui.Count ? "isola tua" : "isola");
+                    Scrivi(c.nome, i.name);
+                    Scrivi(c.sotto, qui.Count == 1 ? miei > 0 ? "tua" : "nemica" : $"Porti tuoi: {miei} di {qui.Count}");
+                    Metti(c, Sul(new Pt(i.center.x, i.center.z - i.radius)));
+                }
+            if (vicina || tappe != null || sessione.ricerca?.merce != null)
+                foreach (var (p, parte) in mondo.ports.Select(p => (p, Parte(p))).OrderBy(x => x.Item2?.adatto == true || tappe != null && tappe.Exists(t => t.portId == x.p.id) ? 0 : x.p.owner == Owner.Player ? 1 : 2))
+                {
+                    var dove = Sul(p.dock);
+                    if (!Vicino(dove)) continue;
+                    var noto = gioco.vision.Knows(p.dock);
+                    var posto = tappe?.FindIndex(t => t.portId == p.id) ?? -1;
+                    var titolo = !noto ? "Porto ignoto" : posto >= 0 ? $"{posto + 1}. {p.name}" : p.owner == Owner.Player ? $"{p.name} · Liv {Production.PortLevel(p)}" : p.name;
+                    var sotto = !noto ? "da esplorare" : parte is var (adatto, testo) && adatto ? testo + (p.owner == Owner.Player ? "" : ", nemico") : p.owner == Owner.Player ? p.specialty : $"nemico, difesa {p.defence.level}";
+                    var mezzo = 8 + Mathf.Max(titolo.Length * 4, sotto.Length * 3.2f);
+                    var spazio = new Rect(dove.x - mezzo, dove.y - 56, mezzo * 2, 56);
+                    // Se manca posto resta solo l'icona.
+                    var stretto = scritti.Exists(r => r.Overlaps(spazio));
+                    scritti.Add(stretto ? new Rect(dove.x - 14, dove.y - 26, 28, 26) : spazio);
+                    var c = Prendi("p" + p.id, $"porto {(p.owner == Owner.Player ? "mio" : "nemico")}{(posto >= 0 ? " tappa" : "")}{(parte is var (si, _) ? si ? " adatto" : " fioco" : "")}");
+                    Icona(c, noto ? Itinerary.ProductOf(p) is Good g ? Pezzi.Ic(g) : "port" : "port");
+                    Scrivi(c.nome, stretto ? "" : titolo);
+                    Scrivi(c.sotto, stretto ? "" : sotto);
+                    Metti(c, dove);
+                }
+            foreach (var f in sessione.Segnati())
+            {
+                var c = Prendi("f" + f.key, f.key == sessione.ricerca?.toccato ? "trovato preso" : "trovato");
+                Scrivi(c.nome, f.level.ToString());
+                Scrivi(c.sotto, "");
+                Metti(c, Sul(f.at));
+            }
+        }
+
+        void Covi(bool mappa)
+        {
+            if (mappa && (vista.Campo > MappaVicina || sessione.InModifica != null)) return;
+            foreach (var l in gioco.world.lairs)
+            {
+                if (!gioco.vision.Knows(l.At)) continue;
+                var bestia = gioco.world.ShipBy(l.shipId);
+                // Un mostro che si vede ha già la sua scritta addosso.
+                if (!mappa && bestia != null && gioco.Sees(bestia)) continue;
+                var dove = Sul(l.At);
+                if (!Vicino(dove)) continue;
+                var chi = gioco.lairs.ResidentOf(l);
+                var vuoto = l.shipId == null && l.left > 0;
+                var c = Prendi("l" + l.id, vuoto ? "porto covo fioco" : "porto covo");
+                Icona(c, chi != null ? Pezzi.Ic(chi.category) : "danger");
+                Scrivi(c.nome, chi != null ? $"{Data.Of(chi.category).name} Liv {chi.level}" : $"Mostro Liv {l.next?.level ?? l.level}");
+                Scrivi(c.sotto, vuoto ? Pezzi.Orologio(l.left) : "");
+                Metti(c, dove);
+            }
+        }
+
+        /// <summary>Navigando, il nome dei porti che si vedono.</summary>
+        void Insegne()
+        {
+            foreach (var p in gioco.world.ports)
+            {
+                if (!gioco.vision.Knows(p.dock)) continue;
+                var dove = Sul(p.dock, 7);
+                if (!Vicino(dove)) continue;
+                var c = Prendi("p" + p.id, p.owner == Owner.Player ? "porto mio insegna" : "porto nemico insegna");
+                Icona(c, null);
+                Scrivi(c.nome, p.name);
+                Scrivi(c.sotto, p.owner == Owner.Player ? $"Liv {Production.PortLevel(p)}" : $"nemico, difesa {p.defence.level}");
+                Metti(c, dove);
+            }
+        }
+
+        // --- Danni in numeri ---
+
+        public void Colpita(Ship n, double danno, bool mio)
+        {
+            if (!partita.scelte.danni || vista.Mappa > .5f || danno < 1) return;
+            var l = new Label("−" + Math.Round(danno)) { pickingMode = PickingMode.Ignore };
+            l.AddToClassList("danno");
+            l.AddToClassList(mio ? "fatto" : "preso");
+            strato.Add(l);
+            danni.Add(new Danno { scritta = l, nave = n.id, lato = UnityEngine.Random.Range(-26f, 26) });
+        }
+
+        void Danni()
+        {
+            for (var i = danni.Count - 1; i >= 0; i--)
+            {
+                var d = danni[i];
+                d.eta += Time.unscaledDeltaTime;
+                var n = gioco.world.ShipBy(d.nave);
+                if (d.eta > 1.1f || n == null) { d.scritta.RemoveFromHierarchy(); danni.RemoveAt(i); continue; }
+                var p = Sul(n.At, 4);
+                d.scritta.style.translate = new Translate(p.x + d.lato, p.y - 50 * Mathf.Sqrt(d.eta));
+                d.scritta.style.opacity = Mathf.Clamp01((1.1f - d.eta) * 3);
+            }
+        }
+
+        // --- Punti della rotta da trascinare ---
+
+        struct Maniglia { public int tratto, posto; public Pt dove; public bool nuova; }
+        readonly List<VisualElement> tasti = new List<VisualElement>();
+        List<Maniglia> maniglie = new List<Maniglia>();
+        (int tratto, int posto, Vector2 da, bool mossa, bool nuova)? presa;
+
+        /// <summary>Con due tappe il ritorno ripercorre l'andata, quindi c'è una sola linea da modificare.</summary>
+        static List<Stop> Devia(List<Stop> tappe, int tratto, List<Pt> per)
+        {
+            var nuove = tappe.Select(t => t.Copy()).ToList();
+            nuove[tratto].via = per;
+            if (nuove.Count == 2) nuove[1 - tratto].via = Enumerable.Reverse(per).ToList();
+            return nuove;
+        }
+
+        void Maniglie()
+        {
+            var r = sessione.InModifica;
+            maniglie.Clear();
+            if (r == null || r.stops.Count < 2 || vista.Mappa < .5f) presa = null;
+            else
+            {
+                var tratti = gioco.fleet.Plan(r).legs;
+                var nuove = new List<Maniglia>();
+                for (var t = 0; t < (r.stops.Count == 2 ? 1 : r.stops.Count); t++)
+                {
+                    var via = r.stops[t].via;
+                    for (var i = 0; i < via.Count; i++) maniglie.Add(new Maniglia { tratto = t, posto = i, dove = via[i] });
+                    if (presa != null) continue;
+                    var punti = new List<Pt> { tratti[(t + tratti.Count - 1) % tratti.Count].Last() };
+                    punti.AddRange(via);
+                    punti.Add(tratti[t].Last());
+                    for (var i = 0; i < punti.Count - 1; i++)
+                        // Su un tratto cortissimo il + coprirebbe i porti: prima si ingrandisce la mappa.
+                        if (Vector2.Distance(Sul(punti[i]), Sul(punti[i + 1])) >= TrattoCorto)
+                            nuove.Add(new Maniglia { tratto = t, posto = i, nuova = true, dove = new Pt((punti[i].x + punti[i + 1].x) / 2, (punti[i].z + punti[i + 1].z) / 2) });
+                }
+                maniglie.AddRange(nuove);
+            }
+            while (tasti.Count < maniglie.Count) tasti.Add(Tasto(tasti.Count));
+            // Mai togliere un tasto: se il dito lo sta tenendo, il trascinamento si interromperebbe.
+            for (var i = 0; i < tasti.Count; i++)
+            {
+                var c = i < maniglie.Count;
+                tasti[i].style.display = c ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!c) continue;
+                tasti[i].EnableInClassList("nuova", maniglie[i].nuova);
+                var p = Sul(maniglie[i].dove);
+                tasti[i].style.translate = new Translate(p.x, p.y);
+            }
+        }
+
+        VisualElement Tasto(int i)
+        {
+            var e = new VisualElement();
+            e.AddToClassList("maniglia");
+            e.Add(new VisualElement { pickingMode = PickingMode.Ignore });
+            strato.Add(e);
+            e.RegisterCallback<PointerDownEvent>(v =>
+            {
+                if (i >= maniglie.Count) return;
+                presa = (maniglie[i].tratto, maniglie[i].posto, v.position, false, maniglie[i].nuova);
+                e.CapturePointer(v.pointerId);
+            });
+            e.RegisterCallback<PointerMoveEvent>(v =>
+            {
+                var r = sessione.InModifica;
+                if (r == null || !(presa is var (tratto, posto, da, mossa, nuova)) || !e.HasPointerCapture(v.pointerId)) return;
+                if (!mossa && Vector2.Distance(v.position, da) < Trascina) return;
+                var via = r.stops[tratto].via.ToList();
+                if (nuova && !mossa) via.Insert(posto, default); else if (posto >= via.Count) return;
+                via[posto] = vista.SulMare(new Vector2(v.position.x / punto, Screen.height - v.position.y / punto));
+                presa = (tratto, posto, da, true, nuova);
+                gioco.SetStops(r.id, Devia(r.stops, tratto, via));
+            });
+            void Lascia(int id)
+            {
+                var r = sessione.InModifica;
+                if (e.HasPointerCapture(id)) e.ReleasePointer(id);
+                // Un tocco senza trascinare toglie il punto.
+                if (r != null && presa is var (tratto, posto, _, mossa, nuova))
+                {
+                    if (!mossa && !nuova && posto < r.stops[tratto].via.Count) { var via = r.stops[tratto].via.ToList(); via.RemoveAt(posto); sessione.Tappe(r.id, Devia(r.stops, tratto, via)); }
+                    else if (mossa) partita.Salva();
+                }
+                presa = null;
+            }
+            e.RegisterCallback<PointerUpEvent>(v => Lascia(v.pointerId));
+            e.RegisterCallback<PointerCancelEvent>(v => Lascia(v.pointerId));
+            return e;
+        }
+    }
+}

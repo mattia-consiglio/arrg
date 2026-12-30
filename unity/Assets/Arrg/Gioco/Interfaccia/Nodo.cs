@@ -144,6 +144,7 @@ namespace Arrg.Gioco
                 foreach (var c in m.classi.Split(' ')) if (c.Length > 0) e.RemoveFromClassList(c);
                 foreach (var c in n.classi.Split(' ')) if (c.Length > 0) e.AddToClassList(c);
                 m.classi = n.classi;
+                if (n.tipo == Nodo.Tipo.Riquadro) e.pickingMode = Array.IndexOf(n.classi.Split(' '), "blocca") >= 0 ? PickingMode.Position : PickingMode.Ignore;
             }
             if (e.enabledSelf == n.spento) e.SetEnabled(!n.spento);
             switch (n.tipo)

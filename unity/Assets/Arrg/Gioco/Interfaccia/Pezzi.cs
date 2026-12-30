@@ -70,7 +70,7 @@ namespace Arrg.Gioco
             D("scelta", voci.Select(v => B(Equals(v.valore, quale) ? "acceso" : "", () => cambia(v.valore), T(v.nome))).ToArray());
 
         public static Nodo Scheda(string titolo, Action chiudi, Nodo lato, Nodo linguette, params Nodo[] dentro) =>
-            D("scheda", D("testata", T(titolo, "titolo"), lato, linguette, B("quadro chiudi", chiudi, I("close", 24))), Lista("corpo", dentro).Chiave("corpo"));
+            D("scheda blocca", D("testata", T(titolo, "titolo"), lato == null ? null : D("lato", lato), linguette, B("quadro chiudi", chiudi, I("close", 24))), Lista("corpo", dentro).Chiave("corpo"));
     }
 
     /// <summary>I colori delle merci, uguali nella stiva, nel negozio e nelle rotte.</summary>

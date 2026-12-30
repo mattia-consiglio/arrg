@@ -26,6 +26,8 @@ Shader "Arrg/Nuvole" {
                     half cima = smoothstep(.08, .85, foschia) * (.12 + 1.25 * smoothstep(.22, .82, b.r * .62 + w.r * .38)), folta = smoothstep(0, .42, cima - alto) * velo;
                     half chiaro = saturate(b.g * .5 + w.g * .5 + (alto - .35) * .35); col += lerp(half3(.147, .264, .393), half3(.85, .9, .93), smoothstep(.22, .72, chiaro)) * (folta * resta); resta *= 1 - folta;
                 }
+                // Dove non si è mai stati le nuvole non hanno buchi: sotto non c'è niente da vedere.
+                half chiuso = smoothstep(.7, .98, f0); col += half3(.3, .42, .52) * (resta * chiuso); resta *= 1 - chiuso;
                 return half4(col * su, 1 - resta);
             }
             ENDHLSL

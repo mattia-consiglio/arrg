@@ -15,6 +15,24 @@ namespace Arrg.Gioco
     {
         public Partita partita;
 
+        /// <summary>Oro, livelli, qualche porto e un mercantile in viaggio, per vedere le schede piene.</summary>
+        static void Avvia(Arrg.Regole.Game gioco)
+        {
+            var io = gioco.Player;
+            var casa = gioco.OwnPorts[0];
+            casa.shipyard = true;
+            (io.x, io.z, io.docked, io.dockPort) = (casa.dock.x, casa.dock.z, true, casa.id);
+            io.path.Clear();
+            io.gold = 9000;
+            gioco.SetLevel(8);
+            foreach (var p in gioco.world.ports.Where(p => p.owner == Owner.Enemy).OrderBy(p => M.Distance(p.dock, io.At)).Take(4)) { p.owner = Owner.Player; p.chest = 120; }
+            foreach (var p in gioco.OwnPorts) foreach (var g in new[] { Good.Wood, Good.Iron, Good.Grain, Good.Cane, Good.Water }) p.stock[g] = 14;
+            gioco.BuyTrader();
+            var r = gioco.world.routes.FirstOrDefault();
+            var tuoi = gioco.OwnPorts;
+            if (r != null) gioco.SetStops(r.id, new System.Collections.Generic.List<Stop> { Itinerary.StopAt(tuoi[0]), Itinerary.StopAt(tuoi[1]) });
+        }
+
         IEnumerator Start()
         {
             var dove = Opzioni.Testo("foto");
@@ -51,6 +69,18 @@ namespace Arrg.Gioco
                 yield return new WaitForEndOfFrame();
                 var foto = ScreenCapture.CaptureScreenshotAsTexture();
                 File.WriteAllBytes(Path.Combine(dove, v.nome + ".png"), foto.EncodeToPNG());
+                Destroy(foto);
+            }
+            // "-schede nave,porto.negozio": una foto per scheda, su una partita già avviata.
+            var schede = Opzioni.Testo("schede")?.Split(',') ?? new string[0];
+            if (schede.Length > 0) { Avvia(gioco); gioco.SetHour(13); vista.mappa = false; vista.altezza = 46; vista.centro = gioco.Player.At; }
+            foreach (var s in schede)
+            {
+                GetComponent<Schermo>().Prova(s);
+                yield return new WaitForSeconds(s.StartsWith("cerca") || s.StartsWith("rotta") ? 2.5f : .8f);
+                yield return new WaitForEndOfFrame();
+                var foto = ScreenCapture.CaptureScreenshotAsTexture();
+                File.WriteAllBytes(Path.Combine(dove, "scheda_" + s + ".png"), foto.EncodeToPNG());
                 Destroy(foto);
             }
             File.WriteAllText(Path.Combine(dove, "misure.txt"), testo.ToString());

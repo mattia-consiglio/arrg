@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Arrg.Regole;
+using UnityEngine;
+using static Arrg.Gioco.Ui;
+using static Arrg.Gioco.Pezzi;
+
+namespace Arrg.Gioco
+{
+    /// <summary>La nave del giocatore, i suoi porti dal più vicino, e le impostazioni.</summary>
+    public sealed partial class Schermo
+    {
+        static readonly string[] Voci = { "Vita", "Attacco", "Stiva" };
+        static readonly string[] IconeVoci = { "life", "attack", "hold" };
+        /// <summary>I punti che si stanno provando, null finché non si tocca niente.</summary>
+        StatPoints? bozza;
+        int bozzaLivello;
+
+        Nodo SchedaNave()
+        {
+            var io = gioco.Player;
+            if (bozzaLivello != io.level) (bozza, bozzaLivello) = (null, io.level);
+            var prova = bozza ?? io.points;
+            var restano = Progress.FreePoints(io) + io.points.Spent - prova.Spent;
+            var limite = Progress.MaxPerStat(io.level);
+            var ora = Data.StatsFor(io);
+            var poi = Data.StatsFor(io, prova);
+            var valori = new[] { poi.maxHp, Data.AttackOf(poi), poi.hold };
+            var cambiato = Enumerable.Range(0, 3).Any(i => prova[i] != io.points[i]);
+            var problema = cambiato ? gioco.CheckPoints(prova) : PointsProblem.None;
+            var costo = gioco.MovesPoints(prova) && !io.freeRespec ? Progress.RespecCost(io.level) : 0;
+            var carico = Progress.CargoUsed(io.cargo);
+            var lenta = Math.Round((1 - Data.UnderLoad(carico / ora.hold)) * 100);
+            var scorte = Progress.EnduranceOf(io);
+            void Muovi(int voce, int quanto)
+            {
+                var p = bozza ?? io.points;
+                var liberi = Progress.FreePoints(io) + io.points.Spent - p.Spent;
+                var ha = p[voce];
+                var nuovo = Math.Max(0, Math.Min(Math.Min(limite, ha + Math.Max(0, liberi)), ha + quanto));
+                bozza = new StatPoints(voce == 0 ? nuovo : p.life, voce == 1 ? nuovo : p.attack, voce == 2 ? nuovo : p.hold);
+            }
+            var nota = problema == PointsProblem.Port ? "Per spostare punti già assegnati devi essere nel tuo porto" : problema == PointsProblem.Gold ? "Non hai abbastanza oro per spostare i punti"
+                : problema == PointsProblem.Hold ? "La stiva sarebbe troppo piccola per il carico a bordo" : problema == PointsProblem.Invalid ? "Distribuzione non valida"
+                : io.freeRespec ? "Dopo la sconfitta puoi ridistribuire tutti i punti gratis, una volta." : costo > 0 ? $"Spostare punti già assegnati costa {costo:0} oro." : $"Al massimo {limite} punti nella stessa voce.";
+            return Scheda($"La tua nave  <size=80%>Liv {io.level}</size>", Chiudi, Oro(io.gold), null, D("colonne",
+                D("colonna",
+                    T((restano > 0 ? $"<b>{restano} punti da assegnare.</b>" : "Punti tutti assegnati.") + $" Ancora {Progress.XpToNext(io.level) - Math.Floor(io.xp):0} XP al livello {io.level + 1}.", "nota"),
+                    Tutti(Enumerable.Range(0, 3).Select(i => D("voce", I(IconeVoci[i], 30), Nome(Capienza(valori[i]), Voci[i]),
+                        Passo("−", prova[i] == 0, n => Muovi(i, -n)), T(prova[i].ToString(), "quanti"), Passo("+", restano == 0 || prova[i] >= limite, n => Muovi(i, n))))),
+                    T(nota, "nota"),
+                    D("riga azioni", Bottone("auto", "Da solo", () => bozza = Progress.AutoAssign(io.category, io.level, prova), false, restano == 0), Quadro("undo", () => bozza = null, spento: !cambiato),
+                        B("fuoco", () => { s.Punti(prova); bozza = null; }, I("check"), T("Conferma"), costo > 0 ? Oro(costo) : null).Spento(!cambiato || problema != PointsProblem.None))),
+                D("colonna",
+                    D("fatti", Fatto_("life", "Vita", $"{Math.Ceiling(io.hp):0}/{ora.maxHp:0}"), Fatto_("attack", $"Attacco, {ora.cannons} cannoni per lato", $"{Data.AttackOf(ora):0}"),
+                        Fatto_("sails", "Velocità", Decimale(ora.speed) + (lenta > 0 ? $" (carico −{lenta:0}%)" : "")), Fatto_("range", "Raggio di tiro", $"{ora.range:0}"), Fatto_("mood", "Umore", $"{Math.Round(io.mood):0}%"),
+                        Fatto_("clock", "Provviste per", scorte < 1 ? "meno di 1 min" : $"{Math.Floor(scorte):0} min")),
+                    T("Stiva", "capo"), D("riga", Stiva(io.cargo, ora.hold), T($"{carico:0}/{Capienza(ora.hold)}")),
+                    D("fatti", Data.AllGoods.Where(id => Data.Supplies.Contains(id) || io.cargo[id] > 0).Select(id => Fatto_(Ic(id), Pezzi.Nome(id), $"{Progress.UnitsOf(io.cargo, id):0}")).ToArray()),
+                    T("Abilità", "capo"),
+                    D("fatti", Data.Abilities.Select(a => D("riga fatto", I("star", 24), Nome(a.name, a.effect), T(io.level < a.level ? $"dal livello {a.level}" : "attiva", io.level < a.level ? "piccolo" : "bene"))).ToArray()))));
+        }
+
+        List<(int id, double length, double seconds)> strade = new List<(int, double, double)>();
+
+        /// <summary>Nome, isola e specialità di un porto: uguali in ogni scheda.</summary>
+        Nodo NomePorto(Port p, int? posto = null)
+        {
+            var o = Production.OutputOf(p);
+            var altra = Production.StepOf(p);
+            string Riga(Output x) => $"{(x.from.Length > 0 ? $"trasforma {Elencati(x.from.Select(f => Piccolo(f.good)).ToList())} in" : "produce")} {Piccolo(x.good)} ({Decimale(x.perMinute)} al minuto)";
+            var fa = new[] { o, altra }.Where(x => x != null).Select(Riga).ToList();
+            return Tutti(I(altra != null ? Ic(altra.good) : o != null ? Ic(o.good) : "port", 38),
+                Nome($"{(posto == null ? "" : $"<b>{posto}</b>  ")}{p.name}  <size=80%>Liv {Production.PortLevel(p)} · {mondo.islands.Find(i => i.id == p.islandId).name}</size>",
+                    $"<b>{p.specialty}</b>: {p.effect.ToLower()}\n{Grande(fa.Count > 0 ? Elencati(fa) : "non produce merci")}"));
+        }
+
+        Nodo SchedaPorti() => Scheda("In quale porto?", Chiudi, null, null, Tutti(strade.Select(d =>
+        {
+            var p = mondo.PortBy(d.id);
+            if (p == null || p.owner != Owner.Player) return null;
+            return D("voce", NomePorto(p), Nome(d.length > 0 ? $"{d.length:0} m" : "Sei qui", d.length > 0 ? $"{Orologio(d.seconds)} di viaggio" : null).Classe("stretto"),
+                Bottone(null, "Vai", () => { s.VaiAlPorto(p.id); Chiudi(); }, true, d.length <= 0));
+        })));
+
+        bool chiedeNuova;
+
+        Nodo SchedaImpostazioni()
+        {
+            var v = partita.scelte;
+            Nodo Livelli(string nome, string sotto, Grado ora, Action<Grado> cambia, bool spegnibile = true)
+            {
+                var voci = new List<(Grado, string)> { (Grado.Basso, "Basso"), (Grado.Medio, "Medio"), (Grado.Alto, "Alto") };
+                if (spegnibile) voci.Insert(0, (Grado.Spento, "Spento"));
+                return D("voce a-capo", Nome(nome, sotto), Scelta(ora, x => { cambia(x); v.tutto = Insieme.Miei; partita.Applica(); }, voci.ToArray()));
+            }
+            Nodo Suono(string nome, string sotto, float volume, bool acceso, Action<float> cambia, Action accendi) =>
+                D("voce", Nome(nome, sotto), Cursore(volume, x => { cambia(x); partita.Applica(); }).Spento(!acceso), Quadro(acceso ? "sound" : "mute", () => { accendi(); partita.Applica(); }));
+            return Scheda("Impostazioni", Chiudi, null, null,
+                T("Grafica", "capo"),
+                D("voce a-capo", Nome("Qualità", v.tutto == Insieme.Automatica ? "Si regola da sola per restare fluida" : v.tutto == Insieme.Miei ? "Regolata a mano, voce per voce" : "Regola insieme tutte le voci qui sotto"),
+                    Scelta(v.tutto, x => { v.Tutte(x); partita.Applica(); }, (Insieme.Bassa, "Bassa"), (Insieme.Media, "Media"), (Insieme.Alta, "Alta"), (Insieme.Automatica, "Automatica"))),
+                Livelli("Ombre", "Ombre del sole, della luna e delle lanterne", v.ombre, x => v.ombre = x),
+                Livelli("Luci di notte", "Quante lanterne illuminano davvero ciò che hanno intorno", v.luci, x => v.luci = x),
+                Livelli("Bagliori", "L'alone attorno a fuochi e finestre", v.bagliori, x => v.bagliori = x),
+                Livelli("Nuvole", "Lo spessore della nebbia sul mare mai visto", v.nuvole, x => v.nuvole = x, false),
+                Livelli("Dettagli", "Fin da quanto lontano si vedono erba, sassi e finiture", v.dettagli, x => v.dettagli = x, false),
+                Livelli("Nitidezza", "Quanti punti si disegnano: è ciò che pesa di più", v.nitidezza, x => v.nitidezza = x, false),
+                D("voce a-capo", Nome("Fotogrammi al secondo", "Di più è più fluido, ma scalda e consuma"), Scelta(v.fps, x => { v.fps = x; partita.Applica(); }, (60, "60"), (120, "120"))),
+                T("Suoni", "capo"),
+                Suono("Musica", "Temi di navigazione e di battaglia", v.musica, v.musicaAccesa, x => v.musica = x, () => v.musicaAccesa = !v.musicaAccesa),
+                Suono("Effetti sonori", "Mare, cannoni, monete e tocchi sui pulsanti", v.suoni, v.suoniAccesi, x => v.suoni = x, () => v.suoniAccesi = !v.suoniAccesi),
+                T("Gioco", "capo"),
+                Casella("Centratura automatica", "Dopo aver trascinato la vista, torna da sola sulla nave", v.centra, x => { v.centra = x; partita.Applica(); }),
+                Casella("Danni in numeri", "A ogni colpo: in oro quelli che fai, in rosso quelli che ricevi", v.danni, x => { v.danni = x; partita.Applica(); }),
+                D("voce", Nome(chiedeNuova ? "Cominciare una partita nuova?" : "Partita nuova", chiedeNuova ? "Quella in corso si mette da parte: potrai riprenderla da qui" : "Isole, porti, nemici e mostri in posti sempre diversi"),
+                    chiedeNuova ? Bottone(null, "Annulla", () => chiedeNuova = false) : null,
+                    Bottone(null, chiedeNuova ? "Comincia" : "Nuova", () => { if (chiedeNuova) partita.CambiaPartita(true); else chiedeNuova = true; }, chiedeNuova)),
+                partita.CeUnAltra && !chiedeNuova ? D("voce", Nome("Partita messa da parte", "Quella in corso prende il suo posto"), Bottone(null, "Riprendi", () => partita.CambiaPartita(false))) : null);
+        }
+    }
+}

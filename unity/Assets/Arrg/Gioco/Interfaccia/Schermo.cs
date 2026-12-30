@@ -1,0 +1,401 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Arrg.Regole;
+using UnityEngine;
+using UnityEngine.UIElements;
+using static Arrg.Gioco.Ui;
+using static Arrg.Gioco.Pezzi;
+
+namespace Arrg.Gioco
+{
+    /// <summary>Tutto ciò che sta sopra al mare: stato della nave, comandi, schede e messaggi. Vale in verticale e in orizzontale.</summary>
+    public sealed partial class Schermo : MonoBehaviour
+    {
+        /// <summary>Ogni quanti secondi si aggiorna ciò che è scritto.</summary>
+        const float Ogni = .12f;
+        enum Pannello { Niente, Nave, Porto, Flotta, Impostazioni, Porti }
+        enum Sezione { Porto, Navi, Negozio, Magazzino, Cantiere }
+        enum Reparto { Mercantili, Risorse, Guerra, Porti, Mari }
+
+        public Partita partita;
+        Sessione s;
+        UIDocument documento;
+        VisualElement radice, sotto;
+        Cartelli cartelli;
+        float resta;
+        bool aiuto;
+        Pannello aperto;
+        Sezione sezione;
+        Reparto reparto;
+        int? luogo;
+        Good? merce;
+        /// <summary>La tendina aperta, se ce n'è una, e gli elenchi mostrati per intero.</summary>
+        string tendina;
+        readonly HashSet<string> interi = new HashSet<string>();
+
+        Arrg.Regole.Game gioco => s.gioco;
+        World mondo => s.mondo;
+        Ship Nave => s.Nave;
+        bool Affondata => gioco.Player == null;
+        /// <summary>Il porto in cui si è ormeggiati, anche nemico.</summary>
+        Port Qui => gioco.Player?.docked == true ? mondo.PortBy(gioco.Player.dockPort) : null;
+
+        void Start()
+        {
+            s = partita.sessione;
+            documento = gameObject.AddComponent<UIDocument>();
+            documento.panelSettings = Catalogo.Unico.pannelli;
+            radice = documento.rootVisualElement;
+            radice.pickingMode = PickingMode.Ignore;
+            radice.style.flexGrow = 1;
+            var strato = new VisualElement { pickingMode = PickingMode.Ignore };
+            strato.AddToClassList("strato");
+            sotto = new VisualElement { pickingMode = PickingMode.Ignore };
+            sotto.AddToClassList("strato");
+            radice.Add(strato);
+            radice.Add(sotto);
+            cartelli = new Cartelli(partita, strato);
+            toccato = () => resta = 0;
+            partita.comandi.occupato = Occupato;
+            aiuto = PlayerPrefs.GetInt("aiuto", 0) == 0 && !Opzioni.Ha("foto");
+            var apri = Opzioni.Testo("scheda");
+            if (apri != null) Prova(apri);
+        }
+
+        /// <summary>Apre una scheda per le foto di prova.</summary>
+        public void Prova(string nome)
+        {
+            Chiudi();
+            s.Riponi();
+            var p = nome.Split('.');
+            if (Enum.TryParse<Pannello>(p[0], true, out var quale)) aperto = quale;
+            if (p.Length > 1 && Enum.TryParse<Sezione>(p[1], true, out var se) && aperto == Pannello.Porto) sezione = se;
+            if (p.Length > 1 && Enum.TryParse<Reparto>(p[1], true, out var re) && aperto == Pannello.Flotta) reparto = re;
+            if (aperto == Pannello.Porto) luogo = gioco.NearestPort().id;
+            if (p[0] == "rotta" && mondo.routes.Count > 0) { ApriRotta(mondo.routes[0].id); if (p.Length > 1) s.Prendi(s.Fonti(Good.Wood).Count > 0 ? Good.Wood : Itinerary.LoadsAt(gioco.Port)[0]); }
+            if (p[0] == "cerca") s.Cerca(new Ricerca { cosa = p.Length > 1 ? Ricerca.Cosa.Navi : Ricerca.Cosa.Merci });
+        }
+
+        bool Occupato(Vector2 p)
+        {
+            var pannello = radice?.panel;
+            if (pannello == null) return false;
+            return pannello.Pick(RuntimePanelUtils.ScreenToPanel(pannello, new Vector2(p.x, Screen.height - p.y))) != null;
+        }
+
+        void LateUpdate()
+        {
+            if (s == null) return;
+            // Un punto dell'interfaccia vale quanto un punto dei telefoni; sul computer cresce con la finestra.
+            var scala = Application.isMobilePlatform ? Mathf.Max(1, Screen.dpi / 160) : Mathf.Max(.8f, Screen.height / 1080f * 1.15f);
+            var corto = Mathf.Min(Screen.width, Screen.height) / scala;
+            if (corto < 360) scala *= corto / 360;
+            var tavola = documento.panelSettings;
+            if (Mathf.Abs(tavola.scale - scala) > .001f) tavola.scale = scala;
+            var libero = Screen.safeArea;
+            sotto.style.left = libero.x / scala;
+            sotto.style.right = (Screen.width - libero.xMax) / scala;
+            sotto.style.top = (Screen.height - libero.yMax) / scala;
+            sotto.style.bottom = libero.yMin / scala;
+            radice.EnableInClassList("verticale", Screen.height > Screen.width);
+            radice.EnableInClassList("basso", Screen.height / scala < 480);
+            cartelli.Disponi(1 / scala);
+            resta -= Time.unscaledDeltaTime;
+            if (resta > 0) return;
+            resta = Ogni;
+            Ui.Applica(sotto, Tutto());
+        }
+
+        void Chiudi() { aperto = Pannello.Niente; tendina = null; sceltaNave = null; scambio = null; bozza = null; }
+        void Apri(Pannello p) { var era = aperto; Chiudi(); if (era != p) aperto = p; }
+        void ApriPorto(int id) { Chiudi(); (aperto, luogo, sezione) = (Pannello.Porto, id, Sezione.Porto); }
+        void ApriMerce(Good g) { Chiudi(); (aperto, reparto, merce) = (Pannello.Flotta, Reparto.Risorse, g); }
+        void ApriRotta(int id) { Chiudi(); s.Modifica(id); }
+
+        Nodo[] Tutto()
+        {
+            var io = gioco.Player;
+            var mio = gioco.Port;
+            if (aperto == Pannello.Porto && (luogo == null || mondo.PortBy(luogo)?.owner != Owner.Player) || aperto == Pannello.Nave && io == null) Chiudi();
+            var libero = aperto == Pannello.Niente && s.InModifica == null;
+            var scelta = mondo.ShipBy(partita.scelta);
+            return new[]
+            {
+                Stato(),
+                D("ora", Orologio_()),
+                Attrezzi(),
+                libero && s.ricerca == null && s.vista.mappa && scelta == null ? D("cerca", Bottone("search", "Cerca", () => s.Cerca(new Ricerca()))) : null,
+                s.bottino.Count > 0 && aperto == Pannello.Niente ? D("bottino", s.bottino.Select(r => D("riga stretta", T($"+{r.quanto:0} {r.nome}"), I(r.icona, 26), r.piena ? T("stiva piena", "piccolo male") : null).Chiave("b" + r.id)).ToArray()) : null,
+                libero && !s.vista.mappa && io != null && gioco.Prize != null ? D("conquista", B("fuoco", s.Conquista, I("land", 40), Nome("Conquista", gioco.Prize.name))) : null,
+                libero ? D("fondo", InBasso(scelta)) : null,
+                libero && !s.vista.mappa && io != null && Data.KnowsHow(io, AbilityId.Dash) ? Scatto(io) : null,
+                mondo.siege != null && libero ? Assedio() : null,
+                D("messaggi", Messaggi()),
+                s.InModifica != null ? Editore() : s.ricerca != null ? Cerca() : null,
+                aperto == Pannello.Nave ? SchedaNave() : null,
+                aperto == Pannello.Porto ? SchedaPorto(mondo.PortBy(luogo)) : null,
+                aperto == Pannello.Porti ? SchedaPorti() : null,
+                aperto == Pannello.Impostazioni ? SchedaImpostazioni() : null,
+                aperto == Pannello.Flotta ? SchedaFlotta() : null,
+                s.manca != null ? Manca() : null,
+                s.livelloNuovo != null && aperto == Pannello.Niente ? NuovoLivello(s.livelloNuovo.Value) : null,
+                s.vittoria != null ? Vittoria() : null,
+                s.lontano != null ? Lontano() : null,
+                aiuto ? Aiuto() : null,
+            };
+        }
+
+        // --- In alto ---
+
+        Nodo Stato()
+        {
+            var n = Nave;
+            var st = Data.StatsFor(n);
+            var vita = Math.Max(0, Math.Ceiling(gioco.Player?.hp ?? 0));
+            var carico = Progress.CargoUsed(n.cargo);
+            Nodo viaggio = null;
+            if (s.Viaggia) viaggio = D("riga", Dato("clock", "Arrivo tra " + Orologio(gioco.Arrival)), Dato("sails", Fisso(gioco.Player.speed)));
+            return D("stato", B("blocca foglio", () => Apri(Pannello.Nave),
+                D("riga", T("Liv " + n.level, "livello"), D("cresce", Barra(vita / st.maxHp, $"{vita:0}/{st.maxHp:0}", "", "life"), Barra(n.xp / Progress.XpToNext(n.level), $"XP {Math.Floor(n.xp):0}/{Progress.XpToNext(n.level):0}", "esperienza"))),
+                D("riga numeri", Dato("gold", Intero(n.gold)), Dato("attack", $"{Data.AttackOf(st):0}"), Dato("mood", $"{Math.Round(n.mood):0}%", n.mood < 50 ? "male" : "")),
+                D("riga numeri", Tutti(Data.Supplies.Select(id => Dato(Ic(id), $"{Progress.UnitsOf(n.cargo, id):0}", n.cargo[id] <= 2 ? "male" : ""))), Dato("hold", $"{carico:0}/{Capienza(st.hold)}")),
+                Stiva(n.cargo, st.hold), viaggio),
+                D("riga presto", Presto()));
+        }
+
+        /// <summary>Ciò che si può fare subito: riparare in mare e assegnare i punti.</summary>
+        Nodo Presto()
+        {
+            var n = Nave;
+            var costo = Progress.RepairCost(n, gioco.RepairPrice);
+            var punti = Progress.FreePoints(n);
+            return Tutti(
+                !Affondata && gioco.Port == null && costo > 0 ? B("", s.Ripara, I("repair"), Oro(costo)).Spento(n.gold < costo) : null,
+                punti > 0 ? Bottone("star", $"+{punti}", () => Apri(Pannello.Nave), true) : null);
+        }
+
+        Nodo Orologio_()
+        {
+            var mare = Seas.In(mondo, gioco.Player?.At ?? s.vista.centro);
+            var o = Monsters.DayTimeAt(Seas.SkyTime(mondo.time, mare.Rule), mare.Rule == SeaRule.Night);
+            var minuti = (int)(o.hour % 1 * 6) * 10;
+            return D("riga stretta foglio", I(o.night ? "moon" : "clock", 26), Nome($"{Math.Floor(o.hour):0}:{minuti:00}", o.endless ? "notte senza fine" : o.night ? $"alba alle {Monsters.DawnHour:0}" : $"notte alle {Monsters.DuskHour:0}"));
+        }
+
+        Nodo Attrezzi()
+        {
+            var allarme = mondo.routes.Any(r => gioco.fleet.ShipOf(r) == null || r.fleeing || Inutile(r)) || gioco.OwnPorts.Any(p => Pieno(p) || Fermo(p) != null);
+            return D("attrezzi",
+                Quadro("map", s.ApriMappa, s.vista.mappa),
+                Quadro("ship", () => Apri(Pannello.Nave), aperto == Pannello.Nave, Progress.FreePoints(Nave) > 0),
+                Quadro("route", () => Apri(Pannello.Flotta), aperto == Pannello.Flotta, allarme),
+                Quadro("port", () => { if (gioco.OwnPorts.Count > 1) { strade = gioco.Harbours(); Apri(Pannello.Porti); } else s.ACasa(); }, aperto == Pannello.Porti),
+                Quadro("settings", () => Apri(Pannello.Impostazioni), aperto == Pannello.Impostazioni),
+                !s.vista.segue || s.vista.guardata != null || s.vista.mappa ? Quadro("center", s.Centra) : null);
+        }
+
+        Nodo[] Messaggi() => new[]
+        {
+            s.messaggio != null && s.livelloNuovo == null ? T(s.messaggio, "messaggio") : null,
+            gioco.shelter > 0 && !Affondata ? T($"<b>Intoccabile per {Orologio(gioco.shelter)}</b>\nAllontanati, o approfittane per attaccare", "messaggio riparo") : null,
+            Affondata ? T("La tua nave è affondata", "messaggio perso") : null,
+        };
+
+        // --- In basso: chi si è scelto, o il porto in cui si è ---
+
+        Nodo InBasso(Ship scelta)
+        {
+            if (scelta != null && scelta.owner == Owner.Enemy) return Bersaglio(scelta);
+            var rotta = scelta == null ? null : mondo.RouteOf(scelta.id);
+            if (rotta != null) return CartaMercantile(rotta, scelta);
+            if (scelta != null && scelta.IsWarship) return CartaGuerra(scelta);
+            if (s.ricerca != null) return null;
+            if (gioco.quarry != null) return Caccia();
+            return Qui != null ? CartaPorto(Qui) : null;
+        }
+
+        static string Bandiera(Faction? f) => f is Faction q ? Factions.NameOf(q) + " · " : "";
+        string NomeNemico(Ship n) => n.category == Category.Boss ? Grande(Seas.In(mondo, n.home).info.admiral) : Data.Of(n.category).name;
+
+        Nodo Bersaglio(Ship n)
+        {
+            var io = gioco.Player;
+            var st = Data.StatsFor(n);
+            var preso = io?.targetId == n.id;
+            var come = !preso ? "" : " · " + (gioco.Sheltered ? "Sei in zona sicura" : M.Distance(io.At, n.At) > Data.StatsFor(io).range ? "Fuori tiro" : gioco.Bears(io, n.At) ? "A tiro" : "Mostra il fianco");
+            var carico = Data.KnowsHow(Nave, AbilityId.Freight) && !n.IsBeast && n.category != Category.Tower && (n.gold > 0 || Data.AllGoods.Any(id => n.cargo[id] > 0));
+            return D("carta blocca",
+                D("cresce", Nome($"{NomeNemico(n)}  <size=80%>{Bandiera(n.faction)}Liv {n.level}</size>"), Barra(n.hp / st.maxHp, $"{Math.Ceiling(n.hp):0}/{st.maxHp:0}{come}", "nemica"),
+                    Data.KnowsHow(Nave, AbilityId.Arms) ? D("riga numeri", Dato("attack", $"{Data.AttackOf(st):0}"), Dato("life", "+" + n.points.life), Dato("attack", "+" + n.points.attack), Dato("hold", "+" + n.points.hold)) : null,
+                    carico ? D("riga numeri", Dato("gold", Intero(n.gold)), Tutti(Data.AllGoods.Where(id => n.cargo[id] > 0).Select(id => Dato(Ic(id), $"{Math.Ceiling(n.cargo[id]):0}")))) : null),
+                preso ? null : Bottone("attack", "Attacca", s.Attacca, true),
+                Quadro(preso ? "retreat" : "close", s.Lascia));
+        }
+
+        Nodo Caccia()
+        {
+            var q = gioco.quarry;
+            var n = s.Preda;
+            var covo = mondo.lairs.Find(l => l.id == q.lairId);
+            var dove = n != null ? gioco.Whereabouts(n) : covo != null ? new Circle(covo.x, covo.z, 0) : default;
+            var lontano = gioco.Player == null ? 0 : M.Distance(gioco.Player.At, dove);
+            var torna = n == null && covo != null ? covo.left : 0;
+            return D("carta blocca",
+                D("cresce", Nome(n != null ? $"{NomeNemico(n)}  <size=80%>Liv {n.level}</size>" : $"Covo  <size=80%>Liv {covo?.level}</size>",
+                    torna > 0 && lontano <= 5 ? $"Torna tra {Orologio(torna)}: si aspetta qui" : $"{(n != null && gioco.Sees(n) || torna > 0 ? "Mancano" : "Nella nebbia, mancano circa")} {lontano:0} m{(q.calm ? "" : ", poi si attacca")}")),
+                Quadro("close", s.Lascia));
+        }
+
+        Nodo CartaPorto(Port p)
+        {
+            var mio = p.owner == Owner.Player;
+            var isola = mondo.islands.Find(i => i.id == p.islandId).name;
+            var difesa = gioco.GuardsOf(p.id).Count;
+            var costo = Progress.RepairCost(Nave, gioco.RepairPrice);
+            var fatte = mio ? Production.BalanceOf(p).Where(b => b.made > 0).ToList() : new List<Balance>();
+            return D("carta blocca",
+                D("cresce", Nome($"{p.name}  <size=80%>{(mio ? $"Liv {Production.PortLevel(p)} · " : "")}{isola}</size>",
+                        mio ? costo > 0 ? "Riparazione in corso" : "Equipaggio a terra, provviste ferme" : difesa > 0 ? $"Porto nemico, difensori: {difesa}" : "Senza difensori: puoi conquistarlo"),
+                    fatte.Count > 0 ? D("riga numeri", fatte.Select(b => Dato(Ic(b.good), $"{Data.Of(b.good).name} {Decimale(b.made)} al min")).ToArray()) : null),
+                mio && costo > 0 ? B("", s.Ripara, I("repair"), Oro(costo)).Spento(Nave.gold < costo) : null,
+                mio ? Bottone("shop", "Entra", () => ApriPorto(p.id), true) : null);
+        }
+
+        Nodo Scatto(Ship io)
+        {
+            var va = io.dash > Data.DashRest - Data.DashLasts;
+            return D("scatto", Bottone("sails", va ? "Via!" : io.dash > 0 ? $"{Math.Ceiling(io.dash):0} s" : "Scatto", s.Scatta, false, io.dash > 0, va));
+        }
+
+        Nodo Assedio()
+        {
+            var a = mondo.siege;
+            var p = mondo.PortBy(a.portId);
+            return D("assedio", B(a.arrived ? "fuoco" : "", () => s.Difendi(p.id), I("danger", 26), Nome(
+                a.seizing > 0 ? $"Stanno prendendo {p.name}: {a.seizing / Sieges.SeizeSeconds * 100:0}%" : a.arrived ? $"{p.name} sotto attacco" : $"Nemici verso {p.name}",
+                $"Navi {mondo.ships.Count(n => n.raids == p.id)}, torri {gioco.sieges.TowersOf(p).Count}. Tocca per andarci")));
+        }
+
+        // --- Avvisi grandi ---
+
+        static Nodo Avviso(params Nodo[] dentro) => D("velo blocca", D("avviso-grande foglio", dentro));
+
+        Nodo Aiuto() => Avviso(
+            T("Arrg", "titolone"),
+            T("Tocca il mare per navigare, un porto per attraccare."),
+            T("Tocca una nave per sceglierla. Doppio tocco: attacca un nemico, segue un tuo mercantile."),
+            T("Affonda navi per salire di livello. Spendi l'oro nel negozio del tuo porto."),
+            T("Per conquistare un porto batti torri e difensori, poi tocca Conquista."),
+            T("Trascina per spostare la vista, due dita per lo zoom."),
+            Bottone(null, "Salpa", () => { aiuto = false; PlayerPrefs.SetInt("aiuto", 1); }, true));
+
+        Nodo NuovoLivello(int livello)
+        {
+            var nuove = Data.Abilities.Where(a => a.level == livello);
+            return D("nuovo-livello", D("blocca foglio colonna centro", T("Sei salito al livello"), T(livello.ToString(), "titolone"),
+                Tutti(nuove.Select(a => T($"Nuova abilità, {a.name}: {a.effect.ToLower()}", "piccolo"))),
+                Bottone("star", $"Hai {Progress.FreePoints(Nave)} punti da assegnare", () => { s.livelloNuovo = null; Apri(Pannello.Nave); }, true)));
+        }
+
+        Nodo Vittoria()
+        {
+            var (numero, finale, conto) = s.vittoria.Value;
+            var mare = Seas.Of(numero);
+            var minuti = conto.seconds / 60;
+            return Avviso(
+                D("riga centro", I("crown", 40), T(finale ? "I sette mari sono tuoi" : $"{mare.name} è tuo", "titolone")),
+                T($"{Grande(mare.admiral)} è in fondo al mare. " + (finale
+                    ? "La campagna finisce qui, il tuo impero no: oltre le mura ci sono i mari ignoti, ognuno con una regola diversa e una merce che altrove non esiste."
+                    : $"I varchi verso il {Seas.Of(numero + 1).name} si stanno aprendo, e di là un porto amico ti aspetta.")),
+                finale ? D("fatti", Fatto_("map", "In mare per", minuti < 90 ? $"{minuti:0} minuti" : $"{Math.Floor(minuti / 60):0} ore e {minuti % 60:0} minuti"), Fatto_("attack", "Navi affondate", conto.sunk.ToString()),
+                    Fatto_("danger", "Mostri battuti", conto.beasts.ToString()), Fatto_("port", "Porti conquistati", conto.conquered.ToString()), Fatto_("ship", "Volte che ti hanno affondato", conto.lost.ToString())) : null,
+                Bottone(null, "Continua", () => s.vittoria = null, true));
+        }
+
+        Nodo Lontano()
+        {
+            var (secondi, venduto, casse) = s.lontano.Value;
+            var minuti = Math.Round(secondi / 60);
+            return Avviso(T("Mentre eri via", "titolone"),
+                T($"Sono passati {(minuti < 90 ? $"{minuti:0} minuti" : $"{Math.Round(minuti / 60):0} ore")}{(secondi >= 86400 ? ", il massimo che si recupera" : "")}."),
+                D("fatti", Fatto_("route", "Portato dalle rotte, già tuo", "+" + Intero(venduto)), Fatto_("port", "Nelle casse dei porti, da ritirare", Intero(casse))),
+                Bottone(null, "Continua", () => s.lontano = null, true));
+        }
+
+        static Nodo Fatto_(string icona, string nome, string valore) => D("riga fatto", I(icona, 24), T(nome, "cresce"), T(valore, "forte"));
+
+        // --- Pezzi usati in più schede ---
+
+        /// <summary>Una scelta tra molte voci: toccandola si apre l'elenco lì sotto.</summary>
+        Nodo Tendina<V>(string id, V quale, Action<V> cambia, IEnumerable<(V valore, string nome)> voci)
+        {
+            var tutte = voci.ToList();
+            var ora = tutte.FirstOrDefault(v => Equals(v.valore, quale)).nome ?? tutte.FirstOrDefault().nome ?? "";
+            return D("tendina",
+                B(tendina == id ? "acceso" : "", () => tendina = tendina == id ? null : id, T(ora, "cresce"), T(tendina == id ? "▲" : "▼", "piccolo")),
+                tendina == id ? D("tendina-voci", tutte.Select(v => B(Equals(v.valore, quale) ? "acceso" : "", () => { tendina = null; if (!Equals(v.valore, quale)) cambia(v.valore); }, T(v.nome))).ToArray()) : null);
+        }
+
+        /// <summary>I primi di un elenco, e il resto con un tocco.</summary>
+        Nodo Primi<V>(string id, IReadOnlyList<V> elenco, Func<V, Nodo> riga, int quanti = 3) =>
+            Tutti(elenco.Take(interi.Contains(id) ? int.MaxValue : quanti).Select(riga).Append(elenco.Count > quanti && !interi.Contains(id) ? B("", () => interi.Add(id), T($"Altri {elenco.Count - quanti}")) : null));
+
+        /// <summary>Il nome di un porto, che apre la sua scheda se è del giocatore.</summary>
+        Nodo Legame(Port p) => p.owner == Owner.Player ? B("legame", () => ApriPorto(p.id), T(p.name)) : T(p.name);
+
+        /// <summary>Un prezzo, una riga per ogni cosa che serve: in cima ciò che manca.</summary>
+        Nodo Conto(Bill conto)
+        {
+            var righe = conto.materials.Select(m => (icona: Ic(m.good), m.need, m.have)).ToList();
+            if (conto.cost > 0) righe.Add(("gold", conto.cost, Math.Floor(Nave.gold)));
+            return D("conto", righe.OrderBy(r => r.have < r.need ? 0 : 1).Select(r => Dato(r.icona, r.have < r.need ? $"{r.have:0} di {r.need:0}" : $"{r.need:0}", r.have < r.need ? "male" : "bene", 22)).ToArray());
+        }
+
+        Nodo Offerta(string icona, string nome, string dettaglio, Bill conto, bool bloccata, Action act, string verbo = "Migliora") =>
+            D("voce offerta", I(icona, 36), D("cresce", Nome(nome, dettaglio), Conto(conto)), Bottone(null, verbo, () => s.Paga(conto, act), false, bloccata));
+
+        bool Inutile(Route r) => r.stops.Count > 1 && !r.stops.Any(t => t.collect) && Itinerary.TripsOf(r.stops, id => mondo.PortBy(id)).Count == 0;
+        static bool Pieno(Port p) { var o = Production.OutputOf(p); return o != null && o.from.Length == 0 && !Production.IsWorking(p); }
+        static Good? Fermo(Port p)
+        {
+            var o = Production.OutputOf(p);
+            var manca = o == null ? null : Production.MissingFor(p, o);
+            if (manca != null) return manca;
+            var altra = Production.StepOf(p);
+            return altra != null && altra.perMinute > 0 ? Production.MissingFor(p, altra) : null;
+        }
+
+        /// <summary>Ciò che manca per costruire, con il modo di trovarlo.</summary>
+        Nodo Manca()
+        {
+            var conto = s.manca;
+            var mancano = conto.materials.Where(m => m.have < m.need).ToList();
+            return D("velo blocca", Scheda(mancano.Count > 0 ? "Non hai questi materiali" : "Non hai abbastanza oro", () => s.manca = null, null, null,
+                Tutti(mancano.Select(m =>
+                {
+                    var (testo, ricerca) = Dove(m.good);
+                    var livello = Data.Of(m.good).level;
+                    return D("voce", I(Ic(m.good), 40), Nome($"{Data.Of(m.good).name}  <color=#a02c1c>{m.have:0} di {m.need:0}</color>", testo + "." + (livello > Nave.level ? $" La lavorazione si costruisce dal livello {livello}." : "")),
+                        ricerca == null ? null : Bottone("search", "Trova", () => { s.manca = null; Chiudi(); s.Cerca(ricerca); }, true));
+                })),
+                Nave.gold < conto.cost ? D("voce", I("gold", 40), Nome($"Oro  <color=#a02c1c>{Intero(Nave.gold)} di {conto.cost:0}</color>", "Lo portano le rotte, le merci vendute e le navi affondate.")) : null));
+        }
+
+        (string testo, Ricerca ricerca) Dove(Good g)
+        {
+            foreach (var mostro in Data.Beasts)
+                if (Data.Of(mostro).beast.good == g) return ($"La lascia un mostro: {Data.Of(mostro).name.ToLower()}. Va affondato", new Ricerca { cosa = Ricerca.Cosa.Mostri });
+            var tutti = Finder.Dealers(gioco, g);
+            var cerca = new Ricerca { merce = g };
+            var pronti = tutti.Where(d => d.stock > 0 && d.port.id != gioco.Port?.id).ToList();
+            if (pronti.Count > 0) return ("In magazzino: " + Elencati(pronti.Select(d => $"{d.stock:0} a {d.port.name}").ToList()), cerca);
+            var chi = tutti.Where(d => d.makes).Select(d => d.port).ToList();
+            var miei = chi.Where(p => p.owner == Owner.Player).ToList();
+            if (miei.Count > 0) return ($"Porti tuoi che possono farne: {Elencati(miei.Select(p => p.name).ToList())}{(miei.Any(p => p.step?.to != g || p.Level(WorksId.Step) > 0) ? "" : ". La lavorazione è ancora da costruire")}", cerca);
+            if (chi.Count > 0) return ($"Porti nemici che possono farne: {Elencati(chi.Select(p => p.name).ToList())}. Prima vanno conquistati", cerca);
+            var da = Finder.RecipeOf(gioco, g);
+            return ($"Nessun porto conosciuto ce l'ha. {(da.Count > 0 ? $"Si fa lavorando {Elencati(da.Select(Piccolo).ToList())}: esplora" : "Esplora")} per trovare chi lo produce", null);
+        }
+    }
+}

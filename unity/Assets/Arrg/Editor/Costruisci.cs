@@ -8,6 +8,8 @@ using UnityEditor.Build;
 using UnityEditor.Rendering;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using FontAsset = UnityEngine.TextCore.Text.FontAsset;
+using AtlasPopulationMode = UnityEngine.TextCore.Text.AtlasPopulationMode;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
@@ -71,8 +73,46 @@ namespace Arrg.Officina
             c.effetti = Effetti();
             c.icone = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Arrg/Icone/icone.png");
             c.iconeDove = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Arrg/Icone/icone.json");
+            Carattere();
+            c.pannelli = Prendi(Fatte + "Pannelli.asset", ScriptableObject.CreateInstance<UnityEngine.UIElements.PanelSettings>);
+            c.pannelli.themeStyleSheet = AssetDatabase.LoadAssetAtPath<UnityEngine.UIElements.ThemeStyleSheet>("Assets/Arrg/Gioco/Interfaccia/Tema.tss");
+            c.pannelli.scaleMode = UnityEngine.UIElements.PanelScaleMode.ConstantPixelSize;
+            EditorUtility.SetDirty(c.pannelli);
             EditorUtility.SetDirty(c);
             Debug.Log($"CATALOGO {c.modelli.Length} modelli, strati {(c.tinte ? c.tinte.depth : 0)}");
+        }
+
+        /// <summary>
+        /// Le lettere del gioco, disegnate una volta per tutte: Inter (licenza OFL), che arriva con Unity. Un carattere che
+        /// si riempie mentre si gioca perdeva delle lettere.
+        /// </summary>
+        static void Carattere()
+        {
+            const string dove = Generati + "Carattere.asset";
+            if (File.Exists(dove)) return;
+            const string lettere = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~°·×àèéìíîòóùúÀÈÉÌÒÙ’‘“”«»–−…∞►◄▲▼\u00a0";
+            FontAsset Fai(string quale, string nome)
+            {
+                var file = Generati + quale + ".ttf";
+                File.Copy(EditorApplication.applicationContentsPath + "/Resources/Fonts/" + quale + ".ttf", file, true);
+                AssetDatabase.ImportAsset(file);
+                var f = FontAsset.CreateFontAsset(AssetDatabase.LoadAssetAtPath<Font>(file), 56, 6, UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, false);
+                if (!f.TryAddCharacters(lettere, out var mancano)) Debug.LogWarning("Carattere: manca " + mancano);
+                f.atlasPopulationMode = AtlasPopulationMode.Static;
+                f.name = nome;
+                AssetDatabase.CreateAsset(f, Generati + nome + ".asset");
+                f.atlasTexture.name = nome + "_foglio";
+                f.material.name = nome + "_materiale";
+                AssetDatabase.AddObjectToAsset(f.atlasTexture, f);
+                AssetDatabase.AddObjectToAsset(f.material, f);
+                return f;
+            }
+            var grosso = Fai("Inter-SemiBold", "CarattereGrosso");
+            var normale = Fai("Inter-Regular", "Carattere");
+            var pesi = normale.fontWeightTable;
+            pesi[7].regularTypeface = grosso;
+            EditorUtility.SetDirty(normale);
+            AssetDatabase.SaveAssets();
         }
 
         static Texture2DArray Strati(string tipo) => AssetDatabase.LoadAssetAtPath<Texture2DArray>("Assets/Immagini/materie_" + tipo + ".png");

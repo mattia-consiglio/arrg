@@ -19,7 +19,7 @@ Shader "Arrg/Tratto" {
             V Punta(A i) { V o; UNITY_SETUP_INSTANCE_ID(i); o.cs = TransformObjectToHClip(i.p); o.n = TransformObjectToWorldNormal(i.n); o.c = UNITY_ACCESS_INSTANCED_PROP(Copie, _Colore); return o; }
             half4 Colore(V i) : SV_Target {
                 Light s = GetMainLight(); half3 l = SampleSH(i.n) + s.color * saturate(dot(normalize(i.n), s.direction));
-                return half4(i.c.rgb * lerp(1, l, _Luce), i.c.a);
+                return half4(i.c.rgb * lerp(1 - _Buio * .55, l, _Luce), i.c.a);
             }
             ENDHLSL
         }

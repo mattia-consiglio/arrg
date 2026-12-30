@@ -37,7 +37,10 @@ namespace Arrg.Gioco
         Nebbia nebbia;
         Segni segni;
         Acqua acqua;
-        Comandi comandi;
+        public Comandi comandi;
+        public Sessione sessione;
+        public Scelte scelte;
+        public Volume volume;
         Shelf scaffale;
         GameObject nuvole;
         Camera camera_;
@@ -52,12 +55,14 @@ namespace Arrg.Gioco
             var catalogo = Catalogo.Unico;
             Obstacles.Footprint = nome => catalogo.Cerca(nome)?.impronta.Select(v => new Pt(v.x, v.y)).ToArray() ?? new Pt[0];
             catalogo.Cerca("");
+            sessione = new Sessione(this);
+            scelte = Scelte.Leggi();
             var prova = Opzioni.Testo("partita");
             scaffale = new Shelf(System.IO.Path.Combine(Application.persistentDataPath, string.IsNullOrEmpty(prova) ? "partite" : "partite-" + prova));
             var salvata = scaffale.Load(out var problema);
             if (problema != null) Debug.LogWarning("Salvataggio: " + problema);
             gioco = new Arrg.Regole.Game(salvata?.game == null ? Opzioni.Numero("seme", UnityEngine.Random.Range(1, int.MaxValue)) : 1, salvata?.game, Adesso);
-            if (salvata != null) { var via = (Adesso() - salvata.at) / 1000; if (via > 30) gioco.Away(via); }
+            if (salvata != null) { var via = (Adesso() - salvata.at) / 1000; if (via > 30) Assente(via); }
             if (Opzioni.Ha("ora")) gioco.SetHour(Opzioni.Numero("ora", 12));
 
             camera_ = new GameObject("Camera").AddComponent<Camera>();
@@ -67,7 +72,7 @@ namespace Arrg.Gioco
             var dati = camera_.gameObject.AddComponent<UniversalAdditionalCameraData>();
             dati.renderPostProcessing = true;
             camera_.gameObject.AddComponent<AudioListener>();
-            var volume = new GameObject("Effetti").AddComponent<Volume>();
+            volume = new GameObject("Effetti").AddComponent<Volume>();
             volume.transform.SetParent(transform, false);
             volume.isGlobal = true;
             volume.sharedProfile = catalogo.effetti;
@@ -87,7 +92,9 @@ namespace Arrg.Gioco
             nuvole.transform.SetParent(transform, false);
             nuvole.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
             nuvole.AddComponent<MeshRenderer>().sharedMaterial = catalogo.nuvole;
+            Applica();
             gameObject.AddComponent<Etichetta>().partita = this;
+            gameObject.AddComponent<Schermo>().partita = this;
             if (Opzioni.Ha("foto")) gameObject.AddComponent<Foto>().partita = this;
         }
 
@@ -105,11 +112,14 @@ namespace Arrg.Gioco
                     gioco.Step(Mathf.Min(resta, Passo));
                     foreach (var e in gioco.world.events) Succede(e);
                 }
+            sessione.Avanza(dt);
+            scelte.Adatta(Time.unscaledDeltaTime);
             vista.Metti(dt);
+            Shader.SetGlobalFloat("_Mappa", vista.Mappa);
             mari.Avanza(vista.centro, Time.timeSinceLevelLoad < 20 ? 12 : 4);
             nebbia.Avanza(dt);
             folla.visuale = vista.Campo;
-            cielo.Avanza(dt, vista, folla, mari, true);
+            cielo.Avanza(dt, vista, folla, mari);
             navi.Disegna(dt, vista, folla, segni, acqua);
             Isole();
             SegniSulMare();
@@ -140,7 +150,7 @@ namespace Arrg.Gioco
             var margine = Mathf.Min(14, vista.Campo * .25f);
             for (var i = 0; i < 4; i++) piani[i].distance += margine;
             var campo = vista.Campo;
-            var dettagli = campo < 230;
+            var dettagli = campo < 200 * folla.dettaglio;
             foreach (var mare in mari.mari)
                 foreach (var isola in mare.isole)
                     foreach (var c in isola.caselle)
@@ -198,6 +208,25 @@ namespace Arrg.Gioco
         /// <summary>Un tocco sullo schermo: una nave si sceglie, due tocchi la attaccano, il mare è una rotta, un'isola il suo porto.</summary>
         public void Tocca(Vector2 dove, bool doppio)
         {
+            var qui = vista.SulMare(dove);
+            // Mentre si modifica una rotta un tocco sbagliato non deve far partire la nave.
+            if (sessione.InModifica != null)
+            {
+                var tappa = PortoVicino(dove);
+                if (tappa == null) return;
+                if (sessione.presa != null) sessione.ScegliPorto(tappa.id); else sessione.scelto = tappa.id;
+                return;
+            }
+            if (sessione.ricerca != null)
+            {
+                var preda = sessione.Segnati().Where(f => Vector2.Distance(vista.SulloSchermo(f.at), dove) < Comodo).OrderBy(f => Vector2.Distance(vista.SulloSchermo(f.at), dove)).FirstOrDefault();
+                if (preda != null) { sessione.ricerca.toccato = preda.key; sessione.scelto = null; return; }
+                var luogo = PortoVicino(dove);
+                sessione.ricerca.toccato = null;
+                sessione.scelto = luogo?.id;
+                if (luogo == null) sessione.VaiQui(qui);
+                return;
+            }
             var nave = NaveSotto(dove);
             if (nave != null)
             {
@@ -211,20 +240,27 @@ namespace Arrg.Gioco
             var p = vista.SulMare(dove);
             var porto = PortoSotto(p) ?? gioco.BerthNear(p);
             if (porto != null) gioco.DockAt(porto.id);
-            else gioco.SailTo(p);
+            else { gioco.SailTo(p); sessione.AvvisaMura(p); }
         }
+
+        /// <summary>Il porto sotto il dito sulla mappa: la sua scritta è larga, quindi si tocca comodo.</summary>
+        Port PortoVicino(Vector2 dove)
+        {
+            var v = gioco.world.ports.Select(p => (p, d: Vector2.Distance(vista.SulloSchermo(p.dock), dove))).OrderBy(x => x.d).First();
+            return v.d < Comodo ? v.p : PortoSotto(vista.SulMare(dove));
+        }
+        static float Comodo => Mathf.Max(30, Screen.dpi * .22f);
 
         Ship NaveSotto(Vector2 dove)
         {
             var metro = Screen.height / vista.Campo;
             Ship meglio = null;
             var meno = float.MaxValue;
-            var comodo = Mathf.Max(30, Screen.dpi * .22f);
             foreach (var nave in gioco.world.ships)
             {
                 if (nave.id == gioco.world.playerId || !gioco.Sees(nave)) continue;
                 var d = Vector2.Distance(vista.SulloSchermo(nave.At, vista.Mappa > .5f ? 0 : 2.5f), dove);
-                if (d < Mathf.Max(comodo, (float)Data.ShipLength(nave.level) * .62f * metro) && d < meno) (meglio, meno) = (nave, d);
+                if (d < Mathf.Max(Comodo, (float)Data.ShipLength(nave.level) * .62f * metro) && d < meno) (meglio, meno) = (nave, d);
             }
             return meglio;
         }
@@ -245,6 +281,7 @@ namespace Arrg.Gioco
         void Succede(GameEvent e)
         {
             navi.Succede(e, vista);
+            sessione.Succede(e);
             if (e.type == EventType.Splash) acqua.Colpo(e.at, .45f);
             if (e.type == EventType.Opened)
             {
@@ -260,7 +297,7 @@ namespace Arrg.Gioco
         public void Salva()
         {
             salva = OgniQuanto;
-            if (Opzioni.Ha("foto")) return;
+            if (Opzioni.Ha("foto") || cambia) return;
             scaffale.Save(gioco.Save(), Adesso());
         }
 
@@ -272,8 +309,33 @@ namespace Arrg.Gioco
             if (lasciata <= 0) return;
             var secondi = (Adesso() - lasciata) / 1000;
             lasciata = 0;
-            if (secondi > 30) gioco.Away(secondi);
+            if (secondi > 30) Assente(secondi);
         }
+
+        /// <summary>Recupera il tempo passato a gioco chiuso, e lo racconta se è stato abbastanza lungo.</summary>
+        void Assente(double secondi)
+        {
+            var casse = gioco.OwnPorts.Sum(p => p.chest);
+            var (contati, venduto) = gioco.Away(secondi);
+            if (contati >= 120) sessione.lontano = (contati, venduto, gioco.OwnPorts.Sum(p => p.chest));
+        }
+
+        public void Applica() { scelte.Applica(this); scelte.Salva(); }
+
+        public bool CeUnAltra => scaffale.Shelved != null;
+        /// <summary>Mette da parte la partita in corso e ne comincia una nuova, o riprende quella messa da parte.</summary>
+        public void CambiaPartita(bool nuova)
+        {
+            Salva();
+            scaffale.Swap(nuova);
+            cambia = true;
+            var scena = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            Destroy(gameObject);
+            UnityEngine.SceneManagement.SceneManager.LoadScene(scena);
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += Riparti;
+        }
+        bool cambia;
+        static void Riparti(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m) { UnityEngine.SceneManagement.SceneManager.sceneLoaded -= Riparti; Avvia(); }
         void OnApplicationQuit() { if (gioco != null) Salva(); }
     }
 }

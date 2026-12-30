@@ -51,7 +51,13 @@ Shader "Arrg/Materia" {
             #endif
                 s.albedo = saturate(s.albedo);
                 half3 n = normalize(i.n), t = normalize(i.t.xyz), b = cross(n, t) * i.t.w; half3 nw = normalize(s.normalTS.x * t + s.normalTS.y * b + s.normalTS.z * n); if (!davanti) nw = -nw;
+            #if defined(_FOGLIA) // l'erba e le foglie prendono luce dall'alto anche sul rovescio
+                nw = normalize(nw + half3(0, .9, 0));
+            #endif
                 InputData d = Punto(i.ws, i.cs, nw); d.tangentToWorld = half3x3(t, b, n);
+            #if defined(_FOGLIA)
+                { Light sole = GetMainLight(d.shadowCoord); s.emission = s.albedo * sole.color * saturate(dot(-nw, sole.direction) + .35) * .3 * sole.shadowAttenuation; }
+            #endif
             #if defined(_VELO) // la pelle tesa lascia passare la luce da dietro
                 Light sole = GetMainLight(d.shadowCoord); s.emission = s.albedo * sole.color * saturate(dot(-nw, sole.direction)) * .5 * sole.shadowAttenuation; s.alpha = .55;
             #endif
