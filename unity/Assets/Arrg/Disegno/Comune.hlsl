@@ -31,18 +31,26 @@ half3 ColoreNuvole() { return lerp(half3(.55, .66, .74), half3(.035, .055, .095)
 /// Il mondo sbiadisce verso le nuvole.
 half3 Vela(half3 c, float3 ws) { half f = Foschia(NelGioco(ws)); return lerp(c, ColoreNuvole(), f * f * .85); }
 
-/// La luce su una superficie, con i riflessi. Sul telefono i riflessi ci sono solo con i dettagli alti e non sui modelli lontani: altrimenti resta la luce diffusa, con le stesse ombre.
+/// La luce su una superficie, con i riflessi. Sul telefono, con i dettagli alti, brilla solo il sole o la luna e non sui modelli lontani; le lampade danno luce diffusa.
 half3 Illumina(InputData inputData, SurfaceData s) {
-#if defined(SHADER_API_MOBILE) && (!defined(_LUCIDO) || defined(_LONTANO))
+#if defined(SHADER_API_MOBILE)
     half3 nw = inputData.normalWS; half3 lu = inputData.bakedGI * s.occlusion;
     Light lm = GetMainLight(inputData.shadowCoord); lu += lm.color * (saturate(dot(nw, lm.direction)) * lm.shadowAttenuation);
+    half3 brilla = 0;
+    #if defined(_LUCIDO) && !defined(_LONTANO)
+    half ruvido = max(1 - s.smoothness, .09); ruvido *= ruvido; half ruvido2 = ruvido * ruvido;
+    float3 mezzo = normalize(float3(lm.direction) + float3(inputData.viewDirectionWS)); float nh = saturate(dot(float3(nw), mezzo)); half lh = saturate(dot(lm.direction, half3(mezzo)));
+    float giu = nh * nh * (ruvido2 - 1) + 1.00001;
+    half quanto = ruvido2 / max(giu * giu * max(.1h, lh * lh) * (ruvido * 4 + 2), 1e-4);
+    brilla = min(lerp(half3(.04, .04, .04), s.albedo, s.metallic) * quanto * lm.color * (saturate(dot(nw, lm.direction)) * lm.shadowAttenuation), 1.7);
+    #endif
     #if defined(_ADDITIONAL_LIGHTS)
     uint quante = GetAdditionalLightsCount();
     LIGHT_LOOP_BEGIN(quante)
         Light l = GetAdditionalLight(lightIndex, inputData.positionWS, inputData.shadowMask); lu += l.color * (saturate(dot(nw, l.direction)) * l.distanceAttenuation * l.shadowAttenuation);
     LIGHT_LOOP_END
     #endif
-    return s.albedo * lu + s.emission;
+    return s.albedo * lu + s.emission + brilla;
 #else
     // Un vetro o un ottone che specchia il sole brilla, ma non deve accecare.
     return s.emission + min(UniversalFragmentPBR(inputData, s).rgb - s.emission, 1.7);

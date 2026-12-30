@@ -115,8 +115,9 @@ namespace Arrg.Gioco
             p.cielo.Morbide = (SoftShadowQuality)Opzioni.Numero("morbide", pc || ombre == Grado.Alto ? 3 : 1);
             tubo.mainLightShadowmapResolution = Tra(ombre, 1024, 1024, 2048, 4096);
             p.cielo.ombre = ombre;
-            p.cielo.maxLampade = Tra(luci, 0, 8, 16, 32);
-            p.cielo.maxVive = Tra(luci, 1, 3, 6, 14);
+            // Sul telefono il motore accetta al massimo 32 luci insieme, fasci dei fari compresi: oltre, ne spegne alcune a caso.
+            p.cielo.maxLampade = Tra(luci, 0, 8, 16, pc ? 32 : 17);
+            p.cielo.maxVive = Tra(luci, 1, 3, 6, pc ? 14 : 13);
             p.vita.fari = fari;
             p.acqua.Ricca = mare == Grado.Alto && !Opzioni.Ha("marenormale");
             p.acqua.Media = mare == Grado.Medio || mare == Grado.Alto && !p.acqua.Ricca;
