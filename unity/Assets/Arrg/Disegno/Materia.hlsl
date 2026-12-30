@@ -1,0 +1,69 @@
+#ifndef ARRG_MATERIA
+#define ARRG_MATERIA
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+#include "Comune.hlsl"
+
+CBUFFER_START(UnityPerMaterial)
+    half4 _Luce; half _Copre, _Lati;
+CBUFFER_END
+TEXTURE2D(_Pose); TEXTURE2D(_Versi); float _Righe;
+
+// Ciò che cambia da una copia all'altra dello stesso modello.
+UNITY_INSTANCING_BUFFER_START(Copie)
+#if defined(_PADRONE)
+    UNITY_DEFINE_INSTANCED_PROP(float4, _ColoreA)  // vele
+    UNITY_DEFINE_INSTANCED_PROP(float4, _ColoreB)  // fascia ed emblema
+    UNITY_DEFINE_INSTANCED_PROP(float4, _ColoreC)  // bandiera
+#endif
+#if defined(_POSE)
+    UNITY_DEFINE_INSTANCED_PROP(float4, _Istante)  // posa di adesso, prossima, quanto si è a metà
+#endif
+UNITY_INSTANCING_BUFFER_END(Copie)
+
+struct A {
+    float3 p : POSITION; float3 n : NORMAL; float4 t : TANGENT; half4 c : COLOR;
+    float2 uv : TEXCOORD0; float4 k : TEXCOORD1; float2 e : TEXCOORD2;
+    UNITY_VERTEX_INPUT_INSTANCE_ID
+};
+struct V {
+    float4 cs : SV_POSITION; float4 uv : TEXCOORD0; float3 ws : TEXCOORD1; half3 n : TEXCOORD2; half4 t : TEXCOORD3; half4 c : COLOR;
+    nointerpolation half2 k : TEXCOORD4;
+#if defined(_PADRONE)
+    nointerpolation half3 fascia : TEXCOORD5;
+#endif
+};
+
+// k.z = quanto si piega (metri), k.w = quanto freme
+float3 Vento(float3 ws, float2 w) {
+    float t = _Ora, f = dot(ws.xz, float2(.23, .31)), s = sin(t * 1.1 + f) * .6 + sin(t * 2.3 + f * 2.1) * .3;
+    ws.xz += float2(-.86, .5) * s * w.x; ws.y -= abs(s) * w.x * .15;
+    return ws + float3(sin(t * 7 + ws.x * 9), sin(t * 6.1 + ws.z * 8), sin(t * 8.3 + ws.y * 9)) * .02 * w.y;
+}
+V Prepara(A i) {
+    V o = (V)0; UNITY_SETUP_INSTANCE_ID(i);
+#if defined(_POSE)
+    float4 q = UNITY_ACCESS_INSTANCED_PROP(Copie, _Istante); int2 id = int2(i.k.zw + .5), r = int2(q.xy + .5) * (int)_Righe;
+    i.p += lerp(LOAD_TEXTURE2D_LOD(_Pose, int2(id.x, id.y + r.x), 0).xyz, LOAD_TEXTURE2D_LOD(_Pose, int2(id.x, id.y + r.y), 0).xyz, q.z);
+    i.n += lerp(LOAD_TEXTURE2D_LOD(_Versi, int2(id.x, id.y + r.x), 0).xyz, LOAD_TEXTURE2D_LOD(_Versi, int2(id.x, id.y + r.y), 0).xyz, q.z);
+    o.ws = TransformObjectToWorld(i.p);
+#else
+    o.ws = Vento(TransformObjectToWorld(i.p), i.k.zw);
+#endif
+    o.n = TransformObjectToWorldNormal(i.n); o.t = half4(TransformObjectToWorldDir(i.t.xyz), i.t.w * GetOddNegativeScale());
+    o.uv = float4(i.uv, i.e); o.k = i.k.xy; o.c = half4(i.c.rgb * i.c.rgb, i.c.a);
+#if defined(_PADRONE)
+    if (i.k.y > .5 && i.k.y < 3.5) o.c.rgb *= 2 * (i.k.y < 1.5 ? UNITY_ACCESS_INSTANCED_PROP(Copie, _ColoreA) : i.k.y < 2.5 ? UNITY_ACCESS_INSTANCED_PROP(Copie, _ColoreB) : UNITY_ACCESS_INSTANCED_PROP(Copie, _ColoreC)).rgb;
+    o.fascia = UNITY_ACCESS_INSTANCED_PROP(Copie, _ColoreB).rgb;
+#endif
+    return o;
+}
+V Punta(A i) { V o = Prepara(i); o.cs = TransformWorldToHClip(o.ws); return o; }
+
+half4 Tinta(V i) { return SAMPLE_TEXTURE2D_ARRAY(_Tinte, sampler_Tinte, i.uv.xy, i.k.x); }
+void Buca(V i) {
+#if defined(_FOGLIA)
+    clip(Tinta(i).a - .42);
+#endif
+}
+#endif

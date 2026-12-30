@@ -1,0 +1,59 @@
+"""Porta nel progetto Unity i modelli di Blender e le immagini delle materie.
+
+python copia.py <cartella "Per Unity"> <cartella delle immagini comuni>
+
+I modelli vanno in Assets/Modelli, solo quelli cambiati. Le materie diventano tre fogli
+(tinta, normale, orm) con 30 caselle, che Unity legge come una sola immagine a strati.
+"""
+import json, os, shutil, sys
+from pathlib import Path
+from PIL import Image
+
+COLONNE, RIGHE, LATO = 5, 6, 512
+
+
+def modelli(da: Path, a: Path):
+    if list(da.glob('scheda_*.json')):
+        sys.exit('Blender sta ancora scrivendo i modelli: riprovo più tardi')
+    elenco = json.loads((da / 'modelli.json').read_text(encoding='utf8'))
+    copiati = 0
+    tenuti = {'modelli.json'}
+    for nome, voce in elenco.items():
+        tenuti.add(voce['file'])
+        origine, arrivo = da / voce['file'], a / voce['file']
+        if arrivo.exists() and arrivo.stat().st_size == origine.stat().st_size and arrivo.stat().st_mtime >= origine.stat().st_mtime:
+            continue
+        arrivo.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(origine, arrivo)
+        copiati += 1
+    # Le notizie di ogni modello stanno accanto al modello: se ne cambia uno, Unity rilegge solo quello.
+    for nome, voce in elenco.items():
+        testo = json.dumps(voce, ensure_ascii=False)
+        accanto = a / (voce['file'][:-4] + '.json')
+        if not accanto.exists() or accanto.read_text(encoding='utf8') != testo:
+            accanto.write_text(testo, encoding='utf8')
+    print(f'modelli {len(elenco)}, copiati {copiati}')
+
+
+def immagini(da: Path, a: Path):
+    a.mkdir(parents=True, exist_ok=True)
+    materie = json.loads((da / 'materie.json').read_text(encoding='utf8'))
+    for tipo in ('tinta', 'normale', 'orm'):
+        origini = [da / f"{m['file']}_{tipo}.png" for m in materie]
+        foglio = a / f'materie_{tipo}.png'
+        if foglio.exists() and foglio.stat().st_mtime >= max(o.stat().st_mtime for o in origini):
+            continue
+        tutto = Image.new('RGBA' if tipo == 'tinta' else 'RGB', (COLONNE * LATO, RIGHE * LATO))
+        for i, o in enumerate(origini):
+            tutto.paste(Image.open(o).convert(tutto.mode).resize((LATO, LATO)), (i % COLONNE * LATO, i // COLONNE * LATO))
+        tutto.save(foglio)
+        print('foglio', foglio.name)
+    for nome in ('onde_normale', 'fuoco'):
+        if not (a / f'{nome}.png').exists():
+            shutil.copyfile(da / f'{nome}.png', a / f'{nome}.png')
+
+
+if __name__ == '__main__':
+    qui = Path(__file__).resolve().parent.parent / 'Assets'
+    modelli(Path(sys.argv[1]) / 'Modelli', qui / 'Modelli')
+    immagini(Path(sys.argv[2]), qui / 'Immagini')

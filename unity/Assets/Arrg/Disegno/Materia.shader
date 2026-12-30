@@ -1,0 +1,98 @@
+Shader "Arrg/Materia" {
+    Properties {
+        [HDR] _Luce("Luce", Color) = (0, 0, 0, 0)
+        [Enum(UnityEngine.Rendering.CullMode)] _Lati("Lati", Float) = 2
+        _Copre("Bordi morbidi delle foglie", Float) = 0
+        [HideInInspector] _DaMescola("", Float) = 1
+        [HideInInspector] _AMescola("", Float) = 0
+        [HideInInspector] _Scrive("", Float) = 1
+        [NoScaleOffset] _Pose("Pose", 2D) = "black" {}
+        [NoScaleOffset] _Versi("Versi", 2D) = "black" {}
+        _Righe("Righe", Float) = 1
+    }
+    SubShader {
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
+        HLSLINCLUDE
+        #pragma target 4.5
+        #pragma multi_compile_instancing
+        #pragma shader_feature_local _ _FOGLIA _ACCESO _VELO
+        #pragma multi_compile_local _ _POSE
+        #pragma multi_compile_local _ _PADRONE
+        #include "Materia.hlsl"
+        ENDHLSL
+        Pass {
+            Name "ForwardLit" Tags { "LightMode" = "UniversalForward" }
+            Cull [_Lati] AlphaToMask [_Copre] Blend [_DaMescola] [_AMescola] ZWrite [_Scrive]
+            HLSLPROGRAM
+            #pragma vertex Punta
+            #pragma fragment Colore
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+            half4 Colore(V i, bool davanti : SV_IsFrontFace) : SV_Target {
+            #if defined(_ACCESO)
+                return half4(Vela(_Luce.rgb, i.ws), 1);
+            #endif
+                half4 a = Tinta(i); SurfaceData s = (SurfaceData)0; s.alpha = 1;
+            #if defined(_FOGLIA)
+                a.a = (a.a - .42) / max(fwidth(a.a), .0001) + .5; clip(a.a - .01); s.alpha = saturate(a.a);
+            #endif
+                s.albedo = a.rgb * 2 * i.c.rgb; s.occlusion = i.c.a;
+                half3 orm = SAMPLE_TEXTURE2D_ARRAY(_Orm, sampler_Orm, i.uv.xy, i.k.x).rgb; s.smoothness = 1 - orm.g; s.metallic = orm.b;
+                s.normalTS = UnpackNormal(SAMPLE_TEXTURE2D_ARRAY(_Normali, sampler_Normali, i.uv.xy, i.k.x));
+            #if defined(_FOGLIA)
+                if (i.k.x > 6.5 && i.k.x < 7.5) { s.albedo = i.c.rgb; s.normalTS = half3(0, 0, 1); } // l'emblema ha già il suo colore
+            #endif
+            #if defined(_PADRONE)
+                if (i.uv.z > .002 && i.uv.w > .002 && i.uv.z < .998 && i.uv.w < .998) s.albedo = lerp(s.albedo, i.fascia, SAMPLE_TEXTURE2D_ARRAY_LOD(_Tinte, sampler_Tinte, i.uv.zw, 7, 1).a * .9);
+            #endif
+                s.albedo = saturate(s.albedo);
+                half3 n = normalize(i.n), t = normalize(i.t.xyz), b = cross(n, t) * i.t.w; half3 nw = normalize(s.normalTS.x * t + s.normalTS.y * b + s.normalTS.z * n); if (!davanti) nw = -nw;
+                InputData d = Punto(i.ws, i.cs, nw); d.tangentToWorld = half3x3(t, b, n);
+            #if defined(_VELO) // la pelle tesa lascia passare la luce da dietro
+                Light sole = GetMainLight(d.shadowCoord); s.emission = s.albedo * sole.color * saturate(dot(-nw, sole.direction)) * .5 * sole.shadowAttenuation; s.alpha = .55;
+            #endif
+                half3 c = Illumina(d, s);
+                if (i.k.y > 3.5 && max(i.c.r, i.c.g) < .25) { // squame cangianti: verde di fronte, blu e viola di taglio
+                    half g = 1 - saturate(dot(nw, d.viewDirectionWS)); Light sole = GetMainLight(); half3 h = normalize(sole.direction + d.viewDirectionWS);
+                    c += lerp(lerp(half3(.05, .5, .2), half3(.05, .15, .7), saturate(g * 2)), half3(.4, .05, .6), saturate(g * 2 - 1)) * (pow(saturate(dot(nw, h)), 24) * sole.color + d.bakedGI * g * .5);
+                }
+                return half4(Vela(c, i.ws), s.alpha);
+            }
+            ENDHLSL
+        }
+        Pass {
+            Name "ShadowCaster" Tags { "LightMode" = "ShadowCaster" } ZWrite On ColorMask 0 Cull [_Lati]
+            HLSLPROGRAM
+            #pragma vertex Ombra
+            #pragma fragment Buio
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            V Ombra(A i) { V o = Prepara(i); o.cs = PostoOmbra(o.ws, o.n); return o; }
+            half4 Buio(V i) : SV_Target {
+            #if defined(_ACCESO) // il vetro acceso non fa ombra alla sua stessa luce
+                discard;
+            #endif
+                Buca(i); return 0; }
+            ENDHLSL
+        }
+        Pass {
+            Name "DepthOnly" Tags { "LightMode" = "DepthOnly" } ZWrite On ColorMask R Cull [_Lati]
+            HLSLPROGRAM
+            #pragma vertex Punta
+            #pragma fragment Fondo
+            half4 Fondo(V i) : SV_Target { Buca(i); return i.cs.z; }
+            ENDHLSL
+        }
+        Pass {
+            Name "DepthNormals" Tags { "LightMode" = "DepthNormals" } ZWrite On Cull [_Lati]
+            HLSLPROGRAM
+            #pragma vertex Punta
+            #pragma fragment Verso
+            half4 Verso(V i, bool davanti : SV_IsFrontFace) : SV_Target { Buca(i); return half4(normalize(i.n) * (davanti ? 1 : -1), 0); }
+            ENDHLSL
+        }
+    }
+}

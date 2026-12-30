@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using Arrg.Regole;
+using UnityEngine;
+
+namespace Arrg.Gioco
+{
+    /// <summary>Da dove si guarda: isometrica nel gioco, dall'alto sulla mappa. Lo zoom passa da una all'altra.</summary>
+    public sealed class Vista
+    {
+        // Nel browser ci si fermava a 26 metri: qui si arriva a vedere le persone.
+        const float Minima = 8, Massima = 95, MappaMinima = 260, Insisti = 1.12f, Allarga = 2.4f, TornaDopo = 2.5f, Dentro = .7f;
+        static readonly float Isometrica = Mathf.Atan(1 / Mathf.Sqrt(2)), Alto = Mathf.PI / 2 - .001f;
+
+        readonly Arrg.Regole.Game gioco;
+        public readonly Camera camera;
+        public Pt centro;
+        public float altezza = 46;
+        public bool segue = true, trascina, mappa;
+        public int? guardata;
+        /// <summary>Parte dello schermo coperta da un pannello, in pixel: a sinistra o in basso.</summary>
+        public Vector2 coperto;
+        Pt mappaScelta, mappaCentro;
+        float mappaAltezza = 560, tira = 1, fermo, mescola, scossa, abitudine, ora;
+        Vector2 scosta;
+
+        public Vista(Arrg.Regole.Game gioco, Camera camera)
+        {
+            this.gioco = gioco;
+            this.camera = camera;
+            camera.orthographic = true;
+            if (gioco.Player != null) centro = gioco.Player.At;
+        }
+
+        static float Alta => Screen.height;
+        static float Larga => Screen.width;
+        /// <summary>Lo zoom misura il lato corto dello schermo: girando il telefono le navi restano grandi uguali.</summary>
+        static float Stira => Mathf.Max(1, Alta / Larga);
+        /// <summary>0 nel gioco, 1 sulla mappa.</summary>
+        public float Mappa => Posto.Liscio(mescola);
+        public float Tutto { get { var b = gioco.world.bounds; return Mathf.Max((float)b.depth, (float)b.width * Alta / Larga) * 1.04f; } }
+        /// <summary>Metri di mare visibili in altezza.</summary>
+        public float Campo => Mathf.Lerp(altezza * Stira, Mathf.Min(Tutto, mappaAltezza), Mappa);
+        /// <summary>Navi, mostri e torri sulla mappa crescono, ma restano in proporzione con le isole.</summary>
+        public float ScalaNavi => Mathf.Min(1.5f, SullaMappa(1 / 180f));
+        public float SullaMappa(float parte) => Mathf.Lerp(1, mappaAltezza * parte, Mappa);
+        public Pt Centro => new Pt(Mathf.Lerp((float)centro.x, (float)mappaCentro.x, Mappa), Mathf.Lerp((float)centro.z, (float)mappaCentro.z, Mappa));
+
+        public void ApriChiudi()
+        {
+            mappa = !mappa;
+            tira = 1;
+            if (!mappa) return;
+            mappaAltezza = Mathf.Max(mappaAltezza, MappaMinima * 1.8f);
+            Torna();
+        }
+
+        public void Torna()
+        {
+            segue = true;
+            if (gioco.Player != null) mappaScelta = gioco.Player.At;
+        }
+
+        public void Porta(Pt dove, float quanto)
+        {
+            mappaScelta = dove;
+            mappaAltezza = quanto;
+        }
+
+        /// <summary>Allontanando oltre il limite si apre la mappa, avvicinandola si torna nel gioco nel punto che si guardava.</summary>
+        public void Zoom(float fattore)
+        {
+            if (mappa)
+            {
+                var v = mappaAltezza * (mappaAltezza <= MappaMinima ? tira : 1) * fattore;
+                tira = Mathf.Min(1, v / MappaMinima);
+                if (tira < 1 / Insisti) Tuffo();
+                else mappaAltezza = Mathf.Clamp(v, MappaMinima, Tutto);
+                return;
+            }
+            var vuole = altezza * (altezza >= Massima ? tira : 1) * fattore;
+            tira = Mathf.Max(1, vuole / Massima);
+            if (tira > Insisti) { tira = 1; mappa = true; mappaAltezza = MappaMinima * 1.2f; mappaScelta = centro; }
+            else altezza = Mathf.Clamp(vuole, Minima, Massima);
+        }
+
+        void Tuffo()
+        {
+            tira = 1; mappa = false; guardata = null; fermo = 0;
+            segue = gioco.Player != null && M.Distance(gioco.Player.At, mappaCentro) < Massima * .5f;
+            if (!segue) centro = mappaCentro;
+            altezza = Massima;
+        }
+
+        /// <summary>Quanto conta allargare le dita: più la mappa è lontana più avvicina.</summary>
+        public float Pizzico => mappa ? Mathf.Max(1, Mathf.Log(Mathf.Min(Tutto, mappaAltezza) * Insisti / MappaMinima) / Mathf.Log(Allarga)) : 1;
+
+        public void Sposta(Vector2 da, Vector2 a)
+        {
+            Pt p = SulMare(da), q = SulMare(a);
+            var b = gioco.world.bounds;
+            Pt Tieni(Pt c) => new Pt(M.Clamp(c.x + p.x - q.x, b.x, b.x + b.width), M.Clamp(c.z + p.z - q.z, b.z, b.z + b.depth));
+            if (mappa) mappaScelta = Tieni(mappaCentro);
+            else { segue = false; centro = Tieni(centro); }
+            Metti(0);
+        }
+
+        /// <summary>Il punto di mare sotto un punto dello schermo, contato dal basso come fa Unity.</summary>
+        public Pt SulMare(Vector2 schermo, float y = 0)
+        {
+            var r = camera.ScreenPointToRay(schermo);
+            var t = (y - r.origin.y) / r.direction.y;
+            return Posto.DaUnity(r.origin + r.direction * t);
+        }
+
+        public Vector2 SulloSchermo(Pt p, float y = 0) => camera.WorldToScreenPoint(Posto.Di(p, y));
+
+        /// <summary>Ai colpi di fila ci si abitua: ognuno scuote meno di quello prima.</summary>
+        public void Scuoti(float forza)
+        {
+            if (!segue) return;
+            scossa = Mathf.Min(1.1f, scossa + forza * (1 - abitudine));
+            abitudine = Mathf.Min(.9f, abitudine + forza * .4f);
+        }
+
+        /// <summary>Più la mappa è lontana, più il mondo sta in mezzo allo schermo invece di lasciare mezza vista al vuoto.</summary>
+        void TieniIlMondo()
+        {
+            var b = gioco.world.bounds;
+            float mezzo = Mathf.Min(Tutto, mappaAltezza) / 2, dentro = Mathf.Lerp(Dentro, 1, Mathf.Max(0, (mezzo * 2 - MappaMinima) / Mathf.Max(1, Tutto - MappaMinima)));
+            double Fra(double v, double da, double lungo, double arriva)
+            {
+                var gioca = Math.Max(0, lungo / 2 - arriva * dentro);
+                return M.Clamp(v, da + lungo / 2 - gioca, da + lungo / 2 + gioca);
+            }
+            mappaCentro = new Pt(Fra(mappaScelta.x, b.x, b.width, mezzo * Larga / Alta), Fra(mappaScelta.z, b.z, b.depth, mezzo));
+        }
+
+        public void Metti(float dt)
+        {
+            ora += dt;
+            scossa = Mathf.Max(0, scossa - dt * (segue ? 2.4f : 12));
+            abitudine = Mathf.Max(0, abitudine - dt / 3);
+            mescola = Mathf.MoveTowards(mescola, mappa ? 1 : 0, dt / .55f);
+            var t = Mappa;
+            var vista = gioco.world.ShipBy(guardata);
+            if (vista == null) guardata = null;
+            var chi = vista ?? gioco.Player;
+            fermo = trascina ? 0 : fermo + dt;
+            if (fermo > TornaDopo) segue = true;
+            if (segue && chi != null)
+            {
+                var k = Posto.Passo(dt, 5);
+                // In combattimento si inquadra anche il bersaglio, che altrimenti finirebbe fuori dallo schermo.
+                var nemico = vista != null ? null : gioco.world.ShipBy(chi.targetId);
+                var parte = nemico != null && M.Distance(nemico.At, chi.At) < altezza ? .4 : 0;
+                double x = chi.x + ((nemico?.x ?? chi.x) - chi.x) * parte, z = chi.z + ((nemico?.z ?? chi.z) - chi.z) * parte;
+                centro = new Pt(centro.x + (x - centro.x) * k, centro.z + (z - centro.z) * k);
+            }
+            if (mappa) { if (coperto.sqrMagnitude > 0) mappaCentro = mappaScelta; else TieniIlMondo(); }
+            float pendenza = Mathf.Lerp(Isometrica, Alto, t), giro = Mathf.Lerp(Mathf.PI / 4, 0, t), salto = scossa * (1 - t) * .5f * Mathf.Min(1, altezza / 46);
+            scosta = Vector2.Lerp(scosta, coperto, Posto.Passo(dt, 8));
+            float metro = Campo / Alta;
+            var guarda = new Pt(
+                Mathf.Lerp((float)centro.x, (float)mappaCentro.x - scosta.x / 2 * metro, t) + Mathf.Sin(ora * 33) * salto,
+                Mathf.Lerp((float)centro.z, (float)mappaCentro.z + scosta.y / 2 * metro, t) + Mathf.Sin(ora * 41 + 1) * salto);
+            var lontano = 60 + Campo;
+            var verso = new Vector3(-Mathf.Sin(giro) * Mathf.Cos(pendenza), Mathf.Sin(pendenza), Mathf.Cos(giro) * Mathf.Cos(pendenza));
+            var qui = Posto.Di(guarda);
+            camera.transform.SetPositionAndRotation(qui + verso * lontano, Quaternion.LookRotation(-verso, t > .999f ? new Vector3(0, 0, -1) : Vector3.up));
+            camera.orthographicSize = Campo / 2;
+            camera.nearClipPlane = 1;
+            camera.farClipPlane = lontano + 40 + Campo * 1.2f;
+        }
+
+        public float Lontananza => 60 + Campo;
+        /// <summary>Vero se il punto è inquadrato, con un margine per la scia.</summary>
+        public bool Inquadra(Pt p)
+        {
+            var arriva = Campo * Mathf.Max(1, Larga / Alta) * .5f + 25;
+            return mescola < 1 && M.Distance(p, centro) < arriva * 1.3;
+        }
+    }
+}

@@ -1,0 +1,241 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using Arrg.Gioco;
+using Arrg.Regole;
+using Unity.Collections;
+using UnityEditor.AssetImporters;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Arrg.Officina
+{
+    /// <summary>
+    /// Legge i .glb di Blender. Ogni nodo "_LOD0/1/2" diventa una maglia con al massimo cinque pezzi: tutte le materie
+    /// opache stanno in uno solo, perché il numero della materia è scritto in ogni punto. X e V si capovolgono.
+    /// </summary>
+    [ScriptedImporter(4, "glb")]
+    public sealed class GlbImporter : ScriptedImporter
+    {
+        const float Casella = 0.25f, Basso = 0.35f, Alto = 1.7f;
+        const int Largo = 2048;
+        static readonly HashSet<int> Bucate = new HashSet<int> { 7, 8, 9, 10, 11, 12, 26, 27 };
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct Punto
+        {
+            public Vector3 p;
+            public uint n, t;
+            public Color32 c;
+            public Vector2 uv;
+            /// <summary>Materia, colore del padrone, e poi quanto si piega e quanto freme, o la casella delle pose.</summary>
+            public ushort strato, padrone, a, b;
+            public ushort emblemaU, emblemaV;
+        }
+
+        static readonly VertexAttributeDescriptor[] Forma =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Tangent, VertexAttributeFormat.SNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float16, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 2),
+        };
+
+        byte[] dati;
+        int inizio;
+        Json glb;
+
+        float[] Numeri(Json quale, int quanti)
+        {
+            var a = glb["accessors"].Items[quale.Int()];
+            var vista = glb["bufferViews"].Items[a["bufferView"].Int()];
+            var r = new float[a["count"].Int() * quanti];
+            Buffer.BlockCopy(dati, inizio + vista["byteOffset"].Int() + a["byteOffset"].Int(), r, 0, r.Length * 4);
+            return r;
+        }
+
+        Vector3[] Vettori(Json quale)
+        {
+            var f = Numeri(quale, 3);
+            var r = new Vector3[f.Length / 3];
+            for (var i = 0; i < r.Length; i++) r[i] = new Vector3(-f[i * 3], f[i * 3 + 1], f[i * 3 + 2]);
+            return r;
+        }
+
+        static uint Piccolo(Vector4 v)
+        {
+            uint B(float x) => (byte)(sbyte)Mathf.RoundToInt(Mathf.Clamp(x, -1, 1) * 127);
+            return B(v.x) | B(v.y) << 8 | B(v.z) << 16 | B(v.w) << 24;
+        }
+
+        static Vector3 V(Json j) => new Vector3(-(float)j.Items[0].Number(), (float)j.Items[1].Number(), (float)j.Items[2].Number());
+
+        public override void OnImportAsset(AssetImportContext ctx)
+        {
+            dati = File.ReadAllBytes(ctx.assetPath);
+            var lungo = BitConverter.ToInt32(dati, 12);
+            inizio = 28 + lungo;
+            glb = Json.Parse(Encoding.UTF8.GetString(dati, 20, lungo));
+            var notizie = Path.ChangeExtension(ctx.assetPath, ".json");
+            ctx.DependsOnSourceAsset(notizie);
+            var voce = File.Exists(notizie) ? Json.Parse(File.ReadAllText(notizie)) : Json.Null;
+
+            var m = ScriptableObject.CreateInstance<Modello>();
+            var cartella = Path.GetFileName(Path.GetDirectoryName(ctx.assetPath));
+            m.nome = cartella + "/" + Path.GetFileNameWithoutExtension(ctx.assetPath);
+            m.name = Path.GetFileNameWithoutExtension(ctx.assetPath);
+            var nodi = glb["nodes"].Items.Where(n => n["name"].text != null && n["name"].text.Contains("_LOD")).OrderBy(n => n["name"].text).ToList();
+            var pose = nodi.Max(n => glb["meshes"].Items[n["mesh"].Int()]["primitives"].Items[0]["targets"].Items.Count);
+            var sposta = Enumerable.Range(0, pose).Select(_ => new List<Vector3>()).ToArray();
+            var volge = Enumerable.Range(0, pose).Select(_ => new List<Vector3>()).ToArray();
+            var livelli = new List<Livello>();
+            foreach (var nodo in nodi)
+            {
+                var livello = Maglia(glb["meshes"].Items[nodo["mesh"].Int()], m.name + "_" + livelli.Count, sposta, volge, livelli.Count == 0 ? m : null);
+                ctx.AddObjectToAsset("maglia" + livelli.Count, livello.maglia);
+                livelli.Add(livello);
+            }
+            m.livelli = livelli.ToArray();
+            m.misura = livelli[0].maglia.bounds;
+            if (pose > 0) Pose(ctx, m, sposta, volge, voce);
+            m.luci = voce["luci"].Items.Select(l => new Lume { posto = V(l["posto"]), verso = V(l["verso"]), area = (float)l["area"].Number() }).ToArray();
+            m.fuochi = voce["fuochi"].Items.Select(f => new Fuoco { posto = V(f), largo = (float)f.Items[4].Number(), alto = (float)f.Items[6].Number() }).ToArray();
+            var nave = voce["nave"].Items;
+            m.naveSposta = nave.Select(V).ToArray();
+            m.naveGira = nave.Select(n => new Vector3((float)n.Items[3].Number(), (float)n.Items[4].Number(), (float)n.Items[5].Number())).ToArray();
+            ctx.AddObjectToAsset("modello", m);
+            ctx.SetMainObject(m);
+        }
+
+        Livello Maglia(Json maglia, string nome, List<Vector3>[] sposta, List<Vector3>[] volge, Modello impronta)
+        {
+            var P = new List<Vector3>(); var N = new List<Vector3>(); var U = new List<Vector2>(); var altri = new List<Punto>();
+            var pezzi = new SortedDictionary<int, List<int>>();
+            var partenza = sposta.Length > 0 ? sposta[0].Count : 0;
+            foreach (var pezzo in maglia["primitives"].Items)
+            {
+                var nomeMateria = glb["materials"].Items[pezzo["material"].Int()]["name"].text;
+                var materia = Materia.Solido; var strato = 0; var iride = false;
+                if (nomeMateria.StartsWith("T")) { strato = int.Parse(nomeMateria.Substring(1)); if (Bucate.Contains(strato)) materia = Materia.Foglia; }
+                else if (nomeMateria == "Luce") materia = Materia.Luce;
+                else if (nomeMateria == "Brace") materia = Materia.Brace;
+                else if (nomeMateria == "Velo") { materia = Materia.Velo; strato = 29; }
+                else if (nomeMateria == "Iride") { strato = 25; iride = true; }
+                else throw new Exception("materia sconosciuta " + nomeMateria);
+
+                var campi = pezzo["attributes"];
+                var v = Vettori(campi["POSITION"]); var basi = P.Count;
+                P.AddRange(v); N.AddRange(Vettori(campi["NORMAL"]));
+                float[] Coppie(string c) => campi[c].IsNull ? new float[v.Length * 2] : Numeri(campi[c], 2);
+                var uv = Coppie("TEXCOORD_0"); var vento = Coppie("TEXCOORD_1"); var di = Coppie("TEXCOORD_2");
+                var emblema = campi["TEXCOORD_3"].IsNull ? null : Numeri(campi["TEXCOORD_3"], 2);
+                var colori = campi["COLOR_0"].IsNull ? -1 : inizio + glb["bufferViews"].Items[glb["accessors"].Items[campi["COLOR_0"].Int()]["bufferView"].Int()]["byteOffset"].Int();
+                for (var i = 0; i < v.Length; i++)
+                {
+                    U.Add(new Vector2(uv[i * 2], 1 - uv[i * 2 + 1]));
+                    var id = partenza + basi + i;
+                    altri.Add(new Punto
+                    {
+                        c = colori < 0 ? new Color32(255, 255, 255, 255) : new Color32(dati[colori + i * 4], dati[colori + i * 4 + 1], dati[colori + i * 4 + 2], dati[colori + i * 4 + 3]),
+                        strato = Mathf.FloatToHalf(strato),
+                        padrone = Mathf.FloatToHalf(iride ? 4 : Mathf.Round(di[i * 2])),
+                        a = Mathf.FloatToHalf(sposta.Length > 0 ? id % Largo : vento[i * 2]),
+                        b = Mathf.FloatToHalf(sposta.Length > 0 ? id / Largo : vento[i * 2 + 1]),
+                        emblemaU = Mathf.FloatToHalf(emblema == null ? -1 : emblema[i * 2]),
+                        emblemaV = Mathf.FloatToHalf(emblema == null ? -1 : 1 - emblema[i * 2 + 1]),
+                    });
+                }
+                var forme = pezzo["targets"].Items;
+                for (var k = 0; k < sposta.Length; k++) { sposta[k].AddRange(Vettori(forme[k]["POSITION"])); volge[k].AddRange(Vettori(forme[k]["NORMAL"])); }
+
+                var indici = glb["accessors"].Items[pezzo["indices"].Int()];
+                var da = inizio + glb["bufferViews"].Items[indici["bufferView"].Int()]["byteOffset"].Int();
+                var corti = indici["componentType"].Int() == 5123;
+                if (!pezzi.TryGetValue((int)materia, out var lista)) pezzi[(int)materia] = lista = new List<int>();
+                int Indice(int i) => basi + (corti ? BitConverter.ToUInt16(dati, da + i * 2) : BitConverter.ToInt32(dati, da + i * 4));
+                for (var i = 0; i < indici["count"].Int(); i += 3) { lista.Add(Indice(i)); lista.Add(Indice(i + 2)); lista.Add(Indice(i + 1)); }
+            }
+
+            // Le tangenti le calcola Unity su una maglia di prova.
+            var prova = new Mesh { indexFormat = IndexFormat.UInt32 };
+            prova.SetVertices(P); prova.SetNormals(N); prova.SetUVs(0, U);
+            prova.SetTriangles(pezzi.Values.SelectMany(l => l).ToArray(), 0);
+            prova.RecalculateTangents();
+            var T = prova.tangents;
+            DestroyImmediate(prova);
+
+            var punti = new NativeArray<Punto>(P.Count, Allocator.Temp);
+            for (var i = 0; i < P.Count; i++)
+            {
+                var punto = altri[i];
+                punto.p = P[i]; punto.uv = U[i]; punto.n = Piccolo(N[i].normalized); punto.t = Piccolo(T[i]);
+                punti[i] = punto;
+            }
+            var mesh = new Mesh { name = nome, indexFormat = P.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            mesh.SetVertexBufferParams(P.Count, Forma);
+            mesh.SetVertexBufferData(punti, 0, 0, P.Count);
+            mesh.subMeshCount = pezzi.Count;
+            var quale = 0;
+            foreach (var lista in pezzi.Values) mesh.SetTriangles(lista, quale++, false);
+            mesh.RecalculateBounds();
+            if (sposta.Length > 0)
+            {
+                // Le pose si muovono fuori dalla sagoma ferma.
+                var b = mesh.bounds;
+                foreach (var posa in sposta) for (var i = 0; i < P.Count; i++) b.Encapsulate(P[i] + posa[partenza + i]);
+                mesh.bounds = b;
+            }
+            mesh.Optimize();
+            mesh.UploadMeshData(false);
+            if (impronta) impronta.impronta = Impronta(P, pezzi.Values.SelectMany(l => l).ToList());
+            return new Livello { maglia = mesh, materie = pezzi.Keys.Select(k => (Materia)k).ToArray() };
+        }
+
+        /// <summary>Le caselle toccate dai triangoli tra le ginocchia e la testa di chi cammina.</summary>
+        static Vector2[] Impronta(List<Vector3> p, List<int> t)
+        {
+            var caselle = new HashSet<Vector2Int>();
+            for (var i = 0; i < t.Count; i += 3)
+            {
+                Vector3 a = p[t[i]], b = p[t[i + 1]], c = p[t[i + 2]];
+                if (Mathf.Max(a.y, b.y, c.y) < Basso || Mathf.Min(a.y, b.y, c.y) > Alto) continue;
+                var passi = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max((a - b).magnitude, (b - c).magnitude, (c - a).magnitude) / (Casella * 0.6f)), 1, 200);
+                for (var u = 0; u <= passi; u++)
+                    for (var v = 0; v <= passi - u; v++)
+                    {
+                        var q = a + (b - a) * u / passi + (c - a) * v / passi;
+                        if (q.y >= Basso && q.y <= Alto) caselle.Add(new Vector2Int(Mathf.FloorToInt(-q.x / Casella), Mathf.FloorToInt(q.z / Casella)));
+                    }
+            }
+            return caselle.Select(q => new Vector2((q.x + 0.5f) * Casella, (q.y + 0.5f) * Casella)).ToArray();
+        }
+
+        static void Pose(AssetImportContext ctx, Modello m, List<Vector3>[] sposta, List<Vector3>[] volge, Json voce)
+        {
+            int punti = sposta[0].Count, righe = (punti + Largo - 1) / Largo, alto = righe * sposta.Length;
+            if (alto > 4096) throw new Exception(m.nome + ": troppe pose");
+            Texture2D Scrivi(List<Vector3>[] da, string nome)
+            {
+                var colori = new Color[Largo * alto];
+                for (var k = 0; k < da.Length; k++) for (var i = 0; i < punti; i++) { var d = da[k][i]; colori[k * righe * Largo + i] = new Color(d.x, d.y, d.z, 0); }
+                var t = new Texture2D(Largo, alto, TextureFormat.RGBAHalf, false, true) { name = m.name + nome, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+                t.SetPixels(colori);
+                t.Apply(false, true);
+                ctx.AddObjectToAsset(nome, t);
+                return t;
+            }
+            m.pose = Scrivi(sposta, "_pose");
+            m.versi = Scrivi(volge, "_versi");
+            m.righe = righe;
+            m.quante = sposta.Length;
+            m.secondi = (float)voce["animazione"]["secondi"].Number(1);
+            m.gira = voce["animazione"]["gira"].Flag;
+        }
+    }
+}

@@ -1,0 +1,120 @@
+using System;
+using System.Collections.Generic;
+using Arrg.Regole;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Arrg.Gioco
+{
+    /// <summary>Sole, luna, colore del cielo e lampade di notte.</summary>
+    public sealed class Cielo
+    {
+        readonly Arrg.Regole.Game gioco;
+        readonly Light sole;
+        readonly List<Light> lampade = new List<Light>();
+        readonly Transform radice;
+        /// <summary>Quanto è buio adesso, da 0 a 1. Passando in un mare di notte cambia piano.</summary>
+        public float Buio { get; private set; }
+        /// <summary>Ora del giorno, da 0 a 24.</summary>
+        public float Ora { get; private set; }
+        public int maxLampade = 24;
+        static readonly int IdBuio = Shader.PropertyToID("_Buio"), IdLuce = Shader.PropertyToID("_Luce");
+
+        public Cielo(Arrg.Regole.Game gioco, Transform radice)
+        {
+            this.gioco = gioco;
+            this.radice = radice;
+            sole = new GameObject("sole").AddComponent<Light>();
+            sole.transform.SetParent(radice, false);
+            sole.type = LightType.Directional;
+            sole.shadows = LightShadows.Soft;
+            RenderSettings.sun = sole;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.skybox = null;
+            RenderSettings.fog = false;
+            Buio = Adesso(gioco.Player?.At ?? new Pt(0, 0));
+        }
+
+        float Adesso(Pt dove)
+        {
+            var mare = Seas.In(gioco.world, dove);
+            var t = Seas.SkyTime(gioco.world.time, mare.Rule);
+            Ora = (float)((t % Monsters.Day / Monsters.Day * 24 + Monsters.DawnHour) % 24);
+            return (float)Monsters.Darkness(t);
+        }
+
+        static Color L(float r, float g, float b) => new Color(r, g, b);
+
+        public void Avanza(float dt, Vista vista, Folla folla, Mari mari, bool ombre)
+        {
+            Buio += (Adesso(vista.Centro) - Buio) * Posto.Passo(dt, .6f);
+            // Sulla mappa la notte è più leggera, per leggerla bene.
+            var notte = Buio * (1 - .6f * vista.Mappa);
+            Shader.SetGlobalFloat(IdBuio, notte);
+            // Il sole gira da est a ovest e a mezzogiorno sta più in alto. Di notte il suo posto lo prende la luna.
+            var giorno = Mathf.Clamp01((Ora - (float)Monsters.DawnHour) / (float)(Monsters.DuskHour - Monsters.DawnHour));
+            var luna = notte > .5f;
+            var alzo = luna ? 52 : Mathf.Lerp(24, 60, Mathf.Sin(giorno * Mathf.PI));
+            var giro = luna ? 30 : Mathf.Lerp(-55, 80, giorno);
+            // Verso della luce visto dalla camera: di fianco, così ogni cosa ha un lato chiaro e uno scuro.
+            sole.transform.rotation = Quaternion.Euler(alzo, 135 + giro, 0);
+            var basso = 1 - Mathf.Sin(giorno * Mathf.PI);
+            sole.color = luna ? L(.55f, .68f, 1) : Color.Lerp(L(1, .95f, .84f), L(1, .66f, .36f), basso * basso);
+            sole.intensity = luna ? .32f * Mathf.InverseLerp(.5f, .9f, notte) : 2.1f * Mathf.InverseLerp(.5f, .1f, notte) * Mathf.Lerp(1, .75f, basso);
+            sole.shadows = ombre && vista.Mappa < .6f && sole.intensity > .02f ? LightShadows.Soft : LightShadows.None;
+            sole.shadowStrength = 1 - vista.Mappa;
+            RenderSettings.ambientSkyColor = Color.Lerp(L(.52f, .64f, .80f), L(.045f, .065f, .13f), notte);
+            RenderSettings.ambientEquatorColor = Color.Lerp(L(.42f, .46f, .48f), L(.028f, .038f, .075f), notte);
+            RenderSettings.ambientGroundColor = Color.Lerp(L(.26f, .23f, .19f), L(.014f, .016f, .026f), notte);
+            // Vetri e finestre: di giorno vetro scuro, di notte accesi.
+            var accese = Mathf.InverseLerp(.35f, .8f, Buio);
+            folla.Tinta(Materia.Luce, IdLuce, Color.Lerp(L(.05f, .06f, .07f), L(2.6f, 1.45f, .55f), accese));
+            folla.Tinta(Materia.Brace, IdLuce, L(3.2f, .9f, .16f));
+            Lampade(vista, mari, accese);
+        }
+
+        /// <summary>Forge e camini si accendono a mattina prestissimo e di notte sono spenti.</summary>
+        public bool FuochiAccesi => Ora >= 4.5f && Ora < 21;
+
+        readonly List<(float via, Vector3 posto, Vector3 verso, float area)> vicine = new List<(float, Vector3, Vector3, float)>();
+
+        /// <summary>Poche luci vere, quelle più vicine a ciò che si guarda. Da lontano bastano i vetri accesi.</summary>
+        void Lampade(Vista vista, Mari mari, float accese)
+        {
+            vicine.Clear();
+            var campo = vista.Campo;
+            if (accese > .01f && campo < 190)
+            {
+                var qui = Posto.Di(vista.centro);
+                var arriva = campo * Mathf.Max(1, (float)Screen.width / Screen.height) * .75f + 8;
+                foreach (var m in mari.mari) foreach (var i in m.isole) foreach (var (posto, verso, area) in i.luci)
+                {
+                    var via = (posto - qui).sqrMagnitude;
+                    if (via < arriva * arriva) vicine.Add((via, posto, verso, area));
+                }
+                vicine.Sort((a, b) => a.via.CompareTo(b.via));
+            }
+            for (var i = 0; i < Mathf.Max(lampade.Count, Mathf.Min(vicine.Count, maxLampade)); i++)
+            {
+                if (i >= lampade.Count)
+                {
+                    var l = new GameObject("lampada").AddComponent<Light>();
+                    l.transform.SetParent(radice, false);
+                    l.type = LightType.Point;
+                    l.color = L(1, .62f, .28f);
+                    l.shadows = LightShadows.None;
+                    lampade.Add(l);
+                }
+                var acceso = i < vicine.Count && i < maxLampade;
+                lampade[i].enabled = acceso;
+                if (!acceso) continue;
+                var (_, posto, verso, area) = vicine[i];
+                lampade[i].transform.position = posto + verso * .35f;
+                lampade[i].range = 5 + 3 * Mathf.Sqrt(area);
+                // Ai bordi dell'elenco una luce si spegne piano invece di sparire.
+                var ultimo = vicine.Count > maxLampade ? Mathf.Clamp01((maxLampade - i) / 4f) : 1;
+                lampade[i].intensity = 1.6f * Mathf.Clamp(area, .3f, 1.6f) * accese * ultimo;
+            }
+        }
+    }
+}

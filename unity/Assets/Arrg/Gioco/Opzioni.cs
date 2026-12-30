@@ -1,0 +1,35 @@
+using System;
+using UnityEngine;
+
+namespace Arrg.Gioco
+{
+    /// <summary>Le scelte di prova passate all'avvio: "-nome valore" sul PC, i dati dell'avvio (am start -e nome valore) sul telefono.</summary>
+    public static class Opzioni
+    {
+        static AndroidJavaObject intento;
+
+        public static string Testo(string nome)
+        {
+            var a = Environment.GetCommandLineArgs();
+            var i = Array.IndexOf(a, "-" + nome);
+            if (i >= 0) return i + 1 < a.Length ? a[i + 1] : "";
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                if (intento == null)
+                {
+                    using var u = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                    using var c = u.GetStatic<AndroidJavaObject>("currentActivity");
+                    intento = c.Call<AndroidJavaObject>("getIntent");
+                }
+                return intento.Call<string>("getStringExtra", nome);
+            }
+            catch (Exception) { return null; }
+#else
+            return null;
+#endif
+        }
+        public static bool Ha(string nome) => Testo(nome) != null;
+        public static int Numero(string nome, int altrimenti) => int.TryParse(Testo(nome), out var n) ? n : altrimenti;
+    }
+}

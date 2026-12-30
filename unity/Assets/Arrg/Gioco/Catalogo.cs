@@ -1,0 +1,45 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Arrg.Gioco
+{
+    /// <summary>Tutti i modelli e i materiali del gioco. Lo compila l'editor (Costruisci.Prepara).</summary>
+    public sealed class Catalogo : ScriptableObject
+    {
+        public Modello[] modelli;
+        public Material solido, foglia, luce, brace, velo;
+        public Material terreno, mare, nuvole, fascio, fuoco, tratto, scie, scafi, schizzi;
+        public Texture2DArray tinte, normali, orm;
+        public UnityEngine.Rendering.VolumeProfile effetti;
+        public Texture2D icone;
+        public TextAsset iconeDove;
+
+        [NonSerialized] Dictionary<string, Modello> perNome;
+        static Catalogo unico;
+        public static Catalogo Unico => unico ? unico : unico = Resources.Load<Catalogo>("Catalogo");
+
+        /// <summary>Il modello con quel nome, o null se Blender non l'ha ancora fatto.</summary>
+        public Modello Cerca(string nome)
+        {
+            if (perNome == null)
+            {
+                perNome = new Dictionary<string, Modello>();
+                foreach (var m in modelli) if (m) perNome[m.nome] = m;
+            }
+            return perNome.TryGetValue(nome, out var trovato) ? trovato : null;
+        }
+
+        public Material Di(Materia materia)
+        {
+            switch (materia)
+            {
+                case Materia.Foglia: return foglia;
+                case Materia.Luce: return luce;
+                case Materia.Brace: return brace;
+                case Materia.Velo: return velo;
+                default: return solido;
+            }
+        }
+    }
+}

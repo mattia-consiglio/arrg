@@ -1,0 +1,279 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Arrg.Regole;
+using Arrg.Regole.Isole;
+using UnityEngine;
+using EventType = Arrg.Regole.EventType;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using Bounds = UnityEngine.Bounds;
+
+namespace Arrg.Gioco
+{
+    /// <summary>Tiene insieme il gioco: fa avanzare le regole, le disegna, ascolta le dita e salva.</summary>
+    public sealed class Partita : MonoBehaviour
+    {
+        const float Fotogramma = .1f, Passo = 1 / 30f, OgniQuanto = 10;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Avvia()
+        {
+            if (Catalogo.Unico == null) { Debug.LogError("Manca il catalogo: lanciare Costruisci.Prepara"); return; }
+            var o = new GameObject("Arrg");
+            DontDestroyOnLoad(o);
+            o.AddComponent<Partita>();
+        }
+
+        public Arrg.Regole.Game gioco;
+        public Vista vista;
+        public Mari mari;
+        public Navi navi;
+        public Cielo cielo;
+        public Folla folla;
+        public int? scelta;
+        /// <summary>Ferma le regole ma non il disegno: serve alle foto.</summary>
+        public bool ferma;
+        Nebbia nebbia;
+        Segni segni;
+        Acqua acqua;
+        Comandi comandi;
+        Shelf scaffale;
+        GameObject nuvole;
+        Camera camera_;
+        float salva = OgniQuanto, ora;
+        readonly Plane[] piani = new Plane[6];
+
+        static double Adesso() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        void Awake()
+        {
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            var catalogo = Catalogo.Unico;
+            Obstacles.Footprint = nome => catalogo.Cerca(nome)?.impronta.Select(v => new Pt(v.x, v.y)).ToArray() ?? new Pt[0];
+            catalogo.Cerca("");
+            var prova = Opzioni.Testo("partita");
+            scaffale = new Shelf(System.IO.Path.Combine(Application.persistentDataPath, string.IsNullOrEmpty(prova) ? "partite" : "partite-" + prova));
+            var salvata = scaffale.Load(out var problema);
+            if (problema != null) Debug.LogWarning("Salvataggio: " + problema);
+            gioco = new Arrg.Regole.Game(salvata?.game == null ? Opzioni.Numero("seme", UnityEngine.Random.Range(1, int.MaxValue)) : 1, salvata?.game, Adesso);
+            if (salvata != null) { var via = (Adesso() - salvata.at) / 1000; if (via > 30) gioco.Away(via); }
+            if (Opzioni.Ha("ora")) gioco.SetHour(Opzioni.Numero("ora", 12));
+
+            camera_ = new GameObject("Camera").AddComponent<Camera>();
+            camera_.transform.SetParent(transform, false);
+            camera_.clearFlags = CameraClearFlags.SolidColor;
+            camera_.backgroundColor = new Color(.02f, .07f, .1f);
+            var dati = camera_.gameObject.AddComponent<UniversalAdditionalCameraData>();
+            dati.renderPostProcessing = true;
+            camera_.gameObject.AddComponent<AudioListener>();
+            var volume = new GameObject("Effetti").AddComponent<Volume>();
+            volume.transform.SetParent(transform, false);
+            volume.isGlobal = true;
+            volume.sharedProfile = catalogo.effetti;
+
+            folla = new Folla(catalogo);
+            segni = new Segni(catalogo);
+            acqua = new Acqua(catalogo);
+            vista = new Vista(gioco, camera_);
+            if (Opzioni.Ha("campo")) vista.altezza = Opzioni.Numero("campo", 46);
+            mari = new Mari(catalogo, transform);
+            mari.Stendi(gioco, vista.centro);
+            nebbia = new Nebbia(gioco.vision, Sagome(), gioco.shores.Count);
+            navi = new Navi(gioco, catalogo);
+            cielo = new Cielo(gioco, transform);
+            comandi = new Comandi(this);
+            nuvole = new GameObject("nuvole");
+            nuvole.transform.SetParent(transform, false);
+            nuvole.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+            nuvole.AddComponent<MeshRenderer>().sharedMaterial = catalogo.nuvole;
+            gameObject.AddComponent<Etichetta>().partita = this;
+            if (Opzioni.Ha("foto")) gameObject.AddComponent<Foto>().partita = this;
+        }
+
+        List<Circle> Sagome() => gioco.shores.SelectMany(s => s.islands.Select(i => new Circle(i.center.x, i.center.z, i.radius))).ToList();
+
+        void Update()
+        {
+            var dt = Mathf.Min(Fotogramma, Time.unscaledDeltaTime);
+            ora += dt;
+            Shader.SetGlobalFloat("_Ora", ora);
+            comandi.Ascolta();
+            if (!ferma)
+                for (var resta = dt; resta > 0; resta -= Passo)
+                {
+                    gioco.Step(Mathf.Min(resta, Passo));
+                    foreach (var e in gioco.world.events) Succede(e);
+                }
+            vista.Metti(dt);
+            mari.Avanza(vista.centro, Time.timeSinceLevelLoad < 20 ? 12 : 4);
+            nebbia.Avanza(dt);
+            folla.visuale = vista.Campo;
+            cielo.Avanza(dt, vista, folla, mari, true);
+            navi.Disegna(dt, vista, folla, segni, acqua);
+            Isole();
+            SegniSulMare();
+            var spazio = new Bounds(Posto.Di(vista.Centro), Vector3.one * (vista.Campo * 4 + 200));
+            acqua.Disegna(spazio, 1 - vista.Mappa);
+            segni.Disegna(spazio);
+            folla.Disegna(spazio, vista.Mappa < .6f, cielo.FuochiAccesi);
+            Stendi();
+            var tubo = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+            // L'ombra copre giusto ciò che si vede: più vicino si guarda, più è nitida.
+            tubo.shadowDistance = vista.Lontananza + Mathf.Min(vista.Campo, 160) * .8f + 12;
+            salva -= dt;
+            if (salva <= 0) Salva();
+        }
+
+        /// <summary>Le nuvole stanno su un piano solo, largo quanto si vede.</summary>
+        void Stendi()
+        {
+            nuvole.transform.position = Posto.Di(vista.Centro, 13);
+            nuvole.transform.rotation = Quaternion.Euler(90, 0, 0);
+            nuvole.transform.localScale = Vector3.one * (vista.Campo * Mathf.Max(1, (float)Screen.width / Screen.height) * 2.6f + 60);
+        }
+
+        void Isole()
+        {
+            GeometryUtility.CalculateFrustumPlanes(camera_, piani);
+            // Chi sta appena fuori può ancora fare ombra dentro.
+            var margine = Mathf.Min(14, vista.Campo * .25f);
+            for (var i = 0; i < 4; i++) piani[i].distance += margine;
+            var campo = vista.Campo;
+            var dettagli = campo < 230;
+            foreach (var mare in mari.mari)
+                foreach (var isola in mare.isole)
+                    foreach (var c in isola.caselle)
+                    {
+                        if (!GeometryUtility.TestPlanesAABB(piani, c.spazio)) continue;
+                        var maglia = campo < 150 ? c.magliaVicina : c.magliaLontana;
+                        if (maglia) Graphics.RenderMesh(new RenderParams(Catalogo.Unico.terreno) { receiveShadows = true, shadowCastingMode = campo < 190 ? ShadowCastingMode.On : ShadowCastingMode.Off }, maglia, 0, Matrix4x4.identity);
+                        foreach (var (modello, dove) in c.cose) if (!folla.Sparito(modello)) folla.Aggiungi(modello, folla.Livello(modello), dove);
+                        if (dettagli) foreach (var (modello, dove) in c.minute) if (!folla.Sparito(modello)) folla.Aggiungi(modello, folla.Livello(modello), dove);
+                    }
+        }
+
+        // --- Rotta, bersaglio e cerchi ---
+
+        static readonly Vector4 Rotta = Con(0xfff3cf, .85f), Attacco = Con(0xff7a55, .9f), Oro = Con(0xffc94a, .9f), Rosso = Con(0xff5a3c, .95f), Verde = Con(0x8be0a0, .9f), Tela = Con(0xf8e6b8, .35f), Riparo = Con(0x9fe8ff, .75f);
+        static Vector4 Con(int hex, float a) { var c = Posto.Lineare(hex); c.w = a; return c; }
+
+        void SegniSulMare()
+        {
+            var io = gioco.Player;
+            var altra = gioco.world.ShipBy(scelta);
+            if (altra == null) scelta = null;
+            else
+            {
+                var r = Data.ShipLength(altra.level) * (.78 + Math.Sin(ora * 5) * .03) * Mathf.Max(vista.ScalaNavi, vista.SullaMappa(1 / 420f));
+                segni.Cerchio(altra.At, (float)r, altra.owner == Owner.Player ? Verde : io?.targetId == altra.id ? Rosso : Oro, .25f);
+            }
+            if (io == null) return;
+            if (gioco.shelter > 0 && (gioco.shelter > 8 || ora % .5f < .32f)) segni.Cerchio(io.At, (float)Data.ShipLength(io.level) * (.85f + Mathf.Sin(ora * 3) * .04f), Riparo, .24f);
+            foreach (var p in gioco.world.ports)
+                if (p.owner == Owner.Player || gioco.IsPrize(p) && gioco.vision.Knows(p.dock)) segni.Cerchio(p.dock, (float)p.safeRadius, Tela);
+            var preda = io.chasing ? gioco.world.ShipBy(io.targetId) : null;
+            var aTiro = preda != null && M.Distance(io.At, preda.At) <= Data.StatsFor(io).range;
+            if (io.path.Count == 0 || aTiro) return;
+            // La rotta è una fila di trattini che scorre verso la meta.
+            double ogni = Mathf.Lerp(1.9f, vista.Campo / 54, vista.Mappa), resto = ogni - ora * 2.5 % ogni;
+            var grande = vista.SullaMappa(1 / 84f);
+            var colore = preda != null ? Attacco : Rotta;
+            var da = io.At;
+            var porto = gioco.world.PortBy(io.dockPort);
+            var tappe = porto == null ? io.path : io.path.Append(Quay.BerthAt(gioco.world.islands, porto, io)).ToList();
+            var n = 0;
+            foreach (var a in tappe)
+            {
+                var lungo = M.Distance(da, a);
+                for (; resto < lungo && n++ < 400; resto += ogni) segni.Trattino(new Pt(da.x + (a.x - da.x) * resto / lungo, da.z + (a.z - da.z) * resto / lungo), grande, colore);
+                resto -= lungo;
+                da = a;
+            }
+            if (preda == null) for (var i = 0; i < 5; i++) segni.Trattino(new Pt(da.x + (i == 0 ? 0 : i < 3 ? 1 : -1) * .5 * grande, da.z + (i == 0 ? 0 : i % 2 == 0 ? 1 : -1) * .5 * grande), grande, colore, .2f);
+        }
+
+        // --- Tocchi ---
+
+        /// <summary>Un tocco sullo schermo: una nave si sceglie, due tocchi la attaccano, il mare è una rotta, un'isola il suo porto.</summary>
+        public void Tocca(Vector2 dove, bool doppio)
+        {
+            var nave = NaveSotto(dove);
+            if (nave != null)
+            {
+                var gia = scelta == nave.id;
+                scelta = nave.id;
+                if (doppio && nave.owner == Owner.Player) gioco.Escort(nave.id);
+                else if (doppio) gioco.Attack(nave.id);
+                else if (gia) scelta = null;
+                return;
+            }
+            var p = vista.SulMare(dove);
+            var porto = PortoSotto(p) ?? gioco.BerthNear(p);
+            if (porto != null) gioco.DockAt(porto.id);
+            else gioco.SailTo(p);
+        }
+
+        Ship NaveSotto(Vector2 dove)
+        {
+            var metro = Screen.height / vista.Campo;
+            Ship meglio = null;
+            var meno = float.MaxValue;
+            var comodo = Mathf.Max(30, Screen.dpi * .22f);
+            foreach (var nave in gioco.world.ships)
+            {
+                if (nave.id == gioco.world.playerId || !gioco.Sees(nave)) continue;
+                var d = Vector2.Distance(vista.SulloSchermo(nave.At, vista.Mappa > .5f ? 0 : 2.5f), dove);
+                if (d < Mathf.Max(comodo, (float)Data.ShipLength(nave.level) * .62f * metro) && d < meno) (meglio, meno) = (nave, d);
+            }
+            return meglio;
+        }
+
+        /// <summary>Toccando un'isola si sceglie il suo porto più vicino al dito.</summary>
+        Port PortoSotto(Pt p)
+        {
+            if (!gioco.vision.Knows(p)) return null;
+            foreach (var isola in gioco.world.islands)
+            {
+                if (Geo.ShoreDistance(new List<Island> { isola }, p) > 0) continue;
+                var porti = gioco.world.ports.Where(q => q.islandId == isola.id).ToList();
+                return porti.Count == 0 ? null : porti.OrderBy(q => M.Distance(q.dock, p)).First();
+            }
+            return null;
+        }
+
+        void Succede(GameEvent e)
+        {
+            navi.Succede(e, vista);
+            if (e.type == EventType.Splash) acqua.Colpo(e.at, .45f);
+            if (e.type == EventType.Opened)
+            {
+                nebbia.Allarga(Sagome(), gioco.shores.Count);
+                mari.Stendi(gioco, vista.centro);
+            }
+            if (e.type == EventType.Respawn) vista.segue = true;
+            if (e.type == EventType.Conquered || e.type == EventType.Lost || e.type == EventType.Opened) salva = 0;
+        }
+
+        // --- Salvataggio ---
+
+        public void Salva()
+        {
+            salva = OgniQuanto;
+            if (Opzioni.Ha("foto")) return;
+            scaffale.Save(gioco.Save(), Adesso());
+        }
+
+        double lasciata;
+        void OnApplicationPause(bool via)
+        {
+            if (gioco == null) return;
+            if (via) { Salva(); lasciata = Adesso(); return; }
+            if (lasciata <= 0) return;
+            var secondi = (Adesso() - lasciata) / 1000;
+            lasciata = 0;
+            if (secondi > 30) gioco.Away(secondi);
+        }
+        void OnApplicationQuit() { if (gioco != null) Salva(); }
+    }
+}

@@ -1,0 +1,76 @@
+Shader "Arrg/Terreno" {
+    SubShader {
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry+5" }
+        HLSLINCLUDE
+        #pragma target 4.5
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+        #include "Comune.hlsl"
+        // pesi: r = sabbia, g = terra, b = roccia, a = luce già calcolata. prato: il colore dell'erba in quel punto
+        struct A { float3 p : POSITION; float3 n : NORMAL; half4 pesi : COLOR; half4 prato : TEXCOORD0; };
+        struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; half3 n : TEXCOORD1; half4 pesi : COLOR; half3 prato : TEXCOORD2; };
+        V Punta(A i) { V o; o.ws = TransformObjectToWorld(i.p); o.n = i.n; o.pesi = i.pesi; o.prato = i.prato.rgb; o.cs = TransformWorldToHClip(o.ws); return o; }
+        ENDHLSL
+        Pass {
+            Name "ForwardLit" Tags { "LightMode" = "UniversalForward" }
+            HLSLPROGRAM
+            #pragma vertex Punta
+            #pragma fragment Colore
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+            void Strato(int quale, float2 uv, half q, half3 tinta, inout half3 col, inout half3 nn) {
+                float2 gx = ddx(uv), gy = ddy(uv);
+                UNITY_BRANCH if (q > .01) {
+                    col += SAMPLE_TEXTURE2D_ARRAY_GRAD(_Tinte, sampler_Tinte, uv, quale, gx, gy).rgb * 2 * tinta * q;
+                    nn += UnpackNormal(SAMPLE_TEXTURE2D_ARRAY_GRAD(_Normali, sampler_Normali, uv, quale, gx, gy)) * q;
+                }
+            }
+            half4 Colore(V i) : SV_Target {
+                half3 w = saturate(i.pesi.rgb); half roccia = w.b, terra = w.g * (1 - roccia), sabbia = w.r * (1 - roccia) * (1 - w.g), prato = saturate(1 - roccia - terra - sabbia);
+                float2 m = i.ws.xz; half largo = lerp(.72, 1.28, Rumore(m / 9) * .6 + Rumore(m / 2.7) * .4);
+                half3 col = 0, nn = 0;
+                Strato(24, m / 1.6, prato, i.prato * largo, col, nn);
+                Strato(23, m / 3.2, sabbia, half3(.79, .61, .32), col, nn);
+                // le pareti ripide si guardano di fianco, altrimenti la roccia si stira
+                float2 fianco = abs(i.n.x) > abs(i.n.z) ? i.ws.zy : i.ws.xy; Strato(17, i.n.y > .6 ? m / 3.2 : fianco / 3.2, roccia, half3(.23, .21, .18), col, nn);
+                Strato(22, m / 2.2, terra, half3(.32, .20, .095) * largo, col, nn);
+                SurfaceData s = (SurfaceData)0; s.alpha = 1; s.smoothness = .12; s.occlusion = 1; s.albedo = col * i.pesi.a;
+                half bagnato = saturate(1 - (i.ws.y - .05) / .4); s.albedo *= lerp(1, .5, bagnato); s.smoothness = lerp(.12, .7, bagnato);
+                half3 n = normalize(i.n), t = normalize(half3(1, 0, 0) - n * n.x), b = cross(t, n); half3 nw = normalize(nn.x * t + nn.y * b + max(nn.z, .2) * n);
+                s.albedo = saturate(s.albedo); s.normalTS = half3(0, 0, 1);
+                return half4(Vela(Illumina(Punto(i.ws, i.cs, nw), s), i.ws), 1);
+            }
+            ENDHLSL
+        }
+        Pass {
+            Name "ShadowCaster" Tags { "LightMode" = "ShadowCaster" } ZWrite On ColorMask 0
+            HLSLPROGRAM
+            #pragma vertex Ombra
+            #pragma fragment Buio
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            V Ombra(A i) { V o = Punta(i); o.cs = PostoOmbra(o.ws, o.n); return o; }
+            half4 Buio(V i) : SV_Target { return 0; }
+            ENDHLSL
+        }
+        Pass {
+            Name "DepthOnly" Tags { "LightMode" = "DepthOnly" } ColorMask R
+            HLSLPROGRAM
+            #pragma vertex Punta
+            #pragma fragment Fondo
+            half4 Fondo(V i) : SV_Target { return i.cs.z; }
+            ENDHLSL
+        }
+        Pass {
+            Name "DepthNormals" Tags { "LightMode" = "DepthNormals" }
+            HLSLPROGRAM
+            #pragma vertex Punta
+            #pragma fragment Verso
+            half4 Verso(V i) : SV_Target { return half4(normalize(i.n), 0); }
+            ENDHLSL
+        }
+    }
+}

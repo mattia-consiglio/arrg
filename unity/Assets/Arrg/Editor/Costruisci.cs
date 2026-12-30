@@ -1,0 +1,221 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Arrg.Gioco;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Rendering;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace Arrg.Officina
+{
+    /// <summary>Prepara il progetto e compila il gioco, anche da riga di comando: Arrg.Officina.Costruisci.Prepara, PC, Android.</summary>
+    public static class Costruisci
+    {
+        const string Fatte = "Assets/Arrg/Impostazioni/", Generati = "Assets/Generati/", Scena = Fatte + "Arrg.unity";
+
+        [MenuItem("Arrg/Prepara")]
+        public static void Prepara()
+        {
+            foreach (var c in new[] { "Assets/Arrg/Impostazioni", "Assets/Generati/Resources" }) Directory.CreateDirectory(c);
+            AssetDatabase.Refresh();
+            Catalogo();
+            Tubi();
+            Impostazioni();
+            if (!File.Exists(Scena)) EditorSceneManager.SaveScene(EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single), Scena);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Scena, true) };
+            AssetDatabase.SaveAssets();
+            Debug.Log("PREPARATO");
+        }
+
+        static T Prendi<T>(string dove, Func<T> fai) where T : UnityEngine.Object
+        {
+            var c = AssetDatabase.LoadAssetAtPath<T>(dove);
+            if (c) return c;
+            c = fai();
+            AssetDatabase.CreateAsset(c, dove);
+            return c;
+        }
+
+        static Material Materiale(string nome, string shader, Action<Material> come = null)
+        {
+            var m = Prendi(Fatte + nome + ".mat", () => new Material(Shader.Find("Arrg/" + shader)));
+            m.shader = Shader.Find("Arrg/" + shader);
+            m.enableInstancing = true;
+            come?.Invoke(m);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        static void Catalogo()
+        {
+            var c = Prendi(Generati + "Resources/Catalogo.asset", ScriptableObject.CreateInstance<Catalogo>);
+            c.modelli = AssetDatabase.FindAssets("t:Modello", new[] { "Assets/Modelli" }).Select(AssetDatabase.GUIDToAssetPath).Distinct().Select(AssetDatabase.LoadAssetAtPath<Modello>).Where(m => m).OrderBy(m => m.nome).ToArray();
+            c.solido = Materiale("Solido", "Materia");
+            c.foglia = Materiale("Foglia", "Materia", m => { m.EnableKeyword("_FOGLIA"); m.SetFloat("_Lati", 0); m.SetFloat("_Copre", 1); m.renderQueue = (int)RenderQueue.AlphaTest; });
+            c.luce = Materiale("Luce", "Materia", m => m.EnableKeyword("_ACCESO"));
+            c.brace = Materiale("Brace", "Materia", m => m.EnableKeyword("_ACCESO"));
+            c.velo = Materiale("Velo", "Materia", m => { m.EnableKeyword("_VELO"); m.SetFloat("_Lati", 0); m.SetFloat("_DaMescola", (float)BlendMode.SrcAlpha); m.SetFloat("_AMescola", (float)BlendMode.OneMinusSrcAlpha); m.SetFloat("_Scrive", 0); m.renderQueue = (int)RenderQueue.Transparent; });
+            c.terreno = Materiale("Terreno", "Terreno");
+            c.mare = Materiale("Mare", "Mare");
+            c.nuvole = Materiale("Nuvole", "Nuvole");
+            c.tratto = Materiale("Tratto", "Tratto");
+            c.scie = Materiale("Scie", "Scie");
+            c.scafi = Materiale("Scafo", "Scafo");
+            c.schizzi = Materiale("Schizzi", "Schizzi");
+            c.tinte = Strati("tinta"); c.normali = Strati("normale"); c.orm = Strati("orm");
+            c.effetti = Effetti();
+            EditorUtility.SetDirty(c);
+            Debug.Log($"CATALOGO {c.modelli.Length} modelli, strati {(c.tinte ? c.tinte.depth : 0)}");
+        }
+
+        static Texture2DArray Strati(string tipo) => AssetDatabase.LoadAssetAtPath<Texture2DArray>("Assets/Immagini/materie_" + tipo + ".png");
+
+        static VolumeProfile Effetti()
+        {
+            var p = Prendi(Fatte + "Effetti.asset", ScriptableObject.CreateInstance<VolumeProfile>);
+            T K<T>() where T : VolumeComponent
+            {
+                if (p.TryGet<T>(out var c)) return c;
+                c = p.Add<T>();
+                c.name = typeof(T).Name;
+                AssetDatabase.AddObjectToAsset(c, p);
+                return c;
+            }
+            var b = K<Bloom>(); b.threshold.Override(1.1f); b.intensity.Override(.45f); b.scatter.Override(.6f);
+            K<Tonemapping>().mode.Override(TonemappingMode.ACES);
+            var c = K<ColorAdjustments>(); c.postExposure.Override(.55f); c.saturation.Override(6);
+            EditorUtility.SetDirty(p);
+            return p;
+        }
+
+        // --- Due modi di disegnare: PC e telefono ---
+
+        static void Privato(UnityEngine.Object o, params (string nome, object valore)[] campi)
+        {
+            var so = new SerializedObject(o);
+            foreach (var (nome, valore) in campi)
+            {
+                var p = so.FindProperty(nome);
+                if (p == null) { Debug.LogWarning("manca " + nome); continue; }
+                if (valore is bool b) p.boolValue = b; else if (p.propertyType == SerializedPropertyType.Enum) p.intValue = (int)valore; else p.intValue = (int)valore;
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static UniversalRenderPipelineAsset Tubo(string nome, bool pc)
+        {
+            var r = Prendi(Fatte + nome + "_disegno.asset", ScriptableObject.CreateInstance<UniversalRendererData>);
+            r.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>("Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset");
+            r.renderingMode = RenderingMode.ForwardPlus;
+            EditorUtility.SetDirty(r);
+            var a = Prendi(Fatte + nome + ".asset", () => UniversalRenderPipelineAsset.Create(r));
+            a.supportsHDR = true;
+            a.msaaSampleCount = pc ? 4 : 2;
+            a.renderScale = 1;
+            a.shadowCascadeCount = 1;
+            a.gpuResidentDrawerMode = GPUResidentDrawerMode.Disabled;
+            a.useSRPBatcher = true;
+            a.supportsCameraDepthTexture = false;
+            a.supportsCameraOpaqueTexture = false;
+            a.shadowDepthBias = .6f;
+            a.shadowNormalBias = .4f;
+            Privato(a, ("m_MainLightShadowmapResolution", pc ? 4096 : 2048), ("m_AdditionalLightShadowsSupported", true), ("m_AdditionalLightsShadowmapResolution", pc ? 4096 : 1024), ("m_SoftShadowsSupported", true), ("m_SoftShadowQuality", pc ? 3 : 1), ("m_HDRColorBufferPrecision", pc ? 1 : 0));
+            EditorUtility.SetDirty(a);
+            return a;
+        }
+
+        static void Tubi()
+        {
+            var pc = Tubo("PC", true);
+            var tel = Tubo("Telefono", false);
+            var so = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/QualitySettings.asset")[0]);
+            var livelli = so.FindProperty("m_QualitySettings");
+            livelli.arraySize = 2;
+            for (var i = 0; i < 2; i++)
+            {
+                var l = livelli.GetArrayElementAtIndex(i);
+                l.FindPropertyRelative("name").stringValue = i == 0 ? "PC" : "Telefono";
+                l.FindPropertyRelative("customRenderPipeline").objectReferenceValue = i == 0 ? pc : tel;
+                l.FindPropertyRelative("vSyncCount").intValue = 0;
+                l.FindPropertyRelative("anisotropicTextures").intValue = 1;
+                l.FindPropertyRelative("globalTextureMipmapLimit").intValue = 0;
+            }
+            var perSistema = so.FindProperty("m_PerPlatformDefaultQuality");
+            for (var i = 0; i < perSistema.arraySize; i++)
+            {
+                var v = perSistema.GetArrayElementAtIndex(i);
+                v.FindPropertyRelative("second").intValue = v.FindPropertyRelative("first").stringValue == "Android" ? 1 : 0;
+            }
+            so.FindProperty("m_CurrentQuality").intValue = 0;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            GraphicsSettings.defaultRenderPipeline = pc;
+        }
+
+        static void Impostazioni()
+        {
+            PlayerSettings.productName = "Arrg";
+            PlayerSettings.companyName = "Arrg";
+            PlayerSettings.bundleVersion = "0.1";
+            PlayerSettings.colorSpace = ColorSpace.Linear;
+            PlayerSettings.enableFrameTimingStats = true;
+            PlayerSettings.SplashScreen.showUnityLogo = false;
+            PlayerSettings.runInBackground = true;
+            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D12 });
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "it.arrg.gioco");
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.Android.optimizedFramePacing = false;
+            var so = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset")[0]);
+            var ingresso = so.FindProperty("activeInputHandler");
+            if (ingresso != null) ingresso.intValue = 1;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static void Compila(BuildTarget per, string dove)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(dove));
+            var r = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Scena }, locationPathName = dove, target = per, options = BuildOptions.CompressWithLz4 });
+            Debug.Log($"COMPILATO {r.summary.result} {r.summary.totalSize / 1048576} MB {r.summary.totalTime}");
+            if (Application.isBatchMode && r.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(3);
+        }
+        [MenuItem("Arrg/Compila per PC")] public static void PC() { Prepara(); Compila(BuildTarget.StandaloneWindows64, "Build/PC/Arrg.exe"); }
+        [MenuItem("Arrg/Compila per Android")] public static void Android() { Prepara(); Compila(BuildTarget.Android, "Build/Arrg.apk"); }
+    }
+
+    /// <summary>Come entrano le immagini: i fogli delle materie diventano 30 strati, compressi come vuole ogni scheda.</summary>
+    sealed class Immagini : AssetPostprocessor
+    {
+        void OnPreprocessTexture()
+        {
+            if (!assetPath.StartsWith("Assets/Immagini/")) return;
+            var t = (TextureImporter)assetImporter;
+            var nome = Path.GetFileNameWithoutExtension(assetPath);
+            if (nome.EndsWith("_normale")) t.textureType = TextureImporterType.NormalMap;
+            else if (nome.EndsWith("_orm")) t.sRGBTexture = false;
+            t.mipmapEnabled = true;
+            t.anisoLevel = 4;
+            t.maxTextureSize = 4096;
+            if (nome.StartsWith("materie_"))
+            {
+                var s = new TextureImporterSettings();
+                t.ReadTextureSettings(s);
+                s.textureShape = TextureImporterShape.Texture2DArray;
+                s.flipbookColumns = 5;
+                s.flipbookRows = 6;
+                t.SetTextureSettings(s);
+                t.wrapMode = TextureWrapMode.Repeat;
+                t.npotScale = TextureImporterNPOTScale.None;
+            }
+            t.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Standalone", overridden = true, maxTextureSize = 4096, format = nome.EndsWith("_normale") ? TextureImporterFormat.BC5 : TextureImporterFormat.BC7 });
+            t.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = 4096, format = nome.EndsWith("_orm") ? TextureImporterFormat.ASTC_8x8 : TextureImporterFormat.ASTC_6x6 });
+        }
+    }
+}

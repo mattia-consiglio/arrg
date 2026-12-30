@@ -1,0 +1,193 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Arrg.Gioco
+{
+    /// <summary>
+    /// Raccoglie tutto ciò che si vede in un fotogramma e lo disegna in blocco: ogni modello una volta sola per tutte le sue
+    /// copie. Le cose ferme arrivano già in fila, un riquadro di isola per volta.
+    /// </summary>
+    public sealed class Folla
+    {
+        const int Blocco = 454;
+
+        sealed class Gruppo
+        {
+            public Modello modello;
+            public int livello;
+            public Matrix4x4[] dove = new Matrix4x4[16];
+            public int quante;
+            /// <summary>Colori del padrone e posa, solo per i gruppi che ne hanno.</summary>
+            public List<Vector4> a, b, c, istante;
+            public MaterialPropertyBlock blocco;
+        }
+
+        readonly Catalogo catalogo;
+        readonly Dictionary<(Modello, int, bool), Gruppo> gruppi = new Dictionary<(Modello, int, bool), Gruppo>();
+        readonly List<Gruppo> attivi = new List<Gruppo>();
+        readonly Dictionary<(Materia, bool, bool), Material> materiali = new Dictionary<(Materia, bool, bool), Material>();
+        readonly List<Vector4> pezzo = new List<Vector4>();
+        /// <summary>Copie e triangoli dell'ultimo fotogramma, per la scritta di prova.</summary>
+        public int Copie { get; private set; }
+        public long Triangoli { get; private set; }
+
+        /// <summary>Sotto questa altezza sullo schermo (0-1) una cosa non fa più ombra.</summary>
+        public float ombraMinima = 0.006f;
+        /// <summary>Quanto si anticipa il passaggio ai modelli più semplici: 1 come consigliato da Blender.</summary>
+        public float dettaglio = 1;
+        /// <summary>Altezza di mare visibile, in metri.</summary>
+        public float visuale = 46;
+
+        static readonly int IdA = Shader.PropertyToID("_ColoreA"), IdB = Shader.PropertyToID("_ColoreB"), IdC = Shader.PropertyToID("_ColoreC"), IdIstante = Shader.PropertyToID("_Istante"),
+            IdPose = Shader.PropertyToID("_Pose"), IdVersi = Shader.PropertyToID("_Versi"), IdRighe = Shader.PropertyToID("_Righe");
+
+        public Folla(Catalogo catalogo) { this.catalogo = catalogo; }
+
+        /// <summary>Il livello di dettaglio di un modello. Con la visuale isometrica dipende solo dallo zoom, non dalla distanza.</summary>
+        public int Livello(Modello m, float scala = 1)
+        {
+            var parte = Mathf.Max(m.misura.size.y, Mathf.Max(m.misura.size.x, m.misura.size.z) * 0.7f) * scala * dettaglio / visuale;
+            return Mathf.Min(m.livelli.Length - 1, parte > 0.35f ? 0 : parte > 0.12f ? 1 : 2);
+        }
+        /// <summary>Troppo piccolo per vedersi.</summary>
+        public bool Sparito(Modello m, float scala = 1) => Mathf.Max(m.misura.size.x, m.misura.size.y, m.misura.size.z) * scala / visuale < 0.004f / Mathf.Max(0.5f, dettaglio);
+
+        Gruppo Prendi(Modello m, int livello, bool speciale)
+        {
+            var chiave = (m, livello, speciale);
+            if (!gruppi.TryGetValue(chiave, out var g))
+            {
+                gruppi[chiave] = g = new Gruppo { modello = m, livello = livello };
+                if (speciale) { g.a = new List<Vector4>(); g.b = new List<Vector4>(); g.c = new List<Vector4>(); }
+                if (m.pose) g.istante = new List<Vector4>();
+                if (speciale || m.pose) g.blocco = new MaterialPropertyBlock();
+            }
+            if (g.quante == 0) attivi.Add(g);
+            return g;
+        }
+
+        static void Allarga(Gruppo g, int altre)
+        {
+            if (g.quante + altre <= g.dove.Length) return;
+            Array.Resize(ref g.dove, Mathf.Max(g.quante + altre, g.dove.Length * 2));
+        }
+
+        /// <summary>Tante copie ferme dello stesso modello.</summary>
+        public void Aggiungi(Modello m, int livello, Matrix4x4[] molte)
+        {
+            var g = Prendi(m, livello, false);
+            Allarga(g, molte.Length);
+            Array.Copy(molte, 0, g.dove, g.quante, molte.Length);
+            g.quante += molte.Length;
+        }
+
+        public void Aggiungi(Modello m, in Matrix4x4 dove, float scala = 1)
+        {
+            var g = Prendi(m, Livello(m, scala), false);
+            Allarga(g, 1);
+            if (g.istante != null) g.istante.Add(default);
+            g.dove[g.quante++] = dove;
+        }
+
+        /// <summary>Una copia con i colori del padrone. `momento` è il punto dell'animazione, da 0 a 1.</summary>
+        public void Aggiungi(Modello m, in Matrix4x4 dove, float scala, in Colori colori, float momento = 0)
+        {
+            var g = Prendi(m, Livello(m, scala), true);
+            Allarga(g, 1);
+            g.a.Add(colori.vele); g.b.Add(colori.fascia); g.c.Add(colori.bandiera);
+            if (g.istante != null) g.istante.Add(Istante(m, momento));
+            g.dove[g.quante++] = dove;
+        }
+
+        /// <summary>Una copia animata.</summary>
+        public void Anima(Modello m, in Matrix4x4 dove, float scala, float momento)
+        {
+            var g = Prendi(m, Livello(m, scala), false);
+            Allarga(g, 1);
+            g.istante?.Add(Istante(m, momento));
+            g.dove[g.quante++] = dove;
+        }
+
+        static Vector4 Istante(Modello m, float momento)
+        {
+            // Chi gira all'infinito ha in fondo una posa in più, quella di chi sta fermo: momento negativo.
+            var pose = m.gira ? m.quante - 1 : m.quante;
+            if (momento < 0) return new Vector4(m.quante - 1, m.quante - 1, 0, 0);
+            var t = m.gira ? Mathf.Repeat(momento, 1) * pose : Mathf.Clamp01(momento) * (pose - 1);
+            var prima = Mathf.Min((int)t, pose - 1);
+            return new Vector4(prima, m.gira ? (prima + 1) % pose : Mathf.Min(prima + 1, pose - 1), t - prima, 0);
+        }
+
+        Material Di(Materia materia, bool padrone, bool pose)
+        {
+            if (!padrone && !pose) return catalogo.Di(materia);
+            var chiave = (materia, padrone, pose);
+            if (materiali.TryGetValue(chiave, out var m)) return m;
+            m = new Material(catalogo.Di(materia));
+            if (padrone) m.EnableKeyword("_PADRONE");
+            if (pose) m.EnableKeyword("_POSE");
+            return materiali[chiave] = m;
+        }
+
+        public void Tinta(Materia materia, int proprieta, Color colore)
+        {
+            catalogo.Di(materia).SetColor(proprieta, colore);
+            foreach (var (chiave, m) in materiali) if (chiave.Item1 == materia) m.SetColor(proprieta, colore);
+        }
+
+        /// <summary>Disegna tutto e si prepara al fotogramma dopo.</summary>
+        public void Disegna(Bounds dove, bool ombre, bool brace)
+        {
+            Copie = 0; Triangoli = 0;
+            foreach (var g in attivi)
+            {
+                var l = g.modello.livelli[g.livello];
+                var speciale = g.blocco != null;
+                if (g.modello.pose)
+                {
+                    g.blocco.SetTexture(IdPose, g.modello.pose);
+                    g.blocco.SetTexture(IdVersi, g.modello.versi);
+                    g.blocco.SetFloat(IdRighe, g.modello.righe);
+                }
+                var grande = g.modello.misura.size.magnitude / visuale > ombraMinima;
+                for (var k = 0; k < l.materie.Length; k++)
+                {
+                    var materia = l.materie[k];
+                    if (materia == Materia.Brace && !brace) continue;
+                    var rp = new RenderParams(Di(materia, g.a != null, g.modello.pose))
+                    {
+                        worldBounds = dove, receiveShadows = true, matProps = g.blocco,
+                        shadowCastingMode = ombre && grande && materia != Materia.Luce && materia != Materia.Brace ? ShadowCastingMode.On : ShadowCastingMode.Off,
+                    };
+                    for (var da = 0; da < g.quante; da += Blocco)
+                    {
+                        var n = Mathf.Min(Blocco, g.quante - da);
+                        if (speciale)
+                        {
+                            if (g.a != null) { Passa(g, IdA, g.a, da, n); Passa(g, IdB, g.b, da, n); Passa(g, IdC, g.c, da, n); }
+                            if (g.istante != null) Passa(g, IdIstante, g.istante, da, n);
+                        }
+                        Graphics.RenderMeshInstanced(rp, l.maglia, k, g.dove, n, da);
+                    }
+                    Triangoli += (long)l.maglia.GetIndexCount(k) / 3 * g.quante;
+                }
+                Copie += g.quante;
+                g.quante = 0;
+                g.a?.Clear(); g.b?.Clear(); g.c?.Clear(); g.istante?.Clear();
+            }
+            attivi.Clear();
+        }
+
+        /// <summary>Una serie di numeri nel blocco ha lunghezza fissa dalla prima volta: si passa sempre intera.</summary>
+        void Passa(Gruppo g, int id, List<Vector4> da, int inizio, int quanti)
+        {
+            pezzo.Clear();
+            for (var i = 0; i < Blocco; i++) pezzo.Add(i < quanti ? da[inizio + i] : default);
+            g.blocco.SetVectorArray(id, pezzo);
+        }
+    }
+
+    public struct Colori { public Vector4 vele, fascia, bandiera; }
+}
