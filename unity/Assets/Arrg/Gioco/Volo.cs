@@ -40,6 +40,9 @@ namespace Arrg.Gioco
         int quanteDita;
         /// <summary>Quando c'è, la telecamera gli gira attorno a quella distanza invece di volare.</summary>
         public Vector3? perno;
+        /// <summary>Da dove a dove si va: rende il punto più vicino che non sia dentro lo scafo di una nave.</summary>
+        public Func<Vector3, Vector3, Vector3> scafi = (_, a) => a;
+        Vector3 stava;
         public float distanza = 10;
         /// <summary>La distanza a cui si sta andando: ci si arriva in un attimo, senza salti.</summary>
         public float meta = 10;
@@ -271,6 +274,7 @@ namespace Arrg.Gioco
                 return;
             }
             var terra = suolo(Posto.DaUnity(dove));
+            if (Vector3.Distance(dove, stava) > 30) stava = dove;
             // Più si è in alto più si va veloci: vicino alle persone si va a passo d'uomo.
             var veloce = Mathf.Clamp(2.5f + (dove.y - terra) * .9f, 3, 70);
             var vuole = (Verso * new Vector3(leva.x, 0, leva.y) + Vector3.up * su * .7f) * veloce;
@@ -279,6 +283,7 @@ namespace Arrg.Gioco
             var p = Posto.DaUnity(dove);
             p = new Pt(M.Clamp(p.x, mondo.x, mondo.x + mondo.width), M.Clamp(p.z, mondo.z, mondo.z + mondo.depth));
             dove = Posto.Di(p, Mathf.Clamp(dove.y, Mathf.Max(0, suolo(p)) + .7f, Soffitto));
+            stava = dove = scafi(stava, dove);
         }
     }
 }

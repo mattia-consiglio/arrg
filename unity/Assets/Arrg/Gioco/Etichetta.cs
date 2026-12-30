@@ -41,9 +41,11 @@ namespace Arrg.Gioco
             var testo = new GUIContent(scritta);
             var grande = stile.CalcSize(testo);
             // Dove copre meno: in orizzontale accanto ai pulsanti di destra, in verticale a metà del bordo sinistro.
+            // Con una scheda aperta, in verticale, nell'angolo in alto che la scheda lascia libero.
             var sdraiato = area.width > area.height;
-            var x = sdraiato ? area.xMax - grande.x - area.height * .15f : area.x + 8;
-            var y = Screen.height - area.yMax + (sdraiato ? 4 : area.height * .42f);
+            var scheda = !sdraiato && partita.sessione?.schedaAperta?.Invoke() == true;
+            var x = scheda ? area.xMax - grande.x - 8 : sdraiato ? area.xMax - grande.x - area.height * .15f : area.x + 8;
+            var y = Screen.height - area.yMax + (sdraiato || scheda ? 4 : area.height * .42f);
             var colore = GUI.color;
             GUI.color = new Color(0, 0, 0, .4f);
             GUI.DrawTexture(new Rect(x - 8, y - 2, grande.x + 16, grande.y + 4), Texture2D.whiteTexture);

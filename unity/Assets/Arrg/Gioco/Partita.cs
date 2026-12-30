@@ -118,6 +118,7 @@ namespace Arrg.Gioco
             nebbia = new Nebbia(gioco.vision, Sagome(), gioco.shores.Count);
             effetti = new Effetti(catalogo, acqua);
             navi = new Navi(gioco, catalogo, effetti);
+            vista.volo.scafi = navi.Fuori;
             cielo = new Cielo(gioco, transform);
             mura = new Mura(gioco, catalogo, effetti);
             vita = new Vita(gioco, catalogo, effetti, transform);

@@ -20,8 +20,8 @@ namespace Arrg.Gioco
             partita.ferma = fermo;
             partita.scelta = null;
             s.vista.Libera(true);
-            // Per una foto ci si muove come su una mappa. Dal debug si vola, con la dolcezza che serve alle riprese.
-            s.vista.volo.mappa = fermo;
+            // Foto e telecamera del debug si guidano con gli stessi gesti: le dita spostano, girano e stringono come su una mappa.
+            s.vista.volo.mappa = true;
         }
 
         void ChiudiFoto()

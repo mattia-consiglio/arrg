@@ -18,7 +18,7 @@ namespace Arrg.Gioco
     public sealed class Palco
     {
         const int Lato = 1136, Giri = 34, Spicchi = 96;
-        const float Alto = .8f, Pendenza = .16f, Fondo = -.55f;
+        const float Alto = 1.15f, Pendenza = .2f, Fondo = -.55f;
         /// <summary>Lontano da ogni mare del gioco.</summary>
         public static readonly Pt Centro = new Pt(-6000, -6000);
 

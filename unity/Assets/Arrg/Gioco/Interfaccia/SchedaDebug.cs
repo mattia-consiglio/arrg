@@ -188,9 +188,12 @@ namespace Arrg.Gioco
                 Livello("Livello", "Di ciò che si fa comparire", banco.livello, 60, x => banco.livello = x),
                 D("voce a-capo", Nome("Navi nemiche", "Compaiono poco lontano, in mare aperto"), Tasti(NaviDaChiamare.Select(c => Tasto(Data.Of(c).name, () =>
                 {
-                    var nata = gioco.Summon(c, banco.livello);
+                    var nata = gioco.Summon(c, banco.livello, 26);
                     if (nata == null) { s.Dici("Qui non c'è mare aperto: allontanati dal porto"); return; }
                     partita.scelta = nata.id;
+                    // Si allarga quanto basta per vederle tutte e due.
+                    s.vista.Torna();
+                    if (gioco.Player != null) s.vista.altezza = Mathf.Clamp((float)M.Distance(nata, gioco.Player) * 2.4f, s.vista.altezza, 90);
                     Chiudi();
                 })).ToArray())),
                 D("voce a-capo", Nome("Mostri", gioco.Player != null && mondo.lairs.Any(l => M.Distance(l.At, gioco.Player.At) < l.r) ? "Emerge in questo covo" : "Ti porta nel covo più vicino"),

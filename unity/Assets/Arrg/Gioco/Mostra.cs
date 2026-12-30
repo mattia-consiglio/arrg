@@ -72,7 +72,7 @@ namespace Arrg.Gioco
         }
         /// <summary>Gli stessi poligoni, da vicino.</summary>
         public void Ingrandisci() { ingrandito = !ingrandito; partita.vista.volo.meta = Distanza; }
-        float Distanza => ingrandito || fisso <= 0 ? Intero : Mathf.Max(Intero, Mathf.Clamp(Comincia(Mathf.Min(fisso, Livelli - 1)), PiuVicino, 600) / Due);
+        float Distanza => ingrandito || fisso <= 0 ? Intero : Mathf.Max(Intero * (1 + .4f * fisso), Mathf.Clamp(Comincia(Mathf.Min(fisso, Livelli - 1)), PiuVicino, 600) / Due);
 
         /// <summary>Quando il gioco usa il dettaglio che si sta guardando.</summary>
         public string Quando()

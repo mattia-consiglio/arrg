@@ -46,6 +46,32 @@ namespace Arrg.Gioco
             barile = catalogo.Cerca("mare/barile1");
         }
 
+        /// <summary>La telecamera libera non entra negli scafi: arrivando di lato si ferma fuori dal fasciame, scendendo dall'alto si ferma sopra la murata.</summary>
+        public Vector3 Fuori(Vector3 da, Vector3 a)
+        {
+            foreach (var nave in gioco.world.ships)
+            {
+                if (nave.IsBeast || nave.category == Category.Tower || !moti.TryGetValue(nave.id, out var m) || m.visibile < .1f) continue;
+                var modello = Scafo(nave).modello;
+                if (modello == null || modello.scafo.y <= modello.scafo.x) continue;
+                if ((a - (Vector3)m.dove.GetColumn(3)).sqrMagnitude > 1600) continue;
+                var torna = m.dove.inverse;
+                Vector3 p = torna.MultiplyPoint3x4(a), era = torna.MultiplyPoint3x4(da);
+                float aria = .5f / m.scala, murata = modello.ponte + 1.1f / m.scala;
+                float poppa = modello.scafo.x - aria, prua = modello.scafo.y + aria;
+                var largo = modello.Fianco(Mathf.InverseLerp(modello.scafo.x, modello.scafo.y, p.z)) + aria;
+                if (p.y >= murata || p.z <= poppa || p.z >= prua || Mathf.Abs(p.x) >= largo) continue;
+                if (era.y >= murata - .02f) p.y = murata;
+                else
+                {
+                    float lato = largo - Mathf.Abs(p.x), dietro = p.z - poppa, davanti = prua - p.z;
+                    if (lato <= dietro && lato <= davanti) p.x = p.x < 0 ? -largo : largo;
+                    else p.z = dietro < davanti ? poppa : prua;
+                }
+                a = m.dove.MultiplyPoint3x4(p);
+            }
+            return a;
+        }
         public Moto Di(int id) => moti.TryGetValue(id, out var m) ? m : null;
 
         /// <summary>Il modello più vicino a quel livello, e quanto ingrandirlo perché la nave sia lunga giusta.</summary>
