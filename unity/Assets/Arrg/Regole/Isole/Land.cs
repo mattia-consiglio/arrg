@@ -517,7 +517,12 @@ namespace Arrg.Regole.Isole
 
         /// <summary>Il posto tenuto da parte per il magazzino.</summary>
         Block berth;
-        void Put(Block b, Circle yard) { bodies.Add(b); yards.Add(yard); }
+        void Put(Block b, Circle yard)
+        {
+            bodies.Add(b); yards.Add(yard);
+            // In fonderia si passa anche di fianco, per portare via i lingotti.
+            if (Hedged && b.model == "edifici/fonderia1") yards.Add(new Circle(Facing(b.at, b.yaw, 5.9, 5.6), 1.7));
+        }
 
         /// <summary>Dal posto preferito in fuori, a cerchi.</summary>
         static IEnumerable<(double inland, double side)> Around((double inland, double side) first, double far)
@@ -945,7 +950,7 @@ namespace Arrg.Regole.Isole
             return new Footing(s.y, s.soil > 0.4 ? 0.7 : 1.5 + s.sand * 0.4 + Math.Max(0, s.y - 9) * 0.5);
         }
         /// <summary>Ci si può fermare qui senza stare nell'acqua o addosso a qualcosa?</summary>
-        public bool Free(Pt p) => Passage(p.x, p.z).toil < 40;
+        public bool Free(Pt p) => Passage(p.x, p.z).toil < 40 && !(Hedged && built && walks.Penned(p));
 
         /// <summary>La via dei carri tra due punti: prima si cerca con il posto per due carri, poi più stretta.</summary>
         List<Pt> Roadway(Pt a, Pt b)

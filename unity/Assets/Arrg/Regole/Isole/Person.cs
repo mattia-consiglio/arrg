@@ -665,7 +665,7 @@ namespace Arrg.Regole.Isole
 
         /// <summary>All'inizio non c'è proprio posto per lui dove dovrebbe stare: è ancora in casa, e ci arriva da lì.</summary>
         internal bool crowded;
-        internal void Home(Pt inner, Pt door, IGround ground)
+        internal void Home(Pt inner, Pt door, IGround ground, Func<bool> until = null)
         {
             crowded = false;
             var back = act.kind == Act.Kind.Do ? At : act.kind == Act.Kind.To ? act.to : act.along[0];
@@ -673,7 +673,7 @@ namespace Arrg.Regole.Isole
             retry.Add(Act.File(1.3, inner, door));
             if (act.kind != Act.Kind.To) retry.Add(Act.To(back));
             retry.Add(act);
-            act = Act.Inside(2 + luck * 14);
+            act = Act.Inside(2 + luck * 14, until);
             left = act.secs;
             hidden = true;
             gesture = Gesture.None;

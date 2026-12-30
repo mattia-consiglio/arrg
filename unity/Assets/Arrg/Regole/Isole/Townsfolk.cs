@@ -260,7 +260,7 @@ namespace Arrg.Regole.Isole
                 var near = people.Where(o => !o.hidden && !o.crowded && M.Distance(o.At, p.At) < 7).OrderBy(o => o.Busy).ToList();
                 for (var i = 0; i < near.Count - 4 && !near[i].Busy; i++) near[i].crowded = true;
             }
-            for (var i = 0; i < people.Count; i++) if (people[i].crowded && houses.Count > 0) { var home = houses[i % houses.Count]; people[i].Home(home.inner, home.door, this); }
+            for (var i = 0; i < people.Count; i++) if (people[i].crowded && houses.Count > 0) { var home = houses[i % houses.Count]; people[i].Home(home.inner, home.door, this, () => Vacant(home)); }
         }
 
         void Tick(double dt, bool live)

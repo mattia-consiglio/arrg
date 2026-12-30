@@ -277,6 +277,8 @@ namespace Arrg.Regole.Isole
         /// <summary>Da quanti secondi è buio. Chi comincia a guardare a notte fatta lo dice.</summary>
         public double dark;
         bool abed;
+        /// <summary>Quante notti ha visto cominciare: ognuno deve essere tornato a casa altrettante volte.</summary>
+        int nights;
         /// <summary>Da quanti secondi sorveglia.</summary>
         public double Seconds => i * Beat;
 
@@ -287,6 +289,7 @@ namespace Arrg.Regole.Isole
         /// <summary>Un'occhiata, dopo ogni passo. `night`: è buio e la gente dovrebbe rientrare.</summary>
         public void Look(bool night)
         {
+            if (night && dark == 0) nights++;
             if (night) dark += Beat; else { dark = 0; abed = false; }
             // Quando fa buio sono tutti a casa, tranne il guardiano.
             if (night && dark >= Inspector.Bedtime && !abed)
@@ -341,7 +344,7 @@ namespace Arrg.Regole.Isole
             foreach (var f in folks)
             {
                 foreach (var p in f.people)
-                    if (p.rounds == 0 || p.backs == 0 || p.outs == 0) Say(Flaw.Kind.Idle, p.At, $"una persona di {f.quarter.port.name} in un giorno intero ha finito {p.rounds} giri di lavoro, è uscita {p.outs} volte e rientrata {p.backs}");
+                    if (p.rounds == 0 || p.backs < Math.Max(1, nights) || p.outs < Math.Max(1, nights)) Say(Flaw.Kind.Idle, p.At, $"una persona di {f.quarter.port.name} in un giorno intero ha finito {p.rounds} giri di lavoro, è uscita {p.outs} volte e rientrata {p.backs}");
                 foreach (var h in f.houses) if (!h.used && f.people.Count >= f.houses.Count) Say(Flaw.Kind.Idle, h.door, $"in un giorno intero nessuno è uscito da una casa di {f.quarter.port.name}");
                 if (f.quarter.depot != null && f.people.Sum(p => p.carried) == 0) Say(Flaw.Kind.Idle, f.quarter.depot.yard, $"in un giorno intero nessuno ha portato niente al magazzino di {f.quarter.port.name}");
             }

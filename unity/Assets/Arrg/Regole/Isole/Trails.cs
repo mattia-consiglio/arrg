@@ -95,7 +95,37 @@ namespace Arrg.Regole.Isole
         Pt Place(long k) => Place((int)(k / 65536) - 32768, (int)(k % 65536) - 32768);
 
         /// <summary>Dimentica ciò che sapeva, quando sull'isola cambia qualcosa.</summary>
-        public void Forget() { cells.Clear(); known.Clear(); }
+        public void Forget() { cells.Clear(); known.Clear(); pens.Clear(); }
+
+        readonly Dictionary<long, bool> pens = new Dictionary<long, bool>();
+        /// <summary>Quante caselle libere bastano per dire che da lì si va dappertutto.</summary>
+        const int Ample = 500;
+        /// <summary>Questo punto sta in uno spazio chiuso, da cui non si esce a piedi: tra la scogliera e il mare, o dietro a un edificio.</summary>
+        public bool Penned(Pt p)
+        {
+            int pi = M.RoundInt(p.x / cell), pj = M.RoundInt(p.z / cell);
+            if (pens.TryGetValue(Key(pi, pj), out var shut)) return shut;
+            var seen = new HashSet<long> { Key(pi, pj) };
+            var open = new Queue<(int i, int j)>();
+            open.Enqueue((pi, pj));
+            shut = true;
+            while (open.Count > 0)
+            {
+                var (i, j) = open.Dequeue();
+                // Toccata una casella che si sa già com'è, la risposta è la stessa.
+                if (pens.TryGetValue(Key(i, j), out var same)) { shut = same; break; }
+                if (seen.Count > Ample) { shut = false; break; }
+                for (var t = 0; t < 4; t++)
+                {
+                    int a = i + turns[t].i, b = j + turns[t].j;
+                    if (seen.Contains(Key(a, b)) || At(a, b).toil >= Blocked || !walls(Place(i, j), Place(a, b))) continue;
+                    seen.Add(Key(a, b));
+                    open.Enqueue((a, b));
+                }
+            }
+            foreach (var k in seen) pens[k] = shut;
+            return shut;
+        }
 
         /// <summary>I punti da `a` a `b`, estremi compresi, con le curve arrotondate.</summary>
         public List<Pt> Path(Pt a, Pt b) => Find(a, b, known);
