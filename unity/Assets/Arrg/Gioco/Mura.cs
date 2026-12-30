@@ -78,6 +78,9 @@ namespace Arrg.Gioco
             }
         }
 
+        /// <summary>Per le prove: lo sbarramento c'è, e dove sta.</summary>
+        public string Prova(Pt qui) { var l = lati.Values.OrderBy(x => x.varchi.Min(v => M.Distance(v, qui))).First(); return $"sbarramento {(chiuso == null ? "senza modello" : chiuso.misura.ToString())}, tra {l.da} e {l.a}, aperto {l.aperto}, calato {l.calato}, a {l.varchi.Min(v => M.Distance(v, qui)):0} m"; }
+
         void Metti(Modello m, Pt p, double yaw)
         {
             if (m == null) return;

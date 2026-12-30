@@ -2,6 +2,8 @@
 
 python copia.py <cartella "Per Unity"> <cartella delle immagini comuni> [<cartella delle persone del browser>]
 
+Le persone che ci sono solo in "Per Unity/Persone" si aggiungono a quelle del browser.
+
 I modelli vanno in Assets/Modelli, solo quelli cambiati. Le materie diventano tre fogli
 (tinta, normale, orm) con 30 caselle, che Unity legge come una sola immagine a strati.
 """
@@ -53,24 +55,25 @@ def immagini(da: Path, a: Path):
             shutil.copyfile(da / f'{nome}.png', a / f'{nome}.png')
 
 
-def persone(da: Path, a: Path, fogli: Path):
+def persone(cartelle: list, a: Path, fogli: Path):
     """Le persone arrivano dai file del browser: una maglia con tutte le sue pose, e due immagini di 1024."""
     a.mkdir(parents=True, exist_ok=True)
-    nomi = sorted(p.name for p in da.iterdir() if (p / 'passo.bin').exists())
+    dove = {p.name: p for da in cartelle if da.exists() for p in da.iterdir() if (p / 'passo.bin').exists()}
+    nomi = sorted(dove)
     if len(nomi) > COLONNE * RIGHE:
         sys.exit('Troppe persone per un foglio solo')
     copiati = 0
     for i, nome in enumerate(nomi):
         # Davanti al file si scrive in quale casella del foglio stanno i suoi vestiti.
-        testo = struct.pack('<I', i) + (da / nome / 'passo.bin').read_bytes()
+        testo = struct.pack('<I', i) + (dove[nome] / 'passo.bin').read_bytes()
         arrivo = a / f'{nome}.persona'
         if not arrivo.exists() or arrivo.read_bytes() != testo:
             arrivo.write_bytes(testo)
             copiati += 1
     for tipo in ('colore', 'rilievo'):
-        origini = [da / n / f'{tipo}.webp' for n in nomi]
+        origini = [dove[n] / f'{tipo}.webp' for n in nomi]
         foglio = fogli / f'persone_{tipo}.png'
-        if foglio.exists() and foglio.stat().st_mtime >= max(o.stat().st_mtime for o in origini):
+        if not copiati and foglio.exists() and foglio.stat().st_mtime >= max(o.stat().st_mtime for o in origini):
             continue
         tutto = Image.new('RGB', (COLONNE * 1024, RIGHE * 1024))
         for i, o in enumerate(origini):
@@ -85,4 +88,4 @@ if __name__ == '__main__':
     modelli(Path(sys.argv[1]) / 'Modelli', qui / 'Modelli')
     immagini(Path(sys.argv[2]), qui / 'Immagini')
     if len(sys.argv) > 3:
-        persone(Path(sys.argv[3]), qui / 'Modelli' / 'persone', qui / 'Immagini')
+        persone([Path(sys.argv[3]), Path(sys.argv[1]) / 'Persone'], qui / 'Modelli' / 'persone', qui / 'Immagini')

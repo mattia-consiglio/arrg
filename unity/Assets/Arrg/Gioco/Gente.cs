@@ -15,7 +15,7 @@ namespace Arrg.Gioco
     {
         /// <summary>Fin dove si muove la gente, in metri dal centro di ciò che si guarda, e fin dove ha senso disegnarla.</summary>
         const double Raggio = 110;
-        const float CampoMassimo = 230;
+        public const float CampoMassimo = 230;
         /// <summary>Millesimi di secondo da spendere in un fotogramma per rimettersi in pari.</summary>
         public float pazienza = .003f;
 
@@ -60,6 +60,8 @@ namespace Arrg.Gioco
                 case Good.Nugget: return "sassi_oro";
                 case Good.Bullion: return "lingotti_oro";
                 case Good.Jewel: return "forziere";
+                case Good.Ball: case Good.Scrap: return "palla";
+                case Good.Bound: return "catena_tiro";
                 default: return "rare";
             }
         }

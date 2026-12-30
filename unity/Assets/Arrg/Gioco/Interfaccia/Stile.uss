@@ -94,6 +94,34 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .messaggio.riparo { background-color: rgba(16, 74, 104, 0.85); }
 .messaggio.perso { background-color: rgba(150, 36, 22, 0.9); font-size: 18px; }
 
+.scatto { align-items: flex-end; }
+.palle { background-color: rgba(243, 228, 193, 0.94); }
+.poche { background-color: var(--rosso); }
+.poche Label { color: #fff1c9; }
+.missione { position: absolute; left: 350px; top: 6px; max-width: 360px; }
+.traguardo { background-color: rgba(243, 228, 193, 0.94); flex-shrink: 1; min-height: 44px; margin: 0; }
+.traguardo > .nome { min-width: 60px; }
+.missione > .fuoco { margin-left: 8px; }
+.premi > .stretta { margin-right: 8px; }
+.centrato { -unity-text-align: middle-center; }
+
+/* Missione compiuta */
+.festa { position: absolute; left: 0; right: 0; top: 0; bottom: 0; align-items: center; justify-content: center; }
+.festa.semplice { justify-content: flex-start; padding-top: 80px; }
+.raggi { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+.festa-dentro { align-items: center; max-width: 92%; }
+.vinto { min-width: 300px; }
+.timbro { font-size: 30px; -unity-font-style: bold; color: #fff1c9; background-color: var(--rosso); border-width: 3px; border-color: #fff1c9; border-radius: 10px; padding: 6px 18px; margin-bottom: 8px; rotate: -3deg; }
+.semplice .timbro { font-size: 18px; rotate: 0deg; }
+.volante { position: absolute; left: 0; top: 0; width: 26px; height: 26px; }
+
+/* Il dito che insegna */
+.cornice { position: absolute; border-width: 4px; border-color: #ffd45a; border-radius: 12px; }
+.cornice.tonda { border-radius: 40px; }
+.mano { position: absolute; left: 0; top: 0; }
+.spiegazione { position: absolute; left: 0; top: 0; max-width: 270px; background-color: #fff8e4; border-width: 2px; border-color: #7a4a12; border-radius: 12px; padding: 8px 12px; }
+.spiegazione > .forte { font-size: 16px; }
+
 /* Schede grandi */
 .scheda { position: absolute; left: 50%; translate: -50% 0; top: 44px; bottom: 10px; width: 760px; max-width: 96%; padding: 0; }
 .testata { flex-direction: row; align-items: center; flex-wrap: wrap; flex-shrink: 0; padding: 6px 6px 6px 12px; background-color: var(--carta-scura); border-top-left-radius: 10px; border-top-right-radius: 10px; border-bottom-width: 2px; border-color: #6b3f1d; }
@@ -193,11 +221,13 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .verticale .cerca { bottom: 68px; }
 .verticale .fondo { bottom: 66px; }
 .verticale .carta { width: 96%; max-width: 96%; }
+.verticale .missione { left: 8px; right: 8px; top: 186px; max-width: 100%; }
+.verticale .festa.semplice { padding-top: 240px; }
 .verticale .scatto { bottom: 170px; }
 .verticale .conquista { bottom: 210px; }
-.verticale .messaggi { top: 190px; }
+.verticale .messaggi { top: 240px; }
 .verticale .messaggio { max-width: 88%; }
-.verticale .assedio { top: 240px; }
+.verticale .assedio { top: 290px; }
 .verticale .bottino { right: 8px; top: 96px; }
 .verticale .scheda { left: 0; right: 0; translate: 0 0; top: 12%; bottom: 0; width: auto; max-width: 100%; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .verticale .velo .scheda { top: 25%; }

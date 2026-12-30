@@ -14,7 +14,7 @@ namespace Arrg.Gioco
     {
         public enum Tipo { Riquadro, Testo, Icona, Pulsante, Lista, Cursore, Disegno, Gruppo }
         public Tipo tipo;
-        public string classi = "", testo, icona, chiave;
+        public string classi = "", testo, icona, chiave, guida;
         public float grande, valore;
         public bool spento, ripete;
         public Action act;
@@ -26,6 +26,8 @@ namespace Arrg.Gioco
 
         public Nodo Chiave(string k) { chiave = k; return this; }
         public Nodo Stile(Action<IStyle> s) { stile = s; return this; }
+        /// <summary>Un nome per ritrovarlo sullo schermo: lo usa il dito che insegna dove toccare.</summary>
+        public Nodo Guida(string nome, bool si = true) { if (si) guida = nome; return this; }
         public Nodo Spento(bool si) { spento = si; return this; }
         public Nodo Classe(string altra, bool si = true) { if (si) classi = classi.Length == 0 ? altra : classi + " " + altra; return this; }
     }
@@ -131,6 +133,9 @@ namespace Arrg.Gioco
             m.nodo.cambia ??= null;
         }
 
+        /// <summary>Come se quel pulsante fosse stato toccato.</summary>
+        public static void Premi(VisualElement e) { if (e.userData is Memoria m && !m.nodo.spento) { m.nodo.act?.Invoke(); toccato(); } }
+
         /// <summary>Quante unità aggiungere a questo colpo: di più se si tiene premuto a lungo.</summary>
         public static int Quante(int volte) => volte < 12 ? 1 : volte < 30 ? 5 : 25;
 
@@ -138,6 +143,7 @@ namespace Arrg.Gioco
         {
             var m = (Memoria)e.userData;
             m.nodo = n;
+            if (e.name != (n.guida ?? "")) e.name = n.guida ?? "";
             if (n.ripete) { var act = n.cambia; n.act = () => act(Quante(m.volte)); }
             if (m.classi != n.classi)
             {

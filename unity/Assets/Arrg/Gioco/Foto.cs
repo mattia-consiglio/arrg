@@ -105,6 +105,7 @@ namespace Arrg.Gioco
             // Per le foto si vede tutto, senza nebbia.
             for (var i = 0; i < gioco.vision.explored.Length; i++) gioco.vision.explored[i] = 1;
             gioco.vision.known++;
+            testo.Append(partita.mura.Prova(varco) + "\n");
             foreach (var v in viste)
             {
                 if (solo != null && !solo.Contains(v.nome)) continue;

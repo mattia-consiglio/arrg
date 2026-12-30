@@ -14,7 +14,7 @@ namespace Arrg.Gioco
         /// <summary>Come sta muovendosi una nave adesso.</summary>
         public sealed class Moto
         {
-            public float colpo, slancio, piega, prua, fase, rotta, bracciata, avanti, volge, secondi = -1, scarica, spruzzo, visibile = 1;
+            public float colpo, slancio, piega, prua, fase, rotta, bracciata, avanti, volge, secondi = -1, sparo = -9, scarica, spruzzo, visibile = 1;
             public bool guardia;
             public Matrix4x4 dove = Matrix4x4.identity;
             public float scala = 1;
@@ -118,6 +118,7 @@ namespace Arrg.Gioco
                 m.dove = Matrix4x4.TRS(Posto.Di(nave.At, Mathf.Sin(onda) * .13f), Posto.Giro(nave.heading, Mathf.Sin(onda * .8f) * .035f - m.prua, Mathf.Sin(onda * .9f + 1) * .045f + m.colpo + m.piega), Vector3.one * scala);
                 folla.Aggiungi(modello, m.dove, scala, ColoriDi(nave));
                 if (!vicino) continue;
+                if (vista.Campo < Gente.CampoMassimo) Equipaggio(nave, modello, m, scala, folla);
                 Rovina(nave, modello, m, scala, dt, cielo);
                 Prua(nave, m, lungo, largo * 2, dt);
                 Lanterne(nave, modello, m, cielo);
@@ -295,6 +296,22 @@ namespace Arrg.Gioco
             if (brucia) cielo.vive.Add(new Viva { posto = m.dove.MultiplyPoint3x4(new Vector3(0, ponte + 2.2f / scala, 0)), colore = new Color(1, .46f, .15f), forza = (3 + Mathf.Sin(ora * 9 + m.fase) * .4f + Mathf.Sin(ora * 23) * .25f) * (.35f + .65f * cielo.Buio), raggio = lungo * 1.1f });
         }
 
+        /// <summary>Il timoniere alla ruota, i cannonieri accanto alle culatte e la vedetta sulla coffa, sempre a misura vera.</summary>
+        void Equipaggio(Ship nave, Modello modello, Moto m, float scala, Folla folla)
+        {
+            void Uno(string chi, Vector4 p, double momento)
+            {
+                var uomo = catalogo.Cerca("persone/" + chi);
+                if (uomo != null) folla.Anima(uomo, m.dove * Matrix4x4.TRS(p, Posto.Giro(p.w), Vector3.one / scala), 1, (float)(momento - Math.Floor(momento)));
+            }
+            foreach (var p in modello.timone) Uno("timoniere", p, (ora + m.fase) / 4);
+            foreach (var p in modello.vedetta) Uno("vedetta", p, (ora + m.fase) / 6);
+            // Il buttafuoco si abbassa a metà del movimento: lì parte il colpo. Senza nemici resta alzato.
+            var gesto = Mathf.Clamp01((ora - m.sparo) / 1.2f) * .5f + .5f;
+            if (nave.targetId != null && nave.reloadLeft < 1.2) gesto = Mathf.Max(0, .5f - (float)nave.reloadLeft / 2.4f);
+            foreach (var p in modello.cannonieri) Uno("cannoniere", p, gesto);
+        }
+
         void Prua(Ship nave, Moto m, float lungo, float largo, float dt)
         {
             m.spruzzo -= dt * (float)nave.speed;
@@ -395,7 +412,11 @@ namespace Arrg.Gioco
                     var (modello, _) = Scafo(nave);
                     // I cannoni stanno da un sesto della nave, verso poppa, a quattro quinti.
                     var lungoNave = .17f + .64f * ((float)e.shot.along + 1) / 2;
-                    bocca = m.dove.MultiplyPoint3x4(new Vector3(-lato * (modello.Fianco(lungoNave) + .3f), Mathf.Max(.8f, modello.ponte * .62f), Mathf.Lerp(modello.scafo.x, modello.scafo.y, lungoNave)));
+                    var qui = new Vector3(-lato * (modello.Fianco(lungoNave) + .3f), Mathf.Max(.8f, modello.ponte * .62f), Mathf.Lerp(modello.scafo.x, modello.scafo.y, lungoNave));
+                    // Dove il modello dice dov'è ogni bocca, si prende la più vicina su quel fianco.
+                    var vicina = modello.cannoni.Where(b => b.x * lato < 0).OrderBy(b => Mathf.Abs(b.z - qui.z)).ToList();
+                    bocca = m.dove.MultiplyPoint3x4(vicina.Count > 0 ? vicina[0] : qui);
+                    m.sparo = ora;
                     m.slancio += lato * .5f * Peso(nave);
                 }
                 if (nave.IsBeast)

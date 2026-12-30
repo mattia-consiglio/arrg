@@ -356,7 +356,7 @@ namespace Arrg.Gioco
         public void Strappa(bool si) => Fatto(gioco.Strip(si));
         public void Preferisci(Good? palle) { gioco.Prefer(palle); Salva(); }
         public void Dotazione(double bordate) { gioco.SetQuota(bordate); Salva(); }
-        public void Scorta(int porto, double quante) => Fatto(gioco.SetGoal(porto, quante));
+        public void TieniPalle(int porto, double quante) => Fatto(gioco.SetGoal(porto, quante));
         public void Officina(int porto, WorkshopId? come) => Fatto(gioco.SetWorkshop(porto, come));
         public void Impara(Good g) => Fatto(gioco.ChooseCraft(g));
         public void Attrezza(GearId id) => Fatto(gioco.BuyGear(id));

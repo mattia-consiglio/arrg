@@ -59,7 +59,7 @@ namespace Arrg.Gioco
             new Nodo { tipo = Nodo.Tipo.Pulsante, classi = largo ? "" : "quadro segno", ripete = true, spento = spento, cambia = n => act((int)n), figli = new[] { segno == "−" ? I("minus", 24) : segno == "+" ? I("plus", 24) : T(segno) } };
 
         public static Nodo Linguette<K>(K quale, Action<K> cambia, params (K id, string nome, string icona)[] voci) =>
-            D("linguette", voci.Select(v => B(Equals(v.id, quale) ? "acceso" : "", () => cambia(v.id), I(v.icona), T(v.nome))).ToArray());
+            D("linguette", voci.Select(v => B(Equals(v.id, quale) ? "acceso" : "", () => cambia(v.id), I(v.icona), T(v.nome)).Guida($"{typeof(K).Name}.{v.id}", !Equals(v.id, quale))).ToArray());
 
         /// <summary>Una casella da spuntare, con tutta la riga da toccare.</summary>
         public static Nodo Casella(string nome, string sotto, bool si, Action<bool> cambia) =>
@@ -70,7 +70,7 @@ namespace Arrg.Gioco
             D("scelta", voci.Select(v => B(Equals(v.valore, quale) ? "acceso" : "", () => cambia(v.valore), T(v.nome))).ToArray());
 
         public static Nodo Scheda(string titolo, Action chiudi, Nodo lato, Nodo linguette, params Nodo[] dentro) =>
-            D("scheda blocca", D("testata", T(titolo, "titolo"), lato == null ? null : D("lato", lato), linguette, B("quadro chiudi", chiudi, I("close", 24))), Lista("corpo", dentro).Chiave("corpo"));
+            D("scheda blocca", D("testata", T(titolo, "titolo"), lato == null ? null : D("lato", lato), linguette, B("quadro chiudi", chiudi, I("close", 24)).Guida("chiudi")), Lista("corpo", dentro).Chiave("corpo"));
     }
 
     /// <summary>I colori delle merci, uguali nella stiva, nel negozio e nelle rotte.</summary>
@@ -79,7 +79,7 @@ namespace Arrg.Gioco
         static readonly Dictionary<Good, UnityEngine.Color> tutte = new Dictionary<Good, UnityEngine.Color>();
         static Tinte()
         {
-            foreach (var (id, hex) in new (string, int)[] { ("Food", 0xc98338), ("Water", 0x3b8bbd), ("Rum", 0x8a4424), ("Cane", 0x7fae45), ("Wood", 0xc79a5b), ("Iron", 0x8d9aa6), ("Grain", 0xe0b440), ("Flour", 0xefe4cb), ("Biscuit", 0xe0a45a), ("Plank", 0xdcae72), ("Ingot", 0xcdd6dc), ("Cannon", 0x4a4f58), ("Ration", 0xb5763f), ("Claw", 0xd9553a), ("Tooth", 0xf1ead8), ("Ink", 0x7d3779), ("Glow", 0x67d8e6), ("Lamp", 0xf5d95a), ("Scale", 0x37a076), ("Heart", 0xff5a2a), ("Cotton", 0xf4f1e6), ("Cloth", 0xc65a7a), ("Nugget", 0xd8a93a), ("Bullion", 0xf5c945), ("Jewel", 0x4fc3a8), ("Moon", 0xdfe6f5), ("Salt", 0xf7f7fa), ("Bone", 0xe8dfc6) })
+            foreach (var (id, hex) in new (string, int)[] { ("Food", 0xc98338), ("Water", 0x3b8bbd), ("Rum", 0x8a4424), ("Cane", 0x7fae45), ("Wood", 0xc79a5b), ("Iron", 0x8d9aa6), ("Grain", 0xe0b440), ("Flour", 0xefe4cb), ("Biscuit", 0xe0a45a), ("Plank", 0xdcae72), ("Ingot", 0xcdd6dc), ("Cannon", 0x4a4f58), ("Ration", 0xb5763f), ("Claw", 0xd9553a), ("Tooth", 0xf1ead8), ("Ink", 0x7d3779), ("Glow", 0x67d8e6), ("Lamp", 0xf5d95a), ("Scale", 0x37a076), ("Heart", 0xff5a2a), ("Cotton", 0xf4f1e6), ("Cloth", 0xc65a7a), ("Nugget", 0xd8a93a), ("Bullion", 0xf5c945), ("Jewel", 0x4fc3a8), ("Moon", 0xdfe6f5), ("Salt", 0xf7f7fa), ("Bone", 0xe8dfc6), ("Ball", 0x33363d), ("Bound", 0x7a6a58), ("Scrap", 0x9a7350) })
                 if (Enum.TryParse<Good>(id, out var g)) tutte[g] = Hex(hex);
         }
         public static UnityEngine.Color Hex(int h) => new UnityEngine.Color32((byte)(h >> 16), (byte)(h >> 8), (byte)h, 255);

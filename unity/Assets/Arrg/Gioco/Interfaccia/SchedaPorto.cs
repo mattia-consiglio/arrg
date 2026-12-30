@@ -39,6 +39,8 @@ namespace Arrg.Gioco
             yield return Lavorazioni(p, true);
             if (qui) { yield return T("Migliora ogni risorsa", "capo"); foreach (var n in Miglioramenti(p)) yield return n; }
             else yield return T("Per migliorare le lavorazioni devi essere in questo porto.", "nota");
+            yield return T("Palle per difendersi", "capo");
+            foreach (var n in Armeria(p)) yield return n;
             foreach (var n in DaPortare(p)) yield return n;
             yield return D("colonne", D("colonna", T("A chi vendere", "capo"), Tutti(Sbocchi(p, true))), D("colonna", T("Cosa compra", "capo"), Tutti(Richieste(p, true))));
             yield return T("Navi che passano di qui", "capo");
@@ -81,7 +83,8 @@ namespace Arrg.Gioco
         }
         static Nodo Freccia(string testo, bool va) => D(va ? "freccia" : "freccia ferma", T(testo, "piccolo"), T("►"));
         static Nodo Notte() => D("riga", I("moon", 22), T($"Di notte la gente riposa: si lavora a metà ritmo. Alle {Monsters.DawnHour:0} torna quello pieno.", "nota cresce"));
-        static string Ricetta(Output o) => string.Join(" + ", o.from.Select(f => $"{f.ratio:0.##} {Piccolo(f.good)}"));
+        /// <summary>Quanto serve per un pezzo, sulla freccia. Da un lingotto escono tante palle: si conta al contrario.</summary>
+        static string Ricetta(Output o) => o.from.Length == 1 && o.from[0].ratio < 1 ? $"1 ne fa {Math.Round(1 / o.from[0].ratio):0}" : string.Join(" + ", o.from.Select(f => $"{f.ratio:0.##} {Piccolo(f.good)}"));
 
         /// <summary>Ogni riga va da ciò che entra a ciò che esce, con il nome dell'edificio che lo fa.</summary>
         Nodo Lavorazioni(Port p, bool apre)
@@ -105,7 +108,7 @@ namespace Arrg.Gioco
             var unita = prima != null && poi != null && poi.Uses(prima.good);
             Nodo Seconda() => Tutti(Tutti(Entrano(poi, unita ? prima.good : (Good?)null)), Freccia(Ricetta(poi), fatta && Ferma(poi) == null && poi.perMinute > 0),
                 Anello(p, poi.good, (Data.Of(poi.good).workshop ?? "Lavorazione") + (fatta ? $" · Liv {p.Level(WorksId.Step)}" : ""),
-                    !fatta ? serve > Nave.level ? $"si sblocca con la nave al livello {serve}" : mio ? "sbloccata, da costruire" : "da costruire" : poi.perMinute <= 0 ? "ferma per tua scelta" : Ferma(poi) is Good q ? $"ferma, manca {Piccolo(q)}" : Fa(poi),
+                    !fatta ? serve > Nave.level ? $"si sblocca con la nave al livello {serve}" : mio ? "sbloccata, da costruire" : "da costruire" : p.refit > 0 ? "in allestimento" : poi.perMinute <= 0 ? "ferma per tua scelta" : Ferma(poi) is Good q ? $"ferma, manca {Piccolo(q)}" : Fa(poi),
                     mio && fatta && Ferma(poi) != null, apre));
             var materia = prima != null && prima.from.Length == 0;
             return D("colonna",
@@ -133,14 +136,14 @@ namespace Arrg.Gioco
             if (merci.Count == 0) { yield return T("Niente da spedire: qui non si produce e il magazzino è vuoto.", "nota"); yield break; }
             foreach (var g in merci)
             {
-                var chi = Finder.Dealers(gioco, g).Where(d => d.buys && d.port != p && !Itinerary.MakesHere(d.port).Contains(g))
+                var chi = Finder.Dealers(gioco, g).Where(d => (d.port.owner == Owner.Enemy ? Smuggling.Wants(d.port, g) : d.buys) && d.port != p && !Itinerary.MakesHere(d.port).Contains(g))
                     .OrderByDescending(d => d.port.owner == Owner.Player).ThenByDescending(d => Itinerary.MadeWith(d.port, g) != null).ThenByDescending(d => Progress.SellPrice(g, d.port)).Select(d => d.port).ToList();
                 yield return D("riga", I(Ic(g), 26), T($"{Pezzi.Nome(g)}  <size=80%>{Intero(p.stock[g])} pronti</size>", "forte"));
                 yield return Primi("sbocchi" + p.id + g, chi, a =>
                 {
                     var ne = Itinerary.MadeWith(a, g);
-                    return D("voce", D("nome", Legame(a), T(a.owner == Owner.Enemy ? "nemico, prima va conquistato" : (ne is Good m ? $"ne fa {Piccolo(m)}" : $"paga {Decimale(Progress.SellPrice(g, a))} oro l'unità") + Serviti(g, p.id, a.id, ", "), "piccolo")),
-                        a.owner == Owner.Player ? Bottone("route", "Rotta", () => { if (s.RottaPer(g, p.id, a.id) && chiude) Chiudi(); }) : null);
+                    return D("voce", D("nome", Legame(a), T(a.owner == Owner.Enemy ? $"nemico, di contrabbando la paga {Decimale(Smuggling.PriceOf(g, a))} oro" : (ne is Good m ? $"ne fa {Piccolo(m)}" : Ammo.Is(g) ? Materials.LackingOf(a, g) is var manca && manca > 0 ? $"ne mancano {manca:0} alla sua scorta" : "ha la scorta completa" : $"paga {Decimale(Progress.SellPrice(g, a))} oro l'unità") + Serviti(g, p.id, a.id, ", "), "piccolo")),
+                        a.owner == Owner.Player || gioco.Smuggles(a.id) ? Bottone("route", "Rotta", () => { if (s.RottaPer(g, p.id, a.id) && chiude) Chiudi(); }) : null);
                 });
                 if (chi.Count == 0) yield return T("Nessun porto conosciuto la compra.", "piccolo");
             }
@@ -150,15 +153,15 @@ namespace Arrg.Gioco
         IEnumerable<Nodo> Richieste(Port p, bool chiude)
         {
             var fatte = Itinerary.MakesHere(p);
-            foreach (var g in Seas.GoodsIn(mondo).Where(g => p.Buys(g) && !Data.Supplies.Contains(g) && !fatte.Contains(g)).OrderByDescending(g => Itinerary.MadeWith(p, g) != null))
+            foreach (var g in Seas.GoodsIn(mondo).Where(g => p.Buys(g) && !Data.Supplies.Contains(g) && !fatte.Contains(g) && (!Ammo.Is(g) || s.Fonti(g).Any(f => f != p))).OrderByDescending(g => Itinerary.MadeWith(p, g) != null))
             {
                 var fonti = s.Fonti(g).Where(f => f != p).ToList();
                 var lascia = p.owner == Owner.Player ? Materials.LackingOf(p, g) : 0;
-                yield return D("voce", I(Ic(g), 32), Nome($"{Pezzi.Nome(g)}  <size=80%>{(Itinerary.MadeWith(p, g) is Good m ? $"per fare {Piccolo(m)}" : $"a {Decimale(Progress.SellPrice(g, p))} oro")}</size>",
-                        (fonti.Count > 0 ? "da " + string.Join(", ", fonti.Select(f => f.name)) : "ancora nessun tuo porto ne produce") + Serviti(g, null, p.id, ", ") + (lascia > 0 ? $", i primi {lascia:0} restano per i miglioramenti" : "")),
+                yield return D("voce", I(Ic(g), 32), Nome($"{Pezzi.Nome(g)}  <size=80%>{(Itinerary.MadeWith(p, g) is Good m ? $"per fare {Piccolo(m)}" : Ammo.Is(g) && p.owner == Owner.Player ? "per la scorta" : $"a {Decimale(Progress.SellPrice(g, p))} oro")}</size>",
+                        (fonti.Count > 0 ? "da " + string.Join(", ", fonti.Select(f => f.name)) : "ancora nessun tuo porto ne produce") + Serviti(g, null, p.id, ", ") + (lascia > 0 ? $", i primi {lascia:0} restano per {(Ammo.Is(g) ? "difendersi" : "i miglioramenti")}" : "")),
                     fonti.Count > 0 && p.owner == Owner.Player ? Bottone("route", "Rotta", () => { if (s.RottaPer(g, fonti[0].id, p.id) && chiude) Chiudi(); }) : null);
             }
-            yield return T($"Come tutti i porti compra anche {Elencati(Data.Supplies.Where(g => !fatte.Contains(g)).Select(Piccolo).ToList())}, e i trofei dei mostri.", "nota");
+            yield return T($"Come tutti i porti compra anche {Elencati(Data.Supplies.Where(g => !fatte.Contains(g)).Select(Piccolo).ToList())}, le palle di cannone e i trofei dei mostri.", "nota");
         }
 
         // --- Le navi di un porto ---
@@ -224,7 +227,7 @@ namespace Arrg.Gioco
                 var q = Qualita(p.quality?[(int)g] ?? 1);
                 var spazio = stiva < Data.EndlessHold ? stiva : Math.Max(1, ha + massimo);
                 yield return D("voce merci", I(Ic(g), 34),
-                    Nome(Pezzi.Nome(g), (Progress.SellsHere(p, g) ? $"compri a {Decimale(Progress.PriceOf(g, p))}, " : "") + $"vendi a {Decimale(Progress.SellPrice(g, p))}{(q != null ? $", qualità {q}" : "")}{(Data.Of(g).size > 1 ? $", occupa {Data.Of(g).size}" : "")}"),
+                    Nome(Pezzi.Nome(g), (Progress.SellsHere(p, g) ? $"compri a {Decimale(Progress.PriceOf(g, p))}{(g == Good.Ball ? $", ne restano {Intero(p.shelf)}" : "")}, " : "") + $"vendi a {Decimale(Progress.SellPrice(g, p))}{(q != null ? $", qualità {q}" : "")}{(Data.Of(g).size > 1 ? $", occupa {Decimale(Data.Of(g).size)}" : "")}"),
                     D("riga stretta", Passo("−", ora <= 0, n => Metti(g, (scambio?[g] ?? 0) - n)),
                         D("quantita", T($"{ora:0}", "forte"), D("tacche", D("piena").Stile(x => { x.width = UnityEngine.UIElements.Length.Percent((float)Math.Min(100, ora / spazio * 100)); x.backgroundColor = Tinte.Di(g); })), T(t[g] != 0 ? $"{(t[g] > 0 ? "+" : "−")}{Math.Abs(t[g]):0}" : $"fino a {ha + massimo:0}", "piccolo")),
                         Passo("+", t[g] >= massimo, n => Metti(g, (scambio?[g] ?? 0) + n)),
@@ -279,17 +282,18 @@ namespace Arrg.Gioco
                 yield return Offerta(Ic(o.good), $"{Pezzi.Nome(o.good)}, livello {livello}", $"Da {Decimale(o.perMinute)} a {Decimale(poi)} al minuto{(Production.QualityAt(livello + 1) > Production.QualityAt(livello) ? $", qualità {Production.Qualities[Production.QualityAt(livello + 1)]}" : "")}",
                     gioco.WorksQuote(WorksId.Work, p), false, () => s.Migliora(WorksId.Work));
             }
+            yield return SceltaMestiere(p);
             if (p.step != null)
             {
                 var ora = p.Level(WorksId.Step);
+                var (quota, attesa) = (p.share, p.refit);
+                (p.share, p.refit) = (1, 0);
                 var passo = Production.StepOf(p, Math.Max(1, ora));
-                var quota = p.share;
-                p.share = 1;
                 var poi = Production.StepOf(p, ora + 1).perMinute;
-                p.share = quota;
+                (p.share, p.refit) = (quota, attesa);
                 var serve = ora > 0 ? 0 : Data.Of(passo.good).level;
                 yield return Offerta(Ic(passo.good), ora > 0 ? $"{Pezzi.Nome(passo.good)}, livello {ora}" : $"Lavorazione: {Piccolo(passo.good)}",
-                    Nave.level < serve ? $"Si sblocca quando la tua nave arriva al livello {serve}. Ora è al {Nave.level}" : ora > 0 ? $"{(quota > 0 ? $"Da {Decimale(passo.perMinute / quota)} a" : "Fino a")} {Decimale(poi)} al minuto" : $"Sbloccata: puoi costruirla. {Decimale(poi)} al minuto, {Ricetta(passo)} per 1 {Piccolo(passo.good)}",
+                    Nave.level < serve ? $"Si sblocca quando la tua nave arriva al livello {serve}. Ora è al {Nave.level}" : ora > 0 ? $"Da {Decimale(passo.perMinute)} a {Decimale(poi)} al minuto" : $"Sbloccata: puoi costruirla. {Decimale(poi)} al minuto, {RicettaDi(p.step.from, p.step.to)}",
                     gioco.WorksQuote(WorksId.Step, p), Nave.level < serve, () => s.Migliora(WorksId.Step), ora > 0 ? "Migliora" : "Costruisci");
                 if (ora > 0) yield return D("voce a-capo", Nome("Quanta lavorarne qui", "Quello che non lavori resta da spedire"), Scelta(quota, s.Parte, (0d, "Niente"), (.5, "Metà"), (1d, "Al massimo")));
             }

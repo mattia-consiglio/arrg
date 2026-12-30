@@ -101,6 +101,10 @@ namespace Arrg.Gioco
 
         void Rimbomba((float, float)? dove, float forza) { if (dove != null && Fresco("coda", .35f)) Fai("rimbombo", dove, forza); }
 
+        /// <summary>Una missione compiuta: il timbro e tre note.</summary>
+        public void Compiuta() => Fai("missione", (1, 0));
+        /// <summary>Un premio riscosso arriva a bordo.</summary>
+        public void Premio() => Fai("premio", (1, 0));
         public void Tocco() => Fai("tocco", (1, 0));
 
         public void Succede(GameEvent e, Vista vista)

@@ -134,6 +134,8 @@ namespace Arrg.Gioco
         /// <summary>Si annuncia quando non copre un combattimento o un'altra festa.</summary>
         bool PuoFesteggiare => livelloNuovo == null && vittoria == null && lontano == null && gioco.Player != null && !gioco.InBattle;
         public Mission Festa => festaResta > 0 && PuoFesteggiare && feste.Count > 0 && !gioco.missions.log.claimed.Contains(feste[0]) ? Missions.By(feste[0]) : null;
+        /// <summary>Per le foto: annuncia una missione anche se non è compiuta.</summary>
+        public void ProvaFesta(string id) { ChiudiFesta(); feste.Insert(0, id); festaResta = SecondiFesta; }
         public void ChiudiFesta() { if (feste.Count > 0) feste.RemoveAt(0); festaResta = 0; }
         void Festeggia(float dt)
         {

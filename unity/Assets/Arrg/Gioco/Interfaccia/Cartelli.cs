@@ -130,10 +130,14 @@ namespace Arrg.Gioco
         /// <summary>Che parte ha un porto mentre si sceglie una merce: da dove prenderla o dove portarla.</summary>
         (bool adatto, string testo)? Parte(Port p)
         {
+            if (sessione.affare != null) return null;
             if (sessione.InModifica != null && sessione.presa is var (g, da))
             {
+                var nemico = p.owner == Owner.Enemy;
+                if (nemico && da == null) return gioco.Smuggles(p.id) && Smuggling.OffersOf(p).Contains(g) ? (true, $"la vende a {Pezzi.Decimale(Smuggling.CostOf(g, p))}") : (false, "");
                 if (da == null) return Itinerary.LoadsAt(p).Contains(g) && p.owner == Owner.Player ? (true, $"{Math.Floor(p.stock[g]):0} pronti") : (false, "");
-                if (p.id == da) return (true, "si carica qui");
+                if (p.id == da) return (true, nemico ? "si compra qui" : "si carica qui");
+                if (nemico) return gioco.world.PortBy(da).owner == Owner.Player && gioco.Smuggles(p.id) && Smuggling.Wants(p, g) ? (true, $"la compra a {Pezzi.Decimale(Smuggling.PriceOf(g, p))}") : (false, "");
                 return p.Buys(g) && !Itinerary.MakesHere(p).Contains(g) ? (true, Itinerary.MadeWith(p, g) is Good m ? $"ne fa {Pezzi.Piccolo(m)}" : $"paga {Pezzi.Decimale(Progress.SellPrice(g, p))}") : (false, "");
             }
             if (sessione.ricerca?.merce is Good c)
@@ -145,7 +149,7 @@ namespace Arrg.Gioco
         {
             var mondo = gioco.world;
             var vicina = vista.Campo < MappaVicina;
-            var tappe = sessione.InModifica?.stops;
+            var tappe = sessione.InMostra?.stops;
             foreach (var m in mondo.seas)
             {
                 if (vicina && mondo.seas.Count < 2) break;
@@ -284,7 +288,8 @@ namespace Arrg.Gioco
 
         void Maniglie()
         {
-            var r = sessione.InModifica;
+            // Il percorso si devia dopo aver confermato.
+            var r = sessione.affare != null ? null : sessione.InModifica;
             maniglie.Clear();
             if (r == null || r.stops.Count < 2 || vista.Mappa < .5f) presa = null;
             else

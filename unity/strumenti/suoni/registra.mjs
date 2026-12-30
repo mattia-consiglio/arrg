@@ -33,7 +33,8 @@ try {
 	fx('acqua', .55, 4, s => s.burst('a', QUI, .2, .5, 'bandpass', 2600, 700, .7)); fx('mostro', 1.7, 2, s => s.burst('a', QUI, .5, 1.6, 'lowpass', 900, 120, 1))
 	fx('scatto', 1, 1, s => s.burst('a', QUI, .3, .9, 'bandpass', 500, 1900, .8)); fx('naufragio', 2.3, 2, s => s.wreck(QUI))
 	fx('verso_shock', 1.5, 1, s => s.growl(QUI, 'shock')); fx('verso_slap', 1, 2, s => s.growl(QUI, 'slap')); fx('verso_spit', 1, 2, s => s.growl(QUI, 'spit')); fx('verso', 1, 2, s => s.growl(QUI, 'ram'))
-	fx('monete', .5, 1, s => s.coins()); fx('festa', 1.4, 1, s => s.fanfare()); fx('campana', 1.6, 1, s => s.bell(1)); fx('allarme', 2.6, 1, s => s.bell(4))
+	fx('monete', .5, 1, s => s.coins()); fx('festa', 1.4, 1, s => s.fanfare());
+	fx('missione', 2.1, 1, s => { s.burst('stamp', QUI, .5, .35, 'lowpass', 420, 70, 1); [72, 76, 79].forEach((p, i) => s.chime(p, .25 + i * .12, .11, i === 2 ? 1.2 : .5, 'triangle')); s.chime(84, .61, .07, 1.4) }); fx('premio', 1.1, 1, s => { for (let i = 0; i < 5; i++) s.chime(84 + i * 2, .5 + i * .07, .07, .25) }); fx('campana', 1.6, 1, s => s.bell(1)); fx('allarme', 2.6, 1, s => s.bell(4))
 	const vicino = { currentTime: 0 }
 	lavori.push(registra('tocco1', .12, 'effects', s => { s.chime(74, 0, .07, .07, 'triangle'); s.burst('knock', QUI, .16, .05, 'bandpass', 900, 500, 2) }))
 	for (const [i, frequency] of [420, 900].entries()) lavori.push(registra('mare' + (i + 1), 4 / .6 * 2, 'effects', (s, c) => {
