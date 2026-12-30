@@ -88,24 +88,40 @@ namespace Arrg.Gioco
             var grande = partita.scelte.feste;
             var no = s.Impedisce(m);
             return D(grande ? "festa" : "festa semplice",
-                grande ? Disegno("raggi", Raggi) : null,
-                D("festa-dentro", T("Missione compiuta", "timbro").Stile(x => { var t = Mathf.Clamp01((Time.unscaledTime - festaDa) / .28f); x.scale = new Scale(Vector3.one * (grande ? Mathf.Lerp(2.4f, 1, 1 - (1 - t) * (1 - t)) : 1)); }),
+                grande ? Disegno("raggi", Raggi).Vivo(GiraRaggi) : null,
+                grande ? Disegno("raggi", Coriandola).Vivo(e => { if (Time.unscaledTime - festaDa < 2) e.MarkDirtyRepaint(); }) : null,
+                D("festa-dentro", T("Missione compiuta", "timbro").Vivo(e => { var t = Mathf.Clamp01((Time.unscaledTime - festaDa) / .28f); e.style.scale = new Scale(Vector3.one * (grande ? Mathf.Lerp(2.4f, 1, 1 - (1 - t) * (1 - t)) : 1)); }),
                     D("foglio blocca vinto", T(m.title, "titolo centrato"), InPremio(m.reward, grande ? 38 : 24, grande).Classe("centro"), no == null ? null : T(no, "piccolo male centrato"),
                         D("riga centro", Bottone(null, "Più tardi", s.ChiudiFesta), Riscuoti(m, s.ChiudiFesta))))).Chiave("festa" + m.id);
         }
 
         static readonly Color[] Coriandoli = { Tinte.Hex(0xf2c14e), Tinte.Hex(0xb93a26), Tinte.Hex(0x4f9d4b), Tinte.Hex(0x3b8bbd), Tinte.Hex(0xfff1c9) };
-        void Raggi(MeshGenerationContext c)
+        /// <summary>Quante volte i raggi si sono mossi, per le misure.</summary>
+        public int mosse;
+        int mossi;
+        /// <summary>I raggi si disegnano una volta sola: poi la scheda video gira e allarga lo stesso disegno.</summary>
+        void GiraRaggi(VisualElement e)
         {
             var t = Time.unscaledTime - festaDa;
+            e.style.rotate = new Rotate(Angle.Radians(t * .35f));
+            e.style.scale = new Scale(Vector3.one * Mathf.Max(.001f, Mathf.SmoothStep(0, 1, t / .5f)));
+            if (mossi != Time.frameCount) { mossi = Time.frameCount; mosse++; }
+        }
+        void Raggi(MeshGenerationContext c)
+        {
             var (d, mezzo) = (c.painter2D, c.visualElement.contentRect.center);
-            var raggio = 230 * Mathf.SmoothStep(0, 1, t / .5f);
+            const float raggio = 230;
             for (var i = 0; i < 12; i++)
             {
-                float a = i * Mathf.PI / 6 + t * .35f, b = a + Mathf.PI / 13;
+                float a = i * Mathf.PI / 6, b = a + Mathf.PI / 13;
                 d.fillColor = new Color(1, .84f, .4f, .2f);
                 d.BeginPath(); d.MoveTo(mezzo); d.LineTo(mezzo + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * raggio); d.LineTo(mezzo + new Vector2(Mathf.Cos(b), Mathf.Sin(b)) * raggio); d.ClosePath(); d.Fill();
             }
+        }
+        void Coriandola(MeshGenerationContext c)
+        {
+            var t = Time.unscaledTime - festaDa;
+            var (d, mezzo) = (c.painter2D, c.visualElement.contentRect.center);
             for (var i = 0; i < 26; i++)
             {
                 var v = (t - .2f - i % 5 * .03f) / 1.5f;

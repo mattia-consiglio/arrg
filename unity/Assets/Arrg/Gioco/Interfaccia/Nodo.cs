@@ -22,10 +22,13 @@ namespace Arrg.Gioco
         public Action<MeshGenerationContext> disegna;
         /// <summary>Ritocchi che non stanno nel foglio di stile, come la larghezza di una barra.</summary>
         public Action<IStyle> stile;
+        /// <summary>Ciò che si muove: si chiama a ogni fotogramma, mentre il resto delle schede si aggiorna solo poche volte al secondo.</summary>
+        public Action<VisualElement> vivo;
         public IReadOnlyList<Nodo> figli = Array.Empty<Nodo>();
 
         public Nodo Chiave(string k) { chiave = k; return this; }
         public Nodo Stile(Action<IStyle> s) { stile = s; return this; }
+        public Nodo Vivo(Action<VisualElement> v) { vivo = v; return this; }
         /// <summary>Un nome per ritrovarlo sullo schermo: lo usa il dito che insegna dove toccare.</summary>
         public Nodo Guida(string nome, bool si = true) { if (si) guida = nome; return this; }
         public Nodo Spento(bool si) { spento = si; return this; }
@@ -81,6 +84,10 @@ namespace Arrg.Gioco
             while (dentro.childCount > tutti.Count) dentro.RemoveAt(dentro.childCount - 1);
         }
 
+        static readonly List<VisualElement> vivi = new List<VisualElement>();
+        /// <summary>Muove ciò che è vivo. Va chiamato a ogni fotogramma.</summary>
+        public static void Anima() { for (var i = vivi.Count - 1; i >= 0; i--) ((Memoria)vivi[i].userData).nodo.vivo?.Invoke(vivi[i]); }
+
         static VisualElement Fai(Nodo n)
         {
             VisualElement e;
@@ -108,6 +115,12 @@ namespace Arrg.Gioco
             if (n.tipo != Nodo.Tipo.Pulsante && n.tipo != Nodo.Tipo.Lista && n.tipo != Nodo.Tipo.Cursore) e.pickingMode = PickingMode.Ignore;
             if (n.tipo == Nodo.Tipo.Disegno) e.generateVisualContent += x => m.nodo.disegna?.Invoke(x);
             e.userData = m;
+            if (n.vivo != null)
+            {
+                e.usageHints |= UsageHints.DynamicTransform;
+                vivi.Add(e);
+                e.RegisterCallback<DetachFromPanelEvent>(_ => vivi.Remove(e));
+            }
             return e;
         }
 
@@ -164,9 +177,10 @@ namespace Arrg.Gioco
                     if (n.grande > 0 && e.style.width != n.grande) { e.style.width = n.grande; e.style.height = n.grande; }
                     break;
                 case Nodo.Tipo.Cursore: ((Slider)e).SetValueWithoutNotify(n.valore); break;
-                case Nodo.Tipo.Disegno: e.MarkDirtyRepaint(); break;
+                case Nodo.Tipo.Disegno: if (n.vivo == null) e.MarkDirtyRepaint(); break;
             }
             n.stile?.Invoke(e.style);
+            n.vivo?.Invoke(e);
             if (n.tipo != Nodo.Tipo.Testo && n.tipo != Nodo.Tipo.Icona && n.tipo != Nodo.Tipo.Cursore) Applica(e, n.figli);
         }
     }

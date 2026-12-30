@@ -112,6 +112,7 @@ namespace Arrg.Gioco
             cartelli.Disponi(1 / scala);
             Indica(Time.unscaledDeltaTime);
             FaiVolare(Time.unscaledDeltaTime);
+            Ui.Anima();
             resta -= Time.unscaledDeltaTime;
             if (resta > 0) return;
             resta = Ogni;

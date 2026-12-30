@@ -159,6 +159,14 @@ namespace Arrg.Gioco
             {
                 GetComponent<Schermo>().Prova(s);
                 yield return new WaitForSeconds(s.StartsWith("cerca") || s.StartsWith("rotta") ? 2.5f : .8f);
+                if (s.StartsWith("festa"))
+                {
+                    var schermo = GetComponent<Schermo>();
+                    var (t, n, mosse, peggio) = (Time.realtimeSinceStartup, Time.frameCount, schermo.mosse, 0f);
+                    while (Time.realtimeSinceStartup - t < 6) { peggio = Mathf.Max(peggio, Time.unscaledDeltaTime); yield return null; }
+                    var durata = Time.realtimeSinceStartup - t;
+                    testo.Append($"{s}: {(Time.frameCount - n) / durata:0.0} fps, raggi mossi {(schermo.mosse - mosse) / durata:0.0} volte al secondo, fotogramma peggiore {peggio * 1000:0.0} ms\n");
+                }
                 yield return new WaitForEndOfFrame();
                 var foto = ScreenCapture.CaptureScreenshotAsTexture();
                 File.WriteAllBytes(Path.Combine(dove, "scheda_" + s + ".png"), foto.EncodeToPNG());
