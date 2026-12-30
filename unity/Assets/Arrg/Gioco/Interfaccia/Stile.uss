@@ -345,6 +345,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .verticale .isola-su > .pulsante { margin-right: 4px; padding-left: 8px; padding-right: 8px; }
 .isola-giu { position: absolute; left: 8px; right: 8px; bottom: 8px; flex-direction: row; flex-wrap: wrap; justify-content: center; }
 .isola-giu > .pulsante { margin: 2px 3px; min-height: 40px; }
+.isola-giu > .tempo { min-width: 92px; justify-content: center; }
 .scheda.isola { left: auto; translate: 0 0; right: 8px; top: 64px; bottom: 64px; width: 380px; max-width: 46%; }
 .verticale .scheda.isola { left: 8px; right: 8px; top: 48%; bottom: 108px; width: auto; max-width: 100%; }
 .mestiere { width: 150px; -unity-text-align: middle-center; -unity-font-style: bold; white-space: normal; }
@@ -354,6 +355,12 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .isola-giro > .isola-codice { min-width: 84px; -unity-text-align: middle-center; margin: 0 2px; min-height: 36px; justify-content: center; }
 .verticale .isola-giro { top: 62px; left: 8px; right: auto; }
 .pulsante.voce.aperta { background-color: #f6cf6a; border-color: #8a5a2c; border-width: 2px; }
+.isola-rivedi { position: absolute; left: 8px; top: 64px; max-width: 420px; background-color: rgba(30, 18, 8, 0.8); border-radius: 9px; padding: 8px 12px; }
+.isola-rivedi > Label { color: #fff3d6; white-space: normal; }
+.isola-rivedi > .grassetto { -unity-font-style: bold; }
+.isola-rivedi > .riga { margin-top: 6px; }
+.isola-rivedi .pulsante { margin-right: 6px; }
+.verticale .isola-rivedi { top: 112px; right: 8px; max-width: none; }
 .fascia { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 14px; background-color: #23160c; }
 .fascia > Label { color: #fff3d6; font-size: 14px; white-space: normal; }
 .fascia > .fascia-capo { font-size: 16px; -unity-font-style: bold; }
@@ -363,3 +370,5 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .pulsanti { flex-direction: row; flex-wrap: wrap; }
 .pulsanti > .pulsante { margin: 2px; min-height: 38px; padding: 2px 10px; }
 .scheda.isola .a-capo > .nome { min-width: 170px; }
+.conto { position: absolute; left: 0; right: 0; top: 18%; align-items: center; }
+.numerone { font-size: 96px; -unity-font-style: bold; color: #fff4d6; -unity-text-outline-width: 2px; -unity-text-outline-color: #3a2413; }

@@ -200,6 +200,7 @@ namespace Arrg.Gioco
                 festa != null ? Festa(festa) : null,
                 s.vittoria != null ? Vittoria() : null,
                 s.lontano != null ? Lontano() : null,
+                Conto(),
                 s.lezione ? Lezione() : null,
                 aiuto ? Aiuto() : null,
                 pausa ? MenuPausa() : null,
@@ -499,12 +500,15 @@ namespace Arrg.Gioco
 
         Nodo Lontano()
         {
-            var (secondi, venduto, casse) = s.lontano.Value;
-            var minuti = Math.Round(secondi / 60);
-            return Avviso(T("Mentre eri via", "titolone"),
-                T($"Sono passati {(minuti < 90 ? $"{minuti:0} minuti" : $"{Math.Round(minuti / 60):0} ore")}{(secondi >= 86400 ? ", il massimo che si recupera" : "")}."),
-                D("fatti", Fatto_("route", "Portato dalle rotte, già tuo", "+" + Intero(venduto)), Fatto_("port", "Nelle casse dei porti, da ritirare", Intero(casse))),
-                Bottone(null, "Continua", () => s.lontano = null, true));
+            var (via, casse) = s.lontano.Value;
+            var minuti = Math.Round(via.seconds / 60);
+            var passati = minuti < 2 ? "Sono passati meno di 2 minuti" : minuti < 90 ? $"Sono passati {minuti:0} minuti" : minuti < 2880 ? $"Sono passate {Math.Round(minuti / 60):0} ore" : $"Sono passati {Math.Round(minuti / 1440):0} giorni";
+            var quale = via.battle ? " Chi ti stava attaccando è rimasto fermo: si riparte da dove eri." : via.reached is int p ? $" La tua nave è arrivata a {s.NomePorto(p)}." : via.sailed ? " La tua nave è andata avanti sulla sua rotta." : "";
+            return Avviso(T(via.battle ? "La battaglia riprende" : "Mentre eri via", "titolone"),
+                T($"{passati}{(via.seconds > via.worked ? $", e i porti hanno lavorato per {Math.Round(via.worked / 86400):0} giorni" : "")}.{quale}"),
+                D("fatti", Fatto_("route", "Portato dalle rotte, già tuo", "+" + Intero(via.sold)), Fatto_("port", "Nelle casse dei porti, da ritirare", Intero(casse)),
+                    via.lost > 0 ? Fatto_("sails", via.rebuilt > 0 ? $"Mercantili affondati, e {via.rebuilt} navi rifatte per {Intero(via.spent)} d'oro" : "Mercantili affondati", Intero(via.lost)) : null),
+                Bottone(null, via.battle ? "Riprendi la battaglia" : "Continua", Tornato, true).Guida("tornato"));
         }
 
         static Nodo Fatto_(string icona, string nome, string valore) => D("riga fatto", I(icona, 24), T(nome, "cresce"), T(valore, "forte"));

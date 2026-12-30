@@ -79,11 +79,33 @@ namespace Arrg.Gioco
                     if (Opzioni.Ha("soloscansi")) { Application.Quit(); yield break; }
                     mio.PremiPerProva("isola Serie");
                     yield return new WaitForSecondsRealtime(.4f);
-                    (Banco.Ricorda.quante, Banco.Ricorda.quali, Banco.Ricorda.gente) = (120, 0, true);
+                    (Banco.Ricorda.quante, Banco.Ricorda.quali, Banco.Ricorda.gente) = (24, 0, true);
                     yield return new WaitForSecondsRealtime(.4f);
                     mio.PremiPerProva("comincia serie");
-                    for (var i = 0; i < 120 && !Collaudo.ultimo.Finito; i++) yield return new WaitForSecondsRealtime(.5f);
+                    for (var i = 0; i < 200 && !Collaudo.ultimo.Finito; i++) yield return new WaitForSecondsRealtime(.5f);
                     yield return Foto("7-serie");
+                    foreach (var tipo in new[] { "csv", "json" })
+                    {
+                        mio.PremiPerProva("esporta serie " + tipo);
+                        mio.PremiPerProva("esporta archivio " + tipo);
+                    }
+                    var esportati = Directory.Exists(Consegna.Cartella) ? Directory.GetFiles(Consegna.Cartella).Length : 0;
+                    Scrivi($"file dei difetti: {esportati} in {Consegna.Cartella} {Bene(esportati >= 4)}");
+                    {
+                        var era = partita.banco.velocita;
+                        mio.PremiPerProva("isola pausa");
+                        yield return null; yield return null;
+                        var fermo = g.world.time;
+                        yield return new WaitForSecondsRealtime(.6f);
+                        Scrivi("pausa: " + Bene(g.world.time == fermo));
+                        mio.PremiPerProva("isola passo");
+                        yield return null; yield return null; yield return null;
+                        Scrivi($"un passo: {g.world.time - fermo:0.00} s " + Bene(g.world.time > fermo && g.world.time - fermo < .2));
+                        yield return Foto("7-pausa");
+                        mio.PremiPerProva("isola pausa");
+                        yield return new WaitForSecondsRealtime(.4f);
+                        Scrivi("ripresa: " + Bene(g.world.time > fermo + .5 && partita.banco.velocita == era));
+                    }
                     var c = Collaudo.ultimo;
                     Scrivi($"serie: {c.fatte} di {c.quante}, con difetti {c.Copia().Count}, errori {c.errori} {Bene(c.Finito && c.errori == 0)}");
                     yield return mio.CopiaFoto(Path.Combine(dove, "copiata.jpg"));
@@ -95,6 +117,31 @@ namespace Arrg.Gioco
                     Scrivi("velocità rimasta: " + Bene(partita.banco.velocita == 10));
                     yield return new WaitForSecondsRealtime(3);
                     yield return Foto("8-difetto");
+                    {
+                        for (var i = 0; i < 80 && partita.banco.difetti == null; i++) yield return new WaitForSecondsRealtime(.5f);
+                        var k = partita.banco.difetti?.FindIndex(d => d.after != null) ?? -1;
+                        Scrivi("un difetto da rivedere: " + k);
+                        if (k >= 0)
+                        {
+                            var quale = partita.banco.difetti[k];
+                            mio.PremiPerProva("isola Difetti");
+                            yield return new WaitForSecondsRealtime(.4f);
+                            mio.PremiPerProva("vai difetto " + k);
+                            for (var i = 0; i < 80 && partita.gente.Rivista == null; i++) yield return new WaitForSecondsRealtime(.25f);
+                            Scrivi($"tornati a {partita.gente.Vigile.Seconds:0.0}: " + Bene(partita.gente.Rivista != null && partita.banco.fermo));
+                            yield return Foto("8-rivedi");
+                            partita.banco.velocita = 1;
+                            mio.PremiPerProva("isola pausa");
+                            for (var i = 0; i < 24 && partita.gente.Vigile.flaws.Count == 0; i++) yield return new WaitForSecondsRealtime(.25f);
+                            mio.PremiPerProva("isola pausa");
+                            Scrivi($"si rivede lo stesso difetto ({quale.text}): " + Bene(partita.gente.Vigile.flaws.Exists(d => d.kind == quale.kind && Arrg.Regole.M.Distance(d.at, quale.at) < 3)));
+                            yield return Foto("8-rivisto");
+                            mio.PremiPerProva("torna dal difetto");
+                            yield return new WaitForSecondsRealtime(.5f);
+                            Scrivi("tornati a dove si era: " + Bene(partita.gente.Rivista == null && !partita.banco.fermo));
+                            partita.banco.velocita = 10;
+                        }
+                    }
                     if (Opzioni.Ha("giornata"))
                     {
                         partita.vista.Fissa(new Pt(0, 0), 130);

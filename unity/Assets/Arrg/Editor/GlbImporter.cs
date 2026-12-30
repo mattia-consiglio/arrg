@@ -17,7 +17,7 @@ namespace Arrg.Officina
     /// Legge i .glb di Blender. Ogni nodo "_LOD0/1/2" diventa una maglia con al massimo cinque pezzi: tutte le materie
     /// opache stanno in uno solo, perché il numero della materia è scritto in ogni punto. X e V si capovolgono.
     /// </summary>
-    [ScriptedImporter(16, "glb")]
+    [ScriptedImporter(17, "glb")]
     public sealed class GlbImporter : ScriptedImporter
     {
         const float Casella = 0.25f, Basso = 0.35f, Alto = 1.7f;
@@ -225,7 +225,14 @@ namespace Arrg.Officina
             if (impronta && Fumanti.Any(f => impronta.nome.StartsWith("edifici/" + f))) impronta.camino = Camino(P);
             if (impronta && impronta.nome.StartsWith("navi/")) (impronta.fianchi, impronta.scafo, impronta.ponte) = Fianchi(P, pezzi.Values.SelectMany(l => l).ToList());
             if (impronta && impronta.nome.StartsWith("terreno/scogli")) impronta.fette = Fette(P, pezzi.Values.SelectMany(l => l).ToList());
-            if (impronta) impronta.impronta = Impronta(P, pezzi.Values.SelectMany(l => l).ToList());
+            if (impronta)
+            {
+                // Un blocco di scogliera sta quasi tutto sotto il prato: di lui conta solo la cima, quella che si vede e copre la strada.
+                var (da, a) = impronta.nome.StartsWith("terreno/scogliera") ? (3.6f, 99f) : (Basso, Alto);
+                var tutti = pezzi.Values.SelectMany(l => l).ToList();
+                impronta.impronta = Impronta(P, tutti, Casella, da, a).Select(q => new Vector2((q.x + 0.5f) * Casella, (q.y + 0.5f) * Casella)).ToArray();
+                impronta.Sagoma(Impronta(P, tutti, Modello.Fine, da, a));
+            }
             return new Livello { maglia = mesh, materie = pezzi.Keys.Select(k => (Materia)k).ToArray() };
         }
 
@@ -339,14 +346,14 @@ namespace Arrg.Officina
         }
 
         /// <summary>Le caselle toccate dai triangoli tra le ginocchia e la testa di chi cammina.</summary>
-        static Vector2[] Impronta(List<Vector3> p, List<int> t)
+        static HashSet<Vector2Int> Impronta(List<Vector3> p, List<int> t, float Casella, float Basso, float Alto)
         {
             var caselle = new HashSet<Vector2Int>();
             for (var i = 0; i < t.Count; i += 3)
             {
                 Vector3 a = p[t[i]], b = p[t[i + 1]], c = p[t[i + 2]];
                 if (Mathf.Max(a.y, b.y, c.y) < Basso || Mathf.Min(a.y, b.y, c.y) > Alto) continue;
-                var passi = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max((a - b).magnitude, (b - c).magnitude, (c - a).magnitude) / (Casella * 0.6f)), 1, 200);
+                var passi = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max((a - b).magnitude, (b - c).magnitude, (c - a).magnitude) / (Casella * 0.6f)), 1, 400);
                 for (var u = 0; u <= passi; u++)
                     for (var v = 0; v <= passi - u; v++)
                     {
@@ -354,7 +361,7 @@ namespace Arrg.Officina
                         if (q.y >= Basso && q.y <= Alto) caselle.Add(new Vector2Int(Mathf.FloorToInt(-q.x / Casella), Mathf.FloorToInt(q.z / Casella)));
                     }
             }
-            return caselle.Select(q => new Vector2((q.x + 0.5f) * Casella, (q.y + 0.5f) * Casella)).ToArray();
+            return caselle;
         }
 
         static void Pose(AssetImportContext ctx, Modello m, List<Vector3>[] sposta, List<Vector3>[] volge, Json voce)

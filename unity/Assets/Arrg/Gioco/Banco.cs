@@ -43,8 +43,47 @@ namespace Arrg.Gioco
         public Pt? scelto;
 
         /// <summary>Quanto corre il gioco: 0 fermo, 1 normale.</summary>
-        public float velocita { get => isola != null ? Ricorda.velocita : sua; set { if (isola == null) sua = value; else { Ricorda.velocita = value; Salva(); } } }
+        public float velocita { get => isola != null ? Ricorda.velocita > 0 ? Ricorda.velocita : 1 : sua; set { if (isola == null) sua = value; else { Ricorda.velocita = value; Salva(); } } }
         float sua = 1;
+        /// <summary>Il tempo dell'isola di prova è in pausa. La velocità scelta resta quella, e la prossima isola riparte da sola.</summary>
+        public bool fermo;
+        /// <summary>
+        /// Mentre va la serie l'isola aperta sta ferma e si disegna di rado: il computer lavora per la serie. Alla fine riprende da dov'era.
+        /// Se intanto si apre un'altra isola, o si preme Riprendi, quella va come al solito.
+        /// </summary>
+        bool sospesa;
+        int ritmoDiPrima;
+        public void Sospendi()
+        {
+            if (sospesa || isola == null || fermo || Opzioni.Ha("insieme")) return;
+            fermo = sospesa = true;
+            ritmoDiPrima = Application.targetFrameRate;
+        }
+        void Sospesa()
+        {
+            if (!sospesa) return;
+            if (isola != null && fermo && Collaudo.ultimo is { Finito: false })
+            {
+                Application.targetFrameRate = 60;
+                UnityEngine.Rendering.OnDemandRendering.renderFrameInterval = 3;
+                return;
+            }
+            sospesa = fermo = false;
+            UnityEngine.Rendering.OnDemandRendering.renderFrameInterval = 1;
+            Application.targetFrameRate = ritmoDiPrima;
+        }
+        public bool Sospeso => sospesa;
+        float passo;
+        /// <summary>In pausa, avanti di un istante.</summary>
+        public void Passo() => passo = .1f;
+        /// <summary>Quanto tempo di gioco passa in questo fotogramma.</summary>
+        public float Passa(float dt)
+        {
+            if (isola == null || !fermo) return dt * velocita;
+            var p = passo;
+            passo = 0;
+            return p;
+        }
         /// <summary>Quanto corre il giorno rispetto al resto.</summary>
         public float giorno = 1;
         /// <summary>Mostra le forme usate per gli urti.</summary>
@@ -61,7 +100,8 @@ namespace Arrg.Gioco
 
         public void Avanza(Partita partita, float dt)
         {
-            if (inProva && giorno > 1) partita.gioco.world.time += dt * velocita * (giorno - 1);
+            Sospesa();
+            if (inProva && giorno > 1) partita.gioco.world.time += (isola != null && fermo ? 0 : dt * velocita) * (giorno - 1);
             if (!Application.isMobilePlatform) return;
             var sente = Accelerometer.current;
             if (sente == null) return;

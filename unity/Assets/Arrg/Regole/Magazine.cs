@@ -125,6 +125,7 @@ namespace Arrg.Regole
         /// <summary>Le navi di guardia di un porto si lanciano su un mercantile scoperto. Falso se non ce ne sono.</summary>
         internal bool Chase(Port port, Ship ship)
         {
+            if (away) return false;
             var guards = GuardsOf(port.id).FindAll(g => g.category != Category.Tower);
             foreach (var guard in guards) Provoke(guard, ship.id);
             return guards.Count > 0;

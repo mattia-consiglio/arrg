@@ -47,7 +47,7 @@ namespace Arrg.Gioco
             var tasti = Keyboard.current;
             if (tasti == null) return;
             if (tasti.mKey.wasPressedThisFrame || tasti.tabKey.wasPressedThisFrame) partita.vista.ApriChiudi();
-            if (tasti.spaceKey.wasPressedThisFrame) partita.vista.Torna();
+            if (tasti.spaceKey.wasPressedThisFrame && Banco.isola == null) partita.vista.Torna();
         }
 
         void Dito(Vector2 p, bool comincia, bool finisce, bool annulla)

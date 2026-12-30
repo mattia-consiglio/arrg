@@ -51,7 +51,7 @@ namespace Arrg.Gioco
         {
             if (cerca.Status != TaskStatus.RanToCompletion) return;
             var tutti = new List<Flaw>(cerca.Result);
-            if (partita.gente.Vigile is Vigil v)
+            if (partita.gente.Rivista == null && partita.gente.Vigile is Vigil v)
             {
                 if (!finita && !oraCambiata && v.Seconds >= Inspector.WholeDay)
                 {
@@ -66,7 +66,7 @@ namespace Arrg.Gioco
         bool detta, oraCambiata;
 
         string OraIsola { get { var ora = partita.cielo.Ora; return $"{Math.Floor(ora):0}:{(int)(ora % 1 * 60):00}"; } }
-        string Correre => banco.velocita == 0 ? "in pausa" : "×" + Decimale(banco.velocita);
+        string Correre => banco.Sospeso ? "ferma durante la serie" : banco.fermo ? "in pausa" : "×" + Decimale(banco.velocita);
         string Giornata => partita.gente.Vigile is not Vigil v ? "" : finita ? "giornata provata" : oraCambiata ? "ora cambiata a mano" : $"giornata al {Math.Min(99, v.Seconds / Inspector.WholeDay * 100):0}%";
 
         // --- Avanti e indietro ---
@@ -101,6 +101,8 @@ namespace Arrg.Gioco
             if (Banco.isola == null || t == null || s.vista.libera || Ui.Scrive(radice)) return;
             if (t.leftArrowKey.wasPressedThisFrame) Vicina(-1);
             else if (t.rightArrowKey.wasPressedThisFrame) Vicina(1);
+            else if (t.spaceKey.wasPressedThisFrame) banco.fermo = !banco.fermo;
+            else if (t.periodKey.wasPressedThisFrame) { banco.fermo = true; banco.Passo(); }
             else if (t.ctrlKey.isPressed && t.cKey.wasPressedThisFrame) StartCoroutine(CopiaFoto());
         }
 
@@ -163,10 +165,14 @@ namespace Arrg.Gioco
                     D("isola-codice", T($"{ora + 1} di {quante}")),
                     B("quadro segno", () => Vicina(1), T("›", "punta")).Spento(ora >= quante - 1).Guida("isola dopo"),
                     B("", () => StartCoroutine(CopiaFoto()), T(Application.isMobilePlatform ? "Foto" : "Copia foto")).Guida("copia foto")),
-                D("isola-giu", Voce(Foglio.Scelte, "Scelte"), Voce(Foglio.Linee, "Linee"), Voce(Foglio.Tempo, "Tempo"),
+                D("isola-giu",
+                    B(banco.fermo ? "acceso tempo" : "tempo", () => banco.fermo = !banco.fermo, T(banco.fermo ? "Riprendi" : "Pausa")).Guida("isola pausa"),
+                    banco.fermo ? B("", banco.Passo, T("Un passo")).Guida("isola passo") : null,
+                    Voce(Foglio.Scelte, "Scelte"), Voce(Foglio.Linee, "Linee"), Voce(Foglio.Tempo, "Tempo"),
                     Voce(Foglio.Difetti, trovati == null ? "Difetti…" : $"Difetti: {trovati.Count}"), Voce(Foglio.Serie, "In serie"),
                     B("fuoco", () => ApriProva(Recipe.Any(Caso)), T("A caso")).Guida("isola a caso")),
                 foglio == Foglio.Scelte ? FoglioScelte() : foglio == Foglio.Linee ? FoglioLinee() : foglio == Foglio.Tempo ? FoglioIsola("Tempo", TempoIsola()) : foglio == Foglio.Difetti ? FoglioDifetti() : foglio == Foglio.Serie ? FoglioSerie() : null,
+                Rivedendo(),
                 s.messaggio != null ? D("messaggi", T(s.messaggio, "messaggio")) : null,
             };
         }
@@ -248,13 +254,37 @@ namespace Arrg.Gioco
             var ora = partita.cielo.Ora;
             return new[]
             {
-                D("voce a-capo", Nome("Velocità", "A ×10 la giornata intera passa in un minuto. Resta anche nelle prossime isole"), Scelta(banco.velocita, x => banco.velocita = x, (0f, "Pausa"), (.3f, "×0,3"), (1f, "Normale"), (3f, "×3"), (10f, "×10"), (20f, "×20"))),
+                D("voce a-capo", Nome("Velocità", "A ×10 la giornata intera passa in un minuto. Resta anche nelle prossime isole"), Scelta(banco.velocita, x => banco.velocita = x, (.3f, "×0,3"), (1f, "Normale"), (3f, "×3"), (10f, "×10"), (20f, "×20"))),
                 D("voce a-capo", Nome("Ora del giorno", $"{Math.Floor(ora):0}:{(int)(ora % 1 * 6) * 10:00}"), Cursore(ora / 24, x => { oraCambiata = true; gioco.SetHour(Mathf.Min(23.98f, x * 24)); })),
                 D("voce a-capo", Nome("Telecamera libera", "Per camminare in mezzo alle case"), Bottone(null, "Vola", () => ApriFoto(false))),
             };
         }
 
         // --- I difetti ---
+
+        /// <summary>Torna a poco prima di un difetto, in pausa e da vicino. Un difetto di ciò che sta fermo si guarda e basta.</summary>
+        void Rivedi(Flaw d)
+        {
+            Porta(d.at);
+            if (!(d.after is double quando) || !cerca.IsCompleted || !cerca.Result.Contains(d)) return;
+            s.vista.Fissa(d.at, 20);
+            banco.linee |= Linee.Ingombri;
+            rivisto = d;
+            banco.fermo = true;
+            partita.gente.Rivivi(Banco.isola, quando);
+        }
+        Flaw rivisto;
+
+        /// <summary>Mentre si rivede un difetto: che cos'è, rivederlo da capo, e tornare a prima.</summary>
+        Nodo Rivedendo()
+        {
+            var g = partita.gente;
+            if (rivisto == null || g.Rivista == null && !g.Cerca) return null;
+            return D("isola-rivedi blocca", T(g.Cerca ? "Torno a quel momento…" : Grande(rivisto.text), "grassetto"),
+                T(g.Cerca ? "" : g.Vigile.Seconds is var x && banco.fermo ? "In pausa, tre secondi prima. Premi Riprendi, o vai avanti un passo alla volta" : "", "piccolo"),
+                D("riga", B("", () => { banco.fermo = true; g.Rivivi(Banco.isola, rivisto.after.Value); }, T("Rivedi")).Spento(g.Cerca).Guida("rivedi difetto"),
+                    B("", () => { g.Lascia(gioco); banco.fermo = false; rivisto = null; }, T("Torna a dove ero")).Guida("torna dal difetto")));
+        }
 
         void Porta(Pt dove) { s.vista.Fissa(dove, 40); banco.linee |= Linee.Difetti; banco.scelto = dove; if (Screen.height > Screen.width) foglio = Foglio.Niente; }
 
@@ -264,7 +294,7 @@ namespace Arrg.Gioco
             if (cerca.IsFaulted) return FoglioIsola("Difetti", T("La ricerca si è interrotta per un errore", "male"));
             if (d == null) return FoglioIsola("Difetti", T("Sto cercando, anche tra la gente che si muove…"));
             if (d.Count == 0) return FoglioIsola("Difetti", T("Nessun difetto trovato, nemmeno in una giornata intera di vita del paese."));
-            return FoglioIsola("Difetti", d.Take(60).Select((x, i) => B("voce", () => Porta(x.at), Nome(Inspector.NameOf(x.kind), Grande(x.text)), T("Vai", "vai")).Chiave("d" + i)).ToArray());
+            return FoglioIsola("Difetti", d.Take(60).Select((x, i) => B("voce", () => Rivedi(x), Nome(Inspector.NameOf(x.kind), Grande(x.text)), T("Vai", "vai")).Chiave("d" + i).Guida("vai difetto " + i)).ToArray());
         }
 
         // --- La prova in serie ---
@@ -288,7 +318,7 @@ namespace Arrg.Gioco
                 Casella("Giornata intera", "Fa vivere ogni isola dalla mattina alla mattina dopo: ci mette di più", r.gente, x => { r.gente = x; Banco.Salva(); }),
                 corre
                     ? D("voce a-capo", D("nome", Barra(c.fatte / (double)c.quante, $"{c.fatte} di {c.quante}"), T(c.Restano is double manca ? manca < 60 ? "Manca meno di un minuto" : $"Mancano circa {Math.Ceiling(manca / 60):0} minuti" : "Comincio…", "piccolo")), Bottone(null, "Ferma", c.Ferma).Guida("ferma serie"))
-                    : D("riga tasti", Bottone(null, $"Prova {tutteInsieme} {(tutteInsieme == 1 ? "isola" : "isole")}", () => { soloQuesti = null; primaRiga = 0; Collaudo.Parti(r.quante, r.gente, r.comeQuesta ? Banco.isola : null, quali); }, true, tutteInsieme == 0).Guida("comincia serie")),
+                    : D("riga tasti", Bottone(null, $"Prova {tutteInsieme} {(tutteInsieme == 1 ? "isola" : "isole")}", () => { soloQuesti = null; primaRiga = 0; Collaudo.Parti(r.quante, r.gente, r.comeQuesta ? Banco.isola : null, quali); banco.Sospendi(); }, true, tutteInsieme == 0).Guida("comincia serie")),
             };
             if (c != null)
             {
@@ -300,6 +330,7 @@ namespace Arrg.Gioco
                 if (tipi.Count > 0) parti.Add(Tasti(tipi.Select(g => Tasto($"{Inspector.NameOf(g.Key)}: {g.Count()}", () => { soloQuesti = soloQuesti == g.Key ? (Flaw.Kind?)null : g.Key; primaRiga = 0; }, soloQuesti == g.Key)).ToArray()));
                 var scelte = Filtrate();
                 if (scelte.Count > 0) parti.Add(Tasti(Tasto("Copia l'elenco", () => { Appunti.Testo = string.Join("\n", scelte.Select(e => e.ricetta.Code + "\t" + string.Join(", ", e.difetti.Select(d => d.text)))); s.Dici($"{scelte.Count} isole copiate"); })));
+                if (!corre && scelte.Count > 0) parti.Add(Esporta("Esporta questa prova", $"{scelte.Count} isole, una riga per ogni difetto", "serie", () => (scelte.Select(e => Solo(e.prova)).ToList(), c.fatte, c.errori)));
                 primaRiga = Mathf.Clamp(primaRiga, 0, Mathf.Max(0, scelte.Count - 1));
                 foreach (var e in scelte.Skip(primaRiga).Take(RigheInPagina))
                 {
@@ -309,7 +340,29 @@ namespace Arrg.Gioco
                 if (scelte.Count > RigheInPagina)
                     parti.Add(D("riga tasti", Bottone(null, "Prima", () => primaRiga -= RigheInPagina, false, primaRiga == 0), T($"{primaRiga + 1}–{Math.Min(scelte.Count, primaRiga + RigheInPagina)} di {scelte.Count}"), Bottone(null, "Dopo", () => primaRiga += RigheInPagina, false, primaRiga + RigheInPagina >= scelte.Count)));
             }
+            if (Archivio.Difettose > 0) parti.Add(Esporta("Esporta l'archivio", $"Tutte le {Archivio.Difettose} isole con difetti provate finora", "archivio", () => (Archivio.Prove(), Archivio.Quante, 0)));
             return FoglioIsola("Prova in serie", parti.ToArray());
+        }
+
+        // --- L'elenco dei difetti in un file ---
+
+        /// <summary>Con un filtro acceso si esportano solo i difetti di quel tipo.</summary>
+        static Report.Trial Solo(Report.Trial t) => soloQuesti == null ? t
+            : new Report.Trial { code = t.code, version = t.version, whole = t.whole, born = t.born, flaws = t.flaws.Where(f => f.kind == soloQuesti).ToList() };
+
+        Nodo Esporta(string nome, string sotto, string quale, Func<(List<Report.Trial> prove, int provate, int errori)> prendi)
+        {
+            Nodo Tipo(string tipo) => B("", () =>
+            {
+                try
+                {
+                    var (prove, provate, errori) = prendi();
+                    var testo = tipo == "csv" ? Report.Csv(prove) : Report.Json(prove, quale, provate, errori, Application.version);
+                    s.Dici(Consegna.File($"Difetti {quale} {DateTime.Now:yyyy-MM-dd HH.mm.ss}.{tipo}", testo, tipo == "csv" ? "text/csv" : "application/json"), 6);
+                }
+                catch (Exception e) { Debug.LogException(e); s.Dici("Non riesco a salvare il file", 5); }
+            }, T(tipo.ToUpper())).Guida($"esporta {quale} {tipo}");
+            return D("voce a-capo", Nome(nome, sotto), D("riga", Tipo("csv"), Tipo("json")));
         }
     }
 }

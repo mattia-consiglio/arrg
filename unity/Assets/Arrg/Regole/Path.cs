@@ -123,9 +123,13 @@ namespace Arrg.Regole
             return true;
         }
 
-        static float[] cost = new float[0];
-        static int[] previous = new int[0];
-        static readonly Queue open = new Queue();
+        // Uno per filo: le isole di prova cercano strade mentre il gioco cerca le sue.
+        [ThreadStatic] static float[] costs;
+        static float[] cost { get => costs ??= new float[0]; set => costs = value; }
+        [ThreadStatic] static int[] previouses;
+        static int[] previous { get => previouses ??= new int[0]; set => previouses = value; }
+        [ThreadStatic] static Queue opens;
+        static Queue open => opens ??= new Queue();
 
         /// <summary>`rocks`: ciò che ingombra il mare per un po', come le torri, con lo spazio che serve attorno.</summary>
         public List<Pt> Find(Pt from, Pt to, List<Circle> rocks = null)
@@ -138,7 +142,8 @@ namespace Arrg.Regole
             if (Clear(from, goal, round)) return new List<Pt> { goal };
 
             int start = FreeCell(from), end = FreeCell(goal);
-            if (cost.Length < n * n) { cost = new float[n * n]; previous = new int[n * n]; }
+            if (Waters.cost.Length < n * n) { Waters.cost = new float[n * n]; Waters.previous = new int[n * n]; }
+            var (cost, previous, open) = (Waters.cost, Waters.previous, Waters.open);
             for (var i = 0; i < n * n; i++) { cost[i] = float.PositiveInfinity; previous[i] = -1; }
             open.Reset();
             open.Push(start, 0);

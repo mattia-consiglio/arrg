@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Arrg.Regole;
+using Arrg.Regole.Isole;
 using UnityEngine;
 
 namespace Arrg.Gioco
@@ -11,7 +12,7 @@ namespace Arrg.Gioco
     /// <summary>Le isole già provate, su un file di testo: una riga per prova, e vale l'ultima. Così si possono riprovare dopo una correzione.</summary>
     public static class Archivio
     {
-        public sealed class Voce { public string codice, versione, difetti; public bool gente; }
+        public sealed class Voce { public string codice, versione, difetti, tutto; public bool gente; }
 
         static readonly Dictionary<string, Voce> voci = new Dictionary<string, Voce>();
         static readonly StringBuilder nuove = new StringBuilder();
@@ -28,7 +29,7 @@ namespace Arrg.Gioco
             foreach (var riga in File.ReadLines(file))
             {
                 var p = riga.Split('|');
-                if (p.Length == 4 && Recipe.Read(p[0], out _) != null) voci[Chiave(p[0])] = new Voce { codice = p[0], versione = p[1], gente = p[2] == "1", difetti = p[3] };
+                if (p.Length >= 4 && Recipe.Read(p[0], out _) != null) voci[Chiave(p[0])] = new Voce { codice = p[0], versione = p[1], gente = p[2] == "1", difetti = p[3], tutto = p.Length > 4 ? p[4] : null };
             }
         }
 
@@ -44,17 +45,31 @@ namespace Arrg.Gioco
         }
 
         /// <summary>Segna com'è andata e restituisce com'era andata l'ultima volta, se era già stata provata.</summary>
-        public static Voce Segna(Recipe r, bool gente, string difetti, string versione)
+        public static Voce Segna(Report.Trial prova)
         {
-            var v = new Voce { codice = r.Code, versione = versione, gente = gente, difetti = difetti };
+            var difetti = string.Join(",", prova.flaws.Select(d => d.kind).Distinct());
+            var v = new Voce { codice = prova.code, versione = prova.version, gente = prova.whole, difetti = difetti, tutto = Report.Pack(prova) };
             lock (voci)
             {
                 voci.TryGetValue(Chiave(v.codice), out var prima);
                 voci[Chiave(v.codice)] = v;
-                nuove.Append(v.codice).Append('|').Append(versione).Append('|').Append(gente ? '1' : '0').Append('|').Append(difetti).Append('\n');
+                nuove.Append(v.codice).Append('|').Append(v.versione).Append('|').Append(v.gente ? '1' : '0').Append('|').Append(difetti).Append('|').Append(v.tutto).Append('\n');
                 if (nuove.Length > 20000) Scrivi();
                 return prima;
             }
+        }
+
+        /// <summary>Le isole con difetti, con l'ultima prova di ognuna. Di quelle provate prima che si segnasse tutto si sa solo il tipo dei difetti.</summary>
+        public static List<Report.Trial> Prove()
+        {
+            Apri();
+            lock (voci) return voci.Values.Where(v => v.difetti != "").Select(v =>
+            {
+                var t = v.tutto != null ? Report.Unpack(v.tutto) : new Report.Trial();
+                if (t.flaws.Count == 0) foreach (var nome in v.difetti.Split(',')) if (System.Enum.TryParse(nome, out Flaw.Kind k)) t.flaws.Add(new Flaw { kind = k, text = "" });
+                (t.code, t.version, t.whole) = (v.codice, v.versione, v.gente);
+                return t;
+            }).ToList();
         }
 
         public static void Scrivi()

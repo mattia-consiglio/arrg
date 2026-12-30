@@ -3,6 +3,46 @@ using System.Collections.Generic;
 
 namespace Arrg.Regole.Isole
 {
+    /// <summary>La forma vera di un modello vista dall'alto, ad altezza d'uomo, precisa a pochi centimetri. Il dentro chiuso è pieno.</summary>
+    public sealed class Shape
+    {
+        readonly double cell;
+        readonly int x0, z0, w, h;
+        readonly bool[] full;
+
+        public Shape(double cell, int x0, int z0, int w, int h, byte[] bits)
+        {
+            // Un giro di caselle vuote attorno: da lì si riempie tutto ciò che è aperto.
+            (this.cell, this.x0, this.z0, this.w, this.h) = (cell, x0 - 1, z0 - 1, w + 2, h + 2);
+            full = new bool[this.w * this.h];
+            Array.Fill(full, true);
+            var todo = new Stack<int>();
+            bool Solid(int i, int j) => i > 0 && j > 0 && i <= w && j <= h && (bits[((j - 1) * w + i - 1) >> 3] >> (((j - 1) * w + i - 1) & 7) & 1) != 0;
+            full[0] = false; todo.Push(0);
+            while (todo.Count > 0)
+            {
+                int k = todo.Pop(), i = k % this.w, j = k / this.w;
+                void Go(int a, int b) { if (a < 0 || b < 0 || a >= this.w || b >= this.h || !full[b * this.w + a] || Solid(a, b)) return; full[b * this.w + a] = false; todo.Push(b * this.w + a); }
+                Go(i + 1, j); Go(i - 1, j); Go(i, j + 1); Go(i, j - 1);
+            }
+        }
+
+        /// <summary>Quanto manca al bordo da un punto del modello: positivo fuori, negativo dentro. Oltre `reach` non si cerca.</summary>
+        public double Gap(double x, double z, double reach)
+        {
+            double u = x / cell - x0, v = z / cell - z0, n = reach / cell;
+            if (u < -n || v < -n || u > w + n || v > h + n) return reach;
+            int i = (int)Math.Floor(u), j = (int)Math.Floor(v), m = (int)Math.Ceiling(n);
+            bool At(int a, int b) => a >= 0 && b >= 0 && a < w && b < h && full[b * w + a];
+            var inside = At(i, j);
+            var best = n;
+            for (var b = j - m; b <= j + m; b++)
+                for (var a = i - m; a <= i + m; a++)
+                    if (At(a, b) != inside) best = Math.Min(best, M.Hypot(Math.Max(0, Math.Max(a - u, u - a - 1)), Math.Max(0, Math.Max(b - v, v - b - 1))));
+            return (inside ? -best : best) * cell;
+        }
+    }
+
     /// <summary>Dove una persona non può stare. La pianta di ogni cosa si legge dal suo stesso modello: un edificio nuovo ingombra giusto senza scriverlo da nessuna parte.</summary>
     public sealed class Obstacles
     {
@@ -14,6 +54,33 @@ namespace Arrg.Regole.Isole
 
         /// <summary>La pianta di un modello: le caselle da 25 cm occupate attorno al suo centro, con il modello non girato. La dà chi conosce i modelli.</summary>
         public static Func<string, Pt[]> Footprint;
+
+        /// <summary>La forma precisa di un modello. La dà chi conosce i modelli.</summary>
+        public static Func<string, Shape> Outline;
+        static readonly Dictionary<string, Shape> shapes = new Dictionary<string, Shape>();
+        static Shape ShapeOf(string model) { lock (shapes) return shapes.TryGetValue(model, out var s) ? s : shapes[model] = Outline?.Invoke(model); }
+
+        /// <summary>Quanto spazio c'è tra un punto e la cosa più vicina, con la sua forma vera: negativo se ci sta dentro. Oltre `reach` non si cerca.</summary>
+        public double Gap(double x, double z, double reach, out Prop what)
+        {
+            what = null;
+            var least = reach;
+            if (!zones.TryGetValue(Key((int)Math.Floor(x / Zone), (int)Math.Floor(z / Zone)), out var list)) return reach;
+            foreach (var p in list)
+            {
+                double dx = x - p.x, dz = z - p.z;
+                double gap;
+                if (!double.IsNaN(p.trunk)) gap = M.Hypot(dx, dz) - p.trunk;
+                else
+                {
+                    if (dx * dx + dz * dz > Reach * Reach || ShapeOf(p.model) is not Shape s) continue;
+                    double sin = Math.Sin(p.yaw), cos = Math.Cos(p.yaw);
+                    gap = s.Gap((dx * cos - dz * sin) / p.scale, (dx * sin + dz * cos) / p.scale, reach / p.scale) * p.scale;
+                }
+                if (gap < least) (least, what) = (gap, p);
+            }
+            return least;
+        }
 
         static readonly Dictionary<string, Pt[]> plans = new Dictionary<string, Pt[]>();
         /// <summary>La pianta con il dentro riempito: in un edificio chiuso, come la torre del faro, non ci si può andare.</summary>
@@ -48,6 +115,8 @@ namespace Arrg.Regole.Isole
         readonly HashSet<long> seen = new HashSet<long>();
         readonly HashSet<Prop> done = new HashSet<Prop>();
         public Obstacles(Func<Pt, double> ground) { this.ground = ground; }
+        /// <summary>Tiene conto anche della forma precisa delle cose, oltre che delle caselle.</summary>
+        public bool Fine;
 
         static long Key(int i, int j) => (long)(i + 32768) * 65536 + (j + 32768);
 
@@ -81,7 +150,8 @@ namespace Arrg.Regole.Isole
             for (var a = -n; a <= n; a++)
                 for (var b = -n; b <= n; b++)
                     if (M.Hypot((i + a) * Cell - x, (j + b) * Cell - z) <= room && cells.Contains(Key(i + a, j + b))) return true;
-            return false;
+            // Le caselle arrotondano: dove passa una persona conta anche la forma vera.
+            return Fine && room > 0.3 && room < 0.6 && Gap(x, z, room - 0.06, out _) < room - 0.061;
         }
 
         /// <summary>Questo punto è proprio dentro qualcosa?</summary>

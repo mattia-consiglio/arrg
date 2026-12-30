@@ -290,6 +290,8 @@ namespace Arrg.Gioco
         /// <summary>Ciuffi d'erba, legni sulla spiaggia, scogli: le cose piccole che riempiono il terreno.</summary>
         void Sparpaglia(Surface s, double roccia, double x, double z, double passo, Action<string, double, double, double, double, double, double, bool> metti)
         {
+            // I blocchi delle scogliere li decide chi dispone l'isola, che sa dove passano le strade.
+            if (terra.crags.TryGetValue((M.RoundInt(x / Land.Grain), M.RoundInt(z / Land.Grain)), out var blocco)) metti(blocco.model, blocco.x, blocco.y, blocco.z, blocco.yaw, blocco.scale, 1, false);
             var sorte = Noise.Hash(x * 1.7 + 3, z * 2.3 + 1);
             double px = x + (Noise.Hash(x * 10, z * 10, 1) - 0.5) * passo, pz = z + (Noise.Hash(x * 10, z * 10, 2) - 0.5) * passo, giro = Noise.Hash(x * 10, z * 10, 3) * M.TAU, quale = Noise.Hash(x * 10, z * 10, 4), taglia = Noise.Hash(x * 10, z * 10, 5);
             if (s.y > 0.6 && s.y < 12 && s.sand < 0.3 && s.soil < 0.3 && roccia < 0.3)
@@ -300,20 +302,7 @@ namespace Arrg.Gioco
             else if (s.cliff > 0.45 && Math.Abs(s.inland) < 1.6 && sorte < 0.16)
             {
                 var scala = 0.55 + taglia * 0.5;
-                if (quale >= 0.3) { metti("terreno/scoglio" + (1 + (int)(taglia * 2)), px, Math.Min(s.y, 0.1) - 0.3, pz, giro, scala, 1, false); return; }
-                // Una scogliera guarda il mare con la sua faccia di roccia e tiene il retro, che è piatto, dentro la terra. In cima arriva poco sopra il prato che ha dietro.
-                double dentro = terra.Coast(px, pz).inland, vx = terra.Coast(px - 1.5, pz).inland - terra.Coast(px + 1.5, pz).inland, vz = terra.Coast(px, pz - 1.5).inland - terra.Coast(px, pz + 1.5).inland, quanto = M.Hypot(vx, vz);
-                if (quanto < 0.6) return;
-                (vx, vz) = (vx / quanto, vz / quanto);
-                // Ai capi, dove la roccia lascia il posto alla spiaggia, un blocco sporgerebbe sulla sabbia.
-                foreach (var lato in new[] { -2.4, 2.4 }) if (terra.At(px + vz * lato * scala, pz - vx * lato * scala).cliff < 0.3) return;
-                // Su una punta stretta si vedrebbe il retro piatto, e davanti alla sabbia resterebbe sospeso.
-                var dietro = terra.At(px - vx * 4 * scala, pz - vz * 4 * scala);
-                if (dietro.inland < 2.6 * scala || dietro.sand > 0.6) return;
-                var via = dentro - scala * (0.7 + quale * 2);
-                (px, pz) = (px + vx * via, pz + vz * via);
-                var prato = (terra.At(px - vx * 3 * scala, pz - vz * 3 * scala).y + terra.At(px - vx * scala, pz - vz * scala).y) / 2;
-                metti("terreno/scogliera" + (1 + (int)(taglia * 3)), px, M.Clamp(prato + 0.12 - 4.2 * scala, -2.2, -0.3), pz, Math.Atan2(vx, vz) + (giro / M.TAU - 0.5) * 0.5, scala, 1, false);
+                if (quale >= 0.3) metti("terreno/scoglio" + (1 + (int)(taglia * 2)), px, Math.Min(s.y, 0.1) - 0.3, pz, giro, scala, 1, false);
             }
         }
 

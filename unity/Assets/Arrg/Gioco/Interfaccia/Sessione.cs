@@ -42,7 +42,7 @@ namespace Arrg.Gioco
         int righe;
         public int? livelloNuovo;
         public (int mare, bool finale, Tally conto)? vittoria;
-        public (double secondi, double venduto, double casse)? lontano;
+        public (Arrg.Regole.Absence via, double casse)? lontano;
         public Bill manca;
 
         public int? rotta, scelto;

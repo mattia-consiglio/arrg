@@ -60,7 +60,7 @@ namespace Arrg.Regole.Isole
         public PropKind kind;
         public Pt At => new Pt(x, z);
     }
-    public enum PropKind { Plant, Rock, House, Pier, Tower, Slip, Depot, Work, Annex, Mill, Stump, Barrels }
+    public enum PropKind { Plant, Rock, House, Pier, Tower, Slip, Depot, Work, Annex, Mill, Stump, Barrels, Crag }
 
     public struct Area { public double x0, x1, z0, z1; }
     /// <summary>Un campo da seminare. `Lift` è la quota del terreno rispetto al centro.</summary>
@@ -102,7 +102,7 @@ namespace Arrg.Regole.Isole
         public static readonly (double inland, double side)[] FieldsAt = { (30, -13), (30, 5), (43, -4) };
         static readonly (double, double)[] annexes = { (29, 19), (29, -27), (22, 21), (42, 17), (44, -21), (50, 4), (20, -24) };
         /// <summary>Da dove guarda la camera, che non gira mai.</summary>
-        const double Viewer = Math.PI / 4;
+        internal const double Viewer = Math.PI / 4;
 
         sealed class Flat { public double x, z, r, y = double.NaN; public bool site; public Port port; public Quarter quarter; public Pt At => new Pt(x, z); }
         struct Lane { public Pt a, b; public double wide; public int way; }
@@ -265,7 +265,7 @@ namespace Arrg.Regole.Isole
             biome = (int)island.biome;
             trails = Tidier ? new Trails(OnFoot, 1.6, (a, b) => !Bars(a, b, 0.9)) : new Trails(OnFoot);
             alleys = new Trails(InTown, 0.8, (a, b) => !Bars(a, b, 0.5));
-            obstacles = new Obstacles(Ground);
+            obstacles = new Obstacles(Ground) { Fine = Facaded };
             walks = new Trails(Passage, 0.8, (a, b) => obstacles.Clear(a, b, Elbows));
             quarters = ports.Where(p => p.islandId == island.id).Select(MakeQuarter).ToList();
             foreach (var q in quarters) while (q.port.shipyard && q.slip < 18 && Ground(q.At(q.slip - 4, SlipSide)) < 0.5) q.slip++;
@@ -300,9 +300,78 @@ namespace Arrg.Regole.Isole
             foreach (var q in quarters) Settle(q);
             foreach (var d in depots) Add("edifici/magazzino1", d.spot, d.yaw, 4.8, 0.42, PropKind.Depot);
             PlantTrees();
+            if (Facaded) props.RemoveAll(p => p.kind == PropKind.Plant && InPond(p.At));
             foreach (var p in props) obstacles.Add(p);
+            PlaceCrags();
             if (Tidier) foreach (var o in pools) obstacles.Add(new Prop { x = o.at.x, z = o.at.z, trunk = Pond });
             trails.Forget();
+        }
+
+        // --- I blocchi di roccia lungo le scogliere ---
+
+        /// <summary>Quanto dista un punto del terreno dal prossimo, da vicino: a ogni punto può toccare un blocco.</summary>
+        public const double Grain = 0.8;
+        /// <summary>I blocchi, con il punto del terreno da cui nascono.</summary>
+        public readonly Dictionary<(int, int), Prop> crags = new Dictionary<(int, int), Prop>();
+        static readonly bool careless = Environment.GetEnvironmentVariable("SCOGLIERE") == "prima";
+
+        void PlaceCrags()
+        {
+            var far = (int)Math.Ceiling((island.radius + 4) / Grain);
+            int ci = M.RoundInt(island.center.x / Grain), cj = M.RoundInt(island.center.z / Grain);
+            for (var j = cj - far; j <= cj + far; j++)
+                for (var i = ci - far; i <= ci + far; i++)
+                {
+                    double x = i * Grain, z = j * Grain;
+                    if (Noise.Hash(x * 1.7 + 3, z * 2.3 + 1) >= 0.16 || Noise.Hash(x * 10, z * 10, 4) >= 0.3) continue;
+                    var s = At(x, z);
+                    if (s.cliff <= 0.45 || Math.Abs(s.inland) >= 1.6 || s.y > 0.6 && s.y < 12 && s.sand < 0.3 && s.soil < 0.3 && Bare(x, z, s) < 0.3) continue;
+                    // Dove coprirebbe una strada, un campo o un edificio se ne prova uno più piccolo, e poi si lascia la roccia del terreno.
+                    foreach (var less in new[] { 1, 0.75, 0.55 })
+                        if (Crag(x, z, less) is Prop crag && (careless || Spare(crag))) { crags[(i, j)] = crag; break; }
+                }
+            if (Facaded) foreach (var c in crags.Values) obstacles.Add(c);
+        }
+
+        /// <summary>Quanta roccia si vede in un punto del terreno.</summary>
+        double Bare(double x, double z, Surface s)
+        {
+            if (s.y < 0) return s.cliff;
+            double dx = (At(x + Grain, z).y - At(x - Grain, z).y) / (2 * Grain), dz = (At(x, z + Grain).y - At(x, z - Grain).y) / (2 * Grain), ny = 1 / Math.Sqrt(dx * dx + dz * dz + 1);
+            return Math.Max(s.cliff * Noise.Smooth(0.98, 0.8, ny), Noise.Smooth(0.86, 0.68, ny));
+        }
+
+        /// <summary>Una scogliera guarda il mare con la sua faccia di roccia e tiene il retro, che è piatto, dentro la terra. In cima arriva poco sopra il prato che ha dietro.</summary>
+        Prop Crag(double x, double z, double less)
+        {
+            double Luck(int k) => Noise.Hash(x * 10, z * 10, k);
+            double px = x + (Luck(1) - 0.5) * Grain, pz = z + (Luck(2) - 0.5) * Grain, size = Luck(5), scale = (0.55 + size * 0.5) * less;
+            double inside = Coast(px, pz).inland, vx = Coast(px - 1.5, pz).inland - Coast(px + 1.5, pz).inland, vz = Coast(px, pz - 1.5).inland - Coast(px, pz + 1.5).inland, far = M.Hypot(vx, vz);
+            if (far < 0.6) return null;
+            (vx, vz) = (vx / far, vz / far);
+            // Ai capi, dove la roccia lascia il posto alla spiaggia, un blocco sporgerebbe sulla sabbia.
+            foreach (var side in new[] { -2.4, 2.4 }) if (At(px + vz * side * scale, pz - vx * side * scale).cliff < 0.3) return null;
+            // Su una punta stretta si vedrebbe il retro piatto, e davanti alla sabbia resterebbe sospeso.
+            var behind = At(px - vx * 4 * scale, pz - vz * 4 * scale);
+            if (behind.inland < 2.6 * scale || behind.sand > 0.6) return null;
+            var off = inside - scale * (0.7 + Luck(4) * 2);
+            (px, pz) = (px + vx * off, pz + vz * off);
+            var lawn = (At(px - vx * 3 * scale, pz - vz * 3 * scale).y + At(px - vx * scale, pz - vz * scale).y) / 2;
+            return new Prop { model = "terreno/scogliera" + (1 + (int)(size * 3)), kind = PropKind.Crag, x = px, y = M.Clamp(lawn + 0.12 - 4.2 * scale, -2.2, -0.3), z = pz, yaw = Math.Atan2(vx, vz) + (Luck(3) - 0.5) * 0.5, scale = scale };
+        }
+
+        /// <summary>Quanto si tiene lontano un blocco da dove si cammina.</summary>
+        const double CragRoom = 0.7;
+        bool Spare(Prop crag)
+        {
+            foreach (var (i, j) in Obstacles.Spread(crag))
+            {
+                var p = new Pt(i * Obstacles.Cell, j * Obstacles.Cell);
+                if (OnPath(p, CragRoom) || Barred(p, CragRoom)) return false;
+                foreach (var f in fields) if (InField(f, p)) return false;
+                foreach (var c in yards) if (M.Hypot(c.x - p.x, c.z - p.z) < c.r) return false;
+            }
+            return true;
         }
 
         Quarter MakeQuarter(Port port)
@@ -355,6 +424,10 @@ namespace Arrg.Regole.Isole
 
         internal bool Tidier => island.rules >= 3;
 
+        // --- Regole 4: gli ingressi guardano chi gioca, e nessun edificio ne copre un altro ---
+
+        internal bool Facaded => island.rules >= 4;
+
         /// <summary>Un sentiero che si allarga di `room` toccherebbe un edificio, qui?</summary>
         bool Barred(Pt p, double room)
         {
@@ -406,8 +479,29 @@ namespace Arrg.Regole.Isole
                 foreach (var f in sown) if (InField(f, p)) return false;
             }
             for (var i = 0; i < b.plan.cells.Length; i += 5) { var p = b.World(b.plan.cells[i]); if (Coast(p.x, p.z).inland < dry) return false; }
+            return !Facaded || Shows(b);
+        }
+
+        /// <summary>Messo qui si vede il suo ingresso, e si vedono ancora quelli degli altri?</summary>
+        bool Shows(Block b)
+        {
+            double High(Block o) => At(o.at.x, o.at.z).y;
+            var y = High(b);
+            var mine = 0;
+            foreach (var o in bodies)
+            {
+                if (M.Distance(o.at, b.at) > 40) continue;
+                var over = High(o) - y;
+                mine |= Sight.Veil(b, o, over + 0.6);
+                if (Sight.Lost(mine)) return false;
+                var his = Sight.Veil(o, b, 0.6 - over);
+                if (his == 0) continue;
+                foreach (var other in bodies) if (other != o && M.Distance(other.at, o.at) < 40) his |= Sight.Veil(o, other, High(other) - High(o) + 0.6);
+                if (Sight.Lost(his)) return false;
+            }
             return true;
         }
+
         void Put(Block b, Circle yard) { bodies.Add(b); yards.Add(yard); }
 
         /// <summary>Dal posto preferito in fuori, a cerchi.</summary>
@@ -491,7 +585,7 @@ namespace Arrg.Regole.Isole
             }
             // Una casa per paese a giro, così nessuno resta senza.
             foreach (var q in quarters) q.homes = new List<Home>();
-            var spots = quarters.ToDictionary(q => q, q => new Queue<(double, double)>(homesAt.Concat(moreHomes)));
+            var spots = quarters.ToDictionary(q => q, q => new Queue<(double, double)>(homesAt.Concat(moreHomes).Concat(Facaded ? Around((20, 0), 36).Skip(1).Where(s => s.inland > 6) : new (double, double)[0])));
             for (var more = true; more;)
             {
                 more = false;
@@ -502,6 +596,8 @@ namespace Arrg.Regole.Isole
                     {
                         var (inland, side) = spots[q].Dequeue();
                         var h = HomeAt(q, q.homes.Count, inland, side);
+                        // Verso la strada quanto si può, ma con la porta in vista.
+                        if (Facaded) h.yaw = Showing(h.yaw);
                         var b = new Block("edifici/casa", h.at, h.yaw);
                         var yard = Ahead(b, h.yaw, 1.1);
                         if (!Fits(b, yard, 1.7, 1.8)) continue;
@@ -890,9 +986,9 @@ namespace Arrg.Regole.Isole
                     for (var i = -40; i <= 40; i++) for (var j = -40; j <= 40; j++) { var p = new Pt(gate.x + i * 1.5, gate.z + j * 1.5); if (Coast(p.x, p.z).inland > 4) spots.Add(p); }
                     foreach (var p in spots.OrderBy(p => M.Distance(p, gate)))
                     {
-                        for (var k = 0; k < 16 && q.depot == null; k++)
+                        for (var k = 0; k < (Facaded ? 9 : 16) && q.depot == null; k++)
                         {
-                            var yaw = k * M.TAU / 16;
+                            var yaw = Facaded ? Viewer + (k % 2 == 0 ? 1 : -1) * ((k + 1) / 2) * 0.21 : k * M.TAU / 16;
                             var yard = Facing(p, yaw, 0, 6.2);
                             if (Fits(new Block("edifici/magazzino1", p, yaw), new Circle(yard, 1.4), 1.2)) q.depot = Raise(p, yaw, yard);
                         }

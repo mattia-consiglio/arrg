@@ -23,8 +23,56 @@ namespace Arrg.Regole
         public double chance;
         /// <summary>Secondi di navigazione di ogni tratto.</summary>
         public double[] times;
+        /// <summary>Quanto si rischia in ogni tratto.</summary>
+        public double[] risks;
         /// <summary>Non attraversa nessuna zona di caccia, e non tocca porti nemici.</summary>
         public bool quiet;
+    }
+
+    /// <summary>Un tratto percorso a gioco chiuso.</summary>
+    public sealed class Passage
+    {
+        readonly List<Pt> path;
+        readonly Pt from;
+        readonly double speed;
+        /// <summary>Secondi del tratto, quanti ne sono passati, e a quale la nave viene affondata.</summary>
+        public readonly double total;
+        public double gone, sinks = double.PositiveInfinity;
+
+        const double Handling = 3.7;
+
+        public Passage(Pt from, List<Pt> path, double speed)
+        {
+            (this.from, this.path, this.speed) = (from, new List<Pt>(path), Math.Max(0.5, speed));
+            var at = from;
+            var length = 0.0;
+            foreach (var p in path) { length += M.Distance(at, p); at = p; }
+            // Salpare, virare e accostare costa qualche secondo in più della strada: misurato a gioco aperto.
+            total = length / this.speed + (length > 30 ? Handling : length / 30 * Handling);
+            this.speed = total > 0 ? length / total : this.speed;
+        }
+
+        public void Place(Ship ship)
+        {
+            var left = gone * speed;
+            var at = from;
+            for (var i = 0; i < path.Count; i++)
+            {
+                var d = M.Distance(at, path[i]);
+                if (left < d)
+                {
+                    ship.At = new Pt(at.x + (path[i].x - at.x) * left / d, at.z + (path[i].z - at.z) * left / d);
+                    ship.heading = M.HeadingTo(at, path[i]);
+                    ship.speed = speed;
+                    ship.path = path.GetRange(i, path.Count - i);
+                    return;
+                }
+                left -= d;
+                at = path[i];
+            }
+            ship.At = at;
+            ship.path = new List<Pt>();
+        }
     }
 
     /// <summary>Le navi del giocatore che lavorano da sole.</summary>
@@ -33,6 +81,8 @@ namespace Arrg.Regole
         /// <summary>Soste: il minimo per scaricare e il massimo ad aspettare che ci sia merce.</summary>
         const double MinStop = 4, MaxStop = 20;
         const double Repair = 0.02;
+        /// <summary>Quanti incontri previsti finiscono con la nave affondata: di solito il mercantile scappa. Misurato a gioco aperto.</summary>
+        const double Fatal = 0.05;
         /// <summary>Quanto cala il rischio per ogni nave di scorta.</summary>
         public const double Escorted = 0.55;
         /// <summary>Quanto cresce il rischio con l'oro a bordo: ai mostri non interessa, ai cacciatori sì.</summary>
@@ -111,6 +161,7 @@ namespace Arrg.Regole
             bool Loaded(int leg) => trips.Any(t => t.from < t.to ? t.from <= leg && leg < t.to : leg >= t.from || leg < t.to);
             var exposure = 0.0;
             var times = new double[legs.Count];
+            var risks = new double[legs.Count];
             var guarded = M.Pow(Escorted, escorts);
             for (var i = 0; i < legs.Count; i++)
             {
@@ -134,11 +185,12 @@ namespace Arrg.Regole
                     }
                     at = to;
                 }
+                risks[i] = exposure - risks.Take(i).Sum();
             }
             route.planKey = key;
             return route.plan = new RoutePlan
             {
-                legs = legs, times = times, seconds = Lasting(stops, times), chance = Math.Min(0.99, M.Exp(-exposure)),
+                legs = legs, times = times, risks = risks, seconds = Lasting(stops, times), chance = Math.Min(0.99, M.Exp(-exposure)),
                 quiet = exposure == 0 && !stops.Exists(s => portOf(s.portId).owner == Owner.Enemy),
             };
         }
@@ -240,7 +292,8 @@ namespace Arrg.Regole
             var port = portOf(stop.portId);
             if (route.waiting == null)
             {
-                if (M.Distance(ship, Berth(port, route)) < (ship.path.Count > 0 ? Berthed : Crowded))
+                var held = !game.away && Held(route, ship, dt);
+                if (M.Distance(ship, Berth(port, route)) < (held ? 3 * Crowded : ship.path.Count > 0 ? Berthed : Crowded))
                 {
                     ship.path = new List<Pt>();
                     route.waiting = 0;
@@ -266,6 +319,31 @@ namespace Arrg.Regole
             if (route.waiting < MinStop || ship.hp < stats.maxHp || Awaited(route) != null || Lingers(route) > 0) return;
             if (stop.load != null && stop.least == 0 && route.waiting < MaxStop && Progress.CargoUsed(ship.cargo) < stats.hold / 2 && Progress.UnitsOf(ship.cargo, stop.load.Value) < Cap(route.stops, route.next)) return;
             Depart(route, ship);
+        }
+
+        /// <summary>
+        /// Una nave ferma in mezzo al mare non deve restarci: prima cerca un'altra strada attorno a chi la blocca, poi si stacca dalla costa.
+        /// Vero se nemmeno così si è mossa: allora vicino al porto vale come arrivata, e altrove riprende poco più avanti.
+        /// </summary>
+        bool Held(Route route, Ship ship, double dt)
+        {
+            if (M.Distance(ship, route.mark) > 3) { (route.mark, route.idle) = (ship, 0); return false; }
+            route.idle += dt;
+            if (route.idle < 5) return false;
+            route.idle = 0;
+            if (M.Distance(ship, route.stuck) > 12) (route.stuck, route.tries) = (ship, 0);
+            var goal = Berth(portOf(route.stops[route.next].portId), route);
+            var room = Data.RadiusOf(ship) + (route.tries == 0 ? 4 : 9);
+            var rocks = game.world.ships.Where(o => o != ship && o.speed < 2 && M.Distance(o, ship) < 60 && M.Distance(o, goal) > Data.RadiusOf(o) + room).Select(o => new Circle(o, Data.RadiusOf(o) + room)).ToList();
+            if (++route.tries > 1) ship.At = game.navigator.NearestSea(ship);
+            ship.path = game.navigator.Find(ship, goal, rocks);
+            if (route.tries < 4) return false;
+            route.tries = 0;
+            if (M.Distance(ship, goal) < 3 * Crowded) return true;
+            var ahead = ship.path[0];
+            var part = Math.Min(1, 25 / Math.Max(1, M.Distance(ship, ahead)));
+            ship.At = game.navigator.NearestSea(new Pt(ship.x + (ahead.x - ship.x) * part, ship.z + (ahead.z - ship.z) * part));
+            return false;
         }
 
         void Depart(Route route, Ship ship)
@@ -444,31 +522,59 @@ namespace Arrg.Regole
         }
 
         /// <summary>
-        /// Le rotte senza pericoli lavorano anche a gioco chiuso, senza muovere le navi
-        /// sulla mappa. Le altre restano ferme: nessuno perde una nave mentre non gioca.
+        /// I mercantili a gioco chiuso: gli stessi giri, le stesse soste e gli stessi scambi, senza muovere le navi un metro alla volta.
+        /// Chi attraversa una zona di caccia rischia quanto dice il suo piano. Senza `risky` partono solo le rotte tranquille.
         /// </summary>
-        public void AwayStep(double dt, Dictionary<Route, double> timers, List<Route> routes)
+        public void AwayStep(double dt, Dictionary<Route, Passage> trips, List<Route> routes, bool risky, Absence report)
         {
             foreach (var route in routes)
             {
                 var ship = ShipOf(route);
-                if (ship == null || route.stops.Count < 2) continue;
-                var plan = Plan(route);
-                if (!plan.quiet) continue;
-                timers.TryGetValue(route, out var left);
-                timers[route] = left -= dt;
-                if (left > 0) continue;
-                // Una nave che aspettava il carico ha già scaricato.
-                if (route.waiting == null) Unload(route, ship);
-                Load(route, ship);
-                ship.At = Berth(portOf(route.stops[route.next].portId), route);
-                ship.path = new List<Pt>();
-                ship.speed = 0;
-                route.waiting = 0;
-                if (Awaited(route) != null) continue;
-                route.next = (route.next + 1) % route.stops.Count;
-                route.waiting = null;
-                timers[route] = plan.seconds / plan.legs.Count;
+                if (ship == null) { trips.Remove(route); continue; }
+                if (route.stops.Count < 2 || !risky && !Plan(route).quiet) continue;
+                route.fleeing = false;
+                if (route.waiting == null)
+                {
+                    if (!trips.TryGetValue(route, out var trip))
+                    {
+                        if (ship.path.Count == 0) Resume(route, ship);
+                        trips[route] = trip = new Passage(ship, ship.path, Data.StatsFor(ship).speed);
+                        // Il pericolo del tratto vale per la parte che manca.
+                        var leg = (route.next + route.stops.Count - 1) % route.stops.Count;
+                        var plan = Plan(route);
+                        var risk = Fatal * plan.risks[leg] * Math.Min(1, trip.total / Math.Max(1, plan.times[leg]));
+                        if (risk > 0 && game.Random() > M.Exp(-risk)) trip.sinks = trip.total * game.Random();
+                    }
+                    trip.gone += dt;
+                    if (trip.gone >= trip.sinks)
+                    {
+                        trips.Remove(route);
+                        game.world.Remove(s => s == ship);
+                        game.yard.Mourn(ship);
+                        report.lost++;
+                        continue;
+                    }
+                    if (trip.gone < trip.total) continue;
+                    trips.Remove(route);
+                    ship.At = Berth(portOf(route.stops[route.next].portId), route);
+                    ship.path = new List<Pt>();
+                    ship.speed = 0;
+                }
+                Guide(route, ship, dt);
+            }
+        }
+
+        /// <summary>Alla fine ogni mercantile in viaggio sta nel punto della rotta a cui era arrivato.</summary>
+        public void Settle(Dictionary<Route, Passage> trips)
+        {
+            foreach (var pair in trips)
+            {
+                var ship = ShipOf(pair.Key);
+                if (ship == null) continue;
+                var from = ship.At;
+                pair.Value.Place(ship);
+                foreach (var mate in game.squadron.Mates(new Post(PostKind.Escort, pair.Key.id)))
+                    mate.At = game.navigator.NearestSea(new Pt(mate.x + ship.x - from.x, mate.z + ship.z - from.z));
             }
         }
 

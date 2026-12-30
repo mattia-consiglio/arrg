@@ -86,8 +86,10 @@ namespace Arrg.Regole.Isole
     {
         public readonly Plan plan;
         public readonly Pt at;
+        public readonly string model;
+        public readonly double yaw;
         readonly double sin, cos;
-        public Block(string model, Pt at, double yaw) { plan = Plan.Of(model); this.at = at; sin = Math.Sin(yaw); cos = Math.Cos(yaw); }
+        public Block(string model, Pt at, double yaw) { plan = Plan.Of(model); this.model = model; this.yaw = yaw; this.at = at; sin = Math.Sin(yaw); cos = Math.Cos(yaw); }
 
         /// <summary>Un punto della pianta nel mondo.</summary>
         public Pt World(Pt c) => new Pt(at.x + cos * c.x + sin * c.z, at.z - sin * c.x + cos * c.z);

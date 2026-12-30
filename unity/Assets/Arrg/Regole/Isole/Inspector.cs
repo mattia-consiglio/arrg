@@ -7,10 +7,12 @@ namespace Arrg.Regole.Isole
     /// <summary>Un difetto di un'isola: cosa non va e dove.</summary>
     public sealed class Flaw
     {
-        public enum Kind { Overlap, Hanging, Wet, Door, Road, Depot, Tree, Field, Stuck, Merged, Crossed, Buried, Crammed, Late, Idle, Cart, Clash, Rough, Pond }
+        public enum Kind { Overlap, Hanging, Wet, Door, Road, Depot, Tree, Field, Stuck, Merged, Crossed, Buried, Crammed, Late, Idle, Cart, Clash, Rough, Pond, Backwards, Hidden, Covered, Soaked }
         public Kind kind;
         public string text;
         public Pt at;
+        /// <summary>Dopo quanti secondi di vita dell'isola è successo. Null se è un difetto di ciò che sta fermo.</summary>
+        public double? after;
     }
 
     /// <summary>Guarda un'isola appena nata e cerca ciò che non dovrebbe mai succedere: edifici uno nell'altro o nell'acqua, porte chiuse, strade che mancano, gente bloccata.</summary>
@@ -23,14 +25,21 @@ namespace Arrg.Regole.Isole
         {
             Flaw.Kind.Overlap => "Edifici uno nell'altro", Flaw.Kind.Hanging => "Edifici sospesi", Flaw.Kind.Wet => "Edifici nell'acqua", Flaw.Kind.Door => "Porte bloccate",
             Flaw.Kind.Road => "Strade che mancano", Flaw.Kind.Depot => "Magazzini isolati", Flaw.Kind.Tree => "Alberi sui sentieri", Flaw.Kind.Field => "Campi che mancano",
-            Flaw.Kind.Stuck => "Gente bloccata", Flaw.Kind.Crammed => "Gente ammassata all'inizio", Flaw.Kind.Late => "Gente fuori la notte", Flaw.Kind.Idle => "Giornate incomplete", Flaw.Kind.Pond => "Gente o piante nella fonte", Flaw.Kind.Cart => "Carretti fermi senza motivo", Flaw.Kind.Clash => "Carretti uno nell'altro", Flaw.Kind.Rough => "Strade dei carri sconnesse", Flaw.Kind.Buried => "Sentieri sotto gli edifici", Flaw.Kind.Merged => "Gente che si attraversa", _ => "Gente dentro le cose",
+            Flaw.Kind.Stuck => "Gente bloccata", Flaw.Kind.Crammed => "Gente ammassata all'inizio", Flaw.Kind.Late => "Gente fuori la notte", Flaw.Kind.Idle => "Giornate incomplete", Flaw.Kind.Pond => "Gente nella fonte", Flaw.Kind.Cart => "Carretti fermi senza motivo", Flaw.Kind.Clash => "Carretti uno nell'altro", Flaw.Kind.Backwards => "Edifici girati di spalle", Flaw.Kind.Hidden => "Ingressi nascosti", Flaw.Kind.Covered => "Strade coperte", Flaw.Kind.Soaked => "Piante nella fonte", Flaw.Kind.Rough => "Strade dei carri sconnesse", Flaw.Kind.Buried => "Sentieri sotto gli edifici", Flaw.Kind.Merged => "Gente che si attraversa", _ => "Gente dentro le cose",
         };
+
+        /// <summary>Da quale versione delle regole il generatore si corregge da solo per un difetto.</summary>
+        public static int Since(Flaw.Kind kind) => kind >= Flaw.Kind.Backwards ? 4 : 1;
 
         static bool Built(Prop p) => p.kind is PropKind.House or PropKind.Tower or PropKind.Slip or PropKind.Depot or PropKind.Work or PropKind.Annex or PropKind.Mill;
         static string Called(Prop p) => p.kind switch
         {
             PropKind.House => "una casa", PropKind.Tower => "la torre", PropKind.Slip => "lo scalo", PropKind.Depot => "un magazzino", PropKind.Mill => "il mulino", PropKind.Annex => "la seconda bottega", _ => "la bottega",
         };
+
+        /// <summary>Che cos'è, per chi legge: gli edifici per mestiere, il resto dal suo modello.</summary>
+        internal static string Named(Prop p) => p == null ? "qualcosa" : Built(p) ? Called(p) : p.kind == PropKind.Crag ? "una roccia della scogliera" : p.kind == PropKind.Rock ? "un masso" : p.kind == PropKind.Plant ? p.small ? "un cespuglio" : "un albero"
+            : p.model == null ? "la fonte" : "«" + p.model.Substring(p.model.LastIndexOf('/') + 1).TrimEnd('1', '2', '3', '4', '5').Replace('_', ' ') + "»";
 
         /// <summary>I difetti di ciò che sta fermo.</summary>
         public static List<Flaw> Look(Land land)
@@ -105,15 +114,35 @@ namespace Arrg.Regole.Isole
                     if (from < 0 || (to - from) * 0.2 < 0.8 || M.Distance(path[0], p.At) < 4 || M.Distance(path[path.Count - 1], p.At) < 4) continue;
                     Say(Flaw.Kind.Buried, hits[(from + to) / 2].at, $"un sentiero passa per {(to - from) * 0.2:0.0} metri sotto {Called(p)}" + (System.Environment.GetEnvironmentVariable("DOVE") == null ? "" : $" [largo {wide}, {path.Count} punti, lungo {hits.Count * .2:0.0}, da {from * .2:0.0} a {to * .2:0.0}, lontano dal centro {hits.Skip(from).Take(to - from + 1).Min(h => M.Distance(h.at, p.At)):0.0}, capi {M.Distance(path[0], p.At):0.0} {M.Distance(path[path.Count - 1], p.At):0.0} {p.model}]"));
                 }
+            foreach (var p in built) Entrance(p, built, Say);
             // Senza una strada si è uniti solo se si passa per un altro paese.
             var joined = new HashSet<Quarter>(land.quarters.Take(1));
             for (var grown = true; grown;) { grown = false; foreach (var r in land.roads) if (joined.Contains(r.a) != joined.Contains(r.b)) { joined.Add(r.a); joined.Add(r.b); grown = true; } }
             foreach (var q in land.quarters) if (!joined.Contains(q)) Say(Flaw.Kind.Road, q.At(18.6, 1), $"{q.port.name} non ha una strada verso gli altri porti");
-            foreach (var p in land.props) if (p.kind == PropKind.Plant && land.InPond(p.At)) Say(Flaw.Kind.Pond, p.At, "una pianta di terra cresce nell'acqua della fonte");
+            foreach (var p in land.props) if (p.kind == PropKind.Plant && land.InPond(p.At)) Say(Flaw.Kind.Soaked, p.At, "una pianta di terra cresce nell'acqua della fonte");
+            // Ciò che si vede dall'alto su una strada dev'essere la strada: un blocco di scogliera la nasconderebbe.
+            foreach (var c in land.crags.Values)
+            {
+                var hid = Obstacles.Spread(c).Select(k => new Pt(k.i * Obstacles.Cell, k.j * Obstacles.Cell)).Where(p => land.OnPath(p, 0)).ToList();
+                if (hid.Count > 2) Say(Flaw.Kind.Covered, hid[hid.Count / 2], "un blocco della scogliera copre la strada");
+            }
             foreach (var (at, text) in Wagon.Bumps(land)) Say(Flaw.Kind.Rough, at, text);
             foreach (var p in land.props)
                 if (p.kind is PropKind.Plant or PropKind.Rock && land.OnPath(p.At, p.kind == PropKind.Plant && p.small ? 0.3 : p.trunk * p.scale)) Say(Flaw.Kind.Tree, p.At, $"{(p.kind == PropKind.Rock ? "un masso" : p.small ? "un cespuglio" : "un albero")} in mezzo a un sentiero");
             return flaws;
+        }
+
+        /// <summary>Un edificio mostra la facciata a chi gioca, e nessun altro le sta davanti.</summary>
+        static void Entrance(Prop p, List<Prop> built, Action<Flaw.Kind, Pt, string> say)
+        {
+            if (!Sight.Fronted(p.model)) return;
+            var me = new Block(p.model, p.At, p.yaw);
+            var door = Land.Facing(p.At, p.yaw, 0, me.plan.front);
+            var turned = Sight.Turned(p.yaw);
+            if (turned > Sight.Sideways) { say(Flaw.Kind.Backwards, door, $"{Called(p)}: la facciata è girata di {turned * 180 / Math.PI:0} gradi rispetto a chi guarda"); return; }
+            var veil = 0;
+            foreach (var o in built) if (o != p) veil |= Sight.Veil(me, new Block(o.model, o.At, o.yaw), o.y - p.y);
+            if (Sight.Lost(veil)) say(Flaw.Kind.Hidden, door, $"davanti all'ingresso di {Called(p)} c'è un altro edificio, che lo copre");
         }
 
         static bool Walkable(Land land, Pt a, Pt b)
@@ -132,29 +161,51 @@ namespace Arrg.Regole.Isole
 
         /// <summary>Una giornata intera e la mattina dopo, in secondi di gioco.</summary>
         public const double WholeDay = Monsters.Day * 1.15;
-        public const double Morning = Monsters.Day * 0.1, Bedtime = 120;
+        public const double Morning = Monsters.Day * 0.1, Bedtime = 30;
 
         /// <summary>Fa vivere l'isola per un po' e segna chi resta bloccato, chi si attraversa e chi passa dentro le cose. Ogni difetto si dice una volta sola.</summary>
-        public static List<Flaw> Live(Land land, double seconds, Func<bool> stop = null)
+        public static List<Flaw> Live(Land land, double seconds, Func<bool> stop = null, List<Flaw> near = null)
         {
-            var crowd = new Crowd();
-            var folks = land.quarters.Select(q => new Townsfolk(q, land, crowd)).ToList();
-            var wagons = Wagon.Of(land, crowd);
-            var vigil = new Vigil(land, folks, wagons);
+            var whole = seconds >= Monsters.Day;
+            var alive = new Alive(land);
+            var vigil = new Vigil(land, alive.folks, alive.wagons);
             var steps = (int)(seconds * 10);
             for (var i = 0; i < steps && stop?.Invoke() != true; i++)
             {
                 // Con una giornata intera l'alba e il tramonto sono quelli veri: si comincia a metà mattina e si finisce la mattina dopo.
-                var whole = seconds >= Monsters.Day;
-                var night = whole ? Monsters.IsNight(i * 0.1 + Morning) : i > steps * 0.65 && i < steps * 0.8;
-                var hour = new Hour { rest = night, work = !night, step = !night, ship = i % 900 > 300 };
-                foreach (var f in folks) f.Update(i * 0.1, 0.1, hour);
-                foreach (var w in wagons) w.Update(i * 0.1, 0.1, hour.rest, wagons);
+                var night = whole ? alive.Night : i > steps * 0.65 && i < steps * 0.8;
+                alive.Step(night);
                 vigil.Look(whole && night);
             }
-            if (seconds >= Monsters.Day && stop?.Invoke() != true) vigil.Close();
-            foreach (var f in folks) f.Leave();
+            if (whole && stop?.Invoke() != true) vigil.Close();
+            foreach (var f in alive.folks) f.Leave();
+            near?.AddRange(vigil.near);
             return vigil.flaws;
+        }
+    }
+
+    /// <summary>Un'isola con la sua gente e i suoi carretti, che vive a passi di un decimo di secondo. Dallo stesso codice viene sempre la stessa vita: si può rifare fino a un istante qualunque.</summary>
+    public sealed class Alive
+    {
+        public readonly Crowd crowd = new Crowd();
+        public readonly List<Townsfolk> folks;
+        public readonly List<Wagon> wagons;
+        public int steps;
+        public double Seconds => steps * Vigil.Beat;
+        public bool Night => Monsters.IsNight(Seconds + Inspector.Morning);
+
+        public Alive(Land land)
+        {
+            folks = land.quarters.Select(q => new Townsfolk(q, land, crowd)).ToList();
+            wagons = Wagon.Of(land, crowd);
+        }
+
+        public void Step(bool night)
+        {
+            var hour = new Hour { rest = night, left = Monsters.UntilNight(Seconds + Inspector.Morning), work = !night, step = !night, ship = steps % 900 > 300 };
+            foreach (var f in folks) f.Update(Seconds, Vigil.Beat, hour);
+            foreach (var w in wagons) w.Update(Seconds, Vigil.Beat, night, wagons);
+            steps++;
         }
     }
 
@@ -168,7 +219,46 @@ namespace Arrg.Regole.Isole
         readonly List<Townsfolk> folks;
         readonly List<Wagon> wagons;
         readonly HashSet<(Flaw.Kind, int, int)> said = new HashSet<(Flaw.Kind, int, int)>();
-        readonly Dictionary<Person, int> inside = new Dictionary<Person, int>();
+        /// <summary>Le persone passate a filo di qualcosa senza entrarci: mezzi difetti, contati a parte.</summary>
+        public readonly List<Flaw> near = new List<Flaw>();
+        /// <summary>Chi sta toccando qualcosa: da quando, di quanto al massimo, dove e che cosa.</summary>
+        sealed class Touch { public double since, deep; public Pt at; public Prop what; public int beats; public string why; }
+        readonly Dictionary<Person, Touch> inside = new Dictionary<Person, Touch>(), close = new Dictionary<Person, Touch>();
+        readonly HashSet<(int, int)> grazed = new HashSet<(int, int)>();
+        /// <summary>Quanto è largo il corpo senza le braccia, e quanto spazio deve restare tra il corpo e le cose.</summary>
+        const double Torso = 0.22, Berth = 0.12;
+
+        void Touches(Person p)
+        {
+            var free = !p.Going;
+            Prop what = null;
+            var gap = free ? 1 : land.obstacles.Gap(p.x, p.z, Torso * p.size + Berth, out what) - Torso * p.size;
+            // Meno di tre centimetri è l'arrotondamento della pianta.
+            Track(inside, p, gap < -0.03, -gap, what, true);
+            Track(close, p, gap < Berth - 0.001 && gap >= -0.03, Berth - gap, what, false);
+        }
+        void Track(Dictionary<Person, Touch> open, Person p, bool touching, double deep, Prop what, bool real)
+        {
+            open.TryGetValue(p, out var t);
+            if (touching)
+            {
+                if (t == null) open[p] = t = new Touch { since = Seconds };
+                t.beats++;
+                if (deep > t.deep) (t.deep, t.at, t.what, t.why) = (deep, p.At, what, Why(p));
+                return;
+            }
+            if (t == null) return;
+            open.Remove(p);
+            Tell(t, real);
+        }
+        void Tell(Touch t, bool real)
+        {
+            // Un passo solo non si vede.
+            if (t.beats < 3) return;
+            var time = $"per {t.beats * Beat:0.0} secondi";
+            if (real) { Say(Flaw.Kind.Crossed, t.at, $"una persona entra per {t.deep * 100:0} cm in {Inspector.Named(t.what)}, {time}" + t.why, t.since); return; }
+            if (grazed.Add(((int)Math.Floor(t.at.x / 4), (int)Math.Floor(t.at.z / 4)))) near.Add(new Flaw { kind = Flaw.Kind.Crossed, at = t.at, after = t.since, text = $"una persona passa a {(Berth - t.deep) * 100:0} cm da {Inspector.Named(t.what)}, {time}" });
+        }
         int i;
         double dark;
         bool abed;
@@ -177,17 +267,17 @@ namespace Arrg.Regole.Isole
 
         public Vigil(Land land, List<Townsfolk> folks, List<Wagon> wagons) { this.land = land; this.folks = folks; this.wagons = wagons; }
 
-        void Say(Flaw.Kind kind, Pt at, string text) { if (said.Add((kind, (int)Math.Floor(at.x / 4), (int)Math.Floor(at.z / 4)))) flaws.Add(new Flaw { kind = kind, at = at, text = text }); }
+        void Say(Flaw.Kind kind, Pt at, string text, double? when = null) { if (said.Add((kind, (int)Math.Floor(at.x / 4), (int)Math.Floor(at.z / 4)))) flaws.Add(new Flaw { kind = kind, at = at, text = text, after = when ?? Seconds }); }
 
         /// <summary>Un'occhiata, dopo ogni passo. `night`: è buio e la gente dovrebbe rientrare.</summary>
         public void Look(bool night)
         {
             if (night) dark += Beat; else { dark = 0; abed = false; }
-            // Dopo due minuti di buio sono tutti a casa, tranne il guardiano.
+            // Quando fa buio sono tutti a casa, tranne il guardiano.
             if (night && dark >= Inspector.Bedtime && !abed)
             {
                 abed = true;
-                foreach (var f in folks) foreach (var p in f.people) if (!p.hidden && p.trade != Trade.Watch) Say(Flaw.Kind.Late, p.At, $"una persona è ancora fuori dopo {Inspector.Bedtime:0} secondi di buio");
+                foreach (var f in folks) foreach (var p in f.people) if (!p.hidden && p.trade != Trade.Watch) Say(Flaw.Kind.Late, p.At, $"una persona è ancora fuori dopo {Inspector.Bedtime:0} secondi di buio: {p.Delay}" + Why(p));
             }
             if (i == 0)
                 foreach (var f in folks)
@@ -200,12 +290,17 @@ namespace Arrg.Regole.Isole
             if (i++ >= 20) Bodies((i - 1) / 10); // appena nati si sistemano
         }
 
+        /// <summary>Per chi cerca la causa: che cosa stava facendo.</summary>
+        static readonly bool explain = Environment.GetEnvironmentVariable("PERCHE") != null;
+        static string Why(Person p) => explain ? " " + p.Why : "";
+
         void Bodies(int secs)
         {
             for (var k = 0; k < wagons.Count; k++)
             {
                 var w = wagons[k];
-                if (w.Idle > 25) Say(Flaw.Kind.Cart, new Pt(w.x, w.z), $"un carretto è fermo da {w.Idle:0} secondi senza motivo, dopo {secs} secondi");
+                if (w.Waiting > 150) Say(Flaw.Kind.Cart, new Pt(w.x, w.z), $"un carretto aspetta da {w.Waiting:0} secondi che un altro liberi la strada, dopo {secs} secondi");
+                if (w.Idle > 25) Say(Flaw.Kind.Cart, new Pt(w.x, w.z), $"un carretto è fermo da {w.Idle:0} secondi senza motivo, dopo {secs} secondi" + (explain ? w.Why : ""));
                 for (var j = k + 1; j < wagons.Count; j++)
                     if (w.discs.Any(d => wagons[j].discs.Any(e => M.Hypot(d.x - e.x, d.z - e.z) < d.core + e.core - 0.12))) Say(Flaw.Kind.Clash, new Pt(w.x, w.z), $"due carretti si toccano, dopo {secs} secondi");
             }
@@ -213,12 +308,9 @@ namespace Arrg.Regole.Isole
             for (var k = 0; k < seen.Count; k++)
             {
                 var p = seen[k];
-                if (land.InPond(p.At, -0.3)) Say(Flaw.Kind.Pond, p.At, $"una persona è nell'acqua della fonte, dopo {secs} secondi");
-                if (p.stuck > 12) Say(Flaw.Kind.Stuck, p.At, $"una persona resta ferma e non riesce a passare, dopo {secs} secondi");
-                var hit = p.Going && land.obstacles.Inside(p.x, p.z);
-                inside[p] = hit ? (inside.TryGetValue(p, out var n) ? n : 0) + 1 : 0;
-                // Sfiorare un angolo capita; restarci mezzo secondo no.
-                if (inside[p] > 5) Say(Flaw.Kind.Crossed, p.At, $"una persona cammina dentro qualcosa, dopo {secs} secondi");
+                if (land.InPond(p.At, -0.3)) Say(Flaw.Kind.Pond, p.At, $"una persona è nell'acqua della fonte, dopo {secs} secondi" + Why(p));
+                if (p.stuck > 12) Say(Flaw.Kind.Stuck, p.At, $"una persona resta ferma e non riesce a passare, dopo {secs} secondi" + Why(p));
+                Touches(p);
                 for (var j = k + 1; j < seen.Count; j++) if (M.Hypot(seen[j].x - p.x, seen[j].z - p.z) < Inspector.Width(p) + Inspector.Width(seen[j]) - 0.03) Say(Flaw.Kind.Merged, p.At, $"due persone si attraversano, dopo {secs} secondi");
                 foreach (var w in wagons) if (w.discs.Any(d => M.Hypot(d.x - p.x, d.z - p.z) < d.r + Inspector.Width(p) - 0.25)) Say(Flaw.Kind.Merged, p.At, $"un carretto passa addosso a una persona, dopo {secs} secondi");
             }
@@ -227,6 +319,7 @@ namespace Arrg.Regole.Isole
         /// <summary>A giornata finita: ognuno deve aver fatto almeno un giro del suo mestiere, essere tornato a casa ed esserne uscito di nuovo.</summary>
         public void Close()
         {
+            foreach (var t in inside.Values) Tell(t, true);
             foreach (var f in folks)
             {
                 foreach (var p in f.people)

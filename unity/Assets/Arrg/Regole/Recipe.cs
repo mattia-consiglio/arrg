@@ -40,9 +40,11 @@ namespace Arrg.Regole
         public static Recipe Any(Func<double> random)
         {
             int To(int n) => (int)(random() * n);
+            // L'isola è grande quanto serve ai suoi porti, a volte un po' di più: un paese solo su un'isola enorme lascia tutto vuoto.
+            var ports = 1 + To(MostPorts);
             return new Recipe
             {
-                seed = (long)(random() * Seeds), biome = (Biome)To(4), size = To(4), shape = To(3), relief = To(3), coast = To(3), ports = 1 + To(MostPorts), wood = To(4), crowd = To(3), level = To(5),
+                seed = (long)(random() * Seeds), biome = (Biome)To(4), size = Math.Min(Sizes.Length - 1, ports - 1 + (random() < 0.3 ? 1 : 0)), shape = To(3), relief = To(3), coast = To(3), ports = ports, wood = To(4), crowd = To(3), level = To(5),
                 trades = Enumerable.Range(0, MostPorts).Select(_ => To(11)).ToArray(), mine = random() < 0.5,
             };
         }

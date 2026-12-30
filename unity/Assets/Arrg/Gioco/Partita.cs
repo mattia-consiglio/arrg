@@ -60,6 +60,7 @@ namespace Arrg.Gioco
         {
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             var catalogo = Catalogo.Unico;
+            Obstacles.Outline = nome => catalogo.Cerca(nome) is Modello m && m.sagoma.Length > 0 ? new Shape(Modello.Fine, m.sx, m.sz, m.sw, m.sh, m.sagoma) : null;
             Obstacles.Footprint = nome => catalogo.Cerca(nome)?.impronta.Select(v => new Pt(v.x, v.y)).ToArray() ?? new Pt[0];
             catalogo.Cerca("");
             sessione = new Sessione(this);
@@ -165,7 +166,7 @@ namespace Arrg.Gioco
             banco.Avanza(this, dt);
             // Sulle isole di prova niente nemici né mostri: si guarda solo la terra.
             if (Banco.isola != null) { gioco.world.lairs.Clear(); gioco.world.ships.RemoveAll(n => n.owner == Owner.Enemy); }
-            var passa = ferma ? 0 : dt * banco.velocita;
+            var passa = ferma ? 0 : banco.Passa(dt);
             if (giro != null) { giro.Avanza(Time.unscaledDeltaTime, Succede); if (!giro.Pronto) passa = 0; giro.viaggio.Between(); }
             else if (!ferma)
                 for (var resta = passa; resta > 0; resta -= Passo)
@@ -460,9 +461,11 @@ namespace Arrg.Gioco
         /// <summary>Recupera il tempo passato a gioco chiuso, e lo racconta se è stato abbastanza lungo.</summary>
         void Assente(double secondi)
         {
-            var casse = gioco.OwnPorts.Sum(p => p.chest);
-            var (contati, venduto) = gioco.Away(secondi);
-            if (contati >= 120) sessione.lontano = (contati, venduto, gioco.OwnPorts.Sum(p => p.chest));
+            var via = gioco.Absent(secondi);
+            if (via.seconds < 120 && !via.battle) return;
+            sessione.lontano = (via, gioco.OwnPorts.Sum(p => p.chest));
+            // Chi stava combattendo guarda prima dov'è: il gioco riparte dopo un conto alla rovescia.
+            if (via.battle) ferma = true;
         }
 
         public void Applica() { scelte.Applica(this); if (giro == null) scelte.Salva(); }

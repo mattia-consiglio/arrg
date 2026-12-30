@@ -201,29 +201,38 @@ namespace Arrg.Regole.Isole
 
         /// <summary>Si può spostare un cerchio di `me` da dov'è a `to`? Ci si può sempre allontanare, e sfiorare di lato chi è già accanto.</summary>
         /// <summary>Accompagna di lato, un passo piccolo per volta, chi sta davanti a un carretto che non riesce a ripartire.</summary>
-        internal void Shove(Body cart, Land land, double step)
+        internal void Shove(Wagon cart, Land land, double step)
         {
+            // Chi è stretto contro un muro ci striscia accanto.
+            var tight = cart.stuck > 4 ? 0.12 : 0.25;
             foreach (var body in bodies)
             {
                 if (!(body is Person p) || !Other(body, cart)) continue;
-                foreach (var d in cart.discs)
+                // Conta il pezzo del convoglio più vicino: gli altri lo rimanderebbero avanti e indietro.
+                var nearest = -1;
+                var gap = 0.3;
+                for (var i = 0; i < cart.discs.Length; i++)
                 {
-                    double dx = p.x - d.x, dz = p.z - d.z, far = Math.Max(M.Hypot(dx, dz), 1e-3);
-                    if (far > d.core + p.discs[0].core + 0.3) continue;
-                    // Prima via dal carretto, poi un po' per volta attorno: dove c'è terra libera.
-                    var away = Math.Atan2(dx, dz);
+                    var g = M.Hypot(p.x - cart.discs[i].x, p.z - cart.discs[i].z) - cart.discs[i].core - p.discs[0].core;
+                    if (g < gap) { gap = g; nearest = i; }
+                }
+                if (nearest >= 0)
+                {
+                    // Di lato rispetto a come va il carretto, dalla parte in cui già si trova; poi un po' per volta attorno, dove c'è terra libera.
+                    var ahead = cart.Heading(nearest);
+                    var side = (p.x - cart.discs[nearest].x) * Math.Cos(ahead) - (p.z - cart.discs[nearest].z) * Math.Sin(ahead);
+                    var away = ahead + (side >= 0 ? 1 : -1) * Math.PI / 2;
                     Pt? any = null;
                     var gone = false;
-                    for (var k = 0; k < 7 && !gone; k++)
+                    for (var k = 0; k < 13 && !gone; k++)
                     {
                         var a = away + (k + 1) / 2 * (k % 2 == 0 ? 1 : -1) * 0.5;
                         var to = new Pt(p.x + Math.Sin(a) * step, p.z + Math.Cos(a) * step);
-                        if (land.obstacles.Hit(to.x, to.z, 0.25) && !land.obstacles.Hit(p.x, p.z, 0.25) || land.Ground(to) < 0.1) continue;
+                        if (land.obstacles.Hit(to.x, to.z, tight) && !land.obstacles.Hit(p.x, p.z, tight) || land.obstacles.Gap(to.x, to.z, 0.24, out _) is var room && room < 0.23 && room <= land.obstacles.Gap(p.x, p.z, 0.24, out _) || land.Ground(to) < 0.1) continue;
                         any = any ?? to;
                         if (Free(p, p.discs[0], to)) { p.Shift(to); gone = true; }
                     }
                     if (!gone && any is Pt t) p.Shift(t);
-                    break;
                 }
             }
         }
@@ -288,7 +297,7 @@ namespace Arrg.Regole.Isole
                 {
                     var dx = to.x - d.x;
                     var dz = to.z - d.z;
-                    var sum = me is Wagon && me.stuck > 5 && body is Person ? from.core + d.core + 0.06 : from.r + d.r;
+                    var sum = me is Wagon && me.stuck > 1.5 && body is Person ? from.core + d.core + 0.06 : from.r + d.r;
                     if (dx >= sum || dx <= -sum || dz >= sum || dz <= -sum) continue;
                     var far = M.Hypot(dx, dz);
                     if (far >= sum) continue;

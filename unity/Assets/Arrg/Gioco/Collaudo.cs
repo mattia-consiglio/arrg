@@ -12,7 +12,7 @@ namespace Arrg.Gioco
     /// <summary>La prova in serie: genera tante isole in sottofondo e tiene l'elenco di quelle con difetti. Resta anche passando da un'isola all'altra.</summary>
     public sealed class Collaudo
     {
-        public sealed class Esito { public Recipe ricetta; public List<Flaw> difetti; }
+        public sealed class Esito { public Recipe ricetta; public List<Flaw> difetti; public Report.Trial prova; }
         /// <summary>Quali isole provare: mai viste, quelle già provate più altre nuove, o solo quelle che avevano difetti.</summary>
         public enum Quali { Nuove, Tutte, Difettose }
 
@@ -33,7 +33,8 @@ namespace Arrg.Gioco
         public double? Restano => fatte < 8 ? (double?)null : tempo.Elapsed.TotalSeconds / fatte * (quante - fatte);
 
         /// <summary>L'isola come la fa il gioco vero, senza il resto della partita.</summary>
-        public static Land Terra(Recipe r) { var costa = Shore.Found(1, 1, true, null, r); return new Land(costa.islands[0], costa.ports); }
+        public static Land Terra(Recipe r) => Terra(r, out _);
+        static Land Terra(Recipe r, out string nata) { var costa = Shore.Found(1, 1, true, null, r); nata = Report.Born(costa.mends.TryGetValue(costa.islands[0].id, out var m) ? m : Atlas.Mend.None); return new Land(costa.islands[0], costa.ports); }
 
         /// <summary>Con `come` le isole nuove hanno le stesse scelte e un altro numero, senza sono di ogni tipo.</summary>
         public static void Parti(int nuove, bool gente, Recipe come, Quali quali = Quali.Nuove)
@@ -76,9 +77,10 @@ namespace Arrg.Gioco
         void Una(Recipe r)
         {
             List<Flaw> difetti = null;
+            string nata = null;
             try
             {
-                var terra = Terra(r);
+                var terra = Terra(r, out nata);
                 difetti = Inspector.Look(terra);
                 if (gente) difetti.AddRange(Inspector.Live(terra, Inspector.WholeDay, () => ferma.IsCancellationRequested));
             }
@@ -87,13 +89,14 @@ namespace Arrg.Gioco
             if (ferma.IsCancellationRequested) return;
             if (difetti != null)
             {
-                var prima = Archivio.Segna(r, gente, string.Join(",", difetti.Select(d => d.kind).Distinct()), versione);
+                var prova = new Report.Trial { code = r.Code, version = versione, whole = gente, born = nata, flaws = difetti };
+                var prima = Archivio.Segna(prova);
                 // Si confrontano solo due prove uguali: senza la gente i suoi difetti non si vedono.
                 if (prima != null && prima.gente == gente)
                     if (prima.difetti != "") { if (difetti.Count > 0) Interlocked.Increment(ref ancora); else Interlocked.Increment(ref corrette); }
                     else if (difetti.Count > 0) Interlocked.Increment(ref peggiorate);
                 if (r.Left > 0) Interlocked.Increment(ref senzaPorto);
-                if (difetti.Count > 0) lock (esiti) esiti.Add(new Esito { ricetta = r, difetti = difetti });
+                if (difetti.Count > 0) lock (esiti) esiti.Add(new Esito { ricetta = r, difetti = difetti, prova = prova });
             }
             Interlocked.Increment(ref fatte);
         }

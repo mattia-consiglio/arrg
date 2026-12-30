@@ -287,6 +287,8 @@ namespace Arrg.Officina
             var righe = AssetDatabase.FindAssets("t:Modello", new[] { "Assets/Modelli" }).Select(AssetDatabase.GUIDToAssetPath).Select(AssetDatabase.LoadAssetAtPath<Arrg.Gioco.Modello>).Where(m => m && m.impronta.Length > 0)
                 .Select(m => m.nome + " " + string.Join(" ", m.impronta.Select(v => FormattableString.Invariant($"{v.x} {v.y}"))));
             File.WriteAllLines("Prove/impronte.txt", righe);
+            File.WriteAllLines("Prove/sagome.txt", AssetDatabase.FindAssets("t:Modello", new[] { "Assets/Modelli" }).Select(AssetDatabase.GUIDToAssetPath).Select(AssetDatabase.LoadAssetAtPath<Arrg.Gioco.Modello>).Where(m => m && m.sagoma.Length > 0)
+                .Select(m => $"{m.nome} {m.sx} {m.sz} {m.sw} {m.sh} {Convert.ToBase64String(m.sagoma)}"));
             Debug.Log("PREPARATO impronte");
         }
         [MenuItem("Arrg/Compila per PC")] public static void PC() { Prepara(); Compila(BuildTarget.StandaloneWindows64, "Build/PC/Arrg.exe"); }

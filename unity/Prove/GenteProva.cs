@@ -20,6 +20,12 @@ namespace Prove
                 var n = r.Skip(1).Where(s => s != "").Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
                 return Enumerable.Range(0, n.Length / 2).Select(i => new Pt(n[i * 2], n[i * 2 + 1])).ToArray();
             });
+            var sagome = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), "sagome.txt");
+            if (File.Exists(sagome))
+            {
+                var forme = File.ReadLines(sagome).Select(r => r.Split(' ')).ToDictionary(r => r[0], r => new Shape(0.1, int.Parse(r[1]), int.Parse(r[2]), int.Parse(r[3]), int.Parse(r[4]), Convert.FromBase64String(r[5])));
+                Obstacles.Outline = nome => forme.TryGetValue(nome, out var f) ? f : null;
+            }
             Obstacles.Footprint = nome => piante.TryGetValue(nome, out var p) ? p : new Pt[0];
         }
 

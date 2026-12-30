@@ -29,7 +29,8 @@ namespace Prove
             var giochi = new List<(string nome, Func<Land> terra)>();
             var come = new int[3];
             Land Conta(Shore s, int quale) { var l = new Land(s.islands[quale], s.ports); System.Threading.Interlocked.Increment(ref come[s.mends.TryGetValue(l.island.id, out var m) ? (int)m : 0]); return l; }
-            if (quante > 0)
+            var veloce = Environment.GetEnvironmentVariable("VELOCE") != null; // solo i difetti, senza le altre misure
+            if (quante > 0 && !veloce)
             {
                 // Quanti porti si perdono perché non ci stanno, e quanto ci vuole a disegnare un'isola con un filo solo.
                 int chiesti = 0, persi = 0; double peggio = 0;
@@ -46,7 +47,7 @@ namespace Prove
                     if (i < 3) Vero(Impronta(giochi[i].terra()) == Impronta(giochi[i].terra()), "non si rifà uguale " + r.Code);
                 }
             else for (var i = 0; i < -quante; i++) { var seme = i + 1; for (var k = 0; k < 4; k++) { var quale = k; giochi.Add(($"vera {seme}/{k + 1}", () => { var s = Shore.Found(1, seme, true, null, null, Regole); return Conta(s, quale); })); } }
-            for (var i = 0; i < 12; i++) { var g = new Game(1, null, () => 0, Recipe.Any(random.NextDouble)); for (var k = 0; k < 300; k++) g.Step(0.1); }
+            for (var i = 0; i < 12 && !veloce; i++) { var g = new Game(1, null, () => 0, Recipe.Any(random.NextDouble)); for (var k = 0; k < 300; k++) g.Step(0.1); }
             var conti = new Dictionary<Flaw.Kind, int>();
             var esempi = new Dictionary<Flaw.Kind, List<string>>();
             Array.Clear(come, 0, 3);

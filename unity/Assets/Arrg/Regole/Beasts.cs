@@ -40,6 +40,8 @@ namespace Arrg.Regole
         }
         /// <summary>La parte del giorno in cui è notte.</summary>
         public const double NightShare = 1 - Dusk;
+        /// <summary>Quanti secondi mancano al buio; zero se è già notte.</summary>
+        public static double UntilNight(double time) => Math.Max(0, Dusk * Day - time % Day);
         public static bool IsNight(double time) => time % Day / Day >= Dusk;
         /// <summary>Il giorno in ore: il sole sorge alle 6 e tramonta alle 21.</summary>
         public const double DawnHour = 6, DuskHour = DawnHour + Dusk * 24;
@@ -158,6 +160,16 @@ namespace Arrg.Regole
             lair.shipId = game.AddShip(Owner.Enemy, new EnemySpawn(category, level, lair.x, lair.z, 15)).id;
             lair.next = null;
             game.world.events.Add(new GameEvent(EventType.Emerge) { at = lair.At });
+        }
+
+        /// <summary>Rimette nel suo covo il mostro con cui si stava combattendo.</summary>
+        internal Ship Recall(Pt home, Category category, int level)
+        {
+            var lair = game.world.lairs.Find(l => M.Distance(l.At, home) < 1);
+            if (lair == null) return null;
+            Call(lair, category, level);
+            lair.called = false;
+            return game.world.ShipBy(lair.shipId);
         }
 
         /// <summary>Per le prove: fa emergere un mostro a scelta al posto di quello che c'è.</summary>

@@ -20,7 +20,7 @@ namespace Arrg.Gioco
         public float pazienza = .003f;
 
         sealed class Paese { public Townsfolk gente; public Owner padrone; public int opere; public bool pronto; }
-        sealed class Terra { public Isola isola; public Crowd folla = new Crowd(); public Paese[] paesi; public List<Wagon> carretti; public Owner[] bandiere; }
+        sealed class Terra { public Isola isola; public Crowd folla = new Crowd(); public Paese[] paesi; public List<Wagon> carretti; public Owner[] bandiere; public Alive viva; }
 
         readonly Catalogo catalogo;
         readonly Dictionary<Isola, Terra> terre = new Dictionary<Isola, Terra>();
@@ -94,6 +94,7 @@ namespace Arrg.Gioco
                         t.carretti = Wagon.Of(isola.terra, t.folla);
                         t.bandiere = bandiere;
                     }
+                    if (t.viva != null) Mezzo(t);
                     var vivo = false;
                     for (var i = 0; i < t.paesi.Length; i++)
                     {
@@ -113,6 +114,7 @@ namespace Arrg.Gioco
                         if (p.pronto) Paesani(p.gente, folla, piani, notte);
                     }
                     if (vivo) foreach (var c in t.carretti) { if (!prova) c.Update(tempo, dt, buio, t.carretti); Carretto(c, isola.terra, folla, piani); }
+                    if (t.viva != null) Rimetti(t);
                 }
             }
         }
@@ -121,10 +123,46 @@ namespace Arrg.Gioco
 
         /// <summary>Chi segna i difetti mentre si guarda, e quanto manca alla prossima occhiata.</summary>
         public Vigil Vigile { get; private set; }
-        double occhiata, avanzo;
-        int occhiate;
+        double avanzo, inizio = double.NaN;
+        /// <summary>L'istante che si sta rivedendo, in secondi dall'inizio. Null se l'isola vive normalmente.</summary>
+        public double? Rivista { get; private set; }
+        public bool Cerca => rifatta != null;
+        System.Threading.Tasks.Task<Alive> rifatta;
+        double arriva;
+        (Terra terra, Vigil vigile, double ora) dopo;
 
-        /// <summary>Fa vivere l'isola a passi corti, anche quando il tempo corre: con passi lunghi la gente finirebbe addosso ai carretti.</summary>
+        /// <summary>Rifà l'isola dal suo codice fino a poco prima di un istante, in sottofondo: la stessa isola vive sempre la stessa vita, quindi si rivede proprio quella scena.</summary>
+        public void Rivivi(Recipe r, double secondi)
+        {
+            arriva = Math.Max(0, secondi - 3);
+            var passi = (int)Math.Round(arriva / Vigil.Beat);
+            rifatta = System.Threading.Tasks.Task.Run(() =>
+            {
+                var viva = new Alive(Collaudo.Terra(r));
+                while (viva.steps < passi) viva.Step(viva.Night);
+                return viva;
+            });
+        }
+
+        Terra Nuova(Isola isola, Alive viva) => new Terra
+        {
+            isola = isola, viva = viva, folla = viva.crowd, carretti = viva.wagons, bandiere = isola.terra.quarters.Select(q => q.port.owner).ToArray(),
+            paesi = isola.terra.quarters.Select((q, i) => new Paese { gente = viva.folks[i], padrone = q.port.owner, opere = Opere(q.port), pronto = true }).ToArray(),
+        };
+
+        /// <summary>Torna alla vita che si stava guardando prima di rivedere un difetto.</summary>
+        public void Lascia(Arrg.Regole.Game gioco)
+        {
+            rifatta = null;
+            if (Rivista == null) return;
+            Rivista = null;
+            terre[dopo.terra.isola] = dopo.terra;
+            Vigile = dopo.vigile;
+            gioco.world.time = dopo.ora;
+            avanzo = 0;
+        }
+
+        /// <summary>Fa vivere l'isola a passi interi, gli stessi della prova in serie, così si vedono gli stessi difetti. Tra un passo e l'altro si disegna a metà strada.</summary>
         void Sorveglia(float dt, Arrg.Regole.Game gioco, Mari mari)
         {
             Mari.Mare mare = null;
@@ -133,30 +171,62 @@ namespace Arrg.Gioco
             if (isola == null) return;
             if (!terre.TryGetValue(isola, out var t))
             {
-                terre[isola] = t = new Terra { isola = isola };
-                t.paesi = isola.terra.quarters.Select(q => new Paese { gente = new Townsfolk(q, isola.terra, t.folla), padrone = q.port.owner, opere = Opere(q.port), pronto = true }).ToArray();
-                t.carretti = Wagon.Of(isola.terra, t.folla);
-                t.bandiere = isola.terra.quarters.Select(q => q.port.owner).ToArray();
-                Vigile = new Vigil(isola.terra, t.paesi.Select(p => p.gente).ToList(), t.carretti);
-                occhiata = Vigil.Beat;
+                terre[isola] = t = Nuova(isola, new Alive(isola.terra));
+                Vigile = new Vigil(isola.terra, t.viva.folks, t.carretti);
+                inizio = gioco.world.time - dt;
             }
-            // Quando il tempo corre i passi sono interi, gli stessi della prova in serie: si vedono gli stessi difetti. Piano si spezzano, così i movimenti restano fluidi.
-            var interi = dt > Time.unscaledDeltaTime * 2;
-            avanzo += dt;
-            while (avanzo >= occhiata - 1e-9 || !interi && avanzo > 1e-6)
+            if (rifatta != null && rifatta.IsCompleted)
             {
-                var passo = Math.Min(avanzo, occhiata);
+                if (rifatta.Status == System.Threading.Tasks.TaskStatus.RanToCompletion)
+                {
+                    if (Rivista == null) dopo = (t, Vigile, gioco.world.time);
+                    terre[isola] = t = Nuova(isola, rifatta.Result);
+                    Vigile = new Vigil(isola.terra, t.viva.folks, t.carretti);
+                    Rivista = arriva + 3;
+                    gioco.world.time = inizio + t.viva.Seconds;
+                    avanzo = 0; dt = 0;
+                }
+                else Debug.LogException(rifatta.Exception);
+                rifatta = null;
+            }
+            avanzo += dt;
+            while (avanzo >= Vigil.Beat - 1e-9)
+            {
+                avanzo = Math.Max(0, avanzo - Vigil.Beat);
                 var buio = Seas.NightIn(gioco.world.time - avanzo, mare.costa.sea.Rule);
-                avanzo = Math.Max(0, avanzo - passo);
-                var ora = new Hour { rest = buio, work = !buio, step = !buio, ship = tempo % 90 > 30 };
-                foreach (var p in t.paesi) p.gente.Update(tempo, passo, ora);
-                foreach (var c in t.carretti) c.Update(tempo, passo, buio, t.carretti);
-                tempo += passo;
-                if ((occhiata -= passo) > 1e-6) continue;
-                occhiata = Vigil.Beat;
-                tempo = ++occhiate * Vigil.Beat;
+                prima.Clear();
+                foreach (var f in t.viva.folks) foreach (var p in f.people) prima[p] = (p.x, p.y, p.z, p.heading, p.phase, p.beat, p.hidden);
+                t.viva.Step(buio);
                 Vigile.Look(buio);
             }
+            tempo = t.viva.Seconds + avanzo;
+        }
+
+        readonly Dictionary<Person, (double x, double y, double z, double heading, double phase, double beat, bool hidden)> prima = new Dictionary<Person, (double, double, double, double, double, double, bool)>();
+        readonly List<(Person p, double x, double y, double z, double heading, double phase, double beat)> vere = new List<(Person, double, double, double, double, double, double)>();
+
+        /// <summary>Mette tutti a metà strada tra gli ultimi due passi, solo per disegnarli.</summary>
+        void Mezzo(Terra t)
+        {
+            vere.Clear();
+            var k = Math.Min(1, avanzo / Vigil.Beat);
+            foreach (var w in t.carretti) w.Shown = k;
+            foreach (var f in t.viva.folks)
+                foreach (var p in f.people)
+                {
+                    if (!prima.TryGetValue(p, out var a) || a.hidden || p.hidden || M.Hypot(p.x - a.x, p.z - a.z) > 1) continue;
+                    vere.Add((p, p.x, p.y, p.z, p.heading, p.phase, p.beat));
+                    (p.x, p.y, p.z) = (a.x + (p.x - a.x) * k, a.y + (p.y - a.y) * k, a.z + (p.z - a.z) * k);
+                    p.heading = a.heading + Math.Atan2(Math.Sin(p.heading - a.heading), Math.Cos(p.heading - a.heading)) * k;
+                    p.phase = a.phase + (p.phase - a.phase) * k;
+                    // Un gesto che ricomincia da capo non torna indietro.
+                    if (p.beat >= a.beat && p.beat - a.beat < 1) p.beat = a.beat + (p.beat - a.beat) * k;
+                }
+        }
+        void Rimetti(Terra t)
+        {
+            foreach (var (p, x, y, z, heading, phase, beat) in vere) (p.x, p.y, p.z, p.heading, p.phase, p.beat) = (x, y, z, heading, phase, beat);
+            foreach (var w in t.carretti) w.Shown = 1;
         }
 
         static Hour Ora(Arrg.Regole.Game gioco, Port p, bool buio)
@@ -164,7 +234,7 @@ namespace Arrg.Gioco
             // I porti nemici si danno da fare sempre: le loro scorte non si vedono.
             bool Rifornito(Output o) => o != null && (p.owner == Owner.Enemy || Production.MissingFor(p, o) is null || Production.MissingFor(p, o) == p.makes?.good);
             var ferma = gioco.world.ships.Exists(s => s.speed < .3 && M.Distance(s.At, p.dock) < 14);
-            return new Hour { rest = buio, work = !buio && Rifornito(Production.OutputOf(p)), step = !buio && p.Level(WorksId.Step) > 0 && Rifornito(Production.StepOf(p)), ship = ferma };
+            return new Hour { rest = buio, left = buio ? 0 : Monsters.UntilNight(gioco.world.time), work = !buio && Rifornito(Production.OutputOf(p)), step = !buio && p.Level(WorksId.Step) > 0 && Rifornito(Production.StepOf(p)), ship = ferma };
         }
 
         // --- Persone ---

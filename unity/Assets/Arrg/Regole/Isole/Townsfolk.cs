@@ -8,6 +8,8 @@ namespace Arrg.Regole.Isole
     public struct Hour
     {
         public bool rest;
+        /// <summary>Quanti secondi mancano al buio; zero se non si sa.</summary>
+        public double left;
         /// <summary>Si lavora alla produzione principale, e al passaggio successivo.</summary>
         public bool work, step;
         /// <summary>C'è una nave al molo.</summary>
@@ -26,6 +28,8 @@ namespace Arrg.Regole.Isole
         const double CatchUp = 75, CatchStep = 0.25;
         /// <summary>Altezza del terreno da cui in su si cammina all'asciutto.</summary>
         const double DryLand = 0.6;
+        /// <summary>Fin dove arriva l'onda più lunga sulla spiaggia, con un margine: chi lavora sta sopra.</summary>
+        const double Surf = 1.3;
         /// <summary>L'incudine davanti al fabbro, il vaso davanti a chi annaffia, il tronco davanti al boscaiolo: quanto sono avanti.</summary>
         public const double AnvilAhead = 0.6, PotAhead = 0.98, LogAhead = 0.85;
         /// <summary>I colori di ciò che salta via lavorando.</summary>
@@ -176,7 +180,7 @@ namespace Arrg.Regole.Isole
             }
             if (port.shipyard)
                 foreach (var (ahead, side) in new[] { (-1.0, 7.4), (2.0, -7.4) })
-                    AddSaw(Dry(quarter.slip + ahead, Land.SlipSide + side), port.dockHeading, false, false);
+                    AddSaw(Dry(quarter.slip + ahead, Land.SlipSide + side), port.dockHeading, false, false, Surf);
             for (var i = 0; i < 2; i++) { var k = i; Hire(me => LoadShip(me, k), Trade.Rough); }
             Hire(Fish, Trade.Rough);
             Hire(SweepDoor, Trade.None, true);
@@ -258,8 +262,11 @@ namespace Arrg.Regole.Isole
             foreach (var crop in crops) crop.Update(clock, dt);
             cart?.Tick(dt);
             forge?.Tick(dt, forgeStep ? hour.step : hour.work);
-            if (!hour.rest) nightfall = clock;
-            else foreach (var p in people) if (Late(p)) p.Dusk();
+            foreach (var p in people)
+            {
+                p.Evening(hour.rest);
+                if (Late(p)) p.Dusk();
+            }
             Crowd.Untangle(this);
             foreach (var p in people)
             {
@@ -311,7 +318,7 @@ namespace Arrg.Regole.Isole
                 if (land.obstacles.Hit(p.x + sin * ahead - cos * Person.Right, p.z + cos * ahead + sin * Person.Right, Land.Elbows + 0.2)) return false;
             return true;
         }
-        bool IGround.Dry(Pt p) => !land.obstacles.Hit(p.x, p.z, 0.25) && Floor(p) > 0.35;
+        bool IGround.Dry(Pt p) => !land.obstacles.Hit(p.x, p.z, 0.25) && land.obstacles.Gap(p.x, p.z, 0.25, out _) > 0.235 && Floor(p) > 0.35;
 
         /// <summary>Un punto del paese all'asciutto: dove la costa rientra si va verso l'interno.</summary>
         Pt Dry(double inland, double side)
@@ -382,15 +389,16 @@ namespace Arrg.Regole.Isole
         }
 
         /// <summary>Chi sega un tronco sui cavalletti: cerca lì attorno un posto dove ci stia tutto.</summary>
-        void AddSaw(Pt near, double yaw, bool job, bool step)
+        /// <summary>`dry`: quanto dev'essere alto il terreno. Sulla spiaggia l'onda sale più su del mare calmo.</summary>
+        void AddSaw(Pt near, double yaw, bool job, bool step, double dry = DryLand)
         {
-            for (var r = 0.0; r < 5; r += 0.8)
+            for (var r = 0.0; r < (dry > DryLand ? 13 : 5); r += 0.8)
                 for (var k = 0; k < (r == 0 ? 1 : 10); k++)
                     for (var t = 0; t < 4; t++)
                     {
                         var spot = new Pt(near.x + Math.Sin(k * 0.628) * r, near.z + Math.Cos(k * 0.628) * r);
                         var turn = yaw + t * Math.PI / 2;
-                        if (!Fits(spot, turn, 1.3, 0.95)) continue;
+                        if (!Fits(spot, turn, 1.3, 0.95) || land.Ground(spot) < dry || land.Ground(Land.Facing(spot, turn, 0, 1.3)) < dry) continue;
                         Hire(me => Stand(me, Gesture.Saw, spot, Land.Facing(spot, turn, 0, 2), step, job, Splinters), Trade.Rough);
                         return;
                     }
@@ -411,9 +419,33 @@ namespace Arrg.Regole.Isole
 
         // --- Le giornate ---
 
-        double nightfall;
         /// <summary>È sera anche per lui: ognuno smette con i suoi tempi, non tutti nello stesso istante.</summary>
-        bool Late(Person me) => hour.rest && clock - nightfall > me.luck * 10;
+        bool Late(Person me) => Rest(me) && !(me.delivering && !hour.rest);
+
+        /// <summary>
+        /// Per lui la giornata è finita? Si va verso casa di sera, prima del buio: chi abita lontano o ha ancora un carico da consegnare parte prima.
+        /// Una volta deciso vale fino al mattino.
+        /// </summary>
+        bool Rest(Person me)
+        {
+            if (hour.rest || me.ended) return true;
+            if (hour.left <= 0 || me.trade == Trade.Watch) return false;
+            var home = houses[people.IndexOf(me) % houses.Count];
+            var way = me.load.Any && !me.shopping ? M.Distance(me.At, Yard) + M.Distance(Yard, home.door) : M.Distance(me.At, home.door);
+            // Il margine è per la porta e per non arrivare tutti insieme.
+            var spare = (me.load.Any ? 75 : 40) + me.luck * 20;
+            // La strada vera si cerca solo quando potrebbe servire, e di rado: gira attorno alle cose, anche parecchio.
+            if (hour.left > way * 4 / Person.Laden + spare) return false;
+            if (clock - me.asked > 12 || me.asked > clock)
+            {
+                me.asked = clock;
+                double Length(Pt a, Pt b) { var path = land.walks.Path(land.obstacles.Free(a, Land.Elbows + 0.02), land.obstacles.Free(b, Land.Elbows), me.Taste, null, null); var sum = 0.0; for (var i = 1; i < path.Count; i++) sum += M.Distance(path[i - 1], path[i]); return sum; }
+                me.homeward = me.load.Any && !me.shopping ? Length(me.At, Yard) + Length(Yard, home.door) : Length(me.At, home.door);
+            }
+            me.ended = hour.left < Math.Max(way, me.homeward) * 1.15 / Person.Laden + 12 + spare;
+            if (me.ended) me.parting = $"smette a {hour.left:0} con {me.homeward:0} m, {(me.load.Any ? "carico" : "")}{(me.shopping ? " spesa" : "")}";
+            return me.ended;
+        }
 
         /// <summary>La vita di una persona: di giorno il suo mestiere, di notte a casa.</summary>
         IEnumerable<Act> Live(Person me, House home, Func<Person, IEnumerable<Act>> day)
@@ -421,20 +453,38 @@ namespace Arrg.Regole.Isole
             for (;;)
             {
                 // Ognuno si sveglia con i suoi tempi.
-                yield return Act.Inside(1 + me.luck * 14, () => !hour.rest && Vacant(home));
+                yield return Act.Inside(1 + me.luck * 14, () => !Rest(me) && Vacant(home));
                 foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
                 me.outs++;
                 home.used = true;
-                while (!hour.rest)
+                while (!Rest(me))
                 {
+                    me.shopping = false;
                     foreach (var a in day(me))
                     {
                         a.loose = a.kind == Act.Kind.To || a.kind == Act.Kind.Do && !a.firm;
                         if (a.loose && Late(me)) break;
+                        me.cut = false;
                         yield return a;
+                        if (me.cut) break;
                     }
                     me.rounds++;
                 }
+                // Il carico in mano si consegna prima di andare a casa, finché c'è luce.
+                if (me.load.Any && !me.shopping && !hour.rest)
+                {
+                    me.delivering = true;
+                    foreach (var a in Store(me, Load.None))
+                    {
+                        a.loose = a.kind == Act.Kind.To || a.kind == Act.Kind.Do && !a.firm;
+                        if (a.loose && hour.rest) break;
+                        me.cut = false;
+                        yield return a;
+                        if (me.cut) break;
+                    }
+                    me.delivering = false;
+                }
+                me.shopping = false;
                 // Chi era già in casa ci resta.
                 if (me.hidden && M.Distance(me.At, home.inner) < 0.3) { me.load = Load.None; me.backs++; continue; }
                 foreach (var a in Knock(me, home)) yield return a;
@@ -480,11 +530,13 @@ namespace Arrg.Regole.Isole
         IEnumerable<Act> Knock(Person me, House home)
         {
             home.bound.Add(me);
+            me.stage = 1; me.parting += $", va a casa a {hour.left:0}";
             var front = Land.Facing(home.door, home.yaw, 0, 0.9);
             var row = home.row ?? (home.row = Row(front, home.yaw, 0.75, 3));
             Pt Slot(int i) => row.Count == 0 ? front : row[Math.Min(i, row.Count - 1)];
             yield return Act.To(home.line.Count == 0 && home.busy == 0 ? front : Slot(home.line.Count));
             home.line.Add(me);
+            me.stage = 2;
             try
             {
                 for (var place = -1; ;)
@@ -523,7 +575,8 @@ namespace Arrg.Regole.Isole
         {
             double dx = home.inner.x - home.door.x, dz = home.inner.z - home.door.z, ax = me.x - home.door.x, az = me.z - home.door.z;
             var far = Math.Max(M.Hypot(dx, dz), 1e-3);
-            return (ax * dx + az * dz) / far > 0.15 && Math.Abs(ax * dz - az * dx) / far < 0.6;
+            // Solo lì attorno: chi è lontano, ma per caso in linea con la porta, non è dentro.
+            return (ax * dx + az * dz) / far > 0.15 && M.Distance(me, home.inner) < 2.2 && Math.Abs(ax * dz - az * dx) / far < 0.6;
         }
 
         /// <summary>Passa dalla porta di casa, che resta aperta finché serve.</summary>
@@ -548,7 +601,7 @@ namespace Arrg.Regole.Isole
         IEnumerable<Act> Store(Person me, Load take)
         {
             // Calata la sera le consegne aspettano il mattino.
-            if (hour.rest) yield break;
+            if (hour.rest || Rest(me) && !me.delivering) yield break;
             var depot = quarter.depot;
             if (depot == null)
             {
@@ -611,7 +664,7 @@ namespace Arrg.Regole.Isole
         IEnumerable<Act> Idle(Person me)
         {
             // Calata la sera non si comincia più niente: si va a casa.
-            if (hour.rest) yield break;
+            if (Rest(me)) yield break;
             var host = lonely.Find(p => p != me);
             if (host != null)
             {
@@ -634,14 +687,15 @@ namespace Arrg.Regole.Isole
             if (luck < 0.62 && errands < 2 && (quarter.depot == null || Crowd.Awake(Crowd.At(quarter.depot).line) < 2))
             {
                 errands++;
+                me.shopping = true;
                 try { foreach (var a in Store(me, Load.Of(Good.Food))) yield return a; }
                 finally { errands--; }
-                if (hour.rest) yield break;
+                if (Rest(me)) yield break;
                 foreach (var a in Knock(me, home)) yield return a;
                 foreach (var a in Cross(me, home, home.door, home.inner)) yield return a;
                 me.load = Load.None;
-                yield return Act.Inside(6 + me.luck * 10, () => hour.rest || Vacant(home));
-                if (hour.rest) yield break;
+                yield return Act.Inside(6 + me.luck * 10, () => Rest(me) || Vacant(home));
+                if (Rest(me)) yield break;
                 foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
                 yield break;
             }
@@ -649,7 +703,7 @@ namespace Arrg.Regole.Isole
             {
                 // A spasso per il paese: il molo, le botteghe, le case degli altri, la strada verso l'interno.
                 var stops = 1 + random.Next(3);
-                for (var i = 0; i < stops && !hour.rest; i++)
+                for (var i = 0; i < stops && !Rest(me); i++)
                 {
                     var spot = Somewhere();
                     yield return Act.To(spot);
@@ -965,7 +1019,7 @@ namespace Arrg.Regole.Isole
             Pt near = quarter.At(4.6, lane), far = quarter.At(-9 + i * 2, lane);
             yield return Act.To(near);
             // Arrivati quando è già sera, non si comincia.
-            if (hour.rest) yield break;
+            if (Rest(me)) yield break;
             yield return Act.Along(0, near, far);
             me.load = Load.None;
             yield return Act.Do(Gesture.Drop, 1.8, quarter.At(-9 + i * 2, 6), -1, true);
@@ -977,9 +1031,9 @@ namespace Arrg.Regole.Isole
             Pt near = quarter.At(4.6, 0.75), far = quarter.At(-11.9, 0.75);
             yield return Act.To(near);
             // Arrivati quando è già sera, non si comincia.
-            if (hour.rest) yield break;
+            if (Rest(me)) yield break;
             yield return Act.Along(0, near, far);
-            for (var i = 0; i < 6 && !hour.rest; i++) yield return Act.Do(Gesture.Rod, 12, quarter.At(-30, 0.75), -1, true);
+            for (var i = 0; i < 6 && !Rest(me); i++) yield return Act.Do(Gesture.Rod, 12, quarter.At(-30, 0.75), -1, true);
             yield return Act.Along(0, far, near);
             foreach (var a in Idle(me)) yield return a;
         }

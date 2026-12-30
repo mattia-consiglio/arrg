@@ -10,8 +10,21 @@ namespace Arrg.Gioco
     {
         bool pausa, daPausa, nonSalvata;
 
+        /// <summary>L'istante in cui riparte una battaglia rimasta ferma, 0 se non ce n'è.</summary>
+        float riparte;
+
+        void Tornato()
+        {
+            if (s.lontano?.via.battle == true) riparte = Time.unscaledTime + 3;
+            s.lontano = null;
+        }
+
+        /// <summary>Tre, due, uno: il tempo di ritrovare la propria nave prima che ricomincino a sparare.</summary>
+        Nodo Conto() => riparte > 0 ? D("conto", T(Mathf.Clamp(Mathf.CeilToInt(riparte - Time.unscaledTime), 1, 3).ToString(), "numerone")) : null;
+
         void SeguiPausa()
         {
+            if (riparte > 0 && Time.unscaledTime >= riparte) (riparte, partita.ferma) = (0, false);
             // Le impostazioni aperte dal menu, chiudendosi, tornano al menu: il gioco non riparte di nascosto.
             if (daPausa && aperto != Pannello.Impostazioni) { daPausa = false; if (!s.vista.libera) ApriPausa(); }
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) Indietro();
@@ -24,12 +37,13 @@ namespace Arrg.Gioco
         {
             if (scattando) return;
             if (pausa) Riprendi();
+            else if (riparte > 0) return;
             else if (partita.giro != null) partita.giro.Ferma();
             else if (s.vista.libera) { if (elenco) elenco = false; else ChiudiFoto(); }
             else if (Banco.isola != null) { if (foglio != Foglio.Niente) foglio = Foglio.Niente; else ApriPausa(); }
             else if (s.manca != null) s.manca = null;
             else if (s.lezione) s.lezione = false;
-            else if (s.lontano != null) s.lontano = null;
+            else if (s.lontano != null) Tornato();
             else if (s.vittoria != null) s.vittoria = null;
             else if (tendina != null) tendina = null;
             else if (chiedeNuova) chiedeNuova = false;

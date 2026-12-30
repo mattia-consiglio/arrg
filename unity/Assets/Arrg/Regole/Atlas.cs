@@ -186,7 +186,8 @@ namespace Arrg.Regole
                 (port.id, port.islandId, port.dock, port.dockHeading, port.name) = (model.id, model.islandId, model.dock, model.dockHeading, "");
                 return port;
             }).ToList());
-            return Isole.Inspector.Look(land).Count(f => f.kind != Isole.Flaw.Kind.Tree);
+            // Un controllo nuovo non fa rifare le isole già nate: vale dalle regole con cui è arrivato.
+            return Isole.Inspector.Look(land).Count(f => f.kind != Isole.Flaw.Kind.Tree && Isole.Inspector.Since(f.kind) <= land.island.rules);
         }
 
         /// <summary>Come è venuta un'isola: giusta subito, con i moli girati, o disegnata da capo.</summary>

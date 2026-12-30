@@ -46,7 +46,7 @@ namespace Arrg.Regole.Isole
         /// <summary>Non si sposta per far passare.</summary>
         public bool firm;
         /// <summary>Calata la sera si lascia a metà: camminare verso il lavoro, aspettare, lavorare all'aperto. Non chi è dentro una porta, una galleria o su un molo.</summary>
-        internal bool loose;
+        internal bool loose, sought;
         /// <summary>Quanti metri si sono fatti lungo una linea.</summary>
         public Action<double> each;
         /// <summary>Al chiuso, finché non dice di uscire.</summary>
@@ -179,6 +179,7 @@ namespace Arrg.Regole.Isole
             hidden = true;
         }
 
+        internal string Why => $"[{trade} {act?.kind} {gesture} fermo {stuck:0.0} turno {turn} mancano {(course == null ? 0 : course.length - gone):0} in casa {backs} pazienza {patience:0}]";
         public bool Busy => gesture != Gesture.None && gesture != Gesture.Talk && gesture != Gesture.Wait && gesture != Gesture.Lift && gesture != Gesture.Drop && gesture != Gesture.Fill;
 
         /// <summary>Quanto posto prende adesso.</summary>
@@ -241,6 +242,7 @@ namespace Arrg.Regole.Isole
             // Le gambe seguono i metri fatti davvero. Anche girarsi sul posto è fare dei passetti.
             var gonna = M.Hypot(x - wasX, z - wasZ) + Math.Min(0.02, Math.Abs(heading - wasH) * 0.12);
             still = gonna > dt * 0.12 ? 0 : still + dt;
+            if (dusk >= 0) { dusk += dt; strolled += gonna; if (still > 0.4) halted += dt; }
             phase += gonna / ((Child ? Skip : Stride) * size);
             // Chi si ferma posa il piede: i due appoggi sono a zero e a mezzo giro.
             if (still > 0.1) { var rest = Math.Round(phase * 2) / 2 - phase; phase += Math.Sign(rest) * Math.Min(Math.Abs(rest), dt * 0.6); }
@@ -262,6 +264,9 @@ namespace Arrg.Regole.Isole
         [ThreadStatic] static double[] costs, before_;
         [ThreadStatic] static int[] came;
         [ThreadStatic] static List<(double dx, double dz, double both)> seen;
+        [ThreadStatic] static List<(Pt at, double from, double to)> lanes;
+        /// <summary>Da quanto si aspetta che passi un carretto.</summary>
+        double patience;
 
         /// <summary>Quanto starà a destra della sua strada tra `s` metri di strada.</summary>
         double Offset(double s)
@@ -297,6 +302,13 @@ namespace Arrg.Regole.Isole
             ground.Crowd.Near(this, At, Ahead * Stage + 2.5, around);
             // Nessuno in giro: basta la strada, senza fare conti.
             if (around.Count == 0) { planned = 0; return; }
+            // La corsia che un carretto sta per fare è già sua, anche se sta ancora caricando: si passa prima, dietro o di fianco.
+            lanes = lanes ?? new List<(Pt, double, double)>();
+            lanes.Clear();
+            if (patience < 6) foreach (var body in around) if (body is Wagon w) w.Claims(lanes);
+            var barred = -1.0;
+            // Chi c'è già dentro non si ferma lì: finisce di passare.
+            if (lanes.Exists(l => M.Distance(l.at, At) < 0.75 + discs[0].r)) lanes.Clear();
             var (_, here) = course.At(gone);
             var now = -Math.Cos(here) * asideX + Math.Sin(here) * asideZ;
             plan[0] = now;
@@ -318,6 +330,12 @@ namespace Arrg.Regole.Isole
                         double dx = q.x - mid.x, dz = q.z - mid.z, near = Lanes * Lateral + 0.35 + mine.r + body.discs[d].r;
                         if (dx * dx + dz * dz < near * near) seen.Add((dx, dz, mine.r + body.discs[d].r));
                     }
+                var people = seen.Count;
+                foreach (var (at, from, to) in lanes)
+                {
+                    double dx = at.x - mid.x, dz = at.z - mid.z, near = Lanes * Lateral + 0.35 + mine.r + 0.75;
+                    if (t > from && t < to && dx * dx + dz * dz < near * near) seen.Add((dx, dz, mine.r + 0.75));
+                }
                 for (var k = 0; k < width; k++)
                 {
                     var right = (k - Lanes) * Lateral;
@@ -347,7 +365,7 @@ namespace Arrg.Regole.Isole
                     costs[k] = best == double.MaxValue ? best : best + cost;
                     least = Math.Min(least, costs[k]);
                 }
-                if (first < 0 && least >= Blocked * 0.6 && least < double.MaxValue) first = i * Stage;
+                if (first < 0 && least >= Blocked * 0.6 && least < double.MaxValue) { first = i * Stage; if (seen.Count > people) barred = first; }
                 (costs, before_) = (before_, costs);
             }
             var last = Lanes;
@@ -355,6 +373,8 @@ namespace Arrg.Regole.Isole
             for (var i = planned; i >= 1; i--) { plan[i] = (last - Lanes) * Lateral; if (i > 1) last = came[i * width + last]; }
             // Nessuna corsia libera: si rallenta prima di arrivarci, senza fermarsi del tutto.
             if (first > 0) brake = Math.Max(0.6, Math.Min(1, (first - 0.4) / 1.6));
+            // Se sta per passare un carretto, invece, ci si ferma e lo si lascia andare.
+            if (barred > 0) { brake = Math.Max(0.05, Math.Min(1, (barred - 0.8) / 1.6)); patience += Glance; } else if (lanes.Count == 0) patience = 0;
         }
 
         double Advance(Act now, double dt, IGround ground, double aim)
@@ -650,18 +670,49 @@ namespace Arrg.Regole.Isole
         /// <summary>I suoi gusti nel scegliere la strada.</summary>
         internal int Taste => 1 + (int)(luck * 997) % Trails.Tastes;
 
+        /// <summary>Da quando è sera: i secondi, i metri fatti e il tempo passato fermo; e a che punto del ritorno è: 0 finisce il lavoro, 1 cammina, 2 è in fila alla porta.</summary>
+        double dusk = -1, strolled, halted;
+        internal int stage;
+        /// <summary>Ha smesso per oggi; sta portando in magazzino l'ultimo carico; ha in mano la spesa per casa.</summary>
+        internal bool ended, delivering, shopping;
+        bool slept;
+        /// <summary>È stato interrotto: ciò che veniva dopo non si fa.</summary>
+        internal bool cut;
+        /// <summary>Quanta strada c'è fino a casa, e quando si è guardato.</summary>
+        internal double homeward, asked = -99;
+        internal string parting = "";
+        internal void Evening(bool rest)
+        {
+            if (slept && !rest) ended = false;
+            slept = rest;
+            if (!rest) { dusk = -1; if (!ended) stage = 0; }
+            else if (dusk < 0) dusk = strolled = halted = 0;
+        }
+        /// <summary>Perché non è ancora a casa.</summary>
+        public string Delay => stage == 2 ? "è in fila alla porta di casa" : stage == 0 ? "non ha finito il lavoro" : halted > 25 ? $"è rimasta ferma {halted:0} secondi per strada" : $"la strada è lunga, {strolled:0} metri fatti (" + parting + ")";
+
         /// <summary>È sera: chi può lascia lì e va a casa.</summary>
         internal void Dusk()
         {
             if (act == null || !act.loose || retry.Exists(a => !a.loose)) return;
             retry.Clear();
             Stop();
+            cut = true;
         }
 
         void Begin(IGround ground)
         {
             if (retry.Count > 0) { act = retry[0]; retry.RemoveAt(0); }
             else { routine.MoveNext(); act = routine.Current; }
+            // Una linea precisa si prende dal suo inizio: chi è lontano ci va camminando, non taglia dritto attraverso ciò che c'è in mezzo.
+            if (act.kind == Act.Kind.Along && !act.sought && M.Distance(act.along[0], At) > (act.file ? 4 : 2) && ground.Dry(At) && ground.Dry(act.along[0]))
+            {
+                act.sought = true;
+                retry.Insert(0, act);
+                var way = Act.To(act.along[0]);
+                way.loose = act.loose;
+                act = way;
+            }
             hidden = act.kind == Act.Kind.Inside;
             gone = 0;
             planned = 0; planLeft = 0; brake = 1;

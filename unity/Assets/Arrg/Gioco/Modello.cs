@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
@@ -45,6 +46,18 @@ namespace Arrg.Gioco
         public Vector3[] naveSposta = new Vector3[0], naveGira = new Vector3[0];
         /// <summary>Le caselle da 25 cm occupate ad altezza d'uomo, nelle coordinate del gioco.</summary>
         public Vector2[] impronta = new Vector2[0];
+        /// <summary>La stessa pianta, precisa a 10 cm: serve a misurare di quanto si entra in una cosa. Un angolo, quante caselle per lato, e una lettera per casella.</summary>
+        public const float Fine = 0.1f;
+        public int sx, sz, sw, sh;
+        public byte[] sagoma = new byte[0];
+        public void Sagoma(HashSet<Vector2Int> piene)
+        {
+            if (piene.Count == 0) return;
+            (sx, sz) = (piene.Min(q => q.x), piene.Min(q => q.y));
+            (sw, sh) = (piene.Max(q => q.x) - sx + 1, piene.Max(q => q.y) - sz + 1);
+            sagoma = new byte[(sw * sh + 7) / 8];
+            foreach (var q in piene) { var k = (q.y - sz) * sw + q.x - sx; sagoma[k >> 3] |= (byte)(1 << (k & 7)); }
+        }
 
         /// <summary>Per gli scogli: quanto sono larghi in 32 direzioni attorno al centro, a fette alte mezzo metro da 0 in su. L'angolo gira da z verso x nelle coordinate del gioco.</summary>
         public float[] fette = new float[0];

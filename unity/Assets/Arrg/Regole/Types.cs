@@ -251,7 +251,7 @@ namespace Arrg.Regole
         /// <summary>Solo per le isole di prova: quanto contano rilievi e alberi, quanta roccia in più o in meno sulla costa e quanta gente in più per porto.</summary>
         /// <summary>Con quale versione delle regole si dispone ciò che sta sull'isola. Una partita tiene quella con cui è nata, così le sue isole non cambiano mai.</summary>
         public int rules = 1;
-        public const int NewestRules = 3;
+        public const int NewestRules = 4;
         public double relief = 1, woods = 1, rocks;
         public int crowd;
     }
@@ -445,6 +445,10 @@ namespace Arrg.Regole
         /// <summary>La nave va in porto per essere venduta.</summary>
         public bool selling;
 
+        /// <summary>Da dove la nave non si sposta più, da quanti secondi, e quante volte si è già provato a liberarla.</summary>
+        internal Pt mark, stuck;
+        internal double idle;
+        internal int tries;
         internal string planKey;
         internal RoutePlan plan;
         /// <summary>La stessa rotta con altre tappe, per provare un giro prima di sceglierlo.</summary>

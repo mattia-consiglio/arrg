@@ -128,7 +128,7 @@ namespace Prove
             else if (c == 29) { int a = (int)Math.Floor(R() * p.level), b = (int)Math.Floor(R() * p.level); game.AssignPoints(new StatPoints(a, b, p.points.Spent - a - b)); }
             else if (c == 30) { if (R() < 0.3) game.Surrender(Pick(own).id); game.SetShare(R()); }
             else if (c == 31) { if (R() < 0.5) { if (own.Count > 1) game.sieges.Launch(Pick(own.GetRange(1, own.Count - 1))); } else game.factions.Launch(p); }
-            else if (c == 32) { foreach (var q in own) foreach (var g in Data.AllGoods) q.stock[g] += 10; game.Away(900); }
+            else if (c == 32) { foreach (var q in own) foreach (var g in Data.AllGoods) q.stock[g] += 10; game.Absent(900); }
             else if (c == 33) { var boss = w.ships.Find(s => s.category == Category.Boss); if (boss != null) { boss.hp = 1; game.Teleport(boss); game.Attack(boss.id); } }
             else if (c == 34) { if (!game.Strip(true)) foreach (var g in Ammo.Kinds) p.cargo[g] = 0; }
             else if (c == 35) { var g = Pick(Data.AllGoods); game.Scrap(g, 1 + Math.Floor(R() * 9)); }

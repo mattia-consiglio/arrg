@@ -32,6 +32,9 @@ namespace Arrg.Regole
         static readonly string[] posts = { "follow", "guard", "escort" }, delivers = { "auto", "store", "sell", "keep" }, owners = { "player", "enemy" };
         static readonly string[] categories = { "boss", "flagship", "cargo", "bomb", "ward", "tower" };
 
+        /// <summary>Anche i mostri, per una battaglia in corso.</summary>
+        static readonly string[] fighters = Enum.GetNames(typeof(Category)).Select(n => n.ToLowerInvariant()).ToArray();
+
         // --- Scrittura ---
 
         public static string Write(SavedGame game, double now) => Later(game, now)();
@@ -96,6 +99,27 @@ namespace Arrg.Regole
             return json;
         }
 
+        static Json BattleOf(SavedBattle b) => Json.Map(("reload", Json.Of(b.reload)), ("dash", Json.Of(b.dash)), ("speed", Json.Of(b.speed)), ("chasing", Json.Of(b.chasing)),
+            ("foes", Json.List(b.foes.Select(f =>
+            {
+                var json = Json.Map(("category", Json.Of(f.category.ToString().ToLowerInvariant())), ("level", Json.Of(f.level)), ("x", Json.Of(f.x)), ("z", Json.Of(f.z)), ("heading", Json.Of(f.heading)), ("hp", Json.Of(f.hp)),
+                    ("speed", Json.Of(f.speed)), ("reload", Json.Of(f.reload)), ("aggro", Json.Of(f.aggro)), ("dash", Json.Of(f.dash)), ("homeX", Json.Of(f.homeX)), ("homeZ", Json.Of(f.homeZ)), ("roam", Json.Of(f.roam)),
+                    ("fierce", Json.Of(f.fierce)), ("brawler", Json.Of(f.brawler)), ("chasing", Json.Of(f.chasing)), ("hunts", Json.Of(f.hunts)), ("hunted", Json.Of(f.hunted)));
+                if (f.guards != null) json.fields["guards"] = Json.Of(f.guards.Value);
+                return json;
+            }))));
+
+        static SavedBattle BattleOf(Json b) => b["foes"].Items.Count == 0 ? null : new SavedBattle
+        {
+            reload = b["reload"].Number(), dash = b["dash"].Number(), speed = b["speed"].Number(), chasing = b["chasing"].Flag,
+            foes = b["foes"].Items.Where(f => Index(fighters, f["category"].text, -1) >= 0).Select(f => new SavedFoe
+            {
+                category = (Category)Index(fighters, f["category"].text, 0), level = Math.Max(1, f["level"].Int(1)), x = f["x"].Number(), z = f["z"].Number(), heading = f["heading"].Number(), hp = f["hp"].Number(1),
+                speed = f["speed"].Number(), reload = f["reload"].Number(), aggro = f["aggro"].Number(), dash = f["dash"].Number(), homeX = f["homeX"].Number(), homeZ = f["homeZ"].Number(), roam = f["roam"].Number(),
+                fierce = f["fierce"].Flag, brawler = f["brawler"].Flag, chasing = f["chasing"].Flag, hunts = f["hunts"].Flag, hunted = f["hunted"].Flag, guards = f["guards"].number == null ? (int?)null : f["guards"].Int(),
+            }).ToList(),
+        };
+
         static Json WarshipOf(SavedWarship s)
         {
             var json = Json.Map(("x", Json.Of(s.x)), ("z", Json.Of(s.z)), ("heading", Json.Of(s.heading)), ("hp", Json.Of(s.hp)), ("level", Json.Of(s.level)), ("points", Points(s.points)),
@@ -127,6 +151,8 @@ namespace Arrg.Regole
                 ("routes", Json.List(g.routes.Select(r => Json.Map(("stops", Json.List(r.stops.Select(StopOf))), ("next", Json.Of(r.next)), ("earned", Json.Of(r.earned)), ("renew", Json.Of(r.renew)), ("losses", Json.Of(r.losses)),
                     ("selling", Json.Of(r.selling)), ("level", Json.Of(r.level)), ("ship", r.ship == null ? Json.Null : Json.Map(("x", Json.Of(r.ship.x)), ("z", Json.Of(r.ship.z)), ("heading", Json.Of(r.ship.heading)), ("hp", Json.Of(r.ship.hp)),
                         ("level", Json.Of(r.ship.level)), ("points", Points(Data.PointsFor(Category.Cargo, r.ship.level))), ("gear", Numbers(gears, i => r.ship.gear[i])), ("cargo", Cargo(r.ship.cargo)), ("gold", Json.Of(r.ship.gold)))))))));
+            if (g.escorting is int lead && lead >= 0) json.fields["escorting"] = Json.Of(lead);
+            if (g.battle != null) json.fields["battle"] = BattleOf(g.battle);
             if (g.wreck.Count > 0)
                 json.fields["wreck"] = Json.List(g.wreck.Select(b => Json.Map(("x", Json.Of(b.x)), ("z", Json.Of(b.z)), ("life", Json.Of(b.life)), ("gold", Json.Of(b.gold)), ("good", Id(b.good)), ("amount", Json.Of(b.amount)))));
             return json;
@@ -230,6 +256,8 @@ namespace Arrg.Regole
                     },
                 });
             }
+            game.battle = BattleOf(save["battle"]);
+            game.escorting = save["escorting"].number == null ? (int?)null : save["escorting"].Int();
             foreach (var s in save["fleet"].Items)
             {
                 var category = (Category)Index(categories, s["category"].text, (int)Category.Ward);

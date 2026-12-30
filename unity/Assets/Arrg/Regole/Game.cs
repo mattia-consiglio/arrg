@@ -160,6 +160,8 @@ namespace Arrg.Regole
             if (saved != null) missions.Resume(saved.missions);
             if (saved?.player?.goalPort is int toward && world.PortBy(toward) != null) DockAt(toward);
             else if (saved?.player?.goal is Pt goal && Player != null) SailTo(goal);
+            if (saved?.escorting is int lead && lead >= 0 && lead < world.routes.Count) Escort(world.routes[lead].shipId);
+            Resume(saved?.battle);
             if (saved != null) foreach (var b in saved.wreck) { b.id = world.nextId++; world.barrels.Add(b); }
             if (!missions.log.met.Contains("affonda")) PlaceFirstPrey();
         }
@@ -232,6 +234,8 @@ namespace Arrg.Regole
         {
             var ship = Captain;
             var saved = new SavedGame { wreck = world.barrels.FindAll(b => b.own), map = map, isles = isles, time = world.time, tally = world.tally.Copy(), seas = new List<SavedSea>(), missions = missions.log.Copy(), armed = true };
+            saved.battle = BattleNow();
+            if (escorting != null) saved.escorting = world.routes.FindIndex(r => r.shipId == escorting);
             foreach (var sea in world.seas)
                 saved.seas.Add(new SavedSea
                 {
@@ -248,6 +252,14 @@ namespace Arrg.Regole
                 goalPort = ship.docked ? null : ship.dockPort,
                 goal = ship.docked || ship.chasing || ship.path.Count == 0 ? (Pt?)null : ship.path[ship.path.Count - 1],
             };
+            // Affondata: riaprendo riparte dal porto, con la nave riparata.
+            if (fallen != null)
+            {
+                var refuge = NearestPort(ship, world.siege?.portId);
+                var by = Quay.ApproachTo(refuge, ship, Quay.OpenSide(world.islands, refuge));
+                (saved.player.x, saved.player.z, saved.player.heading, saved.player.hp) = (by.x, by.z, refuge.dockHeading, Data.StatsFor(ship).maxHp);
+                (saved.player.goal, saved.player.goalPort, saved.player.dockPort) = (null, null, null);
+            }
             foreach (var p in world.ports)
                 if (p.owner == Owner.Player || p.Level(WorksId.Store) > 1 || p.Level(WorksId.Work) > 1 || p.Level(WorksId.Step) > 0)
                     saved.ports.Add(new SavedPort
@@ -413,24 +425,13 @@ namespace Arrg.Regole
             }
         }
 
-        /// <summary>Recupera il tempo passato a gioco chiuso, al massimo un giorno. Con `sea` solo in quel mare. L'orologio del mondo resta fermo.</summary>
-        public (double seconds, double sold) Away(double seconds, int sea = 0)
+        /// <summary>Recupera il lavoro di un mare rimasto indietro. L'orologio del mondo resta fermo.</summary>
+        void Away(double seconds, int sea)
         {
-            var total = M.Clamp(seconds, 0, 86_400);
-            var before = Player?.gold ?? 0;
-            var timers = new Dictionary<Route, double>();
-            const double dt = 5;
-            var ports = world.ports.FindAll(p => p.owner == Owner.Player && (sea == 0 || p.sea == sea));
-            var routes = world.routes.FindAll(r => ports.Exists(p => p.id == r.stops[0].portId));
-            for (var t = 0.0; t + dt <= total; t += dt)
-            {
-                foreach (var port in ports) RunPort(port, dt, t);
-                fleet.AwayStep(dt, timers, routes);
-            }
-            foreach (var port in world.ports) if (port.owner == Owner.Enemy && (sea == 0 || port.sea == sea)) Smuggling.Calm(port, total);
-            foreach (var port in world.ports) port.pace = Seas.PaceIn(world.time, world.seas[port.sea - 1].Rule);
+            var time = world.time;
+            Work(M.Clamp(seconds, 0, 86_400), sea, new Absence());
+            world.time = time;
             world.events.Clear();
-            return (total, (Player?.gold ?? 0) - before);
         }
 
         void UpdatePorts(double dt)
@@ -556,6 +557,7 @@ namespace Arrg.Regole
         {
             if (!trials.clock) world.time += dt;
             Help(dt);
+            if (suspended && !InBattle) suspended = false;
             shelter = Math.Max(0, shelter - dt);
             if (shelter == 0) unnoticed = false;
             world.tally.seconds += dt;
