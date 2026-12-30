@@ -17,7 +17,7 @@ namespace Arrg.Officina
     /// Legge i .glb di Blender. Ogni nodo "_LOD0/1/2" diventa una maglia con al massimo cinque pezzi: tutte le materie
     /// opache stanno in uno solo, perché il numero della materia è scritto in ogni punto. X e V si capovolgono.
     /// </summary>
-    [ScriptedImporter(7, "glb")]
+    [ScriptedImporter(8, "glb")]
     public sealed class GlbImporter : ScriptedImporter
     {
         const float Casella = 0.25f, Basso = 0.35f, Alto = 1.7f;
@@ -115,7 +115,7 @@ namespace Arrg.Officina
             // Uno solo è un punto e basta, più d'uno un elenco di punti.
             Vector4[] Dove(string chi) { var j = posti[chi].Items; return (j.Count > 0 && j[0].Items.Count == 0 ? new[] { posti[chi] } : j.ToArray()).Select(p => { var v = V(p); return new Vector4(v.x, v.y, v.z, p.Items.Count > 3 ? (float)p.Items[3].Number() : 0); }).ToArray(); }
             m.cannoni = posti["cannoni"].Items.Select(V).ToArray();
-            (m.cannonieri, m.timone, m.vedetta) = (Dove("cannonieri"), Dove("timone"), Dove("vedetta"));
+            (m.cannonieri, m.timone, m.vedetta, m.carrettiere) = (Dove("cannonieri"), Dove("timone"), Dove("vedetta"), Dove("carrettiere"));
             m.perno = Dove("perno").Select(p => (Vector3)p).FirstOrDefault();
             ctx.AddObjectToAsset("modello", m);
             ctx.SetMainObject(m);

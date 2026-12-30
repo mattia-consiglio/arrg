@@ -210,6 +210,9 @@ namespace Arrg.Gioco
                 var ora = scambio ??= new Goods();
                 ora[g] = Math.Max(-Progress.UnitsOf(io.cargo, g), Math.Min(Progress.MostOf(g, io, ora, p), quanto));
             }
+            // Il dito che insegna indica cosa vendere solo finché serve posto per un premio.
+            var libero = stiva - Progress.UsedAfter(io.cargo, t);
+            var troppa = PostoPerIlPremio is double serve && libero < serve ? Data.AllGoods.Where(g => Data.Supplies.Contains(g) && io.cargo[g] + t[g] > 0).OrderByDescending(g => io.cargo[g] + t[g]).Select(g => (Good?)g).FirstOrDefault() : null;
             yield return D("riga", I("hold", 26), Stiva(io.cargo, stiva, t), T($"{Progress.UsedAfter(io.cargo, t):0}/{Capienza(stiva)}"));
             yield return T("Con + compri, con − vendi quello che hai a bordo. Poi conferma.", "nota");
             var rifiutate = Data.AllGoods.Where(g => io.cargo[g] >= 1 && !Progress.BuysHere(p, g)).ToList();
@@ -228,7 +231,7 @@ namespace Arrg.Gioco
                 var spazio = stiva < Data.EndlessHold ? stiva : Math.Max(1, ha + massimo);
                 yield return D("voce merci", I(Ic(g), 34),
                     Nome(Pezzi.Nome(g), (Progress.SellsHere(p, g) ? $"compri a {Decimale(Progress.PriceOf(g, p))}{(g == Good.Ball ? $", ne restano {Intero(p.shelf)}" : "")}, " : "") + $"vendi a {Decimale(Progress.SellPrice(g, p))}{(q != null ? $", qualità {q}" : "")}{(Data.Of(g).size > 1 ? $", occupa {Decimale(Data.Of(g).size)}" : "")}"),
-                    D("riga stretta", Passo("−", ora <= 0, n => Metti(g, (scambio?[g] ?? 0) - n)),
+                    D("riga stretta", Passo("−", ora <= 0, n => Metti(g, (scambio?[g] ?? 0) - n)).Guida("vendi", g == troppa),
                         D("quantita", T($"{ora:0}", "forte"), D("tacche", D("piena").Stile(x => { x.width = UnityEngine.UIElements.Length.Percent((float)Math.Min(100, ora / spazio * 100)); x.backgroundColor = Tinte.Di(g); })), T(t[g] != 0 ? $"{(t[g] > 0 ? "+" : "−")}{Math.Abs(t[g]):0}" : $"fino a {ha + massimo:0}", "piccolo")),
                         Passo("+", t[g] >= massimo, n => Metti(g, (scambio?[g] ?? 0) + n)),
                         Bottone(null, "Max", () => Metti(g, massimo), false, t[g] >= massimo), Bottone(null, "Vendi tutto", () => Metti(g, -ha), false, ora <= 0))).Chiave("n" + g);
@@ -237,7 +240,7 @@ namespace Arrg.Gioco
             yield return D("riga a-capo azioni", I("clock", 26), Tutti(new[] { 10, 20, 30 }.Select(m => Bottone(null, m + " min", () => scambio = Progress.ProvisionsFor(m, io, p)))),
                 altre.Count > 0 ? Bottone(null, "Vendi tutto il carico", () => { foreach (var g in altre) Metti(g, -Progress.UnitsOf(io.cargo, g)); }) : null,
                 Quadro("undo", () => scambio = null, spento: !toccato),
-                B("fuoco", () => { if (s.Scambia(t)) scambio = null; }, I("check"), T("Conferma"), toccato ? Oro(costo > 0 ? $"−{costo:0}" : $"+{-costo:0}") : null).Spento(!toccato || !Progress.CanTrade(io, t, p)));
+                B("fuoco", () => { if (s.Scambia(t)) scambio = null; }, I("check"), T("Conferma"), toccato ? Oro(costo > 0 ? $"−{costo:0}" : $"+{-costo:0}") : null).Spento(!toccato || !Progress.CanTrade(io, t, p)).Guida("vendi conferma", PostoPerIlPremio != null && troppa == null && toccato));
             yield return T("I minuti caricano le provviste per quel tempo di mare.", "nota");
         }
 

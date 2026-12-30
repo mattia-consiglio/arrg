@@ -270,7 +270,7 @@ namespace Arrg.Officina
                 t.ReadTextureSettings(s);
                 s.textureShape = TextureImporterShape.Texture2DArray;
                 s.flipbookColumns = 5;
-                s.flipbookRows = 6;
+                s.flipbookRows = persona ? 7 : 6;
                 t.SetTextureSettings(s);
                 t.wrapMode = TextureWrapMode.Repeat;
                 t.npotScale = TextureImporterNPOTScale.None;

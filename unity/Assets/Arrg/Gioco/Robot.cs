@@ -1,0 +1,88 @@
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Arrg.Regole;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using TouchPhase = UnityEngine.InputSystem.TouchPhase;
+
+namespace Arrg.Gioco
+{
+    /// <summary>
+    /// Prova il gioco da solo: tocca lo schermo dove indica il dito delle prime missioni, con tocchi veri di uno schermo finto.
+    /// "-robot cartella -secondi 60 -fretta 4". Scrive cosa ha fatto e una foto a ogni missione.
+    /// </summary>
+    public sealed class Robot : MonoBehaviour
+    {
+        public Partita partita;
+        readonly StringBuilder diario = new StringBuilder();
+        Touchscreen schermo;
+        string dove;
+        int tocco = 1, foto;
+
+        string Stato()
+        {
+            var g = partita.gioco;
+            var log = g.missions.log;
+            return $"livello {g.Player?.level} oro {g.Player?.gold:0} vita {g.Player?.hp:0} compiute {log.met.Count} riscosse {log.claimed.Count} ora {g.world.time:0}";
+        }
+        void Scrivi(string cosa) => diario.Append($"{Time.realtimeSinceStartup:0.0}  {cosa}\n");
+
+        void Manda(Vector2 p, TouchPhase fase) => InputSystem.QueueStateEvent(schermo, new TouchState { touchId = tocco, phase = fase, position = p, pressure = 1 });
+        IEnumerator Tocca(Vector2 da, Vector2 a)
+        {
+            tocco++;
+            Manda(da, TouchPhase.Began);
+            yield return null; yield return null;
+            if (da != a) for (var i = 1; i <= 12; i++) { Manda(Vector2.Lerp(da, a, i / 12f), TouchPhase.Moved); yield return null; }
+            Manda(a, TouchPhase.Ended);
+            yield return null;
+        }
+
+        IEnumerator Fotografa(string nome)
+        {
+            yield return new WaitForEndOfFrame();
+            var t = ScreenCapture.CaptureScreenshotAsTexture();
+            File.WriteAllBytes(Path.Combine(dove, $"{foto++:00}_{nome}.jpg"), t.EncodeToJPG(85));
+            Destroy(t);
+        }
+
+        IEnumerator Start()
+        {
+            dove = Opzioni.Testo("robot");
+            if (string.IsNullOrEmpty(dove) || dove == "1") dove = Path.Combine(Application.persistentDataPath, "robot");
+            Directory.CreateDirectory(dove);
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            schermo = InputSystem.AddDevice<Touchscreen>("robot");
+            while (!partita.mari.mari[0].pronto) yield return null;
+            var mio = GetComponent<Schermo>();
+            Scrivi("inizio: " + Stato());
+            Time.timeScale = Opzioni.Numero("fretta", 4);
+            var fine = Time.realtimeSinceStartup + Opzioni.Numero("secondi", 60);
+            string ultima = null, fatto = null;
+            var uguali = 0;
+            while (Time.realtimeSinceStartup < fine)
+            {
+                yield return new WaitForSecondsRealtime(.45f);
+                var m = partita.gioco.missions.Current;
+                if (m?.id != ultima) { ultima = m?.id; Scrivi($"MISSIONE {m?.id} «{m?.title}»  {Stato()}"); yield return Fotografa(ultima ?? "fine"); }
+                var c = mio.Consigliato();
+                if (c == null) continue;
+                var (cosa, p, trascina) = c.Value;
+                uguali = cosa == fatto ? uguali + 1 : 0;
+                if (uguali == 0) Scrivi($"{cosa} a {p.x:0},{p.y:0}");
+                if (uguali == 25) { Scrivi("BLOCCATO su " + cosa); yield return Fotografa("bloccato"); }
+                fatto = cosa;
+                var centro = new Vector2(Screen.width, Screen.height) / 2;
+                if (trascina) { var via = Vector2.ClampMagnitude(centro - p, Mathf.Min(centro.x, centro.y) * .5f); yield return Tocca(centro - via * .5f, centro + via * .5f); }
+                else yield return Tocca(p, p);
+            }
+            yield return Fotografa("ultima");
+            Scrivi("fine: " + Stato());
+            File.WriteAllText(Path.Combine(dove, "robot.txt"), diario.ToString());
+            Application.Quit();
+        }
+    }
+}

@@ -12,6 +12,8 @@ from pathlib import Path
 from PIL import Image
 
 COLONNE, RIGHE, LATO = 5, 6, 512
+# Le persone sono più delle materie: una riga in più.
+FILE_PERSONE = 7
 
 
 def modelli(da: Path, a: Path):
@@ -60,7 +62,7 @@ def persone(cartelle: list, a: Path, fogli: Path):
     a.mkdir(parents=True, exist_ok=True)
     dove = {p.name: p for da in cartelle if da.exists() for p in da.iterdir() if (p / 'passo.bin').exists()}
     nomi = sorted(dove)
-    if len(nomi) > COLONNE * RIGHE:
+    if len(nomi) > COLONNE * FILE_PERSONE:
         sys.exit('Troppe persone per un foglio solo')
     copiati = 0
     for i, nome in enumerate(nomi):
@@ -75,7 +77,7 @@ def persone(cartelle: list, a: Path, fogli: Path):
         foglio = fogli / f'persone_{tipo}.png'
         if not copiati and foglio.exists() and foglio.stat().st_mtime >= max(o.stat().st_mtime for o in origini):
             continue
-        tutto = Image.new('RGB', (COLONNE * 1024, RIGHE * 1024))
+        tutto = Image.new('RGB', (COLONNE * 1024, FILE_PERSONE * 1024))
         for i, o in enumerate(origini):
             tutto.paste(Image.open(o).convert('RGB').resize((1024, 1024)), (i % COLONNE * 1024, i // COLONNE * 1024))
         tutto.save(foglio)

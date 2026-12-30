@@ -143,7 +143,7 @@ namespace Arrg.Gioco
                         if (trovato != null) break;
                     }
                 if (trovato == null) { testo.Append(c + ": non trovato\n"); continue; }
-                for (var t = 0f; t < 1.5f; t += Time.unscaledDeltaTime) { var ora = pezzi[0] == "carretto" ? trovato : partita.gente.Trova(pezzi[0], partita.cielo.Buio); if (ora is Pt qui) vista.centro = qui; yield return null; }
+                for (var t = 0f; t < 1.5f; t += Time.unscaledDeltaTime) { var ora = pezzi[0] == "carretto" ? partita.gente.TrovaCarretto() : partita.gente.Trova(pezzi[0], partita.cielo.Buio); if (ora is Pt qui) vista.centro = qui; yield return null; }
                 yield return new WaitForEndOfFrame();
                 var foto = ScreenCapture.CaptureScreenshotAsTexture();
                 File.WriteAllBytes(Path.Combine(dove, "chi_" + c.Replace(':', '_') + ".png"), foto.EncodeToPNG());

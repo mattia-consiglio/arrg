@@ -51,7 +51,7 @@ namespace Arrg.Gioco
         public float Fianco(float lungo) => fianchi == null || fianchi.Length == 0 ? misura.extents.x : fianchi[Mathf.Clamp((int)(lungo * fianchi.Length), 0, fianchi.Length - 1)];
         /// <summary>Per le navi: la punta di ogni cannone, e dove stanno le persone (con il loro giro in `w`). `perno` è il centro delle pale di un mulino.</summary>
         public Vector3[] cannoni = new Vector3[0];
-        public Vector4[] cannonieri = new Vector4[0], timone = new Vector4[0], vedetta = new Vector4[0];
+        public Vector4[] cannonieri = new Vector4[0], timone = new Vector4[0], vedetta = new Vector4[0], carrettiere = new Vector4[0];
         public Vector3 perno;
         /// <summary>La cima del camino, zero se non c'è.</summary>
         public Vector3 camino;

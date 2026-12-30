@@ -24,6 +24,8 @@ namespace Arrg.Gioco
         readonly Arrg.Regole.Game gioco;
         readonly Effetti effetti;
         readonly Modello pale, gabbiano, boa;
+        /// <summary>Dove si attaccano le pale, sul modello del mulino.</summary>
+        readonly Vector3 perno;
         readonly List<Boa> boe = new List<Boa>();
         int porti;
         readonly Dictionary<Isola, float[]> attese = new Dictionary<Isola, float[]>();
@@ -39,6 +41,7 @@ namespace Arrg.Gioco
         {
             (this.gioco, this.catalogo, this.effetti) = (gioco, catalogo, effetti);
             pale = catalogo.Cerca("edifici/pale1");
+            perno = catalogo.Cerca("edifici/mulino1")?.perno ?? Vector3.zero;
             gabbiano = catalogo.Cerca("natura/gabbiano1");
             boa = catalogo.Cerca("mare/boa1");
             fiamme = new Fiamme(catalogo);
@@ -133,7 +136,7 @@ namespace Arrg.Gioco
                 giri[p] = giro -= dt * (gira ? .9f : .35f) * (1 + .18f * Mathf.Sin(ora * .55f + (float)p.x * .05f));
                 if (!vista.Inquadra(p.At) || folla.Sparito(pale)) continue;
                 var mulino = Matrix4x4.TRS(Posto.Di(p.x, p.y, p.z), Posto.Giro(p.yaw), Vector3.one * (float)p.scale);
-                folla.Aggiungi(pale, mulino * Matrix4x4.TRS(isola.perno, Quaternion.Euler(0, 0, -giro * Mathf.Rad2Deg), Vector3.one));
+                folla.Aggiungi(pale, mulino * Matrix4x4.TRS(perno, Quaternion.Euler(0, 0, -giro * Mathf.Rad2Deg), Vector3.one));
             }
         }
 

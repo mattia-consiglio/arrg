@@ -109,6 +109,7 @@ namespace Arrg.Gioco
             gameObject.AddComponent<Etichetta>().partita = this;
             gameObject.AddComponent<Schermo>().partita = this;
             if (Opzioni.Ha("foto")) gameObject.AddComponent<Foto>().partita = this;
+            if (Opzioni.Ha("robot")) gameObject.AddComponent<Robot>().partita = this;
         }
 
         List<Circle> Sagome() => gioco.shores.SelectMany(s => s.islands.Select(i => new Circle(i.center.x, i.center.z, i.radius))).ToList();

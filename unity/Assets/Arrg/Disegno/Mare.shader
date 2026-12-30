@@ -66,7 +66,7 @@ Shader "Arrg/Mare" {
                     schiuma = rompe * max(filo * (.55 + .45 * smoothstep(.3, .6, Rumore(p * 1.7 - t * .2))), Pizzo(p, max(1 - dietro * 1.5, 0)) * .8);
                     schiuma = max(schiuma, filo * vivo * smoothstep(.55, .8, increspa) * .45);
                     float colpo = 1 - frac(Giro(p)), bordo = riva - scoglio * (.5 + 1.6 * colpo) + (Rumore(p * 1.4 + float2(t * .3, -t * .2)) - .5) * 1.1;
-                    schiuma = max(schiuma, smoothstep(.75, .15, bordo) * .9); schiuma = max(schiuma, Pizzo(p + float2(t * .12, 0), .35 + .35 * colpo) * smoothstep(3.4, 1, riva - scoglio) * .75);
+                    schiuma = max(schiuma, smoothstep(.75, .15, bordo) * .9 * lerp(.12, 1, smoothstep(-1.4, .1, riva))); // dove il mare entra nella sabbia resta un velo, non una macchia bianca schiuma = max(schiuma, Pizzo(p + float2(t * .12, 0), .35 + .35 * colpo) * smoothstep(3.4, 1, riva - scoglio) * .75);
                     schiuma *= .9 - _Mappa * .35; mare = lerp(mare, half3(.8, .91, .9), schiuma);
                 }
                 half2 g = pende * .55 + (e.yx - .5) * .35; half3 n = normalize(half3(g.x, 1, -g.y) * half3(calmo, 1, calmo));

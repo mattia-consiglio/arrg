@@ -47,6 +47,14 @@ namespace Arrg.Gioco
         /// <summary>Le assi che servono sono in un premio non ancora preso.</summary>
         public static readonly Consiglio[] Ritira = { C("riscuoti", "Riscuoti il premio", "Le merci finiscono nella stiva: da lì si usano per costruire."), C("forziere", "Apri il forziere", "Tra i premi da riscuotere ci sono le assi che servono per costruire."), Esci };
 
+        /// <summary>Il premio con le assi non entra nella stiva: prima si vende qualcosa.</summary>
+        public static readonly Consiglio[] Spazio =
+        {
+            C("vendi conferma", "Conferma la vendita", "Adesso il premio entra nella stiva."), C("vendi", "Vendine un po'", "Il premio che ti serve non entra: la stiva è piena. Tieni premuto per fare prima."),
+            C("Sezione.Negozio", "Apri il Negozio", "La stiva è piena e il premio non ci sta: vendendo qualcosa si fa posto."), Entra, Esci,
+        };
+        public static readonly Consiglio AlPorto = Qui(TuoPorto, "La stiva è piena: al porto vendi qualcosa e fai posto per il premio.");
+
         static Passi Affonda(int? livello, bool sempre = false, string icona = "attack") => new Passi { icona = icona, tasti = new[] { Attacca }, la = Qui("Tocca la nave nemica", "Ne vedi il livello e la vita, così capisci se puoi batterla prima di attaccarla."), intanto = Battaglia, cerca = Ricerca.Cosa.Navi, livello = livello, sempre = sempre };
         /// <summary>Prendere un porto: cambia solo perché vale la pena.</summary>
         static Passi Assalto(string perche, string icona = "land") => new Passi
@@ -122,6 +130,26 @@ namespace Arrg.Gioco
         /// <summary>Il primo elemento sullo schermo con quel nome che si possa toccare.</summary>
         VisualElement Trova(string nome) => sotto.Query<VisualElement>(nome).Where(e => e.enabledInHierarchy && e.worldBound.width > 1 && e.worldBound.height > 1).First();
 
+        /// <summary>Quanto spazio serve in stiva per il premio con le assi, se è solo quello a impedire di prenderlo.</summary>
+        double? PostoPerIlPremio
+        {
+            get
+            {
+                var premi = gioco.missions.Owed.Where(q => q.reward.goods.Any(g => g.Item1 == Good.Plank && g.Item2 > 0)).Select(q => gioco.missions.Problem(q)).ToList();
+                return premi.Count > 0 && premi.TrueForAll(q => q.kind == ClaimProblem.Hold) ? premi.Min(q => q.need) : (double?)null;
+            }
+        }
+
+        /// <summary>Per le prove: cosa toccare adesso, in punti dello schermo, e se invece bisogna scorrere da quella parte.</summary>
+        public (string cosa, Vector2 dove, bool trascina)? Consigliato()
+        {
+            Vector2 Schermata(Vector2 p) { var g = radice.worldBound.size; return new Vector2(p.x / g.x * Screen.width, (1 - p.y / g.y) * Screen.height); }
+            // Prima ciò che copre tutto: la festa, il livello nuovo, chi è stato via.
+            foreach (var nome in new[] { "salpa", "riscuoti", "punti nuovi" }) if ((nome == "salpa" ? aiuto : nome == "riscuoti" ? s.Festa != null : s.livelloNuovo != null) && Trova(nome) is VisualElement e) return (nome, Schermata(e.worldBound.center), false);
+            var c = dito.Adesso;
+            return c == null ? null : (c.Value.cosa, c.Value.tasto ? Schermata(c.Value.dove) : c.Value.dove, c.Value.trascina);
+        }
+
         /// <summary>Nei primi due capitoli il dito c'è sempre, poi solo per chi tocca la missione.</summary>
         void Indica(float dt)
         {
@@ -140,6 +168,11 @@ namespace Arrg.Gioco
             }
             var meta = m.aim?.Invoke(gioco);
             var assi = io.cargo[Good.Plank] + (gioco.Port?.stock[Good.Plank] ?? 0);
+            if (assi < passi.assi && PostoPerIlPremio != null)
+            {
+                dito.Aggiorna(dt, Passi.Spazio, scoperto && !io.docked && !(arrivo is Pt y && M.Distance(y, gioco.NearestPort().dock) < Arrivando) ? new Aim(gioco.NearestPort().dock) : null, Passi.AlPorto);
+                return;
+            }
             if (assi < passi.assi && gioco.missions.Owed.Any(q => q.reward.goods.Any(g => g.Item1 == Good.Plank && g.Item2 > 0))) { s.esci = true; dito.Aggiorna(dt, Passi.Ritira, null, null); return; }
             bool Presso(Pt p, double d) => meta != null && M.Distance(p, meta.at) < d;
             var qui = io.docked && Presso(io.At, AlMolo);
@@ -188,6 +221,9 @@ namespace Arrg.Gioco
                 carta.AddManipulator(new Clickable(Segui));
                 strato.style.display = DisplayStyle.None;
             }
+
+            public (string cosa, Vector2 dove, bool tasto, bool trascina)? Adesso => strato.style.display == DisplayStyle.None ? null
+                : tasto != null ? (detto.dove, tasto.worldBound.center, true, false) : meta == null ? null : ("mare: " + mostrato?.fai, di.partita.vista.SulloSchermo(meta.at), false, lontano);
 
             /// <summary>Toccare la spiegazione vale come toccare ciò che indica.</summary>
             void Segui()

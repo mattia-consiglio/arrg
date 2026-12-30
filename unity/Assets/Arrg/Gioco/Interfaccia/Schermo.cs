@@ -304,7 +304,7 @@ namespace Arrg.Gioco
             T("Affonda navi per salire di livello. Spendi l'oro nel negozio del tuo porto."),
             T("Per conquistare un porto batti torri e difensori, poi tocca Conquista."),
             T("Trascina per spostare la vista, due dita per lo zoom."),
-            Bottone(null, "Salpa", () => { aiuto = false; PlayerPrefs.SetInt("aiuto", 1); }, true));
+            Bottone(null, "Salpa", () => { aiuto = false; if (!Opzioni.Ha("robot")) PlayerPrefs.SetInt("aiuto", 1); }, true).Guida("salpa"));
 
         Nodo NuovoLivello(int livello)
         {

@@ -282,7 +282,25 @@ namespace Arrg.Gioco
                     var alto = .8f + (steso && i > 2 ? .26f : 0);
                     folla.Aggiungi(merce, carro * Matrix4x4.TRS(new Vector3(-x, alto, z), Quaternion.Euler(0, lungo ? 90 : 0, 0), Vector3.one));
                 }
-            // Chi guida cammina dietro, e alla fermata carica e scarica.
+            // Chi guida sta a cassetta; alla fermata scende, va dietro, carica e scarica.
+            var cassetta = catalogo.Cerca("persone/carrettiere");
+            if (w.heaving == 0 && m != null && m.carrettiere.Length > 0 && cassetta != null)
+            {
+                Visibili++;
+                var g = (float)w.size;
+                folla.Anima(cassetta, carro * Matrix4x4.TRS(m.carrettiere[0], Quaternion.identity, Vector3.one / g), 1, (float)(tempo / 4 + w.seed * .37 - Math.Floor(tempo / 4 + w.seed * .37)));
+                // Le redini partono dai suoi piedi, che salgono e scendono con il carretto, e arrivano al collare, che sta fermo: si tendono in mezzo.
+                var redini = catalogo.Cerca(w.horse ? "merci/redini_cavallo1" : "merci/redini_asino1");
+                if (redini != null)
+                {
+                    float da = redini.misura.min.z, a = redini.misura.max.z, sale = m.carrettiere[0].y * (g - 1), avanti = m.carrettiere[0].z * (g - 1);
+                    var tira = Matrix4x4.identity;
+                    (tira.m22, tira.m23) = ((a - da - avanti) / (a - da), avanti + da * avanti / (a - da));
+                    (tira.m12, tira.m13) = (-sale / (a - da), sale + da * sale / (a - da));
+                    folla.Aggiungi(redini, Matrix4x4.TRS(Posto.Di(asse, y1), Posto.Giro(verso, pende), Vector3.one) * tira);
+                }
+                return;
+            }
             var dietro = w.Spot(Wagon.Behind * w.size);
             var guarda = w.Spot((Wagon.Behind - .6) * w.size);
             var solleva = w.heaving != 0;

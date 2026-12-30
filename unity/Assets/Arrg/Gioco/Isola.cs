@@ -50,8 +50,6 @@ namespace Arrg.Gioco
         public readonly List<Prop> fari = new List<Prop>();
         /// <summary>Le cime dei camini, con la casa o la bottega a cui appartengono.</summary>
         public readonly List<(Vector3 posto, Prop cosa)> camini = new List<(Vector3, Prop)>();
-        /// <summary>Dove si attaccano le pale, sul modello del mulino.</summary>
-        public readonly Vector3 perno = new Vector3(0, 6.1f, 2.75f);
 
         static readonly (int basso, int alto)[] Prati = { (0x7f9f3f, 0x92aa4a), (0x55803a, 0x688c40), (0x688a42, 0x7c954c), (0x7a8c50, 0x8b945a) };
 
