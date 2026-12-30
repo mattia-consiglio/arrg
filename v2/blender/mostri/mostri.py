@@ -147,7 +147,9 @@ class Mostro(Cantiere):
         if A: sp = sp * np.sqrt(np.clip((1 - O) / .02, .05, 1))
         G = np.stack([T * np.linalg.norm(np.diff(a, axis=0), axis=1).sum(), OO * lu.mean()], -1) * UNITA; tieni = None; lati = []
         for e in (1, -1):
-            W = P + N * (e * np.maximum(sp, .012 if A else .05))[..., None]; Q_ = np.cross(np.gradient(W, axis=0), np.gradient(W, axis=1)); Q_ = unit(Q_ + 1e-12); Q_ = np.where((Q_ * N * e).sum(-1, keepdims=True) < 0, -Q_, Q_); lati.append((W, Q_)); s.griglia(W, C, VELO, N=Q_, dritto=True, grana=G)
+            W = P + N * (e * np.maximum(sp, .012 if A else .05))[..., None]; Q_ = np.cross(np.gradient(W, axis=0), np.gradient(W, axis=1)); Q_ = unit(Q_ + 1e-12); Q_ = np.where((Q_ * N * e).sum(-1, keepdims=True) < 0, -Q_, Q_)
+            for _ in range(8 if A else 0): Q_[1:-1] = Q_[1:-1] * .5 + (Q_[2:] + Q_[:-2]) * .25  # il riflesso scorre liscio fra una colonna e l'altra
+            Q_ = unit(Q_ + 1e-12); lati.append((W, Q_)); s.griglia(W, C, VELO, N=Q_, dritto=True, grana=G)
         if A: W = np.stack([lati[0][0][:, -1], lati[1][0][:, -1]], 1); s.griglia(W, np.repeat(C[:, -1:], 2, 1), VELO, verso=(b - a).mean(0))
         else:
             for p, q, l_ in zip(base(np.linspace(0, 1, R + 1)), orlo(np.linspace(0, 1, R + 1)), np.linalg.norm(orlo(np.linspace(0, 1, R + 1)) - base(np.linspace(0, 1, R + 1)), axis=1)):
