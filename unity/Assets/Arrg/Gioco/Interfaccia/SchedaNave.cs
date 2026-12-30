@@ -127,6 +127,7 @@ namespace Arrg.Gioco
                     D("voce a-capo", Nome("Mare e costa", "Ricco: onde che si rompono, spruzzi, sabbia che si bagna e si riasciuga"), Scelta(v.mare == Grado.Alto, x => { v.tutto = Insieme.Miei; v.mare = x ? Grado.Alto : Grado.Medio; partita.Applica(); }, (false, "Normale"), (true, "Ricco"))),
                     Livelli("Nitidezza", "Quanti punti si disegnano: è ciò che pesa di più", v.nitidezza, x => v.nitidezza = x, false),
                     v.tutto == Insieme.Automatica ? null : D("voce a-capo", Nome("Fotogrammi al secondo", "Di più è più fluido, ma scalda e consuma"), Scelta(v.fps, x => { v.fps = x; partita.Applica(); }, (60, "60"), (120, "120")))),
+                partita.scelte.debug ? D("voce a-capo", Nome("Menu di debug", "Tempo, isole di prova, tutti i modelli e misure"), Bottone("bench", "Apri", () => Apri(Pannello.Debug)).Guida("menu di debug")) : null,
                 Versione());
         }
     }

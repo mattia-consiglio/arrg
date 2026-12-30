@@ -130,6 +130,7 @@ namespace Arrg.Gioco
             gameObject.AddComponent<Etichetta>().partita = this;
             gameObject.AddComponent<Schermo>().partita = this;
             if (Opzioni.Ha("foto")) gameObject.AddComponent<Foto>().partita = this;
+            if (Opzioni.Ha("copione")) gameObject.AddComponent<Copione>().partita = this;
             if (Opzioni.Ha("provaisola")) gameObject.AddComponent<ProvaIsola>().partita = this;
             if (Opzioni.Ha("provadebug")) gameObject.AddComponent<ProvaDebug>().partita = this;
             if (Opzioni.Ha("girofoto")) gameObject.AddComponent<ProvaGiro>().partita = this;
@@ -183,14 +184,17 @@ namespace Arrg.Gioco
             Bordi();
             cielo.Avanza(dt, vista, folla, mari);
             effetti.Avanza(passa);
-            navi.Disegna(passa, vista, folla, segni, acqua, cielo);
-            Isole();
-            mura.Disegna(dt, vista, folla, piani);
-            vita.Avanza(passa, vista, mari, folla, cielo, mura, cielo.vive);
+            if (mostra == null)
+            {
+                navi.Disegna(passa, vista, folla, segni, acqua, cielo);
+                Isole();
+                mura.Disegna(dt, vista, folla, piani);
+                vita.Avanza(passa, vista, mari, folla, cielo, mura, cielo.vive);
+            }
             effetti.Lampi(cielo.vive);
             cielo.Accendi(vista);
-            gente.Avanza(passa, gioco, vista, mari, folla, piani, cielo.Buio);
-            cielo.mobili = gente.luci;
+            if (mostra == null) gente.Avanza(passa, gioco, vista, mari, folla, piani, cielo.Buio);
+            cielo.mobili = mostra?.luci ?? gente.luci;
             mostra?.Disegna(folla, ora);
             if (!vista.libera && Banco.isola == null) SegniSulMare();
             giro?.viaggio.Settle();
@@ -205,7 +209,7 @@ namespace Arrg.Gioco
             Stendi();
             var tubo = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             // L'ombra copre giusto ciò che si vede: più vicino si guarda, più è nitida.
-            tubo.shadowDistance = vista.libera ? Mathf.Clamp(vista.Campo * 1.6f, 60, 170) : vista.Lontananza + Mathf.Min(vista.Campo, 160) * .8f + 12;
+            tubo.shadowDistance = mostra != null ? Mathf.Clamp(vista.volo.distanza * 1.4f + 12, 14, 420) : vista.libera ? Mathf.Clamp(vista.Campo * 1.6f, 60, 170) : vista.Lontananza + Mathf.Min(vista.Campo, 160) * .8f + 12;
             salva -= dt;
             if (salva <= 0) Salva();
         }

@@ -24,7 +24,9 @@ namespace Arrg.Gioco
 
         void ChiudiFoto()
         {
+            partita.mostra?.Chiudi();
             (partita.ferma, partita.cielo.finta, luceScelta, partita.mostra, partita.folla.forza, elenco) = (false, null, false, null, -1, false);
+            partita.nebbia.Altrove(null);
             partita.nebbia.alzata = false;
             s.vista.Libera(false);
         }

@@ -143,6 +143,14 @@ namespace Arrg.Gioco
 
         public void PremiPerProva(string nome) { if (Trova(nome) is VisualElement e) Ui.Premi(e); }
 
+        /// <summary>Per le prove: dove sta una scritta che si vede, in punti dello schermo.</summary>
+        public Vector2? PuntoDi(string scritta)
+        {
+            var e = radice.Query<TextElement>().Where(t => t.text == scritta && t.resolvedStyle.display != DisplayStyle.None && t.worldBound.width > 0).First();
+            if (e == null) return null;
+            return new Vector2(e.worldBound.center.x / radice.worldBound.width * Screen.width, (1 - e.worldBound.center.y / radice.worldBound.height) * Screen.height);
+        }
+
         /// <summary>Per le prove: dove sta un pulsante, in punti dello schermo.</summary>
         public Vector2? Punto(string nome) => Trova(nome) is VisualElement e ? new Vector2(e.worldBound.center.x / radice.worldBound.width * Screen.width, (1 - e.worldBound.center.y / radice.worldBound.height) * Screen.height) : (Vector2?)null;
 

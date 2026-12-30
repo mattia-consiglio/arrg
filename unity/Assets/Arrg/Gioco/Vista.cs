@@ -12,7 +12,8 @@ namespace Arrg.Gioco
         // Nel browser ci si fermava a 26 metri: qui si arriva a vedere le persone.
         /// <summary>Un'isola di prova si guarda tutta intera, senza passare dalla mappa.</summary>
         static float Massima => Banco.isola != null ? 250 : 95;
-        const float Minima = 8, MappaMinima = 260, Insisti = 1.12f, Allarga = 2.4f, TornaDopo = 2.5f, Dentro = .7f;
+        public const float Minima = 8;
+        const float MappaMinima = 260, Insisti = 1.12f, Allarga = 2.4f, TornaDopo = 2.5f, Dentro = .7f;
         static readonly float Isometrica = Mathf.Atan(1 / Mathf.Sqrt(2)), Alto = Mathf.PI / 2 - .001f;
 
         readonly Arrg.Regole.Game gioco;

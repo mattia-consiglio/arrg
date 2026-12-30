@@ -41,7 +41,7 @@ Shader "Arrg/Materia" {
                 { // chi abita le isole: vestiti e pelle in un'immagine sola, e il ferro rovente o la lanterna che ha con sé
                     SurfaceData s = (SurfaceData)0; s.alpha = 1; s.occlusion = 1; s.smoothness = .18; s.normalTS = half3(0, 0, 1);
                     half3 tinta = SAMPLE_TEXTURE2D_ARRAY(_PersonaColore, sampler_PersonaColore, i.uv.xy, i.k.x).rgb;
-                    s.albedo = saturate(tinta * 1.45); s.emission = tinta * i.c.r * 3.2;
+                    s.albedo = saturate(tinta * 1.45); s.emission = i.c.r > .7 ? tinta * i.c.r * 3.2 : half3(2.6, 1.45, .55) * saturate(i.c.r * 2.4) * smoothstep(.3, .75, _Buio);
                     half3 nw = normalize(i.n); if (!davanti) nw = -nw;
                     nw = Rilievo(i.ws, i.uv.xy, nw, UnpackNormal(SAMPLE_TEXTURE2D_ARRAY(_PersonaRilievo, sampler_PersonaRilievo, i.uv.xy, i.k.x)));
                     return half4(Vela(Illumina(Punto(i.ws, i.cs, nw), s), i.ws), 1);

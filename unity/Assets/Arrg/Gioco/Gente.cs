@@ -180,7 +180,7 @@ namespace Arrg.Gioco
                 Visibili++;
                 var mat = Matrix4x4.TRS(dove, Posto.Giro(p.heading), Vector3.one * (float)p.size);
                 folla.Anima(m, mat, (float)p.size, (float)(momento - Math.Floor(momento)));
-                if (nome == "lanternaio" && m.luci.Length > 0) luci.Add((mat.MultiplyPoint3x4(m.luci[0].posto), .35f));
+                if (nome == "lanternaio" && m.luci.Length > 0) luci.Add((mat.MultiplyPoint3x4(m.LuceA((float)momento)), .35f));
             }
             Cose(t, folla, piani);
         }

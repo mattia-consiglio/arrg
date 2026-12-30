@@ -33,6 +33,14 @@ namespace Arrg.Gioco
         /// <summary>Quando c'è, la telecamera gli gira attorno a quella distanza invece di volare.</summary>
         public Vector3? perno;
         public float distanza = 10;
+        /// <summary>La distanza a cui si sta andando: ci si arriva in un attimo, senza salti.</summary>
+        public float meta = 10;
+        /// <summary>Gradi al secondo: lasciando il dito il modello gira ancora un poco e poi si ferma.</summary>
+        Vector2 spinta;
+        bool preso;
+        /// <summary>Spostamento del punto che si guarda, con due dita o con il tasto destro.</summary>
+        public Vector3 scosta;
+        readonly Dictionary<int, Vector2> erano = new Dictionary<int, Vector2>();
         Vector3 corre;
         int ditoLeva = -1;
         readonly HashSet<int> liberi = new HashSet<int>();
@@ -53,15 +61,43 @@ namespace Arrg.Gioco
             liberi.Clear();
         }
 
+        /// <summary>Attorno a un modello il dito porta con sé ciò che tocca: mezzo schermo è mezzo giro.</summary>
+        void Attorno(Vector2 pixel)
+        {
+            var gradi = 360f / Mathf.Min(Screen.width, Screen.height);
+            var passo = pixel * gradi;
+            giro += passo.x;
+            alza = Mathf.Clamp(alza + passo.y * .35f, -86, 60);
+            spinta = Vector2.Lerp(spinta, new Vector2(passo.x, passo.y * .35f) / Mathf.Max(.004f, Time.unscaledDeltaTime), .35f);
+            preso = true;
+        }
+
+        void Trascina(Vector2 pixel)
+        {
+            var metri = 2 * distanza * Mathf.Tan(Verticale * Mathf.Deg2Rad / 2) / Screen.height;
+            scosta -= (sguardo * Vector3.right * pixel.x + sguardo * Vector3.up * pixel.y) * metri;
+            scosta = Vector3.ClampMagnitude(scosta, distanza);
+        }
+
+        /// <summary>Si comincia a girare attorno a un punto, da quella distanza.</summary>
+        public void Attorno(Vector3 mezzo, float lontano, bool subito)
+        {
+            perno = mezzo;
+            meta = lontano;
+            if (subito) distanza = lontano;
+            (scosta, spinta) = (Vector3.zero, Vector2.zero);
+        }
+
         public void Gira(Vector2 pixel)
         {
+            if (perno != null) { Attorno(pixel); return; }
             var gradi = Verticale / Screen.height;
             giro -= pixel.x * gradi;
             alza = Mathf.Clamp(alza - pixel.y * gradi, -89, 80);
         }
         public void Stringi(float fattore)
         {
-            if (perno != null) distanza = Mathf.Clamp(distanza * fattore, .5f, 120);
+            if (perno != null) meta = Mathf.Clamp(meta * fattore, .5f, 700);
             else apertura = Mathf.Clamp(apertura * fattore, Vicina, Larga);
         }
 
@@ -84,16 +120,21 @@ namespace Arrg.Gioco
                 if (d.touchId == ditoLeva) { if (via) ditoLeva = -1; else leva = Vector2.ClampMagnitude((p - levaInizio) / Raggio, 1); }
                 else if (liberi.Contains(d.touchId)) { if (via) liberi.Remove(d.touchId); else gira.Add(d); }
             }
+            // Il telefono manda più posizioni a fotogramma: si conta da dove il dito era al fotogramma prima, senza perderne.
+            Vector2 Mosso(Tocco d) => erano.TryGetValue(d.touchId, out var era) ? d.screenPosition - era : Vector2.zero;
             if (dita.Count == 0) { ditoLeva = -1; liberi.Clear(); }
             levaPresa = ditoLeva >= 0;
-            if (gira.Count == 1 && gira[0].phase == Fase.Moved) Gira(gira[0].delta);
+            if (gira.Count == 1) { var m = Mosso(gira[0]); if (perno != null || m != Vector2.zero) Gira(m); }
             else if (gira.Count >= 2)
             {
                 Vector2 a = gira[0].screenPosition, b = gira[1].screenPosition;
-                var era = Vector2.Distance(a - gira[0].delta, b - gira[1].delta);
+                var era = Vector2.Distance(a - Mosso(gira[0]), b - Mosso(gira[1]));
                 if (era > 1) Stringi(era / Mathf.Max(1, Vector2.Distance(a, b)));
-                Gira((gira[0].delta + gira[1].delta) / 2);
+                var insieme = (Mosso(gira[0]) + Mosso(gira[1])) / 2;
+                if (perno != null) Trascina(insieme); else Gira(insieme);
             }
+            erano.Clear();
+            foreach (var d in dita) erano[d.touchId] = d.screenPosition;
             if (!Application.isMobilePlatform) Computer();
         }
 
@@ -105,7 +146,7 @@ namespace Arrg.Gioco
                 if (m.leftButton.wasPressedThisFrame || m.rightButton.wasPressedThisFrame) mouse = !occupato(p);
                 var giu = m.leftButton.isPressed || m.rightButton.isPressed;
                 if (giu) su += verticale(p);
-                if (giu && mouse) Gira(p - prima); else mouse = false;
+                if (giu && mouse) { if (perno != null && m.rightButton.isPressed) Trascina(p - prima); else Gira(p - prima); } else mouse = false;
                 prima = p;
                 var rotella = m.scroll.ReadValue().y;
                 if (rotella != 0 && !occupato(p)) Stringi(Mathf.Exp(-Mathf.Clamp(rotella, -3, 3) * .1f));
@@ -118,8 +159,17 @@ namespace Arrg.Gioco
 
         public void Avanza(float dt, Arrg.Regole.Bounds mondo)
         {
-            if (perno is Vector3 mezzo)
+            if (perno is Vector3 centro)
             {
+                if (!preso)
+                {
+                    giro += spinta.x * dt;
+                    alza = Mathf.Clamp(alza + spinta.y * dt, -86, 60);
+                    spinta *= Mathf.Exp(-dt * 5);
+                }
+                preso = false;
+                distanza = Mathf.Exp(Mathf.Lerp(Mathf.Log(distanza), Mathf.Log(meta), Posto.Passo(dt, 7)));
+                var mezzo = centro + scosta;
                 dove = mezzo - Verso * Vector3.forward * distanza;
                 dove.y = Mathf.Max(dove.y, Mathf.Max(0, suolo(Posto.DaUnity(dove))) + .25f);
                 // Se la terra ha alzato la telecamera, si continua a guardare il modello.

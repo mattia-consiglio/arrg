@@ -76,6 +76,16 @@ namespace Arrg.Gioco
         /// <summary>La cima del camino, zero se non c'è.</summary>
         public Vector3 camino;
 
+        /// <summary>Dove sta la luce che una persona porta in mano, a ogni posa.</summary>
+        public Vector3[] luceMossa = new Vector3[0];
+        public Vector3 LuceA(float momento)
+        {
+            if (luceMossa.Length == 0) return luci[0].posto;
+            var t = Mathf.Repeat(momento, 1) * luceMossa.Length;
+            var k = (int)t % luceMossa.Length;
+            return Vector3.Lerp(luceMossa[k], luceMossa[(k + 1) % luceMossa.Length], t - (int)t);
+        }
+
         /// <summary>Il punto dell'animazione, da 0 a 1, dopo tanti secondi.</summary>
         public float Momento(float t)
         {

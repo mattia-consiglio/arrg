@@ -17,7 +17,7 @@ namespace Arrg.Officina
     /// Legge le persone di Blender nello stesso file che usa il browser: una maglia, e dove sta ogni suo punto in ogni posa.
     /// I due livelli da lontano li ricava Unity togliendo triangoli, così le pose valgono per tutti e tre.
     /// </summary>
-    [ScriptedImporter(3, "persona")]
+    [ScriptedImporter(4, "persona")]
     public sealed class PersonaImporter : ScriptedImporter
     {
         const int Largo = 2048;
@@ -40,6 +40,9 @@ namespace Arrg.Officina
             qui += versi.Length;
             var acceso = new byte[vertici];
             if (!testa["luce"].IsNull) Buffer.BlockCopy(dati, qui, acceso, 0, vertici);
+            // Nel file è 0 o 1. Il ferro rovente brilla sempre, il vetro della lanterna solo quando fa buio.
+            var brilla = Path.GetFileNameWithoutExtension(ctx.assetPath) == "lanternaio" ? (byte)110 : (byte)255;
+            for (var i = 0; i < vertici; i++) if (acceso[i] > 0) acceso[i] = brilla;
             Vector3 Tre(Json j) => new Vector3((float)j.Items[0].Number(), (float)j.Items[1].Number(), (float)j.Items[2].Number());
             Vector3 basso = Tre(testa["lo"]), alto = Tre(testa["hi"]), ampio = alto - basso;
 
@@ -108,8 +111,9 @@ namespace Arrg.Officina
             }).ToArray();
             m.misura = spazio;
             // Dove sta ciò che fa luce: il vetro della lanterna o il ferro rovente.
-            var chiari = Enumerable.Range(0, vertici).Where(i => acceso[i] > 128).Select(i => P[i]).ToArray();
+            var chiari = Enumerable.Range(0, vertici).Where(i => acceso[i] > 0).Select(i => P[i]).ToArray();
             if (chiari.Length > 0) m.luci = new[] { new Lume { posto = chiari.Aggregate(Vector3.zero, (a, b) => a + b) / chiari.Length, verso = Vector3.zero, area = .1f } };
+            if (!testa["luce"].IsNull) m.luceMossa = testa["luce"].Items.Select(j => { var v = Tre(j); return new Vector3(-v.x, v.y, v.z); }).ToArray();
             ctx.AddObjectToAsset("modello", m);
             ctx.SetMainObject(m);
             Debug.Log($"PERSONA {m.name} {string.Join("/", m.livelli.Select(l => l.maglia.GetIndexCount(0) / 3))} triangoli");

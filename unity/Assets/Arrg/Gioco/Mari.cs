@@ -288,6 +288,9 @@ namespace Arrg.Gioco
             return punti.ToArray();
         }
 
+        /// <summary>Nasconde tutta l'acqua del mondo mentre si guarda un modello sulla sua isoletta.</summary>
+        public void Mostra(bool si) { foreach (var m in mari) m.piano.SetActive(si); }
+
         // --- Immagini calcolate all'avvio ---
 
         static Texture2D Finita(Texture2D t, bool ripeti = true)
@@ -459,6 +462,16 @@ namespace Arrg.Gioco
                     }
                     chiaro[i] = meglio;
                 }
+        }
+
+        Texture2D limpida;
+        /// <summary>Per guardare i modelli fuori dal mondo: lì non c'è nebbia. Poi torna quella della partita.</summary>
+        public void Altrove(Pt? dove)
+        {
+            if (!limpida) { limpida = new Texture2D(1, 1, TextureFormat.RG16, false, true); limpida.SetPixelData(new byte[] { 255, 255 }, 0); limpida.Apply(); }
+            Shader.SetGlobalTexture("_Nebbia", dove != null ? limpida : immagine);
+            Shader.SetGlobalVector("_NebbiaArea", dove is Pt p ? new Vector4((float)p.x - 3000, (float)p.z - 3000, 1 / 6000f, 1 / 6000f)
+                : new Vector4((float)vista.bounds.x, (float)vista.bounds.z, 1 / (float)vista.bounds.width, 1 / (float)vista.bounds.depth));
         }
 
         public void Avanza(float dt)

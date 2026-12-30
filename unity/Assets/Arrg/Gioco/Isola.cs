@@ -21,7 +21,7 @@ namespace Arrg.Gioco
 
         [StructLayout(LayoutKind.Sequential)]
         internal struct Punto { public Vector3 p; public uint n; public Color32 pesi, prato; }
-        static readonly VertexAttributeDescriptor[] Forma =
+        internal static readonly VertexAttributeDescriptor[] Forma =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
