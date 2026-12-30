@@ -67,6 +67,9 @@ namespace Arrg.Gioco
                     T(Intero(e.punteggio), "punti"),
                     prima == null ? T("Cambia la grafica e rifallo: qui vedrai i due punteggi vicini", "piccolo")
                         : T($"{(Mathf.Abs(cambia) < .03f ? "Come" : cambia > 0 ? $"{cambia * 100:0}% più di" : $"{-cambia * 100:0}% meno di")} prima: {Intero(prima.punteggio)}, con la grafica {prima.grafica}", Mathf.Abs(cambia) < .03f ? "piccolo" : cambia > 0 ? "piccolo bene" : "piccolo male")),
+                // La seconda parte è a scelta: il punteggio c'è già.
+                D("voce a-capo prova", Nome("Seconda parte: quanto pesa ogni effetto", "Alza e abbassa una voce alla volta, poi propone il profilo adatto a questo dispositivo. Dura poco più di un minuto"),
+                    Bottone(null, "Continua", () => partita.ApriGiro(Voyage.Plan.Items), true).Guida("seconda parte")),
                 Riga("Velocità", $"Quanti fotogrammi al secondo regge anche nei momenti pesanti: di giorno {e.giorno:0}, di notte {e.notte:0}", Fps(e.regge)),
                 Riga("Regolarità", "Quanto i fotogrammi arrivano a ritmo: se è bassa il gioco va a scatti anche quando sono tanti", $"{e.regolare * 100:0}%"),
                 Riga("Fotogrammi persi", $"In ritardo rispetto ai {partita.scelte.Ritmo} al secondo scelti", $"{e.persi * 100:0.0}%"),
@@ -75,6 +78,7 @@ namespace Arrg.Gioco
                 e.inizio > 0 ? Riga("Con il dispositivo caldo", $"Lo stesso porto all'inizio reggeva {Fps(e.inizio)}", Fps(e.fine)) : null,
                 Bottone(null, numeri ? "Nascondi le scene" : "Scena per scena", () => numeri = !numeri),
                 !numeri ? null : Tutti(e.righe.OrderBy(r => r.regge).Select(r => Riga(r.nome, $"{(r.notte ? "Di notte" : "Di giorno")}: scheda video {r.scheda:0.0} ms, processore {r.processore:0.0} ms", Fps(r.regge)))),
+                T(Application.isMobilePlatform ? "Per confrontare due punteggi parti ogni volta dal telefono fresco: il caldo lo rallenta." : "Per confrontare due punteggi chiudi gli altri programmi: ciò che lavora intanto li abbassa.", "piccolo"),
                 fine);
         }
 

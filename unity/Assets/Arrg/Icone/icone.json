@@ -874,6 +874,16 @@
 			"yBottom": 216,
 			"w": 192,
 			"h": 192
+		},
+		{
+			"name": "camera",
+			"group": "comandi",
+			"label": "Modalità foto",
+			"x": 1436,
+			"y": 1640,
+			"yBottom": 216,
+			"w": 192,
+			"h": 192
 		}
 	]
 }

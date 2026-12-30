@@ -31,6 +31,13 @@ namespace Arrg.Gioco
                 Resta(v) is string quanto ? D("voce", Nome("Batteria", quanto)) : null);
         }
 
+        /// <summary>Se ogni fotogramma resta sullo schermo lo stesso tempo: altrimenti anche più fotogrammi sembrano andare a scatti.</summary>
+        static string Regolare(int fps)
+        {
+            var schermo = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value);
+            return fps == 0 ? $"Lo schermo adesso va a {schermo}" : schermo % fps == 0 ? $"Regolari: lo schermo va a {schermo}" : $"Irregolari: lo schermo va a {schermo}, che non si divide per {fps}";
+        }
+
         static string Durata(double secondi) { var m = (int)Math.Round(secondi / 300) * 5; return m < 60 ? $"{Math.Max(5, m)} minuti" : m % 60 == 0 ? $"{m / 60} ore" : $"{m / 60} h {m % 60} min"; }
 
         /// <summary>Quanto si può ancora giocare, o null finché non si sa.</summary>

@@ -29,27 +29,7 @@ namespace Arrg.Gioco
             s.vista.Libera(false);
         }
 
-        /// <summary>Una macchina fotografica disegnata, in attesa di un'icona come le altre.</summary>
-        static Nodo Macchina(float grande) => Disegno("macchina", x =>
-        {
-            var p = x.painter2D;
-            float w = x.visualElement.contentRect.width, u = w / 24;
-            void Scatola(float a, float b, float c, float d, float r)
-            {
-                p.BeginPath();
-                p.MoveTo(new Vector2(a + r, b) * u);
-                p.ArcTo(new Vector2(c, b) * u, new Vector2(c, d) * u, r * u); p.ArcTo(new Vector2(c, d) * u, new Vector2(a, d) * u, r * u);
-                p.ArcTo(new Vector2(a, d) * u, new Vector2(a, b) * u, r * u); p.ArcTo(new Vector2(a, b) * u, new Vector2(c, b) * u, r * u);
-                p.ClosePath(); p.Fill();
-            }
-            p.fillColor = new Color32(74, 42, 20, 255); Scatola(7, 3.5f, 17, 9, 2); Scatola(1, 6, 23, 21, 3);
-            p.fillColor = new Color32(158, 92, 44, 255); Scatola(2.4f, 7.4f, 21.6f, 19.6f, 2);
-            p.fillColor = new Color32(232, 178, 62, 255); p.BeginPath(); p.Arc(new Vector2(12, 13.5f) * u, 5.4f * u, 0, 360); p.Fill();
-            p.fillColor = new Color32(38, 72, 98, 255); p.BeginPath(); p.Arc(new Vector2(12, 13.5f) * u, 3.9f * u, 0, 360); p.Fill();
-            p.fillColor = new Color32(190, 226, 240, 255); p.BeginPath(); p.Arc(new Vector2(10.7f, 12.2f) * u, 1.2f * u, 0, 360); p.Fill();
-        }).Stile(x => { x.width = grande; x.height = grande; });
-
-        Nodo TastoFoto() => D("tasto-foto", B("quadro", () => ApriFoto(true), Macchina(28)).Guida("foto"));
+        Nodo TastoFoto() => D("tasto-foto", B("quadro", () => ApriFoto(true), I("camera", 28)).Guida("foto"));
 
         Nodo[] PannelloFoto()
         {
@@ -72,7 +52,7 @@ namespace Arrg.Gioco
                     e.style.translate = new Translate(l.x, -l.y);
                 })) : T("WASD muove, Q ed E abbassano e alzano, il mouse gira", "aiuto-volo"),
                 D("foto-giu", B("quadro", () => { }, T("▲")).Guida("volo su"), B("quadro", () => { }, T("▼")).Guida("volo giu")),
-                D("foto-scatta", B("scatto-foto", () => StartCoroutine(Scatta()), Macchina(40)).Guida("scatta foto")),
+                D("foto-scatta", B("scatto-foto", () => StartCoroutine(Scatta()), I("camera", 40)).Guida("scatta foto")),
                 s.messaggio != null ? D("messaggi", T(s.messaggio, "messaggio")) : null,
                 lampo > 0 ? D("lampo").Vivo(e => { lampo -= Time.unscaledDeltaTime; e.style.opacity = Mathf.Clamp01(lampo * 3); }) : null,
             };

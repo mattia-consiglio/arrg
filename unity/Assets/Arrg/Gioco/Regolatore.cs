@@ -75,7 +75,7 @@ namespace Arrg.Gioco
         public void Prepara(Scelte s, Partita p)
         {
             if (s.tutto != Insieme.Automatica) { (tuner, fatta) = (null, null); p.folla.alleggerito = 0; s.Metti(p, 0, s.Ritmo); return; }
-            var questa = $"{s.risparmio} {s.fps} {s.minimo} {s.puntiMinimi}";
+            var questa = $"{s.risparmio} {s.Ritmo} {s.minimo} {s.puntiMinimi}";
             // Cambiare il volume non deve far ricominciare la ricerca.
             if (questa != fatta)
             {

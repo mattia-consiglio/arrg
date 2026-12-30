@@ -67,8 +67,10 @@ namespace Arrg.Gioco
         }
 
         public bool InRisparmio => tutto == Insieme.Automatica && risparmio;
+        /// <summary>Quanti fotogrammi col risparmio, da provare nel debug; 0 per quelli adatti allo schermo.</summary>
+        public int fpsRisparmio;
         /// <summary>I fotogrammi al secondo da tenere. Col risparmio 40, che uno schermo da 120 mostra a ritmo regolare; 30 se lo schermo si ferma a 60.</summary>
-        public int Ritmo => !InRisparmio ? fps : Screen.currentResolution.refreshRateRatio.value > 100 ? 40 : 30;
+        public int Ritmo => !InRisparmio ? fps : fpsRisparmio > 0 ? fpsRisparmio : Screen.currentResolution.refreshRateRatio.value > 100 ? 40 : 30;
 
         /// <summary>Accende il risparmio accettando il suggerimento: si ricorda com'era prima.</summary>
         public void Risparmia()

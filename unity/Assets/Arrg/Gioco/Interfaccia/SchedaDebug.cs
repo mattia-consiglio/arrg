@@ -70,6 +70,8 @@ namespace Arrg.Gioco
             {
                 Casella("Mostra le prestazioni", "Fotogrammi al secondo e altri numeri, sopra al gioco", v.prestazioni, x => { v.prestazioni = x; partita.Applica(); }),
                 D("voce a-capo", Nome("Dettaglio dei modelli", "Forzandolo si vede la differenza tra i livelli"), Scelta(partita.folla.forza, x => partita.folla.forza = x, (-1, "Da solo"), (0, "Ricco"), (1, "Medio"), (2, "Semplice"))),
+                !CeBatteria ? null : D("voce a-capo", Nome("Fotogrammi col risparmio", (v.InRisparmio ? "" : "Si vede quando l'obiettivo è Batteria. ") + Regolare(v.fpsRisparmio)),
+                    Scelta(v.fpsRisparmio, x => { v.fpsRisparmio = x; partita.Applica(); }, (0, "Da solo"), (40, "40"), (45, "45"), (50, "50"))),
                 Casella("Forme degli urti", "Navi in giallo, terra in rosso, ostacoli per la gente in viola", banco.forme, x => banco.forme = x),
             }));
             parti.Add(D("voce a-capo", Nome("Telecamera libera", "Vola come un drone, con il gioco che va avanti"), Bottone(null, "Vola", () => ApriFoto(false))));
