@@ -260,7 +260,8 @@ namespace Arrg.Regole.Isole
             if (grazed.Add(((int)Math.Floor(t.at.x / 4), (int)Math.Floor(t.at.z / 4)))) near.Add(new Flaw { kind = Flaw.Kind.Crossed, at = t.at, after = t.since, text = $"una persona passa a {(Berth - t.deep) * 100:0} cm da {Inspector.Named(t.what)}, {time}" });
         }
         int i;
-        double dark;
+        /// <summary>Da quanti secondi è buio. Chi comincia a guardare a notte fatta lo dice.</summary>
+        public double dark;
         bool abed;
         /// <summary>Da quanti secondi sorveglia.</summary>
         public double Seconds => i * Beat;

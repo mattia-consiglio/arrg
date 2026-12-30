@@ -680,7 +680,6 @@ namespace Arrg.Regole.Isole
         internal bool cut;
         /// <summary>Quanta strada c'è fino a casa, e quando si è guardato.</summary>
         internal double homeward, asked = -99;
-        internal string parting = "";
         internal void Evening(bool rest)
         {
             if (slept && !rest) ended = false;
@@ -689,7 +688,7 @@ namespace Arrg.Regole.Isole
             else if (dusk < 0) dusk = strolled = halted = 0;
         }
         /// <summary>Perché non è ancora a casa.</summary>
-        public string Delay => stage == 2 ? "è in fila alla porta di casa" : stage == 0 ? "non ha finito il lavoro" : halted > 25 ? $"è rimasta ferma {halted:0} secondi per strada" : $"la strada è lunga, {strolled:0} metri fatti (" + parting + ")";
+        public string Delay => stage == 2 ? "è in fila alla porta di casa" : stage == 0 ? "non ha finito il lavoro" : halted > 25 ? $"è rimasta ferma {halted:0} secondi per strada" : $"la strada è lunga, {strolled:0} metri fatti";
 
         /// <summary>È sera: chi può lascia lì e va a casa.</summary>
         internal void Dusk()

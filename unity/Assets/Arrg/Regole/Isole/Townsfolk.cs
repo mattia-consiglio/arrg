@@ -429,22 +429,22 @@ namespace Arrg.Regole.Isole
         bool Rest(Person me)
         {
             if (hour.rest || me.ended) return true;
-            if (hour.left <= 0 || me.trade == Trade.Watch) return false;
+            if (hour.left <= 0 || hour.left > 190 || me.trade == Trade.Watch) return false;
             var home = houses[people.IndexOf(me) % houses.Count];
-            var way = me.load.Any && !me.shopping ? M.Distance(me.At, Yard) + M.Distance(Yard, home.door) : M.Distance(me.At, home.door);
+            // Chi lavora può trovarsi con un carico da un momento all'altro: per lui la strada passa sempre dal magazzino.
+            var via = !me.shopping && (me.load.Any || me.trade != Trade.None && me.trade != Trade.Child);
+            var way = via ? M.Distance(me.At, Yard) + M.Distance(Yard, home.door) : M.Distance(me.At, home.door);
             // Il margine è per la porta e per non arrivare tutti insieme.
-            var spare = (me.load.Any ? 75 : 40) + me.luck * 20;
+            var spare = (me.load.Any ? 75 : 45) + me.luck * 20;
             // La strada vera si cerca solo quando potrebbe servire, e di rado: gira attorno alle cose, anche parecchio.
             if (hour.left > way * 4 / Person.Laden + spare) return false;
             if (clock - me.asked > 12 || me.asked > clock)
             {
                 me.asked = clock;
                 double Length(Pt a, Pt b) { var path = land.walks.Path(land.obstacles.Free(a, Land.Elbows + 0.02), land.obstacles.Free(b, Land.Elbows), me.Taste, null, null); var sum = 0.0; for (var i = 1; i < path.Count; i++) sum += M.Distance(path[i - 1], path[i]); return sum; }
-                me.homeward = me.load.Any && !me.shopping ? Length(me.At, Yard) + Length(Yard, home.door) : Length(me.At, home.door);
+                me.homeward = via ? Length(me.At, Yard) + Length(Yard, home.door) : Length(me.At, home.door);
             }
-            me.ended = hour.left < Math.Max(way, me.homeward) * 1.15 / Person.Laden + 12 + spare;
-            if (me.ended) me.parting = $"smette a {hour.left:0} con {me.homeward:0} m, {(me.load.Any ? "carico" : "")}{(me.shopping ? " spesa" : "")}";
-            return me.ended;
+            return me.ended = hour.left < Math.Max(way, me.homeward) * 1.15 / Person.Laden + 12 + spare;
         }
 
         /// <summary>La vita di una persona: di giorno il suo mestiere, di notte a casa.</summary>
@@ -530,7 +530,7 @@ namespace Arrg.Regole.Isole
         IEnumerable<Act> Knock(Person me, House home)
         {
             home.bound.Add(me);
-            me.stage = 1; me.parting += $", va a casa a {hour.left:0}";
+            me.stage = 1;
             var front = Land.Facing(home.door, home.yaw, 0, 0.9);
             var row = home.row ?? (home.row = Row(front, home.yaw, 0.75, 3));
             Pt Slot(int i) => row.Count == 0 ? front : row[Math.Min(i, row.Count - 1)];

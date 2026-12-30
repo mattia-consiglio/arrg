@@ -42,6 +42,8 @@ namespace Arrg.Regole
         public const double NightShare = 1 - Dusk;
         /// <summary>Quanti secondi mancano al buio; zero se è già notte.</summary>
         public static double UntilNight(double time) => Math.Max(0, Dusk * Day - time % Day);
+        /// <summary>Da quanti secondi è buio.</summary>
+        public static double DarkFor(double time) => Math.Max(0, time % Day - Dusk * Day);
         public static bool IsNight(double time) => time % Day / Day >= Dusk;
         /// <summary>Il giorno in ore: il sole sorge alle 6 e tramonta alle 21.</summary>
         public const double DawnHour = 6, DuskHour = DawnHour + Dusk * 24;

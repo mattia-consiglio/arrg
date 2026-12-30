@@ -181,7 +181,7 @@ namespace Arrg.Gioco
                 {
                     if (Rivista == null) dopo = (t, Vigile, gioco.world.time);
                     terre[isola] = t = Nuova(isola, rifatta.Result);
-                    Vigile = new Vigil(isola.terra, t.viva.folks, t.carretti);
+                    Vigile = new Vigil(isola.terra, t.viva.folks, t.carretti) { dark = Monsters.DarkFor(t.viva.Seconds + Inspector.Morning) };
                     Rivista = arriva + 3;
                     gioco.world.time = inizio + t.viva.Seconds;
                     avanzo = 0; dt = 0;
