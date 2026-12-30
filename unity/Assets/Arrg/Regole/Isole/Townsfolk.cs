@@ -319,7 +319,7 @@ namespace Arrg.Regole.Isole
             return true;
         }
         double IGround.Gap(Pt p) => land.obstacles.Gap(p.x, p.z, 0.5, out _);
-        bool IGround.Dry(Pt p) => !land.obstacles.Hit(p.x, p.z, 0.25) && land.obstacles.Gap(p.x, p.z, 0.25, out _) > 0.235 && Floor(p) > 0.35;
+        bool IGround.Dry(Pt p, Person who) => (who.trade == Trade.Field || !land.Hedged || !land.InCrop(p, -0.05)) && !land.obstacles.Hit(p.x, p.z, 0.25) && land.obstacles.Gap(p.x, p.z, 0.25, out _) > 0.235 && Floor(p) > 0.35;
 
         /// <summary>Un punto del paese all'asciutto: dove la costa rientra si va verso l'interno.</summary>
         Pt Dry(double inland, double side)
@@ -507,7 +507,8 @@ namespace Arrg.Regole.Isole
                 for (var i = 0; hour.rest; i++)
                 {
                     var stop = i % 4 == 0 ? quarter.At(4.8, 0) : i % 4 == 1 ? Dry(13, 1) : i % 4 == 2 ? Yard : Land.Facing(quarter.site, quarter.yaw, 1.5, 7.5);
-                    yield return Act.To(stop, 0.95);
+                    // Il giro del guardiano non passa in mezzo ai campi.
+                    yield return Act.To(land.Free(stop) && !land.InCrop(stop, 0.3) ? stop : Yard, 0.95);
                     yield return Act.Do(Gesture.Wait, 4 + me.luck * 4);
                 }
                 me.rounds++;
@@ -565,7 +566,7 @@ namespace Arrg.Regole.Isole
                     var turn = (k / 2 * 0.24 + 0.1) * (k % 2 == 0 ? 1 : -1);
                     var p = Land.Facing(front, yaw, Math.Sin(turn) * r, Math.Cos(turn) * r);
                     if (Math.Abs(Math.Sin(turn) * r) < lane && r < deep || row.Exists(o => M.Distance(o, p) < 1.05)) continue;
-                    if (land.Ground(p) < DryLand || land.obstacles.Hit(p.x, p.z, 0.45) || !land.obstacles.Clear(p, front, 0.4)) continue;
+                    if (land.Ground(p) < DryLand || land.obstacles.Hit(p.x, p.z, 0.45) || !land.obstacles.Clear(p, front, 0.4) || land.Hedged && land.InCrop(p, 0.2)) continue;
                     row.Add(p);
                 }
             return row;
@@ -671,7 +672,10 @@ namespace Arrg.Regole.Isole
             {
                 lonely.Remove(host);
                 met[host] = me;
-                try { yield return Act.To(new Pt(host.x + 0.9, host.z + 0.6)); }
+                var beside = new Pt(host.x + 0.9, host.z + 0.6);
+                // Accanto a lui, dalla parte dove si può stare.
+                for (var k = 1; k < 8 && !land.Free(beside); k++) beside = new Pt(host.x + Math.Sin(0.98 + k * M.TAU / 8) * 1.08, host.z + Math.Cos(0.98 + k * M.TAU / 8) * 1.08);
+                try { yield return Act.To(beside); }
                 finally { met.Remove(host); }
                 yield return Act.Do(Gesture.Talk, 12, host.At);
                 yield break;
@@ -723,15 +727,21 @@ namespace Arrg.Regole.Isole
         }
 
         int errands;
+        /// <summary>Un posto dove si può stare, fuori dai campi: si riprova qualche volta, poi va bene lo spiazzo del magazzino.</summary>
+        Pt Meadow(Func<Pt> any)
+        {
+            for (var k = 0; k < 10; k++) { var p = any(); if (land.Free(p)) return p; }
+            return Yard;
+        }
         /// <summary>Un punto qualunque del paese dove ci si può fermare senza dare fastidio.</summary>
         Pt Somewhere()
         {
             for (var tries = 0; tries < 12; tries++)
             {
                 var p = quarter.At(6 + random.NextDouble() * 26, (random.NextDouble() - 0.5) * 30);
-                if (land.Free(p) && land.Ground(p) > DryLand && land.At(p.x, p.z).inland > 2.5 && Crowd.Vacant(p, 2.2) && houses.TrueForAll(h => M.Distance(h.door, p) > 1.8) && (quarter.depot == null || M.Distance(quarter.depot.yard, p) > 5)) return p;
+                if (land.Free(p) && !land.InCrop(p, 0.5) && land.Ground(p) > DryLand && land.At(p.x, p.z).inland > 2.5 && Crowd.Vacant(p, 2.2) && houses.TrueForAll(h => M.Distance(h.door, p) > 1.8) && (quarter.depot == null || M.Distance(quarter.depot.yard, p) > 5)) return p;
             }
-            return Dry(12 + random.NextDouble() * 9, random.NextDouble() < 0.5 ? 3.8 : -3.2);
+            return Meadow(() => Dry(12 + random.NextDouble() * 9, random.NextDouble() < 0.5 ? 3.8 : -3.2));
         }
 
         /// <summary>Falcia due file per volta camminandoci in mezzo, e lascia i covoni dietro di sé.</summary>
@@ -1077,7 +1087,7 @@ namespace Arrg.Regole.Isole
 
         IEnumerable<Act> Play(Person me)
         {
-            yield return Act.To(Dry(8 + random.NextDouble() * 12, (random.NextDouble() - 0.5) * 8), Person.Run * 0.8);
+            yield return Act.To(Meadow(() => Dry(8 + random.NextDouble() * 12, (random.NextDouble() - 0.5) * 8)), Person.Run * 0.8);
             if (random.NextDouble() < 0.5) yield return Act.Do(Gesture.Wait, 1 + random.NextDouble() * 3);
         }
     }

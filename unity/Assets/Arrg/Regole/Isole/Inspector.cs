@@ -7,7 +7,7 @@ namespace Arrg.Regole.Isole
     /// <summary>Un difetto di un'isola: cosa non va e dove.</summary>
     public sealed class Flaw
     {
-        public enum Kind { Overlap, Hanging, Wet, Door, Road, Depot, Tree, Field, Stuck, Merged, Crossed, Buried, Crammed, Late, Idle, Cart, Clash, Rough, Pond, Backwards, Hidden, Covered, Soaked }
+        public enum Kind { Overlap, Hanging, Wet, Door, Road, Depot, Tree, Field, Stuck, Merged, Crossed, Buried, Crammed, Late, Idle, Cart, Clash, Rough, Pond, Backwards, Hidden, Covered, Soaked, Trample }
         public Kind kind;
         public string text;
         public Pt at;
@@ -39,7 +39,7 @@ namespace Arrg.Regole.Isole
         {
             Flaw.Kind.Overlap => "Edifici uno nell'altro", Flaw.Kind.Hanging => "Edifici sospesi", Flaw.Kind.Wet => "Edifici nell'acqua", Flaw.Kind.Door => "Porte bloccate",
             Flaw.Kind.Road => "Strade che mancano", Flaw.Kind.Depot => "Magazzini isolati", Flaw.Kind.Tree => "Alberi sui sentieri", Flaw.Kind.Field => "Campi che mancano",
-            Flaw.Kind.Stuck => "Gente bloccata", Flaw.Kind.Crammed => "Gente ammassata all'inizio", Flaw.Kind.Late => "Gente fuori la notte", Flaw.Kind.Idle => "Giornate incomplete", Flaw.Kind.Pond => "Gente nella fonte", Flaw.Kind.Cart => "Carretti fermi senza motivo", Flaw.Kind.Clash => "Carretti uno nell'altro", Flaw.Kind.Backwards => "Edifici girati di spalle", Flaw.Kind.Hidden => "Ingressi nascosti", Flaw.Kind.Covered => "Strade coperte", Flaw.Kind.Soaked => "Piante nella fonte", Flaw.Kind.Rough => "Strade dei carri sconnesse", Flaw.Kind.Buried => "Sentieri sotto gli edifici", Flaw.Kind.Merged => "Gente che si attraversa", _ => "Gente dentro le cose",
+            Flaw.Kind.Stuck => "Gente bloccata", Flaw.Kind.Crammed => "Gente ammassata all'inizio", Flaw.Kind.Late => "Gente fuori la notte", Flaw.Kind.Idle => "Giornate incomplete", Flaw.Kind.Pond => "Gente nella fonte", Flaw.Kind.Cart => "Carretti fermi senza motivo", Flaw.Kind.Clash => "Carretti uno nell'altro", Flaw.Kind.Backwards => "Edifici girati di spalle", Flaw.Kind.Hidden => "Ingressi nascosti", Flaw.Kind.Covered => "Strade coperte", Flaw.Kind.Soaked => "Piante nella fonte", Flaw.Kind.Trample => "Gente in mezzo ai campi", Flaw.Kind.Rough => "Strade dei carri sconnesse", Flaw.Kind.Buried => "Sentieri sotto gli edifici", Flaw.Kind.Merged => "Gente che si attraversa", _ => "Gente dentro le cose",
         };
 
         /// <summary>Da quale versione delle regole il generatore si corregge da solo per un difetto.</summary>
@@ -323,6 +323,8 @@ namespace Arrg.Regole.Isole
             for (var k = 0; k < seen.Count; k++)
             {
                 var p = seen[k];
+                // Nei campi entra solo chi li coltiva; gli altri passano dai sentieri, o tra un campo e l'altro.
+                if (p.trade != Trade.Field && p.Going && land.InCrop(p.At, -0.35)) Say(Flaw.Kind.Trample, p.At, $"qualcuno che non coltiva attraversa un campo, dopo {secs} secondi" + Why(p));
                 if (land.InPond(p.At, -0.3)) Say(Flaw.Kind.Pond, p.At, $"una persona è nell'acqua della fonte, dopo {secs} secondi" + Why(p));
                 if (p.stuck > 12) Say(Flaw.Kind.Stuck, p.At, $"una persona resta ferma e non riesce a passare, dopo {secs} secondi" + Why(p));
                 Touches(p);

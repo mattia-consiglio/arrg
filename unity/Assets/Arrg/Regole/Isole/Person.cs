@@ -71,7 +71,7 @@ namespace Arrg.Regole.Isole
         /// <summary>C'è posto per tenere la destra, qui e poco più avanti?</summary>
         bool Open(Pt p, double heading);
         /// <summary>Qui si possono mettere i piedi?</summary>
-        bool Dry(Pt p);
+        bool Dry(Pt p, Person who);
         /// <summary>Quanto c'è tra un punto e la cosa più vicina, fino a mezzo metro; sotto zero si è dentro.</summary>
         double Gap(Pt p);
         Crowd Crowd { get; }
@@ -345,7 +345,7 @@ namespace Arrg.Regole.Isole
                     // Alla fine si arriva giusti.
                     if (Math.Abs(right) > rest + 0.25) { costs[k] = double.MaxValue; continue; }
                     double lx = sideX * right, lz = sideZ * right;
-                    if (!ground.Dry(new Pt(mid.x + lx, mid.z + lz))) cost += k == Lanes ? 6 : 200;
+                    if (!ground.Dry(new Pt(mid.x + lx, mid.z + lz), this)) cost += k == Lanes ? 6 : 200;
                     foreach (var (dx, dz, both) in seen)
                     {
                         double ex = dx - lx, ez = dz - lz, square = ex * ex + ez * ez;
@@ -413,7 +413,7 @@ namespace Arrg.Regole.Isole
             // Chi si è scostato non finisce dentro le cose mentre rientra.
             // Su una linea precisa ci si torna sempre: è l'unica che passa dalle porte.
             // Dove la strada passa a filo di qualcosa ci si può stringere, ma non andarci dentro: chi c'è già ne può solo uscire.
-            var clear = ground.Dry(next) || !ground.Dry(at) && (!walking || stuck > 3 || ground.Gap(next) >= Math.Min(0.2, ground.Gap(At) - 0.001)) || !walking && (stuck > 2 && now.file || M.Hypot(asideX, asideZ) < 0.6);
+            var clear = ground.Dry(next, this) || !ground.Dry(at, this) && (!walking || stuck > 3 || ground.Gap(next) >= Math.Min(0.2, ground.Gap(At) - 0.001)) || !walking && (stuck > 2 && now.file || M.Hypot(asideX, asideZ) < 0.6);
             if (!clear && walking && gone > 0.3)
             {
                 // Scostandosi si è finiti dietro a qualcosa: si cerca la strada da qui.
@@ -457,7 +457,7 @@ namespace Arrg.Regole.Isole
                 Stop();
                 retry.Clear(); retry.Add(Act.To(now.along[0])); retry.Add(now);
             }
-            else if (now.file && stuck > 5 && Aback(now) is Pt back && ground.Dry(back))
+            else if (now.file && stuck > 5 && Aback(now) is Pt back && ground.Dry(back, this))
             {
                 // Nel vano della porta c'è qualcuno che non può uscire: si fa un passo indietro e poi si riprova.
                 Stop();
@@ -490,7 +490,7 @@ namespace Arrg.Regole.Isole
                 foreach (var v in new[] { 0, 0.5, -0.5, 1, -1 })
                 {
                     var next = new Pt(x + Math.Sin(outward + v) * speed * dt, z + Math.Cos(outward + v) * speed * dt);
-                    if (!ground.Dry(next) && ground.Dry(At) || !ground.Crowd.Free(this, discs[0], next)) continue;
+                    if (!ground.Dry(next, this) && ground.Dry(At, this) || !ground.Crowd.Free(this, discs[0], next)) continue;
                     step = speed * dt;
                     Settle(next, next);
                     break;
@@ -534,7 +534,7 @@ namespace Arrg.Regole.Isole
             foreach (var v in aways)
             {
                 var next = new Pt(x + Math.Sin(turn + v) * dt * 0.7, z + Math.Cos(turn + v) * dt * 0.7);
-                if ((!ground.Dry(next) && ground.Dry(At)) || !crowd.Free(this, discs[0], next)) continue;
+                if ((!ground.Dry(next, this) && ground.Dry(At, this)) || !crowd.Free(this, discs[0], next)) continue;
                 Settle(next, next);
                 break;
             }
@@ -549,7 +549,7 @@ namespace Arrg.Regole.Isole
                 var next = new Pt(x + Math.Sin(turn) * step, z + Math.Cos(turn) * step);
                 var to = Math.Min(course.length, gone + step * Math.Max(0, Math.Cos(v)));
                 var line = course.At(to).at;
-                if (M.Distance(next, line) > Detour || !ground.Dry(next) || !ground.Crowd.Free(this, discs[0], next)) continue;
+                if (M.Distance(next, line) > Detour || !ground.Dry(next, this) || !ground.Crowd.Free(this, discs[0], next)) continue;
                 if (v < 0) veer = -veer;
                 gone = to;
                 Settle(line, next);
@@ -633,7 +633,7 @@ namespace Arrg.Regole.Isole
                 for (var k = 0; k < 12; k++)
                 {
                     var at = new Pt(x + Math.Sin(k * Math.PI / 6 + luck) * r, z + Math.Cos(k * Math.PI / 6 + luck) * r);
-                    if (!ground.Dry(at) || !Alone(at)) continue;
+                    if (!ground.Dry(at, this) || !Alone(at)) continue;
                     if (act.kind != Act.Kind.Do) { retry.Clear(); retry.Add(act); act = null; }
                     Settle(at, at);
                     y = ground.Floor(At);
@@ -707,7 +707,7 @@ namespace Arrg.Regole.Isole
             if (retry.Count > 0) { act = retry[0]; retry.RemoveAt(0); }
             else { routine.MoveNext(); act = routine.Current; }
             // Una linea precisa si prende dal suo inizio: chi è lontano ci va camminando, non taglia dritto attraverso ciò che c'è in mezzo.
-            if (act.kind == Act.Kind.Along && !act.sought && M.Distance(act.along[0], At) > (act.file ? 4 : 2) && ground.Dry(At) && ground.Dry(act.along[0]))
+            if (act.kind == Act.Kind.Along && !act.sought && M.Distance(act.along[0], At) > (act.file ? 4 : 2) && ground.Dry(At, this) && ground.Dry(act.along[0], this))
             {
                 act.sought = true;
                 retry.Insert(0, act);

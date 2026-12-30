@@ -177,7 +177,7 @@ namespace Arrg.Regole.Isole
                     double dx = q.x - p.x, dz = q.z - p.z;
                     if (M.Hypot(q.x - x, q.z - z) < p.discs[0].r + q.discs[0].r - 0.05 && dx * Math.Sin(a) + dz * Math.Cos(a) > -0.02) { free = false; break; }
                 }
-                if (free && ground.Dry(new Pt(x, z)) && ground.Dry(new Pt((x + p.x) / 2, (z + p.z) / 2))) return a;
+                if (free && ground.Dry(new Pt(x, z), p) && ground.Dry(new Pt((x + p.x) / 2, (z + p.z) / 2), p)) return a;
             }
             return null;
         }

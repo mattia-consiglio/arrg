@@ -305,7 +305,10 @@ namespace Arrg.Regole.Isole
             PlaceCrags();
             if (Tidier) foreach (var o in pools) obstacles.Add(new Prop { x = o.at.x, z = o.at.z, trunk = Pond });
             trails.Forget();
+            built = true;
         }
+        /// <summary>Finché l'isola nasce i campi non hanno ancora la loro forma.</summary>
+        readonly bool built;
 
         // --- I blocchi di roccia lungo le scogliere ---
 
@@ -427,6 +430,8 @@ namespace Arrg.Regole.Isole
         // --- Regole 4: gli ingressi guardano chi gioca, e nessun edificio ne copre un altro ---
 
         internal bool Facaded => island.rules >= 4;
+        /// <summary>I campi lasciano libero dove si passa, e ci entra solo chi li coltiva.</summary>
+        internal bool Hedged => island.rules >= 5;
 
         /// <summary>Un sentiero che si allarga di `room` toccherebbe un edificio, qui?</summary>
         bool Barred(Pt p, double room)
@@ -905,7 +910,9 @@ namespace Arrg.Regole.Isole
             // Una strettoia: ci si passa uno alla volta, se non c'è di meglio.
             if (obstacles.Hit(x, z, Elbows + 0.1)) return new Footing(s.y, 30);
             var p = new Pt(x, z);
-            foreach (var f in fields) if (InField(f, p)) return new Footing(s.y, 60);
+            // Tra le piante non si passa; nella striscia libera tra due campi sì, se serve.
+            if (Hedged && built && InCrop(p, 0.25)) return new Footing(s.y, 120);
+            foreach (var f in fields) if (InField(f, p)) return new Footing(s.y, Hedged && built ? 4 : 60);
             foreach (var o in pools) if (M.Distance(o.at, p) < 6.3) return new Footing(s.y, 60);
             // Tra due muri vicini non ci si incrocia: chi può fa il giro largo.
             if (Narrow(x, z)) return new Footing(s.y, 5);
@@ -1322,6 +1329,9 @@ namespace Arrg.Regole.Isole
             return area;
         }
 
+        /// <summary>Dove passa la gente non si semina: sentieri, strade e lo spiazzo davanti ai magazzini, dove si fa la fila.</summary>
+        bool Trodden(Pt p) => Hedged && (OnPath(p, 0.4) || OnRoad(p, 1.7) || quarters.Exists(q => q.depot != null && M.Distance(Facing(q.depot.spot, q.depot.yaw, 0, 6.6), p) < 4.2));
+
         /// <summary>I campi di un porto agricolo.</summary>
         public List<Plot> Plots(Quarter q)
         {
@@ -1336,10 +1346,23 @@ namespace Arrg.Regole.Isole
                 var taken = fields.TakeWhile(f => M.Distance(f.middle, middle) >= 0.01).ToList();
                 Pt World(double x, double z) => new Pt(middle.x + x * q.cos + z * q.sin, middle.z + z * q.cos - x * q.sin);
                 double Lift(double x, double z) { var p = World(x, z); return taken.Exists(f => InField(f, p)) ? double.PositiveInfinity : Ground(p) - ground; }
-                var area = Arable((x, z) => { var p = World(x, z); return Coast(p.x, p.z).inland > Seaside && !homes.Exists(h => M.Distance(h.at, p) < 3.1) && !taken.Exists(f => InField(f, p)); });
+                var area = Arable((x, z) => { var p = World(x, z); return Coast(p.x, p.z).inland > Seaside && !homes.Exists(h => M.Distance(h.at, p) < 3.1) && !taken.Exists(f => InField(f, p)) && !Trodden(p); });
                 if (area.x1 - area.x0 > 4 && area.z1 - area.z0 > Furrow * 3) list.Add(new Plot { kind = q.work, port = q.port, middle = middle, ground = ground, yaw = q.port.dockHeading, seed = Hash(inland, side), Lift = Lift, area = area });
             }
             return list;
+        }
+
+        List<Plot> sownPlots;
+        /// <summary>Si è in mezzo alle piante di un campo? `room`: quanto attorno conta ancora.</summary>
+        public bool InCrop(Pt p, double room = 0)
+        {
+            sownPlots ??= quarters.SelectMany(Plots).ToList();
+            foreach (var f in sownPlots)
+            {
+                double dx = p.x - f.middle.x, dz = p.z - f.middle.z, sin = Math.Sin(f.yaw), cos = Math.Cos(f.yaw), x = dx * cos - dz * sin, z = dx * sin + dz * cos;
+                if (x > f.area.x0 - room && x < f.area.x1 + room && z > f.area.z0 - room && z < f.area.z1 + room && Tillable(f, x, z)) return true;
+            }
+            return false;
         }
 
         /// <summary>Il solco va seminato solo dove il terreno non scende troppo.</summary>
