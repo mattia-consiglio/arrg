@@ -1,0 +1,90 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Arrg.Regole
+{
+    /// <summary>Ciò che si ricorda di un mare da una partita all'altra. Porti, navi e rotte stanno con quelli degli altri mari.</summary>
+    public sealed class SavedSea
+    {
+        public int number;
+        /// <summary>Seme della sua mappa.</summary>
+        public long map;
+        /// <summary>Falso per il primo mare delle partite cominciate quando la mappa era uguale per tutti.</summary>
+        public bool generated;
+        public bool beaten;
+        /// <summary>Secondi di attesa di ogni covo.</summary>
+        public double[] lairs = new double[0];
+        /// <summary>Il mare già esplorato: un quadrato di caselle da un muro all'altro.</summary>
+        public byte[] explored;
+        /// <summary>Secondi di produzione ancora da recuperare, per i mari lasciati quando ognuno era una mappa a sé.</summary>
+        public double owed;
+    }
+
+    /// <summary>Un mare appena nato, con le sue isole e i suoi porti.</summary>
+    public sealed class Shore
+    {
+        public Sea sea;
+        public List<Island> islands;
+        public List<Port> ports;
+        /// <summary>Chi ci vive. Si calcola solo quando il mare si apre.</summary>
+        public Func<(List<Lair> lairs, List<EnemySpawn> spawns)> dwellers;
+
+        /// <summary>Fa nascere un mare al suo posto nel mondo. Lo stesso numero di partenza dà sempre lo stesso mondo.</summary>
+        public static Shore Found(int number, long firstMap, bool open, SavedSea saved = null)
+        {
+            var info = Seas.Of(number);
+            var map = saved?.map ?? (number == 1 ? firstMap : Seas.MapOf(firstMap, number));
+            var generated = saved?.generated ?? true;
+            var atlas = generated ? Atlas.Generate(map) : Atlas.First;
+            var at = Chart.OriginOf(number);
+            var lands = number == 1 ? Names.Islands(map, Chart.IslandsEach) : Names.FarIslands(firstMap, number, Chart.IslandsEach);
+            var harbours = number == 1 ? Names.Ports(map, Chart.PortsEach) : Names.FarPorts(firstMap, number, Chart.PortsEach);
+            return new Shore
+            {
+                sea = new Sea { info = info, map = map, generated = generated, open = open, beaten = saved?.beaten ?? false },
+                islands = atlas.islands.Select((island, i) => new Island
+                {
+                    id = Chart.IdIn(number, island.id, Chart.IslandsEach), sea = number, name = lands[i], biome = island.biome, radius = island.radius,
+                    center = island.center.Plus(at), land = Array.ConvertAll(island.land, c => c.Moved(at)),
+                }).ToList(),
+                ports = atlas.ports.Select((model, i) =>
+                {
+                    var port = Seas.PortIn(model, info);
+                    port.id = Chart.IdIn(number, model.id, Chart.PortsEach);
+                    port.islandId = Chart.IdIn(number, model.islandId, Chart.IslandsEach);
+                    port.sea = number;
+                    port.name = harbours[i];
+                    port.dock = model.dock.Plus(at);
+                    port.openSide = 0;
+                    // Oltre un varco chiuso non c'è ancora nessuno ad aspettare.
+                    if (!open) port.owner = Owner.Enemy;
+                    return port;
+                }).ToList(),
+                dwellers = () =>
+                {
+                    // La posa dei covi si calcola attorno al centro, com'è sempre stata: così non si spostano nelle partite già cominciate.
+                    var lairs = Monsters.PlaceLairs(map, atlas, info.rise, info.rule);
+                    for (var i = 0; i < lairs.Count; i++)
+                    {
+                        var lair = lairs[i];
+                        lair.x += at.x;
+                        lair.z += at.z;
+                        lair.id = Chart.IdIn(number, lair.id, Chart.LairsEach);
+                        lair.sea = number;
+                        lair.left = saved != null && i < saved.lairs.Length ? saved.lairs[i] : 0;
+                    }
+                    var spawns = atlas.spawns.Select(model =>
+                    {
+                        var spawn = model.Copy();
+                        spawn.home = model.home.Plus(at);
+                        spawn.level += info.rise;
+                        spawn.fierce = model.level >= Data.AggressiveLevel;
+                        return spawn;
+                    }).ToList();
+                    return (lairs, spawns);
+                },
+            };
+        }
+    }
+}
