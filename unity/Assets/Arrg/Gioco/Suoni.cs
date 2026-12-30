@@ -64,9 +64,13 @@ namespace Arrg.Gioco
             pronto = true;
         }
 
+        GameObject casse;
+
+        /// <summary>Le voci stanno su un oggetto a parte: accanto a chi ascolta, Unity non sa più a chi applicare l'ultimo passaggio.</summary>
         AudioSource Fonte()
         {
-            var a = gameObject.AddComponent<AudioSource>();
+            if (casse == null) { casse = new GameObject("Casse"); casse.transform.SetParent(transform, false); }
+            var a = casse.AddComponent<AudioSource>();
             a.playOnAwake = false;
             a.spatialBlend = 0;
             a.bypassReverbZones = true;
