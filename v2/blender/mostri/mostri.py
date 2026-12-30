@@ -39,7 +39,7 @@ class Massa(Creta):
         a = len(s.f); q = np.linspace(0, 1, n + 1); Q = f(q); R = np.array([R(v) for v in q]) if callable(R) else np.full(n + 1, R)
         for i in range(n): s.osso(Q[i], Q[i + 1], max(.05, R[i]), max(.05, R[i + 1]), k=k, togli=togli)
         s.t.append((a, len(s.f), t, togli)); return s
-    def orbita(s, c, r, verso, t, apre=(.82, .52), gonfio=1.20, sopra=.24, sotto=.15, piega=0., orlo=0x2a1218, k=.55):
+    def orbita(s, c, r, verso, t, apre=(.82, .52), gonfio=1.20, sopra=.24, sotto=.15, piega=0., orlo=0x2a1218, k=.55, pieghe=0):
         """L'occhio dentro la carne: una gobba che si fonde con la testa, la palpebra di sopra che pesa, quella di sotto più sottile, e il taglio da cui si affaccia il bulbo."""
         c, d = V(*c), unit(V(*verso)); x = unit(np.cross(su, d)); y = np.cross(d, x); ca, sa = math.cos(piega), math.sin(piega); lato = 1 if c[0] >= 0 else -1; x, y = x * ca + y * sa * lato, y * ca - x * sa * lato; a = len(s.f); s.uovo(c - d * r * .12, (r * gonfio,) * 3, r * k); s.occhi.append((c + d * r * .6, r))
         def arco(da, a_, h, R, n=8):
@@ -47,7 +47,9 @@ class Massa(Creta):
                 q = []
                 for e in (i / n, (i + 1) / n): an = da + (a_ - da) * e; w = math.sin(e * math.pi) ** .6; q.append((c + unit(x * math.cos(an) * apre[0] * 1.02 + y * math.sin(an) * h + d * (.62 + .16 * w)) * r * 1.17, r * R * (.45 + .55 * w)))
                 s.osso(q[0][0], q[1][0], q[0][1], q[1][1], k=r * .16)
-        arco(-.12, math.pi + .12, apre[1] * 1.28, sopra); arco(math.pi - .05, TAU + .05, apre[1] * 1.22, sotto); arco(.12, math.pi - .12, apre[1] * 2.15, sopra * .55); arco(math.pi + .2, TAU - .2, apre[1] * 2.0, sotto * .7); s.t.append((a, len(s.f), t, False))
+        arco(-.12, math.pi + .12, apre[1] * 1.28, sopra); arco(math.pi - .05, TAU + .05, apre[1] * 1.22, sotto); arco(.12, math.pi - .12, apre[1] * 2.15, sopra * .55); arco(math.pi + .2, TAU - .2, apre[1] * 2.0, sotto * .7)
+        for j in range(pieghe): arco(.25, math.pi - .15, apre[1] * (2.75 + .55 * j), .085, 10); arco(math.pi + .15, TAU - .25, apre[1] * (1.62 + .42 * j), .070, 10)
+        s.t.append((a, len(s.f), t, False))
         s.uovo(c + d * r * .98, (r * apre[0], r * apre[1], r * .62), r * .07, giro=np.stack([x, y, d], 1), togli=True); s.t.append((len(s.f) - 1, len(s.f), rgb(orlo), True)); return s
     def molle(s, c, r, verso, t, apre=(.66, .40), largo=1.5, piega=0., orlo=0x2a1218, bordo=None, k=1.1):
         """L'occhio di chi ha la pelle molle: un rilievo largo che è già testa, il bulbo quasi a filo e una palpebra sottile, senza anello."""
@@ -430,6 +432,7 @@ class Serpente(Mostro):
     SP = [(0, 28, 15), (0, 26.8, 10), (.4, 21.5, 5.6), (1.2, 13, 5.8), (1.6, 4, 8.6), (.8, -5.5, 8), (-1.6, -8, 1.5), (-3.8, -1, -5), (-5.2, 7, -9.6), (-5.4, 10, -15), (-4.6, 7, -20.4), (-2.8, -1, -25), (0, -8, -30), (2.6, -6.5, -36.5), (4.2, 1, -41), (4.6, 6.6, -45.6), (3.8, 6.2, -51), (2, -.5, -55.6), (-.4, -7, -60), (-2.4, -5, -66), (-3, 1.4, -70.4), (-2.6, 4.6, -75), (-1.4, 1, -79.6), (.2, -3.4, -84), (1.2, 0, -89), (1.4, 7, -92.4), (1, 13, -93.6)]
     SU, GIU = [(4.1, 27.0, 14.5), (3.9, 26.9, 20), (3.1, 27.3, 27), (2.0, 27.3, 33), (0, 27.0, 36.0)], [(4.1, 24.2, 14.5), (3.9, 21.9, 20.2), (3.1, 19.5, 26.6), (2.0, 17.8, 32.2), (0, 17.1, 35.2)]  # il filo delle due mascelle, dall'angolo della bocca alla punta
     SCALA = 1.35
+    ZANNE = True  # due zanne lunghe sopra, due più corte sotto e denti di misure diverse; False: i denti tutti uguali di prima
     @staticmethod
     def piano(z): return 25.6 - .18 * (np.asarray(z) - 14.5)  # dove passa il vuoto della bocca aperta
     CORTO, BASSO = .30, .27  # di quanto la bocca è più corta e meno alta delle misure scritte qui: denti, lingua e labbra la seguono
@@ -450,7 +453,7 @@ class Serpente(Mostro):
             m.via(via(*K(k, [(5.4, 25.6, 9), (5.0, 21.4, 14.4), (4.0, 18.1, 21.5), (2.5, 15.7, 30), (.6, 15.0, 34.4)])), lambda t: 1.0 - .45 * t, or_, 1.1, 32)  # lo spigolo della mandibola
             m.via(via(*K(k, [(5.6, 29, 8), (6.3, 26.4, 8.4), (5.6, 23.4, 9.6)])), .9, g, 1.6, 6)
             m.u((k * 5.4, 31.2, 25.8), (2.2, 1.25, 4.8), cu, .35, True).u((k * 6.6, 26.6, 21), (2.0, .55, 5), cu, .3, True).u((k * 7.0, 31.6, 11.4), (1.8, 1.6, 3.6), cu, .4, True)  # gli incavi fra una cresta e l'altra
-            m.orbita((k * 4.0, 31.45, 20.4), 1.50, (k * .80, .02, 1.30), lambda P: P * 0 + V(.036, .047, .056), (1.02, .43), 1.12, .085, .05, -.46, 0x05161d, .5); m.via(via(*K(k, [(6.3, 34.8, 13.6), (6.1, 34.0, 16.8), (5.4, 33.3, 19.6), (4.2, 32.45, 21.9), (2.9, 31.9, 24.0)])), lambda t: 1.10 - .35 * t, or_, .40, 14)  # l'arcata aggrottata: scende verso il naso e copre il sopra dell'occhio
+            m.orbita((k * 4.0, 31.45, 20.4), 1.50, (k * .80, .02, 1.30), lambda P: P * 0 + V(.036, .047, .056), (1.02, .43), 1.12, .085, .05, -.46, 0x05161d, .32, 3); m.via(via(*K(k, [(6.3, 34.8, 13.6), (6.1, 34.0, 16.8), (5.4, 33.3, 19.6), (4.2, 32.45, 21.9), (2.9, 31.9, 24.0)])), lambda t: 1.10 - .35 * t, or_, .40, 14)  # l'arcata aggrottata: scende verso il naso e copre il sopra dell'occhio
         for k in LATI: m.u((k * 2.8, 33.6, 24.6), (.8, .7, 3.2), cu, .9, True)  # ai lati del dorso del naso
         m.via(via((0, 33.3, 18.5), (0, 32.3, 26), (0, 30.2, 34.2)), lambda t: 2.0 - .75 * t, g, 1.5, 14)  # il dorso del muso: una linea sola
         m.u((0, 16.7, 32.6), (2.0, 1.5, 2.4), g, 1.2)  # il mento
@@ -531,8 +534,8 @@ class Serpente(Mostro):
     def resto(s, q):
         s.lumi += [((26, 24, 34), 130, (1., .55, .22))]; A = s.A; gi, pr, ve, fi, ch = map(rgb, (0x1a6480, 0x0a2f42, 0x1d4f4a, 0x1b4f5c, 0x62a0a8)); sp = via(*s.SP); gr = s.grossa; lastre = lambda T: (T * 74) % 1
         def tinta(T, D): b = smooth(-.1, .9, D + .22 * np.sin(T * 37) + .12 * np.sin(T * 91)); c = me(gi, pr, b); c = me(c, ch, smooth(.07, .0, np.abs(D + .27)) * .55); L = lastre(T); return me(rgb(0x5e7463) * (.80 + .45 * L - .85 * smooth(.88, .97, L))[..., None], c, smooth(-.42, -.30, D))  # il ventre è più chiaro, liscio e a lastre: le squame stanno sul dorso
-        t0 = np.linspace(0, 1, 1200); Q0 = sp(t0); T0 = unit(np.gradient(Q0, axis=0)); Dz = unit(np.cross(T0, V(-1, 0, 0) - T0 * -T0[:, :1])); stretta = np.clip(1 - 6.5 * np.maximum(0, -(np.gradient(T0, axis=0) / np.linalg.norm(np.gradient(Q0, axis=0), axis=1)[:, None] * Dz).sum(1)), .10, 1)  # nelle pieghe strette le placche si sollevano meno
-        kv_ = np.maximum(1e-4, -(np.gradient(T0, axis=0) / np.linalg.norm(np.gradient(Q0, axis=0), axis=1)[:, None] * Dz).sum(1)); cap_ = np.clip(.80 / (kv_ * gr(t0) + 1e-4), .45, 1); cap_ = np.convolve(np.pad(cap_, 20, 'edge'), np.ones(41) / 41, 'valid'); stringe = lambda T, D: 1 - (1 - np.interp(T, t0, cap_)) * smooth(.2, -.7, D)
+        t0 = np.linspace(0, 1, 1200); Q0 = sp(t0); T0 = unit(np.gradient(Q0, axis=0)); Dz = unit(np.cross(T0, V(-1, 0, 0) - T0 * -T0[:, :1])); stretta = np.clip(1 - 6.5 * np.maximum(0, -(np.gradient(T0, axis=0) / np.linalg.norm(np.gradient(Q0, axis=0), axis=1)[:, None] * Dz).sum(1)), .04, 1)  # nelle pieghe strette le placche si sollevano meno
+        kv_ = np.maximum(1e-4, -(np.gradient(T0, axis=0) / np.linalg.norm(np.gradient(Q0, axis=0), axis=1)[:, None] * Dz).sum(1)); cap_ = np.clip(.58 / (kv_ * gr(t0) + 1e-4), .30, 1); cap_ = np.convolve(np.pad(cap_, 20, 'edge'), np.ones(41) / 41, 'valid'); stringe = lambda T, D: 1 - (1 - np.interp(T, t0, cap_)) * smooth(.2, -.7, D)
         s.arto(sp, lambda T, D: gr(T) * stringe(T, D) * (1 - .07 * smooth(-.30, -.42, D) + (.035 * smooth(.09, .0, np.abs(D + .22)) if A else 0)), tinta, (-1, 0, 0), s.l(72, 9), s.l(1480, 84), IRIDE)
         # il ventre: grandi placche chiare d'osso, una sull'altra come tegole, con il bordo a V; sono un pezzo a sé, staccato dalle squame
         nP, D0 = 44, -.24; tv = np.linspace(.004, .985, 1500) if A else np.unique(np.r_[.004, np.concatenate([(i / nP, (i + .16) / nP, (i + .90) / nP) for i in range(1, nP - 1)])])
@@ -562,9 +565,15 @@ class Serpente(Mostro):
             s.vela(ba, lambda t: ba(t) + (fu(t) - ba(t)) * (.80 + .24 * np.abs(2 * ((t * 7) % 1) - 1) ** 1.7)[:, None], .45, pel, os_, 84, 7, .50)
             # la lamina tesa all'angolo della bocca
             fu_ = mix(-.7, .30, float(smooth(-.2, .1, s.apre))); a_, b_ = via(*[(k * (x + fu_), y - .1, z) for x, y, z in s.SU]), via(*[(k * (x + fu_), y + .2, z) for x, y, z in s.GIU]); s.pinna(lambda t: a_(t * .62), lambda t: b_(t * .62), .34, lambda T, O: me(rgb(0x8a4a7c), rgb(0x4e2148), .15 + .55 * (.5 + .5 * np.cos(T * math.pi * 14)) * (1 - .4 * np.abs(O - .5)) + .25 * smooth(.5, 1, 1 - T)), 26, 7, kind=GENGIVA, cava=.74, rientra=.25 * float(smooth(-.1, .3, s.apre)))  # viola come la lingua, a pieghe tese
-            for L, n, verso, sh in ((s.SU, 19, -1, -1000), (s.GIU, 17, 1, 1000)):  # denti tutti aguzzi, della stessa altezza, fino in fondo alla bocca
-                fi_ = via(*[(k * x, y, z) for x, y, z in L])
-                for i in range(n): p = fi_(mix(.16, .955, i / (n - 1))); lu = 2.7 * (.93 + .14 * caso(i, n, k)) * (1 - .30 * smooth(3, 0, i)); d = V(k * .10, verso, -.16); s.dente(p + V(sh - k * .3, -verso * .8, 0), p + d * lu + V(sh - k * (.3 + .25 * caso(i, k, 3)), verso * .5, -.35 + .3 * caso(i, n, 9)), .46 * (.9 + .2 * caso(n, i, k + 5)), (0, 0, .42), i * 3.1)
+            if s.ZANNE:
+                for L, verso, sh, fila_ in ((s.SU, -1, -1000, ((.17, .8), (.24, 1.05), (.31, .9), (.38, 1.25), (.455, 1.), (.53, 1.35), (.60, 1.05), (.68, 1.2), (.785, 2.35), (.88, 1.1), (.945, .85))), (s.GIU, 1, 1000, ((.17, .7), (.245, .95), (.32, .85), (.395, 1.15), (.47, .95), (.55, 1.2), (.63, 1.), (.71, 1.15), (.87, 1.75), (.945, .95)))):
+                    fi_ = via(*[(k * x, y, z) for x, y, z in L])
+                    for i, (t, g_) in enumerate(fila_):  # la zanna di sopra esce di lato: a bocca chiusa passa fuori dal labbro di sotto
+                        p = fi_(t); zanna = g_ > 1.6; lu = 1.85 * g_ * (.95 + .10 * caso(i, 3, k)); fu_ = (.02 if verso < 0 else -.1) if zanna else -.25; s.dente(p + V(sh + k * fu_, -verso * .8, 0), p + V(k * .10, verso, -.16) * lu + V(sh + k * (fu_ + (1.10 if zanna and verso < 0 else .10 * caso(i, k, 3))), verso * .4, -.30 + .25 * caso(i, 5, 9)), .48 * g_ ** .55, (k * (.30 if zanna and verso < 0 else 0), 0, .42 * g_ ** .5), i * 3.1)
+            else:
+                for L, n, verso, sh in ((s.SU, 19, -1, -1000), (s.GIU, 17, 1, 1000)):  # denti tutti aguzzi, della stessa altezza, fino in fondo alla bocca
+                    fi_ = via(*[(k * x, y, z) for x, y, z in L])
+                    for i in range(n): p = fi_(mix(.16, .955, i / (n - 1))); lu = 2.7 * (.93 + .14 * caso(i, n, k)) * (1 - .30 * smooth(3, 0, i)); d = V(k * .10, verso, -.16); s.dente(p + V(sh - k * .3, -verso * .8, 0), p + d * lu + V(sh - k * (.3 + .25 * caso(i, k, 3)), verso * .5, -.35 + .3 * caso(i, n, 9)), .46 * (.9 + .2 * caso(n, i, k + 5)), (0, 0, .42), i * 3.1)
             for i in range(1, 5): p = via(*[(k * x, y, z) for x, y, z in [(5.4, 25.6, 9), (5.0, 21.4, 14.4), (4.0, 18.1, 21.5), (2.5, 15.7, 30)]])(i / 5); p, n_ = s.cerca(p + V(k * .8, -1.2, 0)); s.spina(p - n_ * .9 + V(1000 * (i > 1) - k * (.8 if i > 1 else 1.9), .9, 1.2 if i > 1 else -.2), p + V(1000 * (i > 1) + k * 1.3, -1.6 + i * .1, -3.2 + i * .28), .85 - i * .08, pr, rgb(0xc4bfa2))
             for i in range(2, 4): p, n = s.cerca((k * (5.4 - i * .5), 36, 10.5 + i * 3.4)); s.spina(p - V(k * .5, 2.0 - i * .30, -2.2) * 1.0 - n * .9, p + V(k * .5, 2.0 - i * .30, -2.2), .75 - i * .1, pr, rgb(0xc4bfa2))
         for i in range(4): p, _ = s.cerca((0, 38, 10 + i * 3.4)); s.spina(p - V(0, 1.6, -.8), p + V(0, 2.1 - i * .2, -2.0), .7 - i * .06, pr, rgb(0xc4bfa2))
