@@ -6,8 +6,8 @@ Metri, Y in alto, prua e muso verso +Z, origine dove il modello tocca terra o il
 LOD1 perde ciò che da fuori non si vede e i pezzetti; LOD2 resta la sagoma. Le luci non spariscono mai."""
 import json, os, struct, sys, glob
 import numpy as np
-SPANS = [[1, 1], [4.8, 2.4], [1, 1], [1.6, 1.6], [2, 2], [12.566, 6.2832], [2, 2], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1.2, 1.2], [1, 1], [2.4, 2.4], [2.4, 2.4], [3.2, 3.2], [3.6, 3.6], [1.7, 1.9], [1.6, 1.6], [.5, .5], [2.2, 2.2], [3.2, 3.2], [1.6, 1.6], [2, 2], [1, 1], [1, 1], [1.8, 1.8], [1.6, 1.6], [1.6, 1.6], [2, 2]]
-FOGLIE = (8, 9, 10, 11, 12, 26, 27); NOMI = {30: 'Velo', 31: 'Iride'}; DURATE = dict(granchio=4, squalo=2.4, polpo=6, medusa=4, pescatrice=4, serpente=4, kraken=7, cavallo=1, asino=1.1, gabbiano=1.2)
+SPANS = [[1, 1], [4.8, 2.4], [1, 1], [1.6, 1.6], [2, 2], [12.566, 6.2832], [2, 2], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1.2, 1.2], [1, 1], [2.4, 2.4], [2.4, 2.4], [3.2, 3.2], [3.6, 3.6], [1.7, 1.9], [1.6, 1.6], [.5, .5], [2.2, 2.2], [3.2, 3.2], [1.6, 1.6], [2, 2], [1, 1], [1, 1], [1.8, 1.8], [1.6, 1.6], [1.6, 1.6], [2, 2], [1.6, 1.6]]
+FOGLIE = (8, 9, 10, 11, 12, 26, 27); NOMI = {30: 'Velo', 31: 'Iride', 32: 'Osso'}; DURATE = dict(granchio=4, squalo=2.4, polpo=6, medusa=4, pescatrice=4, serpente=4, kraken=7, cavallo=1, asino=1.1, gabbiano=1.2)
 unit = lambda a: a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-9)
 
 def leggi(f):

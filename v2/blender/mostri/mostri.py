@@ -6,7 +6,7 @@ import numpy as np
 from forme import *
 from opera import su, TAU, scatolina
 from scultura import Creta, dirada, vicini
-PELLE, SCAGLIE, GUSCIO, GELO, ESCA, MOLLE, PESCE, GENGIVA, IRIDE, VELO, RETE, TESTA, DENTE, PLACCA = 29, 25, 38, 36, 43, 45, 46, 47, 49, 50, 51, 52, 53, 55
+PELLE, SCAGLIE, GUSCIO, GELO, ESCA, MOLLE, PESCE, GENGIVA, IRIDE, VELO, RETE, TESTA, DENTE, PLACCA, OSSA = 29, 25, 38, 36, 43, 45, 46, 47, 49, 50, 51, 52, 53, 55, 56
 def bocca():
     """Il filo delle due mascelle, da un angolo all'altro: quella di sotto sporge e risale, come nelle pescatrici vere."""
     return via((-10.8, 4, 4.5), (-9.4, 8.6, 9.6), (-5, 11.2, 13), (0, 11.9, 14.2), (5, 11.2, 13), (9.4, 8.6, 9.6), (10.8, 4, 4.5)), via((-10.8, 2.4, 4.5), (-11, -1.2, 11), (-7, -2.2, 19), (0, -1.2, 22.5), (7, -2.2, 19), (11, -1.2, 11), (10.8, 2.4, 4.5))
@@ -74,7 +74,7 @@ class Mostro(Cantiere):
     def metti(s, P, N, F, tinta, grana, kind, *a, **k):
         if not s.A and kind in (IRIDE, TESTA, PLACCA): tinta = np.asarray(tinta, float) * np.where(np.asarray(tinta)[..., :1] < np.asarray(tinta)[..., 1:2] * .45, 2.6, 1.15)  # nel gioco non c'è il velo cangiante di Cycles: il verde di fondo parte più chiaro
         if not s.A and kind == VELO: tinta = np.asarray(tinta, float) * V(.55, .80, .92)
-        super().metti(P, N, F, tinta, grana, (PELLE if kind in (GUSCIO, MOLLE, PESCE, GENGIVA, RETE) else 30 if kind == VELO else 31 if kind in (IRIDE, TESTA, PLACCA) else LISCIO if kind == DENTE else kind) if not s.A else kind, *a, **k)
+        super().metti(P, N, F, tinta, grana, (PELLE if kind in (GUSCIO, MOLLE, PESCE, GENGIVA, RETE) else 30 if kind == VELO else 31 if kind in (IRIDE, TESTA, PLACCA) else LISCIO if kind == DENTE else 32 if kind == OSSA else kind) if not s.A else kind, *a, **k)
     def corpo(s): pass
     def sposta(s, P, q): return P
     def massa(s, m, base, passo, tri, extra=None, kind=PELLE):
@@ -95,7 +95,7 @@ class Mostro(Cantiere):
         return Q, T, L, D, t
     def spina(s, a, b, r, c, punta=None, piega=(0, 0, 0), kind=GUSCIO):
         a, b, g = V(*a), V(*b), V(*piega); c = np.asarray(c); p = c if punta is None else punta; n = s.l(9, 2); t = np.linspace(0, 1, n + 1); Q = a + (b - a) * t[:, None] + g * (4 * t * (1 - t))[:, None]; s.arto(Q, lambda T, D: r * (1 - T) ** .8 + .03, lambda T, D: me(c, p, T), (1, .01, .02) if abs(unit(b - a)[0]) < .9 else (0, 0, 1), s.l(12, 4), kind=kind, t=t, punta=False)
-    def placche(s, c, r, verso, alto, punta, tinta, cima, kind=PLACCA):
+    def placche(s, c, r, verso, alto, punta, tinta, cima, kind=PLACCA, osso=0.):
         """Scaglie in rilievo posate sulla pelle scolpita: tonde davanti, a punta dietro, con la costola in mezzo. Una riga per scaglia; seguono la curva della pelle."""
         P = np.concatenate([m[0] for m in s.pelle_]); N = np.concatenate([m[1] for m in s.pelle_]); c, r, alto, punta = np.asarray(c, float), np.asarray(r, float), np.asarray(alto, float), np.asarray(punta, float); i = vicini(c, P); c, n = P[i], N[i]
         v = np.broadcast_to(np.asarray(verso, float), c.shape); v = unit(v - n * (v * n).sum(1, keepdims=True) + 1e-9); x = np.cross(n, v); q = s.l(16, 6); ro = np.array([0, .35, .68, .9, 1., 1.] if s.A else [0, .68, 1., 1.]); a = np.linspace(0, TAU, q + 1); RO, A_ = np.meshgrid(ro, a, indexing='ij'); ca, sa = np.cos(A_), np.sin(A_); dietro = np.maximum(0, ca)
@@ -107,7 +107,7 @@ class Mostro(Cantiere):
         k, m = len(ro), q + 1; F = np.array([(e * m + f, e * m + f + 1, e * m + m + f + 1, e * m + m + f) for e in range(k - 1) for f in range(q)]); L = G.reshape(len(c), -1, 3); no = np.zeros_like(L); f_ = np.cross(L[:, F[:, 2]] - L[:, F[:, 0]], L[:, F[:, 3]] - L[:, F[:, 1]])
         for e in range(4): np.add.at(no, (slice(None), F[:, e]), f_)
         no = no.reshape(G.shape); no[:, 0] = no[:, 0].sum(1, keepdims=True); no[:, :, 0] = no[:, :, -1] = no[:, :, 0] + no[:, :, -1]; no = unit(no + n[:, None, None] * 1e-6); no = np.where((no * n[:, None, None]).sum(-1, keepdims=True) < -.2, -no, no); L0 = L[0]; F = F if (np.cross(L0[F[:, 2]] - L0[F[:, 0]], L0[F[:, 3]] - L0[F[:, 1]]) @ n[0]).sum() > 0 else F[:, ::-1]
-        T = np.broadcast_to(np.asarray(tinta, float).reshape(-1, 1, 1, 3), G.shape); C = T * (1.30 - .85 * RO ** 3)[None, ..., None]; C = me(C, np.asarray(cima), np.clip(pu, 0, 1) * np.broadcast_to(dietro ** 4 * RO ** 2, G.shape[:3]) * .85); m_ = G.shape[1] * G.shape[2]; FF = (F[None] + (np.arange(len(c)) * m_)[:, None, None]).reshape(-1, 4)
+        T = np.broadcast_to(np.asarray(tinta, float).reshape(-1, 1, 1, 3), G.shape); C = T * (1.30 - .85 * RO ** 3)[None, ..., None]; C = me(C, np.asarray(cima) * (1.08 - .40 * RO ** 4)[None, ..., None], np.clip(np.broadcast_to(np.asarray(osso, float).reshape(-1, 1, 1), G.shape[:3]) * (.70 + .30 * ca * RO)[None], 0, 1)); C = me(C, np.asarray(cima), np.clip(pu, 0, 1) * np.broadcast_to(dietro ** 4 * RO ** 2, G.shape[:3]) * .85); m_ = G.shape[1] * G.shape[2]; FF = (F[None] + (np.arange(len(c)) * m_)[:, None, None]).reshape(-1, 4)
         s.masse.append((G.reshape(-1, 3), no.reshape(-1, 3), FF, C.reshape(-1, 3), np.stack([U * R_, W * R_], -1).reshape(-1, 2) * UNITA * s.l(1, .3), kind))
     def pinna(s, base, orlo, spess, tinta, passi=24, raggi=0, onda=0., kind=PELLE, dove=None, cava=0.):
         """Una membrana fra due curve, con i raggi che la tendono. `tinta(t, fuori)`."""
@@ -442,16 +442,15 @@ class Serpente(Mostro):
         for k in LATI:
             m.via(via(*K(k, s.SU)), lambda t: .82 - .22 * t, g, .9, 30).via(via(*K(k, s.GIU)) , lambda t: .92 - .28 * t, g, .9, 30)  # le labbra: due bordi netti che portano i denti
             m.via(via(*K(k, [(5.0, 35.4, 8), (5.9, 35.2, 14), (5.2, 34.1, 19.5), (3.3, 32.6, 23.6)])), lambda t: 1.15 - .5 * t, or_, 1.0, 36)  # il sopracciglio, che muore nella scanalatura
-            m.via(via(*K(k, [(2.7, 31.2, 26.6), (2.3, 32.0, 29.6), (1.7, 31.7, 32.6)])), lambda t: .55 + .35 * t, or_, .9, 16).u((k * 1.75, 30.7, 33.6), (1.55, 1.75, 2.5), g, 1.1)  # il naso, la seconda parte del muso
+            m.u((k * 1.75, 29.1, 33.5), (1.35, 1.25, 2.1), g, 1.2)  # le ali delle narici: dentro la linea del muso, che scende dritta dalla fronte alla punta
             m.via(via(*K(k, [(5.2, 33.2, 13), (7.4, 34.0, 8.8), (9.6, 34.7, 4.4)])), lambda t: mix(1.7, .95, t), g, 1.8, 10)  # la radice del corno nasce dal sopracciglio, di lato
             m.via(via(*K(k, [(5.9, 26.2, 8.6), (5.9, 28.0, 14), (4.7, 29.0, 20.5), (3.3, 29.2, 28)])), lambda t: .85 - .5 * t, or_, 1.1, 30)  # lo zigomo
             m.via(via(*K(k, [(5.4, 25.6, 9), (5.0, 21.4, 14.4), (4.0, 18.1, 21.5), (2.5, 15.7, 30), (.6, 15.0, 34.4)])), lambda t: 1.0 - .45 * t, or_, 1.1, 32)  # lo spigolo della mandibola
             m.via(via(*K(k, [(5.6, 29, 8), (6.3, 26.4, 8.4), (5.6, 23.4, 9.6)])), .9, g, 1.6, 6)
             m.u((k * 5.7, 31.3, 25.6), (2.1, 1.15, 4.8), cu, .35, True).u((k * 6.6, 26.6, 21), (2.0, .55, 5), cu, .3, True).u((k * 5.9, 20.9, 20.6), (1.9, .75, 5.4), cu, .35, True).u((k * 7.0, 31.6, 11.4), (1.8, 1.6, 3.6), cu, .4, True)  # gli incavi fra una cresta e l'altra
             m.orbita((k * 4.35, 31.55, 19.6), 1.35, (k, .02, .80), g, (.92, .40), 1.1, .30, .14, -.42, 0x05161d, .4); m.via(via(*K(k, [(5.7, 34.0, 15.4), (5.6, 33.3, 19), (4.2, 32.4, 22.4)])), lambda t: .85 - .3 * t, or_, .35, 8)
-        m.u((0, 31.7, 31.2), (2.3, 1.2, 3.6), g, 1.4).u((0, 33.9, 25.6), (3.4, 1.9, 1.7), cu, .7, True)
+        m.via(via((0, 33.3, 18.5), (0, 32.3, 26), (0, 30.2, 34.2)), lambda t: 2.0 - .75 * t, g, 1.5, 14)  # il dorso del muso: una linea sola
         for k in LATI:
-            m.via(via(*K(k, [(.4, 33.0, 26.2), (2.9, 32.0, 25.4), (4.6, 29.8, 23.4), (5.4, 27.9, 20.6)])), lambda t: .95 - .45 * t, cu, .55, 26, True)  # la seconda scanalatura: scende in diagonale davanti all'occhio e divide il naso dalla fronte
             for L, v in ((s.SU, -1), (s.GIU, 1)): m.via(via(*[(k * max(0, x - .95), y + v * .30, z - .75) for x, y, z in L]), .52, lambda P: P * 0 + rgb(0x6a2630), .35, 40)  # le gengive, dietro il labbro
         m.via(via((0, 23.2, 16), (0, 20.6, 24), (0, 18.4, 33)), lambda t: mix(2.1, 1.25, t), lambda P: P * 0 + rgb(0x4e121c), .4, 12, True)
         m.via(via((0, 25.6, 14.5), (0, 23.6, 23), (0, 22.6, 36)), lambda t: 1.9 + t * 1.6, lambda P: me(rgb(0x0a0205), rgb(0x4e121c), smooth(16, 28, P[:, 2])), .4, 12, True); [m.u((k * 3.7, 29.3, 25.4), (1.1, .9, 2.2), g, .7) for k in LATI]; s.narici(m, or_)
@@ -467,31 +466,35 @@ class Serpente(Mostro):
         a = np.linspace(0, 32, 60); L = lambda g: np.linalg.norm(np.diff(np.stack([*(moto(a, g)[:1]), -a + moto(a, g)[1], np.interp(a, [0, 5, 13, 22, 32], [9, 5.6, 5.8, 8.6, 8]) + moto(a, g)[2]], 1), axis=0), axis=1).sum(); L0 = np.linalg.norm(np.diff(np.stack([a * 0, -a, np.interp(a, [0, 5, 13, 22, 32], [9, 5.6, 5.8, 8.6, 8])], 1), axis=0), axis=1).sum(); lo, hi = -8., 12.
         for _ in range(30): g = (lo + hi) / 2; lo, hi = (g, hi) if L(g) > L0 else (lo, g)
         s.moto = lambda d, g=(lo + hi) / 2: moto(d, g); return s
+    NARICE = (1.72, 29.15, 35.1)
     def narici(s, m, or_):
         """Due aperture oblique che guardano avanti e in fuori: il bordo gonfio in rilievo e il buco profondo."""
         for k in LATI:
-            c, d = V(k * 1.95, 31.35, 35.5), unit(V(k * .62, .42, .80)); y = unit(V(k * .50, .85, -.35) - d * (V(k * .50, .85, -.35) @ d)); x = np.cross(d, y); anello = lambda t, c=c, x=x, y=y: c + x * np.cos(np.asarray(t) * TAU)[..., None] * (.62 + .10 * np.sin(np.asarray(t) * TAU))[..., None] + y * np.sin(np.asarray(t) * TAU)[..., None] * 1.12
-            m.via(anello, lambda t: .34 + .12 * max(0, math.sin(t * TAU)), or_, .35, 22)
-            for e in (-.55, 0, .55): m.via(via(c + y * e + d * .5, c + y * e * .9 - d * .7, c + y * e * .5 - d * 2.0), lambda t: .46 - .20 * t, lambda P: P * 0 + rgb(0x0b0406), .12, 6, True)
+            # a goccia: larga in alto e in fuori, stretta in basso verso il mezzo, con il bordo che si arrotola sopra
+            c, d = V(*s.NARICE) * V(k, 1, 1), unit(V(k * .60, .22, .78)); y = unit(V(k * .52, .85, -.30) - d * (V(k * .52, .85, -.30) @ d)); x = np.cross(d, y); la = lambda n: .74 + .34 * np.sin(n); anello = lambda t, c=c, x=x, y=y: c + x * (np.cos(np.asarray(t) * TAU) * la(np.asarray(t) * TAU))[..., None] + y * np.sin(np.asarray(t) * TAU)[..., None] * 1.42
+            m.via(anello, lambda t: .26 + .20 * max(0, math.sin(t * TAU)), or_, .55, 26)
+            for e in np.linspace(-.95, .85, 6): m.via(via(c + y * e + d * .7, c + y * e * .9 - d * .7, c + y * e * .5 - d * 2.0), lambda t, e=e: (.42 + .28 * (e + .95) / 1.8) * (1 - .3 * t), lambda P: P * 0 + rgb(0x0b0406), .14, 6, True)
     def scaglie(s, g):
         """Le placche della faccia: grandi e appuntite su sopracciglia e zigomi, a rombo sulla fronte, piccole attorno agli occhi e sul muso. Nel gioco restano solo le grandi: le altre stanno nel rilievo."""
-        s.pelle_ = list(s.masse); P = np.concatenate([m[0] for m in s.masse]); C = np.concatenate([m[3] for m in s.masse]); osso = rgb(0x9aa88c); fissi = []
+        s.pelle_ = list(s.masse); P = np.concatenate([m[0] for m in s.masse]); C = np.concatenate([m[3] for m in s.masse]); osso = rgb(0xd6cfb4); fissi = []
         def fila(L, verso, alto, punta):
             for k in LATI if L[0][0] else (1,):
-                c = np.array([(k * x, y, z) for x, y, z, _ in L]); r = np.array([q[3] for q in L]); i = vicini(c, P); s.placche(c, r, V(k, 1, 1) * V(*verso), r * alto, np.full(len(r), punta), C[i] * 1.5, osso); fissi.extend((*P[a], b) for a, b in zip(i, r))
-        fila([(1.9, 33.2, 27.4, .85), (3.0, 33.6, 25.0, 1.0), (4.3, 34.6, 22.2, 1.15), (5.4, 35.8, 18.9, 1.3), (6.0, 36.4, 15.2, 1.4), (6.2, 36.2, 11.4, 1.35)], (.38, .30, -1), .42, 1.0)  # l'arcata sopra l'occhio
-        fila([(4.8, 29.8, 23.4, .72), (5.6, 29.1, 20.6, .85), (6.1, 28.5, 17.4, 1.0), (6.5, 28.1, 13.8, 1.15), (6.7, 27.8, 10., 1.25)], (.62, -.06, -1), .46, 1.1)  # lo zigomo, sotto l'occhio
-        fila([(0, 40, z, r) for z, r in ((30.4, .75), (27.6, .95), (24.6, 1.15), (21.4, 1.3), (17.9, 1.4), (14.2, 1.5), (10.4, 1.5))], (0, 0, -1), .40, .55)  # la cresta in mezzo alla fronte
-        fila([(1.7, 40, 26., .85), (2.2, 40, 22.9, 1.1), (2.5, 40, 19.6, 1.25), (2.8, 40, 16., 1.35), (2.9, 40, 12.3, 1.4), (2.8, 40, 8.6, 1.3)], (.14, 0, -1), .34, .35)
+                c = np.array([(k * x, y, z) for x, y, z, _ in L]); r = np.array([q[3] for q in L]); i = vicini(c, P); s.placche(c, r, V(k, 1, 1) * V(*verso), r * alto, np.full(len(r), punta), C[i] * 1.5, osso, osso=.88); fissi.extend((*P[a], b) for a, b in zip(i, r))
+        fila([(1.7, 33.6, 26.4, .62), (2.4, 34.0, 24.6, .78), (3.2, 34.4, 22.6, .92), (4.1, 34.9, 20.4, 1.02), (4.9, 35.5, 18.0, 1.1), (5.5, 36.0, 15.4, 1.18), (5.9, 36.4, 12.6, 1.22), (6.1, 36.3, 9.8, 1.2)], (.60, .42, -1), .62, 1.6)  # l'arcata sopra l'occhio
+        fila([(4.6, 30.0, 24.2, .58), (5.2, 29.5, 22.2, .70), (5.7, 29.0, 20., .82), (6.0, 28.6, 17.6, .94), (6.3, 28.3, 15., 1.04), (6.6, 28.0, 12.2, 1.1), (6.7, 27.8, 9.4, 1.15)], (.85, -.02, -1), .62, 1.7)  # lo zigomo, sotto l'occhio
+        fila([(4.9, 28.0, 22.6, .52), (5.5, 27.3, 20.2, .64), (6.0, 26.6, 17.6, .76), (6.3, 26.0, 14.8, .86), (6.5, 25.4, 11.9, .94), (6.4, 24.8, 9.0, 1.)], (.85, -.18, -1), .56, 1.6)  # una seconda fila più sotto
+        fila([(5.5, 22.8, 10.4, .92), (5.2, 21.6, 13.4, .84), (4.7, 20.2, 16.6, .76), (4.1, 18.8, 20., .68), (3.5, 17.5, 23.6, .60), (2.8, 16.5, 27.2, .52)], (.55, -.35, -1), .50, 1.3)  # lo spigolo della mandibola
+        fila([(0, 40, z, r) for z, r in ((33., .46), (31.4, .54), (29.6, .62), (27.6, .74), (25.3, .88), (22.7, 1.04), (19.8, 1.18), (16.6, 1.3), (13.1, 1.4), (9.6, 1.4))], (0, 0, -1), .52, 1.1)  # la cresta in mezzo, dalla punta del muso alla nuca
+        fila([(1.7, 40, 23.6, .72), (2.1, 40, 21.4, .86), (2.4, 40, 18.8, 1.), (2.7, 40, 16., 1.1), (2.9, 40, 13., 1.18), (2.9, 40, 10., 1.18)], (.18, 0, -1), .34, .6)
         if not s.A: return
-        occhio = V(4.35, 31.55, 19.6); x, y, z = P.T; de = np.linalg.norm(P - occhio, axis=1); dn = np.linalg.norm(P - V(1.95, 31.35, 35.5), axis=1); su_ = smooth(29, 33, y)
-        su_ *= smooth(30, 22, z); giu = smooth(27, 24, y); mis = .66 + .29 * su_; mis = (mis + (.80 - mis) * giu) * (1 - .36 * smooth(23, 33, z)); mis = np.minimum(mis, .30 + .22 * np.maximum(0, de - 1.5)); mis = np.minimum(mis, .30 + .25 * np.maximum(0, dn - 1.2))
-        buona = (x >= .05) & (z > 5.5) & (C[:, 0] < C[:, 1] * .9) & (de > 1.95) & (dn > 1.25); i = np.where(buona)[0]; i = s.rng.permutation(i)[:26000]; i = i[np.argsort(-mis[i] * (1 + .25 * s.rng.uniform(size=len(i))), kind='stable')]; K = np.array(fissi); K = K[K[:, 0] > -.3]; presi = []; Kp = np.zeros((len(i) + len(K), 4)); Kp[:len(K)] = K; n = len(K)
+        occhio = V(4.35, 31.55, 19.6); x, y, z = P.T; de = np.linalg.norm(P - occhio, axis=1); dn = np.linalg.norm(P - V(*s.NARICE), axis=1); su_ = smooth(29, 33, y)
+        su_ *= smooth(30, 22, z); giu = smooth(27, 24, y); mis = .66 + .29 * su_; mis = (mis + (.80 - mis) * giu) * (1 - .36 * smooth(23, 33, z)); mis = mis * .74; mis = np.minimum(mis, .26 + .20 * np.maximum(0, de - 1.5)); mis = np.minimum(mis, .30 + .25 * np.maximum(0, dn - 1.2))
+        buona = (x >= .05) & (z > 5.5) & (C[:, 0] < C[:, 1] * .9) & (de > 1.95) & (dn > 1.25); i = np.where(buona)[0]; i = s.rng.permutation(i)[:42000]; i = i[np.argsort(-mis[i] * (1 + .25 * s.rng.uniform(size=len(i))), kind='stable')]; K = np.array(fissi); K = K[K[:, 0] > -.3]; presi = []; Kp = np.zeros((len(i) + len(K), 4)); Kp[:len(K)] = K; n = len(K)
         for a in i:
             r = mis[a]
-            if (((Kp[:n, :3] - P[a]) ** 2).sum(1) > ((Kp[:n, 3] + r) * .80) ** 2).all(): Kp[n] = (*P[a], r); n += 1; presi.append(a)
-        a = np.array(presi); r = mis[a]
-        for k in LATI: c = P[a] * V(k, 1, 1); s.placche(c, r, V(k * .30, .05, -1), r * (.17 + .08 * s.rng.uniform(size=len(r))), .10 + .35 * smooth(30, 18, c[:, 2]) * s.rng.uniform(.4, 1, len(r)), C[a] * s.rng.uniform(1.0, 1.55, (len(r), 1)), osso)
+            if (((Kp[:n, :3] - P[a]) ** 2).sum(1) > ((Kp[:n, 3] + r) * .74) ** 2).all(): Kp[n] = (*P[a], r); n += 1; presi.append(a)
+        a = np.array(presi); r = mis[a]; vic = np.sqrt((((P[a][:, None] - K[None, :, :3]) ** 2).sum(-1)).min(1)); qo = np.clip(.10 + .34 * smooth(2.6, .8, vic) + s.rng.uniform(-.12, .16, len(a)), 0, .7)  # vicino alle placche d'osso anche le scaglie piccole si schiariscono
+        for k in LATI: c = P[a] * V(k, 1, 1); s.placche(c, r, V(k * .30, .05, -1), r * (.17 + .08 * s.rng.uniform(size=len(r))), .10 + .35 * smooth(30, 18, c[:, 2]) * s.rng.uniform(.4, 1, len(r)), C[a] * s.rng.uniform(1.0, 1.55, (len(r), 1)), osso, osso=qo)
     def sposta(s, P, q):
         x, y, z = P.T; sotto, sopra = x > 500, x < -500; x = x - 1000. * sotto + 1000. * sopra; capo = y > 1000; y = y - 2000. * capo; h = np.where(capo, 1., smooth(5, 25, y) * smooth(-2, 5, z + (y - 5) * .3)); a = .10 * (.5 - .5 * math.cos(q * 2)) * s.v + s.apre; w = np.where(sotto, 1, np.where(sopra, 0, smooth(.7, -.7, y - s.piano(z)))) * smooth(12.5, 17, z) * smooth(12, 14, y); x, y, z = s.raccolta(x, y, z); Y, Z, g = y - 25, z - 13, a * w; y1, z = 25 + Y * np.cos(g) - Z * np.sin(g), np.where(w > 0, 13 + Y * np.sin(g) + Z * np.cos(g), z); c = 1 - h; dx = dy = dz = 0.
         if s.moto:  # l'attacco muove tutto il corpo: `moto(d)` dice di quanto si sposta ogni punto della schiena, `d` è la strada dalla testa; la testa gira anche su di sé
@@ -509,7 +512,7 @@ class Serpente(Mostro):
         rv = lambda T, D: gr(T) * (1.015 + dentro(D) * (.028 + .125 * lama(T, D) * ((1 - smooth(.955, 1, lama(T, D))) if A else 1)) - (.012 * np.maximum(0, solco(T, D)) * dentro(D) if A else 0))
         def ventre(T, D):
             L = lama(T, D); g_ = np.arccos(np.clip(D, -1, 1)); st = .5 + .5 * np.sin(g_ * 46 + np.floor(T * nP) * 2.1 + np.sin(T * 260) * .8) * np.sin(g_ * 17 + T * 40); c = me(rgb(0x9c9170), rgb(0xd2c8a4), smooth(.05, .75, L) * .75 + .25 * st); c = me(c, rgb(0x6e6446), np.maximum(0, solco(T, D)) * .55 if A else 0. * T); c = me(c, rgb(0x5c5238), smooth(.86, .97, L) * .55); return me(rgb(0x2b2a1e), c, smooth(.0, .10, L) * (.55 + .45 * dentro(D))) if A else me(rgb(0xd8cfae), rgb(0xa89c78), smooth(.3, .9, L)) * (.28 + 1.25 * smooth(.02, .14, L))[..., None]
-        s.arto(sp, rv, ventre, (-1, 0, 0), s.l(40, 4), 0, s.l(DENTE, GUSCIO), punta=False, t=tv, arco=(math.acos(D0), TAU - math.acos(D0)))
+        s.arto(sp, rv, ventre, (-1, 0, 0), s.l(40, 4), 0, OSSA, punta=False, t=tv, arco=(math.acos(D0), TAU - math.acos(D0)))
         t0 = np.linspace(0, 1, 1200); Q0 = sp(t0); T0 = unit(np.gradient(Q0, axis=0)); D0 = unit(np.cross(T0, V(-1, 0, 0) - T0 * -T0[:, :1])); dor = lambda k: np.stack([np.interp(k, t0, D0[:, j]) for j in range(3)], -1)
         rag = 34; kk = lambda t: .015 + .965 * t; alta = lambda t: mix(10.5, 5.2, smooth(.1, .9, t)) * smooth(0, .05, t) * smooth(1, .97, t) + .25; punte = lambda t: .56 + .44 * np.abs(2 * ((t * rag) % 1) - 1) ** 1.7; pel = lambda T, O: me(rgb(0x4aa6c6), rgb(0xcdf1ff), smooth(.0, .6, O)); os_ = lambda T, D: me(rgb(0x123f3a), rgb(0x6d9a80), T)
         s.vela(lambda t: sp(kk(t)) + dor(kk(t)) * (gr(kk(t)) * .92)[:, None], lambda t: sp(kk(t)) + (dor(kk(t)) - .42 * unit(sp(kk(t) - .004) - sp(kk(t) + .004)) * -1) * (alta(t) * punte(t))[:, None] + dor(kk(t)) * gr(kk(t))[:, None], .5, pel, os_, 272, rag, .62)  # una sola pinna, dalla nuca alla coda: membrana tesa fra i raggi
@@ -524,8 +527,8 @@ class Serpente(Mostro):
             for L, n, verso, sh in ((s.SU, 19, -1, -1000), (s.GIU, 17, 1, 1000)):  # denti tutti aguzzi, della stessa altezza, fino in fondo alla bocca
                 fi_ = via(*[(k * x, y, z) for x, y, z in L])
                 for i in range(n): p = fi_(mix(.16, .985, i / (n - 1))); lu = 2.7 * (.93 + .14 * caso(i, n, k)) * (1 - .30 * smooth(3, 0, i)); d = V(k * .10, verso, -.16); s.dente(p + V(sh - k * .3, -verso * .8, 0), p + d * lu + V(sh - k * (.3 + .25 * caso(i, k, 3)), verso * .5, -.35 + .3 * caso(i, n, 9)), .46 * (.9 + .2 * caso(n, i, k + 5)), (0, 0, .42), i * 3.1)
-            for i in range(6): p = via(*[(k * x, y, z) for x, y, z in [(5.4, 25.6, 9), (5.0, 21.4, 14.4), (4.0, 18.1, 21.5), (2.5, 15.7, 30)]])(i / 5); s.spina(p + V(1000 * (i > 1), .2, 0), p + V(1000 * (i > 1) + k * 1.3, -1.6 + i * .1, -3.2 + i * .28), .85 - i * .08, pr, rgb(0x86a884))
-            for i in range(4): p, n = s.cerca((k * (5.4 - i * .5), 36, 10.5 + i * 3.4)); s.spina(p - n * 1.0, p + V(k * .5, 2.3 - i * .35, -2.4), .75 - i * .1, pr, rgb(0x86a884))
-        for i in range(4): p, _ = s.cerca((0, 38, 10 + i * 3.4)); s.spina(p - V(0, 1.6, -.8), p + V(0, 2.1 - i * .2, -2.0), .7 - i * .06, pr, rgb(0x86a884))
+            for i in range(6): p = via(*[(k * x, y, z) for x, y, z in [(5.4, 25.6, 9), (5.0, 21.4, 14.4), (4.0, 18.1, 21.5), (2.5, 15.7, 30)]])(i / 5); s.spina(p + V(1000 * (i > 1), .2, 0), p + V(1000 * (i > 1) + k * 1.3, -1.6 + i * .1, -3.2 + i * .28), .85 - i * .08, pr, rgb(0xc4bfa2))
+            for i in range(4): p, n = s.cerca((k * (5.4 - i * .5), 36, 10.5 + i * 3.4)); s.spina(p - n * 1.0, p + V(k * .5, 2.3 - i * .35, -2.4), .75 - i * .1, pr, rgb(0xc4bfa2))
+        for i in range(4): p, _ = s.cerca((0, 38, 10 + i * 3.4)); s.spina(p - V(0, 1.6, -.8), p + V(0, 2.1 - i * .2, -2.0), .7 - i * .06, pr, rgb(0xc4bfa2))
         w = math.sin(q * 2) * .9 * s.v; r = float(smooth(-.22, -.02, s.apre)); s.arto(via((0, 22.6, 16), (0, 20.6, 16 + mix(3, 7, r)), (.4 + w * .4, mix(19.4, 19.8, r), 16 + mix(6, 14, r)), (r + w * r, mix(18.6, 21.6, r), 16 + mix(9, 20.5, r))), lambda T, D: (.95 * (1 - T) ** .55 + .015) * (1 - .22 * smooth(.6, 1, D)), lambda T, D: me(rgb(0x5f9a52), rgb(0xa9dc86), smooth(0, .7, T)), (1, 0, 0), s.l(24, 6), s.l(60, 8))
 MOSTRI = dict(granchio=Granchio, squalo=Squalo, polpo=Polpo, medusa=Medusa, pescatrice=Pescatrice, serpente=Serpente, kraken=Kraken)
