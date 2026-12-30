@@ -107,16 +107,29 @@ namespace Arrg.Gioco
             e.style.scale = new Scale(Vector3.one * Mathf.Max(.001f, Mathf.SmoothStep(0, 1, t / .5f)));
             if (mossi != Time.frameCount) { mossi = Time.frameCount; mosse++; }
         }
+        /// <summary>Dodici spicchi pieni al centro che si sfumano verso la punta e, appena, sui fianchi.</summary>
         void Raggi(MeshGenerationContext c)
         {
-            var (d, mezzo) = (c.painter2D, c.visualElement.contentRect.center);
-            const float raggio = 230;
-            for (var i = 0; i < 12; i++)
-            {
-                float a = i * Mathf.PI / 6, b = a + Mathf.PI / 13;
-                d.fillColor = new Color(1, .84f, .4f, .2f);
-                d.BeginPath(); d.MoveTo(mezzo); d.LineTo(mezzo + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * raggio); d.LineTo(mezzo + new Vector2(Mathf.Cos(b), Mathf.Sin(b)) * raggio); d.ClosePath(); d.Fill();
-            }
+            const int quanti = 12, giri = 7, lati = 4;
+            const float lungo = 330, largo = Mathf.PI / 13;
+            var mezzo = c.visualElement.contentRect.center;
+            var m = c.Allocate(quanti * giri * lati, quanti * (giri - 1) * (lati - 1) * 6);
+            for (var i = 0; i < quanti; i++)
+                for (var g = 0; g < giri; g++)
+                    for (var l = 0; l < lati; l++)
+                    {
+                        var r = g / (giri - 1f);
+                        var a = i * Mathf.PI * 2 / quanti + largo * (l == 0 ? 0 : l == 1 ? .22f : l == 2 ? .78f : 1);
+                        var forza = l == 0 || l == 3 ? 0 : .5f * (1 - Mathf.SmoothStep(0, 1, (r - .3f) / .7f));
+                        m.SetNextVertex(new Vertex { position = new Vector3(mezzo.x + Mathf.Cos(a) * r * lungo, mezzo.y + Mathf.Sin(a) * r * lungo, Vertex.nearZ), tint = new Color(1, .84f, .4f, forza) });
+                    }
+            for (var i = 0; i < quanti; i++)
+                for (var g = 0; g < giri - 1; g++)
+                    for (var l = 0; l < lati - 1; l++)
+                    {
+                        var v = (i * giri + g) * lati + l;
+                        foreach (var k in new[] { v, v + lati, v + lati + 1, v, v + lati + 1, v + 1 }) m.SetNextIndex((ushort)k);
+                    }
         }
         void Coriandola(MeshGenerationContext c)
         {

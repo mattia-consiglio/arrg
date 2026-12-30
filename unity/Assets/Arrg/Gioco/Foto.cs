@@ -120,7 +120,7 @@ namespace Arrg.Gioco
                 var (t, n, peggio) = (Time.realtimeSinceStartup, Time.frameCount, 0f);
                 while (Time.realtimeSinceStartup - t < 5) { peggio = Mathf.Max(peggio, Time.unscaledDeltaTime); yield return null; }
                 var fps = (Time.frameCount - n) / (Time.realtimeSinceStartup - t);
-                testo.Append($"{v.nome}: {fps:0.0} fps, fotogramma peggiore {peggio * 1000:0.0} ms, {partita.folla.Copie} cose, {partita.folla.Triangoli / 1000} mila triangoli\n");
+                testo.Append($"{v.nome}: {fps:0.0} fps, fotogramma peggiore {peggio * 1000:0.0} ms, {partita.folla.Copie} cose, {partita.folla.Triangoli / 1000} mila triangoli, nitidezza {((UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline).renderScale * 100:0}%\n");
                 yield return new WaitForEndOfFrame();
                 var foto = ScreenCapture.CaptureScreenshotAsTexture();
                 File.WriteAllBytes(Path.Combine(dove, v.nome + ".png"), foto.EncodeToPNG());

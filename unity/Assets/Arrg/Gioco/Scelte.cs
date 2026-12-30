@@ -54,7 +54,8 @@ namespace Arrg.Gioco
             var tubo = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = Opzioni.Ha("foto") ? Opzioni.Numero("tetto", pc ? -1 : 120) : fps;
-            tubo.renderScale = Nitida;
+            // In automatico sul telefono si parte un po' sotto e si sale, invece di partire al massimo e scattare.
+            tubo.renderScale = !pc && tutto == Insieme.Automatica ? .85f : Nitida;
             tubo.msaaSampleCount = Tra(nitidezza, 1, 2, 2, pc ? 4 : 2);
             tubo.mainLightShadowmapResolution = Tra(ombre, 1024, 1024, 2048, 4096);
             p.cielo.ombre = ombre;
@@ -74,19 +75,33 @@ namespace Arrg.Gioco
             }
         }
 
-        float attesa = 3, media;
-        /// <summary>In automatico la nitidezza scende quando il gioco rallenta e risale quando c'è margine.</summary>
+        float attesa = 8, media, lento = 2, dimentica, memoria = 15, salita;
+        readonly FrameTiming[] tempi = new FrameTiming[1];
+        /// <summary>In automatico la nitidezza scende quando il gioco rallenta e risale quando c'è margine, ma non fin dove ha già rallentato.</summary>
         public void Adatta(float dt)
         {
             if (tutto != Insieme.Automatica) return;
-            media = media <= 0 ? dt : Mathf.Lerp(media, dt, .05f);
             attesa -= dt;
+            salita += dt;
+            // Un intoppo isolato, come un caricamento, non dice niente su quanto regge la scheda video.
+            if (dt > .08f) return;
+            media = media <= 0 ? dt : Mathf.Lerp(media, dt, .05f);
+            // Dopo un po' si riprova, un gradino per volta: il telefono può essersi raffreddato, o la scena essere più leggera.
+            if ((dimentica -= dt) <= 0 && lento < 1.1f) (lento, dimentica) = (lento + .05f, 15);
             if (attesa > 0) return;
             var tubo = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             float peso = media * fps, ora = tubo.renderScale, poi = ora;
-            if (peso > 1.05f) (poi, attesa) = (Mathf.Max(.6f, ora - (peso > 1.2f ? .1f : .05f)), .6f);
-            // Risalire costa: si prova solo ogni tanto, così l'immagine non cambia di continuo.
-            else if (peso < 1.02f) (poi, attesa) = (Mathf.Min(1, ora + .05f), 4);
+            if (peso > 1.05f)
+            {
+                attesa = 1;
+                // Se la scheda video ha margine il freno è il processore: togliere nitidezza non servirebbe.
+                if (FrameTimingManager.GetLatestTimings(1, tempi) > 0 && tempi[0].gpuFrameTime > 0 && tempi[0].gpuFrameTime * fps < 700) return;
+                poi = Mathf.Max(.6f, ora - (peso > 1.2f ? .1f : .05f));
+                // Se è appena risalita e ci ricasca, la prossima volta aspetta di più.
+                memoria = salita < 10 ? Mathf.Min(240, memoria * 2) : 15;
+                (lento, dimentica, salita) = (Mathf.Min(lento, ora), memoria, 10);
+            }
+            else if (peso < 1.02f && ora + .05f < lento - .01f) (poi, attesa, salita) = (Mathf.Min(1, ora + .05f), 4, 0);
             if (poi != ora) tubo.renderScale = poi;
         }
     }
