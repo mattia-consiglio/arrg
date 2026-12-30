@@ -17,7 +17,7 @@ namespace Arrg.Officina
     /// Legge le persone di Blender nello stesso file che usa il browser: una maglia, e dove sta ogni suo punto in ogni posa.
     /// I due livelli da lontano li ricava Unity togliendo triangoli, così le pose valgono per tutti e tre.
     /// </summary>
-    [ScriptedImporter(4, "persona")]
+    [ScriptedImporter(5, "persona")]
     public sealed class PersonaImporter : ScriptedImporter
     {
         const int Largo = 2048;
@@ -80,7 +80,7 @@ namespace Arrg.Officina
             for (var i = 0; i < indici; i += 3) { T[i] = lista[i]; T[i + 1] = lista[i + 2]; T[i + 2] = lista[i + 1]; }
 
             var prova = new Mesh();
-            prova.SetVertices(P); prova.SetNormals(N); prova.SetUVs(0, U); prova.SetTriangles(T, 0);
+            prova.SetVertices(P); prova.SetNormals(N); prova.SetUVs(0, U); prova.SetTriangles(Vedibili(T, vertici, pose, (posa, i) => Posto(posa, punto[i])), 0);
             MeshLodUtility.GenerateMeshLods(prova, 6);
             var gradi = new List<int[]>();
             for (var k = 0; k < prova.lodCount; k++) gradi.Add(Indici(prova, k));
@@ -116,7 +116,63 @@ namespace Arrg.Officina
             if (!testa["luce"].IsNull) m.luceMossa = testa["luce"].Items.Select(j => { var v = Tre(j); return new Vector3(-v.x, v.y, v.z); }).ToArray();
             ctx.AddObjectToAsset("modello", m);
             ctx.SetMainObject(m);
-            Debug.Log($"PERSONA {m.name} {string.Join("/", m.livelli.Select(l => l.maglia.GetIndexCount(0) / 3))} triangoli");
+            Debug.Log($"PERSONA {m.name} visibili {gradi[0].Length / 3}, {string.Join("/", m.livelli.Select(l => l.maglia.GetIndexCount(0) / 3))} triangoli");
+        }
+
+        /// <summary>
+        /// Toglie i triangoli che non si vedono mai da nessuna parte e in nessuna posa: il corpo sotto i vestiti, il rovescio delle stoffe.
+        /// Semplificando a pochi triangoli due strati vicini si bucherebbero a vicenda, e ciò che è nascosto consumerebbe quelli che servono fuori.
+        /// </summary>
+        static int[] Vedibili(int[] T, int vertici, int pose, Func<int, int, Vector3> posto)
+        {
+            const int Lato = 320, Pose = 10, Giri = 12;
+            const float Vicino = .006f;
+            var visto = new bool[T.Length / 3];
+            var alzate = new[] { -8f, 22, 48, 75 };
+            var lavori = (from k in Enumerable.Range(0, Mathf.Min(Pose, pose)) from a in alzate from g in Enumerable.Range(0, Giri) select (posa: k * pose / Mathf.Min(Pose, pose), alza: a, giro: g * 360f / Giri)).ToArray();
+            System.Threading.Tasks.Parallel.ForEach(lavori, l =>
+            {
+                var guarda = Quaternion.Inverse(Quaternion.Euler(l.alza, l.giro, 0));
+                var q = new Vector3[vertici];
+                Vector2 poco = Vector2.one * 1e9f, molto = Vector2.one * -1e9f;
+                for (var i = 0; i < vertici; i++) { q[i] = guarda * posto(l.posa, i); poco = Vector2.Min(poco, q[i]); molto = Vector2.Max(molto, q[i]); }
+                var scala = (Lato - 3) / Mathf.Max(molto.x - poco.x, molto.y - poco.y);
+                for (var i = 0; i < vertici; i++) q[i] = new Vector3((q[i].x - poco.x) * scala + 1, (q[i].y - poco.y) * scala + 1, q[i].z);
+                var fondo = new float[Lato * Lato];
+                Array.Fill(fondo, 1e9f);
+                for (var t = 0; t < T.Length; t += 3)
+                {
+                    Vector3 a = q[T[t]], b = q[T[t + 1]], c = q[T[t + 2]];
+                    var area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+                    if (Mathf.Abs(area) < 1e-6f) continue;
+                    int x0 = Mathf.CeilToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x))), x1 = Mathf.FloorToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x))), y0 = Mathf.CeilToInt(Mathf.Min(a.y, Mathf.Min(b.y, c.y))), y1 = Mathf.FloorToInt(Mathf.Max(a.y, Mathf.Max(b.y, c.y)));
+                    for (var y = y0; y <= y1; y++)
+                        for (var x = x0; x <= x1; x++)
+                        {
+                            float v = ((x - a.x) * (c.y - a.y) - (y - a.y) * (c.x - a.x)) / area, w = ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)) / area;
+                            if (v < 0 || w < 0 || v + w > 1) continue;
+                            var z = a.z + v * (b.z - a.z) + w * (c.z - a.z);
+                            if (z < fondo[y * Lato + x]) fondo[y * Lato + x] = z;
+                        }
+                }
+                for (var t = 0; t < visto.Length; t++)
+                {
+                    if (visto[t]) continue;
+                    var m = (q[T[t * 3]] + q[T[t * 3 + 1]] + q[T[t * 3 + 2]]) / 3;
+                    // Vale solo di fronte: di taglio anche uno strato nascosto sembrerebbe in superficie.
+                    var n = Vector3.Cross((q[T[t * 3 + 1]] - q[T[t * 3]]), (q[T[t * 3 + 2]] - q[T[t * 3]]));
+                    n = new Vector3(n.x / scala, n.y / scala, n.z / (scala * scala)).normalized;
+                    if (Mathf.Abs(n.z) < .35f) continue;
+                    if (m.z <= fondo[Mathf.RoundToInt(m.y) * Lato + Mathf.RoundToInt(m.x)] + Vicino) visto[t] = true;
+                }
+            });
+            // Un giro di vicini in più, perché l'orlo di un vestito non lasci un buco nelle pose non provate.
+            var toccato = new HashSet<Vector3>();
+            for (var t = 0; t < visto.Length; t++) if (visto[t]) for (var c = 0; c < 3; c++) toccato.Add(posto(0, T[t * 3 + c]));
+            var r = new List<int>();
+            for (var t = 0; t < visto.Length; t++)
+                if (visto[t] || Enumerable.Range(0, 3).Count(c => toccato.Contains(posto(0, T[t * 3 + c]))) >= 2) for (var c = 0; c < 3; c++) r.Add(T[t * 3 + c]);
+            return r.ToArray();
         }
 
         static int[] Indici(Mesh m, int grado)

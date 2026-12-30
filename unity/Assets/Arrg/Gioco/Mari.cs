@@ -48,9 +48,9 @@ namespace Arrg.Gioco
             quadro.vertices = new[] { new Vector3(-h, 0, -h), new Vector3(-h, 0, h), new Vector3(h, 0, h), new Vector3(h, 0, -h) };
             quadro.triangles = new[] { 0, 1, 2, 0, 2, 3 };
             quadro.RecalculateBounds();
-            Shader.SetGlobalTexture("_Rumore", Rumore());
-            Shader.SetGlobalTexture("_Onde", Onde());
-            Shader.SetGlobalTexture("_Banchi", Banchi());
+            Shader.SetGlobalTexture("_Rumore", rumore ? rumore : rumore = Rumore());
+            Shader.SetGlobalTexture("_Onde", onde ? onde : onde = Onde());
+            Shader.SetGlobalTexture("_Banchi", banchi ? banchi : banchi = Banchi());
             Shader.SetGlobalTexture("_Tinte", catalogo.tinte);
             Shader.SetGlobalTexture("_PersonaColore", catalogo.personaColore);
             Shader.SetGlobalTexture("_PersonaRilievo", catalogo.personaRilievo);
@@ -303,6 +303,8 @@ namespace Arrg.Gioco
 
         static float Liscio(float t) => t * t * (3 - 2 * t);
 
+        /// <summary>Le immagini del mare si tengono qui: se le ricordasse solo la scheda video, al riavvio di una partita Unity le cancellerebbe e il mare resterebbe liscio.</summary>
+        static Texture2D rumore, onde, banchi;
         static Texture2D Rumore()
         {
             const int n = 512, caselle = 64;

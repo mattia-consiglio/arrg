@@ -38,7 +38,7 @@ namespace Arrg.Gioco
         /// <summary>Quanto conta un modello per scegliere il dettaglio: la stessa misura che usa il gioco.</summary>
         float Stazza => Mathf.Max(modello.misura.size.y, Mathf.Max(modello.misura.size.x, modello.misura.size.z) * .7f);
         /// <summary>Quanti metri di mare si vedono, dall'alto in basso dello schermo, quando il gioco passa a questo dettaglio.</summary>
-        public float Comincia(int livello) => livello == 0 ? 0 : Stazza * partita.folla.dettaglio / (livello == 1 ? .35f : .12f);
+        public float Comincia(int livello) => livello == 0 ? 0 : Stazza * partita.folla.dettaglio / Folla.Soglia(modello, livello);
         static float Stira => Mathf.Max(1, (float)Screen.height / Screen.width);
         /// <summary>Nel gioco lo zoom va da qui a qui, poi c'è la mappa.</summary>
         static float PiuVicino => Vista.Minima * Stira;

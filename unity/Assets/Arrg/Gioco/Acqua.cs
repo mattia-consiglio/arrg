@@ -47,7 +47,7 @@ namespace Arrg.Gioco
             nastro.SetIndexBufferParams(indici.Length, IndexFormat.UInt16);
             griglia = Griglia(30, 56);
             quadretti = Griglia(24, 24);
-            Shader.SetGlobalTexture("_Bolle", Bolle());
+            Shader.SetGlobalTexture("_Bolle", bolle ? bolle : bolle = Bolle());
         }
 
         static Mesh Griglia(int nx, int nz)
@@ -235,6 +235,7 @@ namespace Arrg.Gioco
         }
 
         /// <summary>La schiuma vera è una rete di bolle con i bordi bianchi: rosso la rete larga, verde quella fitta, blu un rumore morbido.</summary>
+        static Texture2D bolle; // tenuta qui, o al riavvio di una partita Unity la cancella
         static Texture2D Bolle()
         {
             const int n = 256;
