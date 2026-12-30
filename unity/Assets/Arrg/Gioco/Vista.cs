@@ -216,7 +216,8 @@ namespace Arrg.Gioco
             var chi = vista ?? gioco.Player;
             fermo = trascina ? 0 : fermo + dt;
             if (trascina) visita = null;
-            if (centra && fermo > TornaDopo) segue = true;
+            if (Banco.isola != null) segue = false;
+            else if (centra && fermo > TornaDopo) segue = true;
             if (segue) visita = null;
             if (visita is Pt li) { var k = Posto.Passo(dt, 5); centro = new Pt(centro.x + (li.x - centro.x) * k, centro.z + (li.z - centro.z) * k); }
             if (segue && chi != null)

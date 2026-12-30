@@ -158,8 +158,8 @@ namespace Arrg.Gioco
             var c = Collaudo.ultimo;
             var parti = new List<Nodo>
             {
-                D("voce a-capo", Nome("Quante isole"), Scelta(quanteInFila, x => quanteInFila = x, (50, "50"), (200, "200"), (1000, "1000"))),
-                D("voce a-capo", Nome("Quali"), Scelta(comeQuesta, x => comeQuesta = x, (false, "Di ogni tipo"), (true, "Con queste scelte"))),
+                D("voce a-capo", Nome("Quante isole", "Si genera ogni isola e si cercano i difetti"), Scelta(quanteInFila, x => quanteInFila = x, (50, "50"), (200, "200"), (1000, "1000"))),
+                D("voce a-capo", Nome("Quali", "Tutte con un numero diverso"), Scelta(comeQuesta, x => comeQuesta = x, (false, "Di ogni tipo"), (true, "Con queste scelte"))),
                 Casella("Prova anche la gente", "Fa vivere ogni isola per un minuto e mezzo: ci mette di più", conLaGente, x => conLaGente = x),
                 c != null && !c.Finito
                     ? D("voce a-capo", Barra(c.fatte / (double)c.quante, $"{c.fatte} di {c.quante}"), Bottone(null, "Ferma", c.Ferma))
@@ -176,7 +176,7 @@ namespace Arrg.Gioco
                 foreach (var e in scelte.Skip(primaRiga).Take(RigheInPagina))
                 {
                     var primo = e.difetti.First(x => soloQuesti == null || x.kind == soloQuesti);
-                    parti.Add(B("voce", () => ApriProva(e.ricetta, primo.at), Nome(Grande(primo.text), e.ricetta.Code + (e.difetti.Count > 1 ? $", in tutto {e.difetti.Count} difetti" : "")), T("Apri", "vai")).Chiave(e.ricetta.Code).Guida("apri " + e.ricetta.Code));
+                    parti.Add(B("voce", () => { if (Screen.height > Screen.width) foglio = Foglio.Niente; ApriProva(e.ricetta, primo.at); }, Nome(Grande(primo.text), e.ricetta.Code + (e.difetti.Count > 1 ? $", in tutto {e.difetti.Count} difetti" : "")), T("Apri", "vai")).Chiave(e.ricetta.Code).Guida("apri " + e.ricetta.Code));
                 }
                 if (scelte.Count > RigheInPagina)
                     parti.Add(D("riga tasti", Bottone(null, "Prima", () => primaRiga -= RigheInPagina, false, primaRiga == 0), T($"{primaRiga + 1}–{Math.Min(scelte.Count, primaRiga + RigheInPagina)} di {scelte.Count}"), Bottone(null, "Dopo", () => primaRiga += RigheInPagina, false, primaRiga + RigheInPagina >= scelte.Count)));

@@ -102,7 +102,11 @@ namespace Arrg.Gioco
                 foreach (var d in difetti)
                 {
                     var qui = scelto is Pt x && M.Distance(x, d.at) < .1;
-                    segni.Cerchio(d.at, Mathf.Max(2.4f, campo / 34) * (qui ? 1.25f + Mathf.Sin(Time.unscaledTime * 5) * .15f : 1), Difetto, Y(d.at) + (qui ? 1.2f : .8f));
+                    segni.Cerchio(d.at, Mathf.Max(5.5f, campo / 30) * (qui ? 1.25f + Mathf.Sin(Time.unscaledTime * 5) * .15f : 1), Difetto, Y(d.at) + (qui ? 1.2f : .8f));
+                    // Un'asta sopra ai tetti: il cerchio da solo resterebbe nascosto dagli edifici.
+                    var cima = Y(d.at) + 11 + campo * .04f;
+                    segni.Riga(Posto.Di(d.at, Y(d.at)), Posto.Di(d.at, cima), fine * (qui ? 5 : 3), Difetto);
+                    segni.Palla(Posto.Di(d.at, cima), Mathf.Max(.8f, campo / 90) * (qui ? 1.5f : 1), Difetto);
                 }
         }
 

@@ -130,6 +130,7 @@ namespace Arrg.Gioco
             gameObject.AddComponent<Etichetta>().partita = this;
             gameObject.AddComponent<Schermo>().partita = this;
             if (Opzioni.Ha("foto")) gameObject.AddComponent<Foto>().partita = this;
+            if (Opzioni.Ha("provaisola")) gameObject.AddComponent<ProvaIsola>().partita = this;
             if (Opzioni.Ha("provadebug")) gameObject.AddComponent<ProvaDebug>().partita = this;
             if (Opzioni.Ha("girofoto")) gameObject.AddComponent<ProvaGiro>().partita = this;
             if (Opzioni.Ha("ritmo")) gameObject.AddComponent<Ritmo>().partita = this;
@@ -155,6 +156,8 @@ namespace Arrg.Gioco
             Shader.SetGlobalFloat("_Ora", ora);
             if (giro == null) comandi.Ascolta();
             banco.Avanza(this, dt);
+            // Sulle isole di prova niente nemici né mostri: si guarda solo la terra.
+            if (Banco.isola != null) { gioco.world.lairs.Clear(); gioco.world.ships.RemoveAll(n => n.owner == Owner.Enemy); }
             var passa = ferma ? 0 : dt * banco.velocita;
             if (giro != null) { giro.Avanza(Time.unscaledDeltaTime, Succede); if (!giro.Pronto) passa = 0; giro.viaggio.Between(); }
             else if (!ferma)
@@ -189,7 +192,7 @@ namespace Arrg.Gioco
             gente.Avanza(passa, gioco, vista, mari, folla, piani, cielo.Buio);
             cielo.mobili = gente.luci;
             mostra?.Disegna(folla, ora);
-            if (!vista.libera) SegniSulMare();
+            if (!vista.libera && Banco.isola == null) SegniSulMare();
             giro?.viaggio.Settle();
             if (banco.forme) banco.Forme(this, segni);
             if (Banco.isola != null && giro == null) banco.Linee_(this, segni);

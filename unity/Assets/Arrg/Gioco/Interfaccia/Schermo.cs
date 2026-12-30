@@ -133,7 +133,7 @@ namespace Arrg.Gioco
             sotto.style.bottom = libero.yMin / scala;
             radice.EnableInClassList("verticale", Screen.height > Screen.width);
             radice.EnableInClassList("basso", Screen.height / scala < 480);
-            stratoCartelli.style.display = s.vista.libera || partita.giro != null ? DisplayStyle.None : DisplayStyle.Flex;
+            stratoCartelli.style.display = s.vista.libera || partita.giro != null || Banco.isola != null ? DisplayStyle.None : DisplayStyle.Flex;
             cartelli.segnalatore = sotto.Q(className: "arco")?.worldBound ?? default;
             if (!s.vista.libera) cartelli.Disponi(1 / scala);
             Indica(Time.unscaledDeltaTime);
