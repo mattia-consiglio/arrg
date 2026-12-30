@@ -1,0 +1,413 @@
+using System;
+using System.Collections.Generic;
+
+namespace Arrg.Regole.Isole
+{
+    public enum Gesture { None, Pick, Axe, Hammer, Scythe, Cut, Saw, Broom, Ladle, Can, Push, Rod, Gather, Fill, Lift, Drop, Talk, Wait }
+    public enum Trade { None, Rough, Mine, Fire, Field, Child, Watch }
+    /// <summary>Come si porta un carico: in testa o tra le braccia, in spalla, con il giogo.</summary>
+    public enum Hold { None, Head, Shoulder, Arms, Yoke }
+
+    /// <summary>Un carico: la merce e come la si tiene. Le foglie secche non hanno merce.</summary>
+    public readonly struct Load
+    {
+        public readonly Hold hold;
+        public readonly Good? good;
+        Load(Hold hold, Good? good) { this.hold = hold; this.good = good; }
+        public bool Any => hold != Hold.None;
+        public static readonly Load None = default, Litter = new Load(Hold.Head, null);
+        public static Load Of(Good good)
+        {
+            switch (good)
+            {
+                case Good.Water: return new Load(Hold.Yoke, good);
+                case Good.Food: case Good.Cotton: case Good.Biscuit: return new Load(Hold.Head, good);
+                case Good.Grain: case Good.Cane: case Good.Flour: case Good.Cloth: case Good.Wood: case Good.Plank: return new Load(Hold.Shoulder, good);
+                default: return new Load(Hold.Arms, good);
+            }
+        }
+    }
+
+    /// <summary>Ciò che si può fare, un gesto dopo l'altro.</summary>
+    public sealed class Act
+    {
+        public enum Kind { To, Along, Do, Inside }
+        public Kind kind;
+        public Pt to;
+        public List<Pt> along;
+        public double pace, secs;
+        /// <summary>In fila: davanti a una porta stretta si aspetta il proprio turno.</summary>
+        public bool file;
+        public Gesture gesture;
+        /// <summary>Un punto da guardare.</summary>
+        public Pt? face;
+        /// <summary>Il colore di ciò che salta via a ogni colpo. Negativo: niente.</summary>
+        public int chips = -1;
+        /// <summary>Non si sposta per far passare.</summary>
+        public bool firm;
+        /// <summary>Quanti metri si sono fatti lungo una linea.</summary>
+        public Action<double> each;
+        /// <summary>Al chiuso, finché non dice di uscire.</summary>
+        public Func<bool> until;
+
+        /// <summary>Camminare fino a un punto girando attorno agli ostacoli.</summary>
+        public static Act To(Pt to, double pace = 0) => new Act { kind = Kind.To, to = to, pace = pace };
+        /// <summary>Camminare lungo una linea precisa.</summary>
+        public static Act Along(double pace, params Pt[] line) => new Act { kind = Kind.Along, along = new List<Pt>(line), pace = pace };
+        public static Act File(double pace, params Pt[] line) => new Act { kind = Kind.Along, along = new List<Pt>(line), pace = pace, file = true };
+        public static Act Do(Gesture gesture, double secs, Pt? face = null, int chips = -1, bool firm = false) => new Act { kind = Kind.Do, gesture = gesture, secs = secs, face = face, chips = chips, firm = firm };
+        public static Act Inside(double secs, Func<bool> until = null) => new Act { kind = Kind.Inside, secs = secs, until = until };
+    }
+
+    /// <summary>Il terreno per chi ci cammina.</summary>
+    public interface IGround
+    {
+        /// <summary>Trova la strada.</summary>
+        List<Pt> Reach(Pt a, Pt b);
+        /// <summary>Dove poggiano i piedi.</summary>
+        double Floor(Pt p);
+        /// <summary>C'è posto per tenere la destra, qui e poco più avanti?</summary>
+        bool Open(Pt p, double heading);
+        /// <summary>Qui si possono mettere i piedi?</summary>
+        bool Dry(Pt p);
+        Crowd Crowd { get; }
+    }
+
+    /// <summary>Una persona: cammina, lavora e si scansa. Non sa nulla di come la si disegna.</summary>
+    public sealed class Person : Body
+    {
+        /// <summary>Metri al secondo: a mani vuote, carichi, falciando e correndo.</summary>
+        public const double Walk = 1.32, Laden = 1.12, Reap = 0.62, Run = 2.7;
+        /// <summary>Quanto in fretta si prende velocità e ci si ferma.</summary>
+        const double Hurry = 4;
+        /// <summary>Quanto si tiene la destra sui sentieri, per non venirsi addosso.</summary>
+        public const double Right = 0.5;
+        /// <summary>Quanto ci si può allontanare dalla propria strada per girare attorno a qualcuno.</summary>
+        const double Detour = 1.7;
+        /// <summary>Metri di un giro di passi, a cui le gambe toccano terra senza scivolare: quelli dei modelli.</summary>
+        const double Stride = 1.152, Skip = 1.454;
+        /// <summary>A che punto del giro arriva il colpo.</summary>
+        const double Blow = 0.27;
+        /// <summary>Di quanto si gira un passo quando davanti c'è qualcuno: prima da una parte, poi dall'altra, poi di traverso.</summary>
+        static readonly double[] veers = { 0.6, -0.6, 1.2, -1.2, 1.8, -1.8 }, squeezed = { 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.6, -2.6 }, aways = { 0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5 };
+
+        /// <summary>Quante volte al secondo si ripete ogni gesto: i tempi delle animazioni.</summary>
+        public static double Beats(Gesture g)
+        {
+            switch (g)
+            {
+                case Gesture.Pick: return 1 / 1.6;
+                case Gesture.Axe: return 1 / 1.533;
+                case Gesture.Hammer: return 1 / 1.133;
+                case Gesture.Scythe: case Gesture.Broom: return 0.5;
+                case Gesture.Cut: case Gesture.Saw: return 1 / 1.467;
+                case Gesture.Ladle: return 1 / 2.667;
+                case Gesture.Gather: case Gesture.Talk: return 1 / 2.8;
+                default: return 1 / 2.4;
+            }
+        }
+        /// <summary>Fin dove arriva un attrezzo in movimento: quanto è avanti il centro, e quanto è largo il giro.</summary>
+        static (double ahead, double wide) Reaches(Gesture g)
+        {
+            switch (g)
+            {
+                case Gesture.Pick: return (0.9, 0.4);
+                case Gesture.Axe: return (0.8, 0.55);
+                case Gesture.Hammer: return (0.6, 0.4);
+                case Gesture.Scythe: return (0.85, 0.8);
+                case Gesture.Cut: return (1.05, 0.72);
+                case Gesture.Saw: return (1.35, 0.85);
+                case Gesture.Broom: return (0.5, 0.4);
+                case Gesture.Ladle: return (1.1, 0.4);
+                case Gesture.Can: return (0.9, 0.35);
+                case Gesture.Push: return (1.15, 0.75);
+                case Gesture.Gather: return (0.6, 0.45);
+                default: return (0, 0);
+            }
+        }
+
+        public double x, y, z, heading;
+        /// <summary>A che punto è il passo, in giri.</summary>
+        public double phase;
+        /// <summary>Da quanti secondi sta fermo.</summary>
+        public double still = 9;
+        public Gesture gesture;
+        /// <summary>A che punto è il gesto, in giri.</summary>
+        public double beat;
+        public Load load;
+        public readonly Trade trade;
+        public readonly bool woman;
+        public bool Child => trade == Trade.Child;
+        public readonly double size, luck;
+        public Pt At => new Pt(x, z);
+        /// <summary>Sta andando da un posto all'altro.</summary>
+        public bool Going => act != null && act.kind == Act.Kind.To;
+        public Act Doing => act;
+
+        // Dove sarebbe senza farsi da parte, e quanto si è scostato: lo scarto cambia sempre piano, anche nelle curve strette.
+        double lineX, lineZ, asideX, asideZ;
+        double speed, urge, gone, tight, left, lead;
+        // Da dove, e da quanto, insiste senza avanzare; e per quanto poi lascia passare tutti.
+        double heldX, heldZ, heldSecs, truce;
+        /// <summary>Da che parte gira attorno a chi incontra.</summary>
+        double veer = 1;
+        Act act;
+        Course course;
+        readonly List<Act> retry = new List<Act>();
+        internal IEnumerator<Act> routine;
+        readonly double core;
+
+        public Person(Trade trade, double luck, double size, bool woman)
+        {
+            this.trade = trade; this.luck = luck; this.size = size; this.woman = woman;
+            core = (trade == Trade.Child ? 0.26 : woman ? 0.37 : 0.35) * size;
+            beat = luck * 7;
+            hidden = true;
+        }
+
+        public bool Busy => gesture != Gesture.None && gesture != Gesture.Talk && gesture != Gesture.Wait && gesture != Gesture.Lift && gesture != Gesture.Drop && gesture != Gesture.Fill;
+
+        /// <summary>Quanto posto prende adesso.</summary>
+        void Room()
+        {
+            var wide = load.hold == Hold.Yoke ? 0.62 : load.hold == Hold.Shoulder ? 0.55 : load.Any ? 0.48 : gesture == Gesture.Wait || gesture == Gesture.Talk || gesture == Gesture.Lift || gesture == Gesture.Drop ? 0.46 : 0;
+            discs[0] = new Disc(x, z, Math.Max(core + 0.04, wide * size), core);
+            var (ahead, reach) = hidden ? (0, 0) : Reaches(gesture);
+            sweep = new Disc(x + Math.Sin(heading) * ahead * size, z + Math.Cos(heading) * ahead * size, reach * size, 0);
+        }
+
+        static double Turn(double a) => Math.Atan2(Math.Sin(a), Math.Cos(a));
+        void Settle(Pt line, Pt at)
+        {
+            lineX = line.x; lineZ = line.z;
+            asideX = at.x - line.x; asideZ = at.z - line.z;
+            x = at.x; z = at.z;
+            discs[0].x = x; discs[0].z = z;
+        }
+
+        /// <summary>Messo in un punto da zero, senza strascichi.</summary>
+        internal void Place(Pt p, double y) { x = lineX = p.x; z = lineZ = p.z; this.y = y; asideX = asideZ = 0; }
+
+        internal void Update(double dt, IGround ground, Action<Person, int> chip)
+        {
+            Room();
+            if ((urge -= dt) <= 0) push = 0;
+            Relent(dt);
+            if (act == null) Begin(ground);
+            var now = act;
+            double aim = heading, wasX = x, wasZ = z, wasH = heading, before = beat;
+            if (now.kind == Act.Kind.Inside)
+            {
+                left -= dt;
+                // Non si compare mai addosso a qualcuno.
+                if (left <= 0 && ground.Crowd.Vacant(At, core + 0.05) && (now.until == null || now.until())) act = null;
+                return;
+            }
+            var crowd = ground.Crowd;
+            // Con qualcuno sotto l'attrezzo ci si ferma, e si riprende quando è passato.
+            var held = now.kind == Act.Kind.Do && sweep.r > 0 && crowd.Crossed(this);
+            if (gesture != Gesture.None && !held) beat += dt * ((gesture == Gesture.Lift || gesture == Gesture.Drop) && now.secs > 0 ? 0.5 / now.secs : Beats(gesture));
+            // Le schegge saltano quando l'attrezzo arriva giù; la polvere e l'acqua di continuo.
+            if (chip != null && !held && now.chips >= 0)
+            {
+                var often = gesture == Gesture.Can ? 14 : gesture == Gesture.Broom ? 4 : 1;
+                if (Math.Floor(before * often - Blow) != Math.Floor(beat * often - Blow)) chip(this, now.chips);
+            }
+            if (now.kind == Act.Kind.Do)
+            {
+                if (now.face is Pt f) aim = Math.Atan2(f.x - x, f.z - z);
+                if ((left -= dt) <= 0) act = null;
+            }
+            else aim = Advance(now, dt, ground, aim);
+            if (now.kind == Act.Kind.Do && !Busy && !now.firm) GiveWay(dt, ground);
+            heading += Turn(aim - heading) * Math.Min(1, dt * 7);
+            if (act == null || act.kind == Act.Kind.Do) speed = 0;
+            // Le gambe seguono i metri fatti davvero. Anche girarsi sul posto è fare dei passetti.
+            var gonna = M.Hypot(x - wasX, z - wasZ) + Math.Min(0.02, Math.Abs(heading - wasH) * 0.12);
+            still = gonna > dt * 0.12 ? 0 : still + dt;
+            phase += gonna / ((Child ? Skip : Stride) * size);
+            // Chi si ferma posa il piede: i due appoggi sono a zero e a mezzo giro.
+            if (still > 0.1) { var rest = Math.Round(phase * 2) / 2 - phase; phase += Math.Sign(rest) * Math.Min(Math.Abs(rest), dt * 0.6); }
+            y += (ground.Floor(At) - y) * Math.Min(1, dt * 9);
+        }
+
+        double Advance(Act now, double dt, IGround ground, double aim)
+        {
+            var crowd = ground.Crowd;
+            var walking = now.kind == Act.Kind.To;
+            var pace = now.pace > 0 ? now.pace : (load.Any ? Laden : Walk) * (0.92 + luck * 0.16);
+            var rest = course.length - gone;
+            // Si parte e ci si ferma in un paio di passi, non di colpo.
+            speed = Math.Min(Math.Min(pace, speed + dt * Hurry), Math.Sqrt(2 * Hurry * rest) + 0.15);
+            var step = Math.Min(rest, dt * speed);
+            var (at, way) = course.At(gone + step);
+            // Sui sentieri ognuno tiene la sua destra; ai capi si arriva giusti.
+            double ax = 0, az = 0;
+            if (walking && gone > tight && ground.Open(new Pt(lineX, lineZ), way))
+            {
+                var wide = Math.Min(1, Math.Min(gone / 2, (course.length - gone) / 2)) * (Right + (luck - 0.5) * 0.5);
+                ax = -Math.Cos(way) * wide; az = Math.Sin(way) * wide;
+            }
+            // Chi si era scostato molto rientra piano, senza scatti.
+            var off = M.Hypot(ax - asideX, az - asideZ);
+            var ease = Math.Min(Math.Min(1, dt * 2.5), dt * 1.2 / (off > 0 ? off : 1));
+            var next = new Pt(at.x + asideX + (ax - asideX) * ease, at.z + asideZ + (az - asideZ) * ease);
+            // Chi si è scostato non finisce dentro le cose mentre rientra.
+            // Su una linea precisa ci si torna sempre: è l'unica che passa dalle porte.
+            var clear = ground.Dry(next) || !ground.Dry(at) || !walking && (stuck > 2 && now.file || M.Hypot(asideX, asideZ) < 0.6);
+            if (!clear && walking && gone > 0.3)
+            {
+                // Scostandosi si è finiti dietro a qualcosa: si cerca la strada da qui.
+                Stop();
+                retry.Clear(); retry.Add(now);
+                tight = 5;
+            }
+            else if (clear && crowd.Free(this, discs[0], next))
+            {
+                gone += step;
+                stuck = 0;
+                Settle(at, next);
+            }
+            else
+            {
+                var round = !(Busy || (now.file && stuck < 2)) && Around(ground, way, Math.Max(step, dt * 0.5));
+                if (round)
+                {
+                    // Chi in fila ha dovuto dare strada continua a farlo finché il passaggio non è libero.
+                    if (walking) stuck = Math.Max(0, stuck - dt * 0.5);
+                }
+                else { speed = 0; stuck += dt; }
+            }
+            // Ognuno insiste con la sua forza, sempre diversa; chi è su una linea precisa non può cambiare strada, quindi passa prima.
+            if (stuck > 1) Insist(luck + (walking ? 1 : 2));
+            if (course.length > 0.05) aim = way;
+            if (now.gesture != Gesture.None && gone >= lead) gesture = now.gesture;
+            if (now.each != null && gone > lead) now.each(gone - lead);
+            // Se il posto è già di qualcuno ci si ferma accanto; se la strada è chiusa se ne cerca un'altra.
+            if (gone > tight) tight = 0;
+            if (gone >= course.length - 1e-4 || (walking && stuck > 0.6 && rest < 1.3)) Stop();
+            else if (walking && stuck > 2.5)
+            {
+                veer = -veer;
+                Stop();
+                retry.Clear(); retry.Add(now);
+            }
+            else if (!walking && now.gesture == Gesture.None && stuck > (now.file ? 3 : 6) && M.Distance(now.along[0], At) > 0.9)
+            {
+                // Spinto lontano dal percorso, o bloccato a metà: ci torna girando attorno alle cose, e poi riprende.
+                Stop();
+                retry.Clear(); retry.Add(Act.To(now.along[0])); retry.Add(now);
+            }
+            else if (now.file && stuck > 5 && Aback(now) is Pt back && ground.Dry(back))
+            {
+                // Nel vano della porta c'è qualcuno che non può uscire: si fa un passo indietro e poi si riprova.
+                Stop();
+                retry.Clear(); retry.Add(Act.To(back)); retry.Add(Act.Do(Gesture.Wait, 2.5)); retry.Add(Act.To(now.along[0])); retry.Add(now);
+            }
+            else if (!walking && now.gesture != Gesture.None && now.gesture != Gesture.Push && stuck > 4)
+                // Qualcuno non si toglie da dove si deve lavorare: si smette, e si ricomincia altrove.
+                Stop();
+            else if (walking && act != null && crowd.Pressed(this, discs[0], out _, out _))
+            {
+                // In una strettoia si torna indietro, si lascia passare e si riprova.
+                Stop();
+                retry.Clear(); retry.Add(now);
+                act = Act.Do(Gesture.Wait, 1.4);
+                gesture = Gesture.Wait;
+                left = 1.4;
+            }
+            return aim;
+        }
+
+        /// <summary>Un punto un po' prima dell'inizio di una linea, se si è ancora lì.</summary>
+        Pt? Aback(Act line)
+        {
+            Pt a = line.along[0], b = line.along[1];
+            var far = Math.Max(M.Distance(a, b), 1e-3);
+            return M.Distance(a, At) > 0.9 ? (Pt?)null : new Pt(a.x + (a.x - b.x) / far * 1.7, a.z + (a.z - b.z) / far * 1.7);
+        }
+
+        /// <summary>Chi sta fermo senza attrezzi in mano fa posto a chi deve passare.</summary>
+        void GiveWay(double dt, IGround ground)
+        {
+            var crowd = ground.Crowd;
+            if (crowd.Pressed(this, discs[0], out var away, out var by))
+            {
+                // A ogni passaggio l'insistenza cala: così l'ultimo della catena non la rimanda indietro.
+                Insist(by - 0.25);
+                if (retry.Count > 0) left = Math.Max(left, 0.8);
+            }
+            else if (!crowd.Yield(this, discs[0], out away)) return;
+            var turn = Math.Atan2(away.x, away.z);
+            foreach (var v in aways)
+            {
+                var next = new Pt(x + Math.Sin(turn + v) * dt * 0.7, z + Math.Cos(turn + v) * dt * 0.7);
+                if ((!ground.Dry(next) && ground.Dry(At)) || !crowd.Free(this, discs[0], next)) continue;
+                Settle(next, next);
+                break;
+            }
+        }
+
+        /// <summary>Un passo di lato, per girare attorno a chi sta davanti senza perdere la strada.</summary>
+        bool Around(IGround ground, double way, double step)
+        {
+            foreach (var v in stuck > 1.5 ? squeezed : veers)
+            {
+                var turn = way - v * veer;
+                var next = new Pt(x + Math.Sin(turn) * step, z + Math.Cos(turn) * step);
+                var to = Math.Min(course.length, gone + step * Math.Max(0, Math.Cos(v)));
+                var line = course.At(to).at;
+                if (M.Distance(next, line) > Detour || !ground.Dry(next) || !ground.Crowd.Free(this, discs[0], next)) continue;
+                if (v < 0) veer = -veer;
+                gone = to;
+                Settle(line, next);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Chi insiste a lungo e non si muove ha davanti qualcuno che non può spostarsi: smette per un po', così la calca si scioglie da un'altra parte.</summary>
+        void Relent(double dt)
+        {
+            truce -= dt;
+            if (push <= 0 || M.Hypot(x - heldX, z - heldZ) > 1.5) { heldX = x; heldZ = z; heldSecs = 0; }
+            else if ((heldSecs += dt) > 9) { heldSecs = 0; truce = 5 + luck * 8; push = 0; }
+        }
+
+        void Insist(double by)
+        {
+            if (truce > 0) return;
+            push = Math.Max(push, by);
+            urge = 2;
+        }
+
+        /// <summary>Finito di camminare: si riparte da dove si è davvero.</summary>
+        void Stop() { act = null; stuck = 0; Settle(At, At); }
+
+        void Begin(IGround ground)
+        {
+            if (retry.Count > 0) { act = retry[0]; retry.RemoveAt(0); }
+            else { routine.MoveNext(); act = routine.Current; }
+            hidden = act.kind == Act.Kind.Inside;
+            gone = 0;
+            gesture = act.gesture;
+            // Chi solleva comincia da terra, chi posa da in piedi.
+            if (act.gesture == Gesture.Lift) beat = 0; else if (act.gesture == Gesture.Drop) beat = 0.5;
+            if (act.kind == Act.Kind.Inside || act.kind == Act.Kind.Do) { left = act.secs; return; }
+            // Chi ha dovuto scostarsi riprende il giro da dov'è.
+            var here = new Pt(lineX, lineZ);
+            var far = act.kind == Act.Kind.Along ? M.Distance(act.along[0], here) : 0;
+            lead = far > 0.05 ? far : 0;
+            // Per raggiungere il posto di lavoro si cammina e basta: l'attrezzo si usa da lì in poi.
+            if (lead > 0.25) gesture = Gesture.None;
+            if (act.kind == Act.Kind.To) course = new Course(ground.Reach(here, act.to));
+            else if (lead == 0) course = new Course(act.along);
+            else
+            {
+                var line = new List<Pt> { here };
+                for (var i = act.file ? 1 : 0; i < act.along.Count; i++) line.Add(act.along[i]);
+                course = new Course(line);
+            }
+        }
+    }
+}

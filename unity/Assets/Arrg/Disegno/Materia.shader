@@ -8,6 +8,7 @@ Shader "Arrg/Materia" {
         [HideInInspector] _Scrive("", Float) = 1
         [NoScaleOffset] _Pose("Pose", 2D) = "black" {}
         [NoScaleOffset] _Versi("Versi", 2D) = "black" {}
+        [NoScaleOffset] _Persona("Persona", 2D) = "black" {}
         _Righe("Righe", Float) = 1
     }
     SubShader {
@@ -15,7 +16,7 @@ Shader "Arrg/Materia" {
         HLSLINCLUDE
         #pragma target 4.5
         #pragma multi_compile_instancing
-        #pragma shader_feature_local _ _FOGLIA _ACCESO _VELO
+        #pragma shader_feature_local _ _FOGLIA _ACCESO _VELO _PERSONA
         #pragma multi_compile_local _ _POSE
         #pragma multi_compile_local _ _PADRONE
         #include "Materia.hlsl"
@@ -35,6 +36,16 @@ Shader "Arrg/Materia" {
             half4 Colore(V i, bool davanti : SV_IsFrontFace) : SV_Target {
             #if defined(_ACCESO)
                 return half4(Vela(_Luce.rgb, i.ws), 1);
+            #endif
+            #if defined(_PERSONA)
+                { // chi abita le isole: vestiti e pelle in un'immagine sola, e il ferro rovente o la lanterna che ha con sé
+                    SurfaceData s = (SurfaceData)0; s.alpha = 1; s.occlusion = 1; s.smoothness = .18; s.normalTS = half3(0, 0, 1);
+                    half3 tinta = SAMPLE_TEXTURE2D_ARRAY(_PersonaColore, sampler_PersonaColore, i.uv.xy, i.k.x).rgb;
+                    s.albedo = saturate(tinta * 1.45); s.emission = tinta * i.c.r * 3.2;
+                    half3 nw = normalize(i.n); if (!davanti) nw = -nw;
+                    nw = Rilievo(i.ws, i.uv.xy, nw, UnpackNormal(SAMPLE_TEXTURE2D_ARRAY(_PersonaRilievo, sampler_PersonaRilievo, i.uv.xy, i.k.x)));
+                    return half4(Vela(Illumina(Punto(i.ws, i.cs, nw), s), i.ws), 1);
+                }
             #endif
                 half4 a = Tinta(i); SurfaceData s = (SurfaceData)0; s.alpha = 1;
             #if defined(_FOGLIA)
@@ -76,7 +87,12 @@ Shader "Arrg/Materia" {
             #pragma vertex Ombra
             #pragma fragment Buio
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
-            V Ombra(A i) { V o = Prepara(i); o.cs = PostoOmbra(o.ws, o.n); return o; }
+            V Ombra(A i) {
+                V o = Prepara(i); o.cs = PostoOmbra(o.ws, o.n);
+            #if defined(_PERSONA) // il vetro della lanterna che uno porta non copre la sua luce
+                if (o.c.r > .2) o.cs = float4(2, 2, 2, 1);
+            #endif
+                return o; }
             half4 Buio(V i) : SV_Target {
             #if defined(_ACCESO) // il vetro acceso non fa ombra alla sua stessa luce
                 discard;

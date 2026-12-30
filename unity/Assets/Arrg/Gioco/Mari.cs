@@ -49,6 +49,8 @@ namespace Arrg.Gioco
             Shader.SetGlobalTexture("_Onde", Onde());
             Shader.SetGlobalTexture("_Banchi", Banchi());
             Shader.SetGlobalTexture("_Tinte", catalogo.tinte);
+            Shader.SetGlobalTexture("_PersonaColore", catalogo.personaColore);
+            Shader.SetGlobalTexture("_PersonaRilievo", catalogo.personaRilievo);
             Shader.SetGlobalTexture("_Normali", catalogo.normali);
             Shader.SetGlobalTexture("_Orm", catalogo.orm);
         }

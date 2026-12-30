@@ -15,6 +15,33 @@ namespace Arrg.Regole.Isole
         /// <summary>La pianta di un modello: le caselle da 25 cm occupate attorno al suo centro, con il modello non girato. La dà chi conosce i modelli.</summary>
         public static Func<string, Pt[]> Footprint;
 
+        static readonly Dictionary<string, Pt[]> plans = new Dictionary<string, Pt[]>();
+        /// <summary>La pianta con il dentro riempito: in un edificio chiuso, come la torre del faro, non ci si può andare.</summary>
+        static Pt[] Plan(string model)
+        {
+            lock (plans)
+            {
+                if (plans.TryGetValue(model, out var known)) return known;
+                var plan = Footprint?.Invoke(model);
+                if (plan == null || plan.Length == 0) return plans[model] = plan;
+                var full = new HashSet<(int, int)>();
+                foreach (var q in plan) full.Add(((int)Math.Floor(q.x / Cell), (int)Math.Floor(q.z / Cell)));
+                int x0 = int.MaxValue, x1 = int.MinValue, z0 = int.MaxValue, z1 = int.MinValue;
+                foreach (var (i, j) in full) { x0 = Math.Min(x0, i - 1); x1 = Math.Max(x1, i + 1); z0 = Math.Min(z0, j - 1); z1 = Math.Max(z1, j + 1); }
+                var open = new HashSet<(int, int)> { (x0, z0) };
+                var todo = new Stack<(int, int)>(open);
+                while (todo.Count > 0)
+                {
+                    var (i, j) = todo.Pop();
+                    foreach (var n in new[] { (i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1) })
+                        if (n.Item1 >= x0 && n.Item1 <= x1 && n.Item2 >= z0 && n.Item2 <= z1 && !full.Contains(n) && open.Add(n)) todo.Push(n);
+                }
+                var all = new List<Pt>();
+                for (var i = x0; i <= x1; i++) for (var j = z0; j <= z1; j++) if (!open.Contains((i, j))) all.Add(new Pt((i + 0.5) * Cell, (j + 0.5) * Cell));
+                return plans[model] = all.ToArray();
+            }
+        }
+
         readonly Func<Pt, double> ground;
         readonly HashSet<long> cells = new HashSet<long>();
         readonly Dictionary<long, List<Prop>> zones = new Dictionary<long, List<Prop>>();
@@ -36,6 +63,13 @@ namespace Arrg.Regole.Isole
                     list.Add(prop);
                     seen.Remove(zone);
                 }
+        }
+
+        /// <summary>Toglie una cosa, e segna di nuovo le caselle di chi le stava accanto.</summary>
+        public void Remove(Prop prop)
+        {
+            foreach (var list in zones.Values) list.Remove(prop);
+            cells.Clear(); seen.Clear(); done.Clear();
         }
 
         /// <summary>C'è qualcosa a meno di `room` da un punto?</summary>
@@ -82,7 +116,7 @@ namespace Arrg.Regole.Isole
             {
                 if (!done.Add(prop)) continue;
                 if (!double.IsNaN(prop.trunk)) { Disc(prop.x, prop.z, prop.trunk); continue; }
-                var plan = Footprint?.Invoke(prop.model);
+                var plan = Plan(prop.model);
                 if (plan == null) { Disc(prop.x, prop.z, 2.5); continue; }
                 double sin = Math.Sin(prop.yaw), cos = Math.Cos(prop.yaw);
                 foreach (var q in plan)

@@ -8,6 +8,24 @@ CBUFFER_START(UnityPerMaterial)
     half4 _Luce; half _Copre, _Lati;
 CBUFFER_END
 TEXTURE2D(_Pose); TEXTURE2D(_Versi); float _Righe;
+#if defined(_PERSONA)
+Texture2D _Persona;
+uint4 PersonaDi(uint2 qui) { uint4 a = uint4(round(_Persona.Load(int3(qui.x * 2, qui.y, 0)) * 255)), b = uint4(round(_Persona.Load(int3(qui.x * 2 + 1, qui.y, 0)) * 255)); return uint4(a.xz + a.yw * 256, b.xz + b.yw * 256); }
+ float4 _PersonaDa, _PersonaSu;
+TEXTURE2D_ARRAY(_PersonaColore); SAMPLER(sampler_PersonaColore); TEXTURE2D_ARRAY(_PersonaRilievo); SAMPLER(sampler_PersonaRilievo);
+
+float3 VersoDa(uint w) {
+    float2 e = float2(w & 255, w >> 8) / 127.5 - 1; float3 n = float3(e, 1 - abs(e.x) - abs(e.y));
+    float t = saturate(-n.z); n.xy -= float2(n.x >= 0 ? t : -t, n.y >= 0 ? t : -t); return normalize(n);
+}
+// Il rilievo senza tangenti: si ricavano da come cambia l'immagine da un punto all'altro dello schermo.
+half3 Rilievo(float3 ws, float2 uv, half3 n, half3 ts) {
+    float3 px = ddx(ws), py = ddy(ws); float2 ux = ddx(uv), uy = ddy(uv);
+    float3 a = cross(py, n), b = cross(n, px); float verso = dot(px, a) < 0 ? -1 : 1;
+    float3 t = (a * ux.x + b * uy.x) * verso, k = (a * ux.y + b * uy.y) * verso;
+    float s = rsqrt(max(max(dot(t, t), dot(k, k)), 1e-12)); return normalize(t * s * ts.x + k * s * ts.y + n * ts.z);
+}
+#endif
 
 // Ciò che cambia da una copia all'altra dello stesso modello.
 UNITY_INSTANCING_BUFFER_START(Copie)
@@ -16,7 +34,7 @@ UNITY_INSTANCING_BUFFER_START(Copie)
     UNITY_DEFINE_INSTANCED_PROP(float4, _ColoreB)  // fascia ed emblema
     UNITY_DEFINE_INSTANCED_PROP(float4, _ColoreC)  // bandiera
 #endif
-#if defined(_POSE)
+#if defined(_POSE) || defined(_PERSONA)
     UNITY_DEFINE_INSTANCED_PROP(float4, _Istante)  // posa di adesso, prossima, quanto si è a metà
 #endif
 UNITY_INSTANCING_BUFFER_END(Copie)
@@ -42,7 +60,12 @@ float3 Vento(float3 ws, float2 w) {
 }
 V Prepara(A i) {
     V o = (V)0; UNITY_SETUP_INSTANCE_ID(i);
-#if defined(_POSE)
+#if defined(_PERSONA)
+    float4 q = UNITY_ACCESS_INSTANCED_PROP(Copie, _Istante); int2 id = int2(i.k.zw + .5), r = int2(q.xy + .5) * (int)_Righe;
+    uint4 da = PersonaDi(uint2(id.x, id.y + r.x)), a = PersonaDi(uint2(id.x, id.y + r.y));
+    i.p = _PersonaDa.xyz + lerp(float3(da.xyz), float3(a.xyz), q.z) / 65535 * _PersonaSu.xyz; i.n = lerp(VersoDa(da.w), VersoDa(a.w), q.z);
+    o.ws = TransformObjectToWorld(i.p);
+#elif defined(_POSE)
     float4 q = UNITY_ACCESS_INSTANCED_PROP(Copie, _Istante); int2 id = int2(i.k.zw + .5), r = int2(q.xy + .5) * (int)_Righe;
     i.p += lerp(LOAD_TEXTURE2D_LOD(_Pose, int2(id.x, id.y + r.x), 0).xyz, LOAD_TEXTURE2D_LOD(_Pose, int2(id.x, id.y + r.y), 0).xyz, q.z);
     i.n += lerp(LOAD_TEXTURE2D_LOD(_Versi, int2(id.x, id.y + r.x), 0).xyz, LOAD_TEXTURE2D_LOD(_Versi, int2(id.x, id.y + r.y), 0).xyz, q.z);

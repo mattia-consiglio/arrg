@@ -1,0 +1,293 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Arrg.Regole;
+using Arrg.Regole.Isole;
+using UnityEngine;
+
+namespace Arrg.Gioco
+{
+    /// <summary>
+    /// Chi abita le isole e tutto ciò che usa: persone, carretti, campi, fucine e miniera. Le regole di Townsfolk decidono
+    /// dove sta ognuno e cosa fa; qui si sceglie il modello di Blender e lo si disegna. Si muovono solo i porti vicini.
+    /// </summary>
+    public sealed class Gente
+    {
+        /// <summary>Fin dove si muove la gente, in metri dal centro di ciò che si guarda, e fin dove ha senso disegnarla.</summary>
+        const double Raggio = 110;
+        const float CampoMassimo = 230;
+        /// <summary>Millesimi di secondo da spendere in un fotogramma per rimettersi in pari.</summary>
+        const float Pazienza = .003f;
+
+        sealed class Paese { public Townsfolk gente; public Owner padrone; public int opere; public bool pronto; }
+        sealed class Terra { public Isola isola; public Crowd folla = new Crowd(); public Paese[] paesi; public List<Wagon> carretti; public Owner[] bandiere; }
+
+        readonly Catalogo catalogo;
+        readonly Dictionary<Isola, Terra> terre = new Dictionary<Isola, Terra>();
+        readonly Dictionary<Good, Modello> merci = new Dictionary<Good, Modello>();
+        /// <summary>Le luci che si muovono: la lanterna di chi gira di notte.</summary>
+        public readonly List<(Vector3 posto, float area)> luci = new List<(Vector3, float)>();
+        /// <summary>Quante persone si vedono adesso.</summary>
+        public int Visibili { get; private set; }
+        /// <summary>Mostra anche chi si muove lontano? Con la qualità bassa meno gente.</summary>
+        public double raggio = Raggio;
+        double tempo;
+
+        public Gente(Catalogo catalogo)
+        {
+            this.catalogo = catalogo;
+            foreach (Good g in Enum.GetValues(typeof(Good))) merci[g] = catalogo.Cerca("merci/" + Merce(g));
+        }
+
+        static string Merce(Good g)
+        {
+            switch (g)
+            {
+                case Good.Food: case Good.Cotton: return "cesto";
+                case Good.Water: return "botte_acqua";
+                case Good.Rum: return "botte";
+                case Good.Cane: return "canne";
+                case Good.Wood: return "legname";
+                case Good.Iron: return "mucchio";
+                case Good.Grain: return "covone";
+                case Good.Flour: return "farina";
+                case Good.Biscuit: return "gallette";
+                case Good.Plank: return "assi";
+                case Good.Ingot: return "lingotti";
+                case Good.Cannon: return "cannone";
+                case Good.Ration: return "razioni";
+                case Good.Cloth: return "tela";
+                case Good.Nugget: return "sassi_oro";
+                case Good.Bullion: return "lingotti_oro";
+                case Good.Jewel: return "forziere";
+                default: return "rare";
+            }
+        }
+
+        static int Opere(Port p) { var n = p.shipyard ? 1 : 0; foreach (var l in p.levels) n = n * 5 + l; return n; }
+
+        /// <summary>Muove e disegna. `notte` da 0 a 1 decide chi accende la lanterna.</summary>
+        public void Avanza(float dt, Arrg.Regole.Game gioco, Vista vista, Mari mari, Folla folla, Plane[] piani, float notte)
+        {
+            luci.Clear();
+            Visibili = 0;
+            tempo += dt;
+            if (vista.Campo > CampoMassimo || vista.Mappa > .6f) return;
+            var fine = Time.realtimeSinceStartup + Pazienza;
+            var qui = vista.Centro;
+            foreach (var mare in mari.mari)
+            {
+                var buio = Seas.NightIn(gioco.world.time, mare.costa.sea.Rule);
+                foreach (var isola in mare.isole)
+                {
+                    if (M.Distance(isola.isola.center, qui) > isola.isola.radius + raggio) continue;
+                    if (!terre.TryGetValue(isola, out var t)) terre[isola] = t = new Terra { isola = isola, paesi = new Paese[isola.terra.quarters.Count] };
+                    var bandiere = isola.terra.quarters.Select(q => q.port.owner).ToArray();
+                    if (t.carretti == null || !t.bandiere.SequenceEqual(bandiere))
+                    {
+                        if (t.carretti != null) foreach (var c in t.carretti) c.Leave();
+                        t.carretti = Wagon.Of(isola.terra, t.folla);
+                        t.bandiere = bandiere;
+                    }
+                    var vivo = false;
+                    for (var i = 0; i < t.paesi.Length; i++)
+                    {
+                        var q = isola.terra.quarters[i];
+                        if (Math.Min(M.Distance(q.port.dock, qui), M.Distance(q.site, qui)) > raggio || !gioco.vision.Knows(q.port.dock)) continue;
+                        vivo = true;
+                        var p = t.paesi[i];
+                        if (p == null || p.padrone != q.port.owner || p.opere != Opere(q.port))
+                        {
+                            // Un paese per fotogramma: farlo costa qualche millesimo.
+                            if (Time.realtimeSinceStartup > fine) continue;
+                            p?.gente.Leave();
+                            t.paesi[i] = p = new Paese { gente = new Townsfolk(q, isola.terra, t.folla), padrone = q.port.owner, opere = Opere(q.port) };
+                        }
+                        p.pronto = p.gente.Update(tempo, dt, Ora(gioco, q.port, buio), () => Time.realtimeSinceStartup < fine);
+                        for (var k = 0; k < p.gente.crops.Count; k++) isola.Cresce(i, k, p.gente.crops[k]);
+                        if (p.pronto) Paesani(p.gente, folla, piani, notte);
+                    }
+                    if (vivo) foreach (var c in t.carretti) { c.Update(tempo, dt, buio, t.carretti); Carretto(c, isola.terra, folla, piani); }
+                }
+            }
+        }
+
+        static Hour Ora(Arrg.Regole.Game gioco, Port p, bool buio)
+        {
+            // I porti nemici si danno da fare sempre: le loro scorte non si vedono.
+            bool Rifornito(Output o) => o != null && (p.owner == Owner.Enemy || Production.MissingFor(p, o) is null || Production.MissingFor(p, o) == p.makes?.good);
+            var ferma = gioco.world.ships.Exists(s => s.speed < .3 && M.Distance(s.At, p.dock) < 14);
+            return new Hour { rest = buio, work = !buio && Rifornito(Production.OutputOf(p)), step = !buio && p.Level(WorksId.Step) > 0 && Rifornito(Production.StepOf(p)), ship = ferma };
+        }
+
+        // --- Persone ---
+
+        /// <summary>Il modello giusto per ciò che sta facendo, e a che punto è il movimento.</summary>
+        static (string nome, double momento) Aspetto(Person p, bool nemici, int quale, bool lanterna)
+        {
+            switch (p.gesture)
+            {
+                case Gesture.Pick: return ("minatore", p.beat);
+                case Gesture.Axe: return ("boscaiolo", p.beat);
+                case Gesture.Hammer: return ("fabbro", p.beat);
+                case Gesture.Scythe: return ("mietitore", p.beat);
+                case Gesture.Cut: return ("tagliacanna", p.beat);
+                case Gesture.Saw: return ("segatore", p.beat);
+                case Gesture.Broom: return ("spazzina", p.beat);
+                case Gesture.Ladle: return ("fonditore", p.beat);
+                case Gesture.Can: return ("annaffiatrice", p.beat);
+                case Gesture.Push: return ("carrellante", p.phase);
+                case Gesture.Rod: return ("pescatore", p.beat);
+                case Gesture.Gather: return ("raccoglitrice", p.beat);
+                case Gesture.Lift: case Gesture.Drop: if (!p.woman && !p.Child) return ("facchino", p.beat); break;
+                case Gesture.Fill: if (!p.load.Any && !p.Child) return (p.woman ? "raccoglitrice" : "facchino", p.beat); break;
+                case Gesture.Talk: if (!p.load.Any && !p.Child) return (p.woman ? "comare" : "chiacchierone", p.beat); break;
+                case Gesture.Wait:
+                    if (p.load.Any || p.Child || p.woman || lanterna) break;
+                    return (!nemici ? "attesa" : quale % 7 == 3 ? "capitano" : "pirata", p.beat);
+            }
+            switch (p.load.hold)
+            {
+                case Hold.Head: return (p.woman ? "portatrice" : "cassa", p.phase);
+                case Hold.Shoulder: return ("sacco", p.phase);
+                case Hold.Yoke: return ("giogo", p.phase);
+                case Hold.Arms: return ("cassa", p.phase);
+            }
+            return (p.Child ? "bambino" : lanterna ? "lanternaio" : p.woman ? "donna" : "lavoratore", p.phase);
+        }
+
+        static bool Fuori(Plane[] piani, Vector3 dove, float r)
+        {
+            for (var i = 0; i < 4; i++) if (piani[i].GetDistanceToPoint(dove) < -r) return true;
+            return false;
+        }
+
+        void Paesani(Townsfolk t, Folla folla, Plane[] piani, float notte)
+        {
+            var nemici = t.quarter.port.owner == Owner.Enemy;
+            for (var i = 0; i < t.people.Count; i++)
+            {
+                var p = t.people[i];
+                if (p.hidden) continue;
+                var dove = Posto.Di(p.x, p.y, p.z);
+                if (Fuori(piani, dove, 3)) continue;
+                var lanterna = !p.Child && !p.load.Any && (p.trade == Trade.Watch || notte > .45f && !p.woman);
+                var (nome, momento) = Aspetto(p, nemici, i, lanterna);
+                var m = catalogo.Cerca("persone/" + nome);
+                if (m == null) continue;
+                Visibili++;
+                var mat = Matrix4x4.TRS(dove, Posto.Giro(p.heading), Vector3.one * (float)p.size);
+                folla.Anima(m, mat, (float)p.size, (float)(momento - Math.Floor(momento)));
+                if (nome == "lanternaio" && m.luci.Length > 0) luci.Add((mat.MultiplyPoint3x4(m.luci[0].posto), .35f));
+            }
+            Cose(t, folla, piani);
+        }
+
+        /// <summary>Dove c'è adesso chi ha quel modello, per le foto di prova.</summary>
+        public Pt? Trova(string nome, float notte)
+        {
+            foreach (var t in terre.Values)
+                foreach (var p in t.paesi)
+                    if (p != null && p.pronto)
+                        for (var i = 0; i < p.gente.people.Count; i++)
+                        {
+                            var chi = p.gente.people[i];
+                            if (!chi.hidden && Aspetto(chi, p.padrone == Owner.Enemy, i, !chi.Child && !chi.load.Any && (chi.trade == Trade.Watch || notte > .45f && !chi.woman)).nome == nome) return chi.At;
+                        }
+            return null;
+        }
+        public Pt? TrovaCarretto() { foreach (var t in terre.Values) foreach (var c in t.carretti) return c.Spot(1); return null; }
+
+        // --- Ciò che usano ---
+
+        void Metti(Folla folla, Modello m, Pt p, double y, double yaw, float scala = 1)
+        {
+            if (m != null) folla.Aggiungi(m, Matrix4x4.TRS(Posto.Di(p, y), Posto.Giro(yaw), Vector3.one * scala), scala);
+        }
+
+        void Cose(Townsfolk t, Folla folla, Plane[] piani)
+        {
+            var terra = t.land;
+            var q = t.quarter;
+            if (!Fuori(piani, Posto.Di(q.site, terra.Ground(q.site)), 24))
+            {
+                if (t.cart != null) Carrello(t, folla);
+                foreach (var b in t.benches)
+                    if (b.smith.gesture != Gesture.Hammer) Metti(folla, catalogo.Cerca("attrezzi/incudine"), b.spot, terra.Ground(b.spot), b.yaw);
+                foreach (var s in t.sheaves) Metti(folla, merci[t.quarter.port.makes?.good ?? Good.Grain], s.at, terra.Ground(s.at), s.yaw, 1.15f);
+            }
+            foreach (var h in t.houses)
+                if (h.stand is Pt stand && !Fuori(piani, Posto.Di(h.pot, h.y), 2) && !t.people.Exists(p => p.gesture == Gesture.Can && M.Distance(p.At, stand) < 1))
+                    Metti(folla, catalogo.Cerca("attrezzi/fiori"), h.pot, terra.Ground(h.pot), h.potYaw);
+            if (t.forge != null && !Fuori(piani, Posto.Di(t.forge.spot, terra.Ground(t.forge.spot)), 9))
+                for (var i = 0; i < t.forge.pile; i++)
+                {
+                    // Quattro per strato, un cassetto accanto all'altro.
+                    var p = t.forge.Place(Forge.Pile.x + (i % 2 - .5) * .5, Forge.Pile.z + (i / 2 % 2 - .5) * .36);
+                    Metti(folla, merci[Good.Ingot], p, terra.Ground(p) + i / Forge.Layer * .17, t.forge.yaw);
+                }
+        }
+
+        void Carrello(Townsfolk t, Folla folla)
+        {
+            var (c, q) = (t.cart, t.quarter);
+            var oro = q.port.makes?.good == Good.Nugget;
+            Pt Di(double x, double z) => Land.Facing(q.site, q.yaw, x, z);
+            if (c.pusher == null)
+            {
+                // Si rovescia di lato, verso il mucchio, e torna su.
+                var piega = c.tipping < 0 ? 0 : (Noise.Smooth(.12, .4, c.tipping) - Noise.Smooth(.68, .95, c.tipping)) * 1.05;
+                var p = Di(0, c.z);
+                var m = catalogo.Cerca(oro ? "merci/carrello_oro" : "merci/carrello_ferro");
+                if (m != null) folla.Aggiungi(m, Matrix4x4.TRS(Posto.Di(p, t.land.Ground(p) + Minecart.Climb(c.z) + .06), Posto.Giro(q.yaw, 0, piega), Vector3.one));
+            }
+            for (var i = 0; i < c.heap; i++)
+            {
+                double giro = i * 2.4, via = i == 0 ? 0 : .2 + .07 * i;
+                var p = Di(Minecart.Spill.x + Math.Sin(giro) * via, Minecart.Spill.z + Math.Cos(giro) * via);
+                Metti(folla, merci[oro ? Good.Nugget : Good.Iron], p, t.land.Ground(p) + (i < 3 ? .1 : 0), giro, 1.25f);
+            }
+        }
+
+        // --- Carretti ---
+
+        static readonly (float x, float z)[] Cassone = { (-.27f, -.62f), (.27f, -.62f), (-.27f, .02f), (.27f, .02f), (0, .6f) };
+
+        void Carretto(Wagon w, Land terra, Folla folla, Plane[] piani)
+        {
+            Pt testa = w.Spot(0), asse = w.Spot(Wagon.Shaft * w.size);
+            double y0 = terra.Ground(testa), y1 = terra.Ground(asse);
+            if (Fuori(piani, Posto.Di(asse, y1), 6)) return;
+            var verso = Math.Atan2(testa.x - asse.x, testa.z - asse.z);
+            var pende = -Math.Atan2(y0 - y1, Math.Max(M.Distance(testa, asse), .1));
+            var naso = w.Spot(-.8);
+            var bestia = catalogo.Cerca(w.horse ? "natura/cavallo" + (1 + (w.seed & 1)) : "natura/asino1");
+            // Un giro di zampe ogni metro e mezzo circa; ferma, la bestia tiene la posa in piedi.
+            var passo = w.walked / ((w.horse ? 1.75 : 1.3) * w.size);
+            if (bestia != null) folla.Anima(bestia, Matrix4x4.TRS(Posto.Di(testa, y0), Posto.Giro(Math.Atan2(naso.x - asse.x, naso.z - asse.z), pende), Vector3.one), 1, w.gait < .08 ? -1 : (float)(passo - Math.Floor(passo)));
+            var carro = Matrix4x4.TRS(Posto.Di(asse, y1), Posto.Giro(verso, pende), Vector3.one * (float)w.size);
+            var m = catalogo.Cerca("merci/carretto");
+            if (m != null) folla.Aggiungi(m, carro);
+            var merce = merci[w.load];
+            if (merce != null)
+                for (var i = 0; i < w.count; i++)
+                {
+                    // Ciò che è lungo si mette per il lungo.
+                    var lungo = w.load == Good.Plank || w.load == Good.Cannon || w.load == Good.Wood;
+                    var steso = w.load == Good.Cane || lungo;
+                    var (x, z) = steso ? ((i % 3 - 1) * .32f, -.1f) : Cassone[i];
+                    var alto = .8f + (steso && i > 2 ? .26f : 0);
+                    folla.Aggiungi(merce, carro * Matrix4x4.TRS(new Vector3(-x, alto, z), Quaternion.Euler(0, lungo ? 90 : 0, 0), Vector3.one));
+                }
+            // Chi guida cammina dietro, e alla fermata carica e scarica.
+            var dietro = w.Spot(Wagon.Behind * w.size);
+            var guarda = w.Spot((Wagon.Behind - .6) * w.size);
+            var solleva = w.heaving != 0;
+            var uomo = catalogo.Cerca(solleva ? "persone/facchino" : w.gait < .08 ? "persone/attesa" : "persone/lavoratore");
+            if (uomo == null) return;
+            Visibili++;
+            var momento = solleva ? (w.heaving > 0 ? 0 : .5) + w.heave / Wagon.Heave * .5 : w.gait < .08 ? tempo / 2.4 : w.walked / 1.152;
+            folla.Anima(uomo, Matrix4x4.TRS(Posto.Di(dietro, terra.Ground(dietro)), Posto.Giro(Math.Atan2(guarda.x - dietro.x, guarda.z - dietro.z)), Vector3.one), 1, (float)(momento - Math.Floor(momento)));
+        }
+    }
+}

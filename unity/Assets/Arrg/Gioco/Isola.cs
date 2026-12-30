@@ -104,12 +104,13 @@ namespace Arrg.Gioco
                 z0 = Math.Min(z0, c.z - c.r); z1 = Math.Max(z1, c.z + c.r);
             }
             const double orlo = 12;
-            var perCasella = new Dictionary<(int, int), List<(string, Matrix4x4, bool)>>();
+            var perCasella = new Dictionary<(int, int), List<(string, Matrix4x4, bool, int)>>();
+            var pianta = -1;
             void Metti(string modello, double x, double y, double z, double yaw, double scala, double alto, bool minuta)
             {
                 var chiave = ((int)Math.Floor(x / Riquadro), (int)Math.Floor(z / Riquadro));
-                if (!perCasella.TryGetValue(chiave, out var lista)) perCasella[chiave] = lista = new List<(string, Matrix4x4, bool)>();
-                lista.Add((modello, Matrix4x4.TRS(Posto.Di(x, y, z), Posto.Giro(yaw), new Vector3((float)scala, (float)(scala * alto), (float)scala)), minuta));
+                if (!perCasella.TryGetValue(chiave, out var lista)) perCasella[chiave] = lista = new List<(string, Matrix4x4, bool, int)>();
+                lista.Add((modello, Matrix4x4.TRS(Posto.Di(x, y, z), Posto.Giro(yaw), new Vector3((float)scala, (float)(scala * alto), (float)scala)), minuta, pianta));
             }
             foreach (var p in terra.props)
             {
@@ -120,17 +121,25 @@ namespace Arrg.Gioco
                 if (modello.StartsWith("edifici/faro")) fari.Add(p);
                 Illumina(modello, p);
             }
-            foreach (var q in terra.quarters)
+            for (var paese = 0; paese < terra.quarters.Count; paese++)
             {
+                var q = terra.quarters[paese];
                 if (!Land.IsField(q.work)) continue;
-                var pianta = q.work == Work.Cane ? "natura/canna" : q.work == Work.Grain ? "natura/grano" : "natura/cotone";
+                var specie = q.work == Work.Cane ? "natura/canna" : q.work == Work.Grain ? "natura/grano" : "natura/cotone";
+                var quale = 0;
                 foreach (var campo in terra.Plots(q))
+                {
+                    campi[(paese, quale++)] = piante.Count;
                     foreach (var s in Land.Sow(campo))
                     {
+                        pianta = piante.Count;
+                        piante.Add(default);
                         var p = Land.Facing(campo.middle, campo.yaw, s.x, s.z);
-                        Metti(pianta + (s.variant + 1), p.x, campo.ground + s.y, p.z, campo.yaw + s.yaw, s.size, 1, true);
+                        Metti(specie + (s.variant + 1), p.x, campo.ground + s.y, p.z, campo.yaw + s.yaw, s.size, 1, true);
                     }
+                }
             }
+            pianta = -1;
             for (var i = (int)Math.Floor((x0 - orlo) / Riquadro); i <= (int)Math.Floor((x1 + orlo) / Riquadro); i++)
                 for (var j = (int)Math.Floor((z0 - orlo) / Riquadro); j <= (int)Math.Floor((z1 + orlo) / Riquadro); j++)
                 {
@@ -153,10 +162,22 @@ namespace Arrg.Gioco
             }
         }
 
-        string Casa(Prop p)
+        static string Casa(Prop p) => Land.HouseModel(p.At, p.port?.owner ?? Owner.Player);
+
+        /// <summary>Le piante dei campi, una per una: in quale fila di copie stanno, a che posto, e com'erano alte. I campi si trovano per paese e numero.</summary>
+        readonly List<(Matrix4x4[] fila, int posto, Matrix4x4 alta)> piante = new List<(Matrix4x4[], int, Matrix4x4)>();
+        readonly Dictionary<(int, int), int> campi = new Dictionary<(int, int), int>();
+
+        /// <summary>Accorcia le piante appena tagliate e fa crescere le altre.</summary>
+        public void Cresce(int paese, int campo, Crop crop)
         {
-            var sorte = Noise.Hash(M.Round(p.x * 3), M.Round(p.z * 3));
-            return p.port != null && p.port.owner == Owner.Enemy ? "edifici/casa_nemica" + (sorte < 0.5 ? 1 : 2) : "edifici/casa" + (1 + (int)(sorte * 3));
+            if (crop.changed.Count == 0 || !campi.TryGetValue((paese, campo), out var primo)) return;
+            foreach (var p in crop.changed)
+            {
+                var (fila, posto, alta) = piante[primo + p.slot];
+                if (fila != null) fila[posto] = alta * Matrix4x4.Scale(new Vector3(1, (float)p.grown, 1));
+            }
+            crop.changed.Clear();
         }
 
         void Illumina(string nome, Prop p)
@@ -168,10 +189,23 @@ namespace Arrg.Gioco
             foreach (var f in m.fuochi) fuochi.Add(new Fuoco { posto = mat.MultiplyPoint3x4(f.posto), largo = f.largo, alto = f.alto });
         }
 
-        void Ordina(Casella c, List<(string nome, Matrix4x4 dove, bool minuta)> lista)
+        void Ordina(Casella c, List<(string nome, Matrix4x4 dove, bool minuta, int pianta)> lista)
         {
-            (Modello, Matrix4x4[])[] Di(bool minute) => lista == null ? new (Modello, Matrix4x4[])[0] : lista.Where(l => l.minuta == minute).GroupBy(l => l.nome)
-                .Select(g => (catalogo.Cerca(g.Key), g.Select(l => l.dove).ToArray())).Where(g => g.Item1 != null).ToArray();
+            (Modello, Matrix4x4[])[] Di(bool minute)
+            {
+                var file = new List<(Modello, Matrix4x4[])>();
+                if (lista == null) return file.ToArray();
+                foreach (var g in lista.Where(l => l.minuta == minute).GroupBy(l => l.nome))
+                {
+                    var m = catalogo.Cerca(g.Key);
+                    if (m == null) continue;
+                    var tutte = g.ToArray();
+                    var fila = tutte.Select(l => l.dove).ToArray();
+                    for (var i = 0; i < tutte.Length; i++) if (tutte[i].pianta >= 0) piante[tutte[i].pianta] = (fila, i, tutte[i].dove);
+                    file.Add((m, fila));
+                }
+                return file.ToArray();
+            }
             c.cose = Di(false);
             c.minute = Di(true);
         }

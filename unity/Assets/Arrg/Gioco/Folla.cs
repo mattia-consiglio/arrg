@@ -41,7 +41,8 @@ namespace Arrg.Gioco
         public float visuale = 46;
 
         static readonly int IdA = Shader.PropertyToID("_ColoreA"), IdB = Shader.PropertyToID("_ColoreB"), IdC = Shader.PropertyToID("_ColoreC"), IdIstante = Shader.PropertyToID("_Istante"),
-            IdPose = Shader.PropertyToID("_Pose"), IdVersi = Shader.PropertyToID("_Versi"), IdRighe = Shader.PropertyToID("_Righe");
+            IdPose = Shader.PropertyToID("_Pose"), IdVersi = Shader.PropertyToID("_Versi"), IdRighe = Shader.PropertyToID("_Righe"),
+            IdPersona = Shader.PropertyToID("_Persona"), IdDa = Shader.PropertyToID("_PersonaDa"), IdSu = Shader.PropertyToID("_PersonaSu");
 
         public Folla(Catalogo catalogo) { this.catalogo = catalogo; }
 
@@ -122,7 +123,7 @@ namespace Arrg.Gioco
 
         Material Di(Materia materia, bool padrone, bool pose)
         {
-            if (!padrone && !pose) return catalogo.Di(materia);
+            if (materia == Materia.Persona || !padrone && !pose) return catalogo.Di(materia);
             var chiave = (materia, padrone, pose);
             if (materiali.TryGetValue(chiave, out var m)) return m;
             m = new Material(catalogo.Di(materia));
@@ -147,8 +148,17 @@ namespace Arrg.Gioco
                 var speciale = g.blocco != null;
                 if (g.modello.pose)
                 {
-                    g.blocco.SetTexture(IdPose, g.modello.pose);
-                    g.blocco.SetTexture(IdVersi, g.modello.versi);
+                    if (g.modello.versi)
+                    {
+                        g.blocco.SetTexture(IdPose, g.modello.pose);
+                        g.blocco.SetTexture(IdVersi, g.modello.versi);
+                    }
+                    else
+                    {
+                        g.blocco.SetTexture(IdPersona, g.modello.pose);
+                        g.blocco.SetVector(IdDa, g.modello.basso);
+                        g.blocco.SetVector(IdSu, g.modello.ampio);
+                    }
                     g.blocco.SetFloat(IdRighe, g.modello.righe);
                 }
                 var grande = g.modello.misura.size.magnitude / visuale > ombraMinima;

@@ -77,6 +77,8 @@ namespace Arrg.Gioco
         /// <summary>Forge e camini si accendono a mattina prestissimo e di notte sono spenti.</summary>
         public bool FuochiAccesi => Ora >= 4.5f && Ora < 21;
 
+        /// <summary>Le luci che si muovono con la gente.</summary>
+        public List<(Vector3 posto, float area)> mobili;
         readonly List<(float via, Vector3 posto, Vector3 verso, float area)> vicine = new List<(float, Vector3, Vector3, float)>();
 
         /// <summary>Poche luci vere, quelle più vicine a ciò che si guarda. Da lontano bastano i vetri accesi.</summary>
@@ -93,6 +95,8 @@ namespace Arrg.Gioco
                     var via = (posto - qui).sqrMagnitude;
                     if (via < arriva * arriva) vicine.Add((via, posto, verso, area));
                 }
+                // Una lanterna portata a mano illumina i passi di chi la porta.
+                if (mobili != null) foreach (var (posto, area) in mobili) vicine.Add(((posto - qui).sqrMagnitude, posto, Vector3.zero, area));
                 vicine.Sort((a, b) => a.via.CompareTo(b.via));
             }
             for (var i = 0; i < Mathf.Max(lampade.Count, Mathf.Min(vicine.Count, maxLampade)); i++)

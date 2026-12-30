@@ -1,0 +1,835 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Arrg.Regole.Isole
+{
+    /// <summary>Cosa succede a quest'ora in un porto.</summary>
+    public struct Hour
+    {
+        public bool rest;
+        /// <summary>Si lavora alla produzione principale, e al passaggio successivo.</summary>
+        public bool work, step;
+        /// <summary>C'è una nave al molo.</summary>
+        public bool ship;
+    }
+
+    /// <summary>Chi abita un porto: ognuno ha un mestiere, una casa e una giornata. Qui non c'è niente di disegnato, così si può provare da solo.</summary>
+    public sealed class Townsfolk : IGround
+    {
+        /// <summary>Quanto la falce arriva davanti ai piedi.</summary>
+        const double Blade = 1.2;
+        /// <summary>Le due corsie del portone del magazzino: si entra da una, si esce dall'altra.</summary>
+        const double Gate = 0.78;
+        /// <summary>Covoni a terra al massimo: oltre, chi falcia si ferma a portarli via.</summary>
+        const int Most = 9;
+        /// <summary>Dopo un'assenza si rifanno in fretta gli ultimi secondi, così nessuno compare dal nulla.</summary>
+        const double CatchUp = 75, CatchStep = 0.25;
+        /// <summary>Altezza del terreno da cui in su si cammina all'asciutto.</summary>
+        const double DryLand = 0.6;
+        /// <summary>L'incudine davanti al fabbro, il vaso davanti a chi annaffia, il tronco davanti al boscaiolo: quanto sono avanti.</summary>
+        public const double AnvilAhead = 0.6, PotAhead = 0.98, LogAhead = 0.85;
+        /// <summary>I colori di ciò che salta via lavorando.</summary>
+        public const int Dust = 0xcdb48c, Drops = 0x9fd4e6, Splinters = 0xe3bd82, Shards = 0xb9c6cf, Sparks = 0xffb040;
+        const int Fallen = 26;
+
+        /// <summary>Un fascio appena falciato, che aspetta chi lo porti via.</summary>
+        public sealed class Sheaf { public Pt at, local; public Crop crop; public double yaw; public bool taken; }
+        /// <summary>Le foglie cadute davanti a una porta, in attesa della scopa.</summary>
+        public sealed class Leaf { public Pt at; public double since, turn; }
+        public sealed class House
+        {
+            public Pt door, inner;
+            public double yaw, y;
+            /// <summary>Dove si sta per annaffiare i fiori, se c'è posto.</summary>
+            public Pt? stand;
+            public Pt pot;
+            public double potYaw;
+            /// <summary>Quante persone stanno passando dalla porta.</summary>
+            public int busy;
+            /// <summary>Quando è uscito l'ultimo.</summary>
+            internal double left = -9;
+            /// <summary>Chi sta tornando: gli si lascia libera la porta.</summary>
+            internal readonly HashSet<Person> bound = new HashSet<Person>();
+        }
+        /// <summary>L'incudine di un artigiano, di fianco alla bottega.</summary>
+        public sealed class Bench { public Pt spot; public double yaw; public Person smith; }
+
+        public readonly Quarter quarter;
+        public readonly Land land;
+        public readonly List<Person> people = new List<Person>();
+        public readonly List<Crop> crops = new List<Crop>();
+        public readonly List<Sheaf> sheaves = new List<Sheaf>();
+        public readonly List<Leaf> leaves = new List<Leaf>();
+        public readonly List<House> houses = new List<House>();
+        public readonly List<Bench> benches = new List<Bench>();
+        /// <summary>La fonderia e il carrello, se il porto li ha.</summary>
+        public Forge forge;
+        public Minecart cart;
+        public double clock;
+
+        /// <summary>Salta via qualcosa: da chi, e di che colore.</summary>
+        public Action<Person, int> chip;
+        readonly Random random;
+        readonly Good? good;
+        readonly HashSet<(int, int)> claimed = new HashSet<(int, int)>();
+        /// <summary>Chi aspetta compagnia per parlare, e chi gli sta andando incontro.</summary>
+        readonly List<Person> lonely = new List<Person>();
+        readonly Dictionary<Person, Person> met = new Dictionary<Person, Person>();
+        readonly List<Prop> added = new List<Prop>();
+        bool forgeStep;
+        Hour hour;
+        double behind = CatchUp, seen = double.NaN;
+
+        public Crowd Crowd { get; }
+
+        public Townsfolk(Quarter quarter, Land land, Crowd crowd, int day = 0)
+        {
+            turn = day; this.quarter = quarter; this.land = land; Crowd = crowd;
+            var port = quarter.port;
+            Pt site = quarter.site;
+            var yaw = quarter.yaw;
+            random = new Random(port.id * 7919 + 17 + day);
+            foreach (var home in land.Homes(quarter))
+            {
+                var y = land.Ground(home.at);
+                if (y < 0.35) continue;
+                var plan = Land.PlanOf(Land.HouseModel(home.at, port.owner));
+                Pt At(double side, double ahead) => Land.Facing(home.at, home.yaw, side, ahead);
+                var house = new House { door = At(plan.off, plan.d / 2 + 1.3), inner = At(plan.off, plan.d / 2 - 0.15), yaw = home.yaw, y = y };
+                // I vasi stanno di fianco alla casa, dal lato opposto alla porta. Chi annaffia sta davanti.
+                var side = -Math.Sign(plan.off) * (plan.w / 2 + 0.55);
+                house.pot = At(side, plan.d / 2 - 0.4);
+                house.potYaw = home.yaw + Math.PI;
+                var stand = At(side, plan.d / 2 - 0.4 + PotAhead);
+                if (land.Free(stand) && !land.obstacles.Hit(house.pot.x, house.pot.z, 0.2)) house.stand = stand;
+                houses.Add(house);
+            }
+            // Senza case all'asciutto si dorme in magazzino.
+            if (houses.Count == 0) houses.Add(new House { door = Yard, inner = Yard, yaw = yaw, y = land.Ground(Yard) });
+            good = port.makes?.good ?? port.turns?.to;
+
+            foreach (var plot in land.Plots(quarter))
+            {
+                var crop = new Crop(plot);
+                crops.Add(crop);
+                // Le file sono a punti diversi: qualcuna è appena falciata, qualcuna ricresce.
+                for (var row = 0; row < 6; row++) crop.Started(row, 0, (3 - row / 2) * 50);
+            }
+            Pt Front(double side, double ahead) => Land.Facing(site, yaw, side, ahead);
+            var work = quarter.work;
+            if (crops.Count > 0)
+            {
+                for (var i = 0; i < 2; i++) { var turn = i; Hire(me => ReapField(me, turn), Trade.Field); }
+                for (var i = 0; i < 3; i++) Hire(GatherSheaf, Trade.Field);
+            }
+            else if (work == Work.Lumber)
+            {
+                foreach (var stump in land.props.Where(p => p.kind == PropKind.Stump && M.Distance(p.At, site) < 16).Take(3).ToList())
+                    if (LogSpot(stump.At) is (Pt spot, Pt face)) Hire(me => Chop(me, spot, face), Trade.Rough);
+            }
+            else if (work == Work.Spring)
+                for (var i = 0; i < 4; i++) { var k = i; Hire(me => Fetch(me, k % 2 == 1 ? Front(4.4, 4.6) : Front(-1.5 - k, 5.4), k % 2 == 1 ? Front(6, 2.6) : Front(-1, 0)), Trade.Rough); }
+            else if (work == Work.Mine)
+            {
+                cart = new Minecart();
+                Hire(PushCart, Trade.Mine);
+                Hire(DigInside, Trade.Mine);
+                foreach (var ahead in new[] { -1.0, 1.0 }) Hire(me => Scoop(me, Front(Minecart.Spill.x - 1.9, Minecart.Spill.z + ahead), Front(Minecart.Spill.x, Minecart.Spill.z)), Trade.Mine);
+                // Chi stacca la vena a cielo aperto batte sulla parete, accanto all'ingresso.
+                Hire(me => Stand(me, Gesture.Pick, Front(6, 3.1), Front(4.8, 1.6), false, true, Shards), Trade.Mine);
+            }
+            else if (work == Work.Craft)
+            {
+                var raw = port.turns == null ? new Good[0] : new[] { port.turns.from };
+                if (good == Good.Ingot) Smelt(site, raw, false);
+                else
+                {
+                    AddBench(Front(3.4, 6), good, false);
+                    AddBench(Front(-5, 6.4), good, false);
+                    for (var i = 0; i < 3; i++) { var k = i; Hire(me => Supply(me, Front(0.6 + k * 0.95, 6.4), Front(0.6, 0), raw, good, false)); }
+                }
+            }
+            else if (work == Work.Lighthouse)
+            {
+                Hire(me => Stand(me, Gesture.Broom, Land.Facing(site, port.dockHeading, 2, 4), site, false, false, Dust));
+                var mill = quarter.At(Land.MillAt.inland, Land.MillAt.side);
+                if (good != null) for (var i = 0; i < 3; i++) { var k = i; Hire(me => Supply(me, Land.Facing(mill, yaw, k - 1, 4.4), mill, port.turns == null ? new Good[0] : new[] { port.turns.from }, good, false)); }
+            }
+            if (quarter.annex != null && port.step != null)
+            {
+                Pt By(double side, double ahead) => Land.Facing(quarter.annex.spot, yaw, side, ahead);
+                var raw = port.step.from.Select(f => f.good).ToArray();
+                var to = port.step.to;
+                var built = port.Level(WorksId.Step) > 0;
+                if (to == Good.Ingot && built) Smelt(quarter.annex.spot, raw, true);
+                else
+                {
+                    for (var i = 0; i < 2; i++) { var k = i; Hire(me => Supply(me, By(0.6 + k * 1.0, 6), quarter.annex.spot, raw, to, true)); }
+                    if (built) AddBench(By(-2.8, 6), to, true);
+                }
+            }
+            if (port.shipyard)
+                foreach (var (ahead, side) in new[] { (-1.0, 7.4), (2.0, -7.4) })
+                    AddSaw(Dry(quarter.slip + ahead, Land.SlipSide + side), port.dockHeading, false, false);
+            for (var i = 0; i < 2; i++) { var k = i; Hire(me => LoadShip(me, k), Trade.Rough); }
+            Hire(Fish, Trade.Rough);
+            Hire(SweepDoor, Trade.None, true);
+            Hire(Idle, Trade.None, false);
+            Hire(Idle, Trade.None, true);
+            for (var i = 0; i < 2; i++) Hire(me => Play(me), Trade.Child);
+            Hire(null, Trade.Watch, false);
+            // Incudini e forme sono ostacoli nuovi.
+            land.walks.Forget();
+        }
+
+        /// <summary>Se ne vanno tutti: il porto ha cambiato padrone o si è costruito qualcosa.</summary>
+        public void Leave()
+        {
+            foreach (var p in people) Crowd.Leave(p);
+            foreach (var p in added) land.obstacles.Remove(p);
+            if (added.Count > 0) land.walks.Forget();
+        }
+
+        /// <summary>Si chiama solo per i porti vicini a chi guarda: negli altri non si muove nessuno. Vero se è tutto pronto da disegnare. `patience` dice se c'è ancora tempo per recuperare.</summary>
+        public bool Update(double time, double dt, Hour now, Func<bool> patience = null)
+        {
+            hour = now;
+            if (!double.IsNaN(seen) && time - seen > 3) behind = Math.Min(CatchUp, time - seen);
+            seen = time;
+            foreach (var p in people) Crowd.Mark(time, p);
+            if (behind > 0)
+            {
+                do { Tick(CatchStep, false); behind -= CatchStep; } while (behind > 0 && (patience == null || patience()));
+                if (behind > 0) return false;
+            }
+            Tick(dt, true);
+            return true;
+        }
+
+        void Tick(double dt, bool live)
+        {
+            clock += dt;
+            foreach (var crop in crops) crop.Update(clock, dt);
+            cart?.Tick(dt);
+            forge?.Tick(dt, forgeStep ? hour.step : hour.work);
+            foreach (var p in people) p.Update(dt, this, live ? chip : null);
+        }
+
+        // --- Il terreno ---
+
+        public List<Pt> Reach(Pt a, Pt b) => land.walks.Path(a, land.obstacles.Free(b, Land.Elbows));
+
+        /// <summary>Dove si poggiano i piedi: il ponte del molo, il pavimento del magazzino oppure il terreno.</summary>
+        public double Floor(Pt p)
+        {
+            var port = quarter.port;
+            double sin = Math.Sin(port.dockHeading), cos = Math.Cos(port.dockHeading), dx = p.x - port.dock.x, dz = p.z - port.dock.z;
+            var ground = land.Ground(p);
+            if (cart != null)
+            {
+                // Dentro la galleria il pavimento sale.
+                double mx = p.x - quarter.site.x, mz = p.z - quarter.site.z;
+                var deep = mx * Math.Sin(quarter.yaw) + mz * Math.Cos(quarter.yaw);
+                if (deep < 2.3 && Math.Abs(mx * Math.Cos(quarter.yaw) - mz * Math.Sin(quarter.yaw)) < 1.5) ground += Minecart.Climb(deep);
+            }
+            if (-(dx * sin + dz * cos) - 9 < 5.2 && Math.Abs(dx * cos - dz * sin) < 1.8) return Math.Max(ground, Land.Deck);
+            var depot = quarter.depot;
+            return depot != null && M.Distance(p, depot.spot) < 2.4 ? ground + 0.22 : ground;
+        }
+
+        public bool Open(Pt p, double heading)
+        {
+            double sin = Math.Sin(heading), cos = Math.Cos(heading);
+            for (var ahead = 0.0; ahead < 2; ahead += 0.8)
+                if (land.obstacles.Hit(p.x + sin * ahead - cos * Person.Right, p.z + cos * ahead + sin * Person.Right, Land.Elbows + 0.2)) return false;
+            return true;
+        }
+        bool IGround.Dry(Pt p) => !land.obstacles.Hit(p.x, p.z, 0.25) && Floor(p) > 0.35;
+
+        /// <summary>Un punto del paese all'asciutto: dove la costa rientra si va verso l'interno.</summary>
+        Pt Dry(double inland, double side)
+        {
+            var spot = quarter.At(inland, side);
+            for (var more = 1; more < 24 && land.Ground(spot) < DryLand; more++) spot = quarter.At(inland + more, side);
+            return spot;
+        }
+        Pt Yard => quarter.depot?.yard ?? Dry(18, 3);
+
+        void Block(Pt at, double trunk)
+        {
+            var prop = new Prop { x = at.x, z = at.z, trunk = trunk };
+            added.Add(prop);
+            land.obstacles.Add(prop);
+        }
+
+        // --- Chi c'è ---
+
+        readonly int turn;
+        Person Hire(Func<Person, IEnumerable<Act>> day, Trade trade = Trade.None, bool? woman = null)
+        {
+            var id = people.Count;
+            var seed = quarter.port.id * 31 + id + turn * 1000;
+            var luck = Noise.Hash(seed, 5, 0);
+            // Dove si scava, si batte il ferro o si sollevano pesi i modelli sono uomini.
+            var her = woman ?? (trade == Trade.None && Noise.Hash(seed, 1, 77) < 0.5);
+            var me = new Person(trade, luck, (trade == Trade.Child ? 0.94 : 0.96) + Noise.Hash(seed, 3, 77) * 0.08, her);
+            var home = houses[id % houses.Count];
+            me.Place(home.inner, home.y);
+            me.routine = (trade == Trade.Watch ? Watch(me, home) : Live(me, home, day)).GetEnumerator();
+            people.Add(me);
+            Crowd.Join(me);
+            return me;
+        }
+
+        /// <summary>Un tronco e il suo boscaiolo accanto a un ceppo, dove c'è posto per tutti e due.</summary>
+        (Pt spot, Pt face)? LogSpot(Pt stump)
+        {
+            for (var k = 0; k < 16; k++)
+            {
+                double a = k / 16.0 * M.TAU, r = 1.7;
+                var spot = new Pt(stump.x + Math.Sin(a) * r, stump.z + Math.Cos(a) * r);
+                // Si lavora di fianco al ceppo, mai con il tronco sopra.
+                var turn = a + Math.PI / 2;
+                if (Fits(spot, turn, LogAhead, 0.6)) return (spot, Land.Facing(spot, turn, 0, 2));
+            }
+            return null;
+        }
+        /// <summary>C'è posto per chi lavora e per ciò che ha davanti?</summary>
+        bool Fits(Pt spot, double turn, double ahead, double room)
+        {
+            var work = Land.Facing(spot, turn, 0, ahead);
+            return land.Free(spot) && !land.obstacles.Hit(work.x, work.z, room) && land.Ground(work) > DryLand && Math.Abs(land.Ground(work) - land.Ground(spot)) < 0.3;
+        }
+
+        /// <summary>Un artigiano al suo banco, di fianco alla bottega: chi lavora il legno sega, gli altri battono sull'incudine.</summary>
+        void AddBench(Pt spot, Good? makes, bool step)
+        {
+            if (makes == Good.Plank || makes == Good.Rum) { AddSaw(spot, quarter.yaw + Math.PI / 2, true, step); return; }
+            var yaw = quarter.yaw;
+            var stand = Land.Facing(spot, yaw, 0, AnvilAhead);
+            if (land.obstacles.Hit(spot.x, spot.z, 0.35) || !land.Free(stand)) return;
+            Block(spot, 0.2);
+            var bench = new Bench { spot = spot, yaw = yaw + Math.PI };
+            benches.Add(bench);
+            bench.smith = Hire(me => Stand(me, Gesture.Hammer, stand, spot, step, true, Sparks), Trade.Fire);
+        }
+
+        /// <summary>Chi sega un tronco sui cavalletti: cerca lì attorno un posto dove ci stia tutto.</summary>
+        void AddSaw(Pt near, double yaw, bool job, bool step)
+        {
+            for (var r = 0.0; r < 5; r += 0.8)
+                for (var k = 0; k < (r == 0 ? 1 : 10); k++)
+                    for (var t = 0; t < 4; t++)
+                    {
+                        var spot = new Pt(near.x + Math.Sin(k * 0.628) * r, near.z + Math.Cos(k * 0.628) * r);
+                        var turn = yaw + t * Math.PI / 2;
+                        if (!Fits(spot, turn, 1.3, 0.95)) continue;
+                        Hire(me => Stand(me, Gesture.Saw, spot, Land.Facing(spot, turn, 0, 2), step, job, Splinters), Trade.Rough);
+                        return;
+                    }
+        }
+
+        /// <summary>La fonderia: chi porta il minerale, chi cola, chi svuota le forme sotto la tettoia e chi da lì porta tutto in magazzino.</summary>
+        void Smelt(Pt spot, Good[] raw, bool step)
+        {
+            var f = forge = new Forge(spot, quarter.yaw);
+            forgeStep = step;
+            // Canale e forme sono bassi, ma nessuno ci deve passare: scottano.
+            for (var x = -3.4; x <= -0.55; x += 0.7) for (var z = 2.6; z <= 5.85; z += 0.8) Block(f.Place(x, z), 0.56);
+            Hire(me => Supply(me, f.Place(-5.6, 6.6), f.Place(-4.8, 3), raw, null, step), Trade.Fire);
+            Hire(me => Stand(me, Gesture.Ladle, f.Place(-4.9, 5), f.Place(-3, 4.55), step, true, Sparks), Trade.Fire);
+            Hire(me => Unmold(me, f), Trade.Fire);
+            for (var i = 0; i < 2; i++) { var k = i; Hire(me => Clear(me, f, k), Trade.Fire); }
+        }
+
+        // --- Le giornate ---
+
+        /// <summary>La vita di una persona: di giorno il suo mestiere, di notte a casa.</summary>
+        IEnumerable<Act> Live(Person me, House home, Func<Person, IEnumerable<Act>> day)
+        {
+            for (;;)
+            {
+                // Ognuno si sveglia con i suoi tempi.
+                yield return Act.Inside(1 + me.luck * 14, () => !hour.rest && Vacant(home));
+                foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
+                while (!hour.rest) foreach (var a in day(me)) yield return a;
+                yield return Act.Do(Gesture.Wait, me.luck * 6);
+                foreach (var a in Knock(me, home)) yield return a;
+                me.load = Load.None;
+                foreach (var a in Cross(me, home, Within(me.At, home) ? me.At : home.door, home.inner)) yield return a;
+            }
+        }
+
+        /// <summary>Il guardiano dorme di giorno. Quando gli altri sono a casa gira per il paese con la lanterna, dal molo alle botteghe.</summary>
+        IEnumerable<Act> Watch(Person me, House home)
+        {
+            for (;;)
+            {
+                yield return Act.Inside(12 + me.luck * 10, () => hour.rest && Vacant(home));
+                foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
+                for (var i = 0; hour.rest; i++)
+                {
+                    var stop = i % 4 == 0 ? quarter.At(4.8, 0) : i % 4 == 1 ? Dry(13, 1) : i % 4 == 2 ? Yard : Land.Facing(quarter.site, quarter.yaw, 1.5, 7.5);
+                    yield return Act.To(stop, 0.95);
+                    yield return Act.Do(Gesture.Wait, 4 + me.luck * 4);
+                }
+                foreach (var a in Knock(me, home)) yield return a;
+                foreach (var a in Cross(me, home, Within(me.At, home) ? me.At : home.door, home.inner)) yield return a;
+            }
+        }
+
+        /// <summary>Si può uscire: davanti non c'è nessuno, e nessuno sta per entrare.</summary>
+        bool Vacant(House home)
+        {
+            // Se un altro ha appena avuto il permesso di uscire, si aspetta che sia fuori.
+            if (clock - home.left < 2 || !Crowd.Vacant(home.inner, 0.45) || !Crowd.Vacant(home.door, 0.45)) return false;
+            foreach (var o in home.bound) if (!o.hidden && M.Distance(o.At, home.door) < 4) return false;
+            home.left = clock;
+            return true;
+        }
+
+        /// <summary>Torna a casa e aspetta che la porta sia libera.</summary>
+        IEnumerable<Act> Knock(Person me, House home)
+        {
+            home.bound.Add(me);
+            yield return Act.To(Land.Facing(home.door, home.yaw, 0, 0.9));
+            // Chi facendo posto è finito nel vano della porta entra per primo: da lì non potrebbe scansarsi.
+            while (home.busy > 0 && !Within(me.At, home)) yield return Act.Do(Gesture.Wait, 0.4, home.door);
+        }
+
+        /// <summary>Ha già passato la soglia?</summary>
+        static bool Within(Pt me, House home)
+        {
+            double dx = home.inner.x - home.door.x, dz = home.inner.z - home.door.z, ax = me.x - home.door.x, az = me.z - home.door.z;
+            var far = Math.Max(M.Hypot(dx, dz), 1e-3);
+            return (ax * dx + az * dz) / far > 0.15 && Math.Abs(ax * dz - az * dx) / far < 0.6;
+        }
+
+        /// <summary>Passa dalla porta di casa, che resta aperta finché serve.</summary>
+        IEnumerable<Act> Cross(Person me, House home, Pt from, Pt to)
+        {
+            home.busy++;
+            yield return Act.File(1.3, from, to);
+            home.busy--;
+            home.bound.Remove(me);
+        }
+
+        /// <summary>Entra in magazzino, posa ciò che ha in mano e prende `take`.</summary>
+        IEnumerable<Act> Store(Person me, Load take)
+        {
+            // Calata la sera le consegne aspettano il mattino.
+            if (hour.rest) yield break;
+            var depot = quarter.depot;
+            if (depot == null)
+            {
+                yield return Act.To(Yard);
+                yield return Act.Do(me.load.Any ? Gesture.Drop : Gesture.Lift, 1.6);
+                me.load = take;
+                yield break;
+            }
+            // Una corsia per entrare e una per uscire: dentro si posa da una parte e si prende dall'altra, uno alla volta.
+            Pt At(double side, double ahead) => Land.Facing(depot.spot, depot.yaw, side * Gate, ahead);
+            var queue = Crowd.At(depot);
+            // Chi trova altri davanti fa la fila lungo la facciata, e avanza quando tocca a lui.
+            // La fila sta dalla parte asciutta.
+            bool Good(int side) { for (var i = 0; i < 4; i++) if (land.Ground(At(side * (3.4 + i * 1.5), 3.7)) < DryLand) return false; return true; }
+            var row = Good(1) || !Good(-1) ? 1 : -1;
+            Pt Slot(int i) { while (i > 0 && land.Ground(At(row * (3.4 + i * 1.5), 3.7)) < DryLand) i--; return At(row * (3.4 + i * 1.5), 3.7); }
+            if (Crowd.Awake(queue.line) > 0 || Crowd.Awake(queue.busy) > 2) yield return Act.To(Slot(Crowd.Awake(queue.line)));
+            queue.line.Add(me);
+            var waits = 0;
+            for (var place = -1; ;)
+            {
+                var now = Crowd.Awake(queue.line, me);
+                if (now <= 0 && Crowd.Awake(queue.busy) < 3) break;
+                if (now != place && place >= 0) yield return Act.To(Slot(now));
+                else
+                {
+                    yield return Act.Do(Gesture.Wait, 0.5, At(0, 3));
+                    // Di sera non si aspetta all'infinito: la consegna si fa domani.
+                    if (hour.rest && ++waits > 50) { queue.line.Remove(me); yield break; }
+                }
+                place = now;
+            }
+            queue.line.Remove(me);
+            queue.busy.Add(me);
+            yield return Act.To(At(1, 3.7));
+            yield return Act.File(0, At(1, 3.4), At(1, 0.2));
+            if (me.load.Any)
+            {
+                me.load = Load.None;
+                yield return Act.Do(Gesture.Drop, 1.6, At(1, -3), -1, true);
+            }
+            yield return Act.File(0, At(1, 0.2), At(-1, 0.2));
+            if (take.Any)
+            {
+                yield return Act.Do(Gesture.Lift, 1.6, At(-1, -3), -1, true);
+                me.load = take;
+            }
+            yield return Act.File(0, At(-1, 0.2), At(-1, 3.4));
+            queue.busy.Remove(me);
+        }
+
+        /// <summary>Senza lavoro c'è sempre qualcosa da fare: le piante di casa, la spesa, due chiacchiere se c'è con chi.</summary>
+        IEnumerable<Act> Idle(Person me)
+        {
+            // Calata la sera non si comincia più niente: si va a casa.
+            if (hour.rest) yield break;
+            var host = lonely.Find(p => p != me);
+            if (host != null)
+            {
+                lonely.Remove(host);
+                met[host] = me;
+                yield return Act.To(new Pt(host.x + 0.9, host.z + 0.6));
+                met.Remove(host);
+                yield return Act.Do(Gesture.Talk, 12, host.At);
+                yield break;
+            }
+            var home = houses[people.IndexOf(me) % houses.Count];
+            var luck = random.NextDouble();
+            if (luck < 0.45 && home.stand is Pt stand && me.trade == Trade.None && me.woman)
+            {
+                yield return Act.To(stand);
+                if (M.Distance(me.At, stand) < 0.4) yield return Act.Do(Gesture.Can, 8 + me.luck * 5, home.pot, Drops);
+                yield break;
+            }
+            if (luck < 0.8)
+            {
+                foreach (var a in Store(me, Load.Of(Good.Food))) yield return a;
+                if (hour.rest) yield break;
+                foreach (var a in Knock(me, home)) yield return a;
+                foreach (var a in Cross(me, home, home.door, home.inner)) yield return a;
+                me.load = Load.None;
+                yield return Act.Inside(6 + me.luck * 10, () => Vacant(home));
+                foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
+                yield break;
+            }
+            yield return Act.To(Dry(12 + me.luck * 9, me.luck < 0.5 ? 3.8 : -3.2));
+            lonely.Add(me);
+            for (var i = 0; i < 6 && lonely.Contains(me); i++) yield return Act.Do(Gesture.Wait, 1);
+            if (lonely.Remove(me)) yield break;
+            // Qualcuno sta arrivando: lo si aspetta e si chiacchiera guardandosi in faccia.
+            met.TryGetValue(me, out var guest);
+            while (guest != null && met.ContainsKey(me)) yield return Act.Do(Gesture.Wait, 0.5, guest.At);
+            yield return Act.Do(Gesture.Talk, 12, guest?.At);
+        }
+
+        /// <summary>Falcia due file per volta camminandoci in mezzo, e lascia i covoni dietro di sé.</summary>
+        IEnumerable<Act> ReapField(Person me, int turn)
+        {
+            if (!hour.work) { foreach (var a in Idle(me)) yield return a; yield break; }
+            if (sheaves.Count(s => !s.taken) >= Most) { foreach (var a in GatherSheaf(me)) yield return a; yield break; }
+            // Prima il campo suo, poi quelli degli altri.
+            for (var k = 0; k < crops.Count; k++)
+            {
+                var which = (turn + k) % crops.Count;
+                var crop = crops[which];
+                var row = -1;
+                for (var i = 0; i < crop.rows.Length && row < 0; i += 2) if (crop.Ripe(i) && crop.Ripe(i + 1) && !claimed.Contains((which, i)) && crop.rows[i].Count + (i + 1 < crop.rows.Length ? crop.rows[i + 1].Count : 0) > 0) row = i;
+                if (row < 0) continue;
+                claimed.Add((which, row));
+                double low = double.PositiveInfinity, high = double.NegativeInfinity;
+                for (var i = row; i < row + 2 && i < crop.rows.Length; i++) foreach (var p in crop.rows[i]) { low = Math.Min(low, p.x); high = Math.Max(high, p.x); }
+                var z = Crop.RowAt(row + 0.5);
+                var way = Nearer(me, crop) > 0 ? -1 : 1;
+                var cotton = crop.kind == Work.Cotton;
+                var ahead = cotton ? 0.5 : Blade;
+                Pt Spot(int side, double? at = null) => crop.World(crop.Margin(side, at));
+                var start = crop.Margin(-way).x;
+                // Ci si ferma quando la lama arriva sull'ultima pianta, non quando ci arrivano i piedi.
+                var stop = (way < 0 ? low : high) - way * (ahead - 0.15);
+                yield return Act.To(Spot(-way));
+                yield return Act.Along(0, Spot(-way), Spot(-way, z));
+                double cut = start, longish = high - low;
+                var dropped = 0;
+                var reap = Act.Along(Person.Reap * (cotton ? 0.8 : 1), crop.World(start, z), crop.World(stop, z));
+                reap.gesture = cotton ? Gesture.Gather : crop.kind == Work.Cane ? Gesture.Cut : Gesture.Scythe;
+                reap.each = gone =>
+                {
+                    var edge = start + way * (gone + ahead * Math.Min(1, gone));
+                    if (Math.Abs(edge - cut) > 0.12)
+                    {
+                        for (var r = row; r < row + 2; r++) crop.Reap(r, cut, edge, clock);
+                        cut = edge;
+                    }
+                    // Due covoni per fila, di lato a dove è già passato.
+                    if (dropped >= 2 || gone <= longish * (dropped > 0 ? 0.8 : 0.4)) return;
+                    dropped++;
+                    var local = new Pt(start + way * (gone - 1), z - 0.5);
+                    sheaves.Add(new Sheaf { at = crop.World(local), crop = crop, local = local, yaw = Noise.Hash(gone, row) * 6 });
+                };
+                yield return reap;
+                for (var r = row; r < row + 2; r++) crop.Reap(r, crop.area.x0, crop.area.x1 + 0.2, clock);
+                claimed.Remove((which, row));
+                yield return Act.Do(Gesture.Wait, 1.5 + me.luck * 2);
+                yield return Act.Along(0, crop.World(stop, z), Spot(way, z), Spot(way));
+                yield break;
+            }
+            foreach (var a in Idle(me)) yield return a;
+        }
+
+        /// <summary>Da che capo di un campo conviene entrare: -1 o 1.</summary>
+        static int Nearer(Person me, Crop crop) => M.Distance(crop.World(crop.Margin(-1)), me.At) < M.Distance(crop.World(crop.Margin(1)), me.At) ? -1 : 1;
+
+        /// <summary>Raccoglie il covone più vicino e lo porta in magazzino.</summary>
+        IEnumerable<Act> GatherSheaf(Person me)
+        {
+            if (!hour.work) { foreach (var a in Idle(me)) yield return a; yield break; }
+            Sheaf sheaf = null;
+            foreach (var s in sheaves) if (!s.taken && (sheaf == null || M.Distance(s.at, me.At) < M.Distance(sheaf.at, me.At))) sheaf = s;
+            if (sheaf == null) { yield return Act.Do(Gesture.Wait, 3); yield break; }
+            sheaf.taken = true;
+            var crop = sheaf.crop;
+            var edge = crop.Margin(sheaf.local.x * 2 < crop.area.x0 + crop.area.x1 ? -1 : 1);
+            var way = new[] { crop.World(edge), crop.World(edge.x, sheaf.local.z + 0.5), crop.World(sheaf.local.x, sheaf.local.z + 0.6) };
+            yield return Act.To(way[0]);
+            yield return Act.Along(0, way);
+            yield return Act.Do(Gesture.Fill, 1.4, sheaf.at);
+            sheaves.Remove(sheaf);
+            me.load = Load.Of(good ?? Good.Grain);
+            yield return Act.Along(Person.Laden, way[2], way[1], way[0]);
+            foreach (var a in Store(me, Load.None)) yield return a;
+        }
+
+        /// <summary>Spacca un tronco, poi se lo porta via in spalla.</summary>
+        IEnumerable<Act> Chop(Person me, Pt spot, Pt face)
+        {
+            if (!hour.work) { foreach (var a in Idle(me)) yield return a; yield break; }
+            yield return Act.To(spot);
+            yield return Act.Do(Gesture.Axe, 16 + me.luck * 8, face, Splinters);
+            yield return Act.Do(Gesture.Lift, 1.5, face);
+            me.load = Load.Of(good ?? Good.Wood);
+            foreach (var a in Store(me, Load.None)) yield return a;
+        }
+
+        /// <summary>Riempie i secchi in un punto, e porta tutto in magazzino.</summary>
+        IEnumerable<Act> Fetch(Person me, Pt spot, Pt face)
+        {
+            if (!hour.work) { foreach (var a in Idle(me)) yield return a; yield break; }
+            yield return Act.To(spot);
+            me.load = Load.Of(good ?? Good.Water);
+            yield return Act.Do(Gesture.Fill, 5 + me.luck * 3, face);
+            foreach (var a in Store(me, Load.None)) yield return a;
+        }
+
+        /// <summary>Chi scava al buio: entra, sta dentro un bel po' ed esce a prendere aria.</summary>
+        IEnumerable<Act> DigInside(Person me)
+        {
+            if (!hour.work) { foreach (var a in Idle(me)) yield return a; yield break; }
+            Pt At(double x, double z) => Land.Facing(quarter.site, quarter.yaw, x, z);
+            foreach (var a in Enter(me, At(1.12, 6), At(1.12, -3))) yield return a;
+            yield return Act.Inside(35 + me.luck * 20, () => (cart.pusher == null || !hour.work) && Pass(me));
+            yield return Act.Along(1.4, At(1.12, -3), At(1.12, 6));
+            passage = null;
+            yield return Act.To(At(3.4, 7.5));
+            yield return Act.Do(Gesture.Wait, 6 + me.luck * 5);
+        }
+
+        Person passage;
+        /// <summary>Accanto ai binari si passa uno alla volta: chi entra aspetta chi esce, e viceversa.</summary>
+        bool Pass(Person me)
+        {
+            if (passage != null && passage != me) return false;
+            passage = me;
+            return true;
+        }
+        /// <summary>Entra nella galleria quando il passaggio è libero.</summary>
+        IEnumerable<Act> Enter(Person me, params Pt[] line)
+        {
+            var wait = Land.Facing(quarter.site, quarter.yaw, 3.4, 6.4);
+            yield return Act.To(wait);
+            while (!Pass(me)) yield return Act.Do(Gesture.Wait, 0.5, quarter.site);
+            yield return Act.To(line[0]);
+            yield return Act.Along(1.4, line);
+            passage = null;
+        }
+
+        /// <summary>Entra a piedi nella galleria, riempie il carrello, lo spinge fuori, lo ribalta e lo riporta dentro.</summary>
+        IEnumerable<Act> PushCart(Person me)
+        {
+            if (!hour.work) { foreach (var a in Idle(me)) yield return a; yield break; }
+            Pt At(double x, double z) => Land.Facing(quarter.site, quarter.yaw, x, z);
+            // Quanto si sta dietro al carrello.
+            const double back = 1.14;
+            foreach (var a in Enter(me, At(1.12, 6), At(1.12, -3), At(0, Minecart.In - back))) yield return a;
+            for (var trip = 0; trip < 4; trip++)
+            {
+                yield return Act.Inside(7 + me.luck * 3);
+                if (!hour.work || !cart.Room) { yield return Act.Inside(0, () => Pass(me)); break; }
+                cart.full = 1;
+                cart.pusher = me;
+                var push = Act.Along(1.0, At(0, Minecart.In - back), At(0, Minecart.Halt - back));
+                push.gesture = Gesture.Push;
+                push.each = gone => cart.z = Math.Max(cart.z, Math.Min(Minecart.Halt, Minecart.In + gone));
+                yield return push;
+                cart.z = Minecart.Halt;
+                cart.pusher = null;
+                cart.Tip();
+                yield return Act.Do(Gesture.Wait, Minecart.Tipping, At(0, Minecart.Halt), -1, true);
+                // Un giro attorno al carrello, e lo si riporta dentro spingendo dall'altra parte.
+                yield return Act.Along(0, At(0, Minecart.Halt - back), At(1.35, Minecart.Halt - 1.2), At(1.35, Minecart.Halt + 1.1), At(0, Minecart.Halt + back));
+                cart.pusher = me;
+                push = Act.Along(1.1, At(0, Minecart.Halt + back), At(0, Minecart.In + back));
+                push.gesture = Gesture.Push;
+                push.each = gone => cart.z = Math.Min(cart.z, Math.Max(Minecart.In, Minecart.Halt - gone));
+                yield return push;
+                cart.z = Minecart.In;
+                cart.pusher = null;
+            }
+            Pass(me);
+            yield return Act.Along(1.4, At(1.12, -3), At(1.12, 6));
+            passage = null;
+            yield return Act.To(At(3.4, 6.2));
+            yield return Act.Do(Gesture.Wait, 5 + me.luck * 5);
+        }
+
+        /// <summary>Spacca il minerale del mucchio accanto ai binari e lo porta in magazzino.</summary>
+        IEnumerable<Act> Scoop(Person me, Pt spot, Pt face)
+        {
+            if (!hour.work) { foreach (var a in Idle(me)) yield return a; yield break; }
+            if (M.Distance(me.At, spot) > 0.5) yield return Act.To(spot);
+            if (cart.heap < 1) { yield return Act.Do(Gesture.Wait, 1.5, face); yield break; }
+            yield return Act.Do(Gesture.Pick, 4.8 + me.luck * 3, face, Shards);
+            if (cart.heap < 1) yield break;
+            cart.heap--;
+            me.load = Load.Of(good ?? Good.Iron);
+            foreach (var a in Store(me, Load.None)) yield return a;
+        }
+
+        /// <summary>Lavora fermo al suo posto, e ogni tanto tira il fiato. `job` è falso per chi lavora anche se la bottega è ferma.</summary>
+        IEnumerable<Act> Stand(Person me, Gesture gesture, Pt spot, Pt face, bool step, bool job, int chips)
+        {
+            if (job && !(step ? hour.step : hour.work)) { foreach (var a in Idle(me)) yield return a; yield break; }
+            if (M.Distance(me.At, spot) > 0.12) yield return Act.To(spot);
+            // Se il posto è occupato si aspetta invece di lavorare storti.
+            if (M.Distance(me.At, spot) > 0.35) { yield return Act.Do(Gesture.Wait, 2, face); yield break; }
+            yield return Act.Do(gesture, 8 + me.luck * 9, face, chips);
+            yield return Act.Do(Gesture.Wait, 2 + me.luck * 2, face);
+        }
+
+        /// <summary>Toglie dalle forme i lingotti freddi e li accatasta sotto la tettoia.</summary>
+        IEnumerable<Act> Unmold(Person me, Forge f)
+        {
+            Pt corner = f.Place(0.7, 6.7), inside = f.Place(Forge.Pile.x - 0.5, Forge.Pile.z + 1.75), bend = f.Place(1.2, 3.4), pile = f.Place(Forge.Pile.x, Forge.Pile.z);
+            var mold = f.Full ? -1 : f.Ready();
+            if (M.Distance(me.At, corner) > 1) yield return Act.To(corner);
+            if (mold < 0)
+            {
+                // Mentre il metallo si raffredda non c'è da avere fretta.
+                yield return Act.Do(Gesture.Wait, 1.5, f.Place(-2, 5.4));
+                yield break;
+            }
+            Pt stand = f.Place(Forge.Molds[mold], 6.8), face = f.Place(Forge.Molds[mold], 5.4);
+            yield return Act.Along(0, me.At, stand);
+            yield return Act.Do(Gesture.Lift, 1.2, face);
+            f.Take(mold);
+            me.load = Load.Of(Good.Ingot);
+            yield return Act.Along(1.5, stand, corner, bend, inside);
+            me.load = Load.None;
+            yield return Act.Do(Gesture.Drop, 0.9, pile);
+            f.pile++;
+            yield return Act.Along(0, inside, bend, corner);
+        }
+
+        /// <summary>Dalla tettoia al magazzino, un lingotto per volta.</summary>
+        IEnumerable<Act> Clear(Person me, Forge f, int i)
+        {
+            if (f.pile == 0) { foreach (var a in Idle(me)) yield return a; yield break; }
+            Pt street = f.Place(5.4 + i * 0.95, 5.4), inside = f.Place(Forge.Pile.x + 0.7 + i * 0.95, Forge.Pile.z + 1.8);
+            yield return Act.To(street);
+            yield return Act.Along(0, street, inside);
+            yield return Act.Do(Gesture.Lift, 1.3, f.Place(Forge.Pile.x, Forge.Pile.z));
+            if (f.pile > 0) { f.pile--; me.load = Load.Of(Good.Ingot); }
+            yield return Act.Along(0, inside, street);
+            if (me.load.Any) foreach (var a in Store(me, Load.None)) yield return a;
+        }
+
+        /// <summary>Porta gli ingredienti dal magazzino alla bottega, e il prodotto dalla bottega al magazzino.</summary>
+        IEnumerable<Act> Supply(Person me, Pt spot, Pt face, Good[] from, Good? to, bool step)
+        {
+            if (!(step ? hour.step : hour.work)) { foreach (var a in Idle(me)) yield return a; yield break; }
+            foreach (var a in Store(me, from.Length > 0 ? Load.Of(from[(int)clock % from.Length]) : Load.None)) yield return a;
+            yield return Act.To(spot);
+            if (me.load.Any)
+            {
+                me.load = Load.None;
+                yield return Act.Do(Gesture.Drop, 1.5, face);
+            }
+            yield return Act.Do(Gesture.Talk, 3 + me.luck * 3, face);
+            if (to == null) yield break;
+            yield return Act.Do(Gesture.Lift, 1.5, face);
+            me.load = Load.Of(to.Value);
+        }
+
+        /// <summary>Al molo si portano le merci solo se c'è una nave da caricare.</summary>
+        IEnumerable<Act> LoadShip(Person me, int i)
+        {
+            if (!hour.ship) { foreach (var a in Idle(me)) yield return a; yield break; }
+            foreach (var a in Store(me, Load.Of(good ?? Good.Food))) yield return a;
+            var lane = i % 2 == 1 ? 0.35 : -0.25;
+            Pt near = quarter.At(4.6, lane), far = quarter.At(-9 + i * 2, lane);
+            yield return Act.To(near);
+            // Arrivati quando è già sera, non si comincia.
+            if (hour.rest) yield break;
+            yield return Act.Along(0, near, far);
+            me.load = Load.None;
+            yield return Act.Do(Gesture.Drop, 1.8, quarter.At(-9 + i * 2, 6));
+            yield return Act.Along(0, far, near);
+        }
+
+        IEnumerable<Act> Fish(Person me)
+        {
+            Pt near = quarter.At(4.6, 0.75), far = quarter.At(-11.9, 0.75);
+            yield return Act.To(near);
+            // Arrivati quando è già sera, non si comincia.
+            if (hour.rest) yield break;
+            yield return Act.Along(0, near, far);
+            for (var i = 0; i < 6 && !hour.rest; i++) yield return Act.Do(Gesture.Rod, 12, quarter.At(-30, 0.75));
+            yield return Act.Along(0, far, near);
+            foreach (var a in Idle(me)) yield return a;
+        }
+
+        /// <summary>Spazza davanti a una porta: raduna le foglie cadute in un mucchio, lo raccoglie e lo porta via.</summary>
+        IEnumerable<Act> SweepDoor(Person me)
+        {
+            // Meglio le porte girate verso chi guarda: dietro alle case il suo lavoro non si vedrebbe.
+            var open = houses.Where(h => Math.Cos(h.yaw - Math.PI / 4) > 0.3).ToList();
+            if (open.Count == 0) open = houses;
+            var home = open[random.Next(open.Count)];
+            Pt At(double side, double ahead = 0.5) => Land.Facing(home.door, home.yaw, side, ahead);
+            const double from = -2.6, to = 1.8;
+            leaves.Clear();
+            for (var i = 0; i < Fallen; i++) leaves.Add(new Leaf { at = At(from + 0.8 + random.NextDouble() * (to - from), 0.5 + (random.NextDouble() - 0.5) * 1.5), since = clock + random.NextDouble() * 5, turn = random.NextDouble() * 6 });
+            yield return Act.To(At(from));
+            var sweep = Act.Along(0.32, At(from), At(to));
+            sweep.gesture = Gesture.Broom;
+            sweep.chips = Dust;
+            double sin = Math.Sin(home.yaw), cos = Math.Cos(home.yaw);
+            sweep.each = gone =>
+            {
+                // Le foglie arrivate sotto la scopa vengono spinte avanti, tutte insieme.
+                var edge = from + gone + 0.7;
+                foreach (var leaf in leaves)
+                {
+                    double dx = leaf.at.x - home.door.x, dz = leaf.at.z - home.door.z, side = dx * cos - dz * sin, ahead = dx * sin + dz * cos;
+                    var front = edge + leaf.turn % 1 * 0.35;
+                    if (side < front) leaf.at = At(front, 0.5 + (ahead - 0.5) * 0.985);
+                }
+            };
+            yield return sweep;
+            yield return Act.Do(Gesture.Fill, 2, At(to + 1));
+            leaves.Clear();
+            me.load = Load.Litter;
+            yield return Act.To(Dry(26, 11));
+            me.load = Load.None;
+            yield return Act.Do(Gesture.Drop, 1.6);
+        }
+
+        IEnumerable<Act> Play(Person me)
+        {
+            yield return Act.To(Dry(8 + random.NextDouble() * 12, (random.NextDouble() - 0.5) * 8), Person.Run * 0.8);
+            if (random.NextDouble() < 0.5) yield return Act.Do(Gesture.Wait, 1 + random.NextDouble() * 3);
+        }
+    }
+}

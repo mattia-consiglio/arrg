@@ -62,6 +62,7 @@ namespace Arrg.Officina
             c.luce = Materiale("Luce", "Materia", m => m.EnableKeyword("_ACCESO"));
             c.brace = Materiale("Brace", "Materia", m => m.EnableKeyword("_ACCESO"));
             c.velo = Materiale("Velo", "Materia", m => { m.EnableKeyword("_VELO"); m.SetFloat("_Lati", 0); m.SetFloat("_DaMescola", (float)BlendMode.SrcAlpha); m.SetFloat("_AMescola", (float)BlendMode.OneMinusSrcAlpha); m.SetFloat("_Scrive", 0); m.renderQueue = (int)RenderQueue.Transparent; });
+            c.persona = Materiale("Persona", "Materia", m => { m.EnableKeyword("_PERSONA"); m.SetFloat("_Lati", 0); });
             c.terreno = Materiale("Terreno", "Terreno");
             c.mare = Materiale("Mare", "Mare");
             c.nuvole = Materiale("Nuvole", "Nuvole");
@@ -70,6 +71,8 @@ namespace Arrg.Officina
             c.scafi = Materiale("Scafo", "Scafo");
             c.schizzi = Materiale("Schizzi", "Schizzi");
             c.tinte = Strati("tinta"); c.normali = Strati("normale"); c.orm = Strati("orm");
+            c.personaColore = AssetDatabase.LoadAssetAtPath<Texture2DArray>("Assets/Immagini/persone_colore.png");
+            c.personaRilievo = AssetDatabase.LoadAssetAtPath<Texture2DArray>("Assets/Immagini/persone_rilievo.png");
             c.effetti = Effetti();
             c.icone = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Arrg/Icone/icone.png");
             c.iconeDove = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Arrg/Icone/icone.json");
@@ -228,6 +231,14 @@ namespace Arrg.Officina
             Debug.Log($"COMPILATO {r.summary.result} {r.summary.totalSize / 1048576} MB {r.summary.totalTime}");
             if (Application.isBatchMode && r.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(3);
         }
+        /// <summary>Scrive le piante dei modelli per le prove delle regole, che girano senza Unity.</summary>
+        public static void Impronte()
+        {
+            var righe = AssetDatabase.FindAssets("t:Modello", new[] { "Assets/Modelli" }).Select(AssetDatabase.GUIDToAssetPath).Select(AssetDatabase.LoadAssetAtPath<Arrg.Gioco.Modello>).Where(m => m && m.impronta.Length > 0)
+                .Select(m => m.nome + " " + string.Join(" ", m.impronta.Select(v => FormattableString.Invariant($"{v.x} {v.y}"))));
+            File.WriteAllLines("Prove/impronte.txt", righe);
+            Debug.Log("PREPARATO impronte");
+        }
         [MenuItem("Arrg/Compila per PC")] public static void PC() { Prepara(); Compila(BuildTarget.StandaloneWindows64, "Build/PC/Arrg.exe"); }
         [MenuItem("Arrg/Compila per Android")] public static void Android() { Prepara(); Compila(BuildTarget.Android, "Build/Arrg.apk"); }
     }
@@ -240,12 +251,13 @@ namespace Arrg.Officina
             if (!assetPath.StartsWith("Assets/Immagini/")) return;
             var t = (TextureImporter)assetImporter;
             var nome = Path.GetFileNameWithoutExtension(assetPath);
-            if (nome.EndsWith("_normale")) t.textureType = TextureImporterType.NormalMap;
+            bool persona = nome.StartsWith("persone_"), rilievo = nome.EndsWith("_normale") || nome == "persone_rilievo";
+            if (rilievo) t.textureType = TextureImporterType.NormalMap;
             else if (nome.EndsWith("_orm")) t.sRGBTexture = false;
             t.mipmapEnabled = true;
             t.anisoLevel = 4;
-            t.maxTextureSize = 4096;
-            if (nome.StartsWith("materie_"))
+            t.maxTextureSize = persona ? 8192 : 4096;
+            if (persona || nome.StartsWith("materie_"))
             {
                 var s = new TextureImporterSettings();
                 t.ReadTextureSettings(s);
@@ -256,8 +268,8 @@ namespace Arrg.Officina
                 t.wrapMode = TextureWrapMode.Repeat;
                 t.npotScale = TextureImporterNPOTScale.None;
             }
-            t.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Standalone", overridden = true, maxTextureSize = 4096, format = nome.EndsWith("_normale") ? TextureImporterFormat.BC5 : TextureImporterFormat.BC7 });
-            t.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = 4096, format = nome.EndsWith("_orm") ? TextureImporterFormat.ASTC_8x8 : TextureImporterFormat.ASTC_6x6 });
+            t.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Standalone", overridden = true, maxTextureSize = persona ? 8192 : 4096, format = rilievo ? TextureImporterFormat.BC5 : TextureImporterFormat.BC7 });
+            t.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = persona ? 8192 : 4096, format = nome.EndsWith("_orm") || persona && rilievo ? TextureImporterFormat.ASTC_8x8 : TextureImporterFormat.ASTC_6x6 });
         }
     }
 }

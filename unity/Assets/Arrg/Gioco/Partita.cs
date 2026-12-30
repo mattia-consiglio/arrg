@@ -34,6 +34,7 @@ namespace Arrg.Gioco
         public int? scelta;
         /// <summary>Ferma le regole ma non il disegno: serve alle foto.</summary>
         public bool ferma;
+        public Gente gente;
         Nebbia nebbia;
         Segni segni;
         Acqua acqua;
@@ -80,6 +81,7 @@ namespace Arrg.Gioco
             folla = new Folla(catalogo);
             segni = new Segni(catalogo);
             acqua = new Acqua(catalogo);
+            gente = new Gente(catalogo);
             vista = new Vista(gioco, camera_);
             if (Opzioni.Ha("campo")) vista.altezza = Opzioni.Numero("campo", 46);
             mari = new Mari(catalogo, transform);
@@ -122,6 +124,8 @@ namespace Arrg.Gioco
             cielo.Avanza(dt, vista, folla, mari);
             navi.Disegna(dt, vista, folla, segni, acqua);
             Isole();
+            gente.Avanza(ferma ? 0 : dt, gioco, vista, mari, folla, piani, cielo.Buio);
+            cielo.mobili = gente.luci;
             SegniSulMare();
             var spazio = new Bounds(Posto.Di(vista.Centro), Vector3.one * (vista.Campo * 4 + 200));
             acqua.Disegna(spazio, 1 - vista.Mappa);

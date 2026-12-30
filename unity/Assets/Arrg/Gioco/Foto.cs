@@ -71,6 +71,29 @@ namespace Arrg.Gioco
                 File.WriteAllBytes(Path.Combine(dove, v.nome + ".png"), foto.EncodeToPNG());
                 Destroy(foto);
             }
+            // "-chi fabbro,donna:23,carretto": da vicino, chi in quel momento ha quel modello.
+            foreach (var c in Opzioni.Testo("chi")?.Split(',') ?? new string[0])
+            {
+                var pezzi = c.Split(':');
+                gioco.SetHour(pezzi.Length > 1 ? int.Parse(pezzi[1]) : 11);
+                vista.mappa = false; vista.trascina = true; vista.segue = false;
+                vista.altezza = pezzi.Length > 2 ? int.Parse(pezzi[2]) : 7;
+                Pt? trovato = null;
+                for (var giro = 0; giro < 4 && trovato == null; giro++)
+                    foreach (var p in gioco.world.ports.Where(p => p.sea == mio.sea))
+                    {
+                        vista.centro = p.dock;
+                        for (var t = 0f; t < 1.2f && trovato == null; t += Time.unscaledDeltaTime) { trovato = pezzi[0] == "carretto" ? partita.gente.TrovaCarretto() : partita.gente.Trova(pezzi[0], partita.cielo.Buio); yield return null; }
+                        if (trovato != null) break;
+                    }
+                if (trovato == null) { testo.Append(c + ": non trovato\n"); continue; }
+                for (var t = 0f; t < 1.5f; t += Time.unscaledDeltaTime) { var ora = pezzi[0] == "carretto" ? trovato : partita.gente.Trova(pezzi[0], partita.cielo.Buio); if (ora is Pt qui) vista.centro = qui; yield return null; }
+                yield return new WaitForEndOfFrame();
+                var foto = ScreenCapture.CaptureScreenshotAsTexture();
+                File.WriteAllBytes(Path.Combine(dove, "chi_" + c.Replace(':', '_') + ".png"), foto.EncodeToPNG());
+                Destroy(foto);
+                testo.Append($"{c}: {partita.gente.Visibili} persone, {partita.folla.Triangoli / 1000} mila triangoli, {1 / Time.smoothDeltaTime:0} fps\n");
+            }
             // "-schede nave,porto.negozio": una foto per scheda, su una partita già avviata.
             var schede = Opzioni.Testo("schede")?.Split(',') ?? new string[0];
             if (schede.Length > 0) { Avvia(gioco); gioco.SetHour(13); vista.mappa = false; vista.altezza = 46; vista.centro = gioco.Player.At; }

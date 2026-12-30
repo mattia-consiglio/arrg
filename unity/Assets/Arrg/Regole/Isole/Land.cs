@@ -231,6 +231,27 @@ namespace Arrg.Regole.Isole
             }
         }
 
+        /// <summary>Quale modello ha una casa: uno di tre, o di due se è dei nemici.</summary>
+        public static string HouseModel(Pt at, Owner owner)
+        {
+            var luck = Hash(M.Round(at.x * 3), M.Round(at.z * 3));
+            return owner == Owner.Enemy ? "edifici/casa_nemica" + (luck < 0.5 ? 1 : 2) : "edifici/casa" + (1 + (int)(luck * 3));
+        }
+        /// <summary>Le misure di una casa, le stesse con cui l'ha costruita Blender: larga, profonda e quanto la porta sta di lato.</summary>
+        public static (double w, double d, double off) PlanOf(string house)
+        {
+            int k = house == "edifici/casa1" ? 3 : house == "edifici/casa2" ? 2 : house == "edifici/casa3" ? 1 : house == "edifici/casa_nemica1" ? 5 : 7;
+            double Part(int a) { var v = Math.Abs(Math.Sin(k * 12.9898 + a * 78.233) * 43758.5453); return v - Math.Floor(v); }
+            return (3.9 + Part(1) * 0.7, 3.3 + Part(2) * 0.5, k % 2 == 1 ? -0.8 : 0.8);
+        }
+
+        /// <summary>Un punto davanti alla porta di una casa, a `ahead` metri dalla facciata.</summary>
+        public static Pt DoorOf(Home h, Owner owner, double ahead)
+        {
+            var plan = PlanOf(HouseModel(h.at, owner));
+            return Facing(h.at, h.yaw, plan.off, plan.d / 2 + ahead);
+        }
+
         void AddLane(Pt a, Pt b, double wide)
         {
             var lane = new Lane { a = a, b = b, wide = wide };
@@ -271,6 +292,17 @@ namespace Arrg.Regole.Isole
                 AddLane(q.annex.spot, Facing(q.annex.spot, q.yaw, 0, 5), 3.4);
             }
             foreach (var h in Homes(q)) AddLane(q.At(h.inland, h.side - Math.Sign(h.side) * 1.6), q.At(h.inland - 0.6, 0.8), 0.65);
+        }
+
+        /// <summary>Un punto spostato quanto basta per restare a `room` metri da ogni edificio.</summary>
+        public Pt Skirt(Pt p, double room)
+        {
+            foreach (var s in solids)
+            {
+                double dx = p.x - s.x, dz = p.z - s.z, d = M.Hypot(dx, dz);
+                if (d < s.r + room && d >= 0.01) p = new Pt(s.x + dx / d * (s.r + room), s.z + dz / d * (s.r + room));
+            }
+            return p;
         }
 
         void Obstruct(Quarter q)
