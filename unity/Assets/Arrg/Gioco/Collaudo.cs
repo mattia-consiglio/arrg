@@ -23,7 +23,7 @@ namespace Arrg.Gioco
         public readonly List<Esito> esiti = new List<Esito>();
         public int fatte, errori;
         /// <summary>Rispetto all'ultima volta: corrette, ancora difettose, e difettose che prima erano a posto. E a quante manca un porto che non ci stava.</summary>
-        public int corrette, ancora, peggiorate, senzaPorto;
+        public int corrette, ancora, peggiorate, senzaPorto, mezzi;
         readonly CancellationTokenSource ferma = new CancellationTokenSource();
         readonly System.Diagnostics.Stopwatch tempo = System.Diagnostics.Stopwatch.StartNew();
         readonly string versione = Application.version;
@@ -76,20 +76,21 @@ namespace Arrg.Gioco
 
         void Una(Recipe r)
         {
-            List<Flaw> difetti = null;
+            List<Flaw> difetti = null, mezzi = new List<Flaw>();
             string nata = null;
             try
             {
                 var terra = Terra(r, out nata);
                 difetti = Inspector.Look(terra);
-                if (gente) difetti.AddRange(Inspector.Live(terra, Inspector.WholeDay, () => ferma.IsCancellationRequested));
+                if (gente) difetti.AddRange(Inspector.Live(terra, Inspector.WholeDay, () => ferma.IsCancellationRequested, mezzi));
             }
             catch (Exception e) { Debug.LogException(e); Interlocked.Increment(ref errori); }
             // Una giornata interrotta a metà non dice niente.
             if (ferma.IsCancellationRequested) return;
             if (difetti != null)
             {
-                var prova = new Report.Trial { code = r.Code, version = versione, whole = gente, born = nata, flaws = difetti };
+                var prova = new Report.Trial { code = r.Code, version = versione, whole = gente, born = nata, flaws = difetti.Concat(mezzi).ToList() };
+                Interlocked.Add(ref this.mezzi, mezzi.Count);
                 var prima = Archivio.Segna(prova);
                 // Si confrontano solo due prove uguali: senza la gente i suoi difetti non si vedono.
                 if (prima != null && prima.gente == gente)

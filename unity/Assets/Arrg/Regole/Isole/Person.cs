@@ -72,6 +72,8 @@ namespace Arrg.Regole.Isole
         bool Open(Pt p, double heading);
         /// <summary>Qui si possono mettere i piedi?</summary>
         bool Dry(Pt p);
+        /// <summary>Quanto c'è tra un punto e la cosa più vicina, fino a mezzo metro; sotto zero si è dentro.</summary>
+        double Gap(Pt p);
         Crowd Crowd { get; }
         /// <summary>Chi cammina guarda qualche metro avanti e si scosta per tempo?</summary>
         bool Foresight { get; }
@@ -410,7 +412,8 @@ namespace Arrg.Regole.Isole
             var next = new Pt(at.x + asideX + (ax - asideX) * ease, at.z + asideZ + (az - asideZ) * ease);
             // Chi si è scostato non finisce dentro le cose mentre rientra.
             // Su una linea precisa ci si torna sempre: è l'unica che passa dalle porte.
-            var clear = ground.Dry(next) || !ground.Dry(at) || !walking && (stuck > 2 && now.file || M.Hypot(asideX, asideZ) < 0.6);
+            // Dove la strada passa a filo di qualcosa ci si può stringere, ma non andarci dentro: chi c'è già ne può solo uscire.
+            var clear = ground.Dry(next) || !ground.Dry(at) && (!walking || stuck > 3 || ground.Gap(next) >= Math.Min(0.2, ground.Gap(At) - 0.001)) || !walking && (stuck > 2 && now.file || M.Hypot(asideX, asideZ) < 0.6);
             if (!clear && walking && gone > 0.3)
             {
                 // Scostandosi si è finiti dietro a qualcosa: si cerca la strada da qui.

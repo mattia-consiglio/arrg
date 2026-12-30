@@ -42,7 +42,7 @@ namespace Arrg.Gioco
             lascia.Cancel();
             lascia = new CancellationTokenSource();
             var ferma = lascia.Token;
-            cerca = Task.Run(() => { var t = Collaudo.Terra(r); var d = Inspector.Look(t); d.AddRange(Inspector.Live(t, Inspector.WholeDay, () => ferma.IsCancellationRequested)); return d; });
+            cerca = Task.Run(() => { var t = Collaudo.Terra(r); var d = Inspector.Look(t); var mezzi = new List<Flaw>(); d.AddRange(Inspector.Live(t, Inspector.WholeDay, () => ferma.IsCancellationRequested, mezzi)); d.AddRange(mezzi); return d; });
             cerca.ContinueWith(t => Debug.LogException(t.Exception), TaskContinuationOptions.OnlyOnFaulted);
         }
 
@@ -58,11 +58,15 @@ namespace Arrg.Gioco
                     finita = true;
                     v.Close();
                 }
-                foreach (var f in v.flaws) if (!tutti.Exists(x => x.kind == f.kind && M.Distance(x.at, f.at) < 5)) tutti.Add(f);
-                if (finita && !detta) { detta = true; s.Dici(tutti.Count == 0 ? "Giornata intera provata: nessun difetto" : $"Giornata intera provata: {tutti.Count} {(tutti.Count == 1 ? "difetto" : "difetti")}", 8); }
+                foreach (var f in v.flaws) if (!tutti.Exists(x => !x.half && x.kind == f.kind && M.Distance(x.at, f.at) < 5)) tutti.Add(f);
+                if (finita && !detta) { detta = true; s.Dici(tutti.Count(x => !x.half) is var n && n == 0 ? "Giornata intera provata: nessun difetto" : $"Giornata intera provata: {n} {(n == 1 ? "difetto" : "difetti")}", 8); }
             }
-            banco.difetti = tutti;
+            if (tutti.Count != raccolti || Banco.isola.Code != raccolta) { raccolti = tutti.Count; raccolta = Banco.isola.Code; Archivio.Giudica(raccolta, tutti); }
+            // Prima i più gravi, poi quelli in cui si entra di più: l'ordine di nascita resta tra uguali.
+            banco.difetti = tutti.OrderByDescending(Inspector.Grade).ThenBy(x => x.half).ToList();
         }
+        int raccolti;
+        string raccolta;
         bool detta, oraCambiata;
 
         string OraIsola { get { var ora = partita.cielo.Ora; return $"{Math.Floor(ora):0}:{(int)(ora % 1 * 60):00}"; } }
@@ -110,7 +114,7 @@ namespace Arrg.Gioco
 
         /// <summary>I difetti in poche righe, uguali insieme: "Carretti fermi senza motivo ×2 (12, -30)".</summary>
         string DifettiInBreve() => banco.difetti == null ? "ricerca dei difetti in corso" : banco.difetti.Count == 0 ? "nessun difetto trovato"
-            : string.Join(" · ", banco.difetti.GroupBy(d => d.kind).Select(g => $"{Inspector.NameOf(g.Key)}{(g.Count() > 1 ? " ×" + g.Count() : "")} ({g.First().at.x:0}, {g.First().at.z:0})"));
+            : (banco.Veri == 0 ? "nessun difetto vero · " : "") + string.Join(" · ", banco.difetti.GroupBy(d => Inspector.NameOf(d)).Select(g => $"{g.Key}{(g.Count() > 1 ? " ×" + g.Count() : "")} ({g.First().at.x:0}, {g.First().at.z:0})"));
 
         /// <summary>Tutto lo schermo com'è, con sotto una fascia che dice quale isola è e che cosa non va. La fascia si aggiunge in basso, quindi non copre niente.</summary>
         public IEnumerator CopiaFoto(string prova = null)
@@ -149,6 +153,12 @@ namespace Arrg.Gioco
         {
             if (cerca == null) PreparaIsola();
             RaccogliDifetti();
+            if (attesa.difetto != null && attesa.codice == Banco.isola.Code && partita.gente.Vigile is Vigil gia && gia.Seconds > .2)
+            {
+                var d = attesa.difetto;
+                attesa = default;
+                Rivedi(d, true);
+            }
             var (ora, quante, _) = DoveSono();
             var r = Banco.isola;
             var trovati = banco.difetti;
@@ -169,7 +179,7 @@ namespace Arrg.Gioco
                     B(banco.fermo ? "acceso tempo" : "tempo", () => banco.fermo = !banco.fermo, T(banco.fermo ? "Riprendi" : "Pausa")).Guida("isola pausa"),
                     banco.fermo ? B("", banco.Passo, T("Un passo")).Guida("isola passo") : null,
                     Voce(Foglio.Scelte, "Scelte"), Voce(Foglio.Linee, "Linee"), Voce(Foglio.Tempo, "Tempo"),
-                    Voce(Foglio.Difetti, trovati == null ? "Difetti…" : $"Difetti: {trovati.Count}"), Voce(Foglio.Serie, "In serie"),
+                    Voce(Foglio.Difetti, trovati == null ? "Difetti…" : $"Difetti: {banco.Veri}"), Voce(Foglio.Serie, "In serie"),
                     B("fuoco", () => ApriProva(Recipe.Any(Caso)), T("A caso")).Guida("isola a caso")),
                 foglio == Foglio.Scelte ? FoglioScelte() : foglio == Foglio.Linee ? FoglioLinee() : foglio == Foglio.Tempo ? FoglioIsola("Tempo", TempoIsola()) : foglio == Foglio.Difetti ? FoglioDifetti() : foglio == Foglio.Serie ? FoglioSerie() : null,
                 Rivedendo(),
@@ -263,10 +273,11 @@ namespace Arrg.Gioco
         // --- I difetti ---
 
         /// <summary>Torna a poco prima di un difetto, in pausa e da vicino. Un difetto di ciò che sta fermo si guarda e basta.</summary>
-        void Rivedi(Flaw d)
+        void Rivedi(Flaw d, bool sicuro = false)
         {
             Porta(d.at);
-            if (!(d.after is double quando) || !cerca.IsCompleted || !cerca.Result.Contains(d)) return;
+            // Si rifà dal codice: ciò che è successo dopo aver cambiato l'ora a mano non si ripeterebbe.
+            if (!(d.after is double quando) || !sicuro && !(cerca.IsCompletedSuccessfully && cerca.Result.Contains(d))) return;
             s.vista.Fissa(d.at, 20);
             banco.linee |= Linee.Ingombri;
             rivisto = d;
@@ -274,6 +285,15 @@ namespace Arrg.Gioco
             partita.gente.Rivivi(Banco.isola, quando);
         }
         Flaw rivisto;
+        /// <summary>Il difetto da rivedere appena l'isola scelta dall'elenco della serie è pronta.</summary>
+        static (string codice, Flaw difetto) attesa;
+
+        /// <summary>Chi guarda dice se il difetto c'è davvero. Premere di nuovo toglie il giudizio.</summary>
+        Nodo Giudica(Flaw x)
+        {
+            Nodo Scelta(string quale, string nome) => B(x.verdict == quale ? "acceso" : "", () => Archivio.Giudizio(Banco.isola.Code, x, x.verdict == quale ? null : quale), T(nome)).Guida("giudizio " + quale);
+            return D("riga tasti", Scelta("vero", "È vero"), Scelta("falso", "Falso allarme"));
+        }
 
         /// <summary>Mentre si rivede un difetto: che cos'è, rivederlo da capo, e tornare a prima.</summary>
         Nodo Rivedendo()
@@ -283,7 +303,8 @@ namespace Arrg.Gioco
             return D("isola-rivedi blocca", T(g.Cerca ? "Torno a quel momento…" : Grande(rivisto.text), "grassetto"),
                 T(g.Cerca ? "" : g.Vigile.Seconds is var x && banco.fermo ? "In pausa, tre secondi prima. Premi Riprendi, o vai avanti un passo alla volta" : "", "piccolo"),
                 D("riga", B("", () => { banco.fermo = true; g.Rivivi(Banco.isola, rivisto.after.Value); }, T("Rivedi")).Spento(g.Cerca).Guida("rivedi difetto"),
-                    B("", () => { g.Lascia(gioco); banco.fermo = false; rivisto = null; }, T("Torna a dove ero")).Guida("torna dal difetto")));
+                    B("", () => { g.Lascia(gioco); banco.fermo = false; rivisto = null; }, T("Torna a dove ero")).Guida("torna dal difetto")),
+                Giudica(rivisto));
         }
 
         void Porta(Pt dove) { s.vista.Fissa(dove, 40); banco.linee |= Linee.Difetti; banco.scelto = dove; if (Screen.height > Screen.width) foglio = Foglio.Niente; }
@@ -294,7 +315,17 @@ namespace Arrg.Gioco
             if (cerca.IsFaulted) return FoglioIsola("Difetti", T("La ricerca si è interrotta per un errore", "male"));
             if (d == null) return FoglioIsola("Difetti", T("Sto cercando, anche tra la gente che si muove…"));
             if (d.Count == 0) return FoglioIsola("Difetti", T("Nessun difetto trovato, nemmeno in una giornata intera di vita del paese."));
-            return FoglioIsola("Difetti", d.Take(60).Select((x, i) => B("voce", () => Rivedi(x), Nome(Inspector.NameOf(x.kind), Grande(x.text)), T("Vai", "vai")).Chiave("d" + i).Guida("vai difetto " + i)).ToArray());
+            int Di(int g) => d.Count(x => !x.half && Inspector.Grade(x) == g);
+            var mezzi = d.Count(x => x.half);
+            var righe = new List<Nodo> { T($"{Di(2)} {(Di(2) == 1 ? "grave" : "gravi")}, {Di(1)} {(Di(1) == 1 ? "medio" : "medi")}, {Di(0)} {(Di(0) == 1 ? "lieve" : "lievi")}. {(mezzi == 1 ? "Un mezzo difetto" : mezzi + " mezzi difetti")}: gente passata a filo di qualcosa, senza entrarci", "nota") };
+            foreach (var (x, i) in d.Take(60).Select((x, i) => (x, i)))
+            {
+                var aperto = banco.scelto is Pt qui && M.Distance(qui, x.at) < .1;
+                righe.Add(B(aperto ? "voce aperta" : "voce", () => Rivedi(x), D("tinta").Stile(t => t.backgroundColor = Banco.Vernice(x)),
+                    Nome(Inspector.NameOf(x), Grande(x.text) + (x.verdict == "vero" ? ". Per te è vero" : x.verdict == "falso" ? ". Per te è un falso allarme" : "")), T("Vai", "vai")).Chiave("d" + i).Guida("vai difetto " + i));
+                if (aperto) righe.Add(Giudica(x).Chiave("g" + i));
+            }
+            return FoglioIsola("Difetti", righe.ToArray());
         }
 
         // --- La prova in serie ---
@@ -325,6 +356,7 @@ namespace Arrg.Gioco
                 var tutte = c.Copia();
                 parti.Add(T($"{c.fatte} isole provate, {c.fatte - tutte.Count - c.errori} senza difetti" + (c.errori > 0 ? $", {c.errori} non riuscite" : ""), "capo"));
                 if (c.corrette + c.ancora + c.peggiorate > 0) parti.Add(T($"Rispetto a prima: {c.corrette} corrette, {c.ancora} ancora con difetti, {c.peggiorate} con difetti nuovi", "nota"));
+                if (c.mezzi > 0) parti.Add(T($"{c.mezzi} mezzi difetti: gente passata a filo di qualcosa. Non contano", "nota"));
                 if (c.senzaPorto > 0) parti.Add(T($"A {c.senzaPorto} manca almeno un porto che non ci stava", "nota"));
                 var tipi = tutte.SelectMany(e => e.difetti.Select(x => x.kind).Distinct()).GroupBy(k => k).OrderByDescending(g => g.Count()).ToList();
                 if (tipi.Count > 0) parti.Add(Tasti(tipi.Select(g => Tasto($"{Inspector.NameOf(g.Key)}: {g.Count()}", () => { soloQuesti = soloQuesti == g.Key ? (Flaw.Kind?)null : g.Key; primaRiga = 0; }, soloQuesti == g.Key)).ToArray()));
@@ -335,7 +367,7 @@ namespace Arrg.Gioco
                 foreach (var e in scelte.Skip(primaRiga).Take(RigheInPagina))
                 {
                     var primo = e.difetti.First(x => soloQuesti == null || x.kind == soloQuesti);
-                    parti.Add(B(e.ricetta.Code == Banco.isola.Code ? "voce aperta" : "voce", () => { if (Screen.height > Screen.width) foglio = Foglio.Niente; ApriProva(e.ricetta, primo.at); }, Nome(Grande(primo.text), e.ricetta.Code + (e.difetti.Count > 1 ? $", in tutto {e.difetti.Count} difetti" : "")), T("Apri", "vai")).Chiave(e.ricetta.Code).Guida("apri " + e.ricetta.Code));
+                    parti.Add(B(e.ricetta.Code == Banco.isola.Code ? "voce aperta" : "voce", () => { if (Screen.height > Screen.width) foglio = Foglio.Niente; attesa = (e.ricetta.Code, primo); ApriProva(e.ricetta, primo.at); }, Nome(Grande(primo.text), e.ricetta.Code + (e.difetti.Count > 1 ? $", in tutto {e.difetti.Count} difetti" : "")), T("Apri", "vai")).Chiave(e.ricetta.Code).Guida("apri " + e.ricetta.Code));
                 }
                 if (scelte.Count > RigheInPagina)
                     parti.Add(D("riga tasti", Bottone(null, "Prima", () => primaRiga -= RigheInPagina, false, primaRiga == 0), T($"{primaRiga + 1}–{Math.Min(scelte.Count, primaRiga + RigheInPagina)} di {scelte.Count}"), Bottone(null, "Dopo", () => primaRiga += RigheInPagina, false, primaRiga + RigheInPagina >= scelte.Count)));

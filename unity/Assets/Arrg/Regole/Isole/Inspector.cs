@@ -13,6 +13,10 @@ namespace Arrg.Regole.Isole
         public Pt at;
         /// <summary>Dopo quanti secondi di vita dell'isola è successo. Null se è un difetto di ciò che sta fermo.</summary>
         public double? after;
+        /// <summary>Mezzo difetto: qualcuno è passato troppo vicino a qualcosa, ma senza entrarci. Non conta contro l'isola.</summary>
+        public bool half;
+        /// <summary>Che cosa ne ha detto chi l'ha guardato: "vero", "falso" o niente.</summary>
+        public string verdict;
     }
 
     /// <summary>Guarda un'isola appena nata e cerca ciò che non dovrebbe mai succedere: edifici uno nell'altro o nell'acqua, porte chiuse, strade che mancano, gente bloccata.</summary>
@@ -21,6 +25,16 @@ namespace Arrg.Regole.Isole
         /// <summary>Quanto può scendere il terreno sotto un edificio: le fondamenta arrivano fin lì.</summary>
         const double Footing = 0.95;
 
+        /// <summary>Quanto pesa: 2 grave, chi passa dentro le cose o non può andare avanti; 1 medio, edifici e terreno; 0 lieve, le piante e i mezzi difetti.</summary>
+        public static int Grade(Flaw f) => f.half ? 0 : f.kind switch
+        {
+            Flaw.Kind.Soaked or Flaw.Kind.Tree => 0,
+            Flaw.Kind.Overlap or Flaw.Kind.Hanging or Flaw.Kind.Wet or Flaw.Kind.Rough or Flaw.Kind.Buried or Flaw.Kind.Field or Flaw.Kind.Backwards or Flaw.Kind.Hidden => 1,
+            _ => 2
+        };
+        public static string GradeName(int grade) => grade == 2 ? "Grave" : grade == 1 ? "Medio" : "Lieve";
+        /// <summary>Il nome da mostrare: un mezzo difetto lo dice.</summary>
+        public static string NameOf(Flaw f) => f.half ? "Gente troppo vicina alle cose" : NameOf(f.kind);
         public static string NameOf(Flaw.Kind kind) => kind switch
         {
             Flaw.Kind.Overlap => "Edifici uno nell'altro", Flaw.Kind.Hanging => "Edifici sospesi", Flaw.Kind.Wet => "Edifici nell'acqua", Flaw.Kind.Door => "Porte bloccate",
@@ -257,7 +271,7 @@ namespace Arrg.Regole.Isole
             if (t.beats < 3) return;
             var time = $"per {t.beats * Beat:0.0} secondi";
             if (real) { Say(Flaw.Kind.Crossed, t.at, $"una persona entra per {t.deep * 100:0} cm in {Inspector.Named(t.what)}, {time}" + t.why, t.since); return; }
-            if (grazed.Add(((int)Math.Floor(t.at.x / 4), (int)Math.Floor(t.at.z / 4)))) near.Add(new Flaw { kind = Flaw.Kind.Crossed, at = t.at, after = t.since, text = $"una persona passa a {(Berth - t.deep) * 100:0} cm da {Inspector.Named(t.what)}, {time}" });
+            if (grazed.Add(((int)Math.Floor(t.at.x / 4), (int)Math.Floor(t.at.z / 4)))) near.Add(new Flaw { half = true, kind = Flaw.Kind.Crossed, at = t.at, after = t.since, text = $"una persona passa a {(Berth - t.deep) * 100:0} cm da {Inspector.Named(t.what)}, {time}" });
         }
         int i;
         /// <summary>Da quanti secondi è buio. Chi comincia a guardare a notte fatta lo dice.</summary>

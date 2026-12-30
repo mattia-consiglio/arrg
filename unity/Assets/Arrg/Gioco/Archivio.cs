@@ -47,7 +47,7 @@ namespace Arrg.Gioco
         /// <summary>Segna com'è andata e restituisce com'era andata l'ultima volta, se era già stata provata.</summary>
         public static Voce Segna(Report.Trial prova)
         {
-            var difetti = string.Join(",", prova.flaws.Select(d => d.kind).Distinct());
+            var difetti = string.Join(",", prova.flaws.Where(d => !d.half).Select(d => d.kind).Distinct());
             var v = new Voce { codice = prova.code, versione = prova.version, gente = prova.whole, difetti = difetti, tutto = Report.Pack(prova) };
             lock (voci)
             {
@@ -68,8 +68,30 @@ namespace Arrg.Gioco
                 var t = v.tutto != null ? Report.Unpack(v.tutto) : new Report.Trial();
                 if (t.flaws.Count == 0) foreach (var nome in v.difetti.Split(',')) if (System.Enum.TryParse(nome, out Flaw.Kind k)) t.flaws.Add(new Flaw { kind = k, text = "" });
                 (t.code, t.version, t.whole) = (v.codice, v.versione, v.gente);
+                Giudica(t.code, t.flaws);
                 return t;
             }).ToList();
+        }
+
+        // --- Che cosa ne pensa chi guarda ---
+
+        static Dictionary<string, string> giudizi;
+        static string FileGiudizi => Path.Combine(Application.persistentDataPath, Opzioni.DiProva ? "giudizi-prova.txt" : "giudizi.txt");
+        static string Quale(string codice, Flaw f) => $"{Chiave(codice)}|{f.kind}|{(f.half ? 'm' : 'v')}|{System.Math.Round(f.at.x)}|{System.Math.Round(f.at.z)}";
+        static void ApriGiudizi()
+        {
+            if (giudizi != null) return;
+            giudizi = new Dictionary<string, string>();
+            if (File.Exists(FileGiudizi)) foreach (var riga in File.ReadLines(FileGiudizi)) { var k = riga.LastIndexOf('|'); if (k > 0) giudizi[riga.Substring(0, k)] = riga.Substring(k + 1); }
+        }
+        /// <summary>Scrive su ogni difetto il giudizio già dato, se c'è.</summary>
+        public static void Giudica(string codice, List<Flaw> difetti) { ApriGiudizi(); foreach (var f in difetti) f.verdict = giudizi.TryGetValue(Quale(codice, f), out var g) && g != "" ? g : null; }
+        public static void Giudizio(string codice, Flaw f, string quale)
+        {
+            ApriGiudizi();
+            f.verdict = quale;
+            giudizi[Quale(codice, f)] = quale ?? "";
+            try { File.AppendAllText(FileGiudizi, Quale(codice, f) + "|" + (quale ?? "") + "\n"); } catch (IOException e) { Debug.LogWarning("Giudizi: " + e.Message); }
         }
 
         public static void Scrivi()

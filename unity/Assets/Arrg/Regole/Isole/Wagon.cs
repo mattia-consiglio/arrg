@@ -162,12 +162,14 @@ namespace Arrg.Regole.Isole
         /// <summary>Da che parte va un pezzo del convoglio.</summary>
         internal double Heading(int disc) => course.At((at - train[disc].behind * size + course.length) % course.length).heading;
 
+        internal string Tag => $"c{at:0}/{course.length:0}";
+        internal Course Course => course;
         internal string Why
         {
             get
             {
                 crowd.Near(this, Spot(1), 9, near);
-                var s = $" [a {at:0.0} di {course.length:0} fermo {stuck:0.0} aspetta {Waiting:0.0}";
+                var s = $" [a {at:0.0} di {course.length:0} fermo {stuck:0.0} aspetta {Waiting:0.0} sosta {halted:0.0} {turns.Who(this)}";
                 foreach (var b in near)
                     for (var i = 0; i < train.Length; i++)
                     {
@@ -284,7 +286,7 @@ namespace Arrg.Regole.Isole
             var found = new List<(Pt, string)>();
             var crowd = new Crowd();
             var seen = new HashSet<Course>();
-            foreach (var w in Of(land, crowd))
+            foreach (var w in Of(land, crowd, true))
             {
                 w.Leave();
                 if (!seen.Add(w.course)) continue;
@@ -322,7 +324,7 @@ namespace Arrg.Regole.Isole
         }
 
         /// <summary>I carretti di un'isola: uno o due per ogni strada tra due porti, o tra il paese e un magazzino lontano.</summary>
-        public static List<Wagon> Of(Land land, Crowd crowd)
+        public static List<Wagon> Of(Land land, Crowd crowd, bool everyone = false)
         {
             var all = new List<Wagon>();
             var trips = new List<(Quarter a, Quarter b, Course course, double[] stops, int seed)>();
@@ -348,11 +350,15 @@ namespace Arrg.Regole.Isole
                 trips.RemoveAt(least);
             }
             foreach (var (a, b, course, stops, seed) in trips)
+            {
+                // Tra porti di bandiere diverse non si commercia: un carretto fermo lì per sempre chiuderebbe la strada agli altri.
+                if (!everyone && a.port.owner != b.port.owner) continue;
                 for (var k = 0; k < (course.length / 2 > Long && !turns.Shared(course) ? 2 : 1); k++)
                 {
                     var w = new Wagon(land, crowd, a, b, course, stops, (0.2 + k * 0.5) * course.length % course.length, seed + k * 7, turns);
                     if (w.Settle()) all.Add(w); else w.Leave();
                 }
+            }
             return all;
         }
 

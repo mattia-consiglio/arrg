@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Arrg.Regole;
 using Arrg.Regole.Isole;
 using UnityEngine;
@@ -157,17 +158,26 @@ namespace Arrg.Gioco
             if ((linee & Linee.Difetti) != 0 && difetti != null)
                 foreach (var d in difetti)
                 {
+                    var tinta = Tinta(d);
                     var qui = scelto is Pt x && M.Distance(x, d.at) < .1;
-                    segni.Cerchio(d.at, Mathf.Max(5.5f, campo / 30) * (qui ? 1.25f + Mathf.Sin(Time.unscaledTime * 5) * .15f : 1), Difetto, Y(d.at) + (qui ? 1.2f : .8f));
+                    segni.Cerchio(d.at, Mathf.Max(5.5f, campo / 30) * (qui ? 1.25f + Mathf.Sin(Time.unscaledTime * 5) * .15f : 1), tinta, Y(d.at) + (qui ? 1.2f : .8f));
+                    // Dei mezzi difetti ce ne sono tanti: l'asta si alza solo su quello che si guarda.
+                    if (d.half && !qui) continue;
                     // Un'asta sopra ai tetti: il cerchio da solo resterebbe nascosto dagli edifici.
                     var cima = Y(d.at) + 11 + campo * .04f;
-                    segni.Riga(Posto.Di(d.at, Y(d.at)), Posto.Di(d.at, cima), fine * (qui ? 5 : 3), Difetto);
-                    segni.Palla(Posto.Di(d.at, cima), Mathf.Max(.8f, campo / 90) * (qui ? 1.5f : 1), Difetto);
+                    segni.Riga(Posto.Di(d.at, Y(d.at)), Posto.Di(d.at, cima), fine * (qui ? 5 : 3), tinta);
+                    segni.Palla(Posto.Di(d.at, cima), Mathf.Max(.8f, campo / 90) * (qui ? 1.5f : 1), tinta);
                 }
         }
 
         static readonly Vector4 Nave = new Vector4(1, .85f, .1f, .95f), Terra = new Vector4(1, .15f, .1f, .8f), Forma = new Vector4(1, .1f, .9f, .9f);
         public static readonly Vector4 Cosa = Forma;
+        /// <summary>Rosso se è grave, arancione se è medio, giallo se è lieve.</summary>
+        public static Vector4 Tinta(Flaw d) => Inspector.Grade(d) switch { 2 => Difetto, 1 => new Vector4(1, .32f, .02f, .9f), _ => new Vector4(1, .75f, .05f, .8f) };
+        /// <summary>La stessa tinta per i pulsanti.</summary>
+        public static Color Vernice(Flaw d) { var t = Tinta(d); return new Color(Mathf.LinearToGammaSpace(t.x), Mathf.LinearToGammaSpace(t.y), Mathf.LinearToGammaSpace(t.z)); }
+        /// <summary>I difetti veri, senza i mezzi.</summary>
+        public int Veri => difetti?.Count(d => !d.half) ?? 0;
         /// <summary>I cerchi che le regole usano per gli urti: navi in giallo, terra in rosso. A terra, in viola, ciò che la gente aggira.</summary>
         public void Forme(Partita partita, Segni segni)
         {

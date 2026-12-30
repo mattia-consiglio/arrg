@@ -148,6 +148,9 @@ namespace Arrg.Regole.Isole
         /// <summary>Qui si può cominciare? Nessuno dei tratti sotto il carretto è già preso.</summary>
         public bool Vacant(Wagon me, Course c, double tail, double nose) => zones.TrueForAll(z => z.holder == null || z.holder == me || Until(z, c, tail, nose) > 0.5);
 
+        /// <summary>Per chi cerca la causa: chi aspetta chi.</summary>
+        internal string Who(Wagon me) => string.Join(" ", zones.Where(z => z.holder == me || z.line.Contains(me)).Select(z => $"tratto{zones.IndexOf(z)}[{(z.holder == me ? "mio" : z.holder == null ? "libero" : "di " + z.holder.Tag)}; fila {string.Join(",", z.line.Select(w => w.Tag))}; pezzi {string.Join(",", z.parts.Where(p => p.course == me.Course).Select(p => $"{p.from:0}+{p.far:0}"))}]"));
+
         public void Drop(Wagon me) { foreach (var z in zones) { if (z.holder == me) z.holder = null; z.line.Remove(me); } }
     }
 }
