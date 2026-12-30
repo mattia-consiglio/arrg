@@ -67,10 +67,15 @@ namespace Arrg.Gioco
             var prova = Opzioni.Testo("partita");
             cartella = System.IO.Path.Combine(Application.persistentDataPath, string.IsNullOrEmpty(prova) ? "partite" : "partite-" + prova);
             scaffale = new Shelf(cartella + (Banco.inProva ? DiProva : ""));
-            var salvata = scaffale.Load(out var problema);
+            if (Opzioni.Testo("giro") is string subito && Giro.finito == null && Enum.TryParse<Voyage.Plan>(subito, true, out var quale)) Giro.chiesto = quale;
+            if (Giro.chiesto != null) giro = new Giro(this, Giro.chiesto.Value);
+            Giro.chiesto = null;
+            string problema = null;
+            var salvata = giro != null ? null : scaffale.Load(out problema);
             if (problema != null) Debug.LogWarning("Salvataggio: " + problema);
-            gioco = new Arrg.Regole.Game(salvata?.game == null ? Opzioni.Numero("seme", UnityEngine.Random.Range(1, int.MaxValue)) : 1, salvata?.game, Adesso);
-            if (salvata != null) { var via = (Adesso() - salvata.at) / 1000; if (via > 30) Assente(via); }
+            gioco = giro?.viaggio.game ?? new Arrg.Regole.Game(salvata?.game == null ? Opzioni.Numero("seme", UnityEngine.Random.Range(1, int.MaxValue)) : 1, salvata?.game, Adesso);
+            // Durante una prova di velocità la partita è rimasta ferma: non si è stati via.
+            if (salvata != null && Giro.finito == null) { var via = (Adesso() - salvata.at) / 1000; if (via > 30) Assente(via); }
             if (Opzioni.Ha("ora")) gioco.SetHour(Opzioni.Numero("ora", 12));
 
             camera_ = new GameObject("Camera").AddComponent<Camera>();
@@ -115,32 +120,38 @@ namespace Arrg.Gioco
             gameObject.AddComponent<Schermo>().partita = this;
             if (Opzioni.Ha("foto")) gameObject.AddComponent<Foto>().partita = this;
             if (Opzioni.Ha("provadebug")) gameObject.AddComponent<ProvaDebug>().partita = this;
+            if (Opzioni.Ha("girofoto")) gameObject.AddComponent<ProvaGiro>().partita = this;
             if (Opzioni.Ha("robot")) gameObject.AddComponent<Robot>().partita = this;
         }
 
         List<Circle> Sagome() => gioco.shores.SelectMany(s => s.islands.Select(i => new Circle(i.center.x, i.center.z, i.radius))).ToList();
 
         public Suoni suoni;
+        public readonly Regolatore regolatore = new Regolatore();
         /// <summary>La mostra dei modelli, quando è aperta.</summary>
         public Mostra mostra;
+        /// <summary>La prova di velocità in corso, se ce n'è una: allora il mondo è il suo e non si salva niente.</summary>
+        public Giro giro;
 
         void Update()
         {
             var dt = Mathf.Min(Fotogramma, Time.unscaledDeltaTime);
             ora += dt;
             Shader.SetGlobalFloat("_Ora", ora);
-            comandi.Ascolta();
+            if (giro == null) comandi.Ascolta();
             banco.Avanza(this, dt);
             var passa = ferma ? 0 : dt * banco.velocita;
-            if (!ferma)
+            if (giro != null) { giro.Avanza(Time.unscaledDeltaTime, Succede); if (!giro.Pronto) passa = 0; giro.viaggio.Between(); }
+            else if (!ferma)
                 for (var resta = passa; resta > 0; resta -= Passo)
                 {
                     gioco.Step(Mathf.Min(resta, Passo));
                     foreach (var e in gioco.world.events) Succede(e);
                     gioco.world.events.Clear();
                 }
-            sessione.Avanza(dt);
-            scelte.Adatta(Time.unscaledDeltaTime, folla);
+            if (giro == null) sessione.Avanza(dt);
+            // Durante una prova niente si regola da solo: falserebbe le misure.
+            if (giro == null) regolatore.Avanza(Time.unscaledDeltaTime, scelte, this);
             suoni.Avanza(Time.unscaledDeltaTime, gioco.InBattle);
             vista.Metti(dt);
             Shader.SetGlobalFloat("_Mappa", vista.Mappa);
@@ -164,6 +175,7 @@ namespace Arrg.Gioco
             cielo.mobili = gente.luci;
             mostra?.Disegna(folla, ora);
             if (!vista.libera) SegniSulMare();
+            giro?.viaggio.Settle();
             if (banco.forme) banco.Forme(this, segni);
             var spazio = new Bounds(Posto.Di(vista.Centro), Vector3.one * (vista.Campo * 4 + 200));
             acqua.Disegna(spazio, 1 - vista.Mappa);
@@ -356,7 +368,7 @@ namespace Arrg.Gioco
         {
             navi.Succede(e, vista);
             suoni.Succede(e, vista);
-            sessione.Succede(e);
+            if (giro == null) sessione.Succede(e);
             if (e.type == EventType.Splash) { acqua.Colpo(e.at, .45f); effetti.Tonfo((float)e.at.x, (float)e.at.z); }
             if (e.type == EventType.Emerge || e.type == EventType.Dive) effetti.Emerge(e.at);
             if (e.type == EventType.Opened)
@@ -373,7 +385,7 @@ namespace Arrg.Gioco
         public void Salva()
         {
             salva = OgniQuanto;
-            if (Opzioni.Ha("foto") || cambia) return;
+            if (Opzioni.Ha("foto") || cambia || giro != null) return;
             scaffale.Save(gioco.Save(), Adesso());
         }
 
@@ -381,6 +393,7 @@ namespace Arrg.Gioco
         void OnApplicationPause(bool via)
         {
             if (gioco == null) return;
+            if (giro != null) { giro.Uscito(); return; }
             if (via) { Salva(); lasciata = Adesso(); return; }
             if (lasciata <= 0) return;
             var secondi = (Adesso() - lasciata) / 1000;
@@ -396,7 +409,7 @@ namespace Arrg.Gioco
             if (contati >= 120) sessione.lontano = (contati, venduto, gioco.OwnPorts.Sum(p => p.chest));
         }
 
-        public void Applica() { scelte.Applica(this); scelte.Salva(); }
+        public void Applica() { scelte.Applica(this); if (giro == null) scelte.Salva(); }
 
         public bool CeUnAltra => scaffale.Shelved != null;
         /// <summary>Mette da parte la partita in corso e ne comincia una nuova, o riprende quella messa da parte.</summary>
@@ -417,6 +430,9 @@ namespace Arrg.Gioco
             Banco.inProva = true;
             Riavvia();
         }
+        /// <summary>Comincia una prova di velocità: la partita si salva e resta ferma dov'è.</summary>
+        public void ApriGiro(Voyage.Plan prova) { Salva(); Giro.chiesto = prova; Riavvia(); }
+        public void LasciaGiro() => Riavvia();
         /// <summary>Lascia la copia e riprende la partita vera. Se il gioco si chiude, alla riapertura c'è sempre quella vera.</summary>
         public void LasciaCopia()
         {

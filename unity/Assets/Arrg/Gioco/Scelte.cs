@@ -17,6 +17,14 @@ namespace Arrg.Gioco
         public Insieme tutto = Insieme.Automatica;
         public Grado ombre = Grado.Medio, luci = Grado.Medio, bagliori = Grado.Medio, nuvole = Grado.Medio, dettagli = Grado.Medio, nitidezza = Grado.Alto, fari = Grado.Medio, fumo = Grado.Medio;
         public int fps = 60;
+        /// <summary>Con la qualità automatica: consumare il meno possibile invece di tenere i fotogrammi scelti.</summary>
+        public bool risparmio;
+        /// <summary>Sotto questi dettagli l'automatica non scende; Spento: libera di scendere fino in fondo.</summary>
+        public Grado minimo = Grado.Spento;
+        /// <summary>E sotto questa parte dei punti dello schermo, in centesimi. Di partenza restano tutti.</summary>
+        public int puntiMinimi = 100;
+        /// <summary>Le scelte di prima, se il risparmio è stato acceso accettando il suggerimento.</summary>
+        public string primaDelRisparmio = "";
         public float musica = .5f, suoni = .7f;
         public bool musicaAccesa = true, suoniAccesi = true, centra = true, danni = true, feste = true;
         /// <summary>I numeri per chi prova il gioco: di partenza non si vedono.</summary>
@@ -34,7 +42,15 @@ namespace Arrg.Gioco
             s.Tutte(Enum.TryParse<Insieme>(Opzioni.Testo("qualita"), true, out var q) ? q : s.tutto);
             return s;
         }
-        public void Salva() { if (!Opzioni.Ha("foto") && !Opzioni.Ha("provadebug")) { PlayerPrefs.SetString(Dove, JsonUtility.ToJson(this)); PlayerPrefs.Save(); } }
+        public Scelte Copia() => JsonUtility.FromJson<Scelte>(JsonUtility.ToJson(this));
+        /// <summary>Com'è regolata la grafica, in due parole o voce per voce.</summary>
+        public string InBreve()
+        {
+            if (InRisparmio) return "risparmio batteria";
+            if (tutto != Insieme.Miei) return tutto.ToString().ToLower();
+            return string.Join(", ", Array.ConvertAll(Giro.Voci, v => $"{v.nome.ToLower()} {v.leggi(this).ToString().ToLower()}")) + (nitidezza == Grado.Alto ? "" : $", nitidezza {nitidezza.ToString().ToLower()}");
+        }
+        public void Salva() { if (!Opzioni.Ha("giro") && !Opzioni.Ha("foto") && !Opzioni.Ha("provadebug")) { PlayerPrefs.SetString(Dove, JsonUtility.ToJson(this)); PlayerPrefs.Save(); } }
 
         void Voci(Grado l) => ombre = luci = bagliori = nuvole = dettagli = nitidezza = fari = fumo = l;
         public void Tutte(Insieme q)
@@ -50,18 +66,46 @@ namespace Arrg.Gioco
             nitidezza = q == Insieme.Miei ? nitida : Grado.Alto;
         }
 
+        public bool InRisparmio => tutto == Insieme.Automatica && risparmio;
+        /// <summary>I fotogrammi al secondo da tenere. Col risparmio 40, che uno schermo da 120 mostra a ritmo regolare; 30 se lo schermo si ferma a 60.</summary>
+        public int Ritmo => !InRisparmio ? fps : Screen.currentResolution.refreshRateRatio.value > 100 ? 40 : 30;
+
+        /// <summary>Accende il risparmio accettando il suggerimento: si ricorda com'era prima.</summary>
+        public void Risparmia()
+        {
+            primaDelRisparmio = "";
+            primaDelRisparmio = JsonUtility.ToJson(this);
+            Tutte(Insieme.Automatica);
+            risparmio = true;
+        }
+        /// <summary>Rimette la grafica com'era prima del suggerimento; suoni e resto, cambiati intanto, non si toccano.</summary>
+        public void Ripristina()
+        {
+            var p = JsonUtility.FromJson<Scelte>(primaDelRisparmio);
+            (tutto, ombre, luci, bagliori, nuvole, dettagli, nitidezza, fari, fumo) = (p.tutto, p.ombre, p.luci, p.bagliori, p.nuvole, p.dettagli, p.nitidezza, p.fari, p.fumo);
+            (fps, risparmio, minimo, puntiMinimi, primaDelRisparmio) = (p.fps, p.risparmio, p.minimo, p.puntiMinimi, "");
+        }
+
         static T Tra<T>(Grado l, T spento, T basso, T medio, T alto) => l == Grado.Spento ? spento : l == Grado.Basso ? basso : l == Grado.Medio ? medio : alto;
         public float Nitida => Tra(nitidezza, .6f, .65f, .82f, 1);
 
         public void Applica(Partita p)
+        {
+            p.regolatore.Prepara(this, p);
+        }
+
+        /// <summary>Mette in opera queste voci. `punti`: la parte di schermo da disegnare, o 0 per quella della nitidezza scelta; `ritmo`: i fotogrammi al secondo.</summary>
+        public void Metti(Partita p, float punti, int ritmo)
         {
             p.suoni.Volumi(this);
             p.vista.centra = centra;
             var pc = !Application.isMobilePlatform;
             var tubo = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = Opzioni.Ha("foto") ? Opzioni.Numero("tetto", pc ? -1 : 120) : fps;
-            tubo.renderScale = Nitida;
+            Application.targetFrameRate = p.giro != null ? Giro.Limite : Opzioni.Ha("foto") ? Opzioni.Numero("tetto", pc ? -1 : 120) : ritmo;
+            tubo.renderScale = punti > 0 ? punti : Nitida;
+            // Sotto la misura piena l'immagine si ingrandisce ridisegnando i bordi, invece di sfocarla.
+            tubo.upscalingFilter = tubo.renderScale < 1 ? UpscalingFilterSelection.FSR : UpscalingFilterSelection.Auto;
             tubo.msaaSampleCount = Tra(nitidezza, 1, 2, 2, pc ? 4 : 2);
             tubo.mainLightShadowmapResolution = Tra(ombre, 1024, 1024, 2048, 4096);
             p.cielo.ombre = ombre;
@@ -79,33 +123,6 @@ namespace Arrg.Gioco
                 b.downscale.Override(bagliori == Grado.Alto ? BloomDownscaleMode.Half : BloomDownscaleMode.Quarter);
                 b.maxIterations.Override(Tra(bagliori, 2, 3, 4, 6));
             }
-        }
-
-        float attesa = 8, media, lento = -1, dimentica, memoria = 15, salita;
-        /// <summary>In automatico, quando il gioco rallenta si semplificano i modelli a partire dai bordi dello schermo, e quando c'è margine tornano ricchi.
-        /// La risoluzione resta sempre piena.</summary>
-        public void Adatta(float dt, Folla folla)
-        {
-            if (Opzioni.Ha("alleggerito")) { folla.alleggerito = Opzioni.Numero("alleggerito", 0) / 100f; return; }
-            if (tutto != Insieme.Automatica) { folla.alleggerito = 0; return; }
-            attesa -= dt;
-            salita += dt;
-            // Un intoppo isolato, come un caricamento, non dice niente su quanto regge il telefono.
-            if (dt > .08f) return;
-            media = media <= 0 ? dt : Mathf.Lerp(media, dt, .05f);
-            // Dopo un po' si riprova, un gradino per volta: il telefono può essersi raffreddato, o la scena essere più leggera.
-            if ((dimentica -= dt) <= 0 && lento >= 0) (lento, dimentica) = (lento - .1f, 15);
-            if (attesa > 0) return;
-            float peso = media * fps, ora = folla.alleggerito;
-            if (peso > 1.05f)
-            {
-                attesa = 1;
-                // Se è appena tornata ricca e ci ricasca, la prossima volta aspetta di più.
-                memoria = salita < 10 ? Mathf.Min(240, memoria * 2) : 15;
-                (lento, dimentica, salita) = (Mathf.Max(lento, ora), memoria, 10);
-                folla.alleggerito = Mathf.Min(1, ora + (peso > 1.2f ? .2f : .1f));
-            }
-            else if (peso < 1.02f && ora > 0 && ora - .1f > lento + .01f) (folla.alleggerito, attesa, salita) = (Mathf.Max(0, ora - .1f), 4, 0);
         }
     }
 }

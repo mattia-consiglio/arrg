@@ -14,7 +14,7 @@ namespace Arrg.Gioco
     {
         /// <summary>Ogni quanti secondi si aggiorna ciò che è scritto.</summary>
         const float Ogni = .12f;
-        enum Pannello { Niente, Nave, Porto, Flotta, Impostazioni, Porti, Missioni, Munizioni, Debug }
+        enum Pannello { Niente, Nave, Porto, Flotta, Impostazioni, Porti, Missioni, Munizioni, Debug, Risultati }
         enum Sezione { Porto, Navi, Negozio, Magazzino, Cantiere }
         enum Reparto { Mercantili, Risorse, Guerra, Porti, Mari }
 
@@ -67,6 +67,7 @@ namespace Arrg.Gioco
             stratoCartelli = strato;
             partita.primaDelTocco = PrimaDelTocco;
             aiuto = PlayerPrefs.GetInt("aiuto", 0) == 0 && !Opzioni.Ha("foto");
+            if (partita.giro != null) aiuto = false; else Raccogli();
             var apri = Opzioni.Testo("scheda");
             if (apri != null) Prova(apri);
         }
@@ -132,7 +133,7 @@ namespace Arrg.Gioco
             sotto.style.bottom = libero.yMin / scala;
             radice.EnableInClassList("verticale", Screen.height > Screen.width);
             radice.EnableInClassList("basso", Screen.height / scala < 480);
-            stratoCartelli.style.display = s.vista.libera ? DisplayStyle.None : DisplayStyle.Flex;
+            stratoCartelli.style.display = s.vista.libera || partita.giro != null ? DisplayStyle.None : DisplayStyle.Flex;
             if (!s.vista.libera) cartelli.Disponi(1 / scala);
             Indica(Time.unscaledDeltaTime);
             FaiVolare(Time.unscaledDeltaTime);
@@ -153,6 +154,7 @@ namespace Arrg.Gioco
 
         Nodo[] Tutto()
         {
+            if (partita.giro != null) return PannelloGiro();
             if (s.vista.libera) return PannelloFoto();
             var io = gioco.Player;
             var mio = gioco.Port;
@@ -169,6 +171,7 @@ namespace Arrg.Gioco
                 libero && s.ricerca == null && !s.vista.mappa ? TastoFoto() : null,
                 s.bottino.Count > 0 && aperto == Pannello.Niente ? D("bottino", s.bottino.Select(r => D("riga stretta", T($"+{r.quanto:0} {r.nome}"), I(r.icona, 26), r.piena ? T("stiva piena", "piccolo male") : null).Chiave("b" + r.id)).ToArray()) : null,
                 libero && !s.vista.mappa && io != null && gioco.Prize != null ? D("conquista", B("fuoco", s.Conquista, I("land", 40), Nome("Conquista", gioco.Prize.name)).Guida("conquista")) : null,
+                InSospeso ? Suggerisci() : null,
                 libero ? D("fondo", s.ricerca == null && s.vista.mappa && scelta == null ? Bottone("search", "Cerca", () => s.Cerca(new Ricerca())).Guida("cerca") : null, InBasso(scelta)) : null,
                 libero && !s.vista.mappa && io != null ? D("scatto", Data.KnowsHow(io, AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
                 mondo.siege != null && libero ? Assedio() : null,
@@ -179,6 +182,7 @@ namespace Arrg.Gioco
                 aperto == Pannello.Porti ? SchedaPorti() : null,
                 aperto == Pannello.Impostazioni ? SchedaImpostazioni() : null,
                 aperto == Pannello.Debug ? SchedaDebug() : null,
+                aperto == Pannello.Risultati && esito != null ? SchedaRisultati() : null,
                 Banco.inProva && banco.rapidi && libero ? Rapidi() : null,
                 aperto == Pannello.Flotta ? SchedaFlotta() : null,
                 aperto == Pannello.Missioni ? SchedaMissioni() : null,

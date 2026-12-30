@@ -37,6 +37,8 @@ namespace Arrg.Regole
             /// <summary>L'ora nella prima e nella seconda metà: di giorno e di notte.</summary>
             public double day = 13, night = 22.5;
             public (double at, Action act)[] cues = new (double, Action)[0];
+            /// <summary>Secondi all'inizio in cui la scena si assesta, senza misurare.</summary>
+            public double lead;
             internal double start;
         }
 
@@ -141,7 +143,7 @@ namespace Arrg.Regole
                 new Scene
                 {
                     name = "La battaglia", seconds = 28, shots = new[] { new Shot(0, null, 34), new Shot(6, null, 60), new Shot(14, null, 40), new Shot(21, null, 32), new Shot(28, null, 60) },
-                    cues = new (double, Action)[] { (0, () => Ambush(12, 9)), (0.5, Go(-170, 110, -205, 150, -235, 110, -200, 80, -165, 115, -205, 150, -235, 110)), (1, Tough(.6)), (15, Tough(.24)), (27.9, Disperse) },
+                    cues = new (double, Action)[] { (0, () => Ambush(12, 9)), (0.5, Go(-170, 110, -205, 150, -235, 110, -200, 80, -165, 115, -205, 150, -235, 110)), (1, Tough(.6)), (11, () => Wound(.25)), (15, Tough(.24)), (17, () => Wound(.03)), (27.9, Disperse) },
                 },
                 new Scene
                 {
@@ -162,15 +164,17 @@ namespace Arrg.Regole
         List<Scene> Short(double each)
         {
             Shot[] Still(Pt? where, double height) => new[] { new Shot(0, where, height) };
+            const double lead = 3;
+            each += lead;
             return new List<Scene>
             {
-                new Scene { name = "il porto di notte", seconds = each, day = 22, night = 22.6, shots = Still(Town(Home, 24, 1), 16) },
+                new Scene { name = "il porto di notte", seconds = each, lead = lead, day = 22, night = 22.6, shots = Still(Town(Home, 24, 1), 16) },
                 new Scene
                 {
-                    name = "la battaglia", seconds = each, day = 21.5, night = 22, shots = Still(null, 46),
+                    name = "la battaglia", seconds = each, lead = lead, day = 21.5, night = 22, shots = Still(null, 46),
                     cues = new (double, Action)[] { (0, () => { game.Teleport(new Pt(-200, 60)); was = spot = game.Player.At; Ambush(12, 999); }), (0.1, Tough(.24)), (0.5, Go(-170, 60, -200, 30, -230, 70, -200, 100, -170, 70, -200, 30)), (each - .1, Disperse) },
                 },
-                new Scene { name = "tutta l'isola di giorno", seconds = each, day = 12, night = 12.5, shots = Still(Town(Home, 40), 120) },
+                new Scene { name = "tutta l'isola di giorno", seconds = each, lead = lead, day = 12, night = 12.5, shots = Still(Town(Home, 40), 120) },
             };
         }
 
@@ -183,6 +187,9 @@ namespace Arrg.Regole
             var kinds = new[] { Category.Flagship, Category.Ward, Category.Bomb, Category.Flagship, Category.Cargo };
             for (var i = 0; i < count; i++) Enlist(kinds[i % kinds.Length], 1 + i * 3 % Level, (double)i / count * M.TAU + .4, 54, until + i * 1.4);
         }
+
+        /// <summary>Chi combatte resta con poca vita: fumo, fuoco e poi i primi che affondano.</summary>
+        void Wound(double share) { foreach (var (ship, _) in foes) ship.hp = Math.Min(ship.hp, Data.StatsFor(ship).maxHp * share); }
 
         /// <summary>Mostri che emergono attorno alla nave, non dalla parte di chi guarda.</summary>
         void Rouse(params Category[] kinds)

@@ -308,3 +308,19 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .modello-dati { color: #fff3d6; font-size: 12px; background-color: rgba(30, 18, 8, 0.55); border-radius: 7px; padding: 2px 8px; }
 .elenco-modelli { position: absolute; left: 8px; right: 8px; top: 96px; bottom: 150px; max-width: 420px; background-color: rgba(30, 18, 8, 0.72); border-radius: 10px; padding: 8px; }
 .largo .elenco-modelli { bottom: 100px; }
+
+/* Le prove di velocità */
+.giro { position: absolute; left: 8px; right: 8px; bottom: 8px; align-items: center; }
+.giro-dentro { flex-direction: row; align-items: center; width: 100%; max-width: 620px; background-color: rgba(30, 18, 8, 0.62); border-radius: 10px; padding: 6px 8px; }
+.giro-testo { color: #fff3d6; font-size: 13px; margin-bottom: 3px; white-space: normal; }
+.giro-tempo { color: #fff3d6; width: 44px; margin: 0 8px; -unity-text-align: middle-right; }
+.punteggio { align-items: center; padding: 6px 0 10px 0; }
+.punti { font-size: 46px; -unity-font-style: bold; }
+.valore { -unity-font-style: bold; font-size: 16px; margin-left: 10px; }
+.tasti { justify-content: flex-end; margin-top: 8px; }
+.tasti > .pulsante { margin-left: 8px; }
+
+/* Il suggerimento sulla batteria */
+.suggerisce { position: absolute; left: 0; right: 0; top: 112px; align-items: center; }
+.suggerisce-dentro { width: 330px; max-width: 92%; padding: 10px 12px; }
+.verticale .suggerisce { top: 200px; }

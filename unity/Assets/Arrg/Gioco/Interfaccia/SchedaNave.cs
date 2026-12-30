@@ -112,6 +112,8 @@ namespace Arrg.Gioco
                 T("Grafica", "capo"),
                 D("voce a-capo", Nome("Qualità", v.tutto == Insieme.Automatica ? "Si regola da sola per restare fluida" : v.tutto == Insieme.Miei ? "Regolata a mano nelle avanzate" : "Regola tutto insieme"),
                     Scelta(v.tutto, x => { v.Tutte(x); partita.Applica(); }, (Insieme.Bassa, "Bassa"), (Insieme.Media, "Media"), (Insieme.Alta, "Alta"), (Insieme.Automatica, "Automatica"))),
+                v.tutto == Insieme.Automatica ? Automatica(v) : null,
+                Prove(),
                 Bottone(null, avanzate ? "Nascondi le avanzate" : "Avanzate", () => avanzate = !avanzate),
                 !avanzate ? null : Tutti(
                     Livelli("Ombre", "Ombre del sole, della luna e delle lanterne", v.ombre, x => v.ombre = x),
@@ -122,7 +124,7 @@ namespace Arrg.Gioco
                     Livelli("Nuvole", "Lo spessore della nebbia sul mare mai visto", v.nuvole, x => v.nuvole = x, false),
                     Livelli("Dettagli", "Fin da quanto lontano si vedono erba, sassi e finiture", v.dettagli, x => v.dettagli = x, false),
                     Livelli("Nitidezza", "Quanti punti si disegnano: è ciò che pesa di più", v.nitidezza, x => v.nitidezza = x, false),
-                    D("voce a-capo", Nome("Fotogrammi al secondo", "Di più è più fluido, ma scalda e consuma"), Scelta(v.fps, x => { v.fps = x; partita.Applica(); }, (60, "60"), (120, "120")))),
+                    v.tutto == Insieme.Automatica ? null : D("voce a-capo", Nome("Fotogrammi al secondo", "Di più è più fluido, ma scalda e consuma"), Scelta(v.fps, x => { v.fps = x; partita.Applica(); }, (60, "60"), (120, "120")))),
                 Versione());
         }
     }

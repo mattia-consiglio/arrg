@@ -74,6 +74,8 @@ namespace Arrg.Gioco
             }));
             parti.Add(D("voce a-capo", Nome("Telecamera libera", "Vola come un drone, con il gioco che va avanti"), Bottone(null, "Vola", () => ApriFoto(false))));
             parti.Add(D("voce a-capo", Nome("Tutti i modelli", "Uno alla volta, nel loro ambiente"), Bottone(null, "Guarda", ApriModelli)));
+            parti.Add(Prove());
+            parti.Add(D("voce a-capo", Nome("Quanto pesa ogni effetto", "Alza e abbassa una voce alla volta, poi propone un profilo: circa un minuto e un quarto"), Bottone(null, "Misura", () => partita.ApriGiro(Voyage.Plan.Items))));
             if (prova)
             {
                 parti.AddRange(Piega("tempo", "clock", "Tempo", "Ora del giorno, pausa e rallentatore", Tempo_));
