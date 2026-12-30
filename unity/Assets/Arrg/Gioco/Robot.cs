@@ -58,6 +58,8 @@ namespace Arrg.Gioco
             schermo = InputSystem.AddDevice<Touchscreen>("robot");
             while (!partita.mari.mari[0].pronto) yield return null;
             var mio = GetComponent<Schermo>();
+            // Una nave più forte, per arrivare in fretta alle missioni di dopo.
+            if (Opzioni.Ha("livello")) { partita.gioco.SetLevel(Opzioni.Numero("livello", 6)); partita.gioco.Player.gold += 5000; }
             Scrivi("inizio: " + Stato());
             Time.timeScale = Opzioni.Numero("fretta", 4);
             var fine = Time.realtimeSinceStartup + Opzioni.Numero("secondi", 60);
