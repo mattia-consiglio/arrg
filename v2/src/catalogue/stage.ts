@@ -409,7 +409,7 @@ export class Stage {
 	}
 
 	/** Una persona fatta con Blender, che cammina sul posto. */
-	walker(name: string) {
+	walker(name: string, yaw = Math.PI / 4, y = 0, z = 0) {
 		const walker = walkers.get(name)
 		if (!walker) return
 		this.people.push({ x: 0, z: 0, size: 0.95 })
@@ -417,11 +417,11 @@ export class Stage {
 		const burning = (this.burning = { x: 0, y: 1.5, z: 0, power: flame ? 3.2 : 5, carried: !!flame })
 		this.glowing = walker.night
 		this.loop = walker.lasts
-		this.add(walker.mesh(), 0, 0, Math.PI / 4)
+		this.add(walker.mesh(), 0, z, yaw, y)
 		const at = new THREE.Vector3()
 		this.frames.push(time => {
 			walker.step(time / walker.lasts)
-			if (flame) Object.assign(burning, { x: flame(time / walker.lasts, at).applyAxisAngle(THREE.Object3D.DEFAULT_UP, Math.PI / 4).x, y: at.y + 0.05, z: at.z })
+			if (flame) Object.assign(burning, { x: flame(time / walker.lasts, at).applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw).x, y: at.y + 0.05, z: at.z })
 		})
 	}
 

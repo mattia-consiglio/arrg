@@ -127,11 +127,16 @@ def lampade(p):
         else: g = [np.zeros(3), np.zeros(3), 0.]; gr.append(g)
         g[0] += m * ar; g[1] += n; g[2] += ar
     return [dict(posto=(p / a).round(3).tolist(), verso=((n / np.linalg.norm(n)).round(3).tolist() if np.linalg.norm(n) / 2 / a > .6 else [0, 0, 0]), area=round(float(a), 4)) for p, n, a in gr]
+def senza(p, lo, hi):
+    """Toglie i pezzi che stanno tutti dentro una scatola: la ruota piccola delle navi, perché il timoniere porta la sua."""
+    P, T = p['P'], p['T']; k = pezzi(P, T); fuori = ((P[T] < lo) | (P[T] > hi)).any((1, 2)); return dict(p, T=T[np.bincount(k, fuori)[k] > 0])
+POSTI = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'posti.json')
 def fai(f, fuori):
-    gruppo, nome = os.path.basename(os.path.dirname(f)), os.path.basename(f)[:-4]; h, parti = leggi(f); g = Glb(); att = nome.endswith(('_attacco', '_colpo')); base = nome.rstrip('0123456789').replace('_attacco', ''); tempi = h.get('tempi'); du = tempi[-1] if tempi else 3. if att else DURATE.get(base, 2.); tri = []
+    gruppo, nome = os.path.basename(os.path.dirname(f)), os.path.basename(f)[:-4]; h, parti = leggi(f); po = dict(json.load(open(POSTI, encoding='utf8')).get(f'{gruppo}/{nome}', {})); ru = po.pop('ruota', None); parti = {k: senza(p, *np.array(ru)) if ru and k == 'corpo' else p for k, p in parti.items()}; g = Glb(); att = nome.endswith(('_attacco', '_colpo')); base = nome.rstrip('0123456789').replace('_attacco', ''); tempi = h.get('tempi'); du = tempi[-1] if tempi else 3. if att else DURATE.get(base, 2.); tri = []
     for q in (0, 1, 2):
         L = {k: (p if q == 0 or k in ('luci', 'brace') else None if k == 'dentro' else livello(p, q)) for k, p in parti.items()}; tri.append(g.nodo(f'{nome}_LOD{q}', L, du, not att, tempi))
     gruppo = 'mostri' if att else gruppo; g.scrivi(os.path.join(fuori, gruppo, nome + '.glb'), 'attacco' if att else 'passo'); lo = np.min([p['P'].min(0) for p in parti.values()], 0); hi = np.max([p['P'].max(0) for p in parti.values()], 0); r = dict(file=f'{gruppo}/{nome}.glb', triangoli=tri, da=lo.round(3).tolist(), a=hi.round(3).tolist(), materie=g.m, luci=lampade(parti['luci']) if 'luci' in parti else [])
+    if po: r['posti'] = po
     if h.get('fuochi'): r['fuochi'] = h['fuochi']
     if g.an: r['animazione'] = dict(nome='attacco' if att else 'passo', secondi=du, pose=len(tempi) if tempi else 16 if att else 17, gira=not att)
     if h.get('colpi'): r['colpi'] = h['colpi']; r['animazione']['tempi'] = tempi

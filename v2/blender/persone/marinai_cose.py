@@ -30,3 +30,7 @@ def cannocchiale():
     """cannocchiale di primo Settecento: il primo tubo foderato di cuoio, due che scorrono, le ghiere d'ottone. Lungo +Z, l'oculare nello zero"""
     o=mat('Ottone',(0xb9913f,0xc9a24e,0x8a6a2a),(1,1,1),60,.32,metal=1,bump=.15); c=mat('Cuoio rosso',(0x5c241c,0x6a2c22,0x3a1610),(1,1,1),90,.55,bump=.4); v=mat('Lente',(0x0e1620,0x14202c,0x0a1016),(1,1,1),20,.04,bump=0,spec=.9)
     return unisci('Cannocchiale',[tornio('t1',[(.004,.010),(.0125,.008),(.0145,0),(.0160,.004),(.0160,.016),(.0128,.020),(.0128,.165)],o,N=36),tornio('t2',[(.0128,.160),(.0168,.160),(.0168,.172),(.0152,.176),(.0152,.320)],o,N=36),tornio('g2',[(.0152,.315),(.0212,.315),(.0212,.332),(.0195,.334)],o,N=40),tornio('t3',[(.0195,.332),(.0200,.336),(.0215,.60),(.0212,.604)],c,N=40),tornio('g3',[(.0212,.602),(.0238,.602),(.0245,.612),(.0245,.638),(.0225,.642),(.0205,.640),(.0205,.632)],o,N=40),tornio('l',[(.0205,.632),(.012,.6335),(.001,.634)],v,N=30),tornio('o',[(.0045,.011),(.001,.0112)],v,N=16)])
+def pedana():
+    "l'asse su cui il carrettiere poggia i piedi, di traverso sulle stanghe del carretto. Lo zero è sopra, al centro"
+    return unisci('Pedana',[pezzo('p',(.94,.150,.028),asse(),.005,(0,y,-.014),seme=k,tagli=5) for y,k in ((.072,3),(-.082,5))])
+def redini(P,nm): "una redine di cuoio lungo i punti P, piatta"; return tubo(nm,P,lambda t:.0100,mat('Cuoio redini',(0x4a2c18,0x5a3820,0x2e1a0e),(1,1,1),90,.55,bump=.3),N=8,flat=lambda t:.24)

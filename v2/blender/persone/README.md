@@ -36,3 +36,5 @@ Le versioni leggere si guardano sempre anche da vicino con `vicino.sh` e di nott
 ## La gente di bordo
 
 Timoniere, cannoniere e vedetta stanno in file loro, così le altre persone non cambiano: `marinai_gente.py` (chi sono), `marinai_gesti.py` (i gesti), `marinai_cose.py` (ruota del timone, buttafuoco, cannocchiale). `marinai.sh cartella_della_catena cartella_nuova` prepara una cartella di lavoro che li contiene; lì si usano gli stessi comandi di sopra.
+
+Il carrettiere (`guida`) è seduto: lo zero è l'asse sotto i piedi e il sedile sta 43 cm più su. Il suo posto sul carretto, i posti a bordo delle navi e il perno del mulino sono in `../comune/posti.json`; quelli delle navi li calcola `../navi/posti.py`, provando le persone leggere in tutte le pose.

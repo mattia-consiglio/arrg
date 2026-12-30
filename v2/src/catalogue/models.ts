@@ -244,9 +244,6 @@ const fromBlender: [string, string, string][] = [
 	['carrellante', 'Uomo del carrello', 'Prova nata da Blender: spinge il carrello della miniera'],
 	['capitano', 'Capitano', 'Prova nata da Blender: in guardia con la sciabola, tricorno e gilet rosso'],
 	['pirata', 'Pirata', 'Prova nata da Blender: in guardia con la sciabola, fazzoletto in testa'],
-	['timoniere', 'Timoniere', 'Prova nata da Blender: alla ruota del timone, la gira di poco da una parte e dall’altra senza lasciarla'],
-	['cannoniere', 'Cannoniere', 'Prova nata da Blender: abbassa il buttafuoco sul cannone e lo rialza; di notte la miccia è accesa'],
-	['vedetta', 'Vedetta', 'Prova nata da Blender: scruta il mare con il cannocchiale all’occhio'],
 	['attesa', 'Uomo fermo', 'Prova nata da Blender: sta in piedi e si guarda intorno'],
 	['chiacchierone', 'Uomo che parla', 'Prova nata da Blender: parla muovendo le mani'],
 	['bambino', 'Bambino che corre', 'Prova nata da Blender: proporzioni vere di un bambino, calzoni al ginocchio'],
@@ -255,8 +252,15 @@ const fromBlender: [string, string, string][] = [
 	['spazzina', 'Donna che spazza', 'Prova nata da Blender: scopa di saggina a due mani'],
 	['annaffiatrice', 'Donna che annaffia', 'Prova nata da Blender: versa l’acqua sui fiori con l’annaffiatoio'],
 	['raccoglitrice', 'Raccoglitrice di cotone', 'Prova nata da Blender: coglie i fiocchi dalla pianta, con la cesta accanto'],
+	['timoniere', 'Timoniere', 'Prova nata da Blender: alla ruota del timone, la gira di poco da una parte e dall’altra senza lasciarla'],
+	['cannoniere', 'Cannoniere', 'Prova nata da Blender: abbassa il buttafuoco sul cannone e lo rialza; di notte la miccia è accesa'],
+	['vedetta', 'Vedetta', 'Prova nata da Blender: scruta il mare con il cannocchiale all’occhio'],
 ]
 for (const [folder, name, note] of fromBlender) people(`${name}, da Blender`, note, s => s.walker(folder), () => bring(folder))
+people('Carrettiere, da Blender', 'Prova nata da Blender: seduto a cassetta con le redini in mano, i piedi sull’asse tra le stanghe', s => {
+	s.fine('merci/carretto')
+	s.walker('carrettiere', 0, 0.771, 1.25)
+}, async () => void (await Promise.all([bring('carrettiere'), loadFine('merci/carretto')])))
 
 const nature = group('A', 'Animali e piante')
 nature('Cavallo', 'Cavallo da tiro con i finimenti', s => s.beast({ horse: true, coat: 0x7a4a2c, size: 1.14 }))

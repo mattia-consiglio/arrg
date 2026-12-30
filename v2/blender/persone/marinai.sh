@@ -9,5 +9,5 @@ f='tools/u7_unisci.py'; s=open(f,encoding='utf8').read(); a="    if FU=='Grembiu
 s=s.replace(a,"    if not FU:\n        alti=np.setdiff1d(np.arange(len(xc)),np.array(list(basso)))\n        for it in range(16): push(xc,tb,.0035,'Camicia',alti,mx=.03)\n"+a); open(f,'w',encoding='utf8',newline='\n').write(s)
 # gli attrezzi di bordo hanno bisogno di più triangoli del solito
 f='tools/u8_leggera.py'; s=open(f,encoding='utf8').read(); a="TGT={**{n:QUANTI.get"; assert s.count(a)==1
-s=s.replace(a,"QUANTI.update({'Ruota':1700,'Colonnine':640,'Tamburo':420,'Cime':72,'Buttafuoco':900,'Cannocchiale':620})\n"+a); open(f,'w',encoding='utf8',newline='\n').write(s)
+s=s.replace(a,"QUANTI.update({'Ruota':1700,'Pedana':90,'Redine sinistra':300,'Redine destra':300,'Colonnine':640,'Tamburo':420,'Cime':72,'Buttafuoco':900,'Cannocchiale':620})\n"+a); open(f,'w',encoding='utf8',newline='\n').write(s)
 P
