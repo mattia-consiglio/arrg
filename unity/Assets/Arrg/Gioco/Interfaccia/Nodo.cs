@@ -1,0 +1,187 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Arrg.Gioco
+{
+    /// <summary>
+    /// Un pezzo di interfaccia descritto in poche parole. Le schede si descrivono da capo più volte al secondo,
+    /// e `Ui.Applica` cambia sullo schermo solo ciò che è diverso: così un pulsante premuto o una lista a metà restano dove sono.
+    /// </summary>
+    public sealed class Nodo
+    {
+        public enum Tipo { Riquadro, Testo, Icona, Pulsante, Lista, Cursore, Disegno, Gruppo }
+        public Tipo tipo;
+        public string classi = "", testo, icona, chiave;
+        public float grande, valore;
+        public bool spento, ripete;
+        public Action act;
+        public Action<float> cambia;
+        public Action<MeshGenerationContext> disegna;
+        /// <summary>Ritocchi che non stanno nel foglio di stile, come la larghezza di una barra.</summary>
+        public Action<IStyle> stile;
+        public IReadOnlyList<Nodo> figli = Array.Empty<Nodo>();
+
+        public Nodo Chiave(string k) { chiave = k; return this; }
+        public Nodo Stile(Action<IStyle> s) { stile = s; return this; }
+        public Nodo Spento(bool si) { spento = si; return this; }
+        public Nodo Classe(string altra, bool si = true) { if (si) classi = classi.Length == 0 ? altra : classi + " " + altra; return this; }
+    }
+
+    public static class Ui
+    {
+        /// <summary>Si chiama a ogni pulsante premuto: fa il suono e aggiorna subito le schede.</summary>
+        public static Action toccato = () => { };
+
+        public static Nodo D(string classi, params Nodo[] figli) => new Nodo { tipo = Nodo.Tipo.Riquadro, classi = classi, figli = figli };
+        public static Nodo T(string testo, string classi = "") => new Nodo { tipo = Nodo.Tipo.Testo, testo = testo, classi = classi };
+        public static Nodo I(string nome, float grande = 24) => new Nodo { tipo = Nodo.Tipo.Icona, icona = nome, grande = grande };
+        public static Nodo B(string classi, Action act, params Nodo[] figli) => new Nodo { tipo = Nodo.Tipo.Pulsante, classi = classi, act = act, figli = figli };
+        public static Nodo Lista(string classi, params Nodo[] figli) => new Nodo { tipo = Nodo.Tipo.Lista, classi = classi, figli = figli };
+        public static Nodo Cursore(float valore, Action<float> cambia) => new Nodo { tipo = Nodo.Tipo.Cursore, valore = valore, cambia = cambia };
+        public static Nodo Disegno(string classi, Action<MeshGenerationContext> disegna) => new Nodo { tipo = Nodo.Tipo.Disegno, classi = classi, disegna = disegna };
+        /// <summary>Più pezzi di seguito, senza un riquadro attorno.</summary>
+        public static Nodo Tutti(IEnumerable<Nodo> figli) => new Nodo { tipo = Nodo.Tipo.Gruppo, figli = figli.ToList() };
+        public static Nodo Tutti(params Nodo[] figli) => new Nodo { tipo = Nodo.Tipo.Gruppo, figli = figli };
+
+        static void Stendi(IReadOnlyList<Nodo> da, List<Nodo> a)
+        {
+            foreach (var n in da)
+                if (n == null) continue;
+                else if (n.tipo == Nodo.Tipo.Gruppo) Stendi(n.figli, a);
+                else a.Add(n);
+        }
+
+        /// <summary>Ciò che un elemento sullo schermo ricorda del suo nodo.</summary>
+        sealed class Memoria { public Nodo nodo; public string classi = ""; public IVisualElementScheduledItem ripeti; public int volte; }
+
+        public static void Applica(VisualElement dentro, params Nodo[] nodi) => Applica(dentro, (IReadOnlyList<Nodo>)nodi);
+        static void Applica(VisualElement dentro, IReadOnlyList<Nodo> nodi)
+        {
+            var tutti = new List<Nodo>(nodi.Count);
+            Stendi(nodi, tutti);
+            for (var i = 0; i < tutti.Count; i++)
+            {
+                var n = tutti[i];
+                bool Uguale(VisualElement e) => e.userData is Memoria m && m.nodo.tipo == n.tipo && m.nodo.chiave == n.chiave;
+                if (i >= dentro.childCount || !Uguale(dentro[i]))
+                {
+                    // Se il pezzo giusto è poco più avanti, quelli prima sono spariti.
+                    var dopo = -1;
+                    for (var j = i + 1; j < Mathf.Min(dentro.childCount, i + 6); j++) if (n.chiave != null && Uguale(dentro[j])) { dopo = j; break; }
+                    if (dopo > 0) for (; dopo > i; dopo--) dentro.RemoveAt(i);
+                    else dentro.Insert(i, Fai(n));
+                }
+                Aggiorna(dentro[i], n);
+            }
+            while (dentro.childCount > tutti.Count) dentro.RemoveAt(dentro.childCount - 1);
+        }
+
+        static VisualElement Fai(Nodo n)
+        {
+            VisualElement e;
+            var m = new Memoria { nodo = n };
+            switch (n.tipo)
+            {
+                case Nodo.Tipo.Testo: e = new Label { enableRichText = true }; break;
+                case Nodo.Tipo.Icona: e = new Image { scaleMode = ScaleMode.ScaleToFit }; e.AddToClassList("icona"); break;
+                case Nodo.Tipo.Lista:
+                    var s = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden, touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped };
+                    e = s;
+                    break;
+                case Nodo.Tipo.Cursore:
+                    var c = new Slider(.05f, 1);
+                    c.RegisterValueChangedCallback(v => m.nodo.cambia?.Invoke(v.newValue));
+                    e = c;
+                    break;
+                case Nodo.Tipo.Pulsante:
+                    e = new VisualElement();
+                    e.AddToClassList("pulsante");
+                    Premi(e, m);
+                    break;
+                default: e = new VisualElement(); break;
+            }
+            if (n.tipo != Nodo.Tipo.Pulsante && n.tipo != Nodo.Tipo.Lista && n.tipo != Nodo.Tipo.Cursore) e.pickingMode = PickingMode.Ignore;
+            if (n.tipo == Nodo.Tipo.Disegno) e.generateVisualContent += x => m.nodo.disegna?.Invoke(x);
+            e.userData = m;
+            return e;
+        }
+
+        /// <summary>Un tocco vale 1; i pulsanti che ripetono, tenuti premuti, continuano sempre più in fretta.</summary>
+        static void Premi(VisualElement e, Memoria m)
+        {
+            void Fai() { m.nodo.act?.Invoke(); toccato(); }
+            var tocco = new Clickable(() => { if (!m.nodo.ripete && !m.nodo.spento) Fai(); });
+            e.AddManipulator(tocco);
+            void Basta() { m.ripeti?.Pause(); m.ripeti = null; }
+            e.RegisterCallback<PointerDownEvent>(_ =>
+            {
+                if (!m.nodo.ripete || m.nodo.spento) return;
+                Basta();
+                m.volte = 0;
+                Fai();
+                m.ripeti = e.schedule.Execute(() => { if (m.nodo.spento) Basta(); else { m.volte++; Fai(); } }).StartingIn(350).Every(80);
+            }, TrickleDown.TrickleDown);
+            e.RegisterCallback<PointerUpEvent>(_ => Basta(), TrickleDown.TrickleDown);
+            e.RegisterCallback<PointerLeaveEvent>(_ => Basta());
+            e.RegisterCallback<PointerCancelEvent>(_ => Basta());
+            e.RegisterCallback<DetachFromPanelEvent>(_ => Basta());
+            m.nodo.cambia ??= null;
+        }
+
+        /// <summary>Quante unità aggiungere a questo colpo: di più se si tiene premuto a lungo.</summary>
+        public static int Quante(int volte) => volte < 12 ? 1 : volte < 30 ? 5 : 25;
+
+        static void Aggiorna(VisualElement e, Nodo n)
+        {
+            var m = (Memoria)e.userData;
+            m.nodo = n;
+            if (n.ripete) { var act = n.cambia; n.act = () => act(Quante(m.volte)); }
+            if (m.classi != n.classi)
+            {
+                foreach (var c in m.classi.Split(' ')) if (c.Length > 0) e.RemoveFromClassList(c);
+                foreach (var c in n.classi.Split(' ')) if (c.Length > 0) e.AddToClassList(c);
+                m.classi = n.classi;
+            }
+            if (e.enabledSelf == n.spento) e.SetEnabled(!n.spento);
+            switch (n.tipo)
+            {
+                case Nodo.Tipo.Testo: var l = (Label)e; if (l.text != n.testo) l.text = n.testo; break;
+                case Nodo.Tipo.Icona:
+                    var i = (Image)e;
+                    if (i.image != Icone.Foglio) i.image = Icone.Foglio;
+                    var dove = Icone.Dove(n.icona);
+                    if (i.uv != dove) i.uv = dove;
+                    if (n.grande > 0 && e.style.width != n.grande) { e.style.width = n.grande; e.style.height = n.grande; }
+                    break;
+                case Nodo.Tipo.Cursore: ((Slider)e).SetValueWithoutNotify(n.valore); break;
+                case Nodo.Tipo.Disegno: e.MarkDirtyRepaint(); break;
+            }
+            n.stile?.Invoke(e.style);
+            if (n.tipo != Nodo.Tipo.Testo && n.tipo != Nodo.Tipo.Icona && n.tipo != Nodo.Tipo.Cursore) Applica(e, n.figli);
+        }
+    }
+
+    /// <summary>Tutte le icone stanno in un'immagine sola. Per cambiarle basta sostituire icone.png e icone.json.</summary>
+    public static class Icone
+    {
+        [Serializable] sealed class Elenco { public int width, height; public Voce[] icons; }
+        [Serializable] sealed class Voce { public string name; public int x, yBottom, w, h; }
+        static Dictionary<string, Rect> dove;
+        public static Texture2D Foglio => Catalogo.Unico.icone;
+
+        public static Rect Dove(string nome)
+        {
+            if (dove == null)
+            {
+                var e = JsonUtility.FromJson<Elenco>(Catalogo.Unico.iconeDove.text);
+                dove = e.icons.ToDictionary(i => i.name, i => new Rect((float)i.x / e.width, (float)i.yBottom / e.height, (float)i.w / e.width, (float)i.h / e.height));
+            }
+            if (dove.TryGetValue(nome, out var r)) return r;
+            Debug.LogWarning("Manca l'icona " + nome);
+            return dove[nome] = default;
+        }
+    }
+}

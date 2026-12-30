@@ -41,6 +41,9 @@ namespace Arrg.Regole
         static readonly Dictionary<(int, int), int> numbers = new Dictionary<(int, int), int> { [(0, 0)] = 1 };
         static readonly (int cx, int cz)[] steps = { (1, 0), (0, 1), (-1, 0), (0, -1) };
 
+        /// <summary>I primi mille mari si contano subito: poi li si può leggere da più fili insieme.</summary>
+        static Chart() => Unroll(() => cells.Count >= 1024);
+
         /// <summary>Un passo a est, uno a sud, due a ovest, due a nord, tre a est e così via.</summary>
         static void Unroll(Func<bool> done)
         {
@@ -80,6 +83,10 @@ namespace Arrg.Regole
         static readonly Dictionary<int, Side[]> sides = new Dictionary<int, Side[]>();
         /// <summary>Le quattro direzioni di un mare, con il mare che c'è oltre.</summary>
         public static Side[] SidesOf(int sea)
+        {
+            lock (sides) return SidesNow(sea);
+        }
+        static Side[] SidesNow(int sea)
         {
             if (sides.TryGetValue(sea, out var known)) return known;
             var (cx, cz) = CellOf(sea);

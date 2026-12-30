@@ -69,6 +69,8 @@ namespace Arrg.Officina
             c.schizzi = Materiale("Schizzi", "Schizzi");
             c.tinte = Strati("tinta"); c.normali = Strati("normale"); c.orm = Strati("orm");
             c.effetti = Effetti();
+            c.icone = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Arrg/Icone/icone.png");
+            c.iconeDove = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Arrg/Icone/icone.json");
             EditorUtility.SetDirty(c);
             Debug.Log($"CATALOGO {c.modelli.Length} modelli, strati {(c.tinte ? c.tinte.depth : 0)}");
         }

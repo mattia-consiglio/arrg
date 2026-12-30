@@ -81,7 +81,28 @@ MonoBehaviour:
       - rid: 5675121150950899761
       - rid: 5675121150950899762
     m_RuntimeSettings:
-      m_List: []
+      m_List:
+      - rid: 5675121150950899716
+      - rid: 5675121150950899719
+      - rid: 5675121150950899721
+      - rid: 5675121150950899723
+      - rid: 5675121150950899726
+      - rid: 5675121150950899727
+      - rid: 5675121150950899728
+      - rid: 5675121150950899732
+      - rid: 5675121150950899733
+      - rid: 5675121150950899739
+      - rid: 5675121150950899741
+      - rid: 5675121150950899743
+      - rid: 5675121150950899744
+      - rid: 5675121150950899749
+      - rid: 5675121150950899751
+      - rid: 5675121150950899752
+      - rid: 5675121150950899753
+      - rid: 5675121150950899754
+      - rid: 5675121150950899755
+      - rid: 5675121150950899756
+      - rid: 5675121150950899760
   m_AssetVersion: 14
   m_ObsoleteDefaultVolumeProfile: {fileID: 0}
   m_RenderingLayerNames:
@@ -109,7 +130,9 @@ MonoBehaviour:
       type: {class: Shadow2DGeometrySettings, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
         m_Version: 0
-        m_Generators: []
+        m_Generators:
+        - rid: 5675121151013289984
+        - rid: 5675121151013289985
         m_GeometryVersion: 0
     - rid: 5675121150950899717
       type: {class: UniversalRenderPipelineEditorShaders, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.Runtime}
@@ -535,3 +558,9 @@ MonoBehaviour:
         skyOcclusionRT: {fileID: -5126288278712620388, guid: 5a2a534753fbdb44e96c3c78b5a6999d, type: 3}
         renderingLayerCS: {fileID: -6772857160820960102, guid: 94a070d33e408384bafc1dea4a565df9, type: 3}
         renderingLayerRT: {fileID: -5126288278712620388, guid: 94a070d33e408384bafc1dea4a565df9, type: 3}
+    - rid: 5675121151013289984
+      type: {class: LegacyShadowGeometryGenerator, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
+      data: 
+    - rid: 5675121151013289985
+      type: {class: SoftShadowGeometryGenerator, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
+      data: 
