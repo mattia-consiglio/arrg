@@ -65,3 +65,5 @@ blender -b --factory-startup --python v2/blender/comune/unity.py -- cartella v2/
 ```
 
 Accanto ai modelli scrive `modelli.json`: triangoli per livello, ingombro, materie, luci, fuochi e animazioni.
+
+La medusa porta in UV2.y quanta luce manda di notte ogni punto; colori e forze stanno in `modelli.json`, alla voce `notte`.

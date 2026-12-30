@@ -666,6 +666,25 @@ export class Stage {
 			this.trash.push(material)
 			this.glares.push({ material, share: 1 })
 		}
+		if (kind === 'jelly') {
+			// Di notte la medusa fa luce con i suoi tessuti: le strisce lilla molto, i tentacoli chiari meno, il resto quasi niente (gli stessi pesi di `brilla` in unity.py).
+			const tint = model.parts.corpo.getAttribute('color')
+			const light = new Float32Array(tint.count * 3)
+			for (let i = 0; i < tint.count; i++) {
+				const g = tint.getY(i) ** 2
+				const weight = THREE.MathUtils.clamp((g - 0.02) / 0.09, 0.05, 1) * THREE.MathUtils.mapLinear(THREE.MathUtils.clamp(g, 0.15, 0.25), 0.15, 0.25, 1, 0.34)
+				light.set([0.1 * weight, 0.5 * weight, weight], i * 3)
+			}
+			const veil = model.parts.corpo.clone().setAttribute('color', new THREE.BufferAttribute(light, 3))
+			const material = createGlowMaterial({ moves: model.moves.corpo, step })
+			material.blending = THREE.AdditiveBlending
+			const lit = new THREE.Mesh(veil, material)
+			lit.renderOrder = GLOW_ORDER
+			lit.frustumCulled = false
+			mesh.add(lit)
+			this.trash.push(material, veil)
+			this.glares.push({ material, share: 0.65 })
+		}
 		const color = GLOWS[kind]
 		if (color) {
 			const halo = glowMesh(color, kind === 'jelly' ? 7 : 6, kind === 'jelly')

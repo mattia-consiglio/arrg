@@ -13,7 +13,9 @@ def scheda(campioni=96, W=1400, H=1400):
             for d in p.devices: d.use = d.type == t
             break
     sc.render.engine = 'CYCLES'; sc.cycles.device = 'GPU'; sc.cycles.samples = campioni; sc.cycles.use_denoising = True; sc.cycles.adaptive_threshold = .02; sc.cycles.max_bounces = 8; sc.cycles.transparent_max_bounces = 24
-    sc.cycles.use_light_tree = True; sc.cycles.sample_clamp_indirect = 6; sc.render.resolution_x, sc.render.resolution_y = W, H; sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.render.use_persistent_data = True; return sc
+    sc.cycles.use_light_tree = True; sc.cycles.sample_clamp_indirect = 6; sc.render.resolution_x, sc.render.resolution_y = W, H; sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.render.use_persistent_data = True
+    if os.environ.get('PROCESSORE'): sc.cycles.device = 'CPU'; sc.render.threads_mode = 'FIXED'; sc.render.threads = int(os.environ['PROCESSORE']); sc.cycles.denoiser = 'OPENIMAGEDENOISE'; sc.cycles.denoising_use_gpu = False  # quando la scheda video serve a qualcun altro
+    return sc
 
 def vuota():
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
@@ -37,9 +39,13 @@ def cielo(notte=False, dir=(.55, -.55, .62), alba=False):
     elif notte: sole('Luna', dir, 1.15, (.62, .76, 1.), .012)
     else: sole('Sole', dir, 3.9, (1., .90, .74), .009)
 
-def mare(lato=70, seme=3, onda=.10, notte=False):
+def mare(lato=70, seme=3, onda=.10, notte=False, bagliore=None):
+    """`bagliore`: colore, raggio e forza della luce che un animale manda nell'acqua, attorno all'origine. L'acqua la sparge: è chiara vicino e si perde piano."""
     me = bpy.data.meshes.new('Mare'); o = bpy.data.objects.new('Mare', me); bpy.context.scene.collection.objects.link(o); me.from_pydata([(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)], [], [(0, 1, 2, 3)]); m = o.modifiers.new('Onde', 'OCEAN'); m.geometry_mode = 'GENERATE'; m.repeat_x = m.repeat_y = 15; m.spatial_size = 34; m.size = 1.; m.resolution = m.viewport_resolution = 11; m.wave_scale = onda * 4; m.wave_scale_min = .02; m.choppiness = 1.1; m.wind_velocity = 5.5; m.random_seed = seme; m.time = 2.; o.location = (-34 * 7.5, -34 * 7.5, 0)
-    q = Nodi('Acqua'); p = q.posto(); q.set(Base_Color=(.006, .045, .055, 1) if not notte else (.003, .014, .022, 1), Roughness=.05); q.b.inputs['IOR'].default_value = 1.333; q.b.inputs['Specular IOR Level'].default_value = .55; q.set(Normal=q.rilievo(q.rumore(p, 7, 6, .6, .4), .22, .02)); me.materials.append(q.m)
+    q = Nodi('Acqua'); p = q.posto(); q.set(Base_Color=(.006, .045, .055, 1) if not notte else (.003, .014, .022, 1), Roughness=.05); q.b.inputs['IOR'].default_value = 1.333; q.b.inputs['Specular IOR Level'].default_value = .55; q.set(Normal=q.rilievo(q.rumore(p, 7, 6, .6, .4), .22, .02))
+    if bagliore:
+        c, r, f = bagliore; M = q.math; x, y, _ = q.xyz(q.n('NewGeometry').outputs['Position']); d = M('SQRT', M('ADD', M('MULTIPLY', x, x), M('MULTIPLY', y, y))); s = M('MULTIPLY', M('EXPONENT', M('MULTIPLY', M('POWER', M('DIVIDE', d, r), 2.), -1.)), M('ADD', .55, M('MULTIPLY', q.rumore(p, .8, 4, .55), .9))); q.set(Emission_Color=(*c, 1), Emission_Strength=M('MULTIPLY', s, f))
+    me.materials.append(q.m)
     for f in me.polygons: f.use_smooth = True
     return o
 

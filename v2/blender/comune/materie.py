@@ -240,10 +240,19 @@ def bulbo():
 def suolo():
     """Sabbia, erba e terra: il colore viene dal modello, qui si aggiungono i granelli, le zolle e il bagnato vicino al mare."""
     q = Nodi('Suolo'); p = q.posto(); a, b, m = q.rumore(p, 14, 8, .7), q.rumore(p, 160, 3, .7), q.rumore(p, 1.6, 6, .6); c = q.mescola(.8, q.tinta(), q.rampa(b, (.3, .68), (.7, 1.28)), 'MULTIPLY'); c = q.mescola(.7, c, q.rampa(a, (.3, .72), (.7, 1.2)), 'MULTIPLY'); c = q.mescola(.5, c, q.rampa(m, (.35, .75), (.65, 1.2)), 'MULTIPLY'); y = q.xyz(p)[2]; q.set(Base_Color=c, Roughness=q.rampa(q.math('ADD', y, q.math('MULTIPLY', m, .08)), (.05, .10), (.16, .95)), Normal=q.rilievo(q.math('ADD', a, q.math('MULTIPLY', b, .25)), .55, .03)); return q.m
-def gelatina():
-    """Il corpo della medusa: quasi acqua, colorata, che di notte manda luce propria."""
+def gelatina(campana=False):
+    """Il corpo della medusa: quasi acqua, colorata. Di notte la luce nasce azzurra nelle strisce chiare (i canali della campana) e la pelle trasparente la sparge attorno; orlo e tentacoli brillano meno, il resto si vede appena."""
     def fai(notte):
-        q = Nodi('Gelatina'); c = q.tinta(); p = q.posto(); q.set(Base_Color=c, Roughness=.12, Normal=q.rilievo(q.rumore(p, 7, 4, .5), .15, .01), Emission_Color=c); i = q.b.inputs; i['IOR'].default_value = 1.12; i['Transmission Weight'].default_value = .86; i['Subsurface Weight'].default_value = .25; i['Subsurface Radius'].default_value = (.12, .2, .22); i['Coat Weight'].default_value = .6; i['Emission Strength'].default_value = .38 if notte else .05; return q.m
+        q = Nodi('Gelatina'); c = q.tinta(); p = q.posto(); q.set(Base_Color=c, Roughness=.12, Normal=q.rilievo(q.rumore(p, 7, 4, .5), .15, .01), Emission_Color=c); i = q.b.inputs; i['IOR'].default_value = 1.12; i['Transmission Weight'].default_value = .86; i['Subsurface Weight'].default_value = .25; i['Subsurface Radius'].default_value = (.12, .2, .22); i['Coat Weight'].default_value = .6; i['Emission Strength'].default_value = .05
+        if notte:
+            M = q.math; ch = q.n('SeparateColor'); q.l(c, ch.inputs[0]); nube = q.rampa(q.rumore(p, 1.1, 5, .6), (.32, .38), (.68, 1.)); grumi = q.rampa(q.rumore(p, 7., 6, .7), (.36, .40), (.66, 1.4))  # le cellule di luce stanno a grumi, non sono una vernice
+            if campana:
+                # la grana della campana dice dove siamo: giro e discesa. Il filo del canale è vivo, attorno la luce si perde piano
+                u, w, _ = q.xyz(q.uv()); giro = M('COSINE', M('MULTIPLY', u, 32 / .9)); w = M('DIVIDE', w, 1.2); a = M('ADD', M('MULTIPLY', giro, .5), .5); scende = q.rampa(w, (.22, 0.), (.62, 1.), (.96, .85))
+                filo = M('MULTIPLY', M('POWER', a, 11.), .62); velo_ = M('ADD', M('MULTIPLY', M('POWER', a, 2.2), .24), .05); luce = M('MULTIPLY', M('MULTIPLY', M('ADD', M('MULTIPLY', filo, grumi), velo_), scende), nube)
+            else: luce = M('MULTIPLY', M('MULTIPLY', M('MINIMUM', M('MULTIPLY', M('MAXIMUM', M('SUBTRACT', ch.outputs[1], .03), 0.), 1.1), .32), grumi), nube)
+            q.set(Emission_Color=q.mescola(M('MINIMUM', M('MULTIPLY', luce, 1.15), 1.), (.008, .10, .60), (.11, .56, 1.)), Emission_Strength=M('ADD', .022, M('MULTIPLY', luce, 1.35)))
+        return q.m
     return fai
 def carne_viva(notte=False):
     """La lanterna della pescatrice: tessuto velato, umido e pieno di vene. La luce viene dai batteri in fondo al bulbo: si vede attraverso la carne, più forte dove lo sguardo entra dritto, e si spegne sotto la pelle scura."""
@@ -260,7 +269,7 @@ class Pigro(dict):
     def __missing__(s, k): s[k] = v = s.fare[k](); return v
     def get(s, k, d=None): return s[k] if k in s.fare else d
 def natura(notte=False):
-    f = foglia(); d = {k: (lambda m=m: m) for k, m in _piante(f).items()}; d.update({k: (lambda k=k: tessera(k)) for k in PIETRE}); d.update({2: lambda: tela(), 3: ferro, 4: vetro, 5: corda, 6: oro, 26: crine, 32: pietra, 33: lambda: pietra('Cotto', True), 29: viscida, 45: molle, 46: lambda: molle(False), 47: gengiva, 49: iride, 50: velo, 52: lambda: iride(True), 53: dente, 51: lambda: molle(True, .62, 2.7), 37: bulbo, 39: suolo, 38: lambda: viscida(True), 34: acqua, 35: gemma, 36: lambda: gelatina()(notte), 43: lambda: carne_viva(notte), 44: petalo, ('luci', 40): lambda: stanza(3. if notte else 0., vista=1.8), 41: limpido, 42: lambda: lente(notte), ('luci', 0): lambda: acceso(1.5 if notte else .5), ('luci', 4): lambda: lume(10. if notte else 0., vista=1.8), ('fuoco', 48): lambda: fuso(5.), ('fuoco', 0): lambda: acceso(7. if notte else 2.6), ('fiamma', 0): lambda: acceso(12. if notte else 3.6)}); return Pigro(d)
+    f = foglia(); d = {k: (lambda m=m: m) for k, m in _piante(f).items()}; d.update({k: (lambda k=k: tessera(k)) for k in PIETRE}); d.update({2: lambda: tela(), 3: ferro, 4: vetro, 5: corda, 6: oro, 26: crine, 32: pietra, 33: lambda: pietra('Cotto', True), 29: viscida, 45: molle, 46: lambda: molle(False), 47: gengiva, 49: iride, 50: velo, 52: lambda: iride(True), 53: dente, 51: lambda: molle(True, .62, 2.7), 37: bulbo, 39: suolo, 38: lambda: viscida(True), 34: acqua, 35: gemma, 36: lambda: gelatina()(notte), 54: lambda: gelatina(True)(notte), 43: lambda: carne_viva(notte), 44: petalo, ('luci', 40): lambda: stanza(3. if notte else 0., vista=1.8), 41: limpido, 42: lambda: lente(notte), ('luci', 0): lambda: acceso(1.5 if notte else .5), ('luci', 4): lambda: lume(10. if notte else 0., vista=1.8), ('fuoco', 48): lambda: fuso(5.), ('fuoco', 0): lambda: acceso(7. if notte else 2.6), ('fiamma', 0): lambda: acceso(12. if notte else 3.6)}); return Pigro(d)
 def _piante(f):
     ago = foglia('Ago', 1., .5, .25); return {0: liscio(), 1: legno(bagnato=False), 8: f, 9: ago, 10: foglia('Fronda', 1.2, .45, .35), 11: f, 12: foglia('Erba', 1., .55, .4), 13: corteccia(), 14: corteccia(True)}
 

@@ -83,8 +83,11 @@ def livello(p, quale, seme=3):
         F = T[fo]; k = pezzi(P, F); n = k.max() + 1; r = np.random.RandomState(seme).permutation(n); quota, cresce = ((.55, 1.25) if quale == 1 else (.28, 1.6)) if n > 45 else ((.75, 1.12) if quale == 1 else (.5, 1.4)) if n > 6 else (1, 1); F = F[r[k] < max(1, n * quota)]; k = pezzi(P, F); v = np.zeros(len(P), int); v[F.reshape(-1)] = np.repeat(k, 3); u = np.unique(F); c = np.zeros((k.max() + 1, 3)); m = np.bincount(v[u], minlength=len(c))[:, None]; np.add.at(c, v[u], P[u]); c /= np.maximum(m, 1); P2 = P.copy(); P2[u] = c[v[u]] + (P[u] - c[v[u]]) * cresce; esce.append(dict(p, P=P2, T=F))
     return unisci(esce)
 
+def brilla(A):
+    """Quanta luce manda di notte ogni punto della medusa: tutta nelle strisce lilla, un terzo nei tentacoli chiari, quasi niente altrove."""
+    g = A[:, 1] ** 2; return np.clip((g - .02) / .09, .05, 1) * np.interp(g, [.15, .25], [1, .34])
 class Glb:
-    def __init__(s): s.b = []; s.n = 0; s.v = []; s.a = []; s.m = []; s.nodi = []; s.me = []; s.an = []
+    def __init__(s, luce=False): s.luce = luce; s.b = []; s.n = 0; s.v = []; s.a = []; s.m = []; s.nodi = []; s.me = []; s.an = []
     def acc(s, a, tipo, comp, meta=False, norm=False, target=None):
         g = a.tobytes(); g += b'\0' * (-len(g) % 4); d = dict(buffer=0, byteOffset=s.n, byteLength=a.nbytes); d.update(dict(target=target) if target else {}); s.v.append(d); s.b.append(g); s.n += len(g); r = dict(bufferView=len(s.v) - 1, componentType=comp, count=len(a), type=tipo); r.update(dict(min=np.atleast_1d(a.min(0)).tolist(), max=np.atleast_1d(a.max(0)).tolist()) if meta else {}); r.update(dict(normalized=True) if norm else {}); s.a.append(r); return len(s.a) - 1
     def nodo(s, nome, parti, durata=None, gira=True, tempi=None):
@@ -103,7 +106,7 @@ class Glb:
         P, N = p['P'], p['N']; g = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); T = np.where(((g * N[T].sum(1)).sum(1) < 0)[:, None], T[:, ::-1], T); A = p['A']; uv = np.clip(A[:, 4:6], .002, .998) if m in FOGLIE else A[:, 4:6] / np.array(SPANS[m] if m >= 0 else [1, 1])
         if m not in FOGLIE and m >= 0: uv = uv - np.floor(uv[T].reshape(-1, 2).min(0))
         riga = [P, N, uv, A[:, 6:8], A[:, :4], A[:, 8:]] + ([p['D'] / 2.6 + .5] if p['D'] is not None else []); u0 = np.unique(T); H = np.round(np.concatenate([a[u0] for a in riga] + ([p['pose'][0][5 % len(p['pose'][0])][u0]] if p['pose'] is not None else []), 1), 4); _, primo, inv = np.unique(H, axis=0, return_index=True, return_inverse=True); u = u0[primo]; nuovo = np.zeros(len(P), int); nuovo[u0] = inv.reshape(-1); T = nuovo[T]; f = lambda a: a[u].astype('<f4')
-        at = dict(POSITION=s.acc(f(P), 'VEC3', 5126, True, target=34962), NORMAL=s.acc(f(N), 'VEC3', 5126, target=34962), TEXCOORD_0=s.acc(f(uv), 'VEC2', 5126, target=34962), TEXCOORD_1=s.acc(f(A[:, 6:8]), 'VEC2', 5126, target=34962), TEXCOORD_2=s.acc(f(np.c_[A[:, 8], A[:, 8] * 0]), 'VEC2', 5126, target=34962), COLOR_0=s.acc((np.clip(A[u, :4], 0, 1) * 255).round().astype('u1'), 'VEC4', 5121, norm=True, target=34962))
+        at = dict(POSITION=s.acc(f(P), 'VEC3', 5126, True, target=34962), NORMAL=s.acc(f(N), 'VEC3', 5126, target=34962), TEXCOORD_0=s.acc(f(uv), 'VEC2', 5126, target=34962), TEXCOORD_1=s.acc(f(A[:, 6:8]), 'VEC2', 5126, target=34962), TEXCOORD_2=s.acc(f(np.c_[A[:, 8], brilla(A) if s.luce else A[:, 8] * 0]), 'VEC2', 5126, target=34962), COLOR_0=s.acc((np.clip(A[u, :4], 0, 1) * 255).round().astype('u1'), 'VEC4', 5121, norm=True, target=34962))
         if p['D'] is not None: at['TEXCOORD_3'] = s.acc(f(p['D'] / 2.6 + .5), 'VEC2', 5126, target=34962)
         if nome not in s.m: s.m.append(nome)
         r = dict(attributes=at, indices=s.acc(T.reshape(-1).astype('<u4'), 'SCALAR', 5125, target=34963), material=s.m.index(nome))
@@ -132,11 +135,12 @@ def senza(p, lo, hi):
     P, T = p['P'], p['T']; k = pezzi(P, T); fuori = ((P[T] < lo) | (P[T] > hi)).any((1, 2)); return dict(p, T=T[np.bincount(k, fuori)[k] > 0])
 POSTI = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'posti.json')
 def fai(f, fuori):
-    gruppo, nome = os.path.basename(os.path.dirname(f)), os.path.basename(f)[:-4]; h, parti = leggi(f); po = dict(json.load(open(POSTI, encoding='utf8')).get(f'{gruppo}/{nome}', {})); ru = po.pop('ruota', None); parti = {k: senza(p, *np.array(ru)) if ru and k == 'corpo' else p for k, p in parti.items()}; g = Glb(); att = nome.endswith(('_attacco', '_colpo')); base = nome.rstrip('0123456789').replace('_attacco', ''); tempi = h.get('tempi'); du = tempi[-1] if tempi else 3. if att else DURATE.get(base, 2.); tri = []
+    gruppo, nome = os.path.basename(os.path.dirname(f)), os.path.basename(f)[:-4]; h, parti = leggi(f); po = dict(json.load(open(POSTI, encoding='utf8')).get(f'{gruppo}/{nome}', {})); ru = po.pop('ruota', None); parti = {k: senza(p, *np.array(ru)) if ru and k == 'corpo' else p for k, p in parti.items()}; g = Glb(nome.startswith('medusa')); att = nome.endswith(('_attacco', '_colpo')); base = nome.rstrip('0123456789').replace('_attacco', ''); tempi = h.get('tempi'); du = tempi[-1] if tempi else 3. if att else DURATE.get(base, 2.); tri = []
     for q in (0, 1, 2):
         L = {k: (p if q == 0 or k in ('luci', 'brace') else None if k == 'dentro' else livello(p, q)) for k, p in parti.items()}; tri.append(g.nodo(f'{nome}_LOD{q}', L, du, not att, tempi))
     gruppo = 'mostri' if att else gruppo; g.scrivi(os.path.join(fuori, gruppo, nome + '.glb'), 'attacco' if att else 'passo'); lo = np.min([p['P'].min(0) for p in parti.values()], 0); hi = np.max([p['P'].max(0) for p in parti.values()], 0); r = dict(file=f'{gruppo}/{nome}.glb', triangoli=tri, da=lo.round(3).tolist(), a=hi.round(3).tolist(), materie=g.m, luci=lampade(parti['luci']) if 'luci' in parti else [])
     if po: r['posti'] = po
+    if g.luce: r['notte'] = dict(emissione=dict(dove='UV2.y', fondo=[.008, .10, .60], vivo=[.11, .56, 1.], forza=1.35, minimo=.022), acqua=dict(colore=[.012, .20, .62], raggio=7.5, forza=.11), lume=dict(posto=[0, 2.2, 0], colore=[.08, .40, 1.], raggio=14))
     if h.get('fuochi'): r['fuochi'] = h['fuochi']
     if g.an: r['animazione'] = dict(nome='attacco' if att else 'passo', secondi=du, pose=len(tempi) if tempi else 16 if att else 17, gira=not att)
     if h.get('colpi'): r['colpi'] = h['colpi']; r['animazione']['tempi'] = tempi

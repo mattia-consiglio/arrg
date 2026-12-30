@@ -188,7 +188,7 @@ def cirripedi(s, posti):
         r = .22 + caso(i, 5) ** 2 * .42; p, o = s.cerca(p); u = unit(o + V(caso(i, 6) - .5, .2, caso(i, 7) - .5) * .4); pr = [(1.45, -.35), (1.38, .02), (1.05, .30), (.62, .62), (.44, .68), (.34, .64), (.20, .74), (0, .80)] if s.A else [(1.4, -.2), (.5, .65), (0, .8)]; n = s.l(48, 6); a = np.linspace(0, TAU, n + 1); x = unit(np.cross(u, V(.3, .2, 1))); y = np.cross(u, x); pl = 1 + (.10 * np.abs(np.sin(a * 3)) ** .5 - .05 if s.A else 0 * a); pr = np.array(pr); G = p + ((x * np.cos(a)[:, None] + y * np.sin(a)[:, None])[None] * (pr[:, :1] * pl)[..., None] + u * pr[:, None, 1:]) * r; ch, sc = rgb(0xa39a86), rgb(0x6f6656); k = len(pr); C = np.array([sc, sc, ch * .8, ch, ch, sc * .9, ch * .9, ch] if s.A else [sc, ch, ch])[:, None] * (.8 + .3 * np.abs(np.sin(a * 9)))[None, :, None]; s.griglia(G, C, GUSCIO, verso=None, dritto=True, N=np.broadcast_to(unit((x * np.cos(a)[:, None] + y * np.sin(a)[:, None]) + u * .5), G.shape))
 
 class Granchio(Mostro):
-    SCALA = 1.3
+    SCALA = 1.3; PERNO = (2.1, 7.6)  # dove gira il dito mobile: altezza e distanza dal polso
     def corpo(s):
         R, S, CR = 0x581511, rgb(0x260a0b), rgb(0x8e6a50); s.g = g = pelt(R, 0x7c2618, 0x8e6a50, .5); m = Massa(); m.u((0, 2.6, -2), (16.5, 7.4, 12), g).u((0, 6.5, -3), (10, 5, 8), g, 4)
         for k in LATI: m.u((k * 9.5, 5.2, -1), (5.4, 4.4, 6.5), g, 1.2).u((k * 5, 7.4, 4), (3.4, 3, 4), g, 1).u((k * 6, 6.6, -9), (4.6, 3.4, 4), g, 1.2)
@@ -198,8 +198,22 @@ class Granchio(Mostro):
         s.massa(m, g, .17, 1300, grani if s.A else None, GUSCIO)
         s.chele = {}
         for k in LATI:
-            G = 1.55 if k > 0 else 1.2; gg = pelt(R, 0x7c2618, 0x8e6a50, -2.6, 4); f = lambda P: me(gg(P), INCH, smooth(12 * G, 16 * G, P[:, 2]) * .85); pal = Massa(); pal.u((0, 0, 3.6), (4.3 * G, 4.7 * G, 6 * G), gg); su_ = Massa(); su_.via(via((0, 1.8, 5), (-k * .6, 5.4 * G, 10 * G), (-k * 1.8, 2.6 * G, 17 * G)), lambda t: mix(3 * G, .45, t), f, 1, 18); giu = Massa(); giu.via(via((0, -1.8, 5), (-k * .4, -3.2 * G, 10 * G), (-k * 1.6, .4 * G, 16 * G)), lambda t: mix(2.5 * G, .45, t), f, 1, 18); s.chele[k] = []
-            for M, q in ((pal, 0), (su_, 1), (giu, -1)): a = len(s.masse); s.massa(M, gg, .14, 260, grani if s.A else None, GUSCIO); s.chele[k] += [(q, x) for x in s.masse[a:]]; del s.masse[a:]
+            # dalle foto dei granchi grandi: il palmo è lungo e schiacciato e il dito fisso è lo stesso pezzo; quello mobile esce dall'angolo in alto, incastrato fra due bordi, e si chiude sul primo a V.
+            # I denti sono gobbe basse e tonde del guscio stesso, più grosse in fondo, e quelle di sopra cadono fra quelle di sotto
+            G = 1.55 if k > 0 else 1.2; gg = pelt(R, 0x7c2618, 0x8e6a50, -4.2, 4); f = lambda P: me(gg(P), INCH, smooth(10.6 * G, 13.2 * G, P[:, 2] + .8 * np.sin(P[:, 1] * 1.3)) * .86); L = lambda *p: [(k * x * G, y * G, z * G) for x, y, z in p]; PE = V(0, *s.PERNO) * G; pal, mob = Massa(), Massa()
+            pal.via(via(*L((0, -.1, -1.2), (0, .1, 1.6), (0, .35, 4.6), (0, .1, 7.2))), lambda t: mix(2.0, 3.75, smooth(0, .62, t)) * G, gg, 1.2 * G, 14).via(via(*L((0, -1.5, 6.0), (0, -2.0, 9.4), (-.2, -1.35, 13), (-.75, .15, 16.4))), lambda t: mix(2.05, .20, t ** 1.05) * G, f, .9 * G, 30)
+            pal.u((0, 2.5 * G, 7.9 * G), (3.45 * G, 1.8 * G, 1.55 * G), gg, .9 * G)  # la spalla che abbraccia la base del dito
+            pal.u(PE + V(0, -.1, 1.0) * G, (2.55 * G, 1.95 * G, 2.2 * G), lambda P: P * 0 + S, .22, True)  # la sede: il dito ci entra a filo
+            mob.u(PE + V(0, -.05, .5) * G, (2.3 * G, 1.72 * G, 2.0 * G), gg, .5).via(via(*L((0, 2.25, 8.2), (0, 3.15, 11), (-.1, 2.5, 14.2), (-.55, .55, 17.0))), lambda t: mix(1.72, .18, t ** 1.1) * G, f, .6 * G, 30)
+            su_, giu = via(*L((0, 1.15, 9.0), (0, 1.62, 11), (-.1, 1.4, 13.8), (-.5, .55, 16.2))), via(*L((0, .10, 8.4), (0, .05, 10.4), (-.2, -.15, 13), (-.6, .35, 15.6)))
+            for M, F, e, n in ((mob, su_, .5, 7), (pal, giu, 0., 7)):
+                M.via(lambda t, F=F: F(t), lambda t: mix(.60, .16, t) * G, f, .35 * G, 26)  # il filo su cui stanno i denti
+                for i in range(n): t = (i + .35 + e) / (n + .35); r = mix(1.0, .36, t) * G * (1 + .18 * (caso(i, 6, k + 2) - .5)); M.u(F(min(.98, t)) + V(0, (-.62 if M is mob else .62) * r, 0), (r * .95, r * .85, r * .80), f, .09 * G)
+            s.chele[k] = []
+            for M, q, n in ((pal, 0, 620), (mob, 1, 420)):
+                a = len(s.masse); s.massa(M, gg, .13, n, grani if s.A else None, GUSCIO)
+                for P, N, *altro in s.masse[a:]: P = P * V(.66, 1, 1); s.chele[k].append((q, (P, unit(N / V(.66, 1, 1)), *altro)))
+                del s.masse[a:]
     def peduncolo(s, k, w, R, S, CR):
         """L'occhio dei granchi veri: un gambo di guscio che esce dalla sua fossetta e si allarga a calice; la cornea scura è la punta del gambo, non una palla appoggiata."""
         A = s.A; a0, c = V(k * 4.5, 5.4, 8.9), V(k * 5.5 + w * .5, 9.2, 11.4); asse = unit(c - a0 + V(k * .5, 2, .6)); fr = V(k * .30, 0, 1); fr = unit(fr - asse * (fr @ asse)); la = np.cross(asse, fr); n = s.l(64, 9); a = np.linspace(0, TAU, n + 1); O = fr * np.cos(a)[:, None] + la * np.sin(a)[:, None]; r, al = 1.12, 1.35
@@ -218,27 +232,25 @@ class Granchio(Mostro):
     def fuori(s, P):
         c = P.mean(1, keepdims=True); N = unit(np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1)) + 1e-12); N[:, -1] = N[:, 0]; return np.where(((N * (P - c)).sum(-1, keepdims=True)) < 0, -N, N)
     def resto(s, q):
-        A = s.A; R, S, CR = rgb(0x581511), rgb(0x260a0b), rgb(0x8e6a50)
+        A = s.A; R, S, CR = rgb(0x581511), rgb(0x260a0b), rgb(0x8e6a50); PU = me(R, S, .55)  # le poche punte sono guscio: lo stesso rosso, appena più scuro
         for i in range(9):
-            for k in LATI: a = .42 + i * .17; x, z = math.sin(a) * 16 * k, math.cos(a) * 11.6 - 2; h = 1 + .55 * (i % 2); s.spina((x, 3.2, z), (x * (1 + .20 * h), 3.6 + 1.7 * h, z + math.cos(a) * 3.4 * h), 1.2, R, OSSO)
+            for k in LATI: a = .42 + i * .17; x, z = math.sin(a) * 16 * k, math.cos(a) * 11.6 - 2; h = .62 + .22 * caso(i, 5, k + 2); s.spina((x * .96, 3.0, z), (x * (1 + .15 * h), 3.4 + .7 * h, z + math.cos(a) * 2.6 * h), 1.45, R, PU)
         for k in LATI:
             for i in range(4):
                 z, ap = 5 - i * 5.2, (1.3 - i) * 5; w = math.sin(q * 2 + i * 1.6 + k) * .55 * s.v; f = via((k * 12, 2, z * .8), (k * 18, 7.5 - i * .4 + w * .5, z + ap * .35), (k * 24, 6.5 + w, z + ap * .8 + w * .4), (k * 28, -.5 + w * .3, z + ap * 1.1), (k * 29.5, -6, z + ap * 1.2)) if not s.scarto.any() else via(*[V(*p) - s.scarto * e for p, e in zip(((k * 12, 2, z * .8), (k * 18, 7.5 - i * .4 + w * .5, z + ap * .35), (k * 24, 6.5 + w, z + ap * .8 + w * .4), (k * 28, -.5 + w * .3, z + ap * 1.1), (k * 29.5, -6, z + ap * 1.2)), (0, .3, .75, 1, 1))]); s.arto(f, lambda T, D: (2 - T * 1.6) * (1 + .28 * np.sin(T * TAU * 1.9 - .6)) + .12, lambda T, D: me(me(CR, R, smooth(-.7, 0, D)), INCH, smooth(.78, .95, T) * .8) * (1 - .22 * (np.abs(np.sin(T * TAU * .95 - 1.1)) < .12))[..., None], (0, 0, -k), s.l(26, 7), s.l(90, 14), GUSCIO)
-                P = f(np.linspace(.3, .66, s.l(6, 3))); [s.spina(p + V(0, .8, 0), p + V(k * .7, 1.9 + caso(j, i) * 1.0, 0), .42, R, OSSO) for j, p in enumerate(P)]
+                P = f(np.array([.24 + .08 * caso(i, 8), .5 + .1 * caso(i, 9)])); [s.spina(p + V(0, .8, 0), p + V(k * .6, 2.0 + caso(j, i) * .7, .3), .5, R, PU) for j, p in enumerate(P)]
                 if A:
                     for t in np.linspace(.08, .72, 60): p = f(t); o = unit(V(k * (caso(t * 9, i) - .5), 1, caso(t * 7, i, 2) - .5)); r = (2 - t * 1.6) * (1 + .28 * math.sin(t * TAU * 1.9 - .6)); s.arto(np.array([p + o * r * .9, p + o * (r + .5), p + o * (r + .9) + V(k * .3, 0, 0)]), lambda T, D: .05 * (1 - T) + .01, rgb(0x6a3a22), (0, .1, 1), 4, t=V(0, .5, 1), punta=False)
-            b = math.sin(q + k) * s.v; J = [(k * 10, 3, 4), (k * 17.5, 6.4, 5), (k * 19.6, 8 + b * .5, 9), (k * (19 + b * .3), 8.6 + b * .9, 13.5)]; J, gira_, alza_, apri_ = s.arti[k](J) if k in s.arti else (J, -k * .30, 0., 0.); pl = lambda T: np.abs(np.sin(T * math.pi * 7)); s.arto(via(*J), lambda T, D: 1.75 + 1.05 * pl(T) ** .6, lambda T, D: me(S, me(CR, R, smooth(-.8, -.1, D)), smooth(.15, .5, pl(T))), (0, 0, -k), s.l(36, 9), s.l(130, 21), GUSCIO)
+            b = math.sin(q + k) * s.v; J = [(k * 10, 3, 4), (k * 17.5, 6.4, 5), (k * 19.6, 8 + b * .5, 9), (k * (19 + b * .3), 8.6 + b * .9, 13.5)]; J, gira_, alza_, apri_ = s.arti[k](J) if k in s.arti else (J, -k * .30, 0., 0.); pl = lambda T: np.sin(np.pi * np.where(T < .60, T / .60, (T - .60) / .40).clip(0, 1)); s.arto(via(*J), lambda T, D: 1.7 + np.where(T < .60, 1.15, 1.2) * pl(T) ** .55, lambda T, D: me(S, me(me(CR, R, .72), R, smooth(-1., -.5, D)), smooth(.05, .3, pl(T))), (0, 0, -k), s.l(36, 9), s.l(130, 21), GUSCIO)
             # la chela sta in fondo al braccio e guarda in avanti, un poco in dentro
-            o = V(*J[3]); an = gira_; c, z_ = math.cos(an), math.sin(an); M = np.array([[c, 0, z_], [0, 1, 0], [-z_, 0, c]]) @ np.array([[1, 0, 0], [0, math.cos(alza_), math.sin(alza_)], [0, -math.sin(alza_), math.cos(alza_)]]); ap = (.10 + .10 * math.sin(q * 2 + k)) * s.v + .04 + apri_; G = 1.55 if k > 0 else 1.2
-            def giro(P, u): a = ap * u * -1.; Y, Z = P[:, 1], P[:, 2] - 4; return np.stack([P[:, 0], Y * math.cos(a) - Z * math.sin(a), Y * math.sin(a) + Z * math.cos(a) + 4], 1)
-            for u, (P, N, F, C, Gr, kd) in s.chele[k]: P2 = giro(P, u); N2 = giro(N + V(0, 0, 4), u) - V(0, 0, 4); s.metti(P2 @ M.T + o, N2 @ M.T, F, C, Gr, kd)
-            for u, pt, r0 in ((1, via((0, 1.8, 5), (-k * .6, 5.4 * G, 10 * G), (-k * 1.8, 2.6 * G, 17 * G)), 3), (-1, via((0, -1.8, 5), (-k * .4, -3.2 * G, 10 * G), (-k * 1.6, .4 * G, 16 * G)), 2.5)):
-                for i in range(6): p = pt(.34 + i * .1); r = mix(r0 * G, .45, .34 + i * .1); p = giro((p - V(0, u * r * .95, 0))[None], u)[0] @ M.T + o; d = giro((pt(.34 + i * .1) - V(0, u * (r * .95 + 1.7 + .9 * (i % 2)), 0))[None], u)[0] @ M.T + o; s.spina(p, d, .62, rgb(0xa89878), OSSO)
-            for i in range(5): s.spina(V(k * 2.4, 3.2, i * 2) @ M.T + o, V(k * 4, 5.2, i * 2.1) @ M.T + o, .75, S, rgb(0xd98a5c))
+            o = V(*J[3]); an = gira_; c, z_ = math.cos(an), math.sin(an); M = np.array([[c, 0, z_], [0, 1, 0], [-z_, 0, c]]) @ np.array([[1, 0, 0], [0, math.cos(alza_), math.sin(alza_)], [0, -math.sin(alza_), math.cos(alza_)]]); ap = (.10 + .10 * math.sin(q * 2 + k)) * s.v + .04 + apri_ + s.apre; G = 1.55 if k > 0 else 1.2
+            def giro(P, u): a = 2 * ap * u * -1.; y0, z0 = s.PERNO[0] * G, s.PERNO[1] * G; Y, Z = P[:, 1] - y0, P[:, 2] - z0; return np.stack([P[:, 0], y0 + Y * math.cos(a) - Z * math.sin(a), Y * math.sin(a) + Z * math.cos(a) + z0], 1)
+            for u, (P, N, F, C, Gr, kd) in s.chele[k]: ce = V(0, s.PERNO[0] * G, s.PERNO[1] * G); P2 = giro(P, u); N2 = giro(N + ce, u) - ce; s.metti(P2 @ M.T + o, N2 @ M.T, F, C, Gr, kd)
+            for i in range(3): s.spina(V(-k * .3 + k * i * .5, 3.4 * G, (1.6 + i * 2.1) * G) @ M.T + o, V(k * (.2 + i * .5), (4.35 + .15 * i) * G, (1.7 + i * 2.2) * G) @ M.T + o, .72, R, PU)
             w = math.sin(q * 2 + k) * .35 * s.v; s.peduncolo(k, w, R, S, CR)
             s.arto(via((k * 2, 5.5, 10.5), (k * 3.5, 9, 14.5 + w), (k * 7 + w * 3, 10, 19)), lambda T, D: .32 - T * .24, S, (1, 0, 0), s.l(10, 3), s.l(24, 6)); s.arto(via((k * 3.4, .8, 10.5), (k * 2, 2.6, 12.4), (k * .7, .2 + w, 12.2)), lambda T, D: 1.1 - T * .6, CR * .7, (1, 0, 0), s.l(18, 5), s.l(16, 4))
-        for i in range(22): x, z = (caso(i, 21) - .5) * 23, -10 + caso(i, 22) * 15; p, o = s.cerca((x, 12, z)); lu = 1.4 + caso(i, 23) * 2.6; s.spina(p - o * .5, p + o * lu + V(0, .4, -lu * .35), .45 + lu * .12, S, rgb(0xa88a6a))
-        for k in LATI: [s.spina(p - V(0, .3, 0), p + V(k * (j - 1) * .8, 2.4 + .8 * (j == 1), 1.7), .7, S, OSSO) for j in range(3) for p in [s.cerca((k * (3 + j * 2.3), 10, 8.6))[0]]]  # la cresta sopra gli occhi
+        for i in range(9): x, z = (((i * .382) % 1) - .5) * 21, -10 + caso(i, 22) * 13; p, o = s.cerca((x, 12, z)); lu = .9 + caso(i, 23) * 1.1; s.spina(p - o * .5, p + o * lu + V(0, .2, -lu * .3), .62 + lu * .16, R, PU)
+        for k in LATI: [s.spina(p - V(0, .3, 0), p + V(k * (j - 1) * .8, 1.5 + .3 * (j == 2), 1.1), .75, R, PU) for j in (0, 2) for p in [s.cerca((k * (3 + j * 2.3), 10, 8.6))[0]]]  # la cresta sopra gli occhi
         s.lumi += [((26, 24, 34), 130, (1., .55, .22))]
         cirripedi(s, [((math.sin(a) * r, 11.3 - r * r * .055, math.cos(a) * r - 4), (math.sin(a) * .2, 1, math.cos(a) * .2)) for i in range(9) for a, r in [(caso(i, 1) * TAU, 2 + caso(i, 2) * 6)]])
 
@@ -323,12 +335,13 @@ class Kraken(Mostro):
         s.lumi += [((0, 7, 34), 85, (1., .16, .06))] + [((k * 14, 17, 22), 14, (1., .5, .1)) for k in LATI]
         tentacoli(s, 'kraken', [((i + .5) / 10 * TAU, 14, *((128, 4.6, 2.2) if i in (1, 8) else (100 + i % 4 * 6, 5.0, 0))) for i in range(10)], 25, lambda T, D: me(me(sc, ne, smooth(.15, .95, T) * .75), rgb(0x8a3422), smooth(.75, 1, D) * .3), sa, q)
 
+CAMPANA = 54  # la gelatina con le strisce che di notte brillano
 class Medusa(Mostro):
     ALZA, SCALA = .4, 1.3
     def resto(s, q):
-        A = s.A; aq, ve, ro, ch = map(rgb, (0x2a1450, 0x5a2f8c, 0xb0182c, 0xc9a6ff)); po = .055 * math.sin(q * 2) * s.v + s.polso; n, m = (256, 80) if A else (48, 12); a = np.linspace(0, TAU, n + 1); v = np.linspace(.004, 1, m); AA, W = np.meshgrid(a, v); orl = 1 + .045 * np.cos(AA * 16) + .03 * np.cos(AA * 8)
+        A = s.A; aq, ve, ro, ch = map(rgb, (0x2a1450, 0x5a2f8c, 0xb0182c, 0xc9a6ff)); po = .055 * math.sin(q * 2) * s.v + s.polso; n, m = (256, 80) if A else (96, 12); a = np.linspace(0, TAU, n + 1); v = np.linspace(.004, 1, m); AA, W = np.meshgrid(a, v); orl = 1 + .045 * np.cos(AA * 16) + .03 * np.cos(AA * 8)
         def campana(AA, W, k=1.): r = 16.5 * k * np.sin(np.minimum(1, W * 1.04) * math.pi * .56) * (1 + (orl - 1) * smooth(.6, 1, W)) * (1 + po * W); y = 1.5 + 14 * k * np.cos(W * math.pi * .54) * (1 - po) + .25 * np.cos(AA * 32) * smooth(.3, .8, W) * (1 if A else 0); return np.stack([np.sin(AA) * r, y - smooth(.9, 1, W) * (1 + (.8 if A else .25) * np.cos(AA * 16)), np.cos(AA) * r], -1)
-        P = campana(AA, W); N = unit(np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1)) + 1e-12); N[0] = su; N = np.where((N * (P - V(0, -4, 0))).sum(-1, keepdims=True) < 0, -N, N); N[:, -1] = N[:, 0]; costa = smooth(.55, 1, np.cos(AA * 32)) * smooth(.25, .6, W); pet = np.abs(np.hypot((((AA / TAU) * 4 + .5) % 1 - .5) * 2.2, (W - .31) * 6.4) - .62); C = me(me(ve, aq, smooth(.1, .85, W)), ch, costa * .55); C = me(me(C, ro * .7, (1 - smooth(.05, .5, pet)) * .55), ch, smooth(.93, 1, W) * .6); s.griglia(P, C, GELO if A else PELLE, N=N, dritto=True, grana=np.stack([AA * 3, W * 4], -1) * .3)
+        P = campana(AA, W); N = unit(np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1)) + 1e-12); N[0] = su; N = np.where((N * (P - V(0, -4, 0))).sum(-1, keepdims=True) < 0, -N, N); N[:, -1] = N[:, 0]; costa = smooth(.55, 1, np.cos(AA * 32)) * smooth(.25, .6, W); pet = np.abs(np.hypot((((AA / TAU) * 4 + .5) % 1 - .5) * 2.2, (W - .31) * 6.4) - .62); C = me(me(ve, aq, smooth(.1, .85, W)), ch, costa * .55); C = me(me(C, ro * .7, (1 - smooth(.05, .5, pet)) * .55), ch, smooth(.93, 1, W) * .6); s.griglia(P, C, CAMPANA if A else PELLE, N=N, dritto=True, grana=np.stack([AA * 3, W * 4], -1) * .3)
         if A: Pi = campana(AA, W, .94) - V(0, .5, 0); s.griglia(Pi, C, GELO, N=-N, dritto=True)
         b, w = np.meshgrid(np.linspace(0, TAU, s.l(96, 24) + 1), np.linspace(0, 1, s.l(16, 4))); s.griglia(np.stack([np.sin(b) * 15.2 * (1.004 - w), 2.0 + 7.4 * np.sin(w * 1.5), np.cos(b) * 15.2 * (1.004 - w)], -1), me(rgb(0x160a30), ro, w), GELO if A else PELLE, verso=-su)
         if A:  # i quattro anelli rosa, dentro
@@ -342,7 +355,7 @@ class Medusa(Mostro):
             a0 = (i + .3) / 7 * TAU + caso(i, 51) * .4; o, tg = V(math.sin(a0), 0, math.cos(a0)), V(math.cos(a0), 0, -math.sin(a0)); hh = 13 + caso(i, 52) * 9; w = math.sin(q + i * 1.7) * 1.4 * s.v; e = 1 if i % 2 else -1
             f = via(o * 11 - su * 1, o * 18 - su * 4, o * 24 + su * hh * .35 + tg * e * 1.5, o * (26 + w) + su * hh * .85 + tg * e * 4, o * (23 + w) + su * hh * 1.05 + tg * e * 8, o * (20 + w) + su * hh * .86 + tg * e * 9.5); f = s.vie[100 + i](f) if 100 + i in s.vie else f; s.arto(f, lambda T, D: (1.05 * (1 - T) ** .7 + .16) * (1 + .20 * np.maximum(0, np.sin(T * 90)) * (1 if A else 0)), lambda T, D: me(me(aq, ve, smooth(.1, .8, T)), ro * 1.3, smooth(.80, 1, T)), tuple(tg), s.l(20, 4), s.l(200, 20), GELO if A else PELLE)
             if A: [s.spina(p, p + unit(V(caso(i, j) - .5, caso(j, i) - .3, caso(i + 3, j) - .5)) * 1.1, .13, ve, ch) for j, p in enumerate(f(np.linspace(.35, .97, 26)))]
-        s.lumi += [((0, 7, 0), 26, (.55, .22, 1.)), ((0, -1.5, 0), 20, (1., .12, .10))]
+        s.lumi += [((0, 7, 0), 22, (.08, .40, 1.)), ((0, -1.5, 0), 16, (.10, .55, 1.))]; s.bagliore = ((.012, .20, .62), 1.75 * 16.5 * UNITA * s.SCALA, .11)
 
 class Pescatrice(Mostro):
     ALZA, SCALA = 1.68, 1.6
@@ -430,7 +443,7 @@ class Serpente(Mostro):
             return .045 * sb + .09 * gr_ * smooth(21, 16, z) * smooth(20, 23, y) * smooth(31, 28, y) + .07 * np.maximum(0, np.sin(z * 2.6 + np.abs(P[:, 0]) * 1.4)) ** 6 * smooth(29.5, 31.5, y) * smooth(22, 25, z) + .05 * np.maximum(0, np.sin(z * 2.2 - y * .8)) ** 6 * smooth(21, 19, y)
         s.massa(m, g, .12, 1500, solchi if s.A else None, TESTA)
     def sposta(s, P, q):
-        x, y, z = P.T; sotto, sopra = x > 500, x < -500; x = x - 1000. * sotto + 1000. * sopra; h = smooth(5, 25, y) * smooth(-2, 5, z + (y - 5) * .3); a = .10 * (.5 - .5 * math.cos(q * 2)) * s.v + s.apre; w = np.where(sotto, 1, np.where(sopra, 0, smooth(.7, -.7, y - s.piano(z)))) * smooth(12.5, 17, z) * smooth(12, 14, y); Y, Z = y - 25, z - 13; y1 = y + (-Z * a) * w; c = 1 - h; return np.stack([x + (math.sin(q) * 1.7 * h + np.sin(q - z * .12) * 1.1 * c * smooth(8, -2, z)) * s.v, y1 + (math.sin(q * 2) * .5 * h + np.sin(q - z * .10) * .9 * c * smooth(4, -4, z)) * s.v, z + s.collo * h + math.cos(q) * .8 * h * s.v], 1)
+        x, y, z = P.T; sotto, sopra = x > 500, x < -500; x = x - 1000. * sotto + 1000. * sopra; h = smooth(5, 25, y) * smooth(-2, 5, z + (y - 5) * .3); a = .10 * (.5 - .5 * math.cos(q * 2)) * s.v + s.apre; w = np.where(sotto, 1, np.where(sopra, 0, smooth(.7, -.7, y - s.piano(z)))) * smooth(12.5, 17, z) * smooth(12, 14, y); Y, Z, g = y - 25, z - 13, a * w; y1, z = 25 + Y * np.cos(g) - Z * np.sin(g), np.where(w > 0, 13 + Y * np.sin(g) + Z * np.cos(g), z); c = 1 - h; return np.stack([x + (math.sin(q) * 1.7 * h + np.sin(q - z * .12) * 1.1 * c * smooth(8, -2, z)) * s.v, y1 + (math.sin(q * 2) * .5 * h + np.sin(q - z * .10) * .9 * c * smooth(4, -4, z)) * s.v, z + s.collo * h + math.cos(q) * .8 * h * s.v], 1)
     def resto(s, q):
         s.lumi += [((26, 24, 34), 130, (1., .55, .22))]; A = s.A; gi, pr, ve, fi, ch = map(rgb, (0x0e423e, 0x05171f, 0x1d4f4a, 0x1b4f5c, 0x62a097)); sp = via(*s.SP); gr = lambda t: mix(3.9, 5.6, smooth(0, .26, t)) * (1 - smooth(.34, 1, t) * .88); lastre = lambda T: (T * 74) % 1
         def tinta(T, D): b = smooth(-.1, .9, D + .22 * np.sin(T * 37) + .12 * np.sin(T * 91)); c = me(gi, pr, b); c = me(c, ch, smooth(.07, .0, np.abs(D + .27)) * .55); L = lastre(T); return me(rgb(0x5e7463) * (.80 + .45 * L - .85 * smooth(.88, .97, L))[..., None], c, smooth(-.42, -.30, D))  # il ventre è più chiaro, liscio e a lastre: le squame stanno sul dorso

@@ -454,4 +454,4 @@ export const beastHeight = (kind: BeastId, level: number) => HEIGHT[kind] * beas
 /** Chi fa luce di notte, e di che colore. */
 /** La lanterna della rana pescatrice, che di notte resta accesa. */
 export const LURE: Partial<Record<BeastId, [number, number, number]>> = { angler: [0, 20.4 * UNIT + LIFT.angler!, 23.4 * UNIT] }
-export const GLOWS: Partial<Record<BeastId, number>> = { jelly: 0x4fd8f0, angler: 0x2fe8cf, kraken: 0xff5a2a }
+export const GLOWS: Partial<Record<BeastId, number>> = { jelly: 0x2f8cff, angler: 0x2fe8cf, kraken: 0xff5a2a }
