@@ -150,12 +150,12 @@ namespace Arrg.Gioco
             return c == null ? null : (c.Value.cosa, c.Value.tasto ? Schermata(c.Value.dove) : c.Value.dove, c.Value.trascina);
         }
 
-        /// <summary>Nei primi due capitoli il dito c'è sempre, poi solo per chi tocca la missione.</summary>
+        /// <summary>Nelle prime missioni, quelle che insegnano, il dito c'è sempre; in quelle lunghe solo dopo "Portami lì", finché non si è arrivati.</summary>
         void Indica(float dt)
         {
             var m = s.Seguita;
             var io = gioco.Player;
-            if (m == null || io == null || aiuto || aperto == Pannello.Impostazioni || s.InModifica != null || s.Festa != null || s.vittoria != null || s.lontano != null || m.met(gioco) || m.chapter > 1 && s.mostrata != m.id) { dito.Aggiorna(dt, null, null, null); return; }
+            if (m == null || io == null || aiuto || aperto == Pannello.Impostazioni || s.InModifica != null || s.Festa != null || s.vittoria != null || s.lontano != null || m.met(gioco) || Sessione.Lunga(m) && s.guidata != m.id) { dito.Aggiorna(dt, null, null, null); return; }
             var scoperto = aperto == Pannello.Niente && s.ricerca == null && s.livelloNuovo == null && s.manca == null;
             var passi = Passi.Ora(m, gioco);
             var arrivo = io.path.Count > 0 ? io.path[io.path.Count - 1] : (Pt?)null;
@@ -178,6 +178,8 @@ namespace Arrg.Gioco
             var qui = io.docked && Presso(io.At, AlMolo);
             // Chi ci sta già andando, o combatte, sa cosa fare.
             var occupato = gioco.InBattle || InCaccia || qui || arrivo is Pt f && Presso(f, Arrivando);
+            // In una missione che si ripete ha accompagnato fin lì, e basta: per la volta dopo lo si chiede di nuovo.
+            if (m.progress != null && occupato && (gioco.InBattle || InCaccia || passi.dentro == false)) { s.guidata = null; dito.Aggiorna(dt, null, null, null); return; }
             // Il bersaglio si cerca sulla mappa, ma solo se la ricerca ne conosce uno.
             var cerca = passi.cerca != null && !occupato && (passi.sempre || s.ricerca != null || meta?.shipId == null) && (passi.cerca == Ricerca.Cosa.Mostri ? Finder.Lairs(gioco) : Finder.EnemyShips(gioco)).Any(n => passi.livello == null || n.level == passi.livello);
             if (s.esci) s.esci = aperto != Pannello.Niente;

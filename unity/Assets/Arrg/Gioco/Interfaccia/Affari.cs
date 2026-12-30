@@ -88,6 +88,10 @@ namespace Arrg.Gioco
         const float SecondiFesta = 14, SecondiAvviso = 8;
         /// <summary>La missione di cui il giocatore ha chiesto dove si compie.</summary>
         public string mostrata;
+        /// <summary>La missione verso cui il dito sta guidando perché lo si è chiesto con "Portami lì".</summary>
+        public string guidata;
+        /// <summary>Le missioni con un conto da riempire e quelle dal terzo capitolo in poi durano a lungo: lì il dito c'è solo per chi lo chiede.</summary>
+        public static bool Lunga(Mission m) => m.chapter > 1 || m.progress != null;
         /// <summary>Missioni compiute da annunciare, la prima è quella a schermo.</summary>
         readonly List<string> feste = new List<string>();
         float festaResta;
@@ -109,7 +113,7 @@ namespace Arrg.Gioco
         {
             var m = InCorso.Find(x => x.id == id);
             if (m == null) return;
-            mostrata = id;
+            mostrata = guidata = id;
             var meta = m.aim?.Invoke(gioco);
             if (meta == null) { if (!m.Story) Dici("Adesso non ce ne sono in giro: torneranno tra poco", 4); return; }
             Guida(meta.at);

@@ -70,6 +70,8 @@ namespace Arrg.Gioco
                 yield return new WaitForSecondsRealtime(.45f);
                 var m = partita.gioco.missions.Current;
                 if (m?.id != ultima) { ultima = m?.id; Scrivi($"MISSIONE {m?.id} «{m?.title}»  {Stato()}"); yield return Fotografa(ultima ?? "fine"); }
+                // Nelle missioni lunghe il dito va chiesto, come farebbe chi tocca "Portami lì".
+                if (partita.sessione.Seguita is Mission lunga && Sessione.Lunga(lunga)) partita.sessione.guidata = lunga.id;
                 var c = mio.Consigliato();
                 if (c == null) continue;
                 var (cosa, p, trascina) = c.Value;

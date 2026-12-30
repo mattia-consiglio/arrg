@@ -173,7 +173,7 @@ namespace Arrg.Gioco
                     var i = (Image)e;
                     if (i.image != Icone.Foglio) i.image = Icone.Foglio;
                     var dove = Icone.Dove(n.icona);
-                    if (i.uv != dove) i.uv = dove;
+                    if (i.uv != dove) { i.uv = dove; i.MarkDirtyRepaint(); }
                     if (n.grande > 0 && e.style.width != n.grande) { e.style.width = n.grande; e.style.height = n.grande; }
                     break;
                 case Nodo.Tipo.Cursore: ((Slider)e).SetValueWithoutNotify(n.valore); break;
