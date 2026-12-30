@@ -207,6 +207,7 @@ namespace Arrg.Gioco
             giro?.viaggio.Settle();
             if (banco.forme) banco.Forme(this, segni);
             if (Banco.isola != null && giro == null) banco.Linee_(this, segni);
+            banco.Scopri(this, segni);
             var spazio = new Bounds(Posto.Di(vista.Centro), Vector3.one * (vista.Campo * 4 + 200));
             acqua.Disegna(spazio, 1 - vista.Mappa);
             if (vista.Mappa < .5f) acqua.Spruzzi(spazio, vista.Centro, vista.Campo, mari);

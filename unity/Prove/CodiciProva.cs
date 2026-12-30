@@ -33,6 +33,23 @@ namespace Prove
                     var c = dove.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
                     foreach (var p in folks.SelectMany(f => f.people)) if (!p.hidden && M.Hypot(p.x - c[0], p.z - c[1]) < 6) Console.WriteLine($"{i * 0.1:0} ({p.x:0.0} {p.z:0.0}) dentro {land.obstacles.Gap(p.x, p.z, 1, out _):0.00} {p.Why}");
                 }
+                // QUI="x,z": la pianta dei dintorni un secondo prima della fine. P gente, O carretti, # cose, + troppo vicino, : strada, ~ fonte, c campi.
+                if (Environment.GetEnvironmentVariable("QUI") is string qui && Math.Abs(i * 0.1 - fino + 1) < 0.01)
+                {
+                    var c = qui.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                    for (var z = c[1] + 7; z > c[1] - 7; z -= 0.4)
+                    {
+                        var riga = "";
+                        for (var x = c[0] - 11; x < c[0] + 11; x += 0.2)
+                        {
+                            var q = new Pt(x, z);
+                            bool Sopra(Func<Disc, double> r) => wagons.Any(w => w.discs.Any(d => M.Hypot(d.x - x, d.z - z) < r(d)));
+                            riga += folks.SelectMany(f => f.people).Any(p => !p.hidden && M.Distance(p.At, q) < 0.25) ? "P" : Sopra(d => d.core) ? "O" : Sopra(d => d.r) ? "o" : land.InPond(q) ? "~"
+                                : land.obstacles.Gap(x, z, 0.3, out _) < 0 ? "#" : land.obstacles.Hit(x, z, 0.25) ? "+" : land.InCrop(q) ? "c" : land.OnRoad(q, 1) ? ":" : land.Ground(q) < 0.35 ? " " : ".";
+                        }
+                        Console.WriteLine(riga);
+                    }
+                }
                 if (i * 0.1 > fino - 30 && i % 50 == 0)
                     foreach (var w in wagons) if (w.stuck > 2 || w.Waiting > 2 || i * 0.1 > fino - 6)
                         Console.WriteLine($"{i * 0.1:0.0} {w.Why} " + string.Join("", folks.SelectMany(f => f.people).Where(p => !p.hidden && w.discs.Any(d => M.Hypot(d.x - p.x, d.z - p.z) < d.r + 0.6)).Select(p => $"| {p.trade} ({p.x:0.00} {p.z:0.00}) muro {(land.obstacles.Hit(p.x, p.z, 0.25) ? "si" : "no")} terra {land.Ground(p.At):0.0} da ruota {M.Hypot(w.discs[4].x - p.x, w.discs[4].z - p.z):0.00}, avanti {Math.Sin(w.Heading(4)) * (p.x - w.discs[4].x) + Math.Cos(w.Heading(4)) * (p.z - w.discs[4].z):0.00}")));

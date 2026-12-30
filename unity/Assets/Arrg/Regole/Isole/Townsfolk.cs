@@ -511,7 +511,9 @@ namespace Arrg.Regole.Isole
                 foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
                 me.outs++;
                 home.used = true;
-                for (var i = 0; hour.rest; i++)
+                // Rientra un po' prima dell'alba: dopo si troverebbe in mezzo a chi va al lavoro.
+                var until = clock + (1 - Monsters.Dusk) * Monsters.Day - 80;
+                for (var i = 0; hour.rest && clock < until; i++)
                 {
                     var stop = i % 4 == 0 ? quarter.At(4.8, 0) : i % 4 == 1 ? Dry(13, 1) : i % 4 == 2 ? Yard : Land.Facing(quarter.site, quarter.yaw, 1.5, 7.5);
                     // Il giro del guardiano non passa in mezzo ai campi.
@@ -564,9 +566,26 @@ namespace Arrg.Regole.Isole
         }
 
         /// <summary>I posti di chi aspetta davanti a una porta: ai lati, dal più vicino, dove c'è spazio e si arriva dritti all'ingresso.</summary>
+        /// <summary>Quanto si sta distanti in fila.</summary>
+        const double Pace = 0.95;
         List<Pt> Row(Pt front, double yaw, double lane, double deep)
         {
             var row = new List<Pt>();
+            bool Good(Pt p, double room) => land.Ground(p) >= DryLand && !land.obstacles.Hit(p.x, p.z, room) && !(land.Hedged && land.InCrop(p, 0.2)) && !land.OnRoad(p, 1.5);
+            // Prima di tutto una fila vera, uno dietro l'altro di fianco alla porta: dritta, lungo la facciata, o ad angolo. Si prende la più lunga che ci sta.
+            foreach (var side in new[] { 1, -1 })
+                foreach (var bend in new[] { 9, 0, 3, 4, 2 })
+                {
+                    var line = new List<Pt>();
+                    for (var i = 0; i < 9; i++)
+                    {
+                        // `front` è a 5,4 metri dal centro del magazzino.
+                        var p = Land.Facing(front, yaw, side * (lane + 0.15 + Math.Max(0, i - bend) * Pace), Math.Min(i, bend) * Pace);
+                        if (!Good(p, 0.4) || i > 0 && !land.obstacles.Clear(line[i - 1], p, 0.35)) break;
+                        line.Add(p);
+                    }
+                    if (line.Count > row.Count) row = line;
+                }
             for (var r = 1.6; r < 7 && row.Count < 16; r += 0.55)
                 for (var k = 0; k < 14 && row.Count < 16; k++)
                 {
@@ -640,7 +659,12 @@ namespace Arrg.Regole.Isole
                 {
                     var now = Crowd.Awake(queue.line, me);
                     if (now <= 0 && queue.Spots > 0 && (lane = queue.Take(me, 1, (me.x - depot.spot.x) * Math.Cos(depot.yaw) - (me.z - depot.spot.z) * Math.Sin(depot.yaw) < 0 ? 0 : 2)) >= 0) break;
-                    if (now != place && place >= 0 && M.Distance(me.At, Slot(now)) > 0.6) yield return Act.To(Slot(now));
+                    if (now != place && place >= 0 && M.Distance(me.At, Slot(now)) > 0.6)
+                    {
+                        // Di un posto per volta si va dritti, come su un binario.
+                        if (now >= 0 && now == place - 1 && M.Distance(me.At, Slot(place)) < 0.4 && M.Distance(Slot(place), Slot(now)) < 1.1) yield return Act.Along(0, me.At, Slot(now));
+                        else yield return Act.To(Slot(now));
+                    }
                     else yield return Act.Do(Gesture.Wait, 0.4, At(0, 3));
                     place = now;
                 }

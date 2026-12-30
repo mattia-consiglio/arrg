@@ -90,7 +90,17 @@ V Prepara(A i) {
 #endif
     return o;
 }
-V Punta(A i) { V o = Prepara(i); o.cs = TransformWorldToHClip(o.ws); return o; }
+// Gli edifici che coprono il difetto che si sta guardando nel debug: non si disegnano, resta la loro ombra.
+float4 _Nascosti[8]; int _NascostiQuanti;
+V Punta(A i) {
+    V o = Prepara(i); o.cs = TransformWorldToHClip(o.ws);
+#if !defined(_PERSONA) && !defined(_POSE)
+    UNITY_BRANCH if (_NascostiQuanti > 0) {
+        float2 base = float2(UNITY_MATRIX_M._m03, UNITY_MATRIX_M._m23);
+        for (int k = 0; k < _NascostiQuanti; k++) if (distance(base, _Nascosti[k].xy) < .05) o.cs = float4(2, 2, 2, 1);
+    }
+#endif
+    return o; }
 
 // I modelli semplificati si vedono da lontano: superfici più piccole e, per quelli più lontani, niente rilievo né riflessi.
 #if defined(_LONTANO)

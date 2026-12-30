@@ -399,6 +399,14 @@ namespace Arrg.Regole.Isole
                 retry.Clear(); retry.Add(Act.Along(0, At, refuge)); retry.Add(Act.Do(Gesture.Wait, 5)); retry.Add(now);
                 return aim;
             }
+            if (!walking && !now.file && now.gesture == Gesture.None && now.each == null && stuck > 3.5 && crowd.Refuge(this, ground) is Pt aside)
+            {
+                // Anche chi porta qualcosa su una linea precisa: poi la riprende da dove l'aveva lasciata.
+                var left = new List<Pt>(course.From(gone, course.length));
+                Stop();
+                retry.Clear(); retry.Add(Act.Along(0, At, aside)); retry.Add(Act.Do(Gesture.Wait, 5)); retry.Add(Act.To(left[0])); retry.Add(Act.Along(now.pace, left.ToArray()));
+                return aim;
+            }
             if (Jammed > 20 && M.Distance(now.to, At) < 4) { Jammed = 0; Stop(); return aim; }
             var pace = now.pace > 0 ? now.pace : (load.Any ? Laden : Walk) * (0.92 + luck * 0.16);
             var rest = course.length - gone;

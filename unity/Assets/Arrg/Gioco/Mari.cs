@@ -35,6 +35,8 @@ namespace Arrg.Gioco
         static readonly int IdRiva = Shader.PropertyToID("_Riva"), IdCentro = Shader.PropertyToID("_Centro"), IdAcqua = Shader.PropertyToID("_Acqua");
 
         readonly Catalogo catalogo;
+        /// <summary>Un modello, per sapere quanto è grande.</summary>
+        public Modello Forma(string nome) => catalogo.Cerca(nome);
         readonly Transform radice;
         public readonly List<Mare> mari = new List<Mare>();
         readonly Mesh quadro;

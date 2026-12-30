@@ -444,7 +444,7 @@ namespace Arrg.Regole.Isole
         {
             foreach (var b in bodies) if (b.Gap(p) < room) return true;
             // Tra la strada e la fonte deve passare una persona, anche con un carretto fermo.
-            if (Hedged && room >= 0.9 && InPond(p, room + 0.7)) return true;
+            if (Hedged && room >= 0.9 && (InPond(p, room + 0.7) || carried.Exists(c => M.Hypot(c.x - p.x, c.z - p.z) < c.r + room - 0.4))) return true;
             return false;
         }
         bool Bars(Pt a, Pt b, double room)
@@ -517,11 +517,13 @@ namespace Arrg.Regole.Isole
 
         /// <summary>Il posto tenuto da parte per il magazzino.</summary>
         Block berth;
+        /// <summary>Dove si porta roba a mano avanti e indietro: le strade dei carretti girano al largo.</summary>
+        readonly List<Circle> carried = new List<Circle>();
         void Put(Block b, Circle yard)
         {
             bodies.Add(b); yards.Add(yard);
             // In fonderia si passa anche di fianco, per portare via i lingotti.
-            if (Hedged && b.model == "edifici/fonderia1") yards.Add(new Circle(Facing(b.at, b.yaw, 5.9, 5.6), 1.7));
+            if (Hedged && b.model == "edifici/fonderia1") { var side = new Circle(Facing(b.at, b.yaw, 5.9, 5.6), 1.7); yards.Add(side); carried.Add(side); }
         }
 
         /// <summary>Dal posto preferito in fuori, a cerchi.</summary>

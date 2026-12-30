@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Arrg.Regole;
 using Arrg.Regole.Isole;
@@ -121,6 +122,47 @@ namespace Arrg.Gioco
         }
 
         public static readonly Vector4 Strada = new Vector4(1, .62f, .05f, .8f), Sentiero = new Vector4(.9f, .88f, .7f, .5f), Porta = new Vector4(.1f, .85f, .2f, .95f), Percorso = new Vector4(.05f, .55f, 1, .85f), Scanso = new Vector4(.75f, .12f, 1, .95f), Difetto = new Vector4(1, .05f, .03f, .95f);
+
+        static readonly int Nascosti = Shader.PropertyToID("_Nascosti"), NascostiQuanti = Shader.PropertyToID("_NascostiQuanti");
+        readonly Vector4[] nascosti = new Vector4[8];
+        readonly List<Prop> copre = new List<Prop>();
+        Pt? scoperto;
+        float girata;
+        /// <summary>Ciò che sta tra chi guarda e il difetto scelto non si disegna: ne restano l'ombra e la pianta a terra, così si vede che cosa succede dietro.</summary>
+        public void Scopri(Partita partita, Segni segni)
+        {
+            Isola qui = null;
+            if (Banco.isola != null && (linee & Linee.Difetti) != 0 && scelto != null && partita.vista.Campo < 120) foreach (var m in partita.mari.mari) foreach (var i in m.isole) if (i.isola.id == 1) qui = i;
+            if (qui == null) { if (scoperto != null) { scoperto = null; copre.Clear(); Shader.SetGlobalInteger(NascostiQuanti, 0); } return; }
+            var terra = qui.terra;
+            var verso = -partita.vista.camera.transform.forward;
+            var gira = verso.x * 7 + verso.y * 3 + verso.z;
+            if (scoperto is not Pt prima || M.Distance(prima, scelto.Value) > .01 || Mathf.Abs(gira - girata) > .01f)
+            {
+                (scoperto, girata) = (scelto, gira);
+                copre.Clear();
+                var punto = Posto.Di(scelto.Value, terra.Ground(scelto.Value) + .9);
+                foreach (var p in terra.props.Concat(terra.crags.Values))
+                {
+                    if (p.small || M.Distance(p.At, scelto.Value) > 45 || copre.Count == nascosti.Length) continue;
+                    var modello = partita.mari.Forma(p.kind == PropKind.House ? Arrg.Regole.Isole.Land.HouseModel(p.At, p.port?.owner ?? Owner.Player) : p.model);
+                    if (modello == null) continue;
+                    // Il raggio, visto dal modello: se ne incontra la scatola, lo copre.
+                    var via = Matrix4x4.TRS(Posto.Di(p.x, p.y, p.z), Posto.Giro(p.yaw), Vector3.one * (float)p.scale).inverse;
+                    var scatola = modello.misura; scatola.Expand(1.2f);
+                    if (scatola.IntersectRay(new Ray(via.MultiplyPoint3x4(punto), via.MultiplyVector(verso)))) copre.Add(p);
+                }
+                for (var k = 0; k < copre.Count; k++) { var o = Posto.Di(copre[k].x, 0, copre[k].z); nascosti[k] = new Vector4(o.x, o.z); }
+                Shader.SetGlobalVectorArray(Nascosti, nascosti);
+                Shader.SetGlobalInteger(NascostiQuanti, copre.Count);
+            }
+            foreach (var p in copre)
+                foreach (var (i, j) in Obstacles.Spread(p))
+                {
+                    var c = new Pt(i * Obstacles.Cell, j * Obstacles.Cell);
+                    segni.Palla(Posto.Di(c, terra.Ground(c) + .15), .1f, Cosa);
+                }
+        }
 
         /// <summary>Strade, sentieri, ingressi, percorsi e difetti dell'isola di prova.</summary>
         public void Linee_(Partita partita, Segni segni)

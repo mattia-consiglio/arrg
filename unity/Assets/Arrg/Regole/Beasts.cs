@@ -21,7 +21,7 @@ namespace Arrg.Regole
         public const double Day = 480;
         /// <summary>Secondi dall'alba al tramonto.</summary>
         public const double Nightfall = 300;
-        const double Dusk = Nightfall / Day;
+        public const double Dusk = Nightfall / Day;
         const int LairCount = 10;
         /// <summary>Quanti in più nel mare dei mostri.</summary>
         const int MoreLairs = 6;
