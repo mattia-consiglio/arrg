@@ -71,6 +71,8 @@ namespace Arrg.Gioco
 
             camera_ = new GameObject("Camera").AddComponent<Camera>();
             camera_.transform.SetParent(transform, false);
+            // "-verso dritto" o "-verso sdraiato": per provare i due orientamenti senza toccare il telefono.
+            if (Opzioni.Testo("verso") is string verso) Screen.orientation = verso == "sdraiato" ? ScreenOrientation.LandscapeLeft : ScreenOrientation.Portrait;
             camera_.clearFlags = CameraClearFlags.SolidColor;
             camera_.backgroundColor = new Color(.02f, .07f, .1f);
             var dati = camera_.gameObject.AddComponent<UniversalAdditionalCameraData>();

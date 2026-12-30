@@ -39,7 +39,7 @@ Shader "Arrg/Mare" {
                 half3 costa = SAMPLE_TEXTURE2D(_Riva, sampler_Riva, (p - _Centro.xy) / PASSO + .5).rgb;
                 float terra = (costa.r * 255 - 40) / 10, fondo = costa.g * 127.5; half scoglio = costa.b;
                 // contro le mura l'acqua sbatte come sugli scogli, tranne in mezzo ai varchi
-                float2 lato = abs(p - _Centro.xy); float orlo = PASSO / 2 - max(lato.x, lato.y), muro = max(orlo - 5, 0), lungo = min(lato.x, lato.y), accanto = 24 - min(lungo, abs(lungo - 400));
+                float2 lato = abs(p - _Centro.xy); float orlo = PASSO / 2 - max(lato.x, lato.y), muro = max(abs(orlo) - 5, 0), lungo = min(lato.x, lato.y), accanto = 24 - min(lungo, abs(lungo - 400));
                 if (accanto > 0) muro = length(float2(muro, accanto));
                 float riva = min(terra, muro); scoglio = max(scoglio, step(muro, terra)); half3 tinta = lerp(1, _Acqua.rgb, smoothstep(0, 70, orlo));
                 // tre treni di onde che si incrociano: lunghe, medie e increspature
