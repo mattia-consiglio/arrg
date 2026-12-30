@@ -695,15 +695,18 @@ def rete(A, seme=1):
     for e in (-1, 1): s.tubo([(e * 1.62, -.35, 0), (e * 1.58, 1.0, 0), (e * 1.60, 2.02, 0)], [.055, .05, .04], rgb(0x8a7355), SCORZA, s.lati(16, 6)); s.trave((e * 1.6, 1.3, 0), (e * 1.95, -.05, -.55), .04, .04, 0x8a7355)
     s.tubo([(-1.72, 1.90, 0), (0, 1.87, .01), (1.72, 1.90, 0)], .035, rgb(0x927b5b), SCORZA, s.lati(14, 5))
     def p(u, v): return np.stack([(u - .5) * 3.0 * (1 - .06 * np.sin(v * 3)), 1.86 - v * (1.66 - .20 * np.sin(u * math.pi * 3) ** 2 * v), .05 + .10 * np.sin(u * 13) * v + .06 * np.sin(u * 5 + 2) * v], -1)
-    nu, nv = (46, 26) if A else (11, 7); c = rgb(0x6d6248); f = .0035 if A else .009
+    nu, nv = (46, 26) if A else (18, 10); c = rgb(0x6d6248); f = .0035 if A else .007
     if A:  # maglie a rombo: ogni filo scende in diagonale
         for k in range(-nv, nu + 1):
             for d in (1, -1):
                 j = np.arange(nv + 1); i = (k + j) if d > 0 else (nu - k - j); m = (i >= 0) & (i <= nu)
                 if m.sum() > 1: s.tubo(p(i[m] / nu, j[m] / nv), f, c * r.uniform(.85, 1.15), CORDA, 5, tappi=False)
     else:
-        for i in range(nu + 1): s.tubo(p(np.full(4, i / nu), np.linspace(0, 1, 4)), f, c, CORDA, 3, tappi=False)
-        for j in range(1, nv): s.tubo(p(np.linspace(0, 1, 7), np.full(7, j / nv)), f, c, CORDA, 3, tappi=False)
+        for u in (0, 1): s.tubo(p(np.full(4, u), np.linspace(0, 1, 4)), f * 1.6, c, CORDA, 3, tappi=False)  # la cima che orla i lati
+        for k in range(-nv, nu + 1, 2):  # le stesse maglie a rombo, più larghe
+            for d in (1, -1):
+                j = np.arange(nv + 1); i = (k + j) if d > 0 else (nu - k - j); m = np.where((i >= 0) & (i <= nu))[0]
+                if len(m) > 1: m = np.unique(np.r_[m[::4], m[-1]]); s.tubo(p(i[m] / nu, j[m] / nv), f, c, CORDA, 3, tappi=False)
     for v, g in ((0, .010), (1, .013)): s.tubo(p(np.linspace(0, 1, 60 if A else 8), np.full(60 if A else 8, float(v))), g if A else g * 1.5, rgb(0xb39d72), CORDA, s.lati(8, 3), tappi=False)
     n = 13 if A else 7
     for i in range(n):

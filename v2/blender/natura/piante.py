@@ -178,9 +178,9 @@ def pino(A, seme=1):
     else:
         via = np.ones(len(capi), bool); scelti = []
         for j in r.permutation(len(capi)):
-            if via[j]: scelti.append(j); via &= np.linalg.norm(P[capi] - P[capi[j]], axis=1) > .24
+            if via[j]: scelti.append(j); via &= np.linalg.norm(P[capi] - P[capi[j]], axis=1) > .18
         s = np.array(scelti)[:330]; p, g = P[capi[s]], unit(d[s] * .5 + su * .55 + r.normal(0, .3, (len(s), 3))); n = unit(unit(p - V(0, tall * .62, 0)) + su * .5)
-        for k in (0, 1): c.stampa(carta(1., 1., 0, .05, 1), assi(g, np.cross(g, V(1, .2, .3)) if k else np.cross(g, V(.2, .1, 1))) * r.uniform(.46, .60, len(s))[:, None, None], p - g * .24, (buio + (sole - buio) * li[s]) * 1.2, 27, ombra=np.array([[.62, .62, 1.12, 1.12]]) * np.ones((len(s), 1)), mosso=.014 * p[:, 1], N=n, dove='foglie')
+        for k in (0, 1): c.stampa(carta(1., 1., 0, .05, 1), assi(g, np.cross(g, V(1, .2, .3)) if k else np.cross(g, V(.2, .1, 1))) * r.uniform(.50, .66, len(s))[:, None, None], p - g * .26, (buio + (sole - buio) * li[s]) * 1.2, 27, ombra=np.array([[.62, .62, 1.12, 1.12]]) * np.ones((len(s), 1)), mosso=.014 * p[:, 1], N=n, dove='foglie')
     return c
 
 # --- la palma ---
@@ -222,7 +222,7 @@ def cespuglio(A, seme=1):
     c = Cantiere(seme); r = np.random.RandomState(seme * 3); h = lambda *k: np.random.RandomState([seme, *k]).rand(); bl = []
     for i in range(6): a = i * 2.4 + seme; o = .36 + h(i) * .20 if i else 0; q = (.30 if i else .44) + h(i, 2) * .13; bl.append(((math.sin(a) * o, q * (.70 if i else 1.0) + .05, math.cos(a) * o), (q, q * .9, q)))
     verdi = [(0x33542a, 0x7d9a45), (0x2f5230, 0x6a9150), (0x465d2c, 0x94a354)][seme - 1]; tr = [(0, -.05, 0), (.01, .06, 0), (0, .14, .01)]
-    P, padre, R = chioma(c, A, r, bl, tr, .035, verdi, 0x6b5442, [6500, 6500, 3800][seme - 1], [150, 140, 110][seme - 1], passo=.055, punti=1300, misura=[.075, .085, .115][seme - 1], onda=.030, carta_l=[.36, .36, .44][seme - 1], cuore=V(0, .2, 0), kind=RAMO if A else RAMETTO, minimo=.0085)
+    P, padre, R = chioma(c, A, r, bl, tr, .035, verdi, 0x6b5442, [6500, 6500, 3800][seme - 1], [240, 225, 180][seme - 1], passo=.055, punti=1300, misura=[.075, .085, .115][seme - 1], onda=.030, carta_l=[.28, .28, .34][seme - 1], cuore=V(0, .2, 0), kind=RAMO if A else RAMETTO, minimo=.0085)
     if FIORI[seme - 1]:
         fini = np.array([i for i in range(len(P)) if R[i] < .012]); B = np.array([[*b[0], *b[1]] for b in bl]); w = np.min([np.linalg.norm((P[fini] - b[:3]) / b[3:], axis=1) for b in B], 0); k = fini[np.argsort(-w)][: (60 if A else 40)][:: (2 if A else 2)]
         for i in k:
