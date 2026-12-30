@@ -32,3 +32,7 @@ Le versioni leggere si guardano sempre anche da vicino con `vicino.sh` e di nott
 - il metallo che cola è più stretto di un punto dell'immagine: usa il colore del metallo nel mestolo;
 - i fili d'acqua, tutti più stretti di un punto, usano un quadretto riservato dell'immagine;
 - la suola nel modello ricco è a pezzi staccati: va saldata prima di ridurla, altrimenti sotto il tacco si aprono buchi. Le scarpe si guardano anche da sotto.
+
+## La gente di bordo
+
+Timoniere, cannoniere e vedetta stanno in file loro, così le altre persone non cambiano: `marinai_gente.py` (chi sono), `marinai_gesti.py` (i gesti), `marinai_cose.py` (ruota del timone, buttafuoco, cannocchiale). `marinai.sh cartella_della_catena cartella_nuova` prepara una cartella di lavoro che li contiene; lì si usano gli stessi comandi di sopra.
