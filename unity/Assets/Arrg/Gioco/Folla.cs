@@ -28,7 +28,7 @@ namespace Arrg.Gioco
         readonly Dictionary<(Modello, int, bool), Gruppo> gruppi = new Dictionary<(Modello, int, bool), Gruppo>();
         readonly List<Gruppo> attivi = new List<Gruppo>();
         readonly Dictionary<(Materia, bool, bool), Material> materiali = new Dictionary<(Materia, bool, bool), Material>();
-        readonly List<Vector4> pezzo = new List<Vector4>();
+        readonly Vector4[] pezzo = new Vector4[Blocco];
         /// <summary>Copie e triangoli dell'ultimo fotogramma, per la scritta di prova.</summary>
         public int Copie { get; private set; }
         public long Triangoli { get; private set; }
@@ -190,11 +190,10 @@ namespace Arrg.Gioco
             attivi.Clear();
         }
 
-        /// <summary>Una serie di numeri nel blocco ha lunghezza fissa dalla prima volta: si passa sempre intera.</summary>
+        /// <summary>Una serie di numeri nel blocco ha lunghezza fissa dalla prima volta: si passa sempre intera. Ciò che avanza in fondo nessuna copia lo legge.</summary>
         void Passa(Gruppo g, int id, List<Vector4> da, int inizio, int quanti)
         {
-            pezzo.Clear();
-            for (var i = 0; i < Blocco; i++) pezzo.Add(i < quanti ? da[inizio + i] : default);
+            da.CopyTo(inizio, pezzo, 0, quanti);
             g.blocco.SetVectorArray(id, pezzo);
         }
     }

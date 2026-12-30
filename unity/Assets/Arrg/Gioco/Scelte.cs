@@ -53,7 +53,7 @@ namespace Arrg.Gioco
             var pc = !Application.isMobilePlatform;
             var tubo = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = Opzioni.Ha("foto") ? (pc ? -1 : 120) : fps;
+            Application.targetFrameRate = Opzioni.Ha("foto") ? Opzioni.Numero("tetto", pc ? -1 : 120) : fps;
             tubo.renderScale = Nitida;
             tubo.msaaSampleCount = Tra(nitidezza, 1, 2, 2, pc ? 4 : 2);
             tubo.mainLightShadowmapResolution = Tra(ombre, 1024, 1024, 2048, 4096);
