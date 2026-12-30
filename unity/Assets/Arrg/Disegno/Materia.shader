@@ -60,8 +60,12 @@ Shader "Arrg/Materia" {
                 if (i.k.x > 6.5 && i.k.x < 7.5) { s.albedo = i.c.rgb; s.normalTS = half3(0, 0, 1); } // l'emblema ha già il suo colore
             #endif
             #if defined(_PADRONE)
+                float2 ex = ddx(i.uv.zw), ey = ddy(i.uv.zw);
                 if (i.uv.z > .002 && i.uv.w > .002 && i.uv.z < .998 && i.uv.w < .998) {
-                    half4 segno = SAMPLE_TEXTURE2D_ARRAY_LOD(_Tinte, sampler_Tinte, i.uv.zw, 7, 1); // occhi e denti sono chiari, o scuri se il teschio è chiaro
+                    // Il teschio ha il colore delle strisce: il contorno del colore della tela lo stacca anche dove ci passa sopra.
+                    half orlo = 0; [unroll] for (int k = 0; k < 8; k++) { float2 g; sincos(k * .7854, g.x, g.y); orlo = max(orlo, SAMPLE_TEXTURE2D_ARRAY_GRAD(_Tinte, sampler_Tinte, clamp(i.uv.zw + g * .026, .004, .996), 7, ex, ey).a); }
+                    s.albedo = lerp(s.albedo, i.tela, orlo * .95);
+                    half4 segno = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Tinte, sampler_Tinte, i.uv.zw, 7, ex, ey); // occhi e denti sono chiari, o scuri se il teschio è chiaro
                     s.albedo = lerp(s.albedo, lerp(i.fascia, dot(i.fascia, .33) < .25 ? half3(.9, .82, .65) : half3(.02, .02, .02), segno.r), segno.a * .9);
                 }
             #endif

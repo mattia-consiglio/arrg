@@ -48,7 +48,7 @@ struct V {
     float4 cs : SV_POSITION; float4 uv : TEXCOORD0; float3 ws : TEXCOORD1; half3 n : TEXCOORD2; half4 t : TEXCOORD3; half4 c : COLOR;
     nointerpolation half2 k : TEXCOORD4;
 #if defined(_PADRONE)
-    nointerpolation half3 fascia : TEXCOORD5;
+    nointerpolation half3 fascia : TEXCOORD5; nointerpolation half3 tela : TEXCOORD6;
 #endif
 };
 
@@ -79,7 +79,8 @@ V Prepara(A i) {
     o.c = half4(i.c.rgb * i.c.rgb, i.c.a);
 #if defined(_PADRONE)
     if (i.k.y > .5 && i.k.y < 3.5) o.c.rgb *= 2 * (i.k.y < 1.5 ? UNITY_ACCESS_INSTANCED_PROP(Copie, _ColoreA) : i.k.y < 2.5 ? UNITY_ACCESS_INSTANCED_PROP(Copie, _ColoreB) : UNITY_ACCESS_INSTANCED_PROP(Copie, _ColoreC)).rgb;
-    o.fascia = UNITY_ACCESS_INSTANCED_PROP(Copie, _ColoreB).rgb;
+    o.fascia = UNITY_ACCESS_INSTANCED_PROP(Copie, _ColoreB).rgb; o.tela = UNITY_ACCESS_INSTANCED_PROP(Copie, _ColoreA).rgb;
+    half chiara = dot(o.fascia, .33); if (abs(chiara - dot(o.tela, .33)) < .15) o.tela = chiara < .3 ? half3(.9, .82, .65) : half3(.03, .03, .03);
 #endif
     return o;
 }
