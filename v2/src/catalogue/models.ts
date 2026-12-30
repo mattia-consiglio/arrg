@@ -148,6 +148,9 @@ for (const [file, name, note] of [
 ] as const) goods(`${name}, da Blender`, `Prova: ${note}`, s => void s.fine(`merci/${file}`, 0, 0, 0.35), `merci/${file}`)
 for (const [file, name] of [['carrello_ferro', 'Carrello con il ferro'], ['carrello_oro', 'Carrello con l’oro']] as const)
 	goods(`${name}, da Blender`, 'Prova: cassa di assi, fasce e bulloni di ferro, ruote piccole con la gola. Misure stimate', s => void s.fine(`merci/${file}`, 0, 0, 0.35), `merci/${file}`)
+goods('Contrabbando, da Blender', 'Prova: il telo tirato a metà e il gufo, il segno dei contrabbandieri', s => void s.fine('merci/contrabbando1', 0, 0, 0.35), 'merci/contrabbando1')
+goods('Palla di cannone, da Blender', 'Prova: ghisa colata, venti centimetri', s => { const ball = s.fine('merci/palla1'); if (ball) ball.position.y += 0.1 }, 'merci/palla1')
+goods('Palla incatenata, da Blender', 'Prova: due mezze palle e la catena, per tagliare gli alberi', s => { const shot = s.fine('merci/catena_tiro1'); if (shot) shot.position.y += 0.1 }, 'merci/catena_tiro1')
 goods('Carretto vuoto, da Blender', 'Prova: assi di quercia, ruote a dodici raggi cerchiate di ferro; senza la bestia poggia su due gambe', s => void s.fine('merci/carretto', 0, 0, 0.35), 'merci/carretto')
 /** Merci aperte in cima: non si possono impilare. */
 const OPEN = new Set<string>(['cesto', 'razioni', 'mucchio', 'forziere'])

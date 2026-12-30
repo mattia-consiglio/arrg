@@ -249,4 +249,44 @@ def relitto(A, meta, seme=1):
     return s
 def relitto_prua(A, seme=1): return relitto(A, 'prua', seme)
 def relitto_poppa(A, seme=1): return relitto(A, 'poppa', seme)
-MARE = dict(boa=boa, barile=barile, cassa=cassa, muro=muro, muro_angolo=muro_angolo, varco=varco, varco_chiuso=varco_chiuso, relitto_prua=relitto_prua, relitto_poppa=relitto_poppa)
+# --- munizioni e contrabbando ---
+def palla_ferro(s, c, r, seme=1, verso=None):
+    """Ghisa colata in due stampi: ammaccature, pori e la cucitura. Con `verso` è una mezza palla."""
+    A = s.A; th, a = np.linspace(0, math.pi * (.5 if verso is not None else 1), s.l(90, 7)), np.linspace(0, TAU, s.l(180, 12) + 1); y = unit(V(0, 1, 0) if verso is None else V(*verso)); x = unit(np.cross(y, V(.2, .1, 1))); z = np.cross(x, y); T, F = np.meshgrid(th, a, indexing='ij'); N = (x * np.cos(F)[..., None] + z * np.sin(F)[..., None]) * np.sin(T)[..., None] + y * np.cos(T)[..., None]; w = onde(F * 0 + N[..., 0] * 3 + 7, N[..., 1] * 3 + N[..., 2] * 4, 1.7, seme); R = r * (1 + (.012 * (w - .5) + .004 * np.exp(-(N @ x / .012) ** 2) if A else 0 * w)); C = me(rgb(0x2c2d30), rgb(0x5a3a26), np.clip(smooth(.55, .85, onde(N[..., 0] * 5, N[..., 1] * 5 + N[..., 2] * 3, 2.2, seme + 4)) * .55, 0, 1)); s.griglia(V(*c) + N * R[..., None], C, FERRO, N=N, dritto=True, grana=np.stack([F * r, T * r], -1))
+    if verso is not None: s.tornio(tuple(V(*c)), tuple(-y), [(r, 0), (r * .97, r * .02), (0, r * .02)], rgb(0x4a4b50), FERRO, s.lati(64, 12))
+def palla(A, seme=1):
+    """Palla di cannone da venti centimetri, col centro nello zero: in volo gira su sé stessa."""
+    s = Mare(A, seme); palla_ferro(s, (0, 0, 0), .10, 3); return s
+def catena_tiro(A, seme=1):
+    """Palla incatenata: due mezze palle e una catena, per tagliare gli alberi. Tesa come in volo, lunga un metro e mezzo, il centro nello zero."""
+    s = Mare(A, seme)
+    for e in (-1, 1): palla_ferro(s, (e * .66, 0, 0), .10, 5 + e, (e, 0, 0)); a = np.linspace(0, TAU, 25 if A else 7); s.tubo(np.stack([e * .625 + .035 * np.cos(a), .035 * np.sin(a), 0 * a], 1), .010, rgb(0x3a3b3f), FERRO, s.lati(12, 3), tappi=False)
+    n = 17 if A else 9; L = 1.20 / n
+    for i in range(n):  # maglie una di piatto e una di taglio, che si tengono
+        x = -.60 + (i + .5) * L; a = np.linspace(0, TAU, 33 if A else 7); lu, la = L * .5 + .009, .019 if A else .024; X = x + np.sign(np.cos(a)) * (lu - la) + la * np.cos(a); Z = la * np.sin(a); y = .012 * math.sin(x * 5); q = np.stack([X, y + (Z if i % 2 else 0 * a), 0 * a if i % 2 else Z], 1); s.tubo(q, .0065 if A else .009, s.tono(0x3a3b3f, .15), FERRO, s.lati(12, 3), tappi=False)
+    return s
+def contrabbando(A, seme=1):
+    """La cassa dei contrabbandieri: un telo scuro tirato sopra per metà, legato, e sul davanti un gufo dipinto: in quegli anni in Inghilterra i contrabbandieri di lana li chiamavano «owlers», quelli del gufo."""
+    s = Mare(A, seme); g = .74; h = g * .94; s.cassetta((0, 0, 0), g, 0, 0x8a6440)
+    if A: gia = h + .022
+    else: gia = h
+    def segno(bordo, c, strato, centro=(0., 0.)):  # vernice nera e gesso sull'asse del davanti
+        B = np.array(bordo, float); C = np.tile(np.array(centro, float), (len(B), 1)); P = np.stack([B, C]) + V(-.10, h * .47); P = np.concatenate([P, np.full((2, len(B), 1), g / 2 + (.0052 if A else 0.) + .0012 * strato * (1 if A else 3))], -1); s.griglia(P, rgb(c), LISCIO, N=np.broadcast_to(V(0, 0, 1), P.shape), dritto=True)
+    with s.at(0, 0, 0):
+        if A: s.box((-.10, h * .10, g / 2 - .004), (.46, h * .74, .016), 0x7b5836, lungo=0)
+        else: s.box((-.10, h * .10, g / 2 - .010), (.46, h * .74, .018), 0x7b5836, lungo=0)
+        n = 72 if A else 18; a = np.linspace(0, TAU, n + 1); f = np.abs((a + math.pi) % TAU - math.pi); R = .150 + .012 * np.cos(2 * a) + .062 * np.exp(-((f - .62) / .13) ** 2) - .020 * np.exp(-(f / .30) ** 2); segno(np.stack([np.sin(a) * R * 1.10, np.cos(a) * R], 1), 0x0d0c0e, 1)
+        b = np.linspace(0, TAU, 33 if A else 9); o = lambda x, y, r: np.stack([x + np.sin(b) * r, y + np.cos(b) * r], 1)
+        for e in (-1, 1): segno(o(e * .066, .030, .056), 0xcfc4a4, 2, (e * .066, .030)); segno(o(e * .060, .030, .024), 0x0d0c0e, 3, (e * .060, .030))
+        segno([(-.022, -.018), (.022, -.018), (0, -.078), (-.022, -.018)], 0xcfc4a4, 3, (0, -.035))
+    # il telo: cade sul dietro e sul fianco destro, con le pieghe
+    nx, nz = (150, 130) if A else (10, 9); u, v = np.meshgrid(np.linspace(-.18, 1.42, nx), np.linspace(-.42, 1.06, nz)); G = g / 2 + .028
+    def telo(u, v):
+        x = -.10 + u * (G + .10); x_ = np.minimum(x, G); giu = np.maximum(x - G, 0); z = G - .12 - v * (2 * G - .12) * .86; z = np.where(v < 0, G - .12 - v * .30, z); zf = np.clip(z, -G, G); giu2 = np.maximum(np.abs(z) - G, 0); q = np.maximum(giu, giu2); pie = .5 + .5 * np.sin((np.where(giu > giu2, z, x)) * 21 + np.sin(z * 9) * 1.5); y = gia + .012 + .006 * np.sin(x * 14 + z * 8) - q; b = smooth(0, .22, q) * (.012 + .034 * pie); return np.stack([x_ + np.where(giu > 0, b, 0) + .004 * np.sin(z * 18), np.maximum(y, .015), zf + np.where(giu2 > 0, np.sign(z) * b, 0)], -1)
+    P = telo(u, v); s.griglia(P, me(rgb(0x2d3230), rgb(0x1c201f), onde(u * 3, v * 3, 1.8, 5)), 2, doppia=True, grana=np.stack([u, v], -1))
+    # due giri di corda, con il nodo sopra
+    for z in (-.17, .10):
+        H = gia + .034; e = g / 2 + .045; q = np.array([(-e + .010, .02, z), (-e, h * .5, z), (-e + .005, H - .03, z), (-e + .06, H - .004, z), (0, H + .004, z), (e - .05, H, z), (e + .02, H - .05, z), (e + .030, h * .62, z), (e - .012, h * .36, z), (e - .024, .02, z)]); liscia = lambda p: np.stack([np.convolve(np.pad(p[:, j], 4, 'edge'), np.ones(9) / 9, 'valid') for j in range(3)], 1); s.tubo(liscia(np.stack([np.interp(np.linspace(0, 9, 82), np.arange(10), q[:, j]) for j in range(3)], 1)) if A else q, .011 if A else .014, rgb(0xb39d72), CORDA, s.lati(12, 3))
+        s.palla((.02, H + .012, z), (.030, .020, .026), rgb(0xa88f62), CORDA, s.lati(20, 5)); [s.tubo([(.02, H + .015, z), (.07 * k + .02, H + .02, z + .03), (.13 * k + .02, H + .006, z + .06)], .009, rgb(0xb39d72), CORDA, s.lati(10, 3)) for k in (1, -1)]
+    return s
+MARE = dict(boa=boa, barile=barile, cassa=cassa, muro=muro, muro_angolo=muro_angolo, varco=varco, varco_chiuso=varco_chiuso, relitto_prua=relitto_prua, relitto_poppa=relitto_poppa, palla=palla, catena_tiro=catena_tiro, contrabbando=contrabbando)
