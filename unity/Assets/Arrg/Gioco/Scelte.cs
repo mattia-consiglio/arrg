@@ -18,7 +18,7 @@ namespace Arrg.Gioco
         public Grado ombre = Grado.Medio, luci = Grado.Medio, bagliori = Grado.Medio, nuvole = Grado.Medio, dettagli = Grado.Medio, nitidezza = Grado.Alto, fari = Grado.Medio, fumo = Grado.Medio;
         public int fps = 60;
         public float musica = .5f, suoni = .7f;
-        public bool musicaAccesa = true, suoniAccesi = true, centra = true, danni = true;
+        public bool musicaAccesa = true, suoniAccesi = true, centra = true, danni = true, feste = true;
 
         public static Scelte Leggi()
         {
@@ -49,6 +49,7 @@ namespace Arrg.Gioco
         public void Applica(Partita p)
         {
             p.suoni.Volumi(this);
+            p.vista.centra = centra;
             var pc = !Application.isMobilePlatform;
             var tubo = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             QualitySettings.vSyncCount = 0;

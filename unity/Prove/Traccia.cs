@@ -35,6 +35,19 @@ namespace Prove
             foreach (var l in w.lairs) o.AddRange(new[] { l.id, l.x, l.z, l.level, l.left, N(l.shipId) });
             o.Add(w.routes.Count);
             foreach (var t in w.routes) o.AddRange(new[] { t.id, t.shipId, t.next, N(t.waiting), t.earned, t.losses, t.stops.Count, t.stops.Count > 1 ? game.fleet.Plan(t).seconds : 0, game.fleet.Lingers(t) });
+            // I consigli per una rotta, con una merce diversa ogni volta.
+            var asked = w.routes.Count == 0 ? null : w.routes[(int)w.time % w.routes.Count];
+            var good = (Good)((int)(w.time / 5) % Data.GoodCount);
+            if (asked != null && game.fleet.ShipOf(asked) != null)
+            {
+                var sources = w.ports.FindAll(p => p.owner == Owner.Player && Itinerary.LoadsAt(p).Contains(good)).Concat(w.ports.FindAll(p => game.Smuggles(p.id) && Smuggling.OffersOf(p).Contains(good))).ToList();
+                foreach (var x in Advice.Suggest(game, asked, good, sources))
+                {
+                    o.AddRange(new[] { x.from, x.to, x.served, x.seconds, x.chance, x.gold, x.caught, N(x.later), x.back == null ? -1 : (int)x.back });
+                    foreach (var y in x.reasons) o.AddRange(new[] { (int)y.kind, y.port.id, y.amount });
+                }
+                if (asked.stops.Count > 1) { var f = Advice.Tell(game, game.fleet.ShipOf(asked), asked.stops, 200); o.AddRange(new[] { f.paid, f.earned, f.later, f.stake, f.caught, f.deals.Count }); }
+            }
             var log = game.missions.log;
             var current = game.missions.Current;
             var aim = current?.aim?.Invoke(game);

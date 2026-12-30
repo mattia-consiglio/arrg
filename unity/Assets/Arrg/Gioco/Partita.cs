@@ -12,7 +12,7 @@ using Bounds = UnityEngine.Bounds;
 namespace Arrg.Gioco
 {
     /// <summary>Tiene insieme il gioco: fa avanzare le regole, le disegna, ascolta le dita e salva.</summary>
-    public sealed class Partita : MonoBehaviour
+    public sealed partial class Partita : MonoBehaviour
     {
         const float Fotogramma = .1f, Passo = 1 / 30f, OgniQuanto = 10;
 
@@ -201,6 +201,7 @@ namespace Arrg.Gioco
                 var r = Data.ShipLength(altra.level) * (.78 + Math.Sin(ora * 5) * .03) * Mathf.Max(vista.ScalaNavi, vista.SullaMappa(1 / 420f));
                 segni.Cerchio(altra.At, (float)r, altra.owner == Owner.Player ? Verde : io?.targetId == altra.id ? Rosso : Oro, .25f);
             }
+            RotteSulMare();
             if (io == null) return;
             if (gioco.shelter > 0 && (gioco.shelter > 8 || ora % .5f < .32f)) segni.Cerchio(io.At, (float)Data.ShipLength(io.level) * (.85f + Mathf.Sin(ora * 3) * .04f), Riparo, .24f);
             foreach (var p in gioco.world.ports)

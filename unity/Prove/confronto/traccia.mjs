@@ -8,6 +8,10 @@ const [{ Game }, data, { nextRandom }, fleetMod] = await Promise.all([load('game
 const [seed, seconds, file] = [Number(process.argv[2]), Number(process.argv[3]), process.argv[4]]
 const GOODS = Object.keys(data.GOODS), CATS = ['boss', 'flagship', 'cargo', 'bomb', 'ward', 'tower', 'crab', 'shark', 'octopus', 'jelly', 'angler', 'serpent', 'kraken']
 const WORKS = ['store', 'work', 'step', 'tower'], GEAR = ['hull', 'guns', 'sails', 'armour'], KINDS = ['follow', 'guard', 'escort']
+const REASONS = ['stopped', 'build', 'arms', 'full', 'works', 'sell']
+const { suggestRoutes, forecast } = await load('advice')
+const { offersOf } = await load('smuggling')
+const { loadsAt } = await load('itinerary')
 const out = []
 const dice = { seed: seed * 101 + 5 }
 const r = () => nextRandom(dice)
@@ -37,6 +41,13 @@ export function dumpTo(out, game, tick) {
 	for (const l of w.lairs) o.push(l.id, l.x, l.z, l.level, l.left, n(l.shipId))
 	o.push(w.routes.length)
 	for (const t of w.routes) o.push(t.id, t.shipId, t.next, n(t.waiting), t.earned, t.losses, t.stops.length, t.stops.length > 1 ? game.fleet.plan(t).seconds : 0, game.fleet.lingers(t))
+	// I consigli per una rotta, con una merce diversa ogni volta.
+	const asked = w.routes[Math.floor(w.time) % Math.max(1, w.routes.length)], good = GOODS[Math.floor(w.time / 5) % GOODS.length]
+	if (asked && game.fleet.shipOf(asked)) {
+		const mine = w.ports.filter(p => p.owner === 'player' && loadsAt(p).includes(good)), theirs = w.ports.filter(p => game.smuggles(p.id) && offersOf(p).includes(good))
+		for (const x of suggestRoutes(game, asked, good, [...mine, ...theirs])) o.push(x.from, x.to, x.served, x.seconds, x.chance, x.gold, x.caught, n(x.later), x.back ? GOODS.indexOf(x.back) : -1, ...x.reasons.flatMap(y => [REASONS.indexOf(y.kind), y.port.id, y.amount]))
+		if (asked.stops.length > 1) { const f = forecast(game, game.fleet.shipOf(asked), asked.stops, 200); o.push(f.paid, f.earned, f.later, f.stake, f.caught, f.deals.length) }
+	}
 	const { log, current } = game.missions, aim = current?.aim?.(game), how = current?.progress?.(game)
 	o.push(log.met.length, log.claimed.length, log.taken.length, Object.values(log.counts).reduce((a, b) => a + b, 0), n(aim?.at.x), n(aim?.at.z), n(how?.[0]), n(how?.[1]), game.missions.fresh)
 	o.push(w.events.length)

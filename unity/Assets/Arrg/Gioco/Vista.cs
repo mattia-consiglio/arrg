@@ -20,6 +20,11 @@ namespace Arrg.Gioco
         public int? guardata;
         /// <summary>Parte dello schermo coperta da un pannello, in pixel: a sinistra o in basso.</summary>
         public Vector2 coperto;
+        /// <summary>Senza, la visuale resta dove la si è trascinata.</summary>
+        public bool centra = true;
+        /// <summary>Il punto su cui si è portata la visuale, finché non si torna alla nave, e i secondi in più per guardarlo.</summary>
+        Pt? visita;
+        const float Guarda = 8;
         Pt mappaScelta, mappaCentro;
         float mappaAltezza = 560, tira = 1, fermo, mescola, scossa, abitudine, ora;
         Vector2 scosta;
@@ -58,7 +63,18 @@ namespace Arrg.Gioco
         public void Torna()
         {
             segue = true;
+            visita = null;
             if (gioco.Player != null) mappaScelta = gioco.Player.At;
+        }
+
+        /// <summary>Porta la visuale del gioco su un punto, e ci resta abbastanza da poterlo toccare.</summary>
+        public void Visita(Pt dove)
+        {
+            if (mappa) centro = mappaCentro;
+            mappa = segue = false;
+            guardata = null;
+            visita = dove;
+            fermo = -Guarda;
         }
 
         public void Porta(Pt dove, float quanto)
@@ -147,7 +163,10 @@ namespace Arrg.Gioco
             if (vista == null) guardata = null;
             var chi = vista ?? gioco.Player;
             fermo = trascina ? 0 : fermo + dt;
-            if (fermo > TornaDopo) segue = true;
+            if (trascina) visita = null;
+            if (centra && fermo > TornaDopo) segue = true;
+            if (segue) visita = null;
+            if (visita is Pt li) { var k = Posto.Passo(dt, 5); centro = new Pt(centro.x + (li.x - centro.x) * k, centro.z + (li.z - centro.z) * k); }
             if (segue && chi != null)
             {
                 var k = Posto.Passo(dt, 5);

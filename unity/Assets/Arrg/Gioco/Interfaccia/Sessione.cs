@@ -20,7 +20,7 @@ namespace Arrg.Gioco
     }
 
     /// <summary>Ciò che l'interfaccia sa oltre alle regole: messaggi, schede aperte, rotta in modifica, ricerca. E gli ordini dei pulsanti.</summary>
-    public sealed class Sessione
+    public sealed partial class Sessione
     {
         /// <summary>Da quanti secondi in su una rotta è lunga.</summary>
         const float LungoViaggio = 15;
@@ -73,6 +73,7 @@ namespace Arrg.Gioco
             if (livelloNuovo != null && (livelloResta -= dt) <= 0) livelloNuovo = null;
             foreach (var r in bottino) r.resta -= dt;
             bottino.RemoveAll(r => r.resta <= 0);
+            Festeggia(dt);
             // Avvicinando la mappa durante la ricerca si torna al gioco: il pannello si chiude, la caccia in corso continua.
             if ((ricerca != null || rotta != null) && !vista.mappa) Riponi();
         }
@@ -99,6 +100,16 @@ namespace Arrg.Gioco
                 case EventType.Sunk when e.ship.owner == Owner.Player && e.ship.id != mondo.playerId:
                     Dici(e.ship.category == Category.Tower ? "Una tua torre è distrutta" : e.ship.category == Category.Cargo ? "Un tuo mercantile è affondato" : $"{NomeDi(e.ship.category)} della tua flotta: affondata", 5);
                     break;
+                case EventType.Smuggled:
+                    var dove = NomePorto(e.portId);
+                    if (e.text != null) Dici($"{dove} si fida di più: ora sei {e.text}. Prezzi migliori", 5);
+                    else if (e.amount > 0) Dici($"Contrabbando a {dove}: {e.amount:0} {Pezzi.Piccolo(e.good)} per {e.paid:0} oro{(e.gold > 0 ? $", venduta merce per {e.gold:0}" : "")}");
+                    else Dici($"Contrabbando a {dove}: +{e.gold:0} oro");
+                    break;
+                case EventType.Caught: Dici($"Contrabbando scoperto a {NomePorto(e.portId)}! Carico perduto{(e.paid > 0 ? $" con {e.paid:0} oro" : "")}, la fiducia cala{(e.flag ? ". Lo inseguono!" : "")}", 7); break;
+                case EventType.Dry: Dici("Palle finite! Tocca il pulsante delle palle per farne altre", 6); break;
+                case EventType.Restocked: Dici($"+{e.amount:0} palle dal magazzino di {NomePorto(e.portId)}", 3); break;
+                case EventType.Mission: Compiuta(e.text); break;
                 case EventType.RanOut: Dici($"{Pezzi.Nome(e.good)}: scorta finita, l'umore cala", 4); break;
                 case EventType.Repelled: Dici($"{NomePorto(e.portId)} è salvo!", 5); break;
                 case EventType.Lost: Dici($"Hai perso {NomePorto(e.portId)}. Puoi riconquistarlo", 7); break;
@@ -133,7 +144,7 @@ namespace Arrg.Gioco
         public void ApriMappa() { vista.ApriChiudi(); if (!vista.mappa) Riponi(); }
         public void Centra() { vista.Torna(); vista.guardata = null; Riponi(); }
         /// <summary>Chiude ciò che stava accanto alla mappa.</summary>
-        public void Riponi() { rotta = null; presa = null; scelto = null; ricerca = null; }
+        public void Riponi() { rotta = null; presa = null; affare = null; scelto = null; ricerca = null; }
         public void Cerca(Ricerca r)
         {
             Riponi();
@@ -240,7 +251,7 @@ namespace Arrg.Gioco
         /// <summary>Inquadra i porti tra cui scegliere, e la rotta con le sue deviazioni.</summary>
         void Inquadra()
         {
-            var r = InModifica;
+            var r = InMostra;
             if (r == null) return;
             var punti = gioco.fleet.Plan(r).legs.SelectMany(l => l).Concat(gioco.OwnPorts.Select(p => p.dock)).ToList();
             if (punti.Count == 0) return;
@@ -256,16 +267,20 @@ namespace Arrg.Gioco
         public void Prendi(Good? g, int? da = null)
         {
             var fonti = g is Good m ? Fonti(m) : null;
+            // Dai nemici si compra se non c'è altro modo.
+            if (fonti != null && fonti.Count == 0) fonti = Contrabbandieri(g.Value);
+            affare = null;
             presa = g is Good merce ? (merce, da ?? (fonti.Count == 1 ? fonti[0].id : (int?)null)) : ((Good, int?)?)null;
             scelto = null;
         }
         /// <summary>Il porto scelto è la partenza, se manca ancora, altrimenti la meta.</summary>
         public void ScegliPorto(int id)
         {
-            if (!(presa is var (g, da)) || InModifica == null) return;
+            if (!(presa is var (g, da)) || InModifica == null || affare != null) return;
             var p = mondo.PortBy(id);
             var nome = Pezzi.Piccolo(g);
-            if (p.owner != Owner.Player) { Dici(gioco.vision.Knows(p.dock) ? $"{p.name} è nemico: prima va conquistato" : "Questo porto non l'hai ancora esplorato", 3); return; }
+            var nemico = p.owner != Owner.Player;
+            if (nemico && !gioco.Smuggles(id)) { Dici("Questo porto non l'hai ancora esplorato", 3); return; }
             if (da == null)
             {
                 if (!Itinerary.LoadsAt(p).Contains(g)) Dici($"{p.name} non ha {nome} da caricare", 3);
@@ -273,14 +288,17 @@ namespace Arrg.Gioco
                 return;
             }
             if (id == da) Dici($"{p.name} è già la partenza: ora tocca dove portarla", 3);
-            else if (!p.Buys(g)) Dici($"{p.name} non compra {nome}", 3);
+            else if (nemico && mondo.PortBy(da).owner != Owner.Player) Dici("Uno dei due porti deve essere tuo", 3);
+            else if (!(nemico ? Smuggling.Wants(p, g) : p.Buys(g))) Dici($"{p.name} non compra {nome}", 3);
             else Porta(g, da.Value, id);
         }
         public void Porta(Good g, int da, int a)
         {
             var r = InModifica;
             if (r == null) return;
-            (presa, scelto) = (null, null);
+            scelto = null;
+            if (mondo.PortBy(da).owner == Owner.Enemy || mondo.PortBy(a).owner == Owner.Enemy) { Proponi(r, g, da, a); return; }
+            presa = null;
             Tappe(r.id, Itinerary.WithTrip(r.stops, g, da, a, id => mondo.PortBy(id)));
             Inquadra();
         }
@@ -334,6 +352,13 @@ namespace Arrg.Gioco
             else manca = conto;
         }
         public bool Scambia(Goods g) => Fatto(gioco.Trade(g));
+        public void Sacrifica(Good g, double quante) => Fatto(gioco.Scrap(g, quante));
+        public void Strappa(bool si) => Fatto(gioco.Strip(si));
+        public void Preferisci(Good? palle) { gioco.Prefer(palle); Salva(); }
+        public void Dotazione(double bordate) { gioco.SetQuota(bordate); Salva(); }
+        public void Scorta(int porto, double quante) => Fatto(gioco.SetGoal(porto, quante));
+        public void Officina(int porto, WorkshopId? come) => Fatto(gioco.SetWorkshop(porto, come));
+        public void Impara(Good g) => Fatto(gioco.ChooseCraft(g));
         public void Attrezza(GearId id) => Fatto(gioco.BuyGear(id));
         public void Sposta(Good id, double quanto) => Fatto(gioco.MoveGoods(id, quanto));
         public void Parte(double quota) => Fatto(gioco.SetShare(quota));
