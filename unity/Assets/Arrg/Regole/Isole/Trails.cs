@@ -46,7 +46,10 @@ namespace Arrg.Regole.Isole
             var name = (ai, aj, bi, bj);
             if (!known.TryGetValue(name, out var kept))
             {
-                kept = Straighten(Search(ai, aj, bi, bj));
+                // Se l'arrivo è un angolino chiuso si cerca da lì: partendo dall'altra parte si guarderebbe tutta l'isola prima di scavalcare.
+                if (clear != null && Shut(bi, bj)) { kept = Search(bi, bj, ai, aj); kept.Reverse(); }
+                else kept = Search(ai, aj, bi, bj);
+                kept = Straighten(kept);
                 if (known.Count > 400) known.Clear();
                 known[name] = kept;
             }
@@ -76,8 +79,10 @@ namespace Arrg.Regole.Isole
             if (clear == null) return (i, j);
             var best = (i, j);
             var least = double.PositiveInfinity;
-            for (var a = -Nudge; a <= Nudge; a++)
-                for (var b = -Nudge; b <= Nudge; b++)
+            // Più lontano si guarda solo se vicino non c'è niente.
+            for (var reach = Nudge; reach <= Nudge * 3 && double.IsInfinity(least); reach += Nudge)
+            for (var a = -reach; a <= reach; a++)
+                for (var b = -reach; b <= reach; b++)
                 {
                     var at = Place(i + a, j + b);
                     var toil = At(i + a, j + b).toil;
@@ -95,7 +100,26 @@ namespace Arrg.Regole.Isole
             return true;
         }
 
-        List<Pt> Search(int si, int sj, int ti, int tj)
+        /// <summary>Da qui, senza passare dall'acqua o dentro le cose, si raggiungono solo poche caselle?</summary>
+        bool Shut(int i, int j)
+        {
+            var room = new List<(int i, int j)> { (i, j) };
+            var had = new HashSet<long> { Key(i, j) };
+            for (var k = 0; k < room.Count; k++)
+            {
+                if (room.Count > 500) return false;
+                for (var t = 0; t < 4; t++)
+                {
+                    int a = room[k].i + turns[t].i, b = room[k].j + turns[t].j;
+                    if (had.Add(Key(a, b)) && At(a, b).toil < Blocked) room.Add((a, b));
+                }
+            }
+            return true;
+        }
+
+        static bool Far(int i, int j, int a, int b) => Math.Abs(i - a) > 16 || Math.Abs(j - b) > 16;
+
+        List<Pt> Search(int si, int sj, int ti, int tj, bool all = false)
         {
             long start = Key(si, sj), goal = Key(ti, tj);
             var cost = new Dictionary<long, double> { [start] = 0 };
@@ -108,7 +132,7 @@ namespace Arrg.Regole.Isole
                 return (clear != null ? 0.75 : 0.5) * (Math.Max(x, z) + 0.41 * Math.Min(x, z));
             }
             heap.Push(start, Left(si, sj));
-            var patience = Patience * (clear != null ? 2 : 1);
+            var patience = Patience * (all ? 8 : clear != null ? 2 : 1);
             for (var looked = 0; heap.Count > 0 && looked < patience; looked++)
             {
                 var here = heap.Pop();
@@ -122,9 +146,13 @@ namespace Arrg.Regole.Isole
                     var next = Key(i + di, j + dj);
                     if (done.Contains(next)) continue;
                     var c = At(i + di, j + dj);
+                    // Lontano dai due capi non si cerca nell'acqua e dentro le cose: si perderebbe tutta la pazienza lì.
+                    if (clear != null && !all && c.toil >= Blocked && Far(i + di, j + dj, si, sj) && Far(i + di, j + dj, ti, tj)) continue;
                     var length = di != 0 && dj != 0 ? 1.41 : 1;
                     var rise = Math.Abs(c.y - y) / cell;
                     var total = spent + length * c.toil + rise * rise * 6 * length;
+                    // Tra due caselle libere può spuntare uno spigolo.
+                    if (clear != null && c.toil < Blocked && (!cost.TryGetValue(next, out var had) || total < had) && !clear(Place(i, j), Place(i + di, j + dj))) total += Wall * 4;
                     if (cost.TryGetValue(next, out var old) && total >= old) continue;
                     cost[next] = total;
                     came[next] = here;
@@ -132,6 +160,7 @@ namespace Arrg.Regole.Isole
                 }
             }
             var points = new List<Pt>();
+            if (!came.ContainsKey(goal) && clear != null && !all) return Search(si, sj, ti, tj, true);
             if (!came.ContainsKey(goal)) return new List<Pt> { Place(si, sj), Place(ti, tj) };
             for (var k = goal; ; k = came[k]) { points.Add(Place(k)); if (!came.ContainsKey(k)) break; }
             points.Reverse();

@@ -278,6 +278,15 @@ namespace Arrg.Gioco
         /// <summary>Dal colore scritto al valore lineare: i verdi scuri restano distinti anche in un byte.</summary>
         static byte Lin(float v) => (byte)Mathf.RoundToInt(Mathf.GammaToLinearSpace(v) * 255);
 
+        /// <summary>Sul ciglio di una scogliera un ciuffo resterebbe mezzo nel vuoto: ci sta solo se il terreno tiene da ogni parte.</summary>
+        bool Regge(Surface s, double x, double z)
+        {
+            if (s.cliff < 0.05 || s.inland > 9) return true;
+            var y = terra.At(x, z).y;
+            foreach (var (dx, dz) in new[] { (0.7, 0.0), (-0.7, 0.0), (0.0, 0.7), (0.0, -0.7) }) if (y - terra.At(x + dx, z + dz).y > 0.4) return false;
+            return true;
+        }
+
         /// <summary>Ciuffi d'erba, legni sulla spiaggia, scogli: le cose piccole che riempiono il terreno.</summary>
         void Sparpaglia(Surface s, double roccia, double x, double z, double passo, Action<string, double, double, double, double, double, double, bool> metti)
         {
@@ -285,7 +294,7 @@ namespace Arrg.Gioco
             double px = x + (Noise.Hash(x * 10, z * 10, 1) - 0.5) * passo, pz = z + (Noise.Hash(x * 10, z * 10, 2) - 0.5) * passo, giro = Noise.Hash(x * 10, z * 10, 3) * M.TAU, quale = Noise.Hash(x * 10, z * 10, 4), taglia = Noise.Hash(x * 10, z * 10, 5);
             if (s.y > 0.6 && s.y < 12 && s.sand < 0.3 && s.soil < 0.3 && roccia < 0.3)
             {
-                if (sorte < 0.26 && terra.obstacles != null && !terra.obstacles.Hit(px, pz, 0.15)) metti("natura/ciuffo" + (1 + (int)(quale * 5)), px, terra.At(px, pz).y - 0.02, pz, giro, 0.8 + taglia * 0.7, 1, true);
+                if (sorte < 0.26 && terra.obstacles != null && !terra.obstacles.Hit(px, pz, 0.15) && Regge(s, px, pz)) metti("natura/ciuffo" + (1 + (int)(quale * 5)), px, terra.At(px, pz).y - 0.02, pz, giro, 0.8 + taglia * 0.7, 1, true);
             }
             else if (s.sand > 0.8 && s.y > 0.35 && sorte < 0.045) metti("natura/riva" + (1 + (int)(quale * 4)), px, terra.At(px, pz).y, pz, giro, 0.7 + taglia * 0.5, 1, true);
             else if (s.cliff > 0.45 && Math.Abs(s.inland) < 1.6 && sorte < 0.16)

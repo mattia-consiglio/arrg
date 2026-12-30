@@ -251,7 +251,7 @@ namespace Arrg.Regole
         /// <summary>Solo per le isole di prova: quanto contano rilievi e alberi, quanta roccia in più o in meno sulla costa e quanta gente in più per porto.</summary>
         /// <summary>Con quale versione delle regole si dispone ciò che sta sull'isola. Una partita tiene quella con cui è nata, così le sue isole non cambiano mai.</summary>
         public int rules = 1;
-        public const int NewestRules = 2;
+        public const int NewestRules = 3;
         public double relief = 1, woods = 1, rocks;
         public int crowd;
     }

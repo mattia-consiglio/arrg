@@ -196,6 +196,7 @@ namespace Arrg.Regole.Isole
         public bool Update(double time, double dt, Hour now, Func<bool> patience = null)
         {
             hour = now;
+            if (double.IsNaN(seen)) Begun(time);
             if (!double.IsNaN(seen) && time - seen > 3) behind = Math.Min(CatchUp, time - seen);
             seen = time;
             foreach (var p in people) Crowd.Mark(time, p);
@@ -208,18 +209,64 @@ namespace Arrg.Regole.Isole
             return true;
         }
 
+        /// <summary>Da quanto è cominciata la giornata quando si arriva, e per quanto poi ci si muove davvero, così chi si è trovato vicino si scansa.</summary>
+        const double Already = 170, Settling = 10;
+
+        /// <summary>
+        /// Chi arriva trova il paese già al lavoro: ognuno dove il suo mestiere lo vuole a quest'ora, e non tutti sulla porta di casa.
+        /// La giornata si fa in fretta, un impegno alla volta, nell'ordine in cui succedono.
+        /// </summary>
+        void Begun(double time)
+        {
+            behind = Settling;
+            var from = clock;
+            var until = clock + Already;
+            foreach (var p in people) p.due = clock;
+            void Go(double to)
+            {
+                while (clock < to)
+                {
+                    var dt = Math.Min(0.5, to - clock);
+                    clock += dt;
+                    foreach (var crop in crops) crop.Update(clock, dt);
+                    cart?.Tick(dt);
+                    forge?.Tick(dt, forgeStep ? hour.step : hour.work);
+                }
+            }
+            for (var leaps = 0; leaps < 60 * people.Count; leaps++)
+            {
+                var next = people[0];
+                foreach (var p in people) if (p.due < next.due) next = p;
+                if (next.due >= until) break;
+                Go(next.due);
+                next.Leap(clock, this);
+            }
+            Go(until);
+            // Prima chi lavora, che non si può spostare.
+            foreach (var p in people.OrderByDescending(p => p.Busy)) { p.Catch(clock, this); Crowd.Mark(time, p); }
+            for (var i = 0; i < people.Count; i++) if (people[i].crowded && houses.Count > 0) { var home = houses[i % houses.Count]; people[i].Home(home.inner, home.door, this); }
+        }
+
         void Tick(double dt, bool live)
         {
             clock += dt;
             foreach (var crop in crops) crop.Update(clock, dt);
             cart?.Tick(dt);
             forge?.Tick(dt, forgeStep ? hour.step : hour.work);
+            Crowd.Untangle(this);
             foreach (var p in people) p.Update(dt, this, live ? chip : null);
         }
 
         // --- Il terreno ---
 
-        public List<Pt> Reach(Pt a, Pt b) => land.walks.Path(a, land.obstacles.Free(b, Land.Elbows));
+        public List<Pt> Reach(Pt a, Pt b)
+        {
+            // Chi si è scostato fin contro un muro prima se ne stacca: cercando da lì la strada taglierebbe lo spigolo.
+            var from = land.obstacles.Free(a, Land.Elbows + 0.02);
+            var path = land.walks.Path(from, land.obstacles.Free(b, Land.Elbows));
+            if (from.x != a.x || from.z != a.z) path.Insert(0, a);
+            return path;
+        }
 
         /// <summary>Dove si poggiano i piedi: il ponte del molo, il pavimento del magazzino oppure il terreno.</summary>
         public double Floor(Pt p)
@@ -495,9 +542,12 @@ namespace Arrg.Regole.Isole
                 if (M.Distance(me.At, stand) < 0.4) yield return Act.Do(Gesture.Can, 8 + me.luck * 5, home.pot, Drops);
                 yield break;
             }
-            if (luck < 0.8)
+            // Al magazzino si va a prendere da mangiare pochi alla volta: se c'è già la fila si fa un giro.
+            if (luck < 0.62 && errands < 2 && (quarter.depot == null || Crowd.Awake(Crowd.At(quarter.depot).line) < 2))
             {
+                errands++;
                 foreach (var a in Store(me, Load.Of(Good.Food))) yield return a;
+                errands--;
                 if (hour.rest) yield break;
                 foreach (var a in Knock(me, home)) yield return a;
                 foreach (var a in Cross(me, home, home.door, home.inner)) yield return a;
@@ -506,7 +556,19 @@ namespace Arrg.Regole.Isole
                 foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
                 yield break;
             }
-            yield return Act.To(Dry(12 + me.luck * 9, me.luck < 0.5 ? 3.8 : -3.2));
+            if (luck < 0.86)
+            {
+                // A spasso per il paese: il molo, le botteghe, le case degli altri, la strada verso l'interno.
+                var stops = 1 + random.Next(3);
+                for (var i = 0; i < stops && !hour.rest; i++)
+                {
+                    var spot = Somewhere();
+                    yield return Act.To(spot);
+                    yield return Act.Do(Gesture.Wait, 3 + random.NextDouble() * 6, new Pt(spot.x + random.NextDouble() - 0.5, spot.z + random.NextDouble() - 0.5));
+                }
+                yield break;
+            }
+            yield return Act.To(Somewhere());
             lonely.Add(me);
             for (var i = 0; i < 6 && lonely.Contains(me); i++) yield return Act.Do(Gesture.Wait, 1);
             if (lonely.Remove(me)) yield break;
@@ -514,6 +576,18 @@ namespace Arrg.Regole.Isole
             met.TryGetValue(me, out var guest);
             while (guest != null && met.ContainsKey(me)) yield return Act.Do(Gesture.Wait, 0.5, guest.At);
             yield return Act.Do(Gesture.Talk, 12, guest?.At);
+        }
+
+        int errands;
+        /// <summary>Un punto qualunque del paese dove ci si può fermare senza dare fastidio.</summary>
+        Pt Somewhere()
+        {
+            for (var tries = 0; tries < 12; tries++)
+            {
+                var p = quarter.At(6 + random.NextDouble() * 26, (random.NextDouble() - 0.5) * 30);
+                if (land.Free(p) && land.Ground(p) > DryLand && land.At(p.x, p.z).inland > 2.5 && Crowd.Vacant(p, 2.2) && houses.TrueForAll(h => M.Distance(h.door, p) > 1.8) && (quarter.depot == null || M.Distance(quarter.depot.yard, p) > 5)) return p;
+            }
+            return Dry(12 + random.NextDouble() * 9, random.NextDouble() < 0.5 ? 3.8 : -3.2);
         }
 
         /// <summary>Falcia due file per volta camminandoci in mezzo, e lascia i covoni dietro di sé.</summary>

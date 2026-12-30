@@ -46,6 +46,88 @@ namespace Arrg.Regole.Isole
         /// <summary>Segna chi si sta muovendo adesso.</summary>
         public void Mark(double time, Body body) { now = time; body.seen = time; }
 
+        // --- Le calche: si sciolgono da fuori verso dentro ---
+
+        /// <summary>Quanti devono essere addosso l'uno all'altro perché sia una calca, e ogni quanto si riguarda.</summary>
+        const int Many = 5;
+        const double Look = 0.3;
+        double looked = double.NegativeInfinity;
+        readonly List<Person> packed = new List<Person>();
+        readonly List<List<int>> beside = new List<List<int>>();
+
+        /// <summary>
+        /// Trova chi è pigiato insieme e gli dà un turno: 0 a chi sta sull'orlo e ha spazio per uscire, 1 a chi si libera quando quelli se ne sono andati, e così via.
+        /// Chi ha il turno 0 esce verso l'esterno, gli altri aspettano senza spingere: spingendo tutti insieme non si muoverebbe nessuno.
+        /// </summary>
+        public void Untangle(IGround ground)
+        {
+            if (Math.Abs(now - looked) < Look) return;
+            looked = now;
+            packed.Clear();
+            foreach (var b in bodies) if (b is Person p) { p.turn = -1; if (!p.hidden && Awake(p)) packed.Add(p); }
+            var n = packed.Count;
+            while (beside.Count < n) beside.Add(new List<int>());
+            for (var i = 0; i < n; i++) beside[i].Clear();
+            for (var i = 0; i < n; i++)
+                for (var j = i + 1; j < n; j++)
+                {
+                    double dx = packed[i].x - packed[j].x, dz = packed[i].z - packed[j].z, near = packed[i].discs[0].r + packed[j].discs[0].r + 0.25;
+                    if (dx * dx + dz * dz < near * near) { beside[i].Add(j); beside[j].Add(i); }
+                }
+            var group = new int[n];
+            for (var i = 0; i < n; i++)
+            {
+                if (group[i] != 0) continue;
+                var all = new List<int> { i };
+                group[i] = i + 1;
+                for (var k = 0; k < all.Count; k++) foreach (var o in beside[all[k]]) if (group[o] == 0) { group[o] = i + 1; all.Add(o); }
+                if (all.Count < Many || !all.Exists(k => packed[k].stuck > 0.8)) continue;
+                double cx = 0, cz = 0;
+                foreach (var k in all) { cx += packed[k].x / all.Count; cz += packed[k].z / all.Count; }
+                var left = new HashSet<int>(all);
+                for (var turn = 0; left.Count > 0 && turn < 12; turn++)
+                {
+                    var outer = new List<int>();
+                    foreach (var k in left)
+                    {
+                        var p = packed[k];
+                        if (WayOut(p, k, left, cx, cz, ground) is double way) { outer.Add(k); p.turn = turn; p.outward = way; }
+                    }
+                    if (outer.Count == 0)
+                    {
+                        // Tutti proprio nello stesso punto: esce chi è più lontano dal centro, uno alla volta.
+                        var most = -1; var far = -1.0;
+                        foreach (var k in left) { var d = M.Hypot(packed[k].x - cx, packed[k].z - cz) + packed[k].luck * 0.01; if (d > far) { far = d; most = k; } }
+                        outer.Add(most);
+                        packed[most].turn = turn;
+                        packed[most].outward = packed[most].luck * M.TAU;
+                    }
+                    foreach (var k in outer) left.Remove(k);
+                }
+            }
+        }
+
+        /// <summary>La direzione più verso l'esterno in cui si può fare un passo lungo senza toccare chi è ancora dentro né le cose. Null se è chiuso da ogni parte.</summary>
+        double? WayOut(Person p, int me, HashSet<int> left, double cx, double cz, IGround ground)
+        {
+            var away = Math.Atan2(p.x - cx, p.z - cz);
+            for (var k = 0; k < 12; k++)
+            {
+                var a = away + (k + 1) / 2 * (k % 2 == 0 ? 1 : -1) * Math.PI / 6;
+                double x = p.x + Math.Sin(a) * 0.9, z = p.z + Math.Cos(a) * 0.9;
+                var free = true;
+                foreach (var o in beside[me])
+                {
+                    if (!left.Contains(o)) continue;
+                    var q = packed[o];
+                    double dx = q.x - p.x, dz = q.z - p.z;
+                    if (M.Hypot(q.x - x, q.z - z) < p.discs[0].r + q.discs[0].r - 0.05 && dx * Math.Sin(a) + dz * Math.Cos(a) > -0.02) { free = false; break; }
+                }
+                if (free && ground.Dry(new Pt(x, z)) && ground.Dry(new Pt((x + p.x) / 2, (z + p.z) / 2))) return a;
+            }
+            return null;
+        }
+
         /// <summary>Chi aspetta davanti a un magazzino, in ordine d'arrivo, e chi ci sta passando.</summary>
         public Queue At(object place)
         {

@@ -86,6 +86,8 @@ namespace Arrg.Regole
         /// </summary>
         public Atlas Draw()
         {
+            // Un codice vecchio rifà la sua isola, difetti compresi.
+            if (rules < 3) return Draw(ports, -1);
             Atlas best = null;
             var (least, left) = (int.MaxValue, 0);
             for (var wanted = ports; wanted > 0; wanted--)
@@ -128,7 +130,25 @@ namespace Arrg.Regole
             // I moli delle isole vere stanno sempre a questa distanza.
             var here = new List<(double heading, Pt dock)>();
             var luck = new Atlas.Dice(seed * 15_485_863 + wanted * 97 + attempt * 7919);
-            for (var tries = 0; ; tries++)
+            if (attempt < 0)
+                for (; ; wanted--)
+                {
+                    for (var tries = 0; tries < 60; tries++)
+                    {
+                        here.Clear();
+                        var turn = dice.Next() * M.TAU;
+                        for (var i = 0; i < wanted; i++)
+                        {
+                            var heading = turn + (i + dice.Between(-0.18, 0.18)) / wanted * M.TAU;
+                            heading = M.Atan2(M.Sin(heading), M.Cos(heading));
+                            here.Add((heading, Data.DockAt(isle, heading)));
+                        }
+                        if (!here.Any(a => here.Any(b => a.heading != b.heading && M.Distance(a.dock, b.dock) < Atlas.DocksApart))) break;
+                        if (tries == 59) here.Clear();
+                    }
+                    if (here.Count > 0) { Left = ports - wanted; break; }
+                }
+            else for (var tries = 0; ; tries++)
             {
                 if (tries == 60) return null;
                 here.Clear();

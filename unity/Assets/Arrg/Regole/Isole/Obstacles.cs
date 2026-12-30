@@ -84,6 +84,13 @@ namespace Arrg.Regole.Isole
             return false;
         }
 
+        /// <summary>Questo punto è proprio dentro qualcosa?</summary>
+        public bool Inside(double x, double z)
+        {
+            Look(x, z);
+            return cells.Contains(Key(M.RoundInt(x / Cell), M.RoundInt(z / Cell)));
+        }
+
         /// <summary>Il punto libero più vicino.</summary>
         public Pt Free(Pt p, double room)
         {

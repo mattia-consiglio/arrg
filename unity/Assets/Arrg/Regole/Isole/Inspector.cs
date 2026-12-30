@@ -7,7 +7,7 @@ namespace Arrg.Regole.Isole
     /// <summary>Un difetto di un'isola: cosa non va e dove.</summary>
     public sealed class Flaw
     {
-        public enum Kind { Overlap, Hanging, Wet, Door, Road, Depot, Tree, Field, Stuck, Merged, Crossed }
+        public enum Kind { Overlap, Hanging, Wet, Door, Road, Depot, Tree, Field, Stuck, Merged, Crossed, Buried, Crammed }
         public Kind kind;
         public string text;
         public Pt at;
@@ -23,7 +23,7 @@ namespace Arrg.Regole.Isole
         {
             Flaw.Kind.Overlap => "Edifici uno nell'altro", Flaw.Kind.Hanging => "Edifici sospesi", Flaw.Kind.Wet => "Edifici nell'acqua", Flaw.Kind.Door => "Porte bloccate",
             Flaw.Kind.Road => "Strade che mancano", Flaw.Kind.Depot => "Magazzini isolati", Flaw.Kind.Tree => "Alberi sui sentieri", Flaw.Kind.Field => "Campi che mancano",
-            Flaw.Kind.Stuck => "Gente bloccata", Flaw.Kind.Merged => "Gente che si attraversa", _ => "Gente dentro le cose",
+            Flaw.Kind.Stuck => "Gente bloccata", Flaw.Kind.Crammed => "Gente ammassata all'inizio", Flaw.Kind.Buried => "Sentieri sotto gli edifici", Flaw.Kind.Merged => "Gente che si attraversa", _ => "Gente dentro le cose",
         };
 
         static bool Built(Prop p) => p.kind is PropKind.House or PropKind.Tower or PropKind.Slip or PropKind.Depot or PropKind.Work or PropKind.Annex or PropKind.Mill;
@@ -84,6 +84,27 @@ namespace Arrg.Regole.Isole
                 if (q.depot == null) Say(Flaw.Kind.Depot, q.site, $"{q.port.name} non ha un magazzino");
                 else if (!Walkable(land, q.depot.yard, gate)) Say(Flaw.Kind.Depot, q.depot.yard, $"dal magazzino non si arriva a {q.port.name}");
             }
+            // Un sentiero può arrivare a un edificio, non passarci sotto e uscire dall'altra parte.
+            foreach (var (path, wide) in land.Ways)
+                foreach (var p in built)
+                {
+                    if (p.kind == PropKind.Slip) continue;
+                    var plan = plans[p];
+                    var hits = new List<(Pt at, bool inside)>();
+                    for (var i = 1; i < path.Count; i++)
+                    {
+                        Pt a = path[i - 1], b = path[i];
+                        var far = M.Distance(a, b);
+                        if (far < 0.01) continue;
+                        double nx = (b.z - a.z) / far * wide * 0.5, nz = (a.x - b.x) / far * wide * 0.5;
+                        bool In(double x, double z) => plan.Contains((M.RoundInt(x / Obstacles.Cell), M.RoundInt(z / Obstacles.Cell)));
+                        for (var d = 0.0; d < far; d += 0.2) { double x = a.x + (b.x - a.x) * d / far, z = a.z + (b.z - a.z) * d / far; hits.Add((new Pt(x, z), In(x, z) || In(x + nx, z + nz) || In(x - nx, z - nz))); }
+                    }
+                    int from = hits.FindIndex(h => h.inside), to = hits.FindLastIndex(h => h.inside);
+                    // Chi comincia o finisce davanti all'edificio ci arriva soltanto.
+                    if (from < 0 || (to - from) * 0.2 < 0.8 || M.Distance(path[0], p.At) < 4 || M.Distance(path[path.Count - 1], p.At) < 4) continue;
+                    Say(Flaw.Kind.Buried, hits[(from + to) / 2].at, $"un sentiero passa per {(to - from) * 0.2:0.0} metri sotto {Called(p)}" + (System.Environment.GetEnvironmentVariable("DOVE") == null ? "" : $" [largo {wide}, {path.Count} punti, lungo {hits.Count * .2:0.0}, da {from * .2:0.0} a {to * .2:0.0}, lontano dal centro {hits.Skip(from).Take(to - from + 1).Min(h => M.Distance(h.at, p.At)):0.0}, capi {M.Distance(path[0], p.At):0.0} {M.Distance(path[path.Count - 1], p.At):0.0} {p.model}]"));
+                }
             // Senza una strada si è uniti solo se si passa per un altro paese.
             var joined = new HashSet<Quarter>(land.quarters.Take(1));
             for (var grown = true; grown;) { grown = false; foreach (var r in land.roads) if (joined.Contains(r.a) != joined.Contains(r.b)) { joined.Add(r.a); joined.Add(r.b); grown = true; } }
@@ -123,13 +144,21 @@ namespace Arrg.Regole.Isole
                 var hour = new Hour { rest = i > steps * 0.65 && i < steps * 0.8, work = true, step = true, ship = i % 900 > 300 };
                 foreach (var f in folks) f.Update(i * 0.1, 0.1, hour);
                 foreach (var w in wagons) w.Update(i * 0.1, 0.1, hour.rest, wagons);
-                if (i < 50) continue; // appena nati si sistemano
+                if (i == 0)
+                    foreach (var f in folks)
+                    {
+                        var there = f.people.Where(p => !p.hidden).ToList();
+                        var worst = there.OrderByDescending(p => there.Count(o => M.Distance(o.At, p.At) < 3)).FirstOrDefault();
+                        var many = worst == null ? 0 : there.Count(o => M.Distance(o.At, worst.At) < 3);
+                        if (many > 6 && many * 2 > there.Count) Say(Flaw.Kind.Crammed, worst.At, $"{many} persone su {there.Count} cominciano nello stesso punto");
+                    }
+                if (i < 20) continue; // appena nati si sistemano
                 var seen = folks.SelectMany(f => f.people).Where(p => !p.hidden).ToList();
                 for (var k = 0; k < seen.Count; k++)
                 {
                     var p = seen[k];
                     if (p.stuck > 12) Say(Flaw.Kind.Stuck, p.At, $"una persona resta ferma e non riesce a passare, dopo {i / 10} secondi");
-                    var hit = p.Going && land.obstacles.Hit(p.x, p.z, 0.1);
+                    var hit = p.Going && land.obstacles.Inside(p.x, p.z);
                     inside[p] = hit ? (inside.TryGetValue(p, out var n) ? n : 0) + 1 : 0;
                     // Sfiorare un angolo capita; restarci mezzo secondo no.
                     if (inside[p] > 5) Say(Flaw.Kind.Crossed, p.At, $"una persona cammina dentro qualcosa, dopo {i / 10} secondi");
