@@ -19,6 +19,7 @@ Shader "Arrg/Materia" {
         #pragma shader_feature_local _ _FOGLIA _ACCESO _VELO _PERSONA
         #pragma multi_compile_local _ _POSE
         #pragma multi_compile_local _ _PADRONE
+        #pragma multi_compile_local _ _LONTANO
         #include "Materia.hlsl"
         ENDHLSL
         Pass {
@@ -40,10 +41,12 @@ Shader "Arrg/Materia" {
             #if defined(_PERSONA)
                 { // chi abita le isole: vestiti e pelle in un'immagine sola, e il ferro rovente o la lanterna che ha con sé
                     SurfaceData s = (SurfaceData)0; s.alpha = 1; s.occlusion = 1; s.smoothness = .18; s.normalTS = half3(0, 0, 1);
-                    half3 tinta = SAMPLE_TEXTURE2D_ARRAY(_PersonaColore, sampler_PersonaColore, i.uv.xy, i.k.x).rgb;
+                    half3 tinta = SAMPLE_TEXTURE2D_ARRAY_BIAS(_PersonaColore, sampler_PersonaColore, i.uv.xy, i.k.x, GRANA).rgb;
                     s.albedo = saturate(tinta * 1.45); s.emission = i.c.r > .7 ? tinta * i.c.r * 3.2 : half3(2.6, 1.45, .55) * saturate(i.c.r * 2.4) * smoothstep(.3, .75, _Buio);
                     half3 nw = normalize(i.n); if (!davanti) nw = -nw;
+                    #if !defined(_LONTANO)
                     nw = Rilievo(i.ws, i.uv.xy, nw, UnpackNormal(SAMPLE_TEXTURE2D_ARRAY(_PersonaRilievo, sampler_PersonaRilievo, i.uv.xy, i.k.x)));
+                    #endif
                     return half4(Vela(Illumina(Punto(i.ws, i.cs, nw), s), i.ws), 1);
                 }
             #endif
@@ -52,9 +55,13 @@ Shader "Arrg/Materia" {
                 a.a = (a.a - .42) / max(fwidth(a.a), .0001) + .5; clip(a.a - .01); s.alpha = saturate(a.a);
             #endif
                 s.albedo = a.rgb * 2 * i.c.rgb; s.occlusion = i.c.a;
+            #if defined(_LONTANO)
+                s.smoothness = .2; s.normalTS = half3(0, 0, 1);
+            #else
                 half3 orm = SAMPLE_TEXTURE2D_ARRAY(_Orm, sampler_Orm, i.uv.xy, i.k.x).rgb; s.smoothness = 1 - orm.g; s.metallic = orm.b;
-                if (i.k.y > 4.5) { s.smoothness = min(s.smoothness, .15); s.metallic = 0; } // l'osso e il ventre del serpente: opachi e ruvidi
                 s.normalTS = UnpackNormal(SAMPLE_TEXTURE2D_ARRAY(_Normali, sampler_Normali, i.uv.xy, i.k.x));
+            #endif
+                if (i.k.y > 4.5) { s.smoothness = min(s.smoothness, .15); s.metallic = 0; } // l'osso e il ventre del serpente: opachi e ruvidi
                 UNITY_BRANCH if (i.k.y < -.5 && i.ws.y < 3.6) { half2 colpo = Schiaffo(i.ws, abs(i.n.x) > abs(i.n.z) ? i.ws.z : i.ws.x); s.albedo *= lerp(1, .42, colpo.x); s.smoothness = lerp(s.smoothness, .8, colpo.y); }
             #if defined(_FOGLIA)
                 if (i.k.x > 6.5 && i.k.x < 7.5) { s.albedo = i.c.rgb; s.normalTS = half3(0, 0, 1); } // l'emblema ha già il suo colore
@@ -66,7 +73,7 @@ Shader "Arrg/Materia" {
                     half orlo = 0; [unroll] for (int k = 0; k < 8; k++) { float2 g; sincos(k * .7854, g.x, g.y); orlo = max(orlo, SAMPLE_TEXTURE2D_ARRAY_GRAD(_Tinte, sampler_Tinte, clamp(i.uv.zw + g * .026, .004, .996), 7, ex, ey).a); }
                     s.albedo = lerp(s.albedo, i.tela, orlo * .95);
                     half4 segno = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Tinte, sampler_Tinte, i.uv.zw, 7, ex, ey); // occhi e denti sono chiari, o scuri se il teschio è chiaro
-                    s.albedo = lerp(s.albedo, lerp(i.fascia, dot(i.fascia, .33) < .25 ? half3(.9, .82, .65) : half3(.02, .02, .02), segno.r), segno.a * .9);
+                    s.albedo = lerp(s.albedo, lerp(i.fascia, dot(i.fascia, .33) < .25 ? half3(.9, .82, .65) : half3(.02, .02, .02), segno.r), saturate(segno.a * 1.25));
                 }
             #endif
                 s.albedo = saturate(s.albedo);

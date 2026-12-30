@@ -86,7 +86,13 @@ V Prepara(A i) {
 }
 V Punta(A i) { V o = Prepara(i); o.cs = TransformWorldToHClip(o.ws); return o; }
 
-half4 Tinta(V i) { return SAMPLE_TEXTURE2D_ARRAY(_Tinte, sampler_Tinte, i.uv.xy, i.k.x); }
+// I modelli semplificati si vedono da lontano: superfici più piccole e, per quelli più lontani, niente rilievo né riflessi.
+#if defined(_LONTANO)
+#define GRANA 1.5
+#else
+#define GRANA 0
+#endif
+half4 Tinta(V i) { return SAMPLE_TEXTURE2D_ARRAY_BIAS(_Tinte, sampler_Tinte, i.uv.xy, i.k.x, GRANA); }
 void Buca(V i) {
 #if defined(_FOGLIA)
     clip(Tinta(i).a - .42);

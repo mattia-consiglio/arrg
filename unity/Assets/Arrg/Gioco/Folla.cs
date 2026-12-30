@@ -29,7 +29,7 @@ namespace Arrg.Gioco
         readonly Catalogo catalogo;
         readonly Dictionary<(Modello, int, bool), Gruppo> gruppi = new Dictionary<(Modello, int, bool), Gruppo>();
         readonly List<Gruppo> attivi = new List<Gruppo>();
-        readonly Dictionary<(Materia, bool, bool), Material> materiali = new Dictionary<(Materia, bool, bool), Material>();
+        readonly Dictionary<(Materia, bool, bool, bool), Material> materiali = new Dictionary<(Materia, bool, bool, bool), Material>();
         readonly Vector4[] pezzo = new Vector4[Blocco];
         /// <summary>Copie e triangoli dell'ultimo fotogramma, per la scritta di prova.</summary>
         public int Copie { get; private set; }
@@ -171,14 +171,19 @@ namespace Arrg.Gioco
             return new Vector4(prima, m.gira ? (prima + 1) % pose : Mathf.Min(prima + 1, pose - 1), t - prima, 0);
         }
 
-        Material Di(Materia materia, bool padrone, bool pose)
+        /// <summary>I modelli più semplici usano superfici più piccole, senza rilievo. Si spegne solo per misurare.</summary>
+        public static bool Leggere = !System.Environment.GetCommandLineArgs().Contains("-superficipiene");
+
+        Material Di(Materia materia, bool padrone, bool pose, bool lontano)
         {
-            if (materia == Materia.Persona || !padrone && !pose) return catalogo.Di(materia);
-            var chiave = (materia, padrone, pose);
+            if (materia == Materia.Persona) padrone = pose = false;
+            if (!padrone && !pose && !lontano) return catalogo.Di(materia);
+            var chiave = (materia, padrone, pose, lontano);
             if (materiali.TryGetValue(chiave, out var m)) return m;
             m = new Material(catalogo.Di(materia));
             if (padrone) m.EnableKeyword("_PADRONE");
             if (pose) m.EnableKeyword("_POSE");
+            if (lontano) m.EnableKeyword("_LONTANO");
             return materiali[chiave] = m;
         }
 
@@ -218,7 +223,7 @@ namespace Arrg.Gioco
                 {
                     var materia = l.materie[k];
                     if (materia == Materia.Brace && !brace) continue;
-                    var rp = new RenderParams(Di(materia, g.a != null, g.modello.pose))
+                    var rp = new RenderParams(Di(materia, g.a != null, g.modello.pose, g.livello == 2 && Leggere))
                     {
                         worldBounds = dove, receiveShadows = true, matProps = g.blocco,
                         shadowCastingMode = ombre && grande && materia != Materia.Luce && materia != Materia.Brace ? ShadowCastingMode.On : ShadowCastingMode.Off,
