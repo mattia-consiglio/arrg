@@ -307,7 +307,7 @@ class Opera(Cantiere):
                         s.trave((-g / 2 + t, t, g / 2 - .010), (g / 2 - t, h - t, g / 2 - .010), .020, t * .9, c, sopra=V(-1, 1, 0))
                 for i in range(5): s.box((-g / 2 + (i + .5) * g / 5, h, 0), (g / 5 - .006, .022, g), s.tono(c, .12), lungo=2)
             else:
-                s.box((0, 0, 0), (g - .05, h, g - .05), rgb(c) * .85, lungo=0)
+                s.box((0, .012, 0), (g - .05, h - .026, g - .05), rgb(c) * .85, lungo=0)  # più bassa del telaio: alla stessa quota le due facce si contendono il coperchio
                 for e in (-1, 1):
                     for z in (-1, 1): s.box((e * (g - t) / 2, 0, z * (g - t) / 2), (t, h, t), c, lungo=1)
                     for y in (0, h - t): s.box((0, y, e * (g - t * .8) / 2), (g - 2 * t, t, t * .8), c); s.box((e * (g - t * .8) / 2, y, 0), (t * .8, t, g - 2 * t), c, lungo=2)

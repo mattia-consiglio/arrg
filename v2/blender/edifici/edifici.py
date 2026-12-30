@@ -98,8 +98,8 @@ def magazzino(A, seme=1):
                     with s.at(e * (gate + .22 + ba / 2), .06, .13, .0): 
                         if A: [s.box(((k - 4) * ba / 9, 0, 0), (ba / 9 - .006, 2.7, .04), s.tono(0x7d4a30, .12), lungo=1) for k in range(9)]
                         else: s.box((0, 0, 0), (ba, 2.7, .05), 0x7d4a30, lungo=1)
-                        for y in (.18, 2.4): s.box((0, y, .04), (ba, .14, .05), TRAVE); s.box((-e * .3, y + .04, .07), (1.0, .05, .012), FERRAIO, FERRO)
-                        s.trave((-e * .7, .34, .042), (e * .7, 2.38, .042), .05, .14, TRAVE, sopra=V(1, 0, 0))
+                        for y in (.18, 2.4): s.box((0, y, .04), (ba, .14, .05), TRAVE); s.box((-e * .39, y + .035, .07), (1.24, .07, .014), FERRAIO, FERRO); s.pal((-e * (ba / 2 + .10), y - .03, .10), [(.028, 0), (.028, .20)], FERRAIO, FERRO, s.lati(14, 6))  # la bandella arriva al cardine, piantato nello stipite
+                        s.trave((-e * .72, .27, .042), (e * .72, 2.45, .042), .05, .14, TRAVE, sopra=V(1, 0, 0))
         with s.at(0, .2, 0): quattro(s, w, d, lato)
         # dentro: pavimento, pareti scure e la merce
         [s.box(((i + .5) * (w - .1) / k - w / 2 + .05, .215, 0), ((w - .1) / k - (.01 if A else 0), .04, d - .1), s.tono(0x5a4230, .12), lungo=2) for k in (30 if A else 1,) for i in range(k)]
