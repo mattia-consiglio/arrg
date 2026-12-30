@@ -79,7 +79,16 @@ namespace Arrg.Gioco
         void Metti(Cartello c, Vector2 dove, float chiaro = 1)
         {
             c.tutto.style.translate = new Translate(Mathf.Round(dove.x * 2) / 2, Mathf.Round(dove.y * 2) / 2);
-            c.tutto.style.opacity = chiaro;
+            c.tutto.style.opacity = chiaro * Libero(c.tutto.worldBound);
+        }
+
+        /// <summary>Il segnalatore del giorno non ha un riquadro dietro: le scritte del mare che ci finiscono sotto svaniscono.</summary>
+        public Rect segnalatore;
+        float Libero(Rect r)
+        {
+            if (!(segnalatore.width > 0) || !(r.width > 0)) return 1;
+            float x = Mathf.Max(segnalatore.xMin - r.xMax, r.xMin - segnalatore.xMax), y = Mathf.Max(segnalatore.yMin - r.yMax, r.yMin - segnalatore.yMax);
+            return Mathf.Clamp01((Mathf.Max(x, y) - 2) / 14);
         }
 
         public void Disponi(float puntoPerPixel)
