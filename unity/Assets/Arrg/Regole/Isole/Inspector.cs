@@ -312,6 +312,9 @@ namespace Arrg.Regole.Isole
         static readonly bool explain = Environment.GetEnvironmentVariable("PERCHE") != null;
         static string Why(Person p) => explain ? " " + p.Why : "";
 
+        /// <summary>In mezzo alle piante, non a filo: ce ne sono anche mezzo passo più in là, da ogni parte. Gli orli dei campi sono frastagliati.</summary>
+        bool Amid(Pt p) => land.InCrop(p, -0.35) && land.InCrop(new Pt(p.x + 0.35, p.z)) && land.InCrop(new Pt(p.x - 0.35, p.z)) && land.InCrop(new Pt(p.x, p.z + 0.35)) && land.InCrop(new Pt(p.x, p.z - 0.35));
+
         void Bodies(int secs)
         {
             for (var k = 0; k < wagons.Count; k++)
@@ -327,7 +330,7 @@ namespace Arrg.Regole.Isole
             {
                 var p = seen[k];
                 // Nei campi entra solo chi li coltiva; gli altri passano dai sentieri, o tra un campo e l'altro.
-                if (p.trade != Trade.Field && p.Going && land.InCrop(p.At, -0.35)) Say(Flaw.Kind.Trample, p.At, $"qualcuno che non coltiva attraversa un campo, dopo {secs} secondi" + Why(p));
+                if (p.trade != Trade.Field && p.Going && Amid(p.At)) Say(Flaw.Kind.Trample, p.At, $"qualcuno che non coltiva attraversa un campo, dopo {secs} secondi" + Why(p));
                 if (land.InPond(p.At, -0.3)) Say(Flaw.Kind.Pond, p.At, $"una persona è nell'acqua della fonte, dopo {secs} secondi" + Why(p));
                 if (p.stuck > 12) Say(Flaw.Kind.Stuck, p.At, $"una persona resta ferma e non riesce a passare, dopo {secs} secondi" + Why(p));
                 if (p.Jammed > 30) Say(Flaw.Kind.Stuck, p.At, $"una persona gira in tondo da {p.Jammed:0} secondi, dopo {secs} secondi" + Why(p));

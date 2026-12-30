@@ -307,6 +307,8 @@ namespace Arrg.Regole.Isole
                 var sills = quarters.SelectMany(Homes).Select(h => { var plan = PlanOf(HouseModel(h.at, 0)); return (Facing(h.at, h.yaw, plan.off, plan.d / 2), Facing(h.at, h.yaw, plan.off, plan.d / 2 + 2.6)); }).ToList();
                 props.RemoveAll(p => p.kind == PropKind.Plant && sills.Exists(s => ToLane(new Lane { a = s.Item1, b = s.Item2 }, p.At) < (double.IsNaN(p.trunk) ? 0.9 : p.trunk + 0.5)));
             }
+            // Un masso nato prima di un sentiero non ci resta in mezzo.
+            if (Hedged) props.RemoveAll(p => p.kind == PropKind.Rock && OnPath(p.At, p.trunk * p.scale));
             foreach (var p in props) obstacles.Add(p);
             PlaceCrags();
             if (Tidier) foreach (var o in pools) obstacles.Add(new Prop { x = o.at.x, z = o.at.z, trunk = Pond });

@@ -390,8 +390,8 @@ namespace Arrg.Regole.Isole
             var crowd = ground.Crowd;
             var walking = now.kind == Act.Kind.To;
             // Chi cammina ma da parecchio è sempre lì gira in tondo: prima si stringe un po' di più, poi lascia perdere.
-            if (walking && M.Distance(anchor, At) < 1.5) Jammed += dt; else { anchor = At; Jammed = 0; }
-            if (Jammed > 4 && spare <= 0 && act == now && crowd.Refuge(this, ground) is Pt refuge)
+            if ((walking || now.gesture == Gesture.Push) && M.Distance(anchor, At) < 1.5) Jammed += dt; else { anchor = At; Jammed = 0; }
+            if (walking && Jammed > 4 && spare <= 0 && act == now && crowd.Refuge(this, ground) is Pt refuge)
             {
                 // Un carretto non va all'indietro: ci si fa da parte, lo si lascia passare e poi si riprende.
                 Stop();
@@ -399,15 +399,20 @@ namespace Arrg.Regole.Isole
                 retry.Clear(); retry.Add(Act.Along(0, At, refuge)); retry.Add(Act.Do(Gesture.Wait, 5)); retry.Add(now);
                 return aim;
             }
-            if (!walking && !now.file && now.gesture == Gesture.None && now.each == null && stuck > 3.5 && crowd.Refuge(this, ground) is Pt aside)
+            if (!walking && !now.file && (now.gesture == Gesture.Push || now.gesture == Gesture.None && now.each == null) && Math.Max(stuck, Jammed - 1) > 3.5 && crowd.Refuge(this, ground) is Pt aside)
             {
                 // Anche chi porta qualcosa su una linea precisa: poi la riprende da dove l'aveva lasciata.
                 var left = new List<Pt>(course.From(gone, course.length));
                 Stop();
-                retry.Clear(); retry.Add(Act.Along(0, At, aside)); retry.Add(Act.Do(Gesture.Wait, 5)); retry.Add(Act.To(left[0])); retry.Add(Act.Along(now.pace, left.ToArray()));
+                retry.Clear(); retry.Add(Act.Along(0, At, aside)); retry.Add(Act.Do(Gesture.Wait, 5)); retry.Add(Act.To(left[0])); var onward = Act.Along(now.pace, left.ToArray());
+                (onward.gesture, onward.chips, onward.firm) = (now.gesture, now.chips, now.firm);
+                var done = Math.Max(0, gone - lead);
+                if (now.each != null) onward.each = m => now.each(done + m);
+                retry.Add(onward);
+                Jammed = 0;
                 return aim;
             }
-            if (Jammed > 20 && M.Distance(now.to, At) < 4) { Jammed = 0; Stop(); return aim; }
+            if (walking && Jammed > 20 && M.Distance(now.to, At) < 4) { Jammed = 0; Stop(); return aim; }
             var pace = now.pace > 0 ? now.pace : (load.Any ? Laden : Walk) * (0.92 + luck * 0.16);
             var rest = course.length - gone;
             var foresee = walking && ground.Foresight;
@@ -676,11 +681,11 @@ namespace Arrg.Regole.Isole
         internal void Home(Pt inner, Pt door, IGround ground, Func<bool> until = null)
         {
             crowded = false;
-            var back = act.kind == Act.Kind.Do ? At : act.kind == Act.Kind.To ? act.to : act.along[0];
+            var back = act == null || act.kind == Act.Kind.Do ? At : act.kind == Act.Kind.To ? act.to : act.along[0];
             retry.Clear();
             retry.Add(Act.File(1.3, inner, door));
-            if (act.kind != Act.Kind.To) retry.Add(Act.To(back));
-            retry.Add(act);
+            if (act == null || act.kind != Act.Kind.To) retry.Add(Act.To(back));
+            if (act != null) retry.Add(act);
             act = Act.Inside(2 + luck * 14, until);
             left = act.secs;
             hidden = true;
