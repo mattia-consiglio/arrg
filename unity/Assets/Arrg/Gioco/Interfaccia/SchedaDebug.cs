@@ -73,6 +73,7 @@ namespace Arrg.Gioco
                 Casella("Forme degli urti", "Navi in giallo, terra in rosso, ostacoli per la gente in viola", banco.forme, x => banco.forme = x),
             }));
             parti.Add(D("voce a-capo", Nome("Telecamera libera", "Vola come un drone, con il gioco che va avanti"), Bottone(null, "Vola", () => ApriFoto(false))));
+            parti.Add(D("voce a-capo", Nome("Tutti i modelli", "Uno alla volta, nel loro ambiente"), Bottone(null, "Guarda", ApriModelli)));
             if (prova)
             {
                 parti.AddRange(Piega("tempo", "clock", "Tempo", "Ora del giorno, pausa e rallentatore", Tempo_));

@@ -16,7 +16,12 @@ namespace Arrg.Gioco
     [Serializable] public struct Bersaglio { public float t; public Vector3 posto; public bool acqua; }
 
     /// <summary>Un livello di dettaglio: la maglia e la materia di ogni suo pezzo.</summary>
-    [Serializable] public struct Livello { public Mesh maglia; public Materia[] materie; }
+    [Serializable] public struct Livello
+    {
+        public Mesh maglia;
+        public Materia[] materie;
+        public int Triangoli { get { long n = 0; for (var k = 0; k < maglia.subMeshCount; k++) n += maglia.GetIndexCount(k); return (int)(n / 3); } }
+    }
 
     /// <summary>Un modello di Blender, con tutto ciò che serve per disegnarlo.</summary>
     public sealed class Modello : ScriptableObject

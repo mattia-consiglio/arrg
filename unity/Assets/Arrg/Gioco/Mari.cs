@@ -336,6 +336,8 @@ namespace Arrg.Gioco
         int nx, nz, saputo = -1;
         double daX, daZ;
         float manca;
+        /// <summary>Tutto scoperto, solo per guardare: la partita non cambia.</summary>
+        public bool alzata;
 
         public Nebbia(Vision vista, List<Circle> isole, int mari) { this.vista = vista; Allarga(isole, mari); Dipingi(1); }
 
@@ -407,8 +409,8 @@ namespace Arrg.Gioco
             for (var i = 0; i < chiaro.Length; i++)
             {
                 var k = i * 2;
-                caselle[k] += (chiaro[i] - caselle[k]) * parte;
-                caselle[k + 1] += (Math.Max(guardato[i], coste[i]) - caselle[k + 1]) * parte;
+                caselle[k] += ((alzata ? 1 : chiaro[i]) - caselle[k]) * parte;
+                caselle[k + 1] += ((alzata ? 1 : Math.Max(guardato[i], coste[i])) - caselle[k + 1]) * parte;
                 punti[k] = (byte)(caselle[k] * 255);
                 punti[k + 1] = (byte)(caselle[k + 1] * 255);
             }

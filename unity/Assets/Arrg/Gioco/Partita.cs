@@ -38,7 +38,7 @@ namespace Arrg.Gioco
         public Effetti effetti;
         public Vita vita;
         public Mura mura;
-        Nebbia nebbia;
+        public Nebbia nebbia;
         Segni segni;
         Acqua acqua;
         public Comandi comandi;
@@ -121,6 +121,8 @@ namespace Arrg.Gioco
         List<Circle> Sagome() => gioco.shores.SelectMany(s => s.islands.Select(i => new Circle(i.center.x, i.center.z, i.radius))).ToList();
 
         public Suoni suoni;
+        /// <summary>La mostra dei modelli, quando è aperta.</summary>
+        public Mostra mostra;
 
         void Update()
         {
@@ -160,6 +162,7 @@ namespace Arrg.Gioco
             cielo.Accendi(vista);
             gente.Avanza(passa, gioco, vista, mari, folla, piani, cielo.Buio);
             cielo.mobili = gente.luci;
+            mostra?.Disegna(folla, ora);
             if (!vista.libera) SegniSulMare();
             if (banco.forme) banco.Forme(this, segni);
             var spazio = new Bounds(Posto.Di(vista.Centro), Vector3.one * (vista.Campo * 4 + 200));

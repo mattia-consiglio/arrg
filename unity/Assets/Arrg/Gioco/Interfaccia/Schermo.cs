@@ -102,6 +102,7 @@ namespace Arrg.Gioco
                 else s.mostrata = "cinque-1";
                 if (passo == "attacca") s.Attacca();
             }
+            if (p[0] == "modelli") { ApriModelli(); if (p.Length > 1) { if (p.Length > 2) partita.mostra.Scegli(Catalogo.Unico.Cerca(p[1] + "/" + p[2])); else partita.mostra.Gruppo(p[1]); } elenco = p.Length > 3; }
             if (p[0] == "foto") { ApriFoto(true); if (p.Length > 1) s.vista.volo.Ascolta(); }
             if (p[0] == "lezione") s.lezione = true;
             if (p[0] == "premio") gioco.missions.log.met.Add(Missions.All[0].id);

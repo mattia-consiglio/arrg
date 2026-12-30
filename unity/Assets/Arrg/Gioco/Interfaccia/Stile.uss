@@ -295,3 +295,16 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .scatto-foto { width: 72px; height: 72px; border-radius: 36px; padding: 0; align-items: center; justify-content: center; }
 .aiuto-volo { position: absolute; left: 12px; bottom: 12px; color: #fff3d6; font-size: 12px; }
 .lampo { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-color: #ffffff; }
+
+/* La mostra dei modelli */
+.gruppi { flex-direction: row; flex-wrap: wrap; flex-grow: 1; flex-shrink: 1; }
+.gruppi > .pulsante { margin: 0 4px 4px 0; padding: 3px 9px; }
+.in-cima { align-items: flex-start; }
+.modello-giu { position: absolute; left: 8px; right: 8px; top: 0; bottom: 10px; align-items: center; justify-content: flex-end; }
+.modello-righe { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; }
+.modello-riga { flex-direction: row; align-items: center; justify-content: center; margin: 5px 6px 0 6px; }
+.modello-riga > .pulsante { margin: 0 3px; }
+.modello-nome { width: 210px; flex-direction: column; align-items: center; padding: 4px 8px; }
+.modello-dati { color: #fff3d6; font-size: 12px; background-color: rgba(30, 18, 8, 0.55); border-radius: 7px; padding: 2px 8px; }
+.elenco-modelli { position: absolute; left: 8px; right: 8px; top: 96px; bottom: 150px; max-width: 420px; background-color: rgba(30, 18, 8, 0.72); border-radius: 10px; padding: 8px; }
+.largo .elenco-modelli { bottom: 100px; }

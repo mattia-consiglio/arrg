@@ -172,6 +172,7 @@ namespace Arrg.Gioco
             var verso = mescola < .5f ? camera.transform.rotation : Quaternion.LookRotation(new Vector3(1, -1, -1));
             if (mescola >= .5f) centro = gioco.Player?.At ?? mappaCentro;
             volo.apertura = 40;
+            volo.perno = null;
             var via = Mathf.Min(120, altezza * Stira / (2 * Mathf.Tan(volo.Verticale * Mathf.Deg2Rad / 2)));
             volo.Parti(Posto.Di(centro) - verso * Vector3.forward * via, verso);
             (mappa, mescola, scossa) = (false, 0, 0);
@@ -180,12 +181,12 @@ namespace Arrg.Gioco
         void MettiLibera(float dt)
         {
             volo.Avanza(dt, gioco.world.bounds);
-            camera.transform.SetPositionAndRotation(volo.dove, volo.Verso);
+            camera.transform.SetPositionAndRotation(volo.dove, volo.Guarda);
             camera.fieldOfView = volo.Verticale;
             camera.nearClipPlane = .15f;
             camera.farClipPlane = 1600;
             // Ciò che conta sta attorno al punto che si guarda, o poco più avanti se si guarda lontano.
-            var avanti = volo.Verso * Vector3.forward;
+            var avanti = volo.Guarda * Vector3.forward;
             // Vicino a terra conta ciò che si ha davanti: le luci e la gente a pochi passi.
             var lontano = Mathf.Clamp(volo.dove.y * 4 + 10, 16, 60);
             var via = avanti.y < -.05f ? Mathf.Min(lontano, volo.dove.y / -avanti.y) : lontano;

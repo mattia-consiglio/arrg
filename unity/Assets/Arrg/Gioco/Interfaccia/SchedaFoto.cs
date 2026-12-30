@@ -24,7 +24,8 @@ namespace Arrg.Gioco
 
         void ChiudiFoto()
         {
-            (partita.ferma, partita.cielo.finta, luceScelta) = (false, null, false);
+            (partita.ferma, partita.cielo.finta, luceScelta, partita.mostra, partita.folla.forza, elenco) = (false, null, false, null, -1, false);
+            partita.nebbia.alzata = false;
             s.vista.Libera(false);
         }
 
@@ -53,6 +54,7 @@ namespace Arrg.Gioco
         Nodo[] PannelloFoto()
         {
             if (scattando) return new Nodo[0];
+            if (partita.mostra != null) return PannelloModelli();
             var volo = s.vista.volo;
             var cielo = partita.cielo;
             var mobile = Application.isMobilePlatform;

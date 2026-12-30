@@ -185,6 +185,9 @@ namespace Arrg.Gioco
             Cose(t, folla, piani);
         }
 
+        /// <summary>Quanto è lontano il paesano più vicino.</summary>
+        public double Vicino(Pt qui) => terre.Values.SelectMany(t => t.paesi).Where(t => t != null && t.pronto).SelectMany(t => t.gente.people).Where(p => !p.hidden).Select(p => M.Distance(new Pt(p.x, p.z), qui)).DefaultIfEmpty(99).Min();
+
         /// <summary>Dove c'è adesso chi ha quel modello, per le foto di prova.</summary>
         public Pt? Trova(string nome, float notte)
         {

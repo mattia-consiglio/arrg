@@ -30,6 +30,9 @@ namespace Arrg.Gioco
         /// <summary>Vero se quel punto dello schermo è di un pulsante, e quale dei due che alzano e abbassano si sta tenendo premuto.</summary>
         public Func<Vector2, bool> occupato = _ => false;
         public Func<Vector2, float> verticale = _ => 0;
+        /// <summary>Quando c'è, la telecamera gli gira attorno a quella distanza invece di volare.</summary>
+        public Vector3? perno;
+        public float distanza = 10;
         Vector3 corre;
         int ditoLeva = -1;
         readonly HashSet<int> liberi = new HashSet<int>();
@@ -37,6 +40,8 @@ namespace Arrg.Gioco
         bool mouse;
 
         public float Verticale => Screen.width >= Screen.height ? apertura : Mathf.Min(110, 2 * Mathf.Atan(Mathf.Tan(apertura * Mathf.Deg2Rad / 2) * Screen.height / Screen.width) * Mathf.Rad2Deg);
+        Quaternion sguardo = Quaternion.identity;
+        public Quaternion Guarda => perno != null ? sguardo : Verso;
         public Quaternion Verso => Quaternion.Euler(-alza, giro, 0);
         /// <summary>Raggio della leva sullo schermo.</summary>
         public static float Raggio => Mathf.Min(Screen.width, Screen.height) * .13f;
@@ -54,7 +59,11 @@ namespace Arrg.Gioco
             giro -= pixel.x * gradi;
             alza = Mathf.Clamp(alza - pixel.y * gradi, -89, 80);
         }
-        public void Stringi(float fattore) => apertura = Mathf.Clamp(apertura * fattore, Vicina, Larga);
+        public void Stringi(float fattore)
+        {
+            if (perno != null) distanza = Mathf.Clamp(distanza * fattore, .5f, 120);
+            else apertura = Mathf.Clamp(apertura * fattore, Vicina, Larga);
+        }
 
         public void Ascolta()
         {
@@ -68,7 +77,7 @@ namespace Arrg.Gioco
                 su += verticale(p);
                 if (d.phase == Fase.Began && !occupato(p))
                 {
-                    if (ditoLeva < 0 && p.x < Screen.width * .45f && p.y < Screen.height * .4f) (ditoLeva, levaInizio) = (d.touchId, p);
+                    if (perno == null && ditoLeva < 0 && p.x < Screen.width * .45f && p.y < Screen.height * .4f) (ditoLeva, levaInizio) = (d.touchId, p);
                     else liberi.Add(d.touchId);
                 }
                 var via = d.phase == Fase.Ended || d.phase == Fase.Canceled;
@@ -109,6 +118,15 @@ namespace Arrg.Gioco
 
         public void Avanza(float dt, Arrg.Regole.Bounds mondo)
         {
+            if (perno is Vector3 mezzo)
+            {
+                dove = mezzo - Verso * Vector3.forward * distanza;
+                dove.y = Mathf.Max(dove.y, Mathf.Max(0, suolo(Posto.DaUnity(dove))) + .25f);
+                // Se la terra ha alzato la telecamera, si continua a guardare il modello.
+                var guarda = Quaternion.LookRotation(mezzo - dove).eulerAngles;
+                sguardo = Quaternion.Euler(guarda.x, guarda.y, 0);
+                return;
+            }
             var terra = suolo(Posto.DaUnity(dove));
             // Più si è in alto più si va veloci: vicino alle persone si va a passo d'uomo.
             var veloce = Mathf.Clamp(2.5f + (dove.y - terra) * .9f, 3, 70);
