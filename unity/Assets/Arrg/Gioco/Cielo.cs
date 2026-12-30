@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Arrg.Regole;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Arrg.Gioco
 {
@@ -29,6 +30,8 @@ namespace Arrg.Gioco
         /// <summary>Le lanterne delle mura.</summary>
         public List<(Vector3 posto, Vector3 verso, float area)> mura;
         public Grado ombre = Grado.Medio;
+        /// <summary>Quanto è sfumato il bordo delle ombre del sole e della luna.</summary>
+        public UnityEngine.Rendering.Universal.SoftShadowQuality Morbide { set => sole.GetUniversalAdditionalLightData().softShadowQuality = value; }
         static readonly int IdBuio = Shader.PropertyToID("_Buio"), IdLuce = Shader.PropertyToID("_Luce");
 
         public Cielo(Arrg.Regole.Game gioco, Transform radice)

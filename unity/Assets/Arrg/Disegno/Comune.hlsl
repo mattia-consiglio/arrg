@@ -31,9 +31,9 @@ half3 ColoreNuvole() { return lerp(half3(.55, .66, .74), half3(.035, .055, .095)
 /// Il mondo sbiadisce verso le nuvole.
 half3 Vela(half3 c, float3 ws) { half f = Foschia(NelGioco(ws)); return lerp(c, ColoreNuvole(), f * f * .85); }
 
-/// La luce su una superficie. Sul telefono solo diffusa, con le stesse ombre; sul PC anche i riflessi.
+/// La luce su una superficie, con i riflessi. Sul telefono i riflessi ci sono solo con i dettagli alti e non sui modelli lontani: altrimenti resta la luce diffusa, con le stesse ombre.
 half3 Illumina(InputData inputData, SurfaceData s) {
-#if defined(SHADER_API_MOBILE)
+#if defined(SHADER_API_MOBILE) && (!defined(_LUCIDO) || defined(_LONTANO))
     half3 nw = inputData.normalWS; half3 lu = inputData.bakedGI * s.occlusion;
     Light lm = GetMainLight(inputData.shadowCoord); lu += lm.color * (saturate(dot(nw, lm.direction)) * lm.shadowAttenuation);
     #if defined(_ADDITIONAL_LIGHTS)

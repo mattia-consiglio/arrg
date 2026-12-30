@@ -109,7 +109,10 @@ namespace Arrg.Gioco
             tubo.renderScale = punti > 0 ? punti : Nitida;
             // Sotto la misura piena l'immagine si ingrandisce ridisegnando i bordi, invece di sfocarla.
             tubo.upscalingFilter = tubo.renderScale < 1 ? UpscalingFilterSelection.FSR : UpscalingFilterSelection.Auto;
-            tubo.msaaSampleCount = Tra(nitidezza, 1, 2, 2, pc ? 4 : 2);
+            // "-msaa", "-lucido" e "-morbide" servono a misurare quanto costa ognuna di queste tre cose.
+            tubo.msaaSampleCount = Opzioni.Numero("msaa", Tra(nitidezza, 1, 2, 2, pc ? 4 : 2));
+            Shader.SetKeyword(GlobalKeyword.Create("_LUCIDO"), Opzioni.Numero("lucido", pc || dettagli == Grado.Alto ? 1 : 0) > 0);
+            p.cielo.Morbide = (SoftShadowQuality)Opzioni.Numero("morbide", pc || ombre == Grado.Alto ? 3 : 1);
             tubo.mainLightShadowmapResolution = Tra(ombre, 1024, 1024, 2048, 4096);
             p.cielo.ombre = ombre;
             p.cielo.maxLampade = Tra(luci, 0, 8, 16, 32);

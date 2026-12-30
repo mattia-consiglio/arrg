@@ -33,6 +33,7 @@ Shader "Arrg/Materia" {
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _LUCIDO
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             half4 Colore(V i, bool davanti : SV_IsFrontFace) : SV_Target {
             #if defined(_ACCESO)
