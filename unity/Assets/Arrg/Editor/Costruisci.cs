@@ -211,7 +211,7 @@ namespace Arrg.Officina
             GraphicsSettings.defaultRenderPipeline = pc;
         }
 
-        /// <summary>L'icona dell'app: due strati sul telefono, una sola immagine sul computer.</summary>
+        /// <summary>L'icona dell'app: tre strati sul telefono, l'ultimo per chi tinge le icone di un colore solo, e una sola immagine sul computer.</summary>
         static void Icona()
         {
             Texture2D Prendi(string nome)
@@ -233,7 +233,7 @@ namespace Arrg.Officina
                 foreach (var i in icone) i.SetTextures(strati);
                 PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, tipo, icone);
             }
-            Metti(UnityEditor.Android.AndroidPlatformIconKind.Adaptive, Prendi("sfondo"), Prendi("primo-piano"));
+            Metti(UnityEditor.Android.AndroidPlatformIconKind.Adaptive, Prendi("sfondo"), Prendi("primo-piano"), Prendi("una-tinta"));
 #endif
         }
 

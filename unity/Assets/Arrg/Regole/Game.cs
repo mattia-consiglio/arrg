@@ -354,7 +354,7 @@ namespace Arrg.Regole
         /// <summary>Chi guarda il mare per il giocatore: porti, mercantili e la sua nave.</summary>
         List<Circle> Eyes()
         {
-            var eyes = new List<Circle>();
+            var eyes = trials.lookouts == null ? new List<Circle>() : new List<Circle>(trials.lookouts);
             foreach (var p in world.ports) if (p.owner == Owner.Player) eyes.Add(new Circle(p.dock, p.vision));
             // Con tutti i porti di un'isola si vede anche il mare tutto intorno.
             foreach (var isle in world.islands)
@@ -1252,6 +1252,7 @@ namespace Arrg.Regole
             }
             if (trials.still && ship.id == world.playerId) ship.hp = Math.Max(1, stillHp);
             if (trials.heal && ship.id == world.playerId) ship.hp = Math.Max(1, ship.hp);
+            if (trials.least > 0 && ship.id == world.playerId) ship.hp = Math.Max(Data.StatsFor(ship).maxHp * trials.least, ship.hp);
             if (ship.hp > 0) return;
             // Chi segue il giocatore combatte per lui: esperienza e barili sono suoi.
             var own = fromId == world.playerId || from?.post != null && from.post.kind != PostKind.Guard;

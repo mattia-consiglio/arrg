@@ -88,6 +88,11 @@ namespace Arrg.Regole
             return null;
         }
 
+        /// <summary>Fa comparire un nemico in un punto preciso.</summary>
+        public Ship Summon(EnemySpawn spawn) => AddShip(Owner.Enemy, spawn);
+        /// <summary>Toglie dal mare delle navi, senza che affondino e senza che tornino.</summary>
+        public void Banish(ICollection<int> ids) => world.ships.RemoveAll(s => ids.Contains(s.id));
+
         /// <summary>Fa emergere un mostro a scelta: nel covo in cui si è, o portandosi in quello più vicino.</summary>
         public bool SummonBeast(Category category, int level)
         {

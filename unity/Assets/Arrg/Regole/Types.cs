@@ -180,6 +180,10 @@ namespace Arrg.Regole
         public bool still;
         /// <summary>Oro e merci non calano.</summary>
         public bool goods;
+        /// <summary>La vita non scende sotto questa parte di quella intera, da 0 a 1.</summary>
+        public double least;
+        /// <summary>Posti in più da cui si vede il mare.</summary>
+        public List<Circle> lookouts;
     }
 
     public sealed class Shot
