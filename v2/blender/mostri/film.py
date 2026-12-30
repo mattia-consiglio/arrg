@@ -17,7 +17,7 @@ def cam(c,d,largo):
 FPS=24
 if chi=='morso':
     n=nave.Nave('flagship',5,'player',True); in_blender(n.c,materie.tutte(False,tuple(rgb(n.col['flag'])),0),'Nave'); navi=[o for o in bpy.data.objects if o.name.startswith('Nave ')]
-    fa=lambda t: float(colpo.morbido(t,(0,0),(1.4,1.),(1.75,1.12),(2.1,2.),(2.45,2.12),(3.6,3.),(4.,3.))); durata=4.; cam((-8.5,4.8,-1),(.42,.24,-1),17)
+    fa=lambda t: float(colpo.morbido(t,(0,0),(1.4,1.),(1.75,1.12),(2.1,2.),(2.45,2.12),(3.7,2.92),(4.,3.))); durata=4.; cam((-7.8,5.1,-2),(.75,.75,-.35),19)
     scena_=lambda t: (*attacco.serpente(fa(t),None)[:2],.0)
 else:
     s,colpi=colpo.serpente(); durata=2.7; cam((0,4.6,1.5),(1,.22,.55),15); scena_=lambda t:(*s(t,t/2.7*math.tau),t/2.7)

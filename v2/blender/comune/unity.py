@@ -39,13 +39,99 @@ def in_vista(P, T):
                 if b.ray_cast(tuple(q + n[i] * (.004 if d @ n[i] > 0 else -.004)), tuple(d))[0] is None: r[i] = True; break
             if r[i]: break
     return r
+def orlo(F):
+    """I lati che appartengono a un triangolo solo."""
+    e, n = np.unique(np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1), axis=0, return_counts=True); return e[n == 1]
+def saldati(P, T): U, w = np.unique(np.round(P, 3), axis=0, return_inverse=True); F = w.reshape(-1)[T]; return U, F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]
+def strappi(P, T, Y, Z):
+    """Quanto bordo aperto c'è in (Y, Z) lontano dai bordi che (P, T) aveva già."""
+    U, F = saldati(P, T); V, G = saldati(Y, Z); a, b = orlo(F), orlo(G)
+    if not len(b): return 0.
+    X = V[b]; m = X.mean(1); d = np.full(len(m), 9e9)
+    if len(a):
+        t = np.linspace(0, 1, 7)[None, :, None]; Q = (U[a][:, :1] * (1 - t) + U[a][:, 1:] * t).reshape(-1, 3)
+        for i in range(0, len(m), 400): d[i:i + 400] = np.sqrt(((m[i:i + 400, None] - Q[None]) ** 2).sum(-1).min(1))
+    return np.linalg.norm(X[:, 1] - X[:, 0], axis=1)[d > .02 * np.linalg.norm(np.ptp(U, 0))].sum()
+VISTE = unit(np.array([(1, .25, 0), (.5, .25, .87), (-.5, .25, .87), (0, .3, 1), (.7, 1.2, .7), (0, 1, .01)], float))
+def sagoma(P, T, lo, d, n=56):
+    """La forma nera del pezzo vista da sei lati, su una griglia di n quadretti."""
+    R = np.zeros((len(VISTE), n, n), bool); X = (P[T] - lo) / d - .5
+    for v, D in enumerate(VISTE):
+        r = unit(np.cross((0, 1, 0), D)); s_ = np.cross(D, r); Y = np.stack([X @ r, X @ s_], -1) * .98 * n + n / 2; a, b, c = Y[:, 0], Y[:, 1], Y[:, 2]; ar = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]); l0, l1 = np.clip(np.floor(Y.min(1)).astype(int), 0, n), np.clip(np.ceil(Y.max(1)).astype(int) + 1, 0, n)
+        for i in np.nonzero(np.abs(ar) > 1e-6)[0]:
+            x0, y0 = l0[i]; x1, y1 = l1[i]; q = np.stack(np.meshgrid(np.arange(x0, x1) + .5, np.arange(y0, y1) + .5), -1); w = lambda p_, q_: ((q_[0] - p_[0]) * (q[..., 1] - p_[1]) - (q_[1] - p_[1]) * (q[..., 0] - p_[0])) / ar[i]
+            R[v, y0:y1, x0:x1] |= (w(a[i], b[i]) >= 0) & (w(b[i], c[i]) >= 0) & (w(c[i], a[i]) >= 0)
+    return R
+def somiglia(P, T, Y, Z):
+    """1 se le due forme fanno la stessa sagoma dal lato peggiore."""
+    X = P[T].reshape(-1, 3); lo, d = X.min(0), max(np.linalg.norm(np.ptp(X, 0)), 1e-6); lo = lo + np.ptp(X, 0) / 2 - d / 2; a, b = sagoma(P, T, lo, d), sagoma(Y, Z, lo, d); return float(((a & b).sum((1, 2)) / np.maximum((a | b).sum((1, 2)), 1)).min())
+def tondo(P, T):
+    """Se il pezzo gira attorno a un asse (botte, secchio, torre, cerchio, vaso) rende centro, asse e i suoi anelli: posto lungo l'asse, raggio, quanti punti."""
+    X = np.unique(np.round(P[T].reshape(-1, 3), 4), axis=0)
+    if len(X) < 10: return None
+    ce = X.mean(0); d = np.linalg.norm(np.ptp(X, 0)); A = [*np.linalg.svd(X - ce, full_matrices=False)[2], np.array([0., 1, 0])]
+    for a in A:
+        h = (X - ce) @ a; o = np.argsort(h); g = np.r_[0, np.cumsum(np.diff(h[o]) > d * .006)]; an = []
+        for i in range(g[-1] + 1):
+            Q = X[o[g == i]]; c = ce + a * ((Q - ce) @ a).mean(); r = np.linalg.norm(Q - c - np.outer((Q - c) @ a, a), axis=1); giri = np.split(np.sort(r), np.nonzero(np.diff(np.sort(r)) > d * .012)[0] + 1)  # un orlo ha due raggi alla stessa altezza
+            for q in giri:
+                if q.mean() > d * .02 and len(q) < 5: an = None; break
+                an.append((float((c - ce) @ a), float(q.mean()), len(q)))
+            if an is None: break
+        if an and len(an) > 1 and max(q[1] for q in an) > d * .03: return ce, a, an
+    return None
+def botte(p, T1, anelli, lati, cerchi):
+    """Un pezzo tondo rifatto con pochi lati ma la sua pancia. I cerchi che lo stringono diventano fasce di colore."""
+    ce, a, an = anelli; P = p['P']; U, F = saldati(P, T1); capi = U[np.unique(orlo(F))] if len(orlo(F)) else np.zeros((0, 3)); suoi = max(q[2] for q in an); lati = suoi if len(capi) else min(lati, suoi)  # se dal bordo parte un altro pezzo i lati restano quelli, sennò si apre una fessura
+    h = np.array([q[0] for q in an]); r = np.array([q[1] for q in an]); H = np.unique(np.round(h, 5)); prof = np.array([r[np.abs(h - x) < 1e-4].max() for x in H]); d = max(np.ptp(H), prof.max() * 2)
+    if len(H) < 2: return None
+    tieni = [0, len(H) - 1]
+    while len(tieni) < 5:  # gli anelli che contano: quelli dove il profilo si scosta di più
+        t = sorted(tieni); e = np.abs(prof - np.interp(H, H[t], prof[t])); i = int(e.argmax())
+        if e[i] < d * .012: break
+        tieni.append(i)
+    tieni = sorted(tieni); H2 = [*H[tieni]]; fa = []
+    for x0, x1, q in cerchi:
+        x0, x1 = max(x0, H[0]), min(x1, H[-1]); m, g = (x0 + x1) / 2, max(x1 - x0, d * .045) / 2; fa.append((m - g, m + g, q)); H2 += [m - g, m + g]
+    H2 = np.unique(np.round(np.clip(H2, H[0], H[-1]), 4)); R2 = np.interp(H2, H, prof); x = unit(np.cross(a, (0, 1, 0) if abs(a[1]) < .9 else (1, 0, 0))); y = np.cross(a, x); X = P[T1].reshape(-1, 3) - ce; X = X - np.outer(X @ a, a); giro = np.arctan2(X[np.linalg.norm(X, axis=1).argmax()] @ y, X[np.linalg.norm(X, axis=1).argmax()] @ x); t = np.arange(lati) / lati * 2 * np.pi + giro; O = np.cos(t)[:, None] * x + np.sin(t)[:, None] * y; k = 1 if lati == suoi else 1 / np.cos(np.pi / lati) ** .5  # la stessa larghezza di prima, in media
+    V = np.concatenate([ce + a * u + O * v * k for u, v in zip(H2, R2)]); Z, quale = [], []
+    for i in range(len(H2) - 1):
+        m = (H2[i] + H2[i + 1]) / 2; f = next((q for a0, a1, q in fa if a0 - 1e-6 < m < a1 + 1e-6), None)
+        for j in range(lati): b0, b1, c0, c1 = i * lati + j, i * lati + (j + 1) % lati, (i + 1) * lati + j, (i + 1) * lati + (j + 1) % lati; Z += [(b0, b1, c1), (b0, c1, c0)]; quale += [f, f]
+    for i, s_ in ((0, -1), (len(H2) - 1, 1)):  # il fondo si chiude solo se era chiuso
+        if len(capi) and (np.abs((capi - ce) @ a - H2[i]) < d * .02).any(): continue
+        Z += [(i * lati, i * lati + j, i * lati + j + 1) if s_ > 0 else (i * lati, i * lati + j + 1, i * lati + j) for j in range(1, lati - 1)]; quale += [None] * (lati - 2)
+    if len(Z) >= len(T1) and not fa: return dict(p, T=T1)
+    q = sfoltisci(dict(p, T=T1), 1, (V, np.array(Z)))
+    if len(q['T']) != len(Z): return None
+    Y = q['P']; x_ = (Y - ce) @ a; ra = Y - ce - np.outer(x_, a); pe = np.gradient(R2, H2); N = unit(unit(ra) - a * np.interp(x_, H2, pe)[:, None]); piatte = np.repeat(np.arange(len(Z)) >= 2 * lati * (len(H2) - 1), 3); N[piatte] = np.where(x_[piatte, None] > (H2[0] + H2[-1]) / 2, a, -a)  # la luce di una cosa tonda
+    if (N * q['N']).sum(1)[~piatte].mean() < 0: N = np.where(piatte[:, None], N, -N)
+    q = dict(q, N=N)
+    A, K = q['A'].copy(), q['K'].copy()
+    for i, f in enumerate(quale):
+        if f is not None: A[i * 3:i * 3 + 3, :3] = p['A'][f[0], :3].mean(0); K[i * 3:i * 3 + 3] = p['K'][f[0][0]]
+    return dict(q, A=A, K=K)
+def meta(p, T1, anelli):
+    """Una torre con metà lati: si tiene una colonna di punti sì e una no, così cornici, aggetti e pavimenti restano al loro posto e saldati."""
+    ce, a, an = anelli; n = max(q[2] for q in an); P, N, G = p['P'], p['N'], p['A'][:, 4:6]
+    if n < 12 or n % 2 or any(q[2] not in (n, 1) for q in an): return None
+    x = unit(np.cross(a, (0, 1, 0) if abs(a[1]) < .9 else (1, 0, 0))); y = np.cross(a, x); u = np.unique(T1); X = P[u] - ce; h = X @ a; X = X - np.outer(h, a); r = np.linalg.norm(X, axis=1); fuori = r > max(q[1] for q in an) * .02; g = np.arctan2(X @ y, X @ x) / (2 * np.pi) * n; g0 = g[r.argmax()]; k = np.round(g - g0); passo = np.linalg.norm(np.ptp(P[u], 0))
+    if np.abs(g - g0 - k)[fuori].max() > .12: return None
+    vai = np.arange(len(P))
+    for i in np.nonzero(fuori & (k.astype(int) % 2 != 0))[0]:
+        t = -2 * np.pi / n; R = lambda v: v * np.cos(t) + np.cross(a, v) * np.sin(t) + a * (a @ v) * (1 - np.cos(t)); d = np.linalg.norm(P[u] - ce - R(P[u[i]] - ce), axis=1); m = np.nonzero(d < passo * .01)[0]
+        if not len(m): return None
+        vai[u[i]] = u[m[np.argmin(np.linalg.norm(N[u[m]] - R(N[u[i]]), axis=1) + .01 * np.linalg.norm(G[u[m]] - G[u[i]], axis=1))]]
+    F = vai[T1]; V = P[F]; F = F[np.linalg.norm(np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]), axis=1) > 1e-7]; return dict(p, T=F)
 def sfoltisci(p, quota, guscio=None):
     """Meno triangoli con la stessa pelle: Blender toglie, poi ogni triangolo nuovo riprende grana, colore e movimento da quello vecchio più vicino."""
     import bpy
     from mathutils.bvhtree import BVHTree
     P, T = p['P'], p['T']; U, w = np.unique(np.round(P, 4), axis=0, return_inverse=True); F = w.reshape(-1)[T]; buoni = (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2]); F = F[buoni]; T = T[buoni]
     if guscio is None:
-        me = bpy.data.meshes.new('q'); me.from_pydata(U.tolist(), [], F.tolist()); me.validate(); o = bpy.data.objects.new('q', me); bpy.context.scene.collection.objects.link(o); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = quota; m.use_collapse_triangulate = True; e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); r = e.to_mesh(); R = np.zeros(len(r.vertices) * 3, np.float32); r.vertices.foreach_get('co', R); R = R.reshape(-1, 3).astype(float); r.calc_loop_triangles(); Z = np.zeros(len(r.loop_triangles) * 3, np.int32); r.loop_triangles.foreach_get('vertices', Z); Z = Z.reshape(-1, 3); e.to_mesh_clear(); bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
+        me = bpy.data.meshes.new('q'); me.from_pydata(U.tolist(), [], F.tolist()); me.validate(); o = bpy.data.objects.new('q', me); bpy.context.scene.collection.objects.link(o); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = quota; m.use_collapse_triangulate = True; b_ = orlo(F)
+        if len(b_): v_ = o.vertex_groups.new(name='fermi'); v_.add(np.setdiff1d(np.arange(len(U)), np.unique(b_)).tolist(), 1., 'REPLACE'); m.vertex_group = 'fermi'  # i bordi aperti non si toccano: di là c'è un altro pezzo
+        if 1: e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); r = e.to_mesh(); R = np.zeros(len(r.vertices) * 3, np.float32); r.vertices.foreach_get('co', R); R = R.reshape(-1, 3).astype(float); r.calc_loop_triangles(); Z = np.zeros(len(r.loop_triangles) * 3, np.int32); r.loop_triangles.foreach_get('vertices', Z); Z = Z.reshape(-1, 3); e.to_mesh_clear(); bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
     else: R, Z = guscio
     b = BVHTree.FromPolygons(P.tolist(), T.tolist()); X = R[Z]; g = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]); ok = np.linalg.norm(g, axis=1) > 1e-9; Z, X, g = Z[ok], X[ok], unit(g[ok]); c = X.mean(1); gs = unit(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])); src = np.zeros(len(Z), int); lar = np.linalg.norm(X - c[:, None], axis=2).max(1)
     for i in range(len(Z)):
@@ -57,7 +143,8 @@ def sfoltisci(p, quota, guscio=None):
     stretto = lambda W: (lambda q: q / np.maximum(q.sum(-1, keepdims=True), 1e-9))(np.clip(W, 0, 1)); mix = lambda a, t, W: (a[T[t]] * W[..., None]).sum(-2)
     t = np.repeat(src, 3); Y = X.reshape(-1, 3); W = np.clip(bari(Y, t), -8, 8); W = W / W.sum(-1, keepdims=True); S = stretto(W); N = unit(mix(p['N'], t, S)); gg = np.repeat(g, 3, 0); gg = np.where((gg * N).sum(1, keepdims=True) < 0, -gg, gg); N = np.where((gg * N).sum(1, keepdims=True) < .35, gg, N); A = mix(p['A'], t, S); A[:, 4:6] = mix(p['A'][:, 4:6], t, W); A[:, 8] = np.round(p['A'][T[t, 0], 8]); pose = None
     if p['pose'] is not None:
-        h = [b.find_nearest(tuple(q)) for q in R]; ht = np.array([q[2] for q in h]); hw = stretto(bari(np.array([q[0][:] for q in h]), ht)); rest = R - mix(P, ht, hw); PP = np.stack([mix(q, ht, hw) + rest for q in p['pose'][0]]); pose = (PP[:, Z.reshape(-1)], np.stack([unit(mix(q, t, S)) for q in p['pose'][1]]))
+        # lo scarto dalla pelle di prima gira insieme al triangolo che lo porta
+        h = [b.find_nearest(tuple(q)) for q in R]; ht = np.array([q[2] for q in h]); hw = stretto(bari(np.array([q[0][:] for q in h]), ht)); rest = R - mix(P, ht, hw); assi = lambda X: (lambda e, n: np.stack([e, n, np.cross(e, n)], 1))(unit(X[T[ht, 1]] - X[T[ht, 0]]), unit(np.cross(X[T[ht, 1]] - X[T[ht, 0]], X[T[ht, 2]] - X[T[ht, 0]]))); loc = (assi(P) @ rest[..., None])[..., 0]; PP = np.stack([mix(q, ht, hw) + (loc[:, None] @ assi(q))[:, 0] for q in p['pose'][0]]); pose = (PP[:, Z.reshape(-1)], np.stack([unit(mix(q, t, S)) for q in p['pose'][1]]))
     return dict(P=Y, N=N, K=p['K'][T[t, 0]], A=A, D=mix(p['D'], t, W) if p['D'] is not None else None, T=np.arange(len(Y)).reshape(-1, 3), pose=pose)
 def fedele(p, T, q, soglia, sasso=False, stinge=.10):
     """Niente buchi e niente disegni persi: ogni triangolo di prima ha ancora vicino una superficie, e dello stesso colore."""
@@ -150,42 +237,112 @@ def punte(p):
             a, b, c = t[i], t[i - 1], t[i - 2]
             if N[a] @ N[b] < .3 and N[a] @ N[c] < .3 and N[b] @ N[c] > .5: N[a] = unit(N[b] + N[c])
     return dict(p, N=N)
+def scorza(p, T1, giri, fette):
+    """Un masso rifatto con la sua buccia."""
+    P = p['P']; q = sfoltisci(dict(p, T=T1), 1, guscio(P, T1, giri, fette)); Y = q['P']; X = Y[q['T']]; g = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]); m = X.mean(1) - (Y.min(0) + Y.max(0)) / 2; g = np.where((g * m).sum(1)[:, None] < 0, -g, g); _, w = np.unique(np.round(Y, 4), axis=0, return_inverse=True); w = w.reshape(-1); n = np.zeros((w.max() + 1, 3)); [np.add.at(n, w[q['T'][:, i]], g) for i in range(3)]; A = q['A'].copy(); co = np.zeros((len(n), 4)); np.add.at(co, w, A[:, :4]); A[:, :4] = (co / np.bincount(w)[:, None])[w]; return dict(q, N=unit(n)[w], A=A)  # luce e colori morbidi, come da vicino
 def roccia(p, T, quale):
     """Scogli e scogliere: il decimatore apre i massi, quindi da lontano ognuno diventa la sua buccia. Si toglie un masso solo se non si vede affatto; il prato in cima, le pareti e i ciuffi restano com'erano, così l'erba finisce dove finisce la pietra."""
     P = p['P']; k = pezzi(P, T); visto = np.bincount(k, in_vista(P, T)) > 0; fuori = []
     for c in np.nonzero(visto)[0]:
         T1 = T[k == c]; _, w = np.unique(np.round(P, 4), axis=0, return_inverse=True); F = w.reshape(-1)[T1]; e = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1); chiuso = (np.unique(e, axis=0, return_counts=True)[1] > 1).mean() > .99; giri, fette = ((16, 14) if quale == 1 else (8, 9)) if len(T1) > 400 else ((6, 8) if quale == 1 else (4, 6))
         if not chiuso or len(T1) <= 2 * fette * (giri - 1): fuori.append(dict(p, T=T1)); continue
-        q = sfoltisci(dict(p, T=T1), 1, guscio(P, T1, giri, fette)); Y = q['P']; X = Y[q['T']]; g = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]); m = X.mean(1) - (Y.min(0) + Y.max(0)) / 2; g = np.where((g * m).sum(1)[:, None] < 0, -g, g); _, w = np.unique(np.round(Y, 4), axis=0, return_inverse=True); w = w.reshape(-1); n = np.zeros((w.max() + 1, 3)); [np.add.at(n, w[q['T'][:, i]], g) for i in range(3)]; A = q['A'].copy(); co = np.zeros((len(n), 4)); np.add.at(co, w, A[:, :4]); A[:, :4] = (co / np.bincount(w)[:, None])[w]; fuori.append(dict(q, N=unit(n)[w], A=A))  # luce e colori morbidi, come da vicino
+        fuori.append(scorza(p, T1, giri, fette))
     return unisci(fuori)
-def livello(p, quale, seme=3, intero=None, nave=False, fanali=(), casa=False):
+def tinge(p, S, tolti):
+    """Le scandole tolte da un tetto lasciano nudo il tavolato: chi resta sotto prende il colore e la grana di ciò che lo copriva."""
+    from mathutils.bvhtree import BVHTree
+    P, K, A = p['P'], p['K'], p['A']; X = P[S]; g = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]); a = np.linalg.norm(g, axis=1); g = g / np.maximum(a, 1e-9)[:, None]; g = np.where((g * p['N'][S].sum(1)).sum(1)[:, None] < 0, -g, g); grandi = np.nonzero(a > .25)[0]
+    if len(tolti) < 24 or not len(grandi): return p
+    b = BVHTree.FromPolygons(P.tolist(), tolti.tolist()); q = np.array([(i, j) for i in (.08, .25, .42, .6, .78) for j in (.08, .25, .42, .6, .78) if i + j < .95]); K, A = K.copy(), A.copy()
+    k_ = pezzi(P, S); falde = np.unique(np.c_[k_, np.round(g * 8)], axis=0, return_inverse=True)[1].reshape(-1); larga = np.bincount(falde, a / 2)
+    for f in np.unique(falde[grandi]):  # si decide per falda intera, mai per un triangolo solo: qualche tegola smossa non deve macchiare il tetto
+        L = np.nonzero(falde == f)[0]; pesi, presi, C, ks = 0., 0., np.zeros(3), []
+        if larga[f] < .7: continue
+        for t in L:
+            Y = X[t, 0] + q[:, :1] * (X[t, 1] - X[t, 0]) + q[:, 1:] * (X[t, 2] - X[t, 0]); h = [r[2] for y in Y for r in [b.ray_cast(tuple(y + g[t] * .45), tuple(-g[t]), .47)] if r[0] is not None]; pesi += a[t]; presi += a[t] * len(h) / len(q)
+            if h: C += A[tolti[h], :3].mean((0, 1)) * a[t] * len(h) / len(q); ks += K[tolti[h][:, 0]].tolist()
+        if presi < pesi * .45: continue
+        C /= presi; k = np.bincount(ks).argmax(); v = S[L]; A[v, :3] = C
+        if k not in FOGLIE: K[v] = k
+    return dict(p, K=K, A=A)
+def livello(p, quale, seme=3, intero=None, nave=False, fanali=(), casa=False, piccoli=1., nascosti=False):
     """1 da media distanza, 2 da lontano."""
     P, T = p['P'], p['T']; fo = np.isin(p['K'][T[:, 0]], FOGLIE); misura = np.linalg.norm(P[T].reshape(-1, 3).max(0) - P[T].reshape(-1, 3).min(0)); esce = []; S = T[~fo]
     if intero is not None: esce.append(dict(p, T=T[intero])); S = T[~fo & ~intero]
     if nave:
         te = p['K'][S[:, 0]] == 2; R, fatti = vele(p, S[te], quale); esce.append(dict(p, T=R)); stemma, resto = posa(p, S[te][~fatti], R, .02 if quale == 1 else .05); esce.append(stemma); S = np.concatenate([S[~te], resto])
+    ta = p['K'][S[:, 0]] == 33; esce.append(dict(p, T=S[ta])); S = S[~ta]  # la testa di un tronco segato porta una figura intera: non si tocca
     if len(S):
         if nave and quale == 2:  # da lontano la grata del boccaporto è un foglio bruno dentro la sua cornice: il buio di sotto, senza grata, taglia le assi del ponte e sembra accartocciato
             buio = S[(p['A'][S[:, 0], :3].max(1) < .1) & (p['N'][S[:, 0], 1] > .95) & (p['K'][S[:, 0]] == 0)]; u = np.unique(buio)
             if len(u): P = P.copy(); A = p['A'].copy(); P[u, 1] += .055; A[u, :3] = (.27, .17, .11); p = dict(p, P=P, A=A)
-        S = S[in_vista(P, S)] if len(S) < 60000 and p['pose'] is None else S
-        k = pezzi(P, S); X = P[S].reshape(-1, 3); kk = np.repeat(k, 3); lo, hi = np.full((k.max() + 1, 3), 1e9), np.full((k.max() + 1, 3), -1e9); np.minimum.at(lo, kk, X); np.maximum.at(hi, kk, X); gr = np.linalg.norm(hi - lo, axis=1); tieni = gr[k] > (min(misura * .018, .30) if quale == 1 else min(misura * .065, .7 if nave else 1.1) if misura > 5.5 else misura * .15)
-        for q in fanali: tieni |= (np.maximum(np.maximum(lo - q, q - hi), 0).max(1) < .30)[k] & (gr[k] < 2)  # l'asta e la cupola restano: senza, la lanterna è sospesa in aria
+        if len(S) < 60000 and p['pose'] is None and not nascosti and nave:
+            v_, k = in_vista(P, S), pezzi(P, S); intero_ = np.bincount(k, p['K'][S[:, 0]] == 17) == np.bincount(k)  # un masso resta tutto o sparisce: tolte le facce nascoste non è più chiuso e il decimatore lo strappa
+            S = S[v_ | (not nave) & intero_[k] & (np.bincount(k, v_) > 0)[k]]
+        k = pezzi(P, S); X = P[S].reshape(-1, 3); kk = np.repeat(k, 3); lo, hi = np.full((k.max() + 1, 3), 1e9), np.full((k.max() + 1, 3), -1e9); np.minimum.at(lo, kk, X); np.maximum.at(hi, kk, X); gr = np.linalg.norm(hi - lo, axis=1); tieni = gr[k] > piccoli * (min(misura * .018, .30) if quale == 1 else min(misura * .065, .7 if nave else 1.1) if misura > 5.5 else misura * .15)
+        for q in fanali: tieni |= ((np.maximum(np.maximum(lo - q, q - hi), 0).max(1) < .30) & (nave | (((lo + hi) / 2 - q)[:, 1] < .24)))[k] & (gr[k] < 2)  # l'asta e la cupola restano: senza, la lanterna è sospesa in aria
         if nave and quale == 2 and len(u): b0, b1 = P[u].min(0), P[u].max(0); tieni |= ((np.maximum(np.maximum(lo - b1, b0 - hi), 0).max(1) < .1) & (lo > b0 - .2).all(1) & (hi < b1 + .2).all(1) & (gr > (b1 - b0).max() * .6) & (np.bincount(k) >= 2) & (np.ptp(np.stack([lo, hi]), 0)[:, 1] > .1))[k]
         if nave and quale == 2: tieni |= (gr[k] > .6) & (p['K'][S[:, 0]] == 3)  # i cannoni: senza, la murata è un muro
-        if tieni.sum() > 40: S = S[tieni]
+        if tieni.sum() > 40: tolti = S[~tieni]; S = S[tieni]; p = tinge(p, S, tolti) if not nave and p['pose'] is None else p; P = p['P']
+        if len(S) < 60000 and p['pose'] is None and not nascosti and not nave:
+            # dopo aver tolto i pezzetti: ciò che le scandole coprivano adesso si vede
+            v_, k = in_vista(P, S), pezzi(P, S); intero_ = np.bincount(k, p['K'][S[:, 0]] == 17) == np.bincount(k)  # un masso resta tutto o sparisce: tolte le facce nascoste non è più chiuso e il decimatore lo strappa
+            S = S[v_ | (not nave) & intero_[k] & (np.bincount(k, v_) > 0)[k]]
         k = pezzi(P, S, np.where(p['K'][:, None] == 2, np.sign(p['N'] @ np.array([.31, .17, .93]))[:, None], 0)); n = np.bincount(k);  # le due facce di una vela sono due pezzi: saldate insieme non si semplificano
         quota = .40 if quale == 1 else .13; esce.append(dict(p, T=S[n[k] <= 24]))  # scatole e assi hanno già il minimo: togliendo ancora si rompono
         area = lambda P, T: np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1).sum()
+        via, giri, fasce = set(), {}, {}
+        if not nave and p['pose'] is None and len(n) < 900:
+            giri = {c: q for c in np.nonzero(n >= 16)[0] for q in [tondo(P, S[k == c])] if q}
+            if quale == 2:  # i cerchi attorno a una pancia non sono più pezzi: se ne dipingono al massimo due, gli altri spariscono interi
+                punti = {e: np.unique(np.round(P[S[k == e]].reshape(-1, 3), 4), axis=0) for e in range(len(n))}
+                for c, (ce, a, an) in giri.items():
+                    if c in via or len(orlo(saldati(P, S[k == c])[1])): continue
+                    h = np.unique(np.round([q[0] for q in an], 4)); r = np.array([max(q[1] for q in an if abs(q[0] - x) < 2e-4) for x in h]); stretti = []
+                    for e, X in punti.items():
+                        if e == c or e in via or len(X) < 10: continue
+                        x = (X - ce) @ a; ra = np.linalg.norm(X - ce - np.outer(x, a), axis=1) / np.maximum(np.interp(x, h, r), 1e-6); m = np.linalg.norm(X.mean(0) - ce - a * ((X.mean(0) - ce) @ a))
+                        if m < r.max() * .15 and x.min() > h[0] - .02 * r.max() and x.max() < h[-1] + .02 * r.max() and np.ptp(x) < np.ptp(h) * .3 and ra.min() > .84 and ra.max() < 1.22: stretti.append((x.min(), x.max(), e))
+                    if stretti and c not in via:
+                        via |= {e for _, _, e in stretti}; m = (h.min() + h.max()) / 2; ferri = [q for q in stretti if (p['K'][S[k == q[2]][:, 0]] == 3).all()] or stretti; scelti = [min(L, key=lambda q: abs(q[0] - m)) for L in ([q for q in ferri if (q[0] + q[1]) / 2 < m], [q for q in ferri if (q[0] + q[1]) / 2 >= m]) if L]; fasce[c] = [(x0, x1, (np.unique(S[k == e]),)) for x0, x1, e in scelti]
+        if via: n = n.copy(); esce[-1] = dict(p, T=S[(n[k] <= 24) & ~np.isin(k, list(via))])
         for c in np.nonzero(n > 24)[0]:  # ogni pezzo per conto suo: se perde ingombro o superficie, si toglie di meno
-            T1 = S[k == c]; X = P[T1].reshape(-1, 3); d = np.linalg.norm(np.ptp(X, 0)); scafo = (nave or casa) and d > misura * .3; r = max((.40 if scafo else quota) * (1.5 if d > misura * .5 else 1), (14 if misura > 5.5 or quale == 1 else 10) / len(T1)); buono = None; tela = (p['K'][T1[:, 0]] == 2).all(); sasso = tela or (p['K'][T1[:, 0]] == 17).all(); lasco = sasso or (misura < 5.5 and quale == 2)  # sulle rocce e sulle cose piccole da lontano si può sbagliare di più
+            if c in via: continue
+            T1 = S[k == c]; X = P[T1].reshape(-1, 3); d = np.linalg.norm(np.ptp(X, 0)); scafo = (nave or casa) and d > misura * .3; r = max((.40 if scafo else quota) * (1.5 if d > misura * .5 else 1), (14 if misura > 5.5 or quale == 1 else 10) / len(T1)); buono = None; pietra = (p['K'][T1[:, 0]] == 17).all() and len(T1) > 40 and p['pose'] is None and not nave; tela = (p['K'][T1[:, 0]] == 2).all(); sasso = tela or (p['K'][T1[:, 0]] == 17).all(); lasco = sasso or (misura < 5.5 and quale == 2)  # sulle rocce e sulle cose piccole da lontano si può sbagliare di più
+            if pietra and not len(orlo(saldati(P, T1)[1])): buono = scorza(p, T1, *((9, 9) if len(T1) > 300 else (5, 7) if len(T1) > 130 else (4, 5)) if quale == 2 else (16, 14) if len(T1) > 300 else (6, 8)) if len(T1) > (40 if quale == 2 else 80) else dict(p, T=T1); r = 1 if buono else r
+            if c in giri: buono = botte(p, T1, giri[c], 8 if d > misura * .25 else 6, fasce.get(c, [])) if quale == 2 and max(q[2] for q in giri[c][2]) < 14 else (dict(p, T=T1) if quale == 2 and d > misura * .3 and len(T1) < 500 else meta(p, T1, giri[c]) if quale == 2 else None) or (dict(p, T=T1) if quale == 1 and (len(T1) < 150 or d > misura * .25 and len(T1) < 700) else None); buono = buono if buono is None or c in fasce or somiglia(P, T1, buono['P'], buono['T']) > .86 else None; r = 1 if buono else r
             while r < .95 and buono is None:
-                q = sfoltisci(dict(p, T=T1), r); X2 = q['P']; ok = len(X2) and np.abs(np.r_[X2.min(0) - X.min(0), X2.max(0) - X.max(0)]).max() < d * (.05 if tela else .12 if sasso else .04 if lasco else .06) and (.94 if tela else .70 if sasso else .88 if lasco else .90) < area(X2, q['T']) / area(P, T1) < 1.12 and fedele(p, T1, q, d * (.02 if quale == 1 or scafo else .04) * (2.5 if lasco else 1) * (.2 if scafo else 1), sasso, .008 if scafo else .025 if nave else .10); buono = q if ok else None; r *= 1.7
+                q = sfoltisci(dict(p, T=T1), r); X2 = q['P']; ok = len(X2) and np.abs(np.r_[X2.min(0) - X.min(0), X2.max(0) - X.max(0)]).max() < d * (.05 if tela else .12 if sasso else .04 if lasco else .06) and (.94 if tela else .70 if sasso else .88 if lasco else .90) < area(X2, q['T']) / area(P, T1) < 1.12 and fedele(p, T1, q, d * (.02 if quale == 1 or scafo else .04) * (2.5 if lasco else 1) * (.2 if scafo else 1), sasso, .008 if scafo else .025 if nave else .10); buono = q if ok and strappi(P, T1, X2, q['T']) < d * .04 and (tela or somiglia(P, T1, X2, q['T']) > (.93 if quale == 1 else .92 if d > misura * .8 else .84)) else None; r *= 1.7
             esce.append(buono or dict(p, T=T1))
     if fo.any():  # le fronde: se ne tengono meno, più grandi, così la chioma non si svuota
         F = T[fo]; k = pezzi(P, F); n = k.max() + 1; r = np.random.RandomState(seme).permutation(n); quota, cresce = ((.55, 1.25) if quale == 1 else (.28, 1.6)) if n > 45 else ((.75, 1.12) if quale == 1 else (.5, 1.4)) if n > 6 else (1, 1); F = F[r[k] < max(1, n * quota)]; k = pezzi(P, F); v = np.zeros(len(P), int); v[F.reshape(-1)] = np.repeat(k, 3); u = np.unique(F); c = np.zeros((k.max() + 1, 3)); m = np.bincount(v[u], minlength=len(c))[:, None]; np.add.at(c, v[u], P[u]); c /= np.maximum(m, 1); P2 = P.copy(); P2[u] = c[v[u]] + (P[u] - c[v[u]]) * cresce; esce.append(dict(p, P=P2, T=F))
     return unisci(esce)
 
+def senza_doppie(p):
+    """Due facce nello stesso posto sfarfallano: ne resta una, tanto si vede dai due lati."""
+    T = p['T']; w = np.unique(np.round(p['P'], 3), axis=0, return_inverse=True)[1].reshape(-1); F = np.sort(w[T], 1); vive = (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]); T, F = T[vive], F[vive]; return dict(p, T=T[np.sort(np.unique(F, axis=0, return_index=True)[1])])
+DA = np.array([(np.sin(g) * np.cos(h), np.sin(h), np.cos(g) * np.cos(h)) for h, n in ((-.25, 4), (.12, 8), (.6, 6), (1.2, 3)) for g in np.arange(n) / n * 2 * np.pi + h])
+def confronta(L, n=44):
+    """Guarda i livelli da 21 direzioni, a raggi. Per ogni livello lontano: quanta parte del modello è bucata (il raggio che da vicino lo toccava passa oltre) e quanto la sagoma coincide, dal lato peggiore."""
+    from mathutils.bvhtree import BVHTree
+    X = L[0][0][L[0][1]].reshape(-1, 3); c, m = (X.min(0) + X.max(0)) / 2, np.linalg.norm(np.ptp(X, 0)); V = [BVHTree.FromPolygons(P.tolist(), T.tolist()) for P, T in L]; fuori = [[] for _ in L]; q = (np.arange(n) + .5) / n - .5
+    for D in DA:
+        r = unit(np.cross((0, 1, 0), D)); s = np.cross(D, r); o = c + D * m + (q[:, None, None] * r + q[None, :, None] * s).reshape(-1, 3) * m
+        for v, x in zip(V, fuori): x.append([(lambda h: h[3] if h[0] is not None else 9e9)(v.ray_cast(tuple(p), tuple(-D))) for p in o])
+    A = np.array(fuori) / m; su = A[0] < 9; buco, sagoma = [], []
+    for B in A[1:]:
+        g = (su & (B > A[0] + .06)).reshape(len(DA), n, n); g = g & np.roll(g, 1, 1) & np.roll(g, 1, 2) & np.roll(np.roll(g, 1, 1), 1, 2); buco.append(float(max(g.sum((1, 2)) / np.maximum(su.sum(1), 1)))); b = B < 9; sagoma.append(float(((b & su).sum(1) / np.maximum((b | su).sum(1), 1)).min()))
+    return buco, sagoma
+def leggero(p, q, **k):
+    """Il livello q. Se si apre un buco o la sagoma non è più quella, si toglie di meno: prima restano i pezzetti, poi anche ciò che sembrava nascosto."""
+    prove = []; foglie = np.isin(p['K'][p['T'][:, 0]], FOGLIE).mean() > .3; giusta = ((.72, .55) if foglie else (.93, .86))[q - 1]; largo = 1. if foglie else (.012, .03)[q - 1]
+    for f, n in ((1., False), (1., True), (.5, True), (.25, True), (0., True)):
+        r = livello(p, q, piccoli=f, nascosti=n, **k)
+        if r is None: continue
+        if k.get('nave') or p['pose'] is not None and len(p['T']) > 3000: return r
+        (b,), (s_,) = confronta([(p['P'], p['T']), (r['P'], r['T'])]); prove.append((max(b / largo - 1, 0) + max(giusta - s_, 0) * 8, len(prove), r))
+        if prove[-1][0] <= 0: break
+    return min(prove, key=lambda x: x[:2])[2] if prove else None
 def brilla(A):
     """Quanta luce manda di notte ogni punto della medusa: tutta nelle strisce lilla, un terzo nei tentacoli chiari, quasi niente altrove."""
     g = A[:, 1] ** 2; return np.clip((g - .02) / .09, .05, 1) * np.interp(g, [.15, .25], [1, .34])
@@ -206,14 +363,15 @@ class Glb:
             passi = quadri - 1 if gira else quadri; ch = np.arange(passi + (1 if gira else 0)); t = np.array(tempi, '<f4') if tempi else (ch / (passi if gira else passi - 1) * durata).astype('<f4'); w = np.zeros((len(ch), quadri), '<f4'); w[np.arange(len(ch)), ch % passi] = 1; s.an.append((s.acc(t, 'SCALAR', 5126, True), s.acc(w.reshape(-1), 'SCALAR', 5126), len(s.nodi) - 1))
         return tri
     def pezzo(s, p, nome, T, m):
-        P, N = p['P'], p['N']; g = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); T = np.where(((g * N[T].sum(1)).sum(1) < 0)[:, None], T[:, ::-1], T); A = p['A']; uv = np.clip(A[:, 4:6], .002, .998) if m in FOGLIE else A[:, 4:6] / np.array(SPANS[m] if m >= 0 else [1, 1])
+        P, N = p['P'], p['N']; g = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); T = np.where(((g * N[T].sum(1)).sum(1) < 0)[:, None], T[:, ::-1], T); A = p['A']; uv = np.clip(A[:, 4:6], .002, .998) if m in FOGLIE else A[:, 4:6] / np.array(SPANS[m] if 0 <= m < len(SPANS) else [1, 1])
         if m not in FOGLIE and m >= 0: uv = uv - np.floor(uv[T].reshape(-1, 2).min(0))
-        riga = [P, N, uv, A[:, 6:8], A[:, :4], A[:, 8:]] + ([p['D'] / 2.6 + .5] if p['D'] is not None else []); u0 = np.unique(T); H = np.round(np.concatenate([a[u0] for a in riga] + ([p['pose'][0][5 % len(p['pose'][0])][u0]] if p['pose'] is not None else []), 1), 4); _, primo, inv = np.unique(H, axis=0, return_index=True, return_inverse=True); u = u0[primo]; nuovo = np.zeros(len(P), int); nuovo[u0] = inv.reshape(-1); T = nuovo[T]; f = lambda a: a[u].astype('<f4')
+        riga = [P, N, uv, A[:, 6:8], A[:, :4], A[:, 8:]] + ([p['D'] / 2.6 + .5] if p['D'] is not None else []) + ([p['U'], p['Tg']] if 'U' in p else []); u0 = np.unique(T); H = np.round(np.concatenate([a[u0] for a in riga] + ([p['pose'][0][5 % len(p['pose'][0])][u0]] if p['pose'] is not None else []), 1), 4); _, primo, inv = np.unique(H, axis=0, return_index=True, return_inverse=True); u = u0[primo]; nuovo = np.zeros(len(P), int); nuovo[u0] = inv.reshape(-1); T = nuovo[T]; f = lambda a: a[u].astype('<f4')
         at = dict(POSITION=s.acc(f(P), 'VEC3', 5126, True, target=34962), NORMAL=s.acc(f(N), 'VEC3', 5126, target=34962), TEXCOORD_0=s.acc(f(uv), 'VEC2', 5126, target=34962), TEXCOORD_1=s.acc(f(A[:, 6:8]), 'VEC2', 5126, target=34962), TEXCOORD_2=s.acc(f(np.c_[A[:, 8], brilla(A) if s.luce else A[:, 8] * 0]), 'VEC2', 5126, target=34962), COLOR_0=s.acc((np.clip(A[u, :4], 0, 1) * 255).round().astype('u1'), 'VEC4', 5121, norm=True, target=34962))
         if p['D'] is not None: at['TEXCOORD_3'] = s.acc(f(p['D'] / 2.6 + .5), 'VEC2', 5126, target=34962)
+        if 'U' in p: at.update(TEXCOORD_3=s.acc(f(p['U']), 'VEC2', 5126, target=34962), TANGENT=s.acc(f(p['Tg']), 'VEC4', 5126, target=34962))  # la pelle unica delle immagini cotte, e le tangenti calcolate su quella
         if nome not in s.m: s.m.append(nome)
         r = dict(attributes=at, indices=s.acc(T.reshape(-1).astype('<u4'), 'SCALAR', 5125, target=34963), material=s.m.index(nome))
-        if p['pose'] is not None: r['targets'] = [dict(POSITION=s.acc((a[u] - P[u]).astype('<f4'), 'VEC3', 5126, True), NORMAL=s.acc((b[u] - N[u]).astype('<f4'), 'VEC3', 5126)) for a, b in zip(*p['pose'])]
+        if p['pose'] is not None: r['targets'] = [dict(POSITION=s.acc((a[u] - P[u]).astype('<f4'), 'VEC3', 5126, True), NORMAL=s.acc((b[u] - N[u]).astype('<f4'), 'VEC3', 5126), **(dict(TANGENT=s.acc((p['poseT'][i][u] - p['Tg'][u, :3]).astype('<f4'), 'VEC3', 5126)) if 'poseT' in p else {})) for i, (a, b) in enumerate(zip(*p['pose']))]
         return r
     def scrivi(s, f, anima='passo'):
         g = dict(asset=dict(version='2.0', generator='unity.py'), scene=0, scenes=[dict(nodes=list(range(len(s.nodi))))], nodes=s.nodi, meshes=s.me, materials=[dict(name=m, doubleSided=True, pbrMetallicRoughness=dict(metallicFactor=0, roughnessFactor=.8)) for m in s.m], accessors=s.a, bufferViews=s.v, buffers=[dict(byteLength=s.n)])
@@ -240,9 +398,10 @@ POSTI = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'posti.json')
 def fai(f, fuori):
     gruppo, nome = os.path.basename(os.path.dirname(f)), os.path.basename(f)[:-4]; h, parti = leggi(f); po = dict(json.load(open(POSTI, encoding='utf8')).get(f'{gruppo}/{nome}', {})); ru = po.pop('ruota', None); parti = {k: senza(p, *np.array(ru)) if ru and k == 'corpo' else p for k, p in parti.items()}; g = Glb(nome.startswith('medusa')); att = nome.endswith(('_attacco', '_colpo')); base = nome.rstrip('0123456789').replace('_attacco', ''); tempi = h.get('tempi'); du = tempi[-1] if tempi else 3. if att else DURATE.get(base, 2.); tri = []
     if gruppo == 'navi': parti['corpo'] = punte(parti['corpo'])
+    else: parti = {k: senza_doppie(p) for k, p in parti.items()}
     chiuso = pozzo(parti['corpo']) if gruppo == 'navi' and not nome.startswith('relitto') else None
     for q in (0, 1, 2):
-        L = {k: (p if q == 0 or k in ('luci', 'brace') else None if k == 'dentro' else roccia(p, p['T'], q) if gruppo == 'terreno' and nome.startswith('scogli') else livello(p, q, intero=chiuso if k == 'corpo' else None, nave=k == 'corpo' and gruppo == 'navi' and not nome.startswith('relitto'), fanali=[q['posto'] for q in lampade(parti['luci']) if q['verso'] == [0, 0, 0]] if gruppo in ('navi', 'edifici') and 'luci' in parti else (), casa=nome == 'magazzino1')) for k, p in parti.items()}; tri.append(g.nodo(f'{nome}_LOD{q}', L, du, not att, tempi))
+        L = {k: (p if q == 0 or k in ('luci', 'brace') else None if k == 'dentro' else roccia(p, p['T'], q) if gruppo == 'terreno' and nome.startswith(('scogli', 'masso')) else leggero(p, q, intero=chiuso if k == 'corpo' else None, nave=k == 'corpo' and gruppo == 'navi' and not nome.startswith('relitto'), fanali=[q['posto'] for q in lampade(parti['luci']) if q['verso'] == [0, 0, 0]] if gruppo in ('navi', 'edifici') and 'luci' in parti else (), casa=nome == 'magazzino1')) for k, p in parti.items()}; tri.append(g.nodo(f'{nome}_LOD{q}', L, du, not att, tempi))
     gruppo = 'mostri' if att else gruppo; g.scrivi(os.path.join(fuori, gruppo, nome + '.glb'), 'attacco' if att else 'passo'); lo = np.min([p['P'].min(0) for p in parti.values()], 0); hi = np.max([p['P'].max(0) for p in parti.values()], 0); r = dict(file=f'{gruppo}/{nome}.glb', triangoli=tri, da=lo.round(3).tolist(), a=hi.round(3).tolist(), materie=g.m, luci=lampade(parti['luci']) if 'luci' in parti else [])
     if po: r['posti'] = po
     if g.luce: r['notte'] = dict(emissione=dict(dove='UV2.y', fondo=[.008, .10, .60], vivo=[.11, .56, 1.], forza=1.35, minimo=.022), acqua=dict(colore=[.012, .20, .62], raggio=7.5, forza=.11), lume=dict(posto=[0, 2.2, 0], colore=[.08, .40, 1.], raggio=14))

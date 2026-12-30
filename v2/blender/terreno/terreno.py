@@ -46,11 +46,11 @@ def scoglio(A, seme=1):
     """Scogli in mare: spuntano a gruppi, neri d'alghe alla base."""
     s = Terra(A, seme); r = s.r
     for i in range(5):
-        a = i * 2.4 + seme; d = 0 if not i else .9 + i * .33; g = 1. if not i else r.uniform(.35, .65); x, z = math.sin(a) * d, math.cos(a) * d; massa(s, [((x, .15 * g, z), (1.0 * g, 1.25 * g, .85 * g)), ((x + .35 * g, -.1, z - .3 * g), (.9 * g, .8 * g, .9 * g)), ((x - .4 * g, -.2, z + .35 * g), (.7 * g, .7 * g, .8 * g))], tinta=[0x77726b, 0x827b71, 0x6d6a66][i % 3], passo=.035 if A else .06, tri=620 if not i else 200, taglia=.8 * (g + .3), seme=seme * 7 + i)
+        a = i * 2.4 + seme; d = 0 if not i else .9 + i * .33; g = 1. if not i else r.uniform(.35, .65); x, z = math.sin(a) * d, math.cos(a) * d; massa(s, [((x, .15 * g, z), (1.0 * g, 1.25 * g, .85 * g)), ((x + .35 * g, -.1, z - .3 * g), (.9 * g, .8 * g, .9 * g)), ((x - .4 * g, -.2, z + .35 * g), (.7 * g, .7 * g, .8 * g))], tinta=[0x77726b, 0x827b71, 0x6d6a66][i % 3], passo=.035 if A else .06, tri=620 if not i else 200, buccia=(24, 22) if not i else (12, 12), taglia=.8 * (g + .3), seme=seme * 7 + i)
     s.bagna(.55, 1.0); s.schiuma(lambda a: 1.95 + .3 * np.sin(a * 3 + seme), 14000 if A else 0); return s
 def masso(A, seme=1):
     """Un masso nel prato, mezzo affondato, con il muschio in cima."""
-    s = Terra(A, seme); g = [.9, .62, 1.15][(seme - 1) % 3]; massa(s, [((0, .25 * g, 0), (.95 * g, .75 * g, .75 * g)), ((.4 * g, .05, .25 * g), (.6 * g, .5 * g, .6 * g)), ((-.45 * g, .5 * g, -.1), (.42 * g, .42 * g, .45 * g))], tinta=[0x8a8479, 0x7b776f, 0x938a7a][(seme - 1) % 3], passo=.022 * g if A else .04 * g, tri=520, taglia=.42 * g, seme=seme * 3 + 1); s.bagna(-9, .55 * g); h = lambda x, z: 0 * x
+    s = Terra(A, seme); g = [.9, .62, 1.15][(seme - 1) % 3]; massa(s, [((0, .25 * g, 0), (.95 * g, .75 * g, .75 * g)), ((.4 * g, .05, .25 * g), (.6 * g, .5 * g, .6 * g)), ((-.45 * g, .5 * g, -.1), (.42 * g, .42 * g, .45 * g))], tinta=[0x8a8479, 0x7b776f, 0x938a7a][(seme - 1) % 3], passo=.022 * g if A else .04 * g, tri=520, buccia=(24, 22), taglia=.42 * g, seme=seme * 3 + 1); s.bagna(-9, .55 * g); h = lambda x, z: 0 * x
     s.ciottoli(h, lambda r: (lambda a, d: (math.sin(a) * d, math.cos(a) * d))(r.rand() * TAU, g * r.uniform(1., 1.35)), 26 if A else 7, seme + 4)
     if A: r = np.random.RandomState(seme); a = r.rand(5200) * TAU; d = g * (.82 + np.abs(r.normal(0, .22, 5200))); s.fili(np.sin(a) * d, 0 * a, np.cos(a) * d, .17, seme)
     return s

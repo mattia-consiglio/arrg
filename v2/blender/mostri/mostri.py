@@ -6,6 +6,7 @@ import numpy as np
 from forme import *
 from opera import su, TAU, scatolina
 from scultura import Creta, dirada, vicini
+FITTO = float(os.environ.get('FITTO', 1))  # quanto è più fitta la versione leggera: 1 per il sito, di più per il livello da vicino che riceve le immagini cotte (cotto.py)
 PELLE, SCAGLIE, GUSCIO, GELO, ESCA, MOLLE, PESCE, GENGIVA, IRIDE, VELO, RETE, TESTA, DENTE, PLACCA, OSSA = 29, 25, 38, 36, 43, 45, 46, 47, 49, 50, 51, 52, 53, 55, 56
 def bocca():
     """Il filo delle due mascelle, da un angolo all'altro: quella di sotto sporge e risale, come nelle pescatrici vere."""
@@ -72,7 +73,7 @@ class Massa(Creta):
 class Mostro(Cantiere):
     ALZA, SCALA, LEVA = 0., 1., 0.  # SCALA: quanto è più grande delle misure scritte qui
     def __init__(s, A, seme=1): super().__init__(seme); s.vie = {}; s.arti = {}; s.scarto = V(0, 0, 0); s.apre = s.asta = s.muso = s.polso = s.collo = 0.; s.moto = None; s.giro = (0., 0., 0.); s.A = A; s.masse = []; s.lumi = []; s.corpo()
-    def l(s, a, b): return a if s.A else b
+    def l(s, a, b): return a if s.A else b if FITTO == 1 or not isinstance(b, int) or not isinstance(a, int) or b < 2 or a <= b else min(a, round(b * FITTO))
     def metti(s, P, N, F, tinta, grana, kind, *a, **k):
         if not s.A and kind in (IRIDE, TESTA, PLACCA): tinta = np.asarray(tinta, float) * np.where(np.asarray(tinta)[..., :1] < np.asarray(tinta)[..., 1:2] * .45, V(2.6, 1.95, 1.75), 1.15)  # nel gioco non c'è il velo cangiante di Cycles: l'azzurro di fondo parte più chiaro
         if not s.A and kind == IRIDE: grana = np.asarray(grana) * .62  # le squame del dorso, più grandi di quelle della testa
@@ -84,8 +85,8 @@ class Mostro(Cantiere):
     def massa(s, m, base, passo, tri, extra=None, kind=PELLE):
         """Scolpisce e tiene da parte: P, N, F, colori, posto sulla materia."""
         liscia = extra if not (extra and m.occhi) else lambda P: extra(P) * np.prod([smooth(1.05, 1.9, np.linalg.norm(P - c, axis=-1) / r) for c, r in m.occhi], 0)  # le grinze si fermano al bordo delle palpebre
-        P, N, F = m.pelle(passo * (1 if s.A else 2.2), liscia)
-        if not s.A: Q, T = dirada(P, F, tri); N = N[vicini(Q, P)]; P = Q; F = np.c_[T, T[:, 2]]
+        P, N, F = m.pelle(passo * (1 if s.A else 2.2 / FITTO ** .5), liscia)
+        if not s.A: Q, T = dirada(P, F, int(tri * FITTO ** 2)); N = N[vicini(Q, P)]; P = Q; F = np.c_[T, T[:, 2]]
         C = m.colori(P, base); ax = np.abs(N).argmax(1); f = F; fx = np.abs(N[F].sum(1)).argmax(1)
         for k in range(3):  # la materia si stende da tre lati
             g = f[fx == k]
@@ -116,7 +117,7 @@ class Mostro(Cantiere):
         s.masse.append((G.reshape(-1, 3), no.reshape(-1, 3), FF, C.reshape(-1, 3), np.stack([U * R_, W * R_], -1).reshape(-1, 2) * UNITA * s.l(1, .3), kind))
     def pinna(s, base, orlo, spess, tinta, passi=24, raggi=0, onda=0., kind=PELLE, dove=None, cava=0., rientra=0., tondo=0.):
         """Una membrana fra due curve, con i raggi che la tendono. `tinta(t, fuori)`."""
-        n, m = (passi * 4, 14) if s.A else (max(5, passi // 2), 3); t = np.linspace(0, 1, n); o = np.linspace(0, 1, m); a, b = base(t), orlo(t); P = a[:, None] + (b - a)[:, None] * o[None, :, None]; T, OO = np.meshgrid(t, o, indexing='ij'); P = P + (P[:1] - P) * (cava * 4 * OO * (1 - OO) * T ** .3)[..., None]; P[..., 0] *= 1 - rientra * (4 * OO * (1 - OO)) ** 2.2 * smooth(0, .35, T); N = unit(np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1)) + 1e-12); med = unit(N.mean((0, 1))); N = np.where((N @ med)[..., None] < 0, -N, N); sp = spess * .5 * (1 - .82 * OO) * (np.sqrt(np.clip((1 - T) / tondo, .004, 1)) if tondo else 1)
+        n, m = (passi * 4, 14) if s.A else (max(5, round(passi // 2 * FITTO)), round(3 * FITTO)); t = np.linspace(0, 1, n); o = np.linspace(0, 1, m); a, b = base(t), orlo(t); P = a[:, None] + (b - a)[:, None] * o[None, :, None]; T, OO = np.meshgrid(t, o, indexing='ij'); P = P + (P[:1] - P) * (cava * 4 * OO * (1 - OO) * T ** .3)[..., None]; P[..., 0] *= 1 - rientra * (4 * OO * (1 - OO)) ** 2.2 * smooth(0, .35, T); N = unit(np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1)) + 1e-12); med = unit(N.mean((0, 1))); N = np.where((N @ med)[..., None] < 0, -N, N); sp = spess * .5 * (1 - .82 * OO) * (np.sqrt(np.clip((1 - T) / tondo, .004, 1)) if tondo else 1)
         if s.A and raggi: sp = sp * (.45 + .9 * np.abs(np.cos(T * math.pi * raggi)) ** 12)
         if onda: P = P + N * (np.sin(T * 26) * onda * OO)[..., None]
         C = tinta(T, OO); C = C * (1 - .3 * (np.abs(np.cos(T * math.pi * raggi)) ** 14))[..., None] if raggi else C

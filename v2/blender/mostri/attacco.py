@@ -78,13 +78,14 @@ def polpo(fase, nave):
 def pescatrice(fase, nave):
     """0 la lanterna attira, 1 si lancia a fauci aperte, 2 addenta la poppa, 3 la strappa verso il fondo."""
     m = mostri.Pescatrice(RICCO); m.ALZA = 0.; m.apre = tra(fase, 0., .42, .30, .24); m.asta = tra(fase, 0., .30, .85, .90); return m, Posto(tra(fase, 2.5, .4, 0, .15), tra(fase, -3.7, -.1, .70, .05), tra(fase, -17.5, -13.2, -9.5, -9.7), tra(fase, -.15, 0, 0, .05), tra(fase, 0, 0, 0, .10), tra(fase, -.04, -.30, 0, .06)), {}
+TORCE, STRETTA = -1.2, -.12  # nel morso la testa si corica su un fianco, così le mascelle stringono l'albero e la vela ci passa in mezzo
 def muovi_serpente(m, fase):
     """Tutto il corpo lavora: sale ondeggiando, si carica di lato e indietro, morde, e mentre tira le anse frustano. Nel morso la testa resta sull'albero."""
     lato = lambda f: np.interp(f, *zip(*[(0, 3.0), (.5, .5), (1, -4.6), (1.4, -4.2), (2, 0), (3, 0)])); dietro = lambda f: np.interp(f, *zip(*[(0, 0), (.5, -1.), (1, -4.2), (1.4, -4.), (2, 0), (3, 0)])); alto = lambda f: np.interp(f, *zip(*[(0, 0), (1, 1.5), (2, 0), (3, 0)])); rit = lambda g: lambda r: sum(g(np.clip(fase + e - np.asarray(r) * .55, 0, 3)) for e in (-.12, -.06, 0, .06, .12)) / 5 * np.where(np.asarray(r) > 0, 1, 1)
-    m.apre = tra(fase, 0., .44, -.06, -.16); m.onda(rit(lato), rit(dietro), rit(alto), 2.6 * fase, 1.); m.giro = (float(-.05 * lato(fase)), float(tra(fase, .06, -.12, 0, .12)), 0.); return m
+    m.apre = tra(fase, 0., .44, STRETTA, STRETTA); m.onda(rit(lato), rit(dietro), rit(alto), 2.6 * fase, 1.); m.giro = (float(-.05 * lato(fase)), float(tra(fase, .06, -.12, TORCE, TORCE)), 0.); return m
 def serpente(fase, nave):
     """0 affiora di fianco, 1 si alza e spalanca la bocca, 2 azzanna l'albero maestro con le vele, 3 lo tira giù con tutto il peso."""
-    m = mostri.Serpente(RICCO); muovi_serpente(m, fase); return m, Posto(tra(fase, -15.5, -12.6, -9.3, -9.2), tra(fase, -3.2, .9, .2, -1.0), tra(fase, -3.4, -2.8, -2.8, -2.8), math.pi / 2, tra(fase, 0, .05, 0, -.10), tra(fase, .03, -.26, .02, .14)), {}
+    m = mostri.Serpente(RICCO); muovi_serpente(m, fase); return m, Posto(tra(fase, -15.5, -12.6, -7.7, -9.15), tra(fase, -3.2, .9, -.1, .05), tra(fase, -3.4, -2.8, -2.0, -1.1), math.pi / 2, tra(fase, 0, .05, 0, -.10), tra(fase, .03, -.26, .02, .14)), {}
 SCENE = dict(kraken=kraken, polpo=polpo, pescatrice=pescatrice, serpente=serpente)
 NAVE = lambda fase, chi: Posto(0, tra(fase, 0, 0, -.05, -.25), 0, 0, tra(fase, 0, 0, .02, .07), tra(fase, 0, 0, -.04, -.17)) if chi == 'pescatrice' else Posto(0, tra(fase, 0, 0, -.1, -.45), 0, 0, tra(fase, 0, .03, .10, .20), tra(fase, 0, 0, .02, .05))
 def corpo_nave(P):
@@ -132,7 +133,7 @@ if __name__ == '__main__':
         VV = np.concatenate(VV); me = bpy.data.meshes.new('Spuma'); FF = (f0[None] + (np.arange(len(VV)) * len(v0))[:, None, None]).reshape(-1, 3); me.vertices.add(VV.shape[0] * len(v0)); me.vertices.foreach_set('co', VV.reshape(-1).astype(np.float32)); me.loops.add(FF.size); me.loops.foreach_set('vertex_index', FF.reshape(-1).astype(np.int32)); me.polygons.add(len(FF)); me.polygons.foreach_set('loop_start', np.arange(0, FF.size, 3, dtype=np.int32)); me.polygons.foreach_set('loop_total', np.full(len(FF), 3, np.int32)); me.polygons.foreach_set('use_smooth', np.ones(len(FF), bool)); me.update()
         q = materie.Nodi('Spuma'); q.set(Base_Color=(.78, .86, .88, 1), Roughness=.35); q.b.inputs['Subsurface Weight'].default_value = .3; me.materials.append(q.m); link(bpy.data.objects.new('Spuma', me))
         for p_, w_, col_ in getattr(m, 'lumi', []): l = bpy.data.lights.new('Lume', 'POINT'); l.energy = 26 * w_ * (1 if notte else .15); l.color = col_; l.shadow_soft_size = .15; o = bpy.data.objects.new('Lume', l); link(o); o.location = B(po.fuori(V(*p_))); o.visible_camera = False
-        VISTE = dict(kraken=('-3.6,6.6,0', '1,.20,-.42', 27), polpo=('-2.6,5.6,0', '1,.32,-.45', 24), pescatrice=('0,4.2,-7.5', '-1,.22,-.20', 20), serpente=('-6.3,5.2,-1', '.30,.20,-1', 20)); kw = dict(zip(('centro', 'da', 'largo'), VISTE[chi])) | kw
+        VISTE = dict(kraken=('-3.6,6.6,0', '1,.20,-.42', 27), polpo=('-2.6,5.6,0', '1,.32,-.45', 24), pescatrice=('0,4.2,-7.5', '-1,.22,-.20', 20), serpente=('-7.8,5.1,-2', '.75,.75,-.35', 20)); kw = dict(zip(('centro', 'da', 'largo'), VISTE[chi])) | kw
         c = V(*[float(x) for x in kw.get('centro', '-4,7.5,0').split(',')]); d = unit(V(*[float(x) for x in kw.get('da', '1,.30,.62').split(',')])); largo = float(kw.get('largo', 36)); ob = 40
         cam = bpy.data.objects.new('Camera', bpy.data.cameras.new('Camera')); link(cam); sc.camera = cam; cam.data.sensor_fit = 'VERTICAL'; cam.data.sensor_height = 36; cam.data.lens = ob; cam.data.clip_end = 2000; cam.location = Vc(B(c)) + Vc(B(d)) * largo * ob / 36; cam.rotation_euler = Vc(B(d)).to_track_quat('Z', 'Y').to_euler()
         sc.render.filepath = os.path.abspath(os.path.join(cart, f"{kw.get('pre', '')}{chi}_{'notte' if notte else 'giorno'}_{f}.png")); bpy.ops.render.render(write_still=True); print('fatto', f, flush=True)

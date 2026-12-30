@@ -7,6 +7,7 @@ import numpy as np
 from forme import *
 
 RAMO, AGHI, FRONDA, RAMETTO, ERBA, SCORZA, SCORZA_PALMA, PETALO = 8, 9, 10, 11, 12, 13, 14, 44
+TAGLIO = 33  # la testa di un tronco segato: tutta la figura su un disco
 su = V(0, 1, 0)
 
 def assi(lungo, fuori):
@@ -279,11 +280,17 @@ def riva(A, seme=1):
         c.palla((.12, .09, .05), (.10, .115, .10), rgb(0x6d4a2a), 21, 30 if A else 8, dove='cocchi'); a = np.linspace(0, 11, 60 if A else 12); c.tubo(np.stack([-.18 + np.cos(a) * (.13 - a * .004), .02 + a * .0035, np.sin(a) * (.13 - a * .004)], 1), .013, rgb(0xb89a68), CORDA, 10 if A else 4, dove='legno')
     return c
 def ceppo(A, seme=1):
-    c = Cantiere(seme); r = np.random.RandomState(seme * 29); n = 72 if A else 12; a = np.linspace(0, 2 * np.pi, n + 1); on = lambda k, s: np.interp(a, np.linspace(0, 2 * np.pi, k + 1), np.r_[(v := np.random.RandomState(s).uniform(-1, 1, k)), v[0]]); L = np.array([(-.30, .43), (-.02, .36), (.08, .31), (.20, .28), (.34, .27), (.42, .262)]); lob = 1 + .10 * np.cos(a * 5 + 1) + .03 * on(24, 3); P = np.stack([np.stack([np.cos(a) * q * (1 + (lob - 1) * max(0, 1.2 - y * 2.4)), y + 0 * a + (.012 * on(18, 4) if k == len(L) - 1 else 0), np.sin(a) * q * (1 + (lob - 1) * max(0, 1.2 - y * 2.4))], -1) for k, (y, q) in enumerate(L)]); c.griglia(P[::-1], rgb(0x7a5a3c), SCORZA, grana=np.stack(np.meshgrid(a * .28, L[::-1, 0]), -1), dove='legno')
-    # la cima segata: gli anelli degli anni, la spaccatura, la corteccia attorno
-    R = np.r_[0, np.linspace(.02, 1, 60 if A else 5)]; ra = .262 * (1 + .012 * on(18, 5)); off = V(.02, 0, -.015); q = R[:, None] * ra; X = np.cos(a) * q + off[0] * (1 - R[:, None]); Z = np.sin(a) * q + off[2] * (1 - R[:, None]); Y = .421 + .012 * on(18, 4) * R[:, None] ** 3; an = .5 + .5 * np.sin(R * 62 + np.sin(R * 9) * 2) if A else np.array([.2, .8, .3, .8, .4, .6]); C = rgb(0xc99a62) + (rgb(0xe4c08a) - rgb(0xc99a62)) * an[:, None]; C = np.where((R > .93)[:, None], rgb(0x6a4c30), C); c.griglia(np.stack([X, Y, Z], -1), C[:, None] * np.ones((1, n + 1, 1)), 0, verso=(0, 1, 0), dove='legno')
-    for i in range(5): d = V(math.sin(i * 1.26 + .4), 0, math.cos(i * 1.26 + .4)); g = V(d[2], 0, -d[0]) * .06 * (-1) ** i; c.tubo([d * .20 + su * .16, d * .33 + su * .06, d * .47 + su * .015 + g, d * .66 - su * .11 + g * 2], [.10, .085, .05, .012], rgb(0x71543a), SCORZA, 18 if A else 5, tappi=False, dove='legno')
-    for i in range(9 if A else 3): q = i / (8 if A else 2); b = V(mix(-.19, -.02, q), .40, mix(-.10, -.21, q)) + r.normal(0, .008, 3) * V(1, 0, 1); hh = (.05 + .10 * math.sin(3.1 * (q * .8 + .1))) * r.uniform(.6, 1.15); c.tubo([b, b + V(.002, hh * .6, 0), b + V(.006, hh, .004)], [.017, .012, .002] if A else [.035, .026, .004], rgb(0xd9b27c) * r.uniform(.85, 1.1), 1, 7 if A else 4, schiaccia=.5, dove='legno')
+    # il fusto e le radici sono una pelle sola: il piede si allarga e corre in cinque creste, così niente è infilato dentro
+    c = Cantiere(seme); r = np.random.RandomState(seme * 29); n = 180 if A else 30; a = np.linspace(0, 2 * np.pi, n + 1); on = lambda k, s: np.interp(a, np.linspace(0, 2 * np.pi, k + 1), np.r_[(v := np.random.RandomState(s).uniform(-1, 1, k)), v[0]])
+    y = np.r_[-.14, -.06, np.linspace(0, .16, 26), np.linspace(.18, .42, 26)] if A else np.array([-.14, -.02, .035, .085, .16, .28, .42]); fusto = np.interp(y, [-.14, 0, .08, .2, .34, .42], [.42, .355, .312, .282, .268, .262]); cime = np.arange(5) * 1.2566 + .4 + np.array([0, .16, -.12, .10, -.08]); lungo = np.array([.34, .25, .38, .28, .33]); f = np.exp(-np.maximum(y, 0) / .062)
+    da = (a[:, None] - cime + np.pi) % (2 * np.pi) - np.pi; cresta = np.exp(-(da / .30) ** 2) @ lungo; R = fusto[:, None] + f[:, None] * cresta + .010 * on(18, 5) * np.clip(1 - f, .3, 1)[:, None] + (.006 * on(60, 7) * np.clip(1 - f, .4, 1)[:, None] if A else 0); storta = (np.exp(-(da / .45) ** 2) @ (np.array([1, -1, 1, 1, -1]) * .22)) * np.clip(f[:, None] - .25, 0, 1); b = a + storta; Y = y[:, None] + .010 * on(12, 4) * (y / .42)[:, None].clip(0) ** 4 - .05 * np.clip(f[:, None] - .5, 0, 1) * cresta / .34
+    P = np.stack([np.cos(b) * R, Y, np.sin(b) * R], -1); corsa = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P.mean(1) * 0 + np.c_[fusto + f * cresta.mean(), y, 0 * y], axis=0), axis=1))]
+    c.griglia(P[::-1], rgb(0x7a5a3c), SCORZA, grana=np.stack(np.meshgrid(corsa[::-1], a / (2 * np.pi) * 2.4, indexing='ij'), -1), ombra=np.interp(y[::-1], [-.05, .02, .12], [.55, .75, 1])[:, None] * np.ones(n + 1), dove='legno')  # i solchi della corteccia corrono in su, due giri giusti di figura: nessuna riga dove si chiude
+    # la cima segata nasce dallo stesso orlo della corteccia: niente fessura. Gli anelli da vicino sono nella figura del taglio
+    q = np.r_[0, np.linspace(.02, 1, 60)] if A else np.array([0, 1.]); O = P[-1]; ce = np.r_[0., O[:, 1].mean() + .001, 0.]; G = ce + (O - ce) * q[:, None, None]; G[:, :, 1] = ce[1] + (O[:, 1] - ce[1]) * q[:, None] ** 3
+    if A: an = .5 + .5 * np.sin(q * 62 + np.sin(q * 9) * 2); C = rgb(0xc99a62) + (rgb(0xe4c08a) - rgb(0xc99a62)) * an[:, None]; C = np.where((q > .93)[:, None], rgb(0x6a4c30), C); c.griglia(G, C[:, None] * np.ones((1, n + 1, 1)), 0, verso=(0, 1, 0), dove='legno')
+    else: c.griglia(G, rgb(0xd9b27c), TAGLIO, grana=np.stack([.5 + .5 * np.cos(a) * q[:, None], .5 + .5 * np.sin(a) * q[:, None]], -1), verso=(0, 1, 0), dove='legno')
+    for i in range(9 if A else 6): q = i / (8 if A else 5); b = V(mix(-.19, -.02, q), .40, mix(-.10, -.21, q)) + r.normal(0, .008, 3) * V(1, 0, 1); hh = (.05 + .10 * math.sin(3.1 * (q * .8 + .1))) * r.uniform(.6, 1.15) * (1 if A else .7); c.tubo([b, b + V(.002, hh * .6, 0), b + V(.006, hh, .004)], [.017, .012, .002] if A else [.022, .015, .003], rgb(0xd9b27c) * r.uniform(.85, 1.1), 1, 7 if A else 4, schiaccia=.5, dove='legno')
     for i in range(18 if A else 5): b = r.rand() * 6.28; o = r.uniform(.42, .72); sasso(c, (math.sin(b) * o, .012, math.cos(b) * o), (r.uniform(.02, .05), .008, r.uniform(.012, .025)), rgb(0xd9b27c) * r.uniform(.8, 1.1), A, i, 1 if A else 0, 'schegge', giro=b * 3)
     return c
 

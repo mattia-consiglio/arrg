@@ -320,7 +320,7 @@ class Opera(Cantiere):
         """Un tronco tagliato, con gli anelli alle due teste."""
         a, b = V(*a), V(*b); d = unit(b - a); n = 14 if s.A else 2; t = np.linspace(0, 1, n); f = s.r.rand(3) * 6; R = r * (1 + .05 * np.sin(t * 7 + f[0]) + .02 * np.sin(t * 23 + f[1])) if s.A else np.array([r, r * .96]); P = a + (b - a) * t[:, None]; s.tubo(P, R, s.tono(c, .12), SCORZA, s.lati(26, 8), tappi=False, giro=s.r.rand() * 6)
         for p, e, k in ((a, -1, 0), (b, 1, -1)):
-            m = 22 if s.A else 1; q = np.linspace(1, 0, m + 1)[:-1] if s.A else np.array([1.]); an = np.linspace(0, TAU, s.lati(26, 8) + 1); u = unit(np.cross(d, su if abs(d[1]) < .9 else V(1, 0, 0))); w = np.cross(d, u); G = np.array([p + (u * np.cos(an)[:, None] + w * np.sin(an)[:, None]) * R[k] * x for x in np.r_[q, .02]]); base = rgb(0xd9b27c); T = base * np.where(np.r_[q, 0] > .93, .30, .82 + .22 * np.sin(np.r_[q, 0] * 60 + f[2]))[:, None, None] * np.ones((1, len(an), 1)) if s.A else base * np.array([.75, 1.05])[:, None, None] * np.ones((1, len(an), 1)); s.griglia(G, T, LISCIO, N=np.tile(d * e, (*G.shape[:2], 1)), dritto=True)
+            m = 22 if s.A else 1; q = np.linspace(1, 0, m + 1)[:-1] if s.A else np.array([1.]); an = np.linspace(0, TAU, s.lati(26, 8) + 1); u = unit(np.cross(d, su if abs(d[1]) < .9 else V(1, 0, 0))); w = np.cross(d, u); G = np.array([p + (u * np.cos(an)[:, None] + w * np.sin(an)[:, None]) * R[k] * x for x in np.r_[q, .02]]); base = rgb(0xd9b27c); T = base * np.where(np.r_[q, 0] > .93, .30, .82 + .22 * np.sin(np.r_[q, 0] * 60 + f[2]))[:, None, None] * np.ones((1, len(an), 1)) if s.A else base * np.array([.75, 1.05])[:, None, None] * np.ones((1, len(an), 1)); s.griglia(G, T if s.A else base, LISCIO if s.A else 33, N=np.tile(d * e, (*G.shape[:2], 1)), dritto=True, **({} if s.A else dict(grana=np.stack([.5 + .5 * np.outer(np.r_[q, .02], np.cos(an)), .5 + .5 * np.outer(np.r_[q, .02], np.sin(an))], -1))))
             if s.A and s.r.rand() < .7: an_ = s.r.rand() * 6; s.metti([p + d * e * .003, p + d * e * .003 + (u * math.cos(an_) + w * math.sin(an_)) * r * .85, p + d * e * .003 + (u * math.cos(an_ + .05) + w * math.sin(an_ + .05)) * r * .8], np.tile(d * e, (3, 1)), [(0, 1, 2, 2), (0, 2, 1, 1)], rgb(0x2a1a0e), np.zeros((3, 2)), LISCIO)
     def catasta(s, p, yaw, larga, lunga, r=.27):
         with s.at(*p, yaw):
@@ -383,13 +383,16 @@ class Opera(Cantiere):
     def corda_(s, a, b, r=.018, cala=.0, c=0xc2ab7c):
         n = s.lati(18, 4 if cala else 2); t = np.linspace(0, 1, n); P = V(*a) + (V(*b) - V(*a)) * t[:, None]; P[:, 1] -= cala * 4 * t * (1 - t); s.tubo(P, r, rgb(c), CORDA, s.lati(10, 3), tappi=False)
     # --- rocce ---
-    def roccia(s, creta, tinta=0x7f7a73, passo=.12, tri=1500, taglia=1., seme=1, extra=None):
+    def roccia(s, creta, tinta=0x7f7a73, passo=.12, tri=1500, taglia=1., seme=1, extra=None, buccia=None):
         """Un ammasso scolpito, spaccato a facce. La materia si stende da tre lati, così non si stira mai."""
         r = np.random.RandomState(seme); K = r.normal(0, 1, (7, 3)); K = unit(K) * np.array([.8, 1.1, 1.6, 2.3, 3.3, 5, 7.5])[:, None] / taglia; f = r.rand(7) * 9; am = np.array([.20, .17, .13, .10, .07, .04, .025]) * taglia
         def rugoso(P):
             q = P @ K.T + f; v = (np.abs(((q / np.pi) % 2) - 1) * 2 - 1) @ am; st = np.sin(P @ V(.3, 5.5, .8) / taglia + np.sin(P[:, 0] / taglia)) * .03 * taglia; return v * .45 + st + blocchi(P + .12 * taglia * np.sin(P[:, [1, 2, 0]] * 2.1 / taglia), 1.15 * taglia, seme) * .50 + (blocchi(P, .42 * taglia, seme + 5) * .40 if s.A else 0) + (extra(P) if extra else 0)
         P, N, F = intero(*creta.pelle(passo * (1 if s.A else 1.7), rugoso))
-        if not s.A: Q, T = dirada(P, F, tri); N = N[vicini(Q, P)]; P = Q; F = np.c_[T, T[:, 2]]
+        if not s.A and buccia:  # un masso da solo: la buccia, a giri e fette, che non si piega mai su se stessa. I solchi seguono la forma vera
+            from unity import guscio
+            Q, T = guscio(P, np.concatenate([F[:, [0, 1, 2]], F[:, [0, 2, 3]]]), *buccia); g_ = np.cross(Q[T[:, 1]] - Q[T[:, 0]], Q[T[:, 2]] - Q[T[:, 0]]); m_ = Q[T].mean(1) - Q.mean(0); T = np.where((g_ * m_).sum(1)[:, None] < 0, T[:, ::-1], T); g_ = np.where((g_ * m_).sum(1)[:, None] < 0, -g_, g_); N = np.zeros_like(Q); [np.add.at(N, T[:, i], g_) for i in range(3)]; P, N, F = Q, unit(N), np.c_[T, T[:, 2]]
+        elif not s.A: Q, T = dirada(P, F, tri); N = N[vicini(Q, P)]; P = Q; F = np.c_[T, T[:, 2]]
         n0 = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); ax = np.abs(n0 * V(1, .9, 1)).argmax(1); c = rgb(tinta) if isinstance(tinta, int) else tinta; giu = P[:, 1]; T = c * (.72 + .28 * smooth(-.3, 1.2, giu - giu.min()))[:, None] * (1 + .10 * np.sin(P @ K[0] * 1.3 + 2))[:, None] * (1 + smooth(.5, .95, N[:, 1]) * .16)[:, None]
         for k in range(3):
             f_ = F[ax == k]

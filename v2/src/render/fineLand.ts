@@ -65,7 +65,7 @@ const silhouette = (shader: Shader) => {
 	pictured(shader)
 	shader.fragmentShader = shader.fragmentShader
 		.replace('#include <common>', `#include <common>\nvarying vec2 vGrain;\nflat varying float vKind;`)
-		.replace('void main() {', `${CUT}\nvoid main() {\nint kind = int(vKind + 0.5);\n// 30 è la pelle tesa delle pinne, 31 le squame cangianti, 32 l'osso opaco del ventre: la figura è quella della pelle e delle squame.\nbool iridescent = kind == 31;\nkind = kind == 30 || kind == 32 ? 29 : iridescent ? 25 : kind;\ncut(kind, vGrain);`)
+		.replace('void main() {', `${CUT}\nvoid main() {\nint kind = int(vKind + 0.5);\n// 30 è la pelle tesa delle pinne, 31 le squame cangianti, 32 l'osso opaco del ventre: la figura è quella della pelle e delle squame. 33 è la testa di un tronco segato, che qui resta liscia.\nbool iridescent = kind == 31;\nkind = kind == 30 || kind == 32 ? 29 : iridescent ? 25 : kind == 33 ? 0 : kind;\ncut(kind, vGrain);`)
 }
 const surface = (shader: Shader) => {
 	silhouette(shader)
