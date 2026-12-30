@@ -72,8 +72,10 @@ Shader "Arrg/Materia" {
             #if defined(_FOGLIA)
                 { Light sole = GetMainLight(d.shadowCoord); s.emission = s.albedo * sole.color * saturate(dot(-nw, sole.direction) + .35) * .3 * sole.shadowAttenuation; }
             #endif
-            #if defined(_VELO) // la pelle tesa lascia passare la luce da dietro
-                Light sole = GetMainLight(d.shadowCoord); s.emission = s.albedo * sole.color * saturate(dot(-nw, sole.direction)) * .5 * sole.shadowAttenuation; s.alpha = .55;
+            #if defined(_VELO) // una membrana sottile e bagnata: più trasparente verso l'orlo, che è più chiaro, e più piena sulle venature. La luce la attraversa
+                Light sole = GetMainLight(d.shadowCoord); s.smoothness = .58;
+                s.emission = half3(.3, .65, .8) * sole.color * saturate(dot(-nw, sole.direction)) * .65 * sole.shadowAttenuation;
+                s.alpha = lerp(lerp(.35, .2, smoothstep(.22, .6, i.c.g)), .55, smoothstep(.36, .28, a.g));
             #endif
                 half lume = -1 - i.uv.z; // la medusa di notte brilla dalle strisce chiare
                 if (lume > .001) s.emission += lerp(half3(.008, .1, .6), half3(.11, .56, 1), lume) * (.022 + 1.35 * lume) * _Buio;
