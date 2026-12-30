@@ -11,7 +11,9 @@ namespace Arrg.Gioco
         string scritta = "";
         GUIStyle stile;
         static readonly bool chiesta = Opzioni.Ha("prestazioni");
-        bool Accesa => chiesta || partita.scelte.debug && partita.scelte.prestazioni;
+        bool Accesa => !nascosta && (chiesta || partita.scelte.debug && partita.scelte.prestazioni);
+        /// <summary>Mentre si scatta una foto.</summary>
+        public static bool nascosta;
         float tempo;
         int quanti;
         readonly FrameTiming[] tempi = new FrameTiming[1];

@@ -66,6 +66,7 @@ namespace Arrg.Officina
             c.terreno = Materiale("Terreno", "Terreno");
             c.mare = Materiale("Mare", "Mare");
             c.nuvole = Materiale("Nuvole", "Nuvole");
+            c.aria = Materiale("Aria", "Aria");
             c.tratto = Materiale("Tratto", "Tratto");
             c.scie = Materiale("Scie", "Scie");
             c.scafi = Materiale("Scafo", "Scafo");
@@ -164,6 +165,8 @@ namespace Arrg.Officina
             var r = Prendi(Fatte + nome + "_disegno.asset", ScriptableObject.CreateInstance<UniversalRendererData>);
             r.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>("Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset");
             r.renderingMode = RenderingMode.ForwardPlus;
+            // Il cielo della telecamera libera legge la profondità mentre si disegnano le cose trasparenti.
+            r.copyDepthMode = CopyDepthMode.AfterOpaques;
             EditorUtility.SetDirty(r);
             var a = Prendi(Fatte + nome + ".asset", () => UniversalRenderPipelineAsset.Create(r));
             a.supportsHDR = true;
@@ -231,8 +234,6 @@ namespace Arrg.Officina
                 PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, tipo, icone);
             }
             Metti(UnityEditor.Android.AndroidPlatformIconKind.Adaptive, Prendi("sfondo"), Prendi("primo-piano"));
-            Metti(UnityEditor.Android.AndroidPlatformIconKind.Round, Prendi("tonda"));
-            Metti(UnityEditor.Android.AndroidPlatformIconKind.Legacy, Prendi("icona"));
 #endif
         }
 

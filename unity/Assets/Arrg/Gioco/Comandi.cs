@@ -24,6 +24,7 @@ namespace Arrg.Gioco
 
         public void Ascolta()
         {
+            if (partita.vista.libera) { giu = trascina = pizzica = false; partita.vista.trascina = false; partita.vista.volo.Ascolta(); return; }
             var dita = Tocco.activeTouches;
             if (dita.Count >= 2) { Pizzica(dita[0].screenPosition, dita[1].screenPosition); return; }
             if (dita.Count == 1)

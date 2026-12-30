@@ -47,6 +47,7 @@ namespace Arrg.Gioco
         {
             var mare = Seas.In(gioco.world, dove);
             var t = Seas.SkyTime(gioco.world.time, mare.Rule);
+            if (finta is float voluta) t = Monsters.AtHour(t, voluta);
             Ora = (float)((t % Monsters.Day / Monsters.Day * 24 + Monsters.DawnHour) % 24);
             Notte = Monsters.IsNight(t);
             return (float)Monsters.Darkness(t);
@@ -54,9 +55,12 @@ namespace Arrg.Gioco
 
         static Color L(float r, float g, float b) => new Color(r, g, b);
 
+        /// <summary>L'ora scelta per una foto: cambia solo la luce, non la partita.</summary>
+        public float? finta;
+
         public void Avanza(float dt, Vista vista, Folla folla, Mari mari)
         {
-            Buio += (Adesso(vista.Centro) - Buio) * Posto.Passo(dt, .6f);
+            Buio += (Adesso(vista.Centro) - Buio) * Posto.Passo(dt, finta != null ? 6 : .6f);
             // Sulla mappa la notte è più leggera, per leggerla bene.
             var notte = Buio * (1 - .6f * vista.Mappa);
             Shader.SetGlobalFloat(IdBuio, notte);

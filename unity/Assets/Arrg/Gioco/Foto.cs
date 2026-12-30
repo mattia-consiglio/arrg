@@ -162,6 +162,39 @@ namespace Arrg.Gioco
             }
             // "-lotte granchio,cannoni:23": una battaglia vera, in sei foto dal primo colpo.
             foreach (var l in Opzioni.Testo("lotte")?.Split(',') ?? new string[0]) yield return Lotta(l.Split(':'), dove, testo);
+            // "-voli paese,nave:20,alto": la telecamera libera da posti scelti, con l'ora dopo i due punti.
+            foreach (var volo in Opzioni.Testo("voli")?.Split(',') ?? new string[0])
+            {
+                var pezzi = volo.Split(':');
+                gioco.SetHour(pezzi.Length > 1 ? int.Parse(pezzi[1]) : 11);
+                var io = gioco.Player;
+                var quartiere = partita.mari.mari.SelectMany(m => m.isole).SelectMany(i => i.terra.quarters).First(q => q.port.id == mio.id);
+                // Da dove si guarda, a che altezza, verso cosa e a che altezza: in coordinate del gioco.
+                var largo = new Pt(M.Sin(mio.dockHeading), M.Cos(mio.dockHeading));
+                var (da, alto, verso, altoVerso) = pezzi[0] switch
+                {
+                    "nave" => (new Pt(io.x + 14, io.z + 11), 5f, io.At, 4f),
+                    "ponte" => (new Pt(io.x + 3.5, io.z + 2), 3.6f, io.At, 2f),
+                    "alto" => (new Pt(mio.dock.x + 60, mio.dock.z + 60), 55f, quartiere.site, 0f),
+                    "mare" => (new Pt(io.x + 14, io.z + 11), 3f, new Pt(io.x + largo.x * 100, io.z + largo.z * 100), 6f),
+                    "sole" => (new Pt(mio.dock.x + 12, mio.dock.z + 12), 4f, Posto.DaUnity(Posto.Di(mio.dock) - GameObject.FindFirstObjectByType<Light>().transform.forward * 100), 14f),
+                    _ => (new Pt(mio.dock.x - largo.x * 14, mio.dock.z - largo.z * 14), partita.mari.Suolo(new Pt(mio.dock.x - largo.x * 14, mio.dock.z - largo.z * 14)) + 2.4f, new Pt(mio.dock.x - largo.x * 40, mio.dock.z - largo.z * 40), partita.mari.Suolo(new Pt(mio.dock.x - largo.x * 40, mio.dock.z - largo.z * 40)) + 2.5f),
+                };
+                partita.ferma = false;
+                vista.Libera(true);
+                Vector3 a = Posto.Di(da, alto), b = Posto.Di(verso, altoVerso);
+                vista.volo.Parti(a, Quaternion.LookRotation(b - a));
+                yield return new WaitForSeconds(3);
+                vista.volo.Parti(a, Quaternion.LookRotation(b - a));
+                var (t, n) = (Time.realtimeSinceStartup, Time.frameCount);
+                yield return new WaitForSeconds(1.5f);
+                testo.Append($"volo {volo}: {(Time.frameCount - n) / (Time.realtimeSinceStartup - t):0} fps, {partita.folla.Copie} cose, {partita.folla.Triangoli / 1000} mila triangoli\n");
+                yield return new WaitForEndOfFrame();
+                var foto = ScreenCapture.CaptureScreenshotAsTexture();
+                File.WriteAllBytes(Path.Combine(dove, "volo_" + volo.Replace(':', '_') + ".png"), foto.EncodeToPNG());
+                Destroy(foto);
+            }
+            if (Opzioni.Ha("voli")) { GetComponent<Schermo>().PremiPerProva("scatta foto"); yield return new WaitForSeconds(1.5f); GetComponent<Schermo>().PremiPerProva("chiudi foto"); yield return new WaitForSeconds(.3f); }
             // "-schede nave,porto.negozio": una foto per scheda, su una partita già avviata.
             var schede = Opzioni.Testo("schede")?.Split(',') ?? new string[0];
             if (schede.Length > 0) { Avvia(gioco); gioco.SetHour(13); vista.mappa = false; vista.altezza = 46; vista.centro = gioco.Player.At; }

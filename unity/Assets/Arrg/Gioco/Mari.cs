@@ -115,7 +115,14 @@ namespace Arrg.Gioco
             }
         }
 
-        /// <summary>Un po' di lavoro a ogni fotogramma: `millisecondi` al massimo.</summary>
+        /// <summary>L'altezza della terra in un punto, 0 dove c'è mare.</summary>
+        public float Suolo(Pt p)
+        {
+            foreach (var m in mari) foreach (var i in m.isole)
+                if (M.Distance(p, i.isola.center) < i.isola.radius) return Mathf.Max(0, (float)i.terra.Ground(p));
+            return 0;
+        }
+
         readonly List<(Pt, double)> ostacoli = new List<(Pt, double)>();
         Pt doveOstacoli = new Pt(1e9, 0);
         float quantoOstacoli;
@@ -141,6 +148,7 @@ namespace Arrg.Gioco
             foreach (var (p, y) in ostacoli) uno(p, y);
         }
 
+        /// <summary>Un po' di lavoro a ogni fotogramma: `millisecondi` al massimo.</summary>
         public void Avanza(Pt qui, float millisecondi)
         {
             var fine = Time.realtimeSinceStartup + millisecondi / 1000;

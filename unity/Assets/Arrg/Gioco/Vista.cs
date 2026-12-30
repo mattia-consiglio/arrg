@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Arrg.Regole;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace Arrg.Gioco
 {
@@ -45,14 +46,15 @@ namespace Arrg.Gioco
         public float Mappa => Posto.Liscio(mescola);
         public float Tutto { get { var b = gioco.world.bounds; return Mathf.Max((float)b.depth, (float)b.width * Alta / Larga) * 1.04f; } }
         /// <summary>Metri di mare visibili in altezza.</summary>
-        public float Campo => Mathf.Lerp(altezza * Stira, Mathf.Min(Tutto, mappaAltezza), Mappa);
+        public float Campo => libera ? campoLibero : Mathf.Lerp(altezza * Stira, Mathf.Min(Tutto, mappaAltezza), Mappa);
         /// <summary>Navi, mostri e torri sulla mappa crescono, ma restano in proporzione con le isole.</summary>
         public float ScalaNavi => Mathf.Min(1.5f, SullaMappa(1 / 180f));
         public float SullaMappa(float parte) => Mathf.Lerp(1, mappaAltezza * parte, Mappa);
-        public Pt Centro => new Pt(Mathf.Lerp((float)centro.x, (float)mappaCentro.x, Mappa), Mathf.Lerp((float)centro.z, (float)mappaCentro.z, Mappa));
+        public Pt Centro => libera ? centro : new Pt(Mathf.Lerp((float)centro.x, (float)mappaCentro.x, Mappa), Mathf.Lerp((float)centro.z, (float)mappaCentro.z, Mappa));
 
         public void ApriChiudi()
         {
+            if (libera) return;
             mappa = !mappa;
             tira = 1;
             if (!mappa) return;
@@ -152,9 +154,53 @@ namespace Arrg.Gioco
             mappaCentro = new Pt(Fra(mappaScelta.x, b.x, b.width, mezzo * Larga / Alta), Fra(mappaScelta.z, b.z, b.depth, mezzo));
         }
 
+        // --- La telecamera libera ---
+
+        public readonly Volo volo = new Volo();
+        /// <summary>Si vola liberi, in prospettiva, invece di guardare il gioco da sopra.</summary>
+        public bool libera { get; private set; }
+        float campoLibero = 46;
+
+        public void Libera(bool si)
+        {
+            if (si == libera) return;
+            libera = si;
+            camera.orthographic = !si;
+            camera.GetUniversalAdditionalCameraData().requiresDepthTexture = si;
+            if (!si) { mappa = false; mescola = 0; Torna(); if (gioco.Player != null) centro = gioco.Player.At; return; }
+            // Si parte da dove si stava guardando.
+            var verso = mescola < .5f ? camera.transform.rotation : Quaternion.LookRotation(new Vector3(1, -1, -1));
+            if (mescola >= .5f) centro = gioco.Player?.At ?? mappaCentro;
+            volo.apertura = 40;
+            var via = Mathf.Min(120, altezza * Stira / (2 * Mathf.Tan(volo.Verticale * Mathf.Deg2Rad / 2)));
+            volo.Parti(Posto.Di(centro) - verso * Vector3.forward * via, verso);
+            (mappa, mescola, scossa) = (false, 0, 0);
+        }
+
+        void MettiLibera(float dt)
+        {
+            volo.Avanza(dt, gioco.world.bounds);
+            camera.transform.SetPositionAndRotation(volo.dove, volo.Verso);
+            camera.fieldOfView = volo.Verticale;
+            camera.nearClipPlane = .15f;
+            camera.farClipPlane = 1600;
+            // Ciò che conta sta attorno al punto che si guarda, o poco più avanti se si guarda lontano.
+            var avanti = volo.Verso * Vector3.forward;
+            // Vicino a terra conta ciò che si ha davanti: le luci e la gente a pochi passi.
+            var lontano = Mathf.Clamp(volo.dove.y * 4 + 10, 16, 60);
+            var via = avanti.y < -.05f ? Mathf.Min(lontano, volo.dove.y / -avanti.y) : lontano;
+            var qui = volo.dove + avanti * via;
+            centro = Posto.DaUnity(qui);
+            campoLibero = Mathf.Clamp(via * Due, 40, 150);
+        }
+        float Due => 2 * Mathf.Tan(volo.Verticale * Mathf.Deg2Rad / 2);
+        /// <summary>Metri di altezza che entrano nello schermo a quella distanza dalla telecamera libera.</summary>
+        public float CampoA(float distanza) => Mathf.Max(1, distanza * Due);
+
         public void Metti(float dt)
         {
             ora += dt;
+            if (libera) { MettiLibera(dt); return; }
             scossa = Mathf.Max(0, scossa - dt * (segue ? 2.4f : 12));
             abitudine = Mathf.Max(0, abitudine - dt / 3);
             mescola = Mathf.MoveTowards(mescola, mappa ? 1 : 0, dt / .55f);
@@ -192,10 +238,11 @@ namespace Arrg.Gioco
             camera.farClipPlane = lontano + 40 + Campo * 1.2f;
         }
 
-        public float Lontananza => 60 + Campo;
+        public float Lontananza => libera ? 40 : 60 + Campo;
         /// <summary>Vero se il punto è inquadrato, con un margine per la scia.</summary>
         public bool Inquadra(Pt p)
         {
+            if (libera) return M.Distance(p, Posto.DaUnity(volo.dove)) < 260;
             var arriva = Campo * Mathf.Max(1, Larga / Alta) * .5f + 25;
             return mescola < 1 && M.Distance(p, centro) < arriva * 1.3;
         }

@@ -62,6 +62,9 @@ namespace Arrg.Gioco
             partita.comandi.occupato = Occupato;
             premuto = Premuto;
             banco.scosso = Sblocca;
+            s.vista.volo.occupato = Occupato;
+            s.vista.volo.verticale = Verticale;
+            stratoCartelli = strato;
             partita.primaDelTocco = PrimaDelTocco;
             aiuto = PlayerPrefs.GetInt("aiuto", 0) == 0 && !Opzioni.Ha("foto");
             var apri = Opzioni.Testo("scheda");
@@ -99,6 +102,7 @@ namespace Arrg.Gioco
                 else s.mostrata = "cinque-1";
                 if (passo == "attacca") s.Attacca();
             }
+            if (p[0] == "foto") { ApriFoto(true); if (p.Length > 1) s.vista.volo.Ascolta(); }
             if (p[0] == "lezione") s.lezione = true;
             if (p[0] == "premio") gioco.missions.log.met.Add(Missions.All[0].id);
             if (p[0] == "cerca") s.Cerca(new Ricerca { cosa = p.Length > 1 ? Ricerca.Cosa.Navi : Ricerca.Cosa.Merci });
@@ -127,7 +131,8 @@ namespace Arrg.Gioco
             sotto.style.bottom = libero.yMin / scala;
             radice.EnableInClassList("verticale", Screen.height > Screen.width);
             radice.EnableInClassList("basso", Screen.height / scala < 480);
-            cartelli.Disponi(1 / scala);
+            stratoCartelli.style.display = s.vista.libera ? DisplayStyle.None : DisplayStyle.Flex;
+            if (!s.vista.libera) cartelli.Disponi(1 / scala);
             Indica(Time.unscaledDeltaTime);
             FaiVolare(Time.unscaledDeltaTime);
             Ui.Anima();
@@ -143,8 +148,11 @@ namespace Arrg.Gioco
         void ApriMerce(Good g) { Chiudi(); (aperto, reparto, merce) = (Pannello.Flotta, Reparto.Risorse, g); }
         void ApriRotta(int id) { Chiudi(); s.Modifica(id); }
 
+        VisualElement stratoCartelli;
+
         Nodo[] Tutto()
         {
+            if (s.vista.libera) return PannelloFoto();
             var io = gioco.Player;
             var mio = gioco.Port;
             if (aperto == Pannello.Porto && (luogo == null || mondo.PortBy(luogo)?.owner != Owner.Player) || (aperto == Pannello.Nave || aperto == Pannello.Munizioni) && io == null) Chiudi();
@@ -157,6 +165,7 @@ namespace Arrg.Gioco
                 libero && s.ricerca == null && io != null ? CartaMissione() : null,
                 D("ora", Cielo_(), Banco.inProva ? T("Prova", "di-prova") : null),
                 Attrezzi(),
+                libero && s.ricerca == null && !s.vista.mappa ? TastoFoto() : null,
                 s.bottino.Count > 0 && aperto == Pannello.Niente ? D("bottino", s.bottino.Select(r => D("riga stretta", T($"+{r.quanto:0} {r.nome}"), I(r.icona, 26), r.piena ? T("stiva piena", "piccolo male") : null).Chiave("b" + r.id)).ToArray()) : null,
                 libero && !s.vista.mappa && io != null && gioco.Prize != null ? D("conquista", B("fuoco", s.Conquista, I("land", 40), Nome("Conquista", gioco.Prize.name)).Guida("conquista")) : null,
                 libero ? D("fondo", s.ricerca == null && s.vista.mappa && scelta == null ? Bottone("search", "Cerca", () => s.Cerca(new Ricerca())).Guida("cerca") : null, InBasso(scelta)) : null,

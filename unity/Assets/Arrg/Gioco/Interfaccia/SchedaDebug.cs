@@ -72,6 +72,7 @@ namespace Arrg.Gioco
                 D("voce a-capo", Nome("Dettaglio dei modelli", "Forzandolo si vede la differenza tra i livelli"), Scelta(partita.folla.forza, x => partita.folla.forza = x, (-1, "Da solo"), (0, "Ricco"), (1, "Medio"), (2, "Semplice"))),
                 Casella("Forme degli urti", "Navi in giallo, terra in rosso, ostacoli per la gente in viola", banco.forme, x => banco.forme = x),
             }));
+            parti.Add(D("voce a-capo", Nome("Telecamera libera", "Vola come un drone, con il gioco che va avanti"), Bottone(null, "Vola", () => ApriFoto(false))));
             if (prova)
             {
                 parti.AddRange(Piega("tempo", "clock", "Tempo", "Ora del giorno, pausa e rallentatore", Tempo_));

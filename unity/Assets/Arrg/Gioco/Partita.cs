@@ -94,6 +94,7 @@ namespace Arrg.Gioco
             acqua = new Acqua(catalogo);
             gente = new Gente(catalogo);
             vista = new Vista(gioco, camera_);
+            vista.volo.suolo = p => mari.Suolo(p);
             if (Opzioni.Ha("campo")) vista.altezza = Opzioni.Numero("campo", 46);
             mari = new Mari(catalogo, transform);
             mari.Stendi(gioco, vista.centro);
@@ -145,6 +146,8 @@ namespace Arrg.Gioco
             mari.Avanza(vista.centro, Time.timeSinceLevelLoad < 20 ? 12 : 4);
             nebbia.Avanza(dt);
             folla.visuale = vista.Campo;
+            folla.da = camera_.transform.position;
+            folla.campoA = vista.libera ? vista.CampoA : null;
             folla.occhio = camera_.projectionMatrix * camera_.worldToCameraMatrix;
             Bordi();
             cielo.Avanza(dt, vista, folla, mari);
@@ -157,7 +160,7 @@ namespace Arrg.Gioco
             cielo.Accendi(vista);
             gente.Avanza(passa, gioco, vista, mari, folla, piani, cielo.Buio);
             cielo.mobili = gente.luci;
-            SegniSulMare();
+            if (!vista.libera) SegniSulMare();
             if (banco.forme) banco.Forme(this, segni);
             var spazio = new Bounds(Posto.Di(vista.Centro), Vector3.one * (vista.Campo * 4 + 200));
             acqua.Disegna(spazio, 1 - vista.Mappa);
@@ -167,7 +170,7 @@ namespace Arrg.Gioco
             Stendi();
             var tubo = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             // L'ombra copre giusto ciò che si vede: più vicino si guarda, più è nitida.
-            tubo.shadowDistance = vista.Lontananza + Mathf.Min(vista.Campo, 160) * .8f + 12;
+            tubo.shadowDistance = vista.libera ? Mathf.Clamp(vista.Campo * 1.6f, 60, 170) : vista.Lontananza + Mathf.Min(vista.Campo, 160) * .8f + 12;
             salva -= dt;
             if (salva <= 0) Salva();
         }
@@ -175,6 +178,8 @@ namespace Arrg.Gioco
         /// <summary>Le nuvole stanno su un piano solo, largo quanto si vede.</summary>
         void Stendi()
         {
+            nuvole.SetActive(!vista.libera);
+            if (vista.libera) { Graphics.RenderMesh(new RenderParams(Catalogo.Unico.aria) { worldBounds = new Bounds(camera_.transform.position, Vector3.one * 3000) }, Resources.GetBuiltinResource<Mesh>("Quad.fbx"), 0, Matrix4x4.identity); return; }
             nuvole.transform.position = Posto.Di(vista.Centro, 13);
             nuvole.transform.rotation = Quaternion.Euler(90, 0, 0);
             nuvole.transform.localScale = Vector3.one * (vista.Campo * Mathf.Max(1, (float)Screen.width / Screen.height) * 2.6f + 60);
@@ -192,17 +197,19 @@ namespace Arrg.Gioco
         void Isole()
         {
             var campo = vista.Campo;
-            var dettagli = campo < 200 * folla.dettaglio;
+            var occhio = camera_.transform.position;
             var mezzo = Posto.Di(vista.Centro);
             foreach (var mare in mari.mari)
                 foreach (var isola in mare.isole)
                     foreach (var c in isola.caselle)
                     {
                         if (!GeometryUtility.TestPlanesAABB(piani, c.spazio)) continue;
+                        if (vista.libera) campo = vista.CampoA(Vector3.Distance(occhio, c.spazio.ClosestPoint(occhio)));
+                        var dettagli = campo < 200 * folla.dettaglio;
                         var maglia = campo < 150 ? c.magliaVicina : c.magliaLontana;
                         if (maglia) Graphics.RenderMesh(new RenderParams(Catalogo.Unico.terreno) { receiveShadows = true, shadowCastingMode = campo < 190 ? ShadowCastingMode.On : ShadowCastingMode.Off }, maglia, 0, Matrix4x4.identity);
                         // Un riquadro conta per il suo punto più vicino al centro: si alleggerisce solo se sta tutto verso il bordo.
-                        var resta = folla.Resta(c.spazio.ClosestPoint(mezzo));
+                        var resta = folla.Resta(c.spazio.ClosestPoint(vista.libera ? occhio : mezzo));
                         foreach (var (modello, dove) in c.cose) if (!folla.Sparito(modello, 1, resta)) folla.Aggiungi(modello, folla.Livello(modello, 1, resta), dove);
                         if (dettagli) foreach (var (modello, dove) in c.minute) if (!folla.Sparito(modello, 1, resta)) folla.Aggiungi(modello, folla.Livello(modello, 1, resta), dove);
                     }

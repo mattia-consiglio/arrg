@@ -51,6 +51,9 @@ namespace Arrg.Gioco
         public Matrix4x4 occhio;
         /// <summary>Altezza di mare visibile, in metri.</summary>
         public float visuale = 46;
+        /// <summary>Solo con la telecamera libera: da dove si guarda, e quanti metri entrano nello schermo a una certa distanza.</summary>
+        public Vector3 da;
+        public Func<float, float> campoA;
 
         static readonly int IdA = Shader.PropertyToID("_ColoreA"), IdB = Shader.PropertyToID("_ColoreB"), IdC = Shader.PropertyToID("_ColoreC"), IdIstante = Shader.PropertyToID("_Istante"),
             IdPose = Shader.PropertyToID("_Pose"), IdVersi = Shader.PropertyToID("_Versi"), IdRighe = Shader.PropertyToID("_Righe"),
@@ -91,6 +94,8 @@ namespace Arrg.Gioco
         /// <summary>Quanto dettaglio resta a ciò che sta in quel punto: 1 tutto, meno se si sta alleggerendo.</summary>
         public float Resta(Vector3 qui)
         {
+            // Con la telecamera libera ciò che è vicino è grande e ciò che è lontano è piccolo.
+            if (campoA != null) return visuale / campoA(Vector3.Distance(qui, da)) * (1 - .5f * alleggerito);
             if (alleggerito <= 0) return 1;
             var p = occhio.MultiplyPoint(qui);
             var bordo = Mathf.Clamp01(Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.y)));
@@ -139,7 +144,7 @@ namespace Arrg.Gioco
         public void Aggiungi(Modello m, in Matrix4x4 dove, float scala, in Colori colori, float momento = 0)
         {
             if (!Vede(dove, Raggio(m))) return;
-            var g = Prendi(m, Livello(m, scala), true);
+            var g = Prendi(m, Livello(m, scala, campoA == null ? 1 : Resta(dove.GetColumn(3))), true);
             Allarga(g, 1);
             g.a.Add(colori.vele); g.b.Add(colori.fascia); g.c.Add(colori.bandiera);
             if (g.istante != null) g.istante.Add(Istante(m, momento));
