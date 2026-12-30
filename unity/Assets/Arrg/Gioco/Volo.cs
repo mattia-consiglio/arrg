@@ -213,7 +213,7 @@ namespace Arrg.Gioco
                 return;
             }
             Vector2 b = dita[1].screenPosition, mb = mosso(dita[1]), pa = a - ma, pb = b - mb;
-            if (quanteDita != 2) afferrato = Sotto((pa + pb) / 2);
+            if (quanteDita != 2 || ma == Vector2.zero && mb == Vector2.zero) afferrato = Sotto((pa + pb) / 2);
             quanteDita = 2;
             // Solo ciò che le due dita fanno insieme sposta o inclina: stringendo e girando vanno in versi opposti.
             static float Insieme(float x, float y) => x * y > 0 ? Mathf.Sign(x) * Mathf.Min(Mathf.Abs(x), Mathf.Abs(y)) : 0;

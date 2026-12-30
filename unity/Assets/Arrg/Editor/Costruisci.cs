@@ -244,7 +244,10 @@ namespace Arrg.Officina
             PlayerSettings.productName = "Arrg";
             PlayerSettings.companyName = "Arrg";
             Icona();
-            PlayerSettings.bundleVersion = "0.1";
+            // Il numero sale da solo a ogni versione per il telefono: Android e il gioco dicono sempre lo stesso.
+            var numero = Numero();
+            PlayerSettings.bundleVersion = $"0.2.{numero}";
+            PlayerSettings.Android.bundleVersionCode = 200 + numero;
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.enableFrameTimingStats = true;
             PlayerSettings.SplashScreen.showUnityLogo = false;
@@ -263,11 +266,16 @@ namespace Arrg.Officina
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        const string FileNumero = "versione.txt";
+        static int Numero() => File.Exists(FileNumero) ? int.Parse(File.ReadAllText(FileNumero)) : 0;
         static void Compila(BuildTarget per, string dove)
         {
+            if (per == BuildTarget.Android) { File.WriteAllText(FileNumero, (Numero() + 1).ToString()); Impostazioni(); }
+            File.WriteAllText("Assets/Generati/Resources/compilazione.txt", DateTime.Now.ToString("d MMMM, HH:mm", new System.Globalization.CultureInfo("it-IT")));
+            AssetDatabase.Refresh();
             Directory.CreateDirectory(Path.GetDirectoryName(dove));
             var r = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Scena }, locationPathName = dove, target = per, options = BuildOptions.CompressWithLz4 });
-            Debug.Log($"COMPILATO {r.summary.result} {r.summary.totalSize / 1048576} MB {r.summary.totalTime}");
+            Debug.Log($"COMPILATO {PlayerSettings.bundleVersion} {r.summary.result} {r.summary.totalSize / 1048576} MB {r.summary.totalTime}");
             if (Application.isBatchMode && r.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(3);
         }
         /// <summary>Scrive le piante dei modelli per le prove delle regole, che girano senza Unity.</summary>

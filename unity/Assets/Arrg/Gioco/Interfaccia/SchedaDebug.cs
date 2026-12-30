@@ -31,8 +31,12 @@ namespace Arrg.Gioco
                 partita.Applica();
                 // Il pulsante appena comparso si vede subito.
                 radice.schedule.Execute(() => { var e = Trova("menu di debug"); e?.GetFirstAncestorOfType<UnityEngine.UIElements.ScrollView>()?.ScrollTo(e.parent); }).StartingIn(60);
-            }, T($"Arrg {Application.version}", "piccolo")).Guida("versione");
+            }, T(VersioneScritta, "piccolo")).Guida("versione");
         }
+        static string versioneScritta;
+        /// <summary>Numero e momento della compilazione, scritti da Costruisci.</summary>
+        static string VersioneScritta => versioneScritta ??= Resources.Load<TextAsset>("compilazione") is TextAsset t ? $"Arrg {Application.version}, del {t.text}" : $"Arrg {Application.version}";
+
         /// <summary>Che cosa dire a chi sta toccando la versione, o null.</summary>
         string Mancano()
         {

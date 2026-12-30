@@ -368,7 +368,7 @@ namespace Arrg.Gioco
         Nodo[] Messaggi() => new[]
         {
             s.messaggio != null && s.livelloNuovo == null ? T(s.messaggio, "messaggio") : null,
-            gioco.shelter > 0 && !Affondata ? T($"<b>Intoccabile per {Orologio(gioco.shelter)}</b>\nAllontanati, o approfittane per attaccare", "messaggio riparo") : null,
+            gioco.shelter > 0 && !Affondata ? T($"<b>Non subisci danni per {Mathf.Ceil((float)gioco.shelter):0} second{(gioco.shelter > 1 ? "i" : "o")}</b>", "messaggio riparo") : null,
             Affondata ? T("La tua nave è affondata", "messaggio perso") : null,
         };
 

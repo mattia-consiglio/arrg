@@ -12,6 +12,7 @@ namespace Arrg.Gioco
         readonly Partita partita;
         Vector2 inizio, prima, ultimoPosto;
         bool giu, trascina, pizzica;
+        int primo, secondo;
         float ultimaVolta = -1, largo, forza, dato;
         bool sullaMappa;
 
@@ -26,7 +27,9 @@ namespace Arrg.Gioco
         {
             if (partita.vista.libera) { giu = trascina = pizzica = false; partita.vista.trascina = false; partita.vista.volo.Ascolta(); return; }
             var dita = Tocco.activeTouches;
-            if (dita.Count >= 2) { Pizzica(dita[0].screenPosition, dita[1].screenPosition); return; }
+            if (dita.Count >= 2) { Pizzica(dita[0], dita[1]); return; }
+            (primo, secondo) = (0, 0);
+            if (dita.Count == 0 && pizzica) giu = pizzica = partita.vista.trascina = false; // le due dita si sono alzate insieme: il gesto è finito
             if (dita.Count == 1)
             {
                 var d = dita[0];
@@ -71,10 +74,15 @@ namespace Arrg.Gioco
 
         void Comincia(float quanto) => (largo, forza, dato, sullaMappa) = (Mathf.Max(1, quanto), partita.vista.Pizzico, 1, partita.vista.mappa);
 
-        void Pizzica(Vector2 a, Vector2 b)
+        void Pizzica(Tocco uno, Tocco due)
         {
+            Vector2 a = uno.screenPosition, b = due.screenPosition;
             var quanto = Vector2.Distance(a, b);
-            if (!pizzica) { if (occupato(a) || occupato(b)) return; giu = pizzica = true; partita.vista.trascina = true; Comincia(quanto); return; }
+            if (!pizzica) { if (occupato(a) || occupato(b)) return; giu = pizzica = true; partita.vista.trascina = true; }
+            // Ogni coppia di dita comincia da sé: conta quanto si allarga da quando si è appoggiata, mai quanto era larga quella di prima.
+            var stesse = primo == uno.touchId && secondo == due.touchId || primo == due.touchId && secondo == uno.touchId;
+            (primo, secondo) = (uno.touchId, due.touchId);
+            if (!stesse) { Comincia(quanto); return; }
             var rapporto = largo / Mathf.Max(1, quanto);
             var vuole = rapporto < 1 ? Mathf.Pow(rapporto, forza) : rapporto;
             partita.vista.Zoom(vuole / dato);
