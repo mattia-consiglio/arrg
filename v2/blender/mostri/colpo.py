@@ -32,10 +32,10 @@ def schiaffi(chi, cls, D, elenco, da):
             P0, L0 = mostri.braccio(ang, da, lu, gr, e, i * 2.4, q, 1, solidi=SOLIDI[chi], leva=m.LEVA[i] if isinstance(m.LEVA, tuple) else m.LEVA); rip = via(*P0); L = lu * u; rag = lambda T, gr=gr: (gr * (1 - np.asarray(T)) ** .8 + .35) * u; b = posto.fuori(V(math.sin(ang) * da, -.5, math.cos(ang) * da) * u); h = L * .56; s_ = math.copysign(1, x)
             alz = [tuple(b + V(s_ * .8, h * .35, 1.0)), tuple(b + V(s_ * 1.6, h * .80, 1.3)), tuple(b + V(s_ * 2.2, h * 1.12, .3)), tuple(b + V(s_ * 2.6, h * 1.30, -2.2)), tuple(b + V(s_ * 2.9, h * 1.28, -5.))]
             y = .15 if acqua else PONTE + .05; giu = [tuple((b + V(x, 0, D)) / 2 * V(1, 0, 1) + V(0, y + 1.5, 0)), ((x, y, D + .1), (0, 1, -.25)), ((x, y, D + 1.9), (0, 1, 0)), ((x, y, D + 3.7), (0, 1, .25)), (x * 1.1, .5 if not acqua else .1, D + 6.2), (x * 1.2, .1, D + 11)]
-            if acqua: giu = [tuple((b + V(x, 0, D * .6)) / 2 * V(1, 0, 1) + V(0, 1.6, 0)), ((x * .8, y, D * .55), (0, 1, 0)), ((x, y, D * .85), (0, 1, 0)), ((x * 1.35, y, D * 1.05), (0, 1, 0)), ((x * 2.2, y, D * 1.1), (0, 1, 0)), ((x * 3.6, y, D * .9), (0, 1, 0))]
-            f, n = catena(m, posto, rip, L, rag, alz, giu, k1, k2, corpo if acqua else solido); ritorno = su(c + .40, c + 1.02, t)
+            if acqua: giu = [tuple((b + V(x, 0, D * .6)) / 2 * V(1, 0, 1) + V(0, 1.6, 0)), ((x * .8, y, D * .55), (0, 1, 0)), ((x, y, D * .85), (0, 1, 0)), ((x * 1.35, y, D * .92), (0, 1, 0)), ((x * 2.2, y, D * .9), (0, 1, 0)), ((x * 3.6, y, D * .9), (0, 1, 0))]
+            f, n = catena(m, posto, rip, L, rag, alz, giu, k1, k2, solido); ritorno = su(c + .40, c + 1.02, t)
             if ritorno > 0:  # dal colpo torna al riposo passando dall'aria
-                f, n = catena(m, posto, rip, L, rag, alz, giu, 1 - ritorno, max(0., 1 - ritorno * 2.2), corpo if acqua else solido)
+                f, n = catena(m, posto, rip, L, rag, alz, giu, 1 - ritorno, max(0., 1 - ritorno * 2.2), solido)
             if t < c - 1.15 or t >= c + 1.02: k1 = 0.; f, n = catena(m, posto, rip, L, rag, alz, giu, 0., 0., solido)  # in guardia: scavalca la nave
             def pezzo(tt, f=f, n=n, L0=L0, k=max(k1, 1e-3)):
                 X = f(tt); G = unit(np.gradient(X, axis=0)); la = np.stack([np.interp(tt * (len(L0) - 1), np.arange(len(L0)), L0[:, j]) for j in range(3)], 1); D_ = n(tt); D_ = unit(D_ - G * (D_ * G).sum(1, keepdims=True) + 1e-9); la2 = np.cross(D_, G); w = min(1., k * 2.5); la = unit(la * (1 - w) + la2 * w + 1e-9); return X, unit(la - G * (la * G).sum(1, keepdims=True))

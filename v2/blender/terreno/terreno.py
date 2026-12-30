@@ -62,13 +62,13 @@ def parete(s, x0, x1, alto, prof, z=0., n=6, seme=2, tri=700, curva=lambda x: 0 
 
 def scogliera(A, seme=1):
     """Un tratto di scogliera: la roccia a picco, il prato che deborda in cima e i massi caduti ai piedi."""
-    s = Terra(A, seme); k = seme - 1; H = 4.2; bordo = lambda x: .55 + .35 * np.sin(x * 1.3 + 1 + k * 2.1) + .18 * np.sin(x * 3.1 + k); parete(s, -4, 4, H, 1.15, 0, [7, 7, 8][k % 3], 3 + k * 5, 620)
+    s = Terra(A, seme); k = seme - 1; H = 4.2; curva = [lambda x: 0 * x, lambda x: -1.15 * np.cos(np.clip(np.asarray(x, float) / 8, -.5, .5) * math.pi) ** 1.4, lambda x: .85 * np.exp(-((np.asarray(x, float) - 1.1) / 1.1) ** 2) - .55 * np.exp(-((np.asarray(x, float) + 1.7) / .9) ** 2)][k % 3]; bordo = lambda x: curva(x) + .55 + .35 * np.sin(x * 1.3 + 1 + k * 2.1) + .18 * np.sin(x * 3.1 + k); parete(s, -4, 4, H, 1.15, 0, [7, 7, 8][k % 3], 3 + k * 5, 620, curva)
     h = lambda x, z: H * .955 + .22 * onde(x, z, .9, 6 + k) - .35 * smooth(-.35, .1, z - bordo(x) + .55)
     x, t = np.meshgrid(np.linspace(-4.1, 4.1, 420 if A else 19), np.linspace(0, 1, 260 if A else 9)); zz = mix(-3.6, 1, 0) + t * (bordo(x) + 3.6) ; y = h(x, zz) - .28 * smooth(.95, 1, t); C = me(me(VERDE, VERDE2, onde(x, zz, 1.4, 2)), TERRA_, np.clip(smooth(.93, .995, t) * .9 + smooth(.68, .85, onde(x, zz, 1.1, 9 + k)) * .5, 0, .9)); s.griglia(np.stack([x, y, zz], -1), C, SUOLO if A else PRATO, verso=su, grana=np.stack([x, zz], -1))
     # i fianchi e il dietro, tagliati come una zolla: si vede la terra sopra e la roccia sotto
     for P in (np.stack([np.stack([x[:, 0], y[:, 0] * k - .02, zz[:, 0]], -1) for k in np.linspace(1, 0, s.l(60, 5))]), np.stack([np.stack([x[:, -1], y[:, -1] * k - .02, zz[:, -1]], -1) for k in np.linspace(1, 0, s.l(60, 5))]), np.stack([np.stack([x[0], y[0] * k - .02, zz[0]], -1) for k in np.linspace(1, 0, s.l(60, 5))])): q = P.mean((0, 1)); v = V(q[0], 0, 0) if abs(q[0]) > 1 else V(0, 0, -1); g = P[..., [2, 1]] if abs(q[0]) > 1 else P[..., [0, 1]]; s.griglia(P, me(TERRA_, rgb(0x7f786d), smooth(H - .5, H - 1.0, P[..., 1] + .3 * onde(P[..., 0] + P[..., 2], P[..., 1], 2.2, 5))), SUOLO if A else ROCCIA, verso=v, grana=g)
     r = s.r
-    for i in range(9 if A else 6): X = -3.6 + i * (.9 if A else 1.4) + r.normal(0, .15); g = r.uniform(.28, .62); massa(s, [((X, g * .3, 1.75 + r.uniform(0, .9)), (g, g * .8, g * .85))], tinta=0x7f7a71, passo=.03 if A else .07, tri=130, taglia=.7 * g + .2, seme=40 + i + k * 20)
+    for i in range(9 if A else 6): X = -3.6 + i * (.9 if A else 1.4) + r.normal(0, .15); g = r.uniform(.28, .62); massa(s, [((X, g * .3, 1.75 + r.uniform(0, .9) + float(curva(X))), (g, g * .8, g * .85))], tinta=0x7f7a71, passo=.03 if A else .07, tri=130, taglia=.7 * g + .2, seme=40 + i + k * 20)
     s.bagna(.6, 2.2)
     if A:
         r = np.random.RandomState(4); n = 60000; X, T = r.uniform(-4.05, 4.05, n), r.rand(n) ** .75; Z = -3.6 + T * (bordo(X) + 3.55); m = onde(X, Z, 1.1, 9 + k) < .72 + r.rand(n) * .2; X, Z, T = X[m], Z[m], T[m]; s.fili(X, h(X, Z) - .28 * smooth(.95, 1, T), Z, .17)

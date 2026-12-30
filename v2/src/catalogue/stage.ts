@@ -91,7 +91,7 @@ export class Stage {
 	dark = 0
 	/** Di notte le botteghe lasciano spegnere forni e camini, e li riaccendono di primissima mattina. */
 	dawn = false
-	private hearths: { lit: THREE.Object3D[]; cold: THREE.Object3D; glow: { mesh: THREE.Object3D; sources: Source[] } }[] = []
+	private hearths: { always: boolean; lit: THREE.Object3D[]; cold: THREE.Object3D; glow: { mesh: THREE.Object3D; sources: Source[] } }[] = []
 	private readonly sky = { day: heaven(['#4f93c4', '#9cc8dc', '#e4eede']), night: heaven(['#1d2740', '#33425c', '#55667c']), dawn: heaven(['#34466b', '#8a7288', '#e0a07a']) }
 	/** La lanterna posata accanto a chi non ha luci sue: rischiara tutto il modello. */
 	private helper: { x: number; z: number; reach: number } | null = null
@@ -312,8 +312,8 @@ export class Stage {
 		this.scene.background = this.dawn ? this.sky.dawn : dark ? this.sky.night : this.sky.day
 		this.veil.update(dark)
 		lights.begin()
-		const burns = !dark || this.dawn
-		for (const { lit, cold, glow } of this.hearths) {
+		for (const { always, lit, cold, glow } of this.hearths) {
+			const burns = always || !dark || this.dawn
 			for (const part of lit) part.visible = burns
 			cold.visible = !burns
 			if (dark && burns) lights.addSources(glow.sources, glow.mesh.matrixWorld, 0, dark, this.time)
@@ -581,7 +581,8 @@ export class Stage {
 			this.trash.push(ash)
 			mesh.add(embers, glow, cold)
 			const flames = model.head.fuochi && this.fires(mesh, model.head.fuochi.map(([px, py, pz, , wide, , tall]) => ({ x: px, y: py, z: pz, wide, tall, kind: 'hearth' as const })))
-			this.hearths.push({ lit: flames ? [embers, glow, flames] : [embers, glow], cold, glow: { mesh: glow, sources: sourcesOf(brace) } })
+			// Le botteghe di notte spengono; il braciere del varco invece guida le navi.
+			this.hearths.push({ always: name.startsWith('mare/'), lit: flames ? [embers, glow, flames] : [embers, glow], cold, glow: { mesh: glow, sources: sourcesOf(brace) } })
 		}
 		mesh.customDepthMaterial = skins.shadow
 		return mesh
