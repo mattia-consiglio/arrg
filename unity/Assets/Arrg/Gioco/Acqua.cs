@@ -22,7 +22,7 @@ namespace Arrg.Gioco
         sealed class Scia { public float lungo, largo; public readonly List<Segno> segni = new List<Segno>(); }
         [StructLayout(LayoutKind.Sequential)] struct Punto { public Vector3 p; public Vector4 scia, corso; }
 
-        readonly Material scie, scafi, schizzi, spruzziNavi, spruzziCosta;
+        readonly Material scie, scafi, schizzi, spruzziNavi, spruzziCosta, colonna;
         readonly Dictionary<int, Scia> tutte = new Dictionary<int, Scia>();
         readonly Mesh nastro, griglia, quadretti;
         readonly Punto[] punti = new Punto[MaxPunti];
@@ -39,6 +39,7 @@ namespace Arrg.Gioco
             (scie, scafi, schizzi) = (c.scie, c.scafi, c.schizzi);
             (spruzziNavi, spruzziCosta) = (new Material(c.spruzzi), new Material(c.spruzzi));
             spruzziCosta.SetFloat("_Costa", 1);
+            colonna = c.colonna;
             coste = new GraphicsBuffer(GraphicsBuffer.Target.Structured, MaxCoste, 16);
             nastro = new Mesh { name = "scie", indexFormat = IndexFormat.UInt16 };
             nastro.MarkDynamic();
@@ -170,7 +171,7 @@ namespace Arrg.Gioco
 
         // --- Il mare della grafica più alta ---
 
-        const int MaxCoste = 1400, GocceNave = 900, GocceCosta = 84;
+        const int MaxCoste = 1400, GocceNave = 900, GocceCosta = 84, Colonna = 12 * 6 * 6;
         readonly float[] corse = new float[MaxScafi];
         readonly Vector4[] vicine = new Vector4[MaxCoste];
         readonly GraphicsBuffer coste;
@@ -230,6 +231,7 @@ namespace Arrg.Gioco
             bloccoCosta.SetVectorArray("_FermaScafo", fermaScafo);
             bloccoCosta.SetBuffer("_Coste", coste);
             Graphics.RenderPrimitives(new RenderParams(spruzziCosta) { worldBounds = spazio, matProps = bloccoCosta }, MeshTopology.Triangles, GocceCosta * (ricca ? 6 : 3), quanteCoste);
+            Graphics.RenderPrimitives(new RenderParams(colonna) { worldBounds = spazio, matProps = bloccoCosta }, MeshTopology.Triangles, Colonna, quanteCoste);
         }
 
         /// <summary>La schiuma vera è una rete di bolle con i bordi bianchi: rosso la rete larga, verde quella fitta, blu un rumore morbido.</summary>

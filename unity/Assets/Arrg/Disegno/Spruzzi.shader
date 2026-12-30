@@ -12,12 +12,11 @@ Shader "Arrg/Spruzzi" {
             #pragma fragment Colore
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-            #include "Riva.hlsl"
+            #include "Colonna.hlsl"
             #include "Gocce.hlsl"
             float _Costa, _OraNavi; float4 _Dove[64], _Scafo[64]; float _Corsa[64]; int _QuanteFerme; float4 _Ferma[8], _FermaScafo[8];
             StructuredBuffer<float4> _Coste; // x, z, verso del largo in radianti, quanto è di scoglio
             struct V { float4 cs : SV_POSITION; float3 qui : TEXCOORD0; nointerpolation half4 c : COLOR; nointerpolation float3 k : TEXCOORD1; }; // k: età, caso, 1 se è nebbiolina
-            float4 Caso(float3 p) { float4 q = frac(p.xyzx * float4(.1031, .103, .0973, .1099)); q += dot(q, q.wzxy + 33.33); return frac((q.xxyz + q.yzzw) * q.zywx); }
 
             /// Mezza larghezza dello scafo al pelo dell'acqua: la stessa forma di Scafo.shader.
             float Fianco(float y, float lungo, float largo) { float k = saturate(2 * y / lungo); return abs(y) > lungo * .5 ? 0 : largo * .88 * pow(max(0, 1 - pow(k, 2.1)), .72); }
@@ -48,7 +47,13 @@ Shader "Arrg/Spruzzi" {
                     if (t < 0 || t > vita || g.x > (scoglio ? .4 : .15) + grossa * .75) return o;
                     float forza = scoglio ? .6 + .5 * grossa : .35 + .65 * grossa; alto = .1; su = scoglio ? (2.6 + 5.2 * g.y * g.y + 1.2 * g.z) * forza : (.8 + 1.7 * g.y) * forza; if (nebbia) { su *= .8; cade = 7; }
                     va = fuori * (scoglio ? .3 + g.z * 1.5 : -1.1 - g.z * .5) + lungo * (h.z - .5) * 1.6; p += va * t;
-                    grande = nebbia ? lerp(scoglio ? .28 : .22, scoglio ? .95 : .42, t / vita) * forza : (.01 + .015 * h.w * h.w * h.w) * (scoglio ? 1 : .9); fitto = scoglio ? .95 : .8;
+                    if (scoglio) { // ogni goccia lascia la colonna in un punto della sua metà alta e prosegue con la spinta che l'acqua aveva lì
+                        Getto c = Colonna(r); if (!c.vivo) return o; float4 e = Caso(float3(k + 700, numero % 977, r.x * 3 + r.y)); float u = (e.x * 2 - 1) * .95, spinta = Spinta(c, u), dura = 2 * spinta / PESO, stacca = dura * (.15 + .7 * e.y), parte = nebbia ? .5 + .4 * e.z : .5 + .5 * sqrt(e.z);
+                        t = c.t - stacca; vita = nebbia ? .8 : 1.5; if (t < 0 || t > vita) return o;
+                        alto = Alta(spinta, stacca) * parte; su = (spinta - PESO * stacca) * parte + (nebbia ? .3 * g.y : .4 + 1.6 * g.y * g.y); cade = nebbia ? 7 : 9; va = c.fuori * (c.apre * parte * parte + .2 + g.z * .8) + c.lungo * (u * .7 + (h.z - .5) * .9);
+                        p = c.p + c.lungo * u * c.larga * min(1, .55 + stacca * .9) * (1 + .3 * parte) + c.fuori * Sporge(c, u, parte, stacca / dura, stacca) + va * t; forza = c.forza;
+                    }
+                    grande = nebbia ? lerp(scoglio ? .16 : .22, scoglio ? .55 : .42, t / vita) * forza : (.01 + .015 * h.w * h.w * h.w) * (scoglio ? 1 : .9); fitto = scoglio ? nebbia ? .62 : .95 : .8;
                     // Una nave tra le onde: l'acqua le sbatte sulla fiancata e schizza su, ma dentro non entra mai.
                     for (int s = 0; s < _QuanteFerme; s++) {
                         float4 d = _Ferma[s]; float2 f = _FermaScafo[s].xy, da = p - d.xy; float si = sin(d.z), co = cos(d.z); float2 q = float2(dot(da, float2(co, -si)), dot(da, float2(si, co)));

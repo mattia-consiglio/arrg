@@ -73,6 +73,7 @@ namespace Arrg.Officina
             c.schizzi = Materiale("Schizzi", "Schizzi");
             c.granelli = Materiale("Granelli", "Granelli");
             c.spruzzi = Materiale("Spruzzi", "Spruzzi");
+            c.colonna = Materiale("Colonna", "Colonna");
             c.schegge = Materiale("Schegge", "Schegge");
             c.acido = Materiale("Acido", "Acido");
             c.fascio = Materiale("Fascio", "Fascio");
