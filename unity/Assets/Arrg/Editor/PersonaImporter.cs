@@ -17,7 +17,7 @@ namespace Arrg.Officina
     /// Legge le persone di Blender nello stesso file che usa il browser: una maglia, e dove sta ogni suo punto in ogni posa.
     /// I due livelli da lontano li ricava Unity togliendo triangoli, così le pose valgono per tutti e tre.
     /// </summary>
-    [ScriptedImporter(2, "persona")]
+    [ScriptedImporter(3, "persona")]
     public sealed class PersonaImporter : ScriptedImporter
     {
         const int Largo = 2048;
@@ -72,7 +72,7 @@ namespace Arrg.Officina
             Vector3 Posto(int posa, int p) { var da = (posa * punti + p) * 3; return new Vector3(-(basso.x + posti[da] / 65535f * ampio.x), basso.y + posti[da + 1] / 65535f * ampio.y, basso.z + posti[da + 2] / 65535f * ampio.z); }
             var P = Enumerable.Range(0, vertici).Select(i => Posto(0, punto[i])).ToArray();
             var N = Enumerable.Range(0, vertici).Select(i => { var da = punto[i] * 3; return new Vector3(-versi[da], versi[da + 1], versi[da + 2]).normalized; }).ToArray();
-            var U = Enumerable.Range(0, vertici).Select(i => new Vector2(uv[i * 2] / 65535f, 1 - uv[i * 2 + 1] / 65535f)).ToArray();
+            var U = Enumerable.Range(0, vertici).Select(i => new Vector2(uv[i * 2] / 65535f, uv[i * 2 + 1] / 65535f)).ToArray();
             var T = new int[indici];
             for (var i = 0; i < indici; i += 3) { T[i] = lista[i]; T[i + 1] = lista[i + 2]; T[i + 2] = lista[i + 1]; }
 

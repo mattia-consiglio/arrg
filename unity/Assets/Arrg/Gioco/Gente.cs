@@ -17,7 +17,7 @@ namespace Arrg.Gioco
         const double Raggio = 110;
         const float CampoMassimo = 230;
         /// <summary>Millesimi di secondo da spendere in un fotogramma per rimettersi in pari.</summary>
-        const float Pazienza = .003f;
+        public float pazienza = .003f;
 
         sealed class Paese { public Townsfolk gente; public Owner padrone; public int opere; public bool pronto; }
         sealed class Terra { public Isola isola; public Crowd folla = new Crowd(); public Paese[] paesi; public List<Wagon> carretti; public Owner[] bandiere; }
@@ -73,7 +73,7 @@ namespace Arrg.Gioco
             Visibili = 0;
             tempo += dt;
             if (vista.Campo > CampoMassimo || vista.Mappa > .6f) return;
-            var fine = Time.realtimeSinceStartup + Pazienza;
+            var fine = Time.realtimeSinceStartup + pazienza;
             var qui = vista.Centro;
             foreach (var mare in mari.mari)
             {

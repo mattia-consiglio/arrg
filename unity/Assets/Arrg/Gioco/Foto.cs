@@ -79,11 +79,12 @@ namespace Arrg.Gioco
                 vista.mappa = false; vista.trascina = true; vista.segue = false;
                 vista.altezza = pezzi.Length > 2 ? int.Parse(pezzi[2]) : 7;
                 Pt? trovato = null;
-                for (var giro = 0; giro < 4 && trovato == null; giro++)
-                    foreach (var p in gioco.world.ports.Where(p => p.sea == mio.sea))
+                partita.gente.pazienza = .05f;
+                for (var giro = 0; giro < 2 && trovato == null; giro++)
+                    foreach (var p in gioco.world.ports.Where(p => p.sea == mio.sea).OrderBy(p => M.Distance(p.dock, vista.centro)))
                     {
                         vista.centro = p.dock;
-                        for (var t = 0f; t < 1.2f && trovato == null; t += Time.unscaledDeltaTime) { trovato = pezzi[0] == "carretto" ? partita.gente.TrovaCarretto() : partita.gente.Trova(pezzi[0], partita.cielo.Buio); yield return null; }
+                        for (var t = 0f; t < 2.5f && trovato == null; t += Time.unscaledDeltaTime) { trovato = pezzi[0] == "carretto" ? partita.gente.TrovaCarretto() : partita.gente.Trova(pezzi[0], partita.cielo.Buio); yield return null; }
                         if (trovato != null) break;
                     }
                 if (trovato == null) { testo.Append(c + ": non trovato\n"); continue; }

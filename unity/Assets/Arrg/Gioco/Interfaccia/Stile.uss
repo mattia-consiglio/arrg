@@ -1,6 +1,7 @@
 /* Aspetto delle schede: pergamena, inchiostro e oro. Le misure valgono quanto un punto dei telefoni. */
 :root {
     -unity-font-definition: url("project://database/Assets/Generati/Carattere.asset");
+    -unity-text-generator: standard; /* il carattere è già tutto nel foglio: quello nuovo non lo accetta */
     --inchiostro: #2a1a10; --carta: #f3e4c1; --carta-scura: #dcc693; --rosso: #b93a26; --oro: #f2c14e; --verde: #4f9d4b; --mare: #0a3550;
 }
 .strato { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
