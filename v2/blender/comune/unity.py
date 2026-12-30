@@ -99,7 +99,7 @@ def vele(p, T, quale):
         colonne.append((righe, tagli))
     usate = sum(len(c[0]) - 1 - len(c[1]) for c in colonne); assert usate == sum(len(q) - 1 for q in Q), ('riquadri persi', usate)
     # ogni vela sceglie le righe una volta sola per tutte le sue colonne: se due vicine piegano in punti diversi si apre uno strappo
-    passi = 3 if quale == 1 else 2; scelte = []; base = []; lati = {}; vela_ = list(range(len(colonne)))
+    passi = 4 if quale == 1 else 3; scelte = []; base = []; lati = {}; vela_ = list(range(len(colonne)))
     def capo(i):
         while vela_[i] != i: i = vela_[i]
         return i
@@ -134,6 +134,14 @@ def guscio(P, T, giri, fette):
         Z += [(0, v(1, k + 1), v(1, k)), (n, v(giri - 1, k), v(giri - 1, k + 1))]
         for i in range(1, giri - 1): u = i % 2; Z += [(v(i, k), v(i, k + 1), v(i + 1, k + u)), (v(i + 1, k + u), v(i, k + 1), v(i + 1, k + 1 + u))] if u else [(v(i, k), v(i, k + 1), v(i + 1, k)), (v(i + 1, k), v(i, k + 1), v(i + 1, k + 1))]
     return c + D * g[:, None] * h, np.array(Z)
+def posa(p, T, tela, alto):
+    """Lo stemma è una pezza appoggiata alla vela: se la vela cambia forma deve seguirla, sennò ci finisce dietro e da lontano sparisce. Rende la pezza posata e ciò che sulle vele non sta (le bandiere)."""
+    from mathutils.bvhtree import BVHTree
+    P, N = p['P'].copy(), p['N']; u = np.unique(T)
+    if not len(T) or not len(tela): return dict(p, T=T[:0]), T
+    b = BVHTree.FromPolygons(P.tolist(), tela.tolist()); q = [b.find_nearest(tuple(P[i])) for i in u]; d = np.full(len(P), 9.); d[u] = [x[3] for x in q]; k = pezzi(P, T, np.sign(N @ np.array([.31, .17, .93]))[:, None]); lontano = np.zeros(k.max() + 1); np.maximum.at(lontano, k, d[T].max(1)); su = lontano[k] < .45
+    for i, x in zip(u, q): n = np.array(x[1]); n = n if n @ N[i] > 0 else -n; P[i] = np.array(x[0]) + n * alto
+    return dict(p, P=P, T=T[su]), T[~su]
 def punte(p):
     """In punta a una vela a triangolo la tela è larga zero e la luce del vertice è a caso: da lontano annerisce tutta la punta. La prende dagli altri due."""
     P, N, T = p['P'], p['N'].copy(), p['T'][p['K'][p['T'][:, 0]] == 2]
@@ -155,23 +163,24 @@ def livello(p, quale, seme=3, intero=None, nave=False, fanali=()):
     P, T = p['P'], p['T']; fo = np.isin(p['K'][T[:, 0]], FOGLIE); misura = np.linalg.norm(P[T].reshape(-1, 3).max(0) - P[T].reshape(-1, 3).min(0)); esce = []; S = T[~fo]
     if intero is not None: esce.append(dict(p, T=T[intero])); S = T[~fo & ~intero]
     if nave:
-        te = p['K'][S[:, 0]] == 2; R, fatti = vele(p, S[te], quale); esce.append(dict(p, T=R)); S = np.concatenate([S[~te], S[te][~fatti]])
+        te = p['K'][S[:, 0]] == 2; R, fatti = vele(p, S[te], quale); esce.append(dict(p, T=R)); stemma, resto = posa(p, S[te][~fatti], R, .02 if quale == 1 else .05); esce.append(stemma); S = np.concatenate([S[~te], resto])
     if len(S):
         if nave and quale == 2:  # da lontano la grata del boccaporto è un foglio bruno dentro la sua cornice: il buio di sotto, senza grata, taglia le assi del ponte e sembra accartocciato
             buio = S[(p['A'][S[:, 0], :3].max(1) < .1) & (p['N'][S[:, 0], 1] > .95) & (p['K'][S[:, 0]] == 0)]; u = np.unique(buio)
             if len(u): P = P.copy(); A = p['A'].copy(); P[u, 1] += .055; A[u, :3] = (.27, .17, .11); p = dict(p, P=P, A=A)
         S = S[in_vista(P, S)] if len(S) < 60000 and p['pose'] is None else S
-        k = pezzi(P, S); X = P[S].reshape(-1, 3); kk = np.repeat(k, 3); lo, hi = np.full((k.max() + 1, 3), 1e9), np.full((k.max() + 1, 3), -1e9); np.minimum.at(lo, kk, X); np.maximum.at(hi, kk, X); gr = np.linalg.norm(hi - lo, axis=1); tieni = gr[k] > (min(misura * .018, .30) if quale == 1 else min(misura * .065, 1.1) if misura > 5.5 else misura * .15)
+        k = pezzi(P, S); X = P[S].reshape(-1, 3); kk = np.repeat(k, 3); lo, hi = np.full((k.max() + 1, 3), 1e9), np.full((k.max() + 1, 3), -1e9); np.minimum.at(lo, kk, X); np.maximum.at(hi, kk, X); gr = np.linalg.norm(hi - lo, axis=1); tieni = gr[k] > (min(misura * .018, .30) if quale == 1 else min(misura * .065, .7 if nave else 1.1) if misura > 5.5 else misura * .15)
         for q in fanali: tieni |= (np.maximum(np.maximum(lo - q, q - hi), 0).max(1) < .30)[k] & (gr[k] < 2)  # l'asta e la cupola restano: senza, la lanterna è sospesa in aria
         if nave and quale == 2 and len(u): b0, b1 = P[u].min(0), P[u].max(0); tieni |= ((np.maximum(np.maximum(lo - b1, b0 - hi), 0).max(1) < .1) & (lo > b0 - .2).all(1) & (hi < b1 + .2).all(1) & (gr > (b1 - b0).max() * .6) & (np.bincount(k) >= 2) & (np.ptp(np.stack([lo, hi]), 0)[:, 1] > .1))[k]
+        if nave and quale == 2: tieni |= (gr[k] > .6) & (p['K'][S[:, 0]] == 3)  # i cannoni: senza, la murata è un muro
         if tieni.sum() > 40: S = S[tieni]
         k = pezzi(P, S, np.where(p['K'][:, None] == 2, np.sign(p['N'] @ np.array([.31, .17, .93]))[:, None], 0)); n = np.bincount(k);  # le due facce di una vela sono due pezzi: saldate insieme non si semplificano
         quota = .40 if quale == 1 else .13; esce.append(dict(p, T=S[n[k] <= 24]))  # scatole e assi hanno già il minimo: togliendo ancora si rompono
         area = lambda P, T: np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1).sum()
         for c in np.nonzero(n > 24)[0]:  # ogni pezzo per conto suo: se perde ingombro o superficie, si toglie di meno
-            T1 = S[k == c]; X = P[T1].reshape(-1, 3); d = np.linalg.norm(np.ptp(X, 0)); r = max(quota * (1.5 if d > misura * .5 else 1), (14 if misura > 5.5 or quale == 1 else 10) / len(T1)); buono = None; tela = (p['K'][T1[:, 0]] == 2).all(); sasso = tela or (p['K'][T1[:, 0]] == 17).all(); lasco = sasso or (misura < 5.5 and quale == 2)  # sulle rocce e sulle cose piccole da lontano si può sbagliare di più
+            T1 = S[k == c]; X = P[T1].reshape(-1, 3); d = np.linalg.norm(np.ptp(X, 0)); scafo = nave and d > misura * .3; r = max((.40 if scafo else quota) * (1.5 if d > misura * .5 else 1), (14 if misura > 5.5 or quale == 1 else 10) / len(T1)); buono = None; tela = (p['K'][T1[:, 0]] == 2).all(); sasso = tela or (p['K'][T1[:, 0]] == 17).all(); lasco = sasso or (misura < 5.5 and quale == 2)  # sulle rocce e sulle cose piccole da lontano si può sbagliare di più
             while r < .95 and buono is None:
-                q = sfoltisci(dict(p, T=T1), r); X2 = q['P']; ok = len(X2) and np.abs(np.r_[X2.min(0) - X.min(0), X2.max(0) - X.max(0)]).max() < d * (.05 if tela else .12 if sasso else .04 if lasco else .06) and (.94 if tela else .70 if sasso else .88 if lasco else .90) < area(X2, q['T']) / area(P, T1) < 1.12 and fedele(p, T1, q, d * (.02 if quale == 1 else .04) * (2.5 if lasco else 1), sasso, .025 if nave else .10); buono = q if ok else None; r *= 1.7
+                q = sfoltisci(dict(p, T=T1), r); X2 = q['P']; ok = len(X2) and np.abs(np.r_[X2.min(0) - X.min(0), X2.max(0) - X.max(0)]).max() < d * (.05 if tela else .12 if sasso else .04 if lasco else .06) and (.94 if tela else .70 if sasso else .88 if lasco else .90) < area(X2, q['T']) / area(P, T1) < 1.12 and fedele(p, T1, q, d * (.02 if quale == 1 or scafo else .04) * (2.5 if lasco else 1) * (.2 if scafo else 1), sasso, (.008 if scafo else .025) if nave else .10); buono = q if ok else None; r *= 1.7
             esce.append(buono or dict(p, T=T1))
     if fo.any():  # le fronde: se ne tengono meno, più grandi, così la chioma non si svuota
         F = T[fo]; k = pezzi(P, F); n = k.max() + 1; r = np.random.RandomState(seme).permutation(n); quota, cresce = ((.55, 1.25) if quale == 1 else (.28, 1.6)) if n > 45 else ((.75, 1.12) if quale == 1 else (.5, 1.4)) if n > 6 else (1, 1); F = F[r[k] < max(1, n * quota)]; k = pezzi(P, F); v = np.zeros(len(P), int); v[F.reshape(-1)] = np.repeat(k, 3); u = np.unique(F); c = np.zeros((k.max() + 1, 3)); m = np.bincount(v[u], minlength=len(c))[:, None]; np.add.at(c, v[u], P[u]); c /= np.maximum(m, 1); P2 = P.copy(); P2[u] = c[v[u]] + (P[u] - c[v[u]]) * cresce; esce.append(dict(p, P=P2, T=F))
