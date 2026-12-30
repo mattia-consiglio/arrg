@@ -73,7 +73,7 @@ def pozzo(p):
     kk = np.repeat(k, 3); Y = X.reshape(-1, 3); lo, hi = np.full((m, 3), 1e9), np.full((m, 3), -1e9); np.minimum.at(lo, kk, Y); np.maximum.at(hi, kk, Y); grande = np.linalg.norm(hi - lo, axis=1) > .1 * np.linalg.norm(np.ptp(P[T].reshape(-1, 3), 0))
     return (((q(N[:, 1]) > .35) | (q(-N[:, 0] * np.sign(X[:, :, 0].mean(1))) > .5) | (q(np.abs(N[:, 2])) > .5) & ((q(X[:, :, 2].mean(1)) < X[:, :, 2].min() + 1.4) | (q(np.abs(N[:, 2])) > .95))) & grande & (q(np.isin(p['K'][T[:, 0]], (1, 6)) * 1.) > .5))[k]
 def vele(p, T, quale):
-    """Le vele non passano dal decimatore, che spezza strisce e bordi in triangoli a caso. Sono già colonne di riquadri: si tengono le colonne dove cambia il colore e si tolgono righe. Rende i triangoli rifatti e quali di quelli dati ha usato."""
+    """Le vele non passano dal decimatore, che spezza strisce e bordi in triangoli a caso. Sono già colonne di riquadri: si tengono le colonne dove cambia il colore e si tolgono righe. Il colore vero lo dà la zona (A[8]: 1 tela, 2 striscia, 3 emblema), che il gioco dipinge: un triangolo non ne ha mai due. Rende i triangoli rifatti e quali di quelli dati ha usato."""
     P, A = p['P'], p['A']; e = np.arange(T.max() + 1)
     while True:
         m = e[T].min(1); v = e.copy(); [np.minimum.at(v, T[:, i], m) for i in range(3)]; v = v[v]
@@ -85,7 +85,7 @@ def vele(p, T, quale):
         for f in dict(((4, [(2, 2)]), (6, [(2, 2, 2)]), (3, [(1, 2), (2, 1)]), (5, [(1, 2, 2), (2, 2, 1)]))).get(len(q), []):  # in punta a una vela a triangolo una riga è un punto solo
             z = np.r_[0, np.cumsum(f)]; R = [q[a:b] for a, b in zip(z[:-1], z[1:])]
             if [int(np.isin(T[di == u], np.r_[a, b]).all(1).sum()) for a, b in zip(R[:-1], R[1:])] == [len(a) + len(b) - 2 for a, b in zip(R[:-1], R[1:])]: Q.append([(a[0], a[-1]) for a in R]); fatti |= di == u; break
-    k = lambda v: tuple(np.round(P[v], 3)) ; pari = lambda a, b: k(a) == k(b) and np.abs(A[a, :3] - A[b, :3]).max() < .06
+    k = lambda v: tuple(np.round(P[v], 3)) ; pari = lambda a, b: k(a) == k(b) and np.abs(A[a, :3] - A[b, :3]).max() < .06 and A[a, 8] == A[b, 8]
     giu = {}; [giu.setdefault((k(q[0][0]), k(q[0][1])), []).append(i) for i, q in enumerate(Q)]; su = {(k(q[-1][0]), k(q[-1][1])) for q in Q}; colonne = []
     for i, q in enumerate(Q):
         if (k(q[0][0]), k(q[0][1])) in su and k(q[0][0]) != k(q[0][1]): continue
