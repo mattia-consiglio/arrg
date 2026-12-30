@@ -513,6 +513,8 @@ namespace Arrg.Regole.Isole
             return true;
         }
 
+        /// <summary>Il posto tenuto da parte per il magazzino.</summary>
+        Block berth;
         void Put(Block b, Circle yard) { bodies.Add(b); yards.Add(yard); }
 
         /// <summary>Dal posto preferito in fuori, a cerchi.</summary>
@@ -570,6 +572,21 @@ namespace Arrg.Regole.Isole
                 flats.Add(new Flat { x = q.annex.spot.x, z = q.annex.spot.z, r = AnnexRoom, site = true, port = q.port, quarter = q });
                 var body = new Block(model, q.annex.spot, yaw);
                 Put(body, Ahead(body, yaw, 2.6));
+            }
+            // Su un'isoletta con un porto solo il magazzino prende posto prima del resto: è il più grande, dopo non ci starebbe.
+            if (Hedged && quarters.Count == 1)
+            {
+                var q = quarters[0];
+                foreach (var (inland, side) in Around((20, 14), 60))
+                {
+                    if (inland < 9) continue;
+                    var b = new[] { 0, 0.4, -0.4, 0.8, -0.8 }.Select(more => new Block("edifici/magazzino1", q.At(inland, side), Showing(q.port.dockHeading + more)))
+                        .FirstOrDefault(o => Fits(o, new Circle(Facing(o.at, o.yaw, 0, 6.2), 1.8), 1.6));
+                    if (b == null) continue;
+                    Put(b, new Circle(Facing(b.at, b.yaw, 0, 6.2), 1.8));
+                    berth = b;
+                    break;
+                }
             }
             foreach (var q in quarters)
             {
@@ -988,7 +1005,14 @@ namespace Arrg.Regole.Isole
                 var gate = GateOf(q);
                 var nearby = roads.Where(r => r.a == q || r.b == q).SelectMany(r => r.path).Where(p => M.Distance(p, gate) > 14 && M.Distance(p, gate) < 34).ToList();
                 var around = new[] { (20, 14), (20, -14), (27, 15), (27, -16), (38, 14), (38, -14), (11, 14), (11, -14) }.Select(s => q.At(s.Item1, s.Item2)).ToList();
-                q.depot = MakeDepot(nearby) ?? MakeDepot(around);
+                if (berth != null)
+                {
+                    bodies.Remove(berth); pads.RemoveAll(p => M.Distance(p.at, berth.at) < 0.01);
+                    var yard = Facing(berth.at, berth.yaw, 0, 6.2);
+                    yards.RemoveAll(c => M.Hypot(c.x - yard.x, c.z - yard.z) < 0.01);
+                    q.depot = Raise(berth.at, berth.yaw, yard);
+                }
+                q.depot ??= MakeDepot(nearby) ?? MakeDepot(around);
                 // Se lì non c'è posto si cerca più lontano, tutt'attorno al paese.
                 for (var ring = 10; Newer && q.depot == null && ring < 140; ring += 7)
                     q.depot = MakeDepot(Enumerable.Range(0, 16).Select(i => new Pt(gate.x + Math.Sin(i * Math.PI / 8) * (ring % 70), gate.z + Math.Cos(i * Math.PI / 8) * (ring % 70))).Where(p => Coast(p.x, p.z).inland > 2).ToList(), ring >= 70);
@@ -1006,6 +1030,20 @@ namespace Arrg.Regole.Isole
                             if (Fits(new Block("edifici/magazzino1", p, yaw), new Circle(yard, 1.4), 1.2)) q.depot = Raise(p, yaw, yard);
                         }
                         if (q.depot != null) break;
+                    }
+                    if (Hedged && q.depot == null)
+                    {
+                        // Più stretto di così no: allora ci si serve dal magazzino del porto più vicino a cui si arriva a piedi.
+                        var tight = spots.OrderBy(p => M.Distance(p, gate)).FirstOrDefault(p => Fits(new Block("edifici/magazzino1", p, Viewer), new Circle(Facing(p, Viewer, 0, 6.2), 1.4), 0.8, 1.2));
+                        if (M.Hypot(tight.x, tight.z) > 0) q.depot = Raise(tight, Viewer, Facing(tight, Viewer, 0, 6.2));
+                        else
+                            foreach (var o in quarters.Where(o => o.depot != null && o.port.owner == q.port.owner).OrderBy(o => M.Distance(o.depot.yard, gate)))
+                            {
+                                var way = trails.Path(gate, o.depot.yard);
+                                if (Trails.Measure(way) > 90 || way.Exists(p => Coast(p.x, p.z).inland < 1)) continue;
+                                q.depot = o.depot;
+                                break;
+                            }
                     }
                 }
                 if (q.depot == null) continue;

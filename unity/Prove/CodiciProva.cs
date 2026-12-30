@@ -35,17 +35,19 @@ namespace Prove
 
         static string Una(string codice, int giorni)
         {
-            var r = Recipe.Read(codice, out _);
-            if (r == null) return codice + " non si legge";
-            if (Environment.GetEnvironmentVariable("COMERA") == null) r.rules = Recipe.Generator;
-            var costa = Shore.Found(1, 1, true, null, r);
-            var terra = new Land(costa.islands[0], costa.ports);
+            // "vera 12/3" è la terza isola della partita 12, come le chiama la serie.
+            var vera = codice.StartsWith("vera ") ? codice.Substring(5).Split('/').Select(int.Parse).ToArray() : null;
+            var r = vera != null ? null : Recipe.Read(codice, out _);
+            if (r == null && vera == null) return codice + " non si legge";
+            if (r != null && Environment.GetEnvironmentVariable("COMERA") == null) r.rules = Recipe.Generator;
+            var costa = vera != null ? Shore.Found(1, vera[0], true, null, null, Island.NewestRules) : Shore.Found(1, 1, true, null, r);
+            var terra = new Land(costa.islands[vera == null ? 0 : vera[1] - 1], costa.ports);
             if (Environment.GetEnvironmentVariable("SEGUI") is string segui) { Segui(terra, double.Parse(segui)); return ""; }
             var difetti = Inspector.Look(terra);
             var mezzi = new List<Flaw>();
             difetti.AddRange(Inspector.Live(terra, Inspector.WholeDay + (giorni - 1) * Monsters.Day, null, mezzi));
             var carri = Wagon.Of(terra, new Crowd());
-            return $"{r.Code}: {costa.ports.Count} porti ({r.Left} non ci stavano), carretti {carri.Count}, difetti {difetti.Count}, mezzi difetti {mezzi.Count}, blocchi {terra.crags.Count}\n" + string.Join("", difetti.Concat(mezzi.Take(4)).Select(f => $"   {f.after:0} {Inspector.NameOf(f.kind)} ({f.at.x:0}, {f.at.z:0}): {f.text}\n"));
+            return $"{(r == null ? codice : r.Code)}: {terra.quarters.Count} porti ({r?.Left ?? 0} non ci stavano), carretti {carri.Count}, difetti {difetti.Count}, mezzi difetti {mezzi.Count}, blocchi {terra.crags.Count}\n" + string.Join("", difetti.Concat(mezzi.Take(4)).Select(f => $"   {f.after:0} {Inspector.NameOf(f.kind)} ({f.at.x:0}, {f.at.z:0}): {f.text}\n"));
         }
     }
 }

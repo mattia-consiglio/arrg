@@ -253,6 +253,13 @@ namespace Arrg.Regole.Isole
             Go(until);
             // Prima chi lavora, che non si può spostare.
             foreach (var p in people.OrderByDescending(p => p.Busy)) { p.Catch(clock, this); Crowd.Mark(time, p); }
+            // E se in un punto sono già in tanti, gli altri cominciano da casa e ci arrivano a poco a poco.
+            foreach (var p in people)
+            {
+                if (p.hidden) continue;
+                var near = people.Where(o => !o.hidden && !o.crowded && M.Distance(o.At, p.At) < 7).OrderBy(o => o.Busy).ToList();
+                for (var i = 0; i < near.Count - 4 && !near[i].Busy; i++) near[i].crowded = true;
+            }
             for (var i = 0; i < people.Count; i++) if (people[i].crowded && houses.Count > 0) { var home = houses[i % houses.Count]; people[i].Home(home.inner, home.door, this); }
         }
 
@@ -1083,7 +1090,7 @@ namespace Arrg.Regole.Isole
             yield return Act.Do(Gesture.Fill, 2, At(to + 1));
             leaves.Clear();
             me.load = Load.Litter;
-            yield return Act.To(Dry(26, 11));
+            yield return Act.To(Meadow(() => Dry(24 + random.NextDouble() * 6, 10 + random.NextDouble() * 4)));
             me.load = Load.None;
             yield return Act.Do(Gesture.Drop, 1.6);
         }
