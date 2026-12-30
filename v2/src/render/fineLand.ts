@@ -101,11 +101,11 @@ const surface = (shader: Shader) => {
 		.replace(
 			'#include <lights_phong_fragment>',
 			`#include <lights_phong_fragment>
-			// Il cangiante è solo nel riflesso: verde di fronte, blu e viola dove la pelle gira via. Il ventre, meno verde, non brilla.
+			// La squama è azzurra, il riflesso metallico è verde, verde acqua dove la pelle gira via. Il ventre, meno verde, non brilla.
 			if (iridescent) {
 				float away = 1.0 - abs(normal.z);
-				vec3 hue = mix(vec3(0.10, 0.95, 0.35), vec3(0.04, 0.50, 1.0), smoothstep(0.2, 0.6, away));
-				hue = mix(hue, vec3(0.55, 0.16, 1.0), smoothstep(0.6, 0.95, away));
+				vec3 hue = mix(vec3(0.12, 1.0, 0.36), vec3(0.05, 0.90, 0.50), smoothstep(0.2, 0.6, away));
+				hue = mix(hue, vec3(0.05, 0.60, 0.80), smoothstep(0.6, 0.95, away));
 				material.specularColor = mix(material.specularColor, hue * 1.5, smoothstep(0.55, 0.40, vColor.r / max(vColor.g, 1e-4)));
 				material.specularShininess = 14.0;
 			}`,
