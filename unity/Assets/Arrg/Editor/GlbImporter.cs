@@ -17,7 +17,7 @@ namespace Arrg.Officina
     /// Legge i .glb di Blender. Ogni nodo "_LOD0/1/2" diventa una maglia con al massimo cinque pezzi: tutte le materie
     /// opache stanno in uno solo, perché il numero della materia è scritto in ogni punto. X e V si capovolgono.
     /// </summary>
-    [ScriptedImporter(4, "glb")]
+    [ScriptedImporter(6, "glb")]
     public sealed class GlbImporter : ScriptedImporter
     {
         const float Casella = 0.25f, Basso = 0.35f, Alto = 1.7f;
@@ -106,6 +106,8 @@ namespace Arrg.Officina
             if (pose > 0) Pose(ctx, m, sposta, volge, voce);
             m.luci = voce["luci"].Items.Select(l => new Lume { posto = V(l["posto"]), verso = V(l["verso"]), area = (float)l["area"].Number() }).ToArray();
             m.fuochi = voce["fuochi"].Items.Select(f => new Fuoco { posto = V(f), largo = (float)f.Items[4].Number(), alto = (float)f.Items[6].Number() }).ToArray();
+            m.tempi = voce["animazione"]["tempi"].Items.Select(t => (float)t.Number()).ToArray();
+            m.colpi = voce["colpi"].Items.Select(c => new Bersaglio { t = (float)c["t"].Number(), posto = V(c["posto"]), acqua = c["acqua"].Flag }).ToArray();
             var nave = voce["nave"].Items;
             m.naveSposta = nave.Select(V).ToArray();
             m.naveGira = nave.Select(n => new Vector3((float)n.Items[3].Number(), (float)n.Items[4].Number(), (float)n.Items[5].Number())).ToArray();
@@ -193,8 +195,40 @@ namespace Arrg.Officina
             }
             mesh.Optimize();
             mesh.UploadMeshData(false);
+            if (impronta && Fumanti.Any(f => impronta.nome.StartsWith("edifici/" + f))) impronta.camino = Camino(P);
+            if (impronta && impronta.nome.StartsWith("navi/")) (impronta.fianchi, impronta.scafo, impronta.ponte) = Fianchi(P, pezzi.Values.SelectMany(l => l).ToList());
             if (impronta) impronta.impronta = Impronta(P, pezzi.Values.SelectMany(l => l).ToList());
             return new Livello { maglia = mesh, materie = pezzi.Keys.Select(k => (Materia)k).ToArray() };
+        }
+
+        static readonly string[] Fumanti = { "casa", "distilleria", "forno", "fonderia", "arsenale", "affumicatoio", "zecca" };
+
+        /// <summary>Quanto è largo lo scafo dalla poppa alla prua, senza contare vele e pennoni, e a che altezza sta il ponte.</summary>
+        static (float[] fianchi, Vector2 scafo, float ponte) Fianchi(List<Vector3> p, List<int> t)
+        {
+            var legno = p.Where(v => v.y > .2f && v.y < 1.6f).ToList();
+            var scafo = new Vector2(legno.Min(v => v.z), legno.Max(v => v.z));
+            var fianchi = new float[16];
+            foreach (var v in legno) { var i = Mathf.Clamp((int)(Mathf.InverseLerp(scafo.x, scafo.y, v.z) * 16), 0, 15); fianchi[i] = Mathf.Max(fianchi[i], Mathf.Abs(v.x)); }
+            for (var i = 1; i < 16; i++) if (fianchi[i] == 0) fianchi[i] = fianchi[i - 1];
+            // Il ponte è il piano più esteso a mezza nave.
+            var piani = new float[60];
+            for (var i = 0; i < t.Count; i += 3)
+            {
+                Vector3 a = p[t[i]], b = p[t[i + 1]], c = p[t[i + 2]], n = Vector3.Cross(b - a, c - a), m = (a + b + c) / 3;
+                if (Mathf.Abs(n.y) < n.magnitude * .95f || m.y < .3f || m.y > 6 || Mathf.Abs(m.z) > (scafo.y - scafo.x) * .25f) continue;
+                piani[(int)(m.y * 10) % 60] += n.magnitude;
+            }
+            return (fianchi, scafo, (System.Array.IndexOf(piani, piani.Max()) + .5f) / 10);
+        }
+
+        /// <summary>La cima più alta che sia stretta come un camino. Se in alto c'è il colmo del tetto non è un camino.</summary>
+        static Vector3 Camino(List<Vector3> p)
+        {
+            var alto = p.Max(v => v.y);
+            var cima = p.Where(v => v.y > alto - .3f).ToList();
+            var (da, a) = (new Vector2(cima.Min(v => v.x), cima.Min(v => v.z)), new Vector2(cima.Max(v => v.x), cima.Max(v => v.z)));
+            return Mathf.Max(a.x - da.x, a.y - da.y) > 2 ? Vector3.zero : new Vector3((da.x + a.x) / 2, alto, (da.y + a.y) / 2);
         }
 
         /// <summary>Le caselle toccate dai triangoli tra le ginocchia e la testa di chi cammina.</summary>

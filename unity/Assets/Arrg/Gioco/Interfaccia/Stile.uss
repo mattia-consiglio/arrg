@@ -157,11 +157,11 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .unity-scroll-view__vertical-scroller .unity-base-slider__dragger { width: 7px; border-radius: 4px; background-color: #a9793f; border-width: 0; left: 0; margin: 0; }
 
 /* Scritte sul mare */
-.cartello { position: absolute; left: 0; top: 0; width: 0; height: 0; align-items: center; justify-content: flex-end; }
+.cartello { position: absolute; left: -120px; top: -90px; width: 240px; height: 90px; align-items: center; justify-content: flex-end; }
 .cartello > * { flex-shrink: 0; }
 .cartello Label { white-space: nowrap; -unity-text-align: middle-center; color: #fff6dc; font-size: 12px; -unity-text-outline-width: 1px; -unity-text-outline-color: rgba(20, 12, 6, 0.9); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
 .cartello .cartello-nome { -unity-font-style: bold; font-size: 13px; }
-.cartello .cartello-sotto { font-size: 11px; }
+.cartello .cartello-sotto { font-size: 12px; -unity-font-style: bold; -unity-text-outline-width: 0.4px; }
 .cartello-icona { width: 28px; height: 28px; }
 .vita { width: 54px; height: 6px; border-radius: 3px; background-color: rgba(30, 16, 8, 0.8); overflow: hidden; border-width: 1px; border-color: rgba(20, 12, 6, 0.9); }
 .vita > * { height: 100%; background-color: #61c15b; }
@@ -170,7 +170,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .arrabbiata .cartello-nome { color: #ff7a5c; }
 .mia .cartello-nome { color: #c7f0b5; }
 .in-mappa .vita { display: none; }
-.in-mappa { justify-content: flex-start; padding-top: 0; }
+.cartello.in-mappa { top: 0; justify-content: flex-start; padding-top: 0; }
 .porto.mio .cartello-nome { color: #ffe08a; }
 .porto.nemico .cartello-nome { color: #ffb9a6; }
 .tappa .cartello-nome { color: #ffffff; font-size: 15px; }

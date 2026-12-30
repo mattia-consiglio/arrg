@@ -33,6 +33,54 @@ namespace Arrg.Gioco
             if (r != null) gioco.SetStops(r.id, new System.Collections.Generic.List<Stop> { Itinerary.StopAt(tuoi[0]), Itinerary.StopAt(tuoi[1]) });
         }
 
+        static readonly string[] Mostri = { "granchio", "squalo", "polpo", "medusa", "pescatrice", "serpente", "kraken" };
+
+        IEnumerator Lotta(string[] come, string dove, StringBuilder testo)
+        {
+            var (gioco, vista) = (partita.gioco, partita.vista);
+            var io = gioco.Player;
+            gioco.SetHour(come.Length > 1 ? int.Parse(come[1]) : 13);
+            gioco.SetLevel(14);
+            foreach (var g in Data.Supplies) io.cargo[g] = 40;
+            vista.mappa = false; vista.trascina = true; vista.segue = false; vista.altezza = come.Length > 2 ? int.Parse(come[2]) : 34;
+            var quale = System.Array.IndexOf(Mostri, come[0]);
+            Ship altro;
+            if (quale >= 0)
+            {
+                var covo = gioco.world.lairs.OrderBy(c => M.Distance(c.At, io.At)).First();
+                gioco.lairs.Call(covo, Category.Crab + quale);
+                altro = gioco.world.ShipBy(covo.shipId);
+            }
+            else altro = gioco.world.ships.Where(n => n.owner == Owner.Enemy && !n.IsBeast && n.category != Category.Tower && n.category != Category.Boss).OrderByDescending(n => n.level).First();
+            // Accanto, di fianco, in acqua libera.
+            var meglio = Enumerable.Range(0, 16).Select(i => new Pt(altro.x + System.Math.Sin(i * .3927) * 20, altro.z + System.Math.Cos(i * .3927) * 20)).OrderByDescending(p => Geo.ShoreDistance(gioco.world.islands, p)).First();
+            (io.x, io.z, io.docked, io.dockPort, io.speed) = (meglio.x, meglio.z, false, null, 0);
+            io.path.Clear();
+            gioco.shelter = 0;
+            gioco.Attack(altro.id);
+            var (inizio, fatte, prossima, colpi) = (Time.time, 0, 0f, 0);
+            while (Time.time - inizio < 45 && fatte < 6)
+            {
+                io.hp = Data.StatsFor(io).maxHp * (come[0] == "brucia" ? .25 : 1);
+                if (altro.hp > 0 && come[0] != "affonda") altro.hp = Data.StatsFor(altro).maxHp; else if (altro.hp > 1) altro.hp = 1;
+                vista.centro = new Pt((io.x + altro.x) / 2, (io.z + altro.z) / 2);
+                var moto = partita.navi.Di(altro.id);
+                var via = quale >= 0 ? moto != null && moto.secondi > .05f : gioco.world.shots.Count > 0;
+                if (fatte == 0 && via && prossima == 0) prossima = Time.time;
+                if (prossima > 0 && Time.time >= prossima)
+                {
+                    yield return new WaitForEndOfFrame();
+                    var foto = ScreenCapture.CaptureScreenshotAsTexture();
+                    File.WriteAllBytes(Path.Combine(dove, $"lotta_{come[0]}_{fatte++}.jpg"), foto.EncodeToJPG(88));
+                    Destroy(foto);
+                    prossima = Time.time + (quale == 1 || quale == 4 ? .22f : .42f);
+                    if (moto != null) testo.Append($"{come[0]} rollio {partita.navi.Di(io.id)?.colpo:0.00} cannoni {Data.StatsFor(io).cannons:0} {moto.secondi:0.00} avanti {moto.avanti:0.0} volge {moto.volge:0.00} distacco {(quale >= 0 ? Assaults.GapTo(altro, io).gap : 0):0.0}\n");
+                }
+                yield return null;
+            }
+            if (fatte == 0) testo.Append($"{come[0]}: nessun attacco in 45 s, distanza {M.Distance(io.At, altro.At):0}\n");
+        }
+
         IEnumerator Start()
         {
             var dove = Opzioni.Testo("foto");
@@ -95,6 +143,8 @@ namespace Arrg.Gioco
                 Destroy(foto);
                 testo.Append($"{c}: {partita.gente.Visibili} persone, {partita.folla.Triangoli / 1000} mila triangoli, {1 / Time.smoothDeltaTime:0} fps\n");
             }
+            // "-lotte granchio,cannoni:23": una battaglia vera, in sei foto dal primo colpo.
+            foreach (var l in Opzioni.Testo("lotte")?.Split(',') ?? new string[0]) yield return Lotta(l.Split(':'), dove, testo);
             // "-schede nave,porto.negozio": una foto per scheda, su una partita già avviata.
             var schede = Opzioni.Testo("schede")?.Split(',') ?? new string[0];
             if (schede.Length > 0) { Avvia(gioco); gioco.SetHour(13); vista.mappa = false; vista.altezza = 46; vista.centro = gioco.Player.At; }

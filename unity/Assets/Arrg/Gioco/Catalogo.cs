@@ -9,7 +9,7 @@ namespace Arrg.Gioco
     {
         public Modello[] modelli;
         public Material solido, foglia, luce, brace, velo, persona;
-        public Material terreno, mare, nuvole, fascio, fuoco, tratto, scie, scafi, schizzi;
+        public Material terreno, mare, nuvole, fascio, fuoco, tratto, scie, scafi, schizzi, granelli, schegge, acido;
         public Texture2DArray tinte, normali, orm, personaColore, personaRilievo;
         public UnityEngine.Rendering.VolumeProfile effetti;
         public Texture2D icone;

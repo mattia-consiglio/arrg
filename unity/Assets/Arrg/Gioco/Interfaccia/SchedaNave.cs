@@ -103,6 +103,8 @@ namespace Arrg.Gioco
                     Scelta(v.tutto, x => { v.Tutte(x); partita.Applica(); }, (Insieme.Bassa, "Bassa"), (Insieme.Media, "Media"), (Insieme.Alta, "Alta"), (Insieme.Automatica, "Automatica"))),
                 Livelli("Ombre", "Ombre del sole, della luna e delle lanterne", v.ombre, x => v.ombre = x),
                 Livelli("Luci di notte", "Quante lanterne illuminano davvero ciò che hanno intorno", v.luci, x => v.luci = x),
+                Livelli("Fumo e schizzi", "Cannonate, incendi, spruzzi e camini", v.fumo, x => v.fumo = x),
+                Livelli("Fasci dei fari", "La luce che gira nell'aria; da medio in su illumina anche il mare", v.fari, x => v.fari = x),
                 Livelli("Bagliori", "L'alone attorno a fuochi e finestre", v.bagliori, x => v.bagliori = x),
                 Livelli("Nuvole", "Lo spessore della nebbia sul mare mai visto", v.nuvole, x => v.nuvole = x, false),
                 Livelli("Dettagli", "Fin da quanto lontano si vedono erba, sassi e finiture", v.dettagli, x => v.dettagli = x, false),

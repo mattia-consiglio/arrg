@@ -48,6 +48,10 @@ namespace Arrg.Gioco
         /// <summary>I mulini, che girano: il perno e il verso.</summary>
         public readonly List<Prop> mulini = new List<Prop>();
         public readonly List<Prop> fari = new List<Prop>();
+        /// <summary>Le cime dei camini, con la casa o la bottega a cui appartengono.</summary>
+        public readonly List<(Vector3 posto, Prop cosa)> camini = new List<(Vector3, Prop)>();
+        /// <summary>Dove si attaccano le pale, sul modello del mulino.</summary>
+        public readonly Vector3 perno = new Vector3(0, 6.1f, 2.75f);
 
         static readonly (int basso, int alto)[] Prati = { (0x7f9f3f, 0x92aa4a), (0x55803a, 0x688c40), (0x688a42, 0x7c954c), (0x7a8c50, 0x8b945a) };
 
@@ -186,6 +190,7 @@ namespace Arrg.Gioco
             if (m == null) return;
             var mat = Matrix4x4.TRS(Posto.Di(p.x, p.y, p.z), Posto.Giro(p.yaw), Vector3.one * (float)p.scale);
             foreach (var l in m.luci) luci.Add((mat.MultiplyPoint3x4(l.posto), mat.MultiplyVector(l.verso), l.area));
+            if (m.camino != Vector3.zero) camini.Add((mat.MultiplyPoint3x4(m.camino), p));
             foreach (var f in m.fuochi) fuochi.Add(new Fuoco { posto = mat.MultiplyPoint3x4(f.posto), largo = f.largo, alto = f.alto });
         }
 

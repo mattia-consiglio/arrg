@@ -14,7 +14,8 @@ namespace Arrg.Gioco
         /// <summary>Come sta muovendosi una nave adesso.</summary>
         public sealed class Moto
         {
-            public float colpo, slancio, piega, prua, fase, rotta, bracciata, visibile = 1;
+            public float colpo, slancio, piega, prua, fase, rotta, bracciata, avanti, volge, secondi = -1, scarica, spruzzo, visibile = 1;
+            public bool guardia;
             public Matrix4x4 dove = Matrix4x4.identity;
             public float scala = 1;
         }
@@ -31,12 +32,14 @@ namespace Arrg.Gioco
         /// <summary>I livelli di nave che Blender ha già fatto, per ogni tipo.</summary>
         readonly Dictionary<Category, (int livello, Modello modello)[]> scafi = new Dictionary<Category, (int, Modello)[]>();
         readonly Modello fortino, barile;
+        readonly Effetti effetti;
         float ora;
 
-        public Navi(Arrg.Regole.Game gioco, Catalogo catalogo)
+        public Navi(Arrg.Regole.Game gioco, Catalogo catalogo, Effetti effetti)
         {
             this.gioco = gioco;
             this.catalogo = catalogo;
+            this.effetti = effetti;
             foreach (var (tipo, nome) in new[] { (Category.Flagship, "flagship"), (Category.Cargo, "cargo"), (Category.Bomb, "bomb"), (Category.Ward, "ward"), (Category.Boss, "boss") })
                 scafi[tipo] = Enumerable.Range(1, 12).Select(l => (l, catalogo.Cerca($"navi/{nome}{l}"))).Where(s => s.Item2 != null).ToArray();
             fortino = catalogo.Cerca("edifici/fortino1");
@@ -75,7 +78,7 @@ namespace Arrg.Gioco
             return (nave.owner == Owner.Player ? Mie : Loro)[nave.category];
         }
 
-        public void Disegna(float dt, Vista vista, Folla folla, Segni segni, Acqua acqua)
+        public void Disegna(float dt, Vista vista, Folla folla, Segni segni, Acqua acqua, Cielo cielo)
         {
             ora += dt;
             acqua.Comincia(ora);
@@ -107,37 +110,229 @@ namespace Arrg.Gioco
                 var (lungo, largo) = Ingombro(nave, modello, scala);
                 acqua.Scafo(nave.At, nave.heading, lungo, largo, (float)nave.speed / 8, m.fase % 20, m.visibile * sulMare);
                 acqua.Segui(nave.id, nave.At, nave.heading, Mathf.Max(0, (float)nave.speed), lungo, largo, m.visibile);
-                if (nave.IsBeast) { Nuota(nave, modello, m, scala, dt, svolta, folla); continue; }
+                var vicino = vista.Mappa < .5f && vista.Inquadra(nave.At);
+                if (nave.IsBeast) { Nuota(nave, modello, m, scala, dt, svolta, folla, acqua, cielo, vicino); continue; }
                 m.piega += (Mathf.Clamp(svolta * (float)nave.speed * .022f, -.11f, .11f) - m.piega) * Posto.Passo(dt, 2.5f);
                 m.prua += (Mathf.Min(1, (float)nave.speed / 9) * .045f - m.prua) * Posto.Passo(dt, 2.5f);
                 var onda = ora * 1.3f + m.fase;
                 m.dove = Matrix4x4.TRS(Posto.Di(nave.At, Mathf.Sin(onda) * .13f), Posto.Giro(nave.heading, Mathf.Sin(onda * .8f) * .035f - m.prua, Mathf.Sin(onda * .9f + 1) * .045f + m.colpo + m.piega), Vector3.one * scala);
                 folla.Aggiungi(modello, m.dove, scala, ColoriDi(nave));
+                if (!vicino) continue;
+                Rovina(nave, modello, m, scala, dt, cielo);
+                Prua(nave, m, lungo, largo * 2, dt);
+                Lanterne(nave, modello, m, cielo);
             }
             foreach (var id in moti.Keys.Where(id => !vivi.Contains(id)).ToList()) moti.Remove(id);
             Barili(vista, folla, acqua);
-            Colpi(segni);
-            Affondano(dt, folla);
+            Colpi(segni, dt, vista.Mappa < .5f);
+            DisegnaAcidi();
+            Affondano(dt, folla, acqua, cielo, vista.Mappa < .5f);
         }
 
-        void Nuota(Ship nave, Modello modello, Moto m, float scala, float dt, float svolta, Folla folla)
+        /// <summary>Chi si lancia contro la nave invece di restarle accanto.</summary>
+        static bool Corre(Style s) => s == Style.Ram || s == Style.Bite;
+
+        void Nuota(Ship nave, Modello modello, Moto m, float scala, float dt, float svolta, Folla folla, Acqua acqua, Cielo cielo, bool vicino)
         {
             var t = ora + m.fase;
             // Le bracciate si sommano un po' alla volta: più è veloce più sono fitte, senza mai saltare.
             m.bracciata += dt * (1.4f + (float)nave.speed * .45f) / 2 / Mathf.PI;
             m.piega += (Mathf.Clamp(svolta * .9f, -.5f, .5f) - m.piega) * Posto.Passo(dt, 2);
-            var carica = nave.assault?.phase == Phase.Charge;
-            var scuote = nave.assault?.phase == Phase.Hold ? Mathf.Sin(ora * 26) * .08f : 0;
-            m.prua += ((carica ? .07f : nave.assault?.phase == Phase.Aim ? -.09f : 0) - m.prua) * Posto.Passo(dt, 7);
-            m.dove = Matrix4x4.TRS(Posto.Di(nave.At, Mathf.Sin(t * 1.1f) * .35f),
-                Posto.Giro(nave.heading + (carica ? 0 : Mathf.Sin(t * .7f) * .05f) + scuote, Mathf.Sin(t * .8f) * .04f + m.prua + m.colpo, Mathf.Sin(t * .9f + 1) * .05f + scuote), Vector3.one * scala);
-            folla.Anima(modello, m.dove, scala, m.bracciata);
+            var fase = nave.assault?.phase;
+            var carica = fase == Phase.Charge;
+            var scuote = fase == Phase.Hold ? Mathf.Sin(ora * 26) * .05f : 0;
+            var attacco = catalogo.Cerca(modello.nome.Substring(0, modello.nome.Length - 1) + "_colpo");
+            var preda = gioco.world.ShipBy(nave.targetId);
+            var secondi = attacco == null || preda == null || preda.IsBeast ? -1 : Istante(nave, preda, attacco, m);
+            // Di quanto spostarlo e girarlo perché il colpo cada proprio sulla fiancata, senza entrarci.
+            float avanti = 0, volge = 0;
+            if (secondi >= 0 && attacco.colpi.Length > 0)
+            {
+                var quale = Mathf.Clamp(nave.assault?.dealt ?? 0, 0, Mathf.Max(0, (nave.assault?.aims?.Count ?? 1) - 1));
+                var mira = nave.assault != null && nave.assault.aims != null && nave.assault.aims.Count > quale && !carica ? nave.assault.aims[quale] : Assaults.Flank(preda, nave.At);
+                var stile = Data.Of(nave.category).beast.style;
+                if (stile != Style.Spit)
+                {
+                    var peso = carica ? Mathf.Clamp01(secondi / attacco.colpi[0].t) : fase == Phase.Recoil ? Mathf.Clamp01(1 - (float)nave.assault.age / .5f) : 1;
+                    avanti = Mathf.Clamp((float)M.Distance(nave.At, mira) - attacco.colpi[0].posto.z * scala, -4 * scala, 4 * scala) * peso;
+                    volge = Mathf.Clamp((float)M.AngleDelta(nave.heading, M.HeadingTo(nave.At, mira)), -.5f, .5f) * peso;
+                }
+            }
+            m.avanti += (avanti - m.avanti) * Posto.Passo(dt, 7);
+            m.volge += (volge - m.volge) * Posto.Passo(dt, 6);
+            m.prua += ((secondi >= 0 ? 0 : fase == Phase.Aim ? -.09f : 0) - m.prua) * Posto.Passo(dt, 7);
+            var calmo = secondi >= 0 ? .35f : 1;
+            var rotta = nave.heading + m.volge + (carica ? 0 : Mathf.Sin(t * .7f) * .05f * calmo) + scuote;
+            var qui = new Pt(nave.x + Math.Sin(rotta) * m.avanti, nave.z + Math.Cos(rotta) * m.avanti);
+            m.dove = Matrix4x4.TRS(Posto.Di(qui, Mathf.Sin(t * 1.1f) * .35f * calmo), Posto.Giro(rotta, Mathf.Sin(t * .8f) * .04f * calmo + m.prua + m.colpo, Mathf.Sin(t * .9f + 1) * .05f * calmo + scuote), Vector3.one * scala);
+            if (secondi >= 0) folla.Anima(attacco, m.dove, scala, attacco.Momento(secondi)); else folla.Anima(modello, m.dove, scala, m.bracciata);
+            if (vicino)
+            {
+                if (secondi >= 0) Colpisce(nave, preda, attacco, m, scala, dt, secondi, acqua);
+                if (carica) foreach (var k in new[] { -1, 1 })
+                {
+                    float s = Mathf.Sin((float)rotta), c = Mathf.Cos((float)rotta), arriva = 5 * scala;
+                    effetti.Prua((float)qui.x + s * arriva + c * k, (float)qui.z + c * arriva - s * k, c * k * 1.6f, -s * k * 1.6f, 1.2f);
+                }
+                if (cielo.Buio > .3f) Brilla(nave, secondi >= 0 ? attacco : modello, m, scala, cielo);
+            }
+            m.secondi = secondi;
+        }
+
+        /// <summary>A che secondo del suo attacco è un mostro. Negativo se nuota e basta, zero se aspetta in guardia accanto alla nave.</summary>
+        float Istante(Ship nave, Ship preda, Modello attacco, Moto m)
+        {
+            var stile = Data.Of(nave.category).beast.style;
+            var a = nave.assault;
+            var arriva = attacco.colpi.Length > 0 ? attacco.colpi[0].t : .3f;
+            if (Corre(stile))
+            {
+                if (a == null) return -1;
+                if (a.phase == Phase.Charge)
+                {
+                    var manca = Mathf.Max(0, (float)Assaults.GapTo(nave, preda).gap) / Mathf.Max(3, (float)nave.speed);
+                    return manca < arriva ? arriva - manca : -1;
+                }
+                if (a.phase == Phase.Hold) return arriva + (float)a.age;
+                if (a.phase != Phase.Recoil) return -1;
+                var dopo = arriva + (stile == Style.Bite ? .9f : 0) + (float)a.age;
+                return dopo < attacco.secondi ? dopo : -1;
+            }
+            if (a != null && a.phase == Phase.Strike) { m.guardia = true; return (float)a.age; }
+            // Tra un attacco e l'altro resta in guardia; se la nave si allontana torna a nuotare.
+            var tiro = Data.StatsFor(nave).range;
+            var via = M.Distance(nave.At, preda.At);
+            m.guardia = nave.chasing && via < tiro * (m.guardia ? 1.35 : 1);
+            return m.guardia ? 0 : -1;
+        }
+
+        /// <summary>Schiaffi sull'acqua, scariche e acido, al momento giusto dell'animazione.</summary>
+        void Colpisce(Ship nave, Ship preda, Modello attacco, Moto m, float scala, float dt, float secondi, Acqua acqua)
+        {
+            var stile = Data.Of(nave.category).beast.style;
+            if (secondi > m.secondi && m.secondi >= 0)
+                foreach (var c in attacco.colpi)
+                    if (c.acqua && c.t > m.secondi && c.t <= secondi)
+                    {
+                        var p = Posto.DaUnity(m.dove.MultiplyPoint3x4(c.posto));
+                        effetti.Schiaffo((float)p.x, (float)p.z, Mathf.Min(1.6f, .8f * scala));
+                    }
+            if (nave.assault?.phase != Phase.Strike) return;
+            var tempo = Assaults.TempoOf(stile);
+            if (stile == Style.Shock && secondi > tempo.first - .5f && secondi < tempo.first + tempo.apart * 5)
+            {
+                // Prima solo qualche scintilla, poi una scarica per ogni colpo.
+                var da = secondi - (float)tempo.first;
+                var forza = da < 0 ? .25f : 1 - .7f * (da / (float)tempo.apart % 1);
+                double s = Math.Sin(preda.heading), k = Math.Cos(preda.heading);
+                m.scarica -= dt;
+                if (m.scarica <= 0)
+                {
+                    m.scarica = .035f;
+                    var cuore = m.dove.MultiplyPoint3x4(new Vector3(0, 1.6f, 0));
+                    for (var i = 0; i < attacco.colpi.Length; i++)
+                    {
+                        var punta = m.dove.MultiplyPoint3x4(attacco.colpi[i].posto);
+                        if (UnityEngine.Random.value < forza * .6f) effetti.Fulmine(Vector3.Lerp(cuore, punta, .35f), punta, forza * .8f);
+                        if (UnityEngine.Random.value < forza)
+                        {
+                            var lungo = (UnityEngine.Random.value - .5f) * Data.ShipLength(preda.level) * .7;
+                            var meta = Posto.Di(preda.x + s * lungo, 1.2f + UnityEngine.Random.value * (da < 0 ? .5f : 3), preda.z + k * lungo);
+                            effetti.Fulmine(punta, meta, forza);
+                            if (da >= 0 && UnityEngine.Random.value < .12f) { var p = Posto.DaUnity(meta); effetti.Scossa((float)p.x, meta.y, (float)p.z); }
+                        }
+                        if (UnityEngine.Random.value < forza * .5f) effetti.Fulmine(punta, m.dove.MultiplyPoint3x4(attacco.colpi[(i + 1) % attacco.colpi.Length].posto), forza * .7f);
+                    }
+                    effetti.LuceFulmine(m.dove.MultiplyPoint3x4(new Vector3(0, 2.5f, 5)), forza);
+                }
+            }
+            if (stile == Style.Spit)
+                for (var i = 0; i < attacco.colpi.Length; i++)
+                {
+                    var manca = attacco.colpi[i].t - secondi;
+                    if (manca <= 0 || manca > .7f) continue;
+                    // Prima ribolle piccola, poi si gonfia e trema finché non parte.
+                    var pronta = 1 - manca / .7f;
+                    var bocca = m.dove.MultiplyPoint3x4(attacco.colpi[i].posto);
+                    var grande = .72f * Mathf.Sqrt(scala) * (.12f + .88f * Mathf.Pow(pronta, 1.5f)) * (1 + .06f * Mathf.Sin(ora * 37) * pronta);
+                    Palla(bocca, m.dove.rotation, grande);
+                    if (pronta < .92f) effetti.Raccoglie(bocca, grande, dt);
+                    break;
+                }
+        }
+
+        /// <summary>Di notte chi fa luce da sé si vede da lontano: l'esca della rana, la campana della medusa.</summary>
+        void Brilla(Ship nave, Modello modello, Moto m, float scala, Cielo cielo)
+        {
+            var esca = nave.category == Category.Angler;
+            if (!esca && nave.category != Category.Jelly) return;
+            var posto = esca && modello.luci.Length > 0 ? modello.luci.OrderByDescending(l => l.posto.y).First().posto : new Vector3(0, 2.5f, 0);
+            cielo.vive.Add(new Viva { posto = m.dove.MultiplyPoint3x4(posto), colore = esca ? new Color(.45f, 1, .75f) : new Color(.35f, .75f, 1), forza = (2.6f + Mathf.Sin(ora * 3 + m.fase) * .4f) * cielo.Buio * m.visibile, raggio = 11 * scala });
+        }
+
+        // --- Navi rovinate, spruzzi e lanterne ---
+
+        /// <summary>I focolai stanno sempre negli stessi punti della nave: quanto avanti, quanto di lato.</summary>
+        static readonly (float lungo, float lato)[] Focolai = { (.06f, .35f), (-.26f, -.2f), (.27f, -.25f) };
+
+        void Rovina(Ship nave, Modello modello, Moto m, float scala, float dt, Cielo cielo, bool affonda = false)
+        {
+            var parte = affonda ? 0 : (float)(nave.hp / Data.StatsFor(nave).maxHp);
+            if (parte > .66f || m.visibile < .4f) return;
+            var brucia = parte <= .33f;
+            var lungo = (float)Data.ShipLength(nave.level);
+            var grande = Mathf.Clamp(lungo / 14, .6f, 1.25f);
+            float largo = modello.Fianco(.5f), ponte = modello.ponte;
+            float vx = Mathf.Sin((float)nave.heading) * (float)nave.speed * .9f, vz = Mathf.Cos((float)nave.heading) * (float)nave.speed * .9f;
+            for (var i = 0; i < (brucia ? Focolai.Length : 1); i++)
+            {
+                var (l, k) = Focolai[i];
+                var p = m.dove.MultiplyPoint3x4(new Vector3(-k * largo * 2 * .8f, ponte + (l < -.16f ? largo * .9f : 0), l * lungo / scala));
+                if (p.y < 0) continue;
+                if (brucia && UnityEngine.Random.value < dt * 17) effetti.Fiamme(p, grande, vx, vz);
+                if (UnityEngine.Random.value < dt * (brucia ? 3.4f : 2)) effetti.Fumiga(p + Vector3.up * ((brucia ? 1.1f : .2f) * grande), grande, brucia);
+            }
+            if (brucia) cielo.vive.Add(new Viva { posto = m.dove.MultiplyPoint3x4(new Vector3(0, ponte + 2.2f / scala, 0)), colore = new Color(1, .46f, .15f), forza = (3 + Mathf.Sin(ora * 9 + m.fase) * .4f + Mathf.Sin(ora * 23) * .25f) * (.35f + .65f * cielo.Buio), raggio = lungo * 1.1f });
+        }
+
+        void Prua(Ship nave, Moto m, float lungo, float largo, float dt)
+        {
+            m.spruzzo -= dt * (float)nave.speed;
+            if (m.spruzzo > 0 || nave.speed < 3.6) return;
+            // Quando la prua cade nell'onda ne alza di più.
+            var cade = Mathf.Max(0, Mathf.Sin((ora * 1.3f + m.fase) * .8f + .6f));
+            m.spruzzo = .75f - cade * .4f;
+            var forza = Mathf.Min(1.8f, (float)nave.speed / 8 * (.6f + largo * .18f) * (.6f + cade));
+            float s = Mathf.Sin((float)nave.heading), c = Mathf.Cos((float)nave.heading);
+            foreach (var k in new[] { -1, 1 }) effetti.Prua((float)nave.x + s * lungo * .42f + c * k * largo * .5f, (float)nave.z + c * lungo * .42f - s * k * largo * .5f, c * k, -s * k, forza);
+        }
+
+        /// <summary>Le lanterne di bordo rischiarano il ponte e l'acqua attorno.</summary>
+        void Lanterne(Ship nave, Modello modello, Moto m, Cielo cielo)
+        {
+            if (cielo.Buio < .3f || m.visibile < .4f) return;
+            if (modello.luci.Length == 0) { cielo.vive.Add(new Viva { posto = m.dove.MultiplyPoint3x4(new Vector3(0, modello.ponte + 1.6f, modello.scafo.x * .7f)), colore = new Color(1, .62f, .28f), forza = 1.2f * cielo.Buio, raggio = 7 }); return; }
+            var poppa = modello.luci.OrderByDescending(l => l.area).First();
+            cielo.vive.Add(new Viva { posto = m.dove.MultiplyPoint3x4(poppa.posto + poppa.verso * .5f), colore = new Color(1, .62f, .28f), forza = 1.8f * cielo.Buio * m.visibile, raggio = 9 });
+        }
+
+        // --- Palle d'acido ---
+
+        readonly List<Matrix4x4> acidi = new List<Matrix4x4>();
+        Mesh sfera;
+        void Palla(Vector3 dove, Quaternion verso, float grande) => acidi.Add(Matrix4x4.TRS(dove, verso, Vector3.one * grande));
+        void DisegnaAcidi()
+        {
+            if (acidi.Count == 0) return;
+            if (!sfera) sfera = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+            Graphics.RenderMeshInstanced(new RenderParams(catalogo.acido) { worldBounds = new UnityEngine.Bounds(acidi[0].GetPosition(), Vector3.one * 400) }, sfera, 0, acidi);
+            acidi.Clear();
         }
 
         /// <summary>Quanto mare occupa: un mostro è tondo, una nave è lunga come il suo modello.</summary>
         static (float lungo, float largo) Ingombro(Ship nave, Modello modello, float scala)
         {
-            if (!nave.IsBeast) return ((float)Data.ShipLength(nave.level), modello.misura.extents.x * .8f * scala);
+            if (!nave.IsBeast) return ((float)Data.ShipLength(nave.level), modello.Fianco(.5f) * scala);
             var r = (float)Data.StatsFor(nave).radius;
             return (r * 1.5f, r * .5f);
         }
@@ -160,7 +355,7 @@ namespace Arrg.Gioco
 
         static readonly Vector4 Ferro = Posto.Lineare(0x1b1c20), Veleno = Posto.Lineare(0xa4e04a);
 
-        void Colpi(Segni segni)
+        void Colpi(Segni segni, float dt, bool vicino)
         {
             foreach (var colpo in gioco.world.shots)
             {
@@ -170,7 +365,13 @@ namespace Arrg.Gioco
                 var a = Posto.Di(colpo.end);
                 var veleno = colpo.look == HitLook.Venom;
                 var y = da.y * (1 - t) + Mathf.Sin(t * Mathf.PI) * (veleno ? (float)colpo.flight * .7f : 1.5f + (float)colpo.flight * 3.2f) + .4f * t;
-                segni.Palla(new Vector3(Mathf.Lerp(da.x, a.x, t), y, Mathf.Lerp(da.z, a.z, t)), veleno ? 1.4f : .5f, veleno ? Veleno : Ferro);
+                var qui = new Vector3(Mathf.Lerp(da.x, a.x, t), y, Mathf.Lerp(da.z, a.z, t));
+                if (!veleno) { segni.Palla(qui, .5f, Ferro); if (vicino) effetti.Scia(qui, dt); continue; }
+                if (!vicino) { segni.Palla(qui, 1.4f, Veleno); continue; }
+                var chi = gioco.world.ShipBy(colpo.fromId);
+                var grande = .72f * Mathf.Sqrt((float)(Data.ShipLength(chi?.level ?? 8) / Data.ShipLength(1)));
+                Palla(qui, Quaternion.LookRotation(new Vector3(a.x - da.x, 0, a.z - da.z) + Vector3.forward * 1e-4f), grande);
+                effetti.Cola(qui, grande, dt);
             }
         }
 
@@ -192,23 +393,70 @@ namespace Arrg.Gioco
                 {
                     // La palla parte dal fianco vero, dovunque stia mentre la nave ondeggia.
                     var (modello, _) = Scafo(nave);
-                    bocca = m.dove.MultiplyPoint3x4(new Vector3(-lato * modello.misura.extents.x * .85f, 1.15f, (float)e.shot.along * modello.misura.size.z * .7f));
+                    // I cannoni stanno da un sesto della nave, verso poppa, a quattro quinti.
+                    var lungoNave = .17f + .64f * ((float)e.shot.along + 1) / 2;
+                    bocca = m.dove.MultiplyPoint3x4(new Vector3(-lato * (modello.Fianco(lungoNave) + .3f), Mathf.Max(.8f, modello.ponte * .62f), Mathf.Lerp(modello.scafo.x, modello.scafo.y, lungoNave)));
                     m.slancio += lato * .5f * Peso(nave);
+                }
+                if (nave.IsBeast)
+                {
+                    // Il serpente sputa dalla bocca, dove l'animazione la porta in quel momento.
+                    var attacco = catalogo.Cerca("mostri/" + Mostri[nave.category - Category.Crab] + "_colpo");
+                    if (attacco != null && attacco.colpi.Length > 0) bocca = m.dove.MultiplyPoint3x4(attacco.colpi.OrderBy(c => Mathf.Abs(c.t - (float)(nave.assault?.age ?? 0))).First().posto);
                 }
                 bocche.Remove(e.shot);
                 bocche.Add(e.shot, bocca);
+                if (!Vicino(nave.At, vista)) return;
+                if (e.shot.look == HitLook.Ball) effetti.Cannonata(bocca, (float)dx, (float)dz, nave.category == Category.Tower ? 1.1f : Mathf.Min(1.2f, .7f + nave.level * .05f), Peso(nave));
+                else effetti.Sputo(bocca, (float)dx, (float)dz);
             }
             if (e.type == EventType.Hit)
             {
                 var forza = Forza(e.look) * (e.look == HitLook.Ball ? Peso(gioco.world.ShipBy(e.fromId)) : 1);
-                if (moti.TryGetValue(e.shipId, out var m)) m.slancio += (UnityEngine.Random.value - .5f) * 1.6f * forza;
+                var colpita = gioco.world.ShipBy(e.shipId);
+                // Un mostro spinge la nave dalla parte opposta, una palla la scuote e basta.
+                var spinta = colpita != null && e.look != HitLook.Ball ? Math.Sign((e.at.x - colpita.x) * Math.Cos(colpita.heading) - (e.at.z - colpita.z) * Math.Sin(colpita.heading)) * (e.look == HitLook.Claw ? -1 : 1) : UnityEngine.Random.value - .5f;
+                if (moti.TryGetValue(e.shipId, out var m)) m.slancio += spinta * 1.6f * forza;
+                if (e.look == HitLook.Ram && moti.TryGetValue(e.fromId, out var testa)) testa.slancio += 2.2f;
+                if (Vicino(e.at, vista)) Urta(e, colpita, forza);
                 if (e.shipId == gioco.world.playerId) vista.Scuoti(.35f * forza);
             }
             if (e.type == EventType.Sunk && e.ship != null && moti.TryGetValue(e.ship.id, out var giu))
             {
                 affondano.Add(new Affonda { nave = e.ship, posto = giu.dove.GetPosition(), giro = giu.dove.rotation, scala = giu.scala });
                 moti.Remove(e.ship.id);
+                if (Vicino(e.ship.At, vista)) { if (e.ship.IsBeast) effetti.Emerge(e.ship.At); else effetti.Naufragio(e.ship.At, e.ship.heading, (float)Data.ShipLength(e.ship.level)); }
                 if (M.Distance(e.ship.At, vista.centro) < vista.Campo) vista.Scuoti(.6f);
+            }
+        }
+
+        static bool Vicino(Pt p, Vista vista) => vista.Mappa < .5f && M.Distance(p, vista.centro) < vista.Campo * 1.8 + 30;
+
+        void Urta(GameEvent e, Ship nave, float forza)
+        {
+            float x = (float)e.at.x, z = (float)e.at.z;
+            if (e.look == HitLook.Venom) effetti.Corrode(x, 1.8f, z);
+            else if (e.look == HitLook.Shock) effetti.Scossa(x, 2, z);
+            else if (e.look != HitLook.Ball) effetti.Botta(x, 1.3f, z, forza);
+            else
+            {
+                var da = gioco.world.ShipBy(e.fromId);
+                if (nave != null && nave.IsBeast)
+                {
+                    // Il mostro è disegnato più avanti di dove sta per le regole: il colpo lo segue.
+                    var sposta = moti.TryGetValue(nave.id, out var suo) ? suo.avanti : 0;
+                    double verso = M.Distance(e.at, nave.At) > 3 ? .5 : 1;
+                    effetti.Carne((float)(nave.x + (x - nave.x) * verso + Math.Sin(nave.heading) * sposta), 1.9f, (float)(nave.z + (z - nave.z) * verso + Math.Cos(nave.heading) * sposta), Peso(da));
+                    return;
+                }
+                if (nave == null || da == null || nave.category == Category.Tower) { effetti.Urto(x, 1.6f, z, 0, 0, Peso(da)); return; }
+                // La palla entra dal fianco rivolto a chi ha sparato, e il legno salta da quella parte.
+                double s = Math.Sin(nave.heading), c = Math.Cos(nave.heading), lungo = Data.ShipLength(nave.level);
+                var lato = (da.x - nave.x) * c - (da.z - nave.z) * s > 0 ? 1 : -1;
+                var via = M.Clamp(((x - nave.x) * s + (z - nave.z) * c) / lungo, -.4, .4) * lungo;
+                var (modello, scala) = Scafo(nave);
+                var largo = modello.Fianco((float)(via / lungo) + .5f) * scala * lato;
+                effetti.Urto((float)(nave.x + s * via + c * largo), .4f + UnityEngine.Random.value * modello.ponte * scala, (float)(nave.z + c * via - s * largo), (float)c * lato, (float)-s * lato, Peso(da));
             }
         }
 
@@ -225,7 +473,7 @@ namespace Arrg.Gioco
             }
         }
 
-        void Affondano(float dt, Folla folla)
+        void Affondano(float dt, Folla folla, Acqua acqua, Cielo cielo, bool vicino)
         {
             for (var i = affondano.Count - 1; i >= 0; i--)
             {
@@ -236,6 +484,12 @@ namespace Arrg.Gioco
                 var giro = a.giro * Quaternion.Euler(-Mathf.Min(.75f, a.eta * .2f) * Mathf.Rad2Deg, 0, Mathf.Min(.5f, a.eta * .13f) * Mathf.Rad2Deg);
                 var dove = Matrix4x4.TRS(a.posto, giro, Vector3.one * a.scala);
                 if (modello != null) { if (a.nave.IsBeast) folla.Anima(modello, dove, a.scala, -1); else folla.Aggiungi(modello, dove, a.scala, ColoriDi(a.nave)); }
+                acqua.Scafo(a.nave.At, a.nave.heading, (float)Data.ShipLength(a.nave.level), (float)Data.ShipLength(a.nave.level) * .2f, 0, 0, Mathf.Max(0, 1 - a.eta / 4));
+                if (vicino)
+                {
+                    if (UnityEngine.Random.value < dt * 14) effetti.Tonfo(-a.posto.x + (UnityEngine.Random.value - .5f) * 6, a.posto.z + (UnityEngine.Random.value - .5f) * 6);
+                    if (!a.nave.IsBeast && modello != null && a.eta < 2.5f) Rovina(a.nave, modello, new Moto { dove = dove, scala = a.scala }, a.scala, dt, cielo, true);
+                }
                 if (a.eta > 6) affondano.RemoveAt(i);
             }
         }

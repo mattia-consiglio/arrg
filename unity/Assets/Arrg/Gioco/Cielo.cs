@@ -17,7 +17,14 @@ namespace Arrg.Gioco
         public float Buio { get; private set; }
         /// <summary>Ora del giorno, da 0 a 24.</summary>
         public float Ora { get; private set; }
-        public int maxLampade = 24;
+        /// <summary>Si dorme.</summary>
+        public bool Notte { get; private set; }
+        public int maxLampade = 24, maxVive = 6;
+        /// <summary>Luci che si muovono o durano poco: lampi, incendi, forni, lanterne delle navi. Si riempie a ogni fotogramma.</summary>
+        public readonly List<Viva> vive = new List<Viva>();
+        readonly List<Light> mosse = new List<Light>();
+        /// <summary>Le lanterne delle mura.</summary>
+        public List<(Vector3 posto, Vector3 verso, float area)> mura;
         public Grado ombre = Grado.Medio;
         static readonly int IdBuio = Shader.PropertyToID("_Buio"), IdLuce = Shader.PropertyToID("_Luce");
 
@@ -41,6 +48,7 @@ namespace Arrg.Gioco
             var mare = Seas.In(gioco.world, dove);
             var t = Seas.SkyTime(gioco.world.time, mare.Rule);
             Ora = (float)((t % Monsters.Day / Monsters.Day * 24 + Monsters.DawnHour) % 24);
+            Notte = Monsters.IsNight(t);
             return (float)Monsters.Darkness(t);
         }
 
@@ -65,6 +73,7 @@ namespace Arrg.Gioco
             sole.shadows = ombre == Grado.Spento || vista.Mappa > .6f || sole.intensity <= .02f ? LightShadows.None : ombre == Grado.Basso ? LightShadows.Hard : LightShadows.Soft;
             sole.shadowStrength = 1 - vista.Mappa;
             RenderSettings.ambientSkyColor = Color.Lerp(L(.52f, .64f, .80f), L(.045f, .065f, .13f), notte);
+            Shader.SetGlobalColor("_LuceCielo", RenderSettings.ambientSkyColor.linear);
             RenderSettings.ambientEquatorColor = Color.Lerp(L(.42f, .46f, .48f), L(.028f, .038f, .075f), notte);
             RenderSettings.ambientGroundColor = Color.Lerp(L(.26f, .23f, .19f), L(.014f, .016f, .026f), notte);
             // Vetri e finestre: di giorno vetro scuro, di notte accesi.
@@ -72,6 +81,32 @@ namespace Arrg.Gioco
             folla.Tinta(Materia.Luce, IdLuce, Color.Lerp(L(.05f, .06f, .07f), L(2.6f, 1.45f, .55f), accese));
             folla.Tinta(Materia.Brace, IdLuce, L(3.2f, .9f, .16f));
             Lampade(vista, mari, accese);
+        }
+
+        /// <summary>Accende le luci che si muovono: prima quelle che contano di più per chi guarda.</summary>
+        public void Accendi(Vista vista)
+        {
+            var qui = Posto.Di(vista.centro);
+            var campo = vista.Campo * Mathf.Max(1, (float)Screen.width / Screen.height);
+            float Peso(Viva v) => v.forza * v.raggio / (1 + (v.posto - qui).sqrMagnitude / (campo * campo) * 6);
+            if (vista.Mappa > .5f) vive.Clear();
+            vive.Sort((a, b) => Peso(b).CompareTo(Peso(a)));
+            for (var i = 0; i < Mathf.Max(mosse.Count, Mathf.Min(vive.Count, maxVive)); i++)
+            {
+                if (i >= mosse.Count)
+                {
+                    var l = new GameObject("viva").AddComponent<Light>();
+                    l.transform.SetParent(radice, false);
+                    l.type = LightType.Point;
+                    l.shadows = LightShadows.None;
+                    mosse.Add(l);
+                }
+                mosse[i].enabled = i < vive.Count && i < maxVive;
+                if (!mosse[i].enabled) continue;
+                mosse[i].transform.position = vive[i].posto;
+                (mosse[i].color, mosse[i].intensity, mosse[i].range) = (vive[i].colore, vive[i].forza, vive[i].raggio);
+            }
+            vive.Clear();
         }
 
         /// <summary>Forge e camini si accendono a mattina prestissimo e di notte sono spenti.</summary>
@@ -91,6 +126,11 @@ namespace Arrg.Gioco
                 var qui = Posto.Di(vista.centro);
                 var arriva = campo * Mathf.Max(1, (float)Screen.width / Screen.height) * .75f + 8;
                 foreach (var m in mari.mari) foreach (var i in m.isole) foreach (var (posto, verso, area) in i.luci)
+                {
+                    var via = (posto - qui).sqrMagnitude;
+                    if (via < arriva * arriva) vicine.Add((via, posto, verso, area));
+                }
+                if (mura != null) foreach (var (posto, verso, area) in mura)
                 {
                     var via = (posto - qui).sqrMagnitude;
                     if (via < arriva * arriva) vicine.Add((via, posto, verso, area));

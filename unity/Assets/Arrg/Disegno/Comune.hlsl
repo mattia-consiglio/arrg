@@ -44,7 +44,8 @@ half3 Illumina(InputData inputData, SurfaceData s) {
     #endif
     return s.albedo * lu + s.emission;
 #else
-    return UniversalFragmentPBR(inputData, s).rgb;
+    // Un vetro o un ottone che specchia il sole brilla, ma non deve accecare.
+    return s.emission + min(UniversalFragmentPBR(inputData, s).rgb - s.emission, 1.7);
 #endif
 }
 InputData Punto(float3 ws, float4 cs, half3 n) {

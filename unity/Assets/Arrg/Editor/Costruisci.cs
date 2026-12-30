@@ -70,6 +70,11 @@ namespace Arrg.Officina
             c.scie = Materiale("Scie", "Scie");
             c.scafi = Materiale("Scafo", "Scafo");
             c.schizzi = Materiale("Schizzi", "Schizzi");
+            c.granelli = Materiale("Granelli", "Granelli");
+            c.schegge = Materiale("Schegge", "Schegge");
+            c.acido = Materiale("Acido", "Acido");
+            c.fascio = Materiale("Fascio", "Fascio");
+            c.fuoco = Materiale("Fuoco", "Fuoco", m => m.SetTexture("_Foglio", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Immagini/fuoco.png")));
             c.tinte = Strati("tinta"); c.normali = Strati("normale"); c.orm = Strati("orm");
             c.personaColore = AssetDatabase.LoadAssetAtPath<Texture2DArray>("Assets/Immagini/persone_colore.png");
             c.personaRilievo = AssetDatabase.LoadAssetAtPath<Texture2DArray>("Assets/Immagini/persone_rilievo.png");

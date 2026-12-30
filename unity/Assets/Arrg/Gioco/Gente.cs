@@ -241,11 +241,12 @@ namespace Arrg.Gioco
                 var m = catalogo.Cerca(oro ? "merci/carrello_oro" : "merci/carrello_ferro");
                 if (m != null) folla.Aggiungi(m, Matrix4x4.TRS(Posto.Di(p, t.land.Ground(p) + Minecart.Climb(c.z) + .06), Posto.Giro(q.yaw, 0, piega), Vector3.one));
             }
-            for (var i = 0; i < c.heap; i++)
+            // Il mucchio a terra cresce e cala con i carichi.
+            for (var i = 0; i < Math.Min(3, (c.heap + 2) / 3); i++)
             {
-                double giro = i * 2.4, via = i == 0 ? 0 : .2 + .07 * i;
-                var p = Di(Minecart.Spill.x + Math.Sin(giro) * via, Minecart.Spill.z + Math.Cos(giro) * via);
-                Metti(folla, merci[oro ? Good.Nugget : Good.Iron], p, t.land.Ground(p) + (i < 3 ? .1 : 0), giro, 1.25f);
+                var grande = Math.Min(1, (c.heap - i * 3) / 3.0) * .5 + 1.1;
+                var p = Di(Minecart.Spill.x + (i - 1) * .34, Minecart.Spill.z + (i % 2) * .26);
+                Metti(folla, merci[oro ? Good.Nugget : Good.Iron], p, t.land.Ground(p) - .02, i * 1.9, (float)grande);
             }
         }
 

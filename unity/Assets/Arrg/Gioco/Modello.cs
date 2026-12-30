@@ -12,6 +12,9 @@ namespace Arrg.Gioco
     /// <summary>Una fiamma: dove sta, quanto è larga e quanto è alta.</summary>
     [Serializable] public struct Fuoco { public Vector3 posto; public float largo, alto; }
 
+    /// <summary>Un colpo di un attacco: dopo quanti secondi arriva, dove, e se cade in acqua.</summary>
+    [Serializable] public struct Bersaglio { public float t; public Vector3 posto; public bool acqua; }
+
     /// <summary>Un livello di dettaglio: la maglia e la materia di ogni suo pezzo.</summary>
     [Serializable] public struct Livello { public Mesh maglia; public Materia[] materie; }
 
@@ -36,6 +39,27 @@ namespace Arrg.Gioco
         public Vector3[] naveSposta = new Vector3[0], naveGira = new Vector3[0];
         /// <summary>Le caselle da 25 cm occupate ad altezza d'uomo, nelle coordinate del gioco.</summary>
         public Vector2[] impronta = new Vector2[0];
+
+        /// <summary>I secondi di ogni posa di un attacco: non sono a distanza uguale.</summary>
+        public float[] tempi = new float[0];
+        public Bersaglio[] colpi = new Bersaglio[0];
+        /// <summary>Per le navi: mezza larghezza dello scafo in sedici punti da poppa a prua, dove comincia e finisce, e l'altezza del ponte.</summary>
+        public float[] fianchi;
+        public Vector2 scafo;
+        public float ponte;
+        /// <summary>Mezza larghezza dello scafo a `lungo` da 0, poppa, a 1, prua.</summary>
+        public float Fianco(float lungo) => fianchi == null || fianchi.Length == 0 ? misura.extents.x : fianchi[Mathf.Clamp((int)(lungo * fianchi.Length), 0, fianchi.Length - 1)];
+        /// <summary>La cima del camino, zero se non c'è.</summary>
+        public Vector3 camino;
+
+        /// <summary>Il punto dell'animazione, da 0 a 1, dopo tanti secondi.</summary>
+        public float Momento(float t)
+        {
+            if (tempi.Length < 2) return Mathf.Clamp01(t / Mathf.Max(.01f, secondi));
+            var k = 0;
+            while (k < tempi.Length - 2 && tempi[k + 1] <= t) k++;
+            return (k + Mathf.Clamp01((t - tempi[k]) / Mathf.Max(.001f, tempi[k + 1] - tempi[k]))) / (tempi.Length - 1);
+        }
 
         public float Alto => misura.size.y;
     }

@@ -35,6 +35,9 @@ namespace Arrg.Gioco
         /// <summary>Ferma le regole ma non il disegno: serve alle foto.</summary>
         public bool ferma;
         public Gente gente;
+        public Effetti effetti;
+        public Vita vita;
+        public Mura mura;
         Nebbia nebbia;
         Segni segni;
         Acqua acqua;
@@ -87,8 +90,12 @@ namespace Arrg.Gioco
             mari = new Mari(catalogo, transform);
             mari.Stendi(gioco, vista.centro);
             nebbia = new Nebbia(gioco.vision, Sagome(), gioco.shores.Count);
-            navi = new Navi(gioco, catalogo);
+            effetti = new Effetti(catalogo, acqua);
+            navi = new Navi(gioco, catalogo, effetti);
             cielo = new Cielo(gioco, transform);
+            mura = new Mura(gioco, catalogo, effetti);
+            vita = new Vita(gioco, catalogo, effetti, transform);
+            cielo.mura = mura.luci;
             comandi = new Comandi(this);
             nuvole = new GameObject("nuvole");
             nuvole.transform.SetParent(transform, false);
@@ -113,6 +120,7 @@ namespace Arrg.Gioco
                 {
                     gioco.Step(Mathf.Min(resta, Passo));
                     foreach (var e in gioco.world.events) Succede(e);
+                    gioco.world.events.Clear();
                 }
             sessione.Avanza(dt);
             scelte.Adatta(Time.unscaledDeltaTime);
@@ -122,13 +130,19 @@ namespace Arrg.Gioco
             nebbia.Avanza(dt);
             folla.visuale = vista.Campo;
             cielo.Avanza(dt, vista, folla, mari);
-            navi.Disegna(dt, vista, folla, segni, acqua);
+            effetti.Avanza(ferma ? 0 : dt);
+            navi.Disegna(ferma ? 0 : dt, vista, folla, segni, acqua, cielo);
             Isole();
+            mura.Disegna(dt, vista, folla, piani);
+            vita.Avanza(ferma ? 0 : dt, vista, mari, folla, cielo, mura, cielo.vive);
+            effetti.Lampi(cielo.vive);
+            cielo.Accendi(vista);
             gente.Avanza(ferma ? 0 : dt, gioco, vista, mari, folla, piani, cielo.Buio);
             cielo.mobili = gente.luci;
             SegniSulMare();
             var spazio = new Bounds(Posto.Di(vista.Centro), Vector3.one * (vista.Campo * 4 + 200));
             acqua.Disegna(spazio, 1 - vista.Mappa);
+            if (vista.Mappa < .5f) effetti.Disegna(spazio);
             segni.Disegna(spazio);
             folla.Disegna(spazio, vista.Mappa < .6f, cielo.FuochiAccesi);
             Stendi();
@@ -286,7 +300,8 @@ namespace Arrg.Gioco
         {
             navi.Succede(e, vista);
             sessione.Succede(e);
-            if (e.type == EventType.Splash) acqua.Colpo(e.at, .45f);
+            if (e.type == EventType.Splash) { acqua.Colpo(e.at, .45f); effetti.Tonfo((float)e.at.x, (float)e.at.z); }
+            if (e.type == EventType.Emerge || e.type == EventType.Dive) effetti.Emerge(e.at);
             if (e.type == EventType.Opened)
             {
                 nebbia.Allarga(Sagome(), gioco.shores.Count);
@@ -340,6 +355,7 @@ namespace Arrg.Gioco
         }
         bool cambia;
         static void Riparti(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m) { UnityEngine.SceneManagement.SceneManager.sceneLoaded -= Riparti; Avvia(); }
+        void OnDestroy() { effetti?.Libera(); }
         void OnApplicationQuit() { if (gioco != null) Salva(); }
     }
 }
