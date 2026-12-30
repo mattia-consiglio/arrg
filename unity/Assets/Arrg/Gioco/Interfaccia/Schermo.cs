@@ -88,7 +88,12 @@ namespace Arrg.Gioco
             {
                 gioco.missions.log.met.Add("affonda");
                 s.Accetta("cinque-1");
-                if (p.Length > 1) s.MostraMissione("cinque-1"); else s.mostrata = "cinque-1";
+                // "si" chiede la guida, "attacca" parte all'attacco, "dopo" lo interrompe senza chiederla di nuovo.
+                var passo = p.Length > 1 ? p[1] : "";
+                if (passo == "dopo") gioco.Disengage();
+                else if (passo != "") s.MostraMissione("cinque-1");
+                else s.mostrata = "cinque-1";
+                if (passo == "attacca") s.Attacca();
             }
             if (p[0] == "premio") gioco.missions.log.met.Add(Missions.All[0].id);
             if (p[0] == "cerca") s.Cerca(new Ricerca { cosa = p.Length > 1 ? Ricerca.Cosa.Navi : Ricerca.Cosa.Merci });
