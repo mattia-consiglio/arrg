@@ -15,9 +15,9 @@ namespace Arrg.Officina
 {
     /// <summary>
     /// Legge le persone di Blender nello stesso file che usa il browser: una maglia, e dove sta ogni suo punto in ogni posa.
-    /// I due livelli da lontano li ricava Unity togliendo triangoli, così le pose valgono per tutti e tre.
+    /// I due livelli da lontano li ricava Semplifica togliendo triangoli, così le pose valgono per tutti e tre.
     /// </summary>
-    [ScriptedImporter(5, "persona")]
+    [ScriptedImporter(7, "persona")]
     public sealed class PersonaImporter : ScriptedImporter
     {
         const int Largo = 2048;
@@ -79,16 +79,15 @@ namespace Arrg.Officina
             var T = new int[indici];
             for (var i = 0; i < indici; i += 3) { T[i] = lista[i]; T[i + 1] = lista[i + 2]; T[i + 2] = lista[i + 1]; }
 
-            var prova = new Mesh();
-            prova.SetVertices(P); prova.SetNormals(N); prova.SetUVs(0, U); prova.SetTriangles(Vedibili(T, vertici, pose, (posa, i) => Posto(posa, punto[i])), 0);
-            MeshLodUtility.GenerateMeshLods(prova, 6);
-            var gradi = new List<int[]>();
-            for (var k = 0; k < prova.lodCount; k++) gradi.Add(Indici(prova, k));
-            DestroyImmediate(prova);
-            int[] Vicino(float quanto) => gradi.OrderBy(g => Mathf.Abs(g.Length / (float)indici - quanto)).First();
+            var fuori = Vedibili(T, vertici, pose, (posa, i) => Posto(posa, punto[i]));
+            var guardate = Mathf.Min(6, pose);
+            var pochi = Vedibili(T, vertici, pose, (posa, i) => Posto(posa, punto[i]), false);
+            var corpi = Enumerable.Range(0, guardate).Select(k => Enumerable.Range(0, vertici).Select(i => Posto(k * pose / guardate, punto[i])).ToArray()).ToArray();
+            // Da lontano si parte solo da ciò che si vede: ogni lembo nascosto finirebbe per bucare la stoffa che lo copre.
+            var gradi = new[] { Semplifica.Fai(fuori, vertici, corpi, U, (int)(indici / 3 * .26f))[0], Semplifica.Fai(pochi, vertici, corpi, U, (int)(indici / 3 * .08f))[0] };
 
             var spazio = new Bounds(m.basso + m.ampio / 2, new Vector3(ampio.x, ampio.y, ampio.z));
-            m.livelli = new[] { T, Vicino(.28f), Vicino(.08f) }.Select((triangoli, livello) =>
+            m.livelli = new[] { T, gradi[0], gradi[1] }.Select((triangoli, livello) =>
             {
                 // Ogni livello tiene solo i punti che usa.
                 var nuovo = new Dictionary<int, int>();
@@ -116,14 +115,14 @@ namespace Arrg.Officina
             if (!testa["luce"].IsNull) m.luceMossa = testa["luce"].Items.Select(j => { var v = Tre(j); return new Vector3(-v.x, v.y, v.z); }).ToArray();
             ctx.AddObjectToAsset("modello", m);
             ctx.SetMainObject(m);
-            Debug.Log($"PERSONA {m.name} visibili {gradi[0].Length / 3}, {string.Join("/", m.livelli.Select(l => l.maglia.GetIndexCount(0) / 3))} triangoli");
+            Debug.Log($"PERSONA {m.name} visibili {fuori.Length / 3}, {string.Join("/", m.livelli.Select(l => l.maglia.GetIndexCount(0) / 3))} triangoli");
         }
 
         /// <summary>
         /// Toglie i triangoli che non si vedono mai da nessuna parte e in nessuna posa: il corpo sotto i vestiti, il rovescio delle stoffe.
         /// Semplificando a pochi triangoli due strati vicini si bucherebbero a vicenda, e ciò che è nascosto consumerebbe quelli che servono fuori.
         /// </summary>
-        static int[] Vedibili(int[] T, int vertici, int pose, Func<int, int, Vector3> posto)
+        static int[] Vedibili(int[] T, int vertici, int pose, Func<int, int, Vector3> posto, bool orlo = true)
         {
             const int Lato = 320, Pose = 10, Giri = 12;
             const float Vicino = .006f;
@@ -171,14 +170,7 @@ namespace Arrg.Officina
             for (var t = 0; t < visto.Length; t++) if (visto[t]) for (var c = 0; c < 3; c++) toccato.Add(posto(0, T[t * 3 + c]));
             var r = new List<int>();
             for (var t = 0; t < visto.Length; t++)
-                if (visto[t] || Enumerable.Range(0, 3).Count(c => toccato.Contains(posto(0, T[t * 3 + c]))) >= 2) for (var c = 0; c < 3; c++) r.Add(T[t * 3 + c]);
-            return r.ToArray();
-        }
-
-        static int[] Indici(Mesh m, int grado)
-        {
-            var r = new List<int>();
-            m.GetIndices(r, 0, grado, true);
+                if (visto[t] || orlo && Enumerable.Range(0, 3).Count(c => toccato.Contains(posto(0, T[t * 3 + c]))) >= 2) for (var c = 0; c < 3; c++) r.Add(T[t * 3 + c]);
             return r.ToArray();
         }
 
