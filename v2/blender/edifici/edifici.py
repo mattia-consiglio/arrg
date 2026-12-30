@@ -81,23 +81,24 @@ def ciminiera(s, x, z, y, tinta, tinte=None, kind=MATTONI):
 ROSSI = [0xa8644c, 0x96543e, 0xb87458, 0x8a4c3a, 0xc08464, 0x74443a]
 
 def magazzino(A, seme=1):
-    s = Opera(A, seme); w, d, t = 8.4, 5.6, 3.6; gate = 1.55; m = 0x9a6b45
+    s = Opera(A, seme); w, d, t = 8.4, 5.6, 3.6; gate = 1.86; ba = 1.78  # fra gli stipiti restano 3,6 metri: ci passano tre persone cariche, e ogni battente ne chiude metà
+    m = 0x9a6b45
     with s.at(0, 0, -.4):
         zoccolo(s, w + .3, d + .3, .22)
         def lato(i, l):
             bu = [(0, 0, gate * 2, 2.8)] if i == 0 else []; s.assito(l, t - .2, m, bu, 2.3 if i % 2 else 0)
             if i % 2:
                 with s.at(0, t + .1, .15): s.finestra(.8, .8)
-                for y in (0, 1.6, t - .4): s.box((0, y, .03), (l, .16, .06), TRAVE)
-            for e in (-1, 1): s.box((e * (l / 2 - .1), 0, .0), (.28, t - .2, .12), TRAVE, lungo=1)
+                for y in (0, 1.6, t - .4): s.box((0, y, .03), (l - .47, .16, .06), TRAVE)  # fra i montanti: sovrapposte farebbero macchie nere
+            for e in (-1, 1): s.box((e * (l / 2 - (.16 if i == 0 else .1)), 0, .0), (.40 if i == 0 else .28, t - .2, .12), TRAVE, lungo=1)
             if i == 0:
                 for e in (-1, 1): s.box((e * (gate + .06), 0, .03), (.24, 2.95, .2), TRAVE, lungo=1)
-                s.box((0, 2.8, .04), (gate * 2 + .7, .26, .26), TRAVE)
+                s.box((0, 2.8, .04), (gate * 2 + .7, .32, .28), TRAVE)
                 for e in (-1, 1):  # i battenti spalancati contro la facciata
-                    with s.at(e * (gate + 1.02), .06, .13, .0): 
-                        if A: [s.box(((k - 3.5) * .2, 0, 0), (.194, 2.7, .04), s.tono(0x7d4a30, .12), lungo=1) for k in range(8)]
-                        else: s.box((0, 0, 0), (1.6, 2.7, .05), 0x7d4a30, lungo=1)
-                        for y in (.18, 2.4): s.box((0, y, .04), (1.6, .14, .05), TRAVE); s.box((-e * .3, y + .04, .07), (1.0, .05, .012), FERRAIO, FERRO)
+                    with s.at(e * (gate + .22 + ba / 2), .06, .13, .0): 
+                        if A: [s.box(((k - 4) * ba / 9, 0, 0), (ba / 9 - .006, 2.7, .04), s.tono(0x7d4a30, .12), lungo=1) for k in range(9)]
+                        else: s.box((0, 0, 0), (ba, 2.7, .05), 0x7d4a30, lungo=1)
+                        for y in (.18, 2.4): s.box((0, y, .04), (ba, .14, .05), TRAVE); s.box((-e * .3, y + .04, .07), (1.0, .05, .012), FERRAIO, FERRO)
                         s.trave((-e * .7, .34, .042), (e * .7, 2.38, .042), .05, .14, TRAVE, sopra=V(1, 0, 0))
         with s.at(0, .2, 0): quattro(s, w, d, lato)
         # dentro: pavimento, pareti scure e la merce
@@ -108,10 +109,10 @@ def magazzino(A, seme=1):
         s.capanna(w, d, t, 2.3, 0x7a5a48, m, .6)
         for x, y, z, g in ((-1.1, .23, -1., .9), (-.1, .23, -1.3, 1.), (1., .23, -.9, .85), (-.6, 1.17, -1.2, .7)): s.cassetta((x, y, z), g, x)
         for x, z in ((2.4, -1.4), (3.1, -1.2), (2.7, -.6)): s.botte((x, .23, z), 1.1)
-        s.lanterna((0, 2.0, 1.2)); s.corda_((0, 2.5, 1.2), (0, 3.5, 1.2), .012)
+        s.lanterna((0, 2.42, 1.2)); s.corda_((0, 2.92, 1.2), (0, 3.92, 1.2), .012)  # alta: sotto passa la corsia di mezzo
     s.lanterna((gate + .16, 2.05, 2.72)); s.trave((gate + .16, 2.62, 2.42), (gate + .16, 2.62, 2.78), .04, .04, FERRAIO, FERRO)
-    for x, z, g in ((-3.6, 3.7, .95), (-2.65, 3.95, .8), (3.2, 3.6, 1.)): s.cassetta((x, 0, z), g, x * .3)
-    s.cassetta((-3.3, .915, 3.75), .7, .5); [s.sacco((x, .40 if i > 1 else 0, z), g=1.) for i, (x, z) in enumerate(((4.1, 3.4), (4.6, 3.95), (4.33, 3.68)))]; s.botte((-4.75, 0, 3.3), 1.1); s.botte((-4.85, 0, 2.4), 1.1); return s
+    for x, z, g, a in ((-3.75, 3.70, .95, .06), (-2.88, 4.02, .72, -.10), (3.25, 3.6, 1., .96)): s.cassetta((x, 0, z), g, a)  # tutto oltre 2,4 metri dall'asse: davanti alla porta si passa
+    s.cassetta((-3.72, .915, 3.72), .7, .35); [s.sacco((x, .40 if i > 1 else 0, z), g=1.) for i, (x, z) in enumerate(((4.1, 3.4), (4.6, 3.95), (4.33, 3.68)))]; s.botte((-4.75, 0, 3.3), 1.1); s.botte((-4.85, 0, 2.4), 1.1); return s
 
 def merli(s, y, r, n, d):
     for i in range(n):
