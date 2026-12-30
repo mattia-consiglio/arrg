@@ -244,7 +244,7 @@ def roccia(p, T, quale):
     """Scogli e scogliere: il decimatore apre i massi, quindi da lontano ognuno diventa la sua buccia. Si toglie un masso solo se non si vede affatto; il prato in cima, le pareti e i ciuffi restano com'erano, così l'erba finisce dove finisce la pietra."""
     P = p['P']; k = pezzi(P, T); visto = np.bincount(k, in_vista(P, T)) > 0; fuori = []
     for c in np.nonzero(visto)[0]:
-        T1 = T[k == c]; _, w = np.unique(np.round(P, 4), axis=0, return_inverse=True); F = w.reshape(-1)[T1]; e = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1); chiuso = (np.unique(e, axis=0, return_counts=True)[1] > 1).mean() > .99; giri, fette = ((16, 14) if quale == 1 else (8, 9)) if len(T1) > 400 else ((6, 8) if quale == 1 else (4, 6))
+        T1 = T[k == c]; _, w = np.unique(np.round(P, 4), axis=0, return_inverse=True); F = w.reshape(-1)[T1]; e = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1); chiuso = (np.unique(e, axis=0, return_counts=True)[1] > 1).mean() > .99; giri, fette = ((18, 17) if quale == 1 else (11, 11)) if len(T1) > 400 else ((9, 10) if quale == 1 else (7, 7)) if len(T1) > 200 else ((6, 8) if quale == 1 else (4, 6))
         if not chiuso or len(T1) <= 2 * fette * (giri - 1): fuori.append(dict(p, T=T1)); continue
         fuori.append(scorza(p, T1, giri, fette))
     return unisci(fuori)
@@ -255,7 +255,11 @@ def tinge(p, S, tolti):
     if len(tolti) < 24 or not len(grandi): return p
     b = BVHTree.FromPolygons(P.tolist(), tolti.tolist()); q = np.array([(i, j) for i in (.08, .25, .42, .6, .78) for j in (.08, .25, .42, .6, .78) if i + j < .95]); K, A = K.copy(), A.copy()
     k_ = pezzi(P, S); falde = np.unique(np.c_[k_, np.round(g * 8)], axis=0, return_inverse=True)[1].reshape(-1); larga = np.bincount(falde, a / 2)
-    for f in np.unique(falde[grandi]):  # si decide per falda intera, mai per un triangolo solo: qualche tegola smossa non deve macchiare il tetto
+    # il colmo murato è una striscia lunga e stretta di faccette: si guarda tutta insieme, come una falda
+    Y = np.repeat(k_, 3); lo, hi = np.full((k_.max() + 1, 3), 1e9), np.full((k_.max() + 1, 3), -1e9); np.minimum.at(lo, Y, X.reshape(-1, 3)); np.maximum.at(hi, Y, X.reshape(-1, 3)); e = np.sort(hi - lo, 1); colmi = np.nonzero((e[:, 2] > 2) & (e[:, 1] < .9) & (e[:, 0] > .08) & (np.bincount(k_) > 24))[0]; base = falde.max() + 1
+    for i, q_ in enumerate(colmi): falde[k_ == q_] = base + i
+    larga = np.bincount(falde, a / 2)
+    for f in np.unique(np.r_[falde[grandi], base + np.arange(len(colmi))]).astype(int):  # si decide per falda intera, mai per un triangolo solo: qualche tegola smossa non deve macchiare il tetto
         L = np.nonzero(falde == f)[0]; pesi, presi, C, ks = 0., 0., np.zeros(3), []
         if larga[f] < .7: continue
         for t in L:
@@ -283,6 +287,11 @@ def livello(p, quale, seme=3, intero=None, nave=False, fanali=(), casa=False, pi
         for q in fanali: tieni |= ((np.maximum(np.maximum(lo - q, q - hi), 0).max(1) < .30) & (nave | (((lo + hi) / 2 - q)[:, 1] < .24)))[k] & (gr[k] < 2)  # l'asta e la cupola restano: senza, la lanterna è sospesa in aria
         if nave and quale == 2 and len(u): b0, b1 = P[u].min(0), P[u].max(0); tieni |= ((np.maximum(np.maximum(lo - b1, b0 - hi), 0).max(1) < .1) & (lo > b0 - .2).all(1) & (hi < b1 + .2).all(1) & (gr > (b1 - b0).max() * .6) & (np.bincount(k) >= 2) & (np.ptp(np.stack([lo, hi]), 0)[:, 1] > .1))[k]
         if nave and quale == 2: tieni |= (gr[k] > .6) & (p['K'][S[:, 0]] == 3)  # i cannoni: senza, la murata è un muro
+        if not nave and p['pose'] is None:  # ciò che riempie un telaio che resta, resta anche lui: una cassa senza le sue tavole è uno scheletro
+            r_ = np.bincount(k, tieni) > 0; G = np.nonzero(r_ & (gr < 3))[0]
+            for e_ in np.nonzero(~r_ & (gr > .3))[0]:
+                if len(G) and ((lo[G] - .04 < lo[e_]) & (hi[G] + .04 > hi[e_])).all(1)[gr[G] < gr[e_] * 1.4].any(): r_[e_] = True
+            tieni = r_[k]
         if tieni.sum() > 40: tolti = S[~tieni]; S = S[tieni]; p = tinge(p, S, tolti) if not nave and p['pose'] is None else p; P = p['P']
         if len(S) < 60000 and p['pose'] is None and not nascosti and not nave:
             # dopo aver tolto i pezzetti: ciò che le scandole coprivano adesso si vede
@@ -315,7 +324,7 @@ def livello(p, quale, seme=3, intero=None, nave=False, fanali=(), casa=False, pi
                 q = sfoltisci(dict(p, T=T1), r); X2 = q['P']; ok = len(X2) and np.abs(np.r_[X2.min(0) - X.min(0), X2.max(0) - X.max(0)]).max() < d * (.05 if tela else .12 if sasso else .04 if lasco else .06) and (.94 if tela else .70 if sasso else .88 if lasco else .90) < area(X2, q['T']) / area(P, T1) < 1.12 and fedele(p, T1, q, d * (.02 if quale == 1 or scafo else .04) * (2.5 if lasco else 1) * (.2 if scafo else 1), sasso, .008 if scafo else .025 if nave else .10); buono = q if ok and strappi(P, T1, X2, q['T']) < d * .04 and (tela or somiglia(P, T1, X2, q['T']) > (.93 if quale == 1 else .92 if d > misura * .8 else .84)) else None; r *= 1.7
             esce.append(buono or dict(p, T=T1))
     if fo.any():  # le fronde: se ne tengono meno, più grandi, così la chioma non si svuota
-        F = T[fo]; k = pezzi(P, F); n = k.max() + 1; r = np.random.RandomState(seme).permutation(n); quota, cresce = ((.55, 1.25) if quale == 1 else (.28, 1.6)) if n > 45 else ((.75, 1.12) if quale == 1 else (.5, 1.4)) if n > 6 else (1, 1); F = F[r[k] < max(1, n * quota)]; k = pezzi(P, F); v = np.zeros(len(P), int); v[F.reshape(-1)] = np.repeat(k, 3); u = np.unique(F); c = np.zeros((k.max() + 1, 3)); m = np.bincount(v[u], minlength=len(c))[:, None]; np.add.at(c, v[u], P[u]); c /= np.maximum(m, 1); P2 = P.copy(); P2[u] = c[v[u]] + (P[u] - c[v[u]]) * cresce; esce.append(dict(p, P=P2, T=F))
+        F = T[fo]; k = pezzi(P, F); n = k.max() + 1; r = np.random.RandomState(seme).permutation(n); quota, cresce = ((.55, 1.25) if quale == 1 else (.28, 1.6)) if n > 45 else ((.75, 1.12) if quale == 1 else (.5, 1.4)) if n > 6 else (1, 1); quota, cresce = 1 - (1 - quota) * piccoli, 1 + (cresce - 1) * piccoli; F = F[r[k] < max(1, n * quota)]; k = pezzi(P, F); v = np.zeros(len(P), int); v[F.reshape(-1)] = np.repeat(k, 3); u = np.unique(F); c = np.zeros((k.max() + 1, 3)); m = np.bincount(v[u], minlength=len(c))[:, None]; np.add.at(c, v[u], P[u]); c /= np.maximum(m, 1); P2 = P.copy(); P2[u] = c[v[u]] + (P[u] - c[v[u]]) * cresce; esce.append(dict(p, P=P2, T=F))
     return unisci(esce)
 
 def senza_doppie(p):
@@ -339,9 +348,10 @@ def leggero(p, q, **k):
     for f, n in ((1., False), (1., True), (.5, True), (.25, True), (0., True)):
         r = livello(p, q, piccoli=f, nascosti=n, **k)
         if r is None: continue
-        if k.get('nave') or p['pose'] is not None and len(p['T']) > 3000: return r
+        if k.get('nave') or p['pose'] is not None and len(p['T']) > 12000: return r
         (b,), (s_,) = confronta([(p['P'], p['T']), (r['P'], r['T'])]); prove.append((max(b / largo - 1, 0) + max(giusta - s_, 0) * 8, len(prove), r))
         if prove[-1][0] <= 0: break
+    if prove and prove[-1][0] > .15 and len(p['T']) < 600: return p  # redini, attrezzi sottili: sono già leggeri, togliere ancora li fa sparire
     return min(prove, key=lambda x: x[:2])[2] if prove else None
 def brilla(A):
     """Quanta luce manda di notte ogni punto della medusa: tutta nelle strisce lilla, un terzo nei tentacoli chiari, quasi niente altrove."""
@@ -401,7 +411,7 @@ def fai(f, fuori):
     else: parti = {k: senza_doppie(p) for k, p in parti.items()}
     chiuso = pozzo(parti['corpo']) if gruppo == 'navi' and not nome.startswith('relitto') else None
     for q in (0, 1, 2):
-        L = {k: (p if q == 0 or k in ('luci', 'brace') else None if k == 'dentro' else roccia(p, p['T'], q) if gruppo == 'terreno' and nome.startswith(('scogli', 'masso')) else leggero(p, q, intero=chiuso if k == 'corpo' else None, nave=k == 'corpo' and gruppo == 'navi' and not nome.startswith('relitto'), fanali=[q['posto'] for q in lampade(parti['luci']) if q['verso'] == [0, 0, 0]] if gruppo in ('navi', 'edifici') and 'luci' in parti else (), casa=nome == 'magazzino1')) for k, p in parti.items()}; tri.append(g.nodo(f'{nome}_LOD{q}', L, du, not att, tempi))
+        L = {k: (p if q == 0 or k in ('luci', 'brace') else None if k == 'dentro' else roccia(p, p['T'], q) if gruppo == 'terreno' and nome.startswith(('scogli', 'masso')) else leggero(p, q, intero=chiuso if k == 'corpo' else None, nave=k == 'corpo' and gruppo == 'navi' and not nome.startswith('relitto'), fanali=[q['posto'] for q in lampade(parti['luci']) if q['verso'] == [0, 0, 0]] if gruppo in ('navi', 'edifici') and 'luci' in parti else (), casa=nome.startswith('magazzino'))) for k, p in parti.items()}; tri.append(g.nodo(f'{nome}_LOD{q}', L, du, not att, tempi))
     gruppo = 'mostri' if att else gruppo; g.scrivi(os.path.join(fuori, gruppo, nome + '.glb'), 'attacco' if att else 'passo'); lo = np.min([p['P'].min(0) for p in parti.values()], 0); hi = np.max([p['P'].max(0) for p in parti.values()], 0); r = dict(file=f'{gruppo}/{nome}.glb', triangoli=tri, da=lo.round(3).tolist(), a=hi.round(3).tolist(), materie=g.m, luci=lampade(parti['luci']) if 'luci' in parti else [])
     if po: r['posti'] = po
     if g.luce: r['notte'] = dict(emissione=dict(dove='UV2.y', fondo=[.008, .10, .60], vivo=[.11, .56, 1.], forza=1.35, minimo=.022), acqua=dict(colore=[.012, .20, .62], raggio=7.5, forza=.11), lume=dict(posto=[0, 2.2, 0], colore=[.08, .40, 1.], raggio=14))

@@ -80,7 +80,71 @@ def ciminiera(s, x, z, y, tinta, tinte=None, kind=MATTONI):
     else: [s.pal((x, q, z), [(.86 - (q - 3.7) * .045 + .02, 0), (.86 - (q - 3.7) * .045 + .035, .01), (.86 - (q - 3.7) * .045 + .03, .09), (.86 - (q - 3.7) * .045 + .015, .1)], FERRAIO, FERRO, 48, tappi=False) for q in (5.2, 7., 8.6)]
 ROSSI = [0xa8644c, 0x96543e, 0xb87458, 0x8a4c3a, 0xc08464, 0x74443a]
 
+# magazzino2: due porte sulla stessa facciata, quella delle persone a sinistra e quella dei carri a destra. x del centro, mezza larghezza del vano, altezza
+GENTE, CARRI = (-2.8, 1.86, 2.8), (3.16, 1.5, 3.05)
+def anta(A, seme=1, s=None):
+    """Un battente col perno nello zero, chiuso: 1 e 2 sono sinistro e destro della porta dei carri, 3 e 4 della porta delle persone. Si aprono verso l'interno."""
+    s = s or Opera(A, seme); _, g, h = CARRI if seme < 3 else GENTE; e = 1 if seme % 2 else -1; b = g - .07; h -= .07; n = 8; x = e * b / 2
+    if A: [s.box((x + (k - (n - 1) / 2) * b / n, 0, 0), (b / n - .006, h, .04), s.tono(0x7d4a30, .12), lungo=1) for k in range(n)]
+    else: s.box((x, 0, 0), (b, h, .05), 0x7d4a30, lungo=1)
+    for f in (1, -1):
+        for y in (.18, h - .3): s.box((x, y, f * .04), (b, .14, .05), TRAVE); s.box((x - e * .12, y + .035, f * .07), (b - .24, .07, .014), FERRAIO, FERRO)
+        s.trave((x - e * (b / 2 - .1), .3, f * .042), (x + e * (b / 2 - .1), h - .27, f * .042), .05, .14, TRAVE, sopra=V(1, 0, 0))
+    for y in (.12, h - .36): s.pal((0, y, 0), [(.03, 0), (.03, .26)], FERRAIO, FERRO, s.lati(14, 6))
+    return s
+def rampa(s, x, z, largo, alto, lungo):
+    """Tavole su un letto di pietra, dal pavimento fino a terra."""
+    L = math.hypot(alto, lungo); n = round(L / .2) if s.A else 1
+    with s.at(x, alto, z, 0, math.atan2(alto, lungo)):
+        s.box((0, -.34, L / 2), (largo - .06, .29, L), PIETRA, CONCIO)
+        for i in range(n): s.box((0, -.05, (i + .5) * L / n), (largo, .05, L / n - (.008 if s.A else 0)), s.tono(0x6b5038, .12), lungo=0)
+        for e in (-1, 1): s.box((e * (largo / 2 + .05), -.10, L / 2), (.12, .16, L), TRAVE, lungo=2)
+def magazzino2(A, seme=2):
+    s = Opera(A, seme); w, d, t, co = 10.4, 7.2, 3.7, 2.75; m = 0x9a6b45; FIN = d / 2; TRAMEZZO = 1.35; ANTE = __import__('os').environ.get('ANTE')
+    zoccolo(s, w + .3, d + .3, .22)
+    def lato(i, l):
+        s.assito(l, t - .2, m, [(x, 0, g * 2, h) for x, g, h in (GENTE, CARRI)] if i == 0 else [], co if i % 2 else 0)
+        if i % 2:
+            with s.at(0, t + .3, .15): s.finestra(.8, .8)
+            for y in (0, 1.6, t - .4): s.box((0, y, .03), (l - .47, .16, .06), TRAVE)
+        for e in (-1, 1): s.box((e * (l / 2 - (.16 if i == 0 else .1)), 0, .0), (.40 if i == 0 else .28, t - .2, .12), TRAVE, lungo=1)
+        if i == 0:
+            for x, g, h in (GENTE, CARRI):
+                for e in (-1, 1): s.box((x + e * (g + .06), 0, .03), (.24, h + .15, .2), TRAVE, lungo=1)
+                s.box((x, h, .04), (g * 2 + .7, .32, .28), TRAVE)
+            c = (GENTE[0] + GENTE[1] + CARRI[0] - CARRI[1]) / 2
+            for y in (1.35,): s.box((c, y, .03), (CARRI[0] - CARRI[1] - GENTE[0] - GENTE[1] - .37, .16, .06), TRAVE)
+    with s.at(0, .2, 0): quattro(s, w, d, lato)
+    k = 36 if A else 1; [s.box(((i + .5) * (w - .1) / k - w / 2 + .05, .215, 0), ((w - .1) / k - (.01 if A else 0), .04, d - .1), s.tono(0x5a4230, .12), lungo=2) for i in range(k)]
+    with s.at(0, .2, 0):
+        for x, z, a, l in ((TRAMEZZO / 2 - w / 4 - .03, -d / 2 + .06, 0, TRAMEZZO + w / 2 - .06), (-w / 2 + .06, 0, math.pi / 2, d), (TRAMEZZO - .06, 0, -math.pi / 2, d - .1)):
+            with s.at(x, 0, z, a): s.muro(l, t - .2, 0x4a3424, LEGNO, piede=.8)
+        # la corsia dei carri si spegne verso il fondo: il carretto entra e nel buio sparisce
+        q = (d - .1) / 4
+        for i, tinta in enumerate((0x4a3424, 0x2c2017, 0x15100b, 0x080605)):
+            z = d / 2 - .05 - (i + .5) * q
+            for x, a in ((TRAMEZZO + .06, math.pi / 2), (w / 2 - .06, -math.pi / 2)):
+                with s.at(x, 0, z, a): s.muro(q, t - .2, tinta, LEGNO, piede=.8)
+            if i: s.box(((TRAMEZZO + w / 2) / 2, .056, z), (w / 2 - TRAMEZZO - .14, .012, q), (0, 0x3a2b20, 0x1c1510, 0x0a0806)[i], lungo=2, smusso=0)
+        with s.at((TRAMEZZO + w / 2) / 2, 0, -d / 2 + .06): s.muro(w / 2 - TRAMEZZO - .1, t - .2, 0x080605, LEGNO, piede=1.)
+        s.box((TRAMEZZO, 0, d / 2 - .16), (.2, t - .2, .2), TRAVE, lungo=1)
+    s.capanna(w, d, t, co, 0x7a5a48, m, .5)
+    for x, _, h in (GENTE, CARRI): rampa(s, x, FIN + .16, (GENTE if x < 0 else CARRI)[1] * 2 + .1, .255, 1.75)
+    # la merce sta tutta nella stanza delle persone, in fondo: i primi quattro metri restano liberi
+    for x, y, z, g in ((-3.6, .255, -2.4, .95), (-2.5, .255, -2.7, 1.), (-1.4, .255, -2.4, .9), (-3.0, 1.18, -2.6, .7)): s.cassetta((x, y, z), g, x)
+    for x, z in ((.3, -2.8), (.75, -2.1), (-.3, -2.9)): s.botte((x, .255, z), 1.1)
+    for x, z in ((-4.6, -2.6), (-4.65, -1.9)): s.sacco((x, .255, z), g=1.)
+    s.lanterna((GENTE[0], 2.95, .9)); s.corda_((GENTE[0], 3.45, .9), (GENTE[0], 5.6, .9), .012)
+    c = (GENTE[0] + GENTE[1] + CARRI[0] - CARRI[1]) / 2; s.lanterna((c, 2.05, FIN + .32)); s.trave((c, 2.62, FIN), (c, 2.62, FIN + .38), .04, .04, FERRAIO, FERRO)
+    s.botte((c - .42, 0, FIN + .60), 1.1); s.cassetta((c + .42, 0, FIN + .56), .62, .06)
+    if ANTE:  # solo per le immagini: nel gioco i battenti sono pezzi a parte
+        for n, (x, y, z) in PERNI.items():
+            with s.at(x, y, z, 0 if ANTE == 'chiuse' else math.pi / 2 if n % 2 else -math.pi / 2): anta(A, n, s)
+    return s
+PERNI = {n: (x + e * (g - .01), .27, 3.6 - .09) for n, e, (x, g, _) in ((1, -1, CARRI), (2, 1, CARRI), (3, -1, GENTE), (4, 1, GENTE))}
+
 def magazzino(A, seme=1):
+    if seme == 2: return magazzino2(A)
     s = Opera(A, seme); w, d, t = 8.4, 5.6, 3.6; gate = 1.86; ba = 1.78  # fra gli stipiti restano 3,6 metri: ci passano tre persone cariche, e ogni battente ne chiude metà
     m = 0x9a6b45
     with s.at(0, 0, -.4):
@@ -640,5 +704,5 @@ def rete(A, seme=1):
         q = p(V((i + .5) / n), V(0.))[0]; s.tubo([q + V(-.05, -.02, .02), q + V(.05, -.02, .02)], .038, s.tono(0xb98a56, .12), LISCIO, s.lati(16, 5)); q = p(V((i + .5) / n), V(1.))[0]; s.tubo([q + V(-.025, 0, 0), q + V(.025, 0, 0)], .02, rgb(0x5b5e64), FERRO, s.lati(12, 4))
         if A: q = p(V((i + .3) / n), V(0.))[0]; a = np.linspace(0, TAU, 17); s.tubo(np.stack([q[0] + 0 * a, 1.875 + .05 * np.cos(a), .012 + .055 * np.sin(a)], 1), .005, rgb(0xb39d72), CORDA, 6, tappi=False)
     return s
-EDIFICI = dict(magazzino=magazzino, casa=casa, casa_nemica=casa_nemica, torre=torre, fortino=fortino, molo=molo, scalo=scalo, mulino=mulino, pale=pale, distilleria=distilleria, segheria=segheria, fonte=fonte, miniera=miniera, miniera_oro=miniera_oro, fonderia=fonderia, arsenale=arsenale, forno=forno, affumicatoio=affumicatoio, tessitoria=tessitoria, zecca=zecca, gioielleria=gioielleria, legname=legname, faro=faro, faro_epoca=faro_epoca, staccionata=staccionata, steccato_palo=steccato_palo, lampione=lampione, pozzo=pozzo_solo, binario=binario, rete=rete)
+EDIFICI = dict(magazzino=magazzino, anta=anta, casa=casa, casa_nemica=casa_nemica, torre=torre, fortino=fortino, molo=molo, scalo=scalo, mulino=mulino, pale=pale, distilleria=distilleria, segheria=segheria, fonte=fonte, miniera=miniera, miniera_oro=miniera_oro, fonderia=fonderia, arsenale=arsenale, forno=forno, affumicatoio=affumicatoio, tessitoria=tessitoria, zecca=zecca, gioielleria=gioielleria, legname=legname, faro=faro, faro_epoca=faro_epoca, staccionata=staccionata, steccato_palo=steccato_palo, lampione=lampione, pozzo=pozzo_solo, binario=binario, rete=rete)
 SEMI = dict(casa={1: 3, 2: 2, 3: 1}, casa_nemica={1: 5, 2: 7})  # la prima casa resta quella di sempre
