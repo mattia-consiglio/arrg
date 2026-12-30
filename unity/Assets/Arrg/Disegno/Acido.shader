@@ -1,4 +1,4 @@
-// Palle d'acido: una massa densa che ribolle, con vene scure, bolle e il bordo che brilla.
+// Palle d'acido: un grumo denso e irregolare che ribolle e cambia forma, con vene scure, bolle e il bordo che brilla.
 Shader "Arrg/Acido" {
     SubShader {
         Tags { "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent+45" }
@@ -12,11 +12,24 @@ Shader "Arrg/Acido" {
             #include "Comune.hlsl"
             struct A { float3 p : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct V { float4 cs : SV_POSITION; float3 qui : TEXCOORD0; float3 n : TEXCOORD1; };
+            float Caso3(float3 p) { p = frac(p * .3183099 + .1); p *= 17; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+            float Rumore3(float3 p) {
+                float3 c = floor(p), f = p - c; f = f * f * (3 - 2 * f);
+                return lerp(lerp(lerp(Caso3(c), Caso3(c + float3(1, 0, 0)), f.x), lerp(Caso3(c + float3(0, 1, 0)), Caso3(c + float3(1, 1, 0)), f.x), f.y),
+                    lerp(lerp(Caso3(c + float3(0, 0, 1)), Caso3(c + float3(1, 0, 1)), f.x), lerp(Caso3(c + float3(0, 1, 1)), Caso3(c + 1), f.x), f.y), f.z);
+            }
+            // Un grumo che cambia forma: gobbe grandi e lente, altre piccole e svelte, e dietro filacci di lunghezza diversa.
+            float3 Forma(float3 d, float caso) {
+                float t = _Ora, grandi = Rumore3(d * 1.6 + float3(caso, t * 1.1, -t * .8) + 7), piccole = Rumore3(d * 3.6 + float3(-t * 1.9, caso, t * 1.6) + 31);
+                float3 p = d * (.52 + .68 * grandi + .3 * piccole * piccole);
+                float coda = smoothstep(.1, -1, d.z), filo = Rumore3(float3(d.xy * 3.2 + caso, t * 1.3));
+                p.xy *= 1 - coda * .4; p.z -= coda * (.1 + 1.5 * filo * filo); return p;
+            }
             V Punta(A i) {
-                V o; UNITY_SETUP_INSTANCE_ID(i); float3 p = i.p * 2; o.qui = p; float t = _Ora, caso = UNITY_MATRIX_M._m03 * .2;
-                p *= 1 + sin(p.x * 5.1 + t * 9 + caso) * sin(p.y * 4.3 - t * 7 + caso) * .06 + sin(p.z * 5 + p.x * 3 - t * 9) * .035;
-                float coda = smoothstep(0, -1, p.z); p.xy *= 1 - coda * .3; p.z -= coda * (.35 + .12 * sin(t * 14 + o.qui.x * 6));
-                o.n = mul((float3x3)UNITY_MATRIX_V, TransformObjectToWorldNormal(o.qui)); o.cs = TransformObjectToHClip(p); return o;
+                V o; UNITY_SETUP_INSTANCE_ID(i); float3 d = normalize(i.p), a = normalize(cross(d, abs(d.y) < .9 ? float3(0, 1, 0) : float3(1, 0, 0))), b = cross(d, a);
+                float caso = dot(UNITY_MATRIX_M._m03_m13_m23, float3(.13, .21, .17)); float3 p = Forma(d, caso); o.qui = p;
+                float3 n = cross(Forma(normalize(d + a * .06), caso) - p, Forma(normalize(d + b * .06), caso) - p); n *= dot(n, d) < 0 ? -1 : 1;
+                o.n = mul((float3x3)UNITY_MATRIX_V, TransformObjectToWorldNormal(normalize(n))); o.cs = TransformObjectToHClip(p); return o;
             }
             half4 Colore(V i) : SV_Target {
                 float3 n = normalize(i.n); float bordo = 1 - abs(n.z); float3 q = i.qui * 3.2 + float3(0, -_Ora * .8, _Ora * 1.6);

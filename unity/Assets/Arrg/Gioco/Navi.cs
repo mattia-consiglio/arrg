@@ -254,7 +254,8 @@ namespace Arrg.Gioco
                     if (manca <= 0 || manca > .7f) continue;
                     // Prima ribolle piccola, poi si gonfia e trema finché non parte.
                     var pronta = 1 - manca / .7f;
-                    var bocca = m.dove.MultiplyPoint3x4(attacco.colpi[i].posto);
+                    // Si forma in gola, tra le mascelle, e viene spinta fuori solo alla fine.
+                    var bocca = m.dove.MultiplyPoint3x4(attacco.colpi[i].posto + new Vector3(0, -.9f, -3.7f) * (1 - Mathf.Pow(pronta, 5)));
                     var grande = .72f * Mathf.Sqrt(scala) * (.12f + .88f * Mathf.Pow(pronta, 1.5f)) * (1 + .06f * Mathf.Sin(ora * 37) * pronta);
                     Palla(bocca, m.dove.rotation, grande);
                     if (pronta < .92f) effetti.Raccoglie(bocca, grande, dt);
@@ -340,11 +341,43 @@ namespace Arrg.Gioco
 
         readonly List<Matrix4x4> acidi = new List<Matrix4x4>();
         Mesh sfera;
-        void Palla(Vector3 dove, Quaternion verso, float grande) => acidi.Add(Matrix4x4.TRS(dove, verso, Vector3.one * grande));
+        /// <summary>Il grumo e le gocce che gli si staccano intorno: ognuna si allontana, rimpicciolisce e ricomincia. In volo restano indietro.</summary>
+        void Palla(Vector3 dove, Quaternion verso, float grande, bool vola = false)
+        {
+            acidi.Add(Matrix4x4.TRS(dove, verso, Vector3.one * grande));
+            for (var i = 0; i < 5; i++)
+            {
+                var giro = ora * (1.1f + i * .13f) + i * .37f;
+                var (volta, via) = (Mathf.Floor(giro), giro - Mathf.Floor(giro));
+                var lato = (volta * 2.4f + i * 1.9f) % (Mathf.PI * 2);
+                var raggio = grande * (.7f + .6f * via);
+                var scarto = new Vector3(Mathf.Cos(lato) * raggio, Mathf.Sin(lato) * raggio - (vola ? .5f * via * via : 0), vola ? -grande * 2.4f * via : 0);
+                acidi.Add(Matrix4x4.TRS(dove + verso * scarto, verso, Vector3.one * (grande * (.14f + .05f * (i % 3)) * (1 - via * .8f))));
+            }
+        }
+
+        /// <summary>Una sfera fitta quanto basta per le gobbe: quella di Unity ha troppo pochi punti.</summary>
+        static Mesh Fitta()
+        {
+            const int n = 18;
+            var (p, t) = (new List<Vector3>(), new List<int>());
+            foreach (var su in new[] { Vector3.up, Vector3.down, Vector3.left, Vector3.right, Vector3.forward, Vector3.back })
+            {
+                var a = new Vector3(su.y, su.z, su.x);
+                var b = Vector3.Cross(su, a);
+                var da = p.Count;
+                for (var y = 0; y <= n; y++) for (var x = 0; x <= n; x++) p.Add((su + a * (2f * x / n - 1) + b * (2f * y / n - 1)).normalized * .5f);
+                for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) { var i = da + y * (n + 1) + x; t.AddRange(new[] { i, i + 1, i + n + 2, i, i + n + 2, i + n + 1 }); }
+            }
+            var m = new Mesh { name = "grumo" };
+            m.SetVertices(p);
+            m.SetTriangles(t, 0);
+            return m;
+        }
         void DisegnaAcidi()
         {
             if (acidi.Count == 0) return;
-            if (!sfera) sfera = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+            if (!sfera) sfera = Fitta();
             Graphics.RenderMeshInstanced(new RenderParams(catalogo.acido) { worldBounds = new UnityEngine.Bounds(acidi[0].GetPosition(), Vector3.one * 400) }, sfera, 0, acidi);
             acidi.Clear();
         }
@@ -392,7 +425,7 @@ namespace Arrg.Gioco
                 if (!vicino) { segni.Palla(qui, 1.4f, Veleno); continue; }
                 var chi = gioco.world.ShipBy(colpo.fromId);
                 var grande = .72f * Mathf.Sqrt((float)(Data.ShipLength(chi?.level ?? 8) / Data.ShipLength(1)));
-                Palla(qui, Quaternion.LookRotation(new Vector3(a.x - da.x, 0, a.z - da.z) + Vector3.forward * 1e-4f), grande);
+                Palla(qui, Quaternion.LookRotation(new Vector3(a.x - da.x, 0, a.z - da.z) + Vector3.forward * 1e-4f), grande, true);
                 effetti.Cola(qui, grande, dt);
             }
         }
