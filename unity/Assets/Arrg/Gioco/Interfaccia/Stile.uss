@@ -76,9 +76,11 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .merce { height: 100%; flex-shrink: 0; }
 
 .ora { position: absolute; left: 230px; top: 8px; }
-.ora > .foglio { padding: 4px 6px; background-color: rgba(243, 228, 193, 0.94); }
+/* L'orologio informa e basta: lo stesso velo della missione, non un foglio che pare un pulsante. */
+.ora > .riga { width: 134px; min-height: 38px; padding: 4px 6px; border-radius: 8px; background-color: rgba(24, 16, 10, 0.5); }
+.ora Label { color: #fff1c9; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75); }
 .ora .nome { min-width: 84px; }
-.ora .piccolo { font-size: 11px; }
+.ora .nome > .piccolo { font-size: 11px; color: #f0dfb4; }
 .attrezzi { position: absolute; right: 6px; top: 6px; flex-direction: column; }
 .cerca { position: absolute; left: 0; right: 0; bottom: 10px; align-items: center; }
 .bottino { position: absolute; right: 64px; top: 60px; align-items: flex-end; }
@@ -99,7 +101,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .palle { background-color: rgba(243, 228, 193, 0.94); }
 .poche { background-color: var(--rosso); }
 .poche Label { color: #fff1c9; }
-.missione { position: absolute; left: 372px; top: 6px; }
+.missione { position: absolute; left: 372px; top: 8px; }
 /* La missione è un promemoria, non un pulsante: un velo scuro sul mare, senza bordo, sempre largo uguale. Si tocca lo stesso. */
 .pulsante.traguardo { width: 212px; min-height: 38px; margin: 0; padding: 4px 6px; justify-content: flex-start; border-width: 0; border-radius: 8px; background-color: rgba(24, 16, 10, 0.5); }
 .pulsante.traguardo:active { background-color: rgba(24, 16, 10, 0.62); scale: 1; }
@@ -161,7 +163,9 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .tacca { width: 26px; height: 9px; border-radius: 4px; background-color: #d9c08c; margin-right: 3px; }
 .tacca.fatta { background-color: var(--verde); }
 .catena { flex-direction: row; flex-wrap: wrap; align-items: center; margin: 4px 0; flex-shrink: 0; }
-.anello { flex-direction: row; align-items: center; justify-content: flex-start; width: 172px; padding: 5px 7px; margin: 3px 0; background-color: #fbf0d4; border-width: 1.5px; border-color: #b98d4f; border-radius: 10px; }
+.anello { flex-direction: row; align-items: center; justify-content: flex-start; width: 172px; padding: 5px 7px; margin: 3px 0; border-radius: 10px; background-color: rgba(107, 63, 29, 0.09); }
+/* Solo gli anelli che si toccano hanno il bordo di un pulsante: gli altri informano. */
+.pulsante.anello { background-color: #fff4d6; border-width: 1.5px; border-bottom-width: 3px; border-color: #8a5a2c; }
 .anello > .icona { margin-right: 6px; }
 .anello.acceso { background-color: #6b3416; }
 .fioco { opacity: 0.6; }

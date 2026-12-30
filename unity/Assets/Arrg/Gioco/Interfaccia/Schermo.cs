@@ -209,7 +209,7 @@ namespace Arrg.Gioco
             var mare = Seas.In(mondo, gioco.Player?.At ?? s.vista.centro);
             var o = Monsters.DayTimeAt(Seas.SkyTime(mondo.time, mare.Rule), mare.Rule == SeaRule.Night);
             var minuti = (int)(o.hour % 1 * 6) * 10;
-            return D("riga stretta foglio", I(o.night ? "moon" : "clock", 26), Nome($"{Math.Floor(o.hour):0}:{minuti:00}", o.endless ? "notte senza fine" : o.night ? $"alba alle {Monsters.DawnHour:0}" : $"notte alle {Monsters.DuskHour:0}"));
+            return D("riga stretta", I(o.night ? "moon" : "clock", 26), Nome($"{Math.Floor(o.hour):0}:{minuti:00}", o.endless ? "notte senza fine" : o.night ? $"alba alle {Monsters.DawnHour:0}" : $"notte alle {Monsters.DuskHour:0}"));
         }
 
         Nodo Attrezzi()
