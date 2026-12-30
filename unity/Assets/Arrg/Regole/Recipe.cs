@@ -80,8 +80,40 @@ namespace Arrg.Regole
 
         // --- La mappa ---
 
-        /// <summary>L'isola di prova al centro del mare, e le altre tre lontane, agli angoli.</summary>
+        /// <summary>
+        /// L'isola di prova al centro del mare, e le altre tre lontane, agli angoli. I moli si provano girati in più modi: vale il primo in cui
+        /// ogni edificio ha il suo posto. Se non basta si toglie un porto, e se anche uno solo sta stretto si tiene il modo meno peggio.
+        /// </summary>
         public Atlas Draw()
+        {
+            Atlas best = null;
+            var (least, left) = (int.MaxValue, 0);
+            for (var wanted = ports; wanted > 0; wanted--)
+                for (var attempt = 0; attempt < Turns; attempt++)
+                {
+                    var atlas = Draw(wanted, attempt);
+                    if (atlas == null) continue;
+                    var wrong = Wrong(atlas);
+                    if (wrong == 0) { Left = ports - wanted; return atlas; }
+                    // Un porto in meno non è un pareggio: si preferisce tenerne di più.
+                    if (wrong < least) (best, least, left) = (atlas, wrong, ports - wanted);
+                }
+            Left = left;
+            return best;
+        }
+        const int Turns = 6;
+
+        /// <summary>Quanti edifici non hanno trovato un posto buono.</summary>
+        int Wrong(Atlas atlas)
+        {
+            var isle = atlas.islands[0];
+            isle.rules = rules;
+            var info = Seas.Of(1);
+            var land = new Isole.Land(isle, atlas.ports.Select(model => { var port = Seas.PortIn(model, info); (port.id, port.islandId, port.dock, port.dockHeading, port.name) = (model.id, model.islandId, model.dock, model.dockHeading, ""); return port; }).ToList());
+            return Isole.Inspector.Look(land).Count(f => f.kind != Isole.Flaw.Kind.Tree);
+        }
+
+        Atlas Draw(int wanted, int attempt)
         {
             var dice = new Atlas.Dice(seed * 104_729 + 71);
             var isle = Data.MakeIsland(1, biome, new Pt(0, 0), Outline(dice));
@@ -93,24 +125,21 @@ namespace Arrg.Regole
             foreach (var model in Data.Islands.Where(i => i.id != 1))
                 islands.Add(Data.MakeIsland(model.id, model.biome, new Pt(model.id == 2 ? 420 : model.id == 3 ? 420 : -420, model.id == 2 ? 420 : -420), model.land.Select(c => new Circle(c.x - model.center.x, c.z - model.center.z, c.r))));
 
-            // I moli delle isole vere stanno sempre a questa distanza: se non ci stanno tutti se ne mettono di meno.
+            // I moli delle isole vere stanno sempre a questa distanza.
             var here = new List<(double heading, Pt dock)>();
-            for (var wanted = ports; ; wanted--)
+            var luck = new Atlas.Dice(seed * 15_485_863 + wanted * 97 + attempt * 7919);
+            for (var tries = 0; ; tries++)
             {
-                for (var tries = 0; tries < 60; tries++)
+                if (tries == 60) return null;
+                here.Clear();
+                var turn = luck.Next() * M.TAU;
+                for (var i = 0; i < wanted; i++)
                 {
-                    here.Clear();
-                    var turn = dice.Next() * M.TAU;
-                    for (var i = 0; i < wanted; i++)
-                    {
-                        var heading = turn + (i + dice.Between(-0.18, 0.18)) / wanted * M.TAU;
-                        heading = M.Atan2(M.Sin(heading), M.Cos(heading));
-                        here.Add((heading, Data.DockAt(isle, heading)));
-                    }
-                    if (!here.Any(a => here.Any(b => a.heading != b.heading && M.Distance(a.dock, b.dock) < Atlas.DocksApart))) break;
-                    if (tries == 59) here.Clear();
+                    var heading = turn + (i + luck.Between(-0.18, 0.18)) / wanted * M.TAU;
+                    heading = M.Atan2(M.Sin(heading), M.Cos(heading));
+                    here.Add((heading, Data.DockAt(isle, heading)));
                 }
-                if (here.Count > 0) { Left = ports - wanted; break; }
+                if (!here.Any(a => here.Any(b => a.heading != b.heading && M.Distance(a.dock, b.dock) < Atlas.DocksApart))) break;
             }
 
             var list = new List<Port>();

@@ -28,6 +28,14 @@ namespace Prove
             string Impronta(Land l) => string.Join(";", l.props.Select(p => $"{p.model} {p.x:F3} {p.y:F3} {p.z:F3} {p.yaw:F3}"));
             var giochi = new List<(string nome, Func<Land> terra)>();
             if (quante > 0)
+            {
+                // Quanti porti si perdono perché non ci stanno, e quanto ci vuole a disegnare un'isola con un filo solo.
+                int chiesti = 0, persi = 0; double peggio = 0;
+                var uno = System.Diagnostics.Stopwatch.StartNew();
+                for (var i = 0; i < 100; i++) { var r = Recipe.Any(random.NextDouble); r.rules = Regole; var da = uno.Elapsed.TotalMilliseconds; r.Draw(); peggio = Math.Max(peggio, uno.Elapsed.TotalMilliseconds - da); chiesti += r.ports; persi += r.Left; }
+                Console.WriteLine($"100 isole: {chiesti} porti chiesti, {persi} non ci stavano; {uno.Elapsed.TotalMilliseconds / 100:0} ms l'una, la peggiore {peggio:0} ms");
+            }
+            if (quante > 0)
                 for (var i = 0; i < quante; i++)
                 {
                     var r = Recipe.Any(random.NextDouble);
