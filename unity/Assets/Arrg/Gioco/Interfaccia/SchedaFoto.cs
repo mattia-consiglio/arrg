@@ -67,6 +67,8 @@ namespace Arrg.Gioco
         }
 
         /// <summary>Per un attimo toglie tutto dallo schermo, lo fotografa e salva l'immagine.</summary>
+        public IEnumerator ScattaPerProva() { ApriFoto(true); yield return new WaitForSecondsRealtime(2); yield return Scatta(); Debug.LogWarning("ritmo: " + s.messaggio); }
+
         IEnumerator Scatta()
         {
             if (scattando) yield break;

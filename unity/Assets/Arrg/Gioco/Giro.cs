@@ -292,8 +292,8 @@ namespace Arrg.Gioco
             }
             livelli = ordine;
         }
-        /// <summary>Il più ricco dei tre livelli che resta fluido anche nel posto peggiore.</summary>
-        public Insieme Consigliato => livelli.Where(l => l.lavoro <= Spazio).Select(l => (Insieme)Enum.Parse(typeof(Insieme), l.nome)).DefaultIfEmpty(Insieme.Bassa).Max();
+        /// <summary>Il più ricco dei tre livelli che resta fluido: sul telefono di solito sopra i 60, e mai sotto i 50 nemmeno nel posto peggiore.</summary>
+        public Insieme Consigliato => livelli.Where(l => Application.isMobilePlatform ? l.fps >= 52 && l.regge >= 63 : l.lavoro <= Spazio).Select(l => (Insieme)Enum.Parse(typeof(Insieme), l.nome)).DefaultIfEmpty(Insieme.Bassa).Max();
 
         void Pesi(List<Giro.Tratto> tratti, Scelte mie)
         {

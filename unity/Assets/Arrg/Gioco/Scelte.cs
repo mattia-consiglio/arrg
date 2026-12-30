@@ -40,6 +40,7 @@ namespace Arrg.Gioco
             var salvate = PlayerPrefs.GetString(Dove, "");
             if (salvate.Length > 0) try { JsonUtility.FromJsonOverwrite(salvate, s); } catch (ArgumentException e) { Debug.LogWarning("Impostazioni illeggibili: " + e.Message); }
             s.Tutte(Enum.TryParse<Insieme>(Opzioni.Testo("qualita"), true, out var q) ? q : s.tutto);
+            if (Opzioni.Ha("risparmio")) { s.Tutte(Insieme.Automatica); (s.risparmio, s.fpsRisparmio) = (true, (int)Opzioni.Numero("risparmio", 0)); }
             return s;
         }
         public Scelte Copia() => JsonUtility.FromJson<Scelte>(JsonUtility.ToJson(this));
@@ -50,7 +51,7 @@ namespace Arrg.Gioco
             if (tutto != Insieme.Miei) return tutto.ToString().ToLower();
             return string.Join(", ", Array.ConvertAll(Giro.Voci, v => $"{v.nome.ToLower()} {v.leggi(this).ToString().ToLower()}")) + (nitidezza == Grado.Alto ? "" : $", nitidezza {nitidezza.ToString().ToLower()}");
         }
-        public void Salva() { if (!Opzioni.Ha("giro") && !Opzioni.Ha("foto") && !Opzioni.Ha("provadebug")) { PlayerPrefs.SetString(Dove, JsonUtility.ToJson(this)); PlayerPrefs.Save(); } }
+        public void Salva() { if (!Opzioni.Ha("giro") && !Opzioni.Ha("ritmo") && !Opzioni.Ha("risparmio") && !Opzioni.Ha("foto") && !Opzioni.Ha("provadebug")) { PlayerPrefs.SetString(Dove, JsonUtility.ToJson(this)); PlayerPrefs.Save(); } }
 
         void Voci(Grado l) => ombre = luci = bagliori = nuvole = dettagli = nitidezza = fari = fumo = l;
         public void Tutte(Insieme q)
@@ -67,7 +68,7 @@ namespace Arrg.Gioco
         }
 
         public bool InRisparmio => tutto == Insieme.Automatica && risparmio;
-        /// <summary>Quanti fotogrammi col risparmio, da provare nel debug; 0 per quelli adatti allo schermo.</summary>
+        /// <summary>Quanti fotogrammi col risparmio, da provare nel debug; 0 per quelli adatti allo schermo. Contano solo i divisori dello schermo: a 120, chiederne 45 ne mostra 40 e chiederne 50 ne mostra 60.</summary>
         public int fpsRisparmio;
         /// <summary>I fotogrammi al secondo da tenere. Col risparmio 40, che uno schermo da 120 mostra a ritmo regolare; 30 se lo schermo si ferma a 60.</summary>
         public int Ritmo => !InRisparmio ? fps : fpsRisparmio > 0 ? fpsRisparmio : Screen.currentResolution.refreshRateRatio.value > 100 ? 40 : 30;

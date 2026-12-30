@@ -121,6 +121,7 @@ namespace Arrg.Gioco
             if (Opzioni.Ha("foto")) gameObject.AddComponent<Foto>().partita = this;
             if (Opzioni.Ha("provadebug")) gameObject.AddComponent<ProvaDebug>().partita = this;
             if (Opzioni.Ha("girofoto")) gameObject.AddComponent<ProvaGiro>().partita = this;
+            if (Opzioni.Ha("ritmo")) gameObject.AddComponent<Ritmo>().partita = this;
             if (Opzioni.Ha("robot")) gameObject.AddComponent<Robot>().partita = this;
         }
 

@@ -89,21 +89,20 @@ namespace Arrg.Gioco
             {
                 var l = e.livelli.Find(x => x.nome == q.ToString());
                 var suo = partita.scelte.tutto == q;
-                return D("voce a-capo" + (nome == "Bilanciato" ? " prova" : ""), Nome(nome, $"{sotto}. In media {Fps(l.regge)}, nel punto più pesante {Fps(l.fps)}"),
+                return D("voce a-capo" + (q == meglio ? " prova" : ""), Nome(nome + (q == meglio ? ", consigliato" : ""), $"{sotto}. Di solito {Fps(l.regge)}, nel punto più pesante {Fps(l.fps)}"),
                     Bottone(null, suo ? "In uso" : "Usa questo", () =>
                     {
                         partita.scelte.Tutte(q);
-                        // Oltre i 60 solo a chi vuole la fluidità, e solo se il dispositivo ci arriva davvero.
-                        partita.scelte.fps = !Application.isMobilePlatform || nome == "Massima fluidità" && l.fps > 115 ? 120 : 60;
+                        // Oltre i 60 solo se il dispositivo ci arriva davvero, anche nel punto più pesante.
+                        partita.scelte.fps = !Application.isMobilePlatform || l.fps > 115 ? 120 : 60;
                         partita.Applica();
-                    }, nome == "Bilanciato").Spento(suo));
+                    }, q == meglio).Spento(suo));
             }
             return Scheda("La grafica giusta", Chiudi, null, null,
                 T("Ogni livello è stato provato nel porto di notte, in battaglia e su un'isola intera. I punti dello schermo restano sempre tutti."),
-                Livello("Bilanciato", $"Consigliato: il più bello che resta fluido, qualità {meglio.ToString().ToLower()}", meglio),
-                meglio == Insieme.Bassa ? null : Livello("Massima fluidità", "Meno dettagli, meno calore e più batteria", Insieme.Bassa),
-                meglio == Insieme.Alta ? null : Livello("Massimi dettagli", "Tutto al massimo, ma può andare a scatti", Insieme.Alta),
-                meglio == Insieme.Alta ? T("Questo dispositivo regge già i dettagli più alti.", "piccolo") : null,
+                Livello("Massima fluidità", "Meno dettagli, meno calore e più batteria", Insieme.Bassa),
+                Livello("Bilanciato", "Dettagli medi, luci e ombre comprese", Insieme.Media),
+                Livello("Massimi dettagli", meglio == Insieme.Alta ? "Tutto al massimo: questo dispositivo lo regge" : "Tutto al massimo, ma nei momenti pesanti rallenta", Insieme.Alta),
                 T("Con la qualità Automatica il gioco continua a regolarsi da solo.", "piccolo"), fine);
         }
 
