@@ -46,6 +46,9 @@ namespace Arrg.Gioco
         public Scelte scelte;
         public Volume volume;
         Shelf scaffale;
+        const string DiProva = "-debug";
+        string cartella;
+        public readonly Banco banco = new Banco();
         GameObject nuvole;
         Camera camera_;
         float salva = OgniQuanto, ora;
@@ -62,7 +65,8 @@ namespace Arrg.Gioco
             sessione = new Sessione(this);
             scelte = Scelte.Leggi();
             var prova = Opzioni.Testo("partita");
-            scaffale = new Shelf(System.IO.Path.Combine(Application.persistentDataPath, string.IsNullOrEmpty(prova) ? "partite" : "partite-" + prova));
+            cartella = System.IO.Path.Combine(Application.persistentDataPath, string.IsNullOrEmpty(prova) ? "partite" : "partite-" + prova);
+            scaffale = new Shelf(cartella + (Banco.inProva ? DiProva : ""));
             var salvata = scaffale.Load(out var problema);
             if (problema != null) Debug.LogWarning("Salvataggio: " + problema);
             gioco = new Arrg.Regole.Game(salvata?.game == null ? Opzioni.Numero("seme", UnityEngine.Random.Range(1, int.MaxValue)) : 1, salvata?.game, Adesso);
@@ -109,6 +113,7 @@ namespace Arrg.Gioco
             gameObject.AddComponent<Etichetta>().partita = this;
             gameObject.AddComponent<Schermo>().partita = this;
             if (Opzioni.Ha("foto")) gameObject.AddComponent<Foto>().partita = this;
+            if (Opzioni.Ha("provadebug")) gameObject.AddComponent<ProvaDebug>().partita = this;
             if (Opzioni.Ha("robot")) gameObject.AddComponent<Robot>().partita = this;
         }
 
@@ -122,8 +127,10 @@ namespace Arrg.Gioco
             ora += dt;
             Shader.SetGlobalFloat("_Ora", ora);
             comandi.Ascolta();
+            banco.Avanza(this, dt);
+            var passa = ferma ? 0 : dt * banco.velocita;
             if (!ferma)
-                for (var resta = dt; resta > 0; resta -= Passo)
+                for (var resta = passa; resta > 0; resta -= Passo)
                 {
                     gioco.Step(Mathf.Min(resta, Passo));
                     foreach (var e in gioco.world.events) Succede(e);
@@ -141,16 +148,17 @@ namespace Arrg.Gioco
             folla.occhio = camera_.projectionMatrix * camera_.worldToCameraMatrix;
             Bordi();
             cielo.Avanza(dt, vista, folla, mari);
-            effetti.Avanza(ferma ? 0 : dt);
-            navi.Disegna(ferma ? 0 : dt, vista, folla, segni, acqua, cielo);
+            effetti.Avanza(passa);
+            navi.Disegna(passa, vista, folla, segni, acqua, cielo);
             Isole();
             mura.Disegna(dt, vista, folla, piani);
-            vita.Avanza(ferma ? 0 : dt, vista, mari, folla, cielo, mura, cielo.vive);
+            vita.Avanza(passa, vista, mari, folla, cielo, mura, cielo.vive);
             effetti.Lampi(cielo.vive);
             cielo.Accendi(vista);
-            gente.Avanza(ferma ? 0 : dt, gioco, vista, mari, folla, piani, cielo.Buio);
+            gente.Avanza(passa, gioco, vista, mari, folla, piani, cielo.Buio);
             cielo.mobili = gente.luci;
             SegniSulMare();
+            if (banco.forme) banco.Forme(this, segni);
             var spazio = new Bounds(Posto.Di(vista.Centro), Vector3.one * (vista.Campo * 4 + 200));
             acqua.Disegna(spazio, 1 - vista.Mappa);
             if (vista.Mappa < .5f) effetti.Disegna(spazio);
@@ -254,6 +262,7 @@ namespace Arrg.Gioco
         /// <summary>Un tocco sullo schermo: una nave si sceglie, due tocchi la attaccano, il mare è una rotta, un'isola il suo porto.</summary>
         public void Tocca(Vector2 dove, bool doppio)
         {
+            if (banco.salto) { banco.Salta(this, vista.SulMare(dove)); return; }
             var dopo = primaDelTocco();
             Esegui(dove, doppio);
             dopo?.Invoke();
@@ -386,6 +395,28 @@ namespace Arrg.Gioco
             Salva();
             scaffale.Swap(nuova);
             if (nuova) Sessione.DimenticaIgnorate();
+            Riavvia();
+        }
+
+        /// <summary>Passa a una copia della partita, su cui il debug può fare di tutto. Quella vera resta salvata com'è adesso.</summary>
+        public void ApriCopia()
+        {
+            if (Banco.inProva) return;
+            Salva();
+            new Shelf(cartella + DiProva).Save(gioco.Save(), Adesso());
+            Banco.inProva = true;
+            Riavvia();
+        }
+        /// <summary>Lascia la copia e riprende la partita vera. Se il gioco si chiude, alla riapertura c'è sempre quella vera.</summary>
+        public void LasciaCopia()
+        {
+            if (!Banco.inProva) return;
+            Banco.inProva = false;
+            Riavvia();
+        }
+
+        void Riavvia()
+        {
             cambia = true;
             var scena = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
             Destroy(gameObject);

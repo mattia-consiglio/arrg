@@ -12,6 +12,7 @@ namespace Prove
             else if (args.Length >= 3 && args[0] == "moli") MoliProva.Run(int.Parse(args[1]), double.Parse(args[2]), args.Length < 4);
             else if (args.Length == 2 && args[0] == "isole") IsoleProva.Run(args[1]);
             else if (args.Length >= 2 && args[0] == "gente") GenteProva.Run(args[1], args.Length > 2 ? int.Parse(args[2]) : 4);
+            else if (args.Length >= 1 && args[0] == "debug") DebugProva.Run();
             else if (args.Length >= 2 && args[0] == "lezione") foreach (var a in args[1..]) LezioneProva.Run(int.Parse(a));
             else Console.WriteLine("Uso: traccia <seme> <secondi> <file>");
         }

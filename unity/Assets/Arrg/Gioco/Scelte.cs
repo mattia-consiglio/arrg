@@ -21,6 +21,8 @@ namespace Arrg.Gioco
         public bool musicaAccesa = true, suoniAccesi = true, centra = true, danni = true, feste = true;
         /// <summary>I numeri per chi prova il gioco: di partenza non si vedono.</summary>
         public bool prestazioni;
+        /// <summary>Il pulsante del debug si vede solo dopo averlo sbloccato.</summary>
+        public bool debug;
 
         public static Scelte Leggi()
         {
@@ -32,7 +34,7 @@ namespace Arrg.Gioco
             s.Tutte(Enum.TryParse<Insieme>(Opzioni.Testo("qualita"), true, out var q) ? q : s.tutto);
             return s;
         }
-        public void Salva() { if (!Opzioni.Ha("foto")) { PlayerPrefs.SetString(Dove, JsonUtility.ToJson(this)); PlayerPrefs.Save(); } }
+        public void Salva() { if (!Opzioni.Ha("foto") && !Opzioni.Ha("provadebug")) { PlayerPrefs.SetString(Dove, JsonUtility.ToJson(this)); PlayerPrefs.Save(); } }
 
         void Voci(Grado l) => ombre = luci = bagliori = nuvole = dettagli = nitidezza = fari = fumo = l;
         public void Tutte(Insieme q)

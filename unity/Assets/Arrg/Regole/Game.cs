@@ -1250,6 +1250,7 @@ namespace Arrg.Regole
                 var attacked = world.PortBy(ship.guards);
                 if (attacked != null) attacked.contact.trust = 0;
             }
+            if (trials.still && ship.id == world.playerId) ship.hp = Math.Max(1, stillHp);
             if (trials.heal && ship.id == world.playerId) ship.hp = Math.Max(1, ship.hp);
             if (ship.hp > 0) return;
             // Chi segue il giocatore combatte per lui: esperienza e barili sono suoi.

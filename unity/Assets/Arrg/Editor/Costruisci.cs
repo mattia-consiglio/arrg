@@ -208,10 +208,39 @@ namespace Arrg.Officina
             GraphicsSettings.defaultRenderPipeline = pc;
         }
 
+        /// <summary>L'icona dell'app: due strati sul telefono, una sola immagine sul computer.</summary>
+        static void Icona()
+        {
+            Texture2D Prendi(string nome)
+            {
+                var dove = "Assets/Arrg/IconaApp/" + nome + ".png";
+                var i = (TextureImporter)AssetImporter.GetAtPath(dove);
+                if (i.textureCompression != TextureImporterCompression.Uncompressed || i.mipmapEnabled)
+                {
+                    (i.textureCompression, i.mipmapEnabled, i.alphaIsTransparency, i.npotScale) = (TextureImporterCompression.Uncompressed, false, true, TextureImporterNPOTScale.None);
+                    i.SaveAndReimport();
+                }
+                return AssetDatabase.LoadAssetAtPath<Texture2D>(dove);
+            }
+            PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { Prendi("icona") }, IconKind.Any);
+#if UNITY_ANDROID
+            void Metti(PlatformIconKind tipo, params Texture2D[] strati)
+            {
+                var icone = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, tipo);
+                foreach (var i in icone) i.SetTextures(strati);
+                PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, tipo, icone);
+            }
+            Metti(UnityEditor.Android.AndroidPlatformIconKind.Adaptive, Prendi("sfondo"), Prendi("primo-piano"));
+            Metti(UnityEditor.Android.AndroidPlatformIconKind.Round, Prendi("tonda"));
+            Metti(UnityEditor.Android.AndroidPlatformIconKind.Legacy, Prendi("icona"));
+#endif
+        }
+
         static void Impostazioni()
         {
             PlayerSettings.productName = "Arrg";
             PlayerSettings.companyName = "Arrg";
+            Icona();
             PlayerSettings.bundleVersion = "0.1";
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.enableFrameTimingStats = true;

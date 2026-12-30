@@ -161,12 +161,12 @@ namespace Arrg.Regole
         }
 
         /// <summary>Per le prove: fa emergere un mostro a scelta al posto di quello che c'è.</summary>
-        public void Call(Lair lair, Category category)
+        public void Call(Lair lair, Category category, int? level = null)
         {
             var beast = Data.Of(category).beast;
             var gone = lair.shipId;
             game.world.Remove(s => s.id == gone);
-            Emerge(lair, category, Math.Max(beast.low, Math.Min(beast.high, lair.level)));
+            Emerge(lair, category, level ?? Math.Max(beast.low, Math.Min(beast.high, lair.level)));
             lair.called = true;
         }
 

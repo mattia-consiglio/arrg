@@ -14,7 +14,7 @@ namespace Arrg.Gioco
     {
         /// <summary>Ogni quanti secondi si aggiorna ciò che è scritto.</summary>
         const float Ogni = .12f;
-        enum Pannello { Niente, Nave, Porto, Flotta, Impostazioni, Porti, Missioni, Munizioni }
+        enum Pannello { Niente, Nave, Porto, Flotta, Impostazioni, Porti, Missioni, Munizioni, Debug }
         enum Sezione { Porto, Navi, Negozio, Magazzino, Cantiere }
         enum Reparto { Mercantili, Risorse, Guerra, Porti, Mari }
 
@@ -61,6 +61,7 @@ namespace Arrg.Gioco
             toccato = () => { resta = 0; partita.suoni.Tocco(); };
             partita.comandi.occupato = Occupato;
             premuto = Premuto;
+            banco.scosso = Sblocca;
             partita.primaDelTocco = PrimaDelTocco;
             aiuto = PlayerPrefs.GetInt("aiuto", 0) == 0 && !Opzioni.Ha("foto");
             var apri = Opzioni.Testo("scheda");
@@ -86,6 +87,7 @@ namespace Arrg.Gioco
             }
             if (p[0] == "festa") s.ProvaFesta(Missions.All[p.Length > 1 ? int.Parse(p[1]) : 0].id);
             if (p[0] == "impostazioni") avanzate = p.Length > 1;
+            if (p[0] == "debug") { partita.scelte.debug = Banco.inProva = true; sezioneDebug = p.Length > 1 ? p[1] : null; }
             if (p[0] == "lunga")
             {
                 gioco.missions.log.met.Add("affonda");
@@ -153,7 +155,7 @@ namespace Arrg.Gioco
             {
                 Stato(),
                 libero && s.ricerca == null && io != null ? CartaMissione() : null,
-                D("ora", Cielo_()),
+                D("ora", Cielo_(), Banco.inProva ? T("Prova", "di-prova") : null),
                 Attrezzi(),
                 s.bottino.Count > 0 && aperto == Pannello.Niente ? D("bottino", s.bottino.Select(r => D("riga stretta", T($"+{r.quanto:0} {r.nome}"), I(r.icona, 26), r.piena ? T("stiva piena", "piccolo male") : null).Chiave("b" + r.id)).ToArray()) : null,
                 libero && !s.vista.mappa && io != null && gioco.Prize != null ? D("conquista", B("fuoco", s.Conquista, I("land", 40), Nome("Conquista", gioco.Prize.name)).Guida("conquista")) : null,
@@ -166,6 +168,8 @@ namespace Arrg.Gioco
                 aperto == Pannello.Porto ? SchedaPorto(mondo.PortBy(luogo)) : null,
                 aperto == Pannello.Porti ? SchedaPorti() : null,
                 aperto == Pannello.Impostazioni ? SchedaImpostazioni() : null,
+                aperto == Pannello.Debug ? SchedaDebug() : null,
+                Banco.inProva && banco.rapidi && libero ? Rapidi() : null,
                 aperto == Pannello.Flotta ? SchedaFlotta() : null,
                 aperto == Pannello.Missioni ? SchedaMissioni() : null,
                 aperto == Pannello.Munizioni ? SchedaMunizioni() : null,
@@ -212,7 +216,7 @@ namespace Arrg.Gioco
         /// Il cielo in un mezzo cerchio: il sole lo attraversa da un lato all'altro tra alba e tramonto, la mezzaluna tra tramonto e alba.
         /// Sotto, in piccolo, l'orario.
         /// </summary>
-        Nodo[] Cielo_()
+        Nodo Cielo_()
         {
             var mare = Seas.In(mondo, gioco.Player?.At ?? s.vista.centro);
             var o = Monsters.DayTimeAt(Seas.SkyTime(mondo.time, mare.Rule), mare.Rule == SeaRule.Night);
@@ -221,7 +225,7 @@ namespace Arrg.Gioco
             var quota = o.endless ? .5 : o.hour >= alba && o.hour < sera ? (o.hour - alba) / (sera - alba) : (o.hour - sera + 24) % 24 / (24 - sera + alba);
             var minuti = (int)(o.hour % 1 * 6) * 10;
             var notte = o.endless || o.hour < alba || o.hour >= sera;
-            return new[] { Disegno("arco", x => Arco(x, (float)quota, notte)), T($"{Math.Floor(o.hour):0}:{minuti:00}") };
+            return Tutti(Disegno("arco", x => Arco(x, (float)quota, notte)), T($"{Math.Floor(o.hour):0}:{minuti:00}"));
         }
 
         static void Arco(MeshGenerationContext x, float quota, bool notte)
@@ -274,6 +278,7 @@ namespace Arrg.Gioco
                 Quadro("route", () => Apri(Pannello.Flotta), aperto == Pannello.Flotta, allarme),
                 Quadro("port", () => { if (gioco.OwnPorts.Count > 1) { strade = gioco.Harbours(); Apri(Pannello.Porti); } else s.ACasa(); }, aperto == Pannello.Porti),
                 Quadro("settings", () => Apri(Pannello.Impostazioni), aperto == Pannello.Impostazioni),
+                partita.scelte.debug || Banco.inProva ? Quadro("bench", () => Apri(Pannello.Debug), aperto == Pannello.Debug).Guida("strumento debug") : null,
                 !s.vista.segue || s.vista.guardata != null || s.vista.mappa ? Quadro("center", s.Centra) : null);
         }
 

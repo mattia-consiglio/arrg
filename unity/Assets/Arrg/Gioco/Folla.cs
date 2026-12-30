@@ -34,6 +34,10 @@ namespace Arrg.Gioco
         /// <summary>Copie e triangoli dell'ultimo fotogramma, per la scritta di prova.</summary>
         public int Copie { get; private set; }
         public long Triangoli { get; private set; }
+        /// <summary>Quante copie per ogni livello di dettaglio.</summary>
+        public readonly int[] Usati = new int[3];
+        /// <summary>Per le prove: tutti i modelli a questo livello di dettaglio, -1 per lasciarli scegliere da soli.</summary>
+        public int forza = -1;
 
         /// <summary>Sotto questa altezza sullo schermo (0-1) una cosa non fa più ombra.</summary>
         public float ombraMinima = 0.006f;
@@ -57,6 +61,7 @@ namespace Arrg.Gioco
         /// <summary>Il livello di dettaglio di un modello. Con la visuale isometrica dipende solo dallo zoom, non dalla distanza.</summary>
         public int Livello(Modello m, float scala = 1, float resta = 1)
         {
+            if (forza >= 0) return Mathf.Min(m.livelli.Length - 1, forza);
             var parte = Mathf.Max(m.misura.size.y, Mathf.Max(m.misura.size.x, m.misura.size.z) * 0.7f) * scala * dettaglio * resta / visuale;
             return Mathf.Min(m.livelli.Length - 1, parte > 0.35f ? 0 : parte > 0.12f ? 1 : 2);
         }
@@ -182,6 +187,7 @@ namespace Arrg.Gioco
         public void Disegna(Bounds dove, bool ombre, bool brace)
         {
             Copie = 0; Triangoli = 0;
+            Array.Clear(Usati, 0, 3);
             foreach (var g in attivi)
             {
                 if (g.quante == 0) continue;
@@ -225,6 +231,7 @@ namespace Arrg.Gioco
                     Triangoli += (long)l.maglia.GetIndexCount(k) / 3 * g.quante;
                 }
                 Copie += g.quante;
+                Usati[Mathf.Min(2, g.livello)] += g.quante;
                 conto?.Add((g.modello.name, g.livello, g.quante, Enumerable.Range(0, l.materie.Length).Sum(k => (int)l.maglia.GetIndexCount(k) / 3), ombre && grande));
                 g.quante = 0;
                 g.a?.Clear(); g.b?.Clear(); g.c?.Clear(); g.istante?.Clear();

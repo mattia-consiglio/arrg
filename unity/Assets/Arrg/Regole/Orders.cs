@@ -860,6 +860,8 @@ namespace Arrg.Regole
         /// <summary>Aiuti che valgono finché restano accesi.</summary>
         public void SetTrials(Trials value)
         {
+            if (value.still && !trials.still && Player != null) stillHp = Player.hp;
+            if (!value.goods) stillCargo = null;
             trials = value;
             // Spegnendo la stiva infinita il carico in più resta a bordo: si può solo alleggerire.
             if (Player != null) Player.boundless = value.hold;
@@ -870,7 +872,8 @@ namespace Arrg.Regole
             var player = Player;
             if (player == null) return;
             player.boundless = trials.hold;
-            if (!trials.heal) return;
+            if (trials.still || trials.goods) Freeze(); else stillCargo = null;
+            if (!trials.heal || trials.still) return;
             var maxHp = Data.StatsFor(player).maxHp;
             player.hp = Math.Min(maxHp, player.hp + maxHp * dt);
         }

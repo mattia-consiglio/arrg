@@ -116,6 +116,31 @@ namespace Arrg.Gioco
         }
 
         /// <summary>Un po' di lavoro a ogni fotogramma: `millisecondi` al massimo.</summary>
+        readonly List<(Pt, double)> ostacoli = new List<(Pt, double)>();
+        Pt doveOstacoli = new Pt(1e9, 0);
+        float quantoOstacoli;
+        /// <summary>Per le prove: i punti attorno a cui la gente deve girare.</summary>
+        public void Ostacoli(Pt qui, float raggio, System.Action<Pt, double> uno)
+        {
+            if (M.Distance(qui, doveOstacoli) > 2 || Mathf.Abs(raggio - quantoOstacoli) > 2)
+            {
+                (doveOstacoli, quantoOstacoli) = (qui, raggio);
+                ostacoli.Clear();
+                var passo = Mathf.Max(.25f, raggio / 48);
+                foreach (var m in mari) foreach (var i in m.isole)
+                {
+                    if (M.Distance(i.isola.center, qui) > i.isola.radius + raggio) continue;
+                    for (var x = -raggio; x <= raggio; x += passo)
+                        for (var z = -raggio; z <= raggio; z += passo)
+                        {
+                            var p = new Pt(System.Math.Round((qui.x + x) * 4) / 4, System.Math.Round((qui.z + z) * 4) / 4);
+                            if (M.Distance(p, i.isola.center) < i.isola.radius && i.terra.obstacles.Hit(p.x, p.z, .01)) ostacoli.Add((p, i.terra.Ground(p)));
+                        }
+                }
+            }
+            foreach (var (p, y) in ostacoli) uno(p, y);
+        }
+
         public void Avanza(Pt qui, float millisecondi)
         {
             var fine = Time.realtimeSinceStartup + millisecondi / 1000;

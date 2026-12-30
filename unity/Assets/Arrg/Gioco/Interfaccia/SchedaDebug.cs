@@ -1,0 +1,202 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Arrg.Regole;
+using UnityEngine;
+using static Arrg.Gioco.Ui;
+using static Arrg.Gioco.Pezzi;
+
+namespace Arrg.Gioco
+{
+    /// <summary>Il menu del debug, a sezioni che si aprono una per volta. Si sblocca con dieci tocchi sulla versione o scuotendo il telefono.</summary>
+    public sealed partial class Schermo
+    {
+        const int TocchiPerSbloccare = 10;
+        int tocchi;
+        float ultimoTocco = -9;
+        string sezioneDebug = "tempo", chiede;
+        bool tuttiIPorti;
+
+        Banco banco => partita.banco;
+
+        /// <summary>Il numero di versione in fondo alle impostazioni: sembra solo una scritta.</summary>
+        Nodo Versione() => B("versione", () =>
+        {
+            tocchi = Time.unscaledTime - ultimoTocco < 1.5f ? tocchi + 1 : 1;
+            ultimoTocco = Time.unscaledTime;
+            var mancano = TocchiPerSbloccare - tocchi;
+            if (partita.scelte.debug) { if (tocchi == 4) s.Dici("Il debug è già acceso"); }
+            else if (mancano <= 0) Sblocca();
+            else if (mancano <= 4) s.Dici(mancano == 1 ? "Ancora un tocco" : $"Ancora {mancano} tocchi");
+        }, T($"Arrg {Application.version}", "piccolo")).Guida("versione");
+
+        void Sblocca()
+        {
+            tocchi = 0;
+            if (partita.scelte.debug) { if (aperto != Pannello.Debug) Apri(Pannello.Debug); return; }
+            partita.scelte.debug = true;
+            partita.Applica();
+            Chiudi();
+            s.Dici("Debug acceso: il pulsante è insieme agli altri", 5);
+        }
+
+        /// <summary>Una sezione del menu: aperta mostra ciò che contiene, e chiude quella di prima.</summary>
+        IEnumerable<Nodo> Piega(string id, string icona, string nome, string sotto, Func<Nodo[]> dentro)
+        {
+            var qui = sezioneDebug == id;
+            yield return B(qui ? "voce piega aperta" : "voce piega", () => { sezioneDebug = qui ? null : id; chiede = null; }, I(icona, 28), Nome(nome, sotto), T(qui ? "▲" : "▼", "freccia")).Chiave("piega " + id);
+            if (qui) yield return D("piegato", dentro()).Chiave("piegato " + id);
+        }
+
+        static Nodo Tasti(params Nodo[] tasti) => D("scelta", tasti);
+        static Nodo Tasto(string nome, Action act, bool acceso = false) => B(acceso ? "acceso" : "", act, T(nome));
+
+        void Aiuta(Func<Trials, Trials> cambia) => gioco.SetTrials(cambia(gioco.Trials));
+
+        Nodo Livello(string nome, string sotto, int ora, int massimo, Action<int> cambia) =>
+            D("voce a-capo", Nome(nome, sotto), D("riga", Passo("−", ora <= 1, n => cambia(Mathf.Clamp(ora - n, 1, massimo))), T($"{ora}", "quanto"), Passo("+", ora >= massimo, n => cambia(Mathf.Clamp(ora + n, 1, massimo)))));
+
+        Nodo SchedaDebug()
+        {
+            var v = partita.scelte;
+            var prova = Banco.inProva;
+            var parti = new List<Nodo>
+            {
+                prova
+                    ? D("voce prova a-capo", Nome("Partita di prova", "Qui puoi cambiare tutto: la partita vera è al sicuro com'era"), Bottone(null, "Torna alla vera", partita.LasciaCopia, true).Guida("torna alla vera"))
+                    : D("voce a-capo", Nome("Partita vera", "Per cambiare qualcosa si apre una copia, così i progressi non si toccano"), Bottone(null, "Apri una copia", partita.ApriCopia, true).Guida("apri una copia")),
+            };
+            parti.AddRange(Piega("vista", "search", "Grafica e misure", "Fotogrammi, dettaglio dei modelli, forme degli urti", () => new[]
+            {
+                Casella("Mostra le prestazioni", "Fotogrammi al secondo e altri numeri, sopra al gioco", v.prestazioni, x => { v.prestazioni = x; partita.Applica(); }),
+                D("voce a-capo", Nome("Dettaglio dei modelli", "Forzandolo si vede la differenza tra i livelli"), Scelta(partita.folla.forza, x => partita.folla.forza = x, (-1, "Da solo"), (0, "Ricco"), (1, "Medio"), (2, "Semplice"))),
+                Casella("Forme degli urti", "Navi in giallo, terra in rosso, ostacoli per la gente in viola", banco.forme, x => banco.forme = x),
+            }));
+            if (prova)
+            {
+                parti.AddRange(Piega("tempo", "clock", "Tempo", "Ora del giorno, pausa e rallentatore", Tempo_));
+                parti.AddRange(Piega("nave", "ship", "Nave", "Livello, vita, cannonate", NaveDebug));
+                parti.AddRange(Piega("risorse", "hold", "Risorse", "Oro, stiva e provviste", Risorse_));
+                parti.AddRange(Piega("viaggi", "map", "Spostamenti", "Porti, salti e nebbia", Viaggi_));
+                parti.AddRange(Piega("nemici", "danger", "Navi, mostri e porti", "Farli comparire al livello che serve", Nemici_));
+                parti.AddRange(Piega("missioni", "star", "Missioni", "Compierle o ricominciarle", Missioni_));
+                parti.Add(Casella("Tasti rapidi sullo schermo", "Pausa e cannoni sempre a portata di mano", banco.rapidi, x => banco.rapidi = x));
+            }
+            parti.Add(D("voce a-capo", Nome("Nascondi il debug", prova ? "Prima torna alla partita vera" : "Per riaverlo: dieci tocchi sulla versione, nelle impostazioni"),
+                Bottone(null, "Nascondi", () => { v.debug = false; partita.folla.forza = -1; banco.forme = false; partita.Applica(); Chiudi(); }).Spento(prova)));
+            return Scheda("Debug", Chiudi, null, null, parti.ToArray());
+        }
+
+        Nodo[] Tempo_()
+        {
+            var ora = partita.cielo.Ora;
+            var t = gioco.Trials;
+            return new[]
+            {
+                D("voce a-capo", Nome("Ora del giorno", $"{Math.Floor(ora):0}:{(int)(ora % 1 * 6) * 10:00}"), Cursore(ora / 24, x => gioco.SetHour(Mathf.Min(23.98f, x * 24)))),
+                Tasti(Tasto("Alba", () => gioco.SetHour(6)), Tasto("Mezzogiorno", () => gioco.SetHour(12)), Tasto("Tramonto", () => gioco.SetHour(19.5)), Tasto("Mezzanotte", () => gioco.SetHour(0))),
+                D("voce a-capo", Nome("Il giorno", "Quanto corre il sole rispetto al gioco"), Scelta(t.clock ? 0 : banco.giorno, x => { Aiuta(a => { a.clock = x == 0; return a; }); banco.giorno = Mathf.Max(1, x); }, (0f, "Fermo"), (1f, "Normale"), (10f, "×10"), (60f, "×60"))),
+                D("voce a-capo", Nome("Il gioco", "Navi, colpi, gente e affari"), Scelta(banco.velocita, x => banco.velocita = x, (0f, "Pausa"), (.1f, "×0,1"), (.3f, "×0,3"), (1f, "Normale"), (3f, "×3"), (10f, "×10"))),
+            };
+        }
+
+        Nodo[] NaveDebug()
+        {
+            var io = gioco.Player;
+            if (io == null) return new[] { T("La nave è affondata: riparte tra poco", "piccolo") };
+            var t = gioco.Trials;
+            var massima = Data.StatsFor(io).maxHp;
+            var parte = (float)(io.hp / massima);
+            return new[]
+            {
+                Livello("Livello", "I punti si ridistribuiscono gratis", io.level, 60, x => gioco.SetLevel(x)),
+                Tasti(new[] { 1, 5, 10, 15, 20, 30 }.Select(n => Tasto($"{n}", () => gioco.SetLevel(n), io.level == n)).ToArray()),
+                D("voce a-capo", Nome("Vita", $"{Math.Ceiling(io.hp):0} su {massima:0}: più è bassa, più la nave è rovinata"), Cursore(parte, x => gioco.SetHealth(x))),
+                Tasti(new[] { 100, 75, 50, 25, 5 }.Select(n => Tasto($"{n}%", () => gioco.SetHealth(n / 100.0), Mathf.Abs(parte * 100 - n) < .6f)).ToArray()),
+                Casella("Vita ferma", "Resta al valore scelto, qualunque colpo prenda", t.still, x => Aiuta(a => { a.still = x; return a; })),
+                Casella("Vita infinita", "Si ripara da sola e non può affondare", t.heal, x => Aiuta(a => { a.heal = x; return a; })),
+                D("voce a-capo", Nome("Cannonate a vuoto", "Non consumano palle"), Tasti(Tasto("A sinistra", () => Spara(-1)), Tasto("Tutte", () => Spara(0)), Tasto("A destra", () => Spara(1)))),
+            };
+        }
+
+        void Spara(int lato) { if (gioco.Broadside(lato)) Chiudi(); }
+
+        Nodo[] Risorse_()
+        {
+            var t = gioco.Trials;
+            return new[]
+            {
+                Casella("Oro e merci fermi", "Ciò che spendi o consegni torna subito", t.goods, x => Aiuta(a => { a.goods = x; return a; })),
+                Casella("Provviste e palle ferme", "L'equipaggio non consuma e i cannoni non finiscono", t.supplies, x => Aiuta(a => { a.supplies = x; return a; })),
+                Casella("Stiva infinita", "Entra tutto", t.hold, x => Aiuta(a => { a.hold = x; return a; })),
+                D("voce a-capo", Nome("Oro", $"{Intero(Nave.gold)} a bordo"), Tasti(Tasto("+1000", () => gioco.Grant(1000)), Tasto("+50 000", () => gioco.Grant(50000)))),
+                D("voce a-capo", Nome("Provviste e palle", "Fin dove entrano nella stiva"), Tasti(Tasto("Riempi", gioco.FillSupplies))),
+            };
+        }
+
+        Nodo[] Viaggi_()
+        {
+            var qui = Nave.At;
+            var porti = mondo.ports.OrderBy(p => M.Distance(p.dock, qui)).ToList();
+            return new[]
+            {
+                D("voce a-capo", Nome("Salta in un punto", "Poi tocca il mare, anche sulla mappa"), Tasti(Tasto("Scegli il punto", () => { banco.salto = true; Chiudi(); s.Dici("Tocca il mare dove vuoi arrivare", 6); }))),
+                D("voce a-capo", Nome("Nebbia", "Mostra tutto il mondo aperto finora"), Tasti(Tasto("Scopri tutto", gioco.Discover))),
+                T("Vai subito a un porto", "capo"),
+                Tasti(porti.Take(tuttiIPorti ? porti.Count : 8).Select(p => Tasto(p.name, () => VaiSubito(p), p.owner == Owner.Player)).ToArray()),
+                tuttiIPorti || porti.Count <= 8 ? null : Bottone(null, $"Tutti i {porti.Count} porti", () => tuttiIPorti = true),
+            };
+        }
+
+        void VaiSubito(Port p)
+        {
+            gioco.Teleport(p.dock);
+            if (s.vista.mappa) s.vista.ApriChiudi();
+            s.vista.Torna();
+            Chiudi();
+        }
+
+        static readonly Category[] NaviDaChiamare = { Category.Flagship, Category.Cargo, Category.Bomb, Category.Ward };
+
+        Nodo[] Nemici_()
+        {
+            var miei = gioco.OwnPorts.Skip(1).ToList();
+            return new[]
+            {
+                Livello("Livello", "Di ciò che si fa comparire", banco.livello, 60, x => banco.livello = x),
+                D("voce a-capo", Nome("Navi nemiche", "Compaiono poco lontano, in mare aperto"), Tasti(NaviDaChiamare.Select(c => Tasto(Data.Of(c).name, () =>
+                {
+                    var nata = gioco.Summon(c, banco.livello);
+                    if (nata == null) { s.Dici("Qui non c'è mare aperto: allontanati dal porto"); return; }
+                    partita.scelta = nata.id;
+                    Chiudi();
+                })).ToArray())),
+                D("voce a-capo", Nome("Mostri", gioco.Player != null && mondo.lairs.Any(l => M.Distance(l.At, gioco.Player.At) < l.r) ? "Emerge in questo covo" : "Ti porta nel covo più vicino"),
+                    Tasti(((Category[])Enum.GetValues(typeof(Category))).Where(c => Data.Of(c).beast != null).Select(c => Tasto(Data.Of(c).name, () => { gioco.SummonBeast(c, banco.livello); s.vista.Torna(); Chiudi(); })).ToArray())),
+                miei.Count == 0 ? null : D("voce a-capo", Nome("Ridai un porto al nemico", chiede != null ? "Tocca di nuovo per confermare" : "Per riprovare la conquista"),
+                    Tasti(miei.Select(p => Tasto(p.name, () => { if (chiede == "porto" + p.id) { gioco.Surrender(p.id); chiede = null; } else chiede = "porto" + p.id; }, chiede == "porto" + p.id)).ToArray())),
+            };
+        }
+
+        Nodo[] Missioni_()
+        {
+            var m = gioco.missions;
+            var ora = m.Current;
+            var ultima = m.log.met.Count == 0 ? null : Missions.All.FirstOrDefault(x => x.id == m.log.met[m.log.met.Count - 1]);
+            return new[]
+            {
+                ora == null ? null : D("voce a-capo", Nome(ora.title, "Quella in corso"), Tasti(Tasto("Compi", () => gioco.Accomplish(ora.id)))),
+                Tutti(m.Sides.Select(x => D("voce a-capo", Nome(x.title, "A scelta, accettata"), Tasti(Tasto("Compi", () => gioco.Accomplish(x.id)))))),
+                ultima == null ? null : D("voce a-capo", Nome(ultima.title, "L'ultima compiuta"), Tasti(Tasto("Riapri", () => gioco.Rewind(ultima.id)))),
+                D("voce a-capo", Nome("Tutte le missioni", chiede == "missioni" ? "Ricominciarle da capo?" : "Quelle già vere nella partita si compiono di nuovo da sole"),
+                    Tasti(chiede == "missioni" ? Tasto("No", () => chiede = null) : null, Tasto(chiede == "missioni" ? "Sì, da capo" : "Ricomincia", () => { if (chiede == "missioni") { gioco.Rewind(null); chiede = null; } else chiede = "missioni"; }))),
+            };
+        }
+
+        /// <summary>I tasti rapidi della partita di prova, a sinistra a metà schermo.</summary>
+        Nodo Rapidi() => D("rapidi",
+            Quadro(banco.velocita == 0 ? "flow" : "clock", () => banco.velocita = banco.velocita == 0 ? 1 : 0, banco.velocita == 0),
+            Quadro("cannon", () => gioco.Broadside(0)),
+            banco.salto ? Quadro("close", () => banco.salto = false) : null);
+    }
+}

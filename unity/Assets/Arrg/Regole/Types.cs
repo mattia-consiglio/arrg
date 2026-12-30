@@ -176,6 +176,10 @@ namespace Arrg.Regole
         public bool supplies;
         /// <summary>L'ora del giorno resta ferma.</summary>
         public bool clock;
+        /// <summary>La vita resta com'è, qualunque cosa succeda: per guardare con calma una nave rovinata.</summary>
+        public bool still;
+        /// <summary>Oro e merci non calano.</summary>
+        public bool goods;
     }
 
     public sealed class Shot
