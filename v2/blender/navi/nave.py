@@ -174,7 +174,7 @@ class Nave:
                 T, W = np.meshgrid(st, [0, .999]); YY = mix(P + s.insell(T), s.ponte_a(T) + s.rail, W)
                 c.griglia(s.scafo(T, YY, l), s.legno, LEGNO, grana=np.stack([T * s.L, YY], -1) * s.gs, verso=(l, 0, 0))
             # dentro il parapetto
-            T, W = np.meshgrid(st, [0, 1.]); YY = mix(np.minimum(s.ponte_a(T), np.minimum(s.ponte_a(clamp(T - .008, 0, 1)), s.ponte_a(clamp(T + .008, 0, 1)))) - .04, s.ponte_a(T) + s.rail, W); G = s.scafo(T, YY, l); G[..., 0] = l * np.maximum(0, np.abs(G[..., 0]) - .07)
+            T, W = np.meshgrid(st, [0, 1.]); YY = mix(np.minimum(s.ponte_a(T), np.minimum(s.ponte_a(clamp(T - .03, 0, 1)), s.ponte_a(clamp(T + .03, 0, 1)))) - .04, s.ponte_a(T) + s.rail, W); G = s.scafo(T, YY, l); G[..., 0] = l * np.maximum(0, np.abs(G[..., 0]) - .07)
             c.griglia(G, s.tavola * .9, LEGNO, grana=np.stack([T * s.L, YY], -1) * s.gs, verso=(-l, 0, 0), dove='murata')
             s.capo_di_banda(l)
             # cinte
@@ -191,7 +191,7 @@ class Nave:
 
     def cinta(s, l, y, t0, t1, alto, spesso, tinta, kind=LEGNO, dove='cinte'):
         """Una tavola più spessa che corre lungo lo scafo; sui bordi una modanatura."""
-        ts = lin(t0, t1, max(8, int((t1 - t0) * (170 if s.A else 26)))) if t1 < 1 else np.r_[lin(t0, .8, 60 if s.A else 9)[:-1], .8 + .2 * (1 - (1 - lin(0, 1, 60 if s.A else 9)) ** 1.7)]
+        ts = lin(t0, t1, max(8, int((t1 - t0) * (170 if s.A else 26)))) if t1 < 1 else np.r_[lin(t0, max(t0, .8), 60 if s.A else 9)[:-1] if t0 < .8 else [], max(t0, .8) + (1 - max(t0, .8)) * (1 - (1 - lin(0, 1, 60 if s.A else 9)) ** 1.7)]
         prof = [(-.5, -.01), (-.5, .55), (-.32, 1), (.32, 1), (.5, .55), (.5, -.01)] if s.A else [(-.5, 0), (-.4, 1), (.4, 1), (.5, 0)]
         T, K = np.meshgrid(ts, [p[0] for p in prof]); YY = s.Y(T, y) + K * alto; n, _, _ = s.fuori(np.minimum(T, .985), YY, l); G = s.scafo(T, YY, l) + n * (np.array([p[1] for p in prof])[:, None, None] * spesso)
         G[..., 0] = np.maximum(G[..., 0] * l, 0) * l
@@ -290,7 +290,7 @@ class Nave:
     def paratia(s, t, k, verso):
         """La parete di un castello: porta, finestre e la balaustra del ponte sopra."""
         lo, hi = float(s.ponte + s.insell(t) + (k - 1) * PIANO), float(s.ponte + s.insell(t) + k * PIANO); Z = float(s.z(t)); n = V(0, 0, verso); u = V(verso, 0, 0); v = V(0, 1, 0); c = s.c
-        half = lambda y: float(s.largo(t, y)) - .055; pieno = lambda y: float(s.largo(t, y)) - .02; Ys = lin(lo - .05, hi, 4); mid = (lo + hi) / 2; H = half(mid)
+        half = lambda y: float(s.largo(t, y)) - .055; pieno = lambda y: float(s.largo(t, y)) - .010; Ys = lin(lo - .05, hi, 9); larga = pieno(hi) - .025; sopra = lin(-larga, larga, 5); colmo = lambda y, q: y + (np.interp(q, sopra, (1 - (sopra / s.B) ** 2) * .05) + .006) * (y == Ys[-1]); fascia = lambda y, z: pt(lin(-pieno(y), pieno(y), 9), colmo(y, lin(-pieno(y), pieno(y), 9)), z); mid = (lo + hi) / 2; H = half(mid)
         porte = [0.] if H < 1.35 else [-H * .42, H * .42] if s.liv >= 9 else [0.]
         fin = [x for x in ([d * e for d in np.arange(.52, H - .3, .44) for e in (-1, 1)] if len(porte) == 1 else [0., *[e * d for d in (.36, H * .42 + .42, H * .42 + .84) for e in (-1, 1)]]) if abs(x) < H - .2 and all(abs(x - p) > .33 for p in porte)]
         if s.A:
@@ -302,8 +302,8 @@ class Nave:
                 for fx, fw, a, b in fori:
                     if x1 > fx - fw and x0 < fx + fw: pezzi = [q for p0, p1 in pezzi for q in ((p0, min(p1, a)), (max(p0, b), p1)) if q[1] - q[0] > .01]
                 for a, b in pezzi: c.cassa(((x0 + x1) / 2, (a + b) / 2, Z), (x1 - x0, b - a, .03), s.legno * s.rng.uniform(.85, 1.12), LEGNO, .004, lungo=1, dove='paratie')
-            c.griglia(np.stack([pt([-pieno(y), pieno(y)], y, Z - verso * .02) for y in Ys]), rgb(0x0d0806), LISCIO, verso=n, dove='buio')
-        else: c.griglia(np.stack([pt([-pieno(y), pieno(y)], y, Z) for y in Ys]), s.legno, LEGNO, verso=n, grana=np.array([[[y, -H], [y, H]] for y in Ys]) * s.gs)
+            c.griglia(np.stack([fascia(y, Z - verso * .02) for y in Ys]), rgb(0x0d0806), LISCIO, verso=n, dove='buio')
+        else: c.griglia(np.stack([fascia(y, Z) for y in Ys]), s.legno, LEGNO, verso=n, grana=np.array([[[y, x] for x in lin(-H, H, 9)] for y in Ys]) * s.gs)
         for p in porte:
             C = V(p, mid - .055, Z)
             if s.A:
@@ -936,7 +936,7 @@ class Nave:
         s.varchi = {}; s.fianchi(); s.cornicione_vetri()
         if s.liv > 1:
             s.tavolato(s.fine_poppa(0) if s.poppa else 0, s.inizio_prua(0) if s.prua else 1, 0); s.coperta()
-            for k in range(1, s.poppa + 1): s.tavolato(0, s.fine_poppa(k - 1), k); s.paratia(s.fine_poppa(k - 1), k, 1)
+            for k in range(1, s.poppa + 1): s.tavolato(0, s.fine_poppa(k - 1) + .02 / s.L, k); s.paratia(s.fine_poppa(k - 1), k, 1)
             for k in range(1, s.prua + 1): a = s.inizio_prua(k - 1); s.tavolato(a - (float(s.slancio(a, s.ponte + k * PIANO)) + .03) / s.L, 1, k); s.paratia(s.inizio_prua(k - 1), k, -1)
         else: s.coperta()
         s.specchio(); s.cannoni(); s.ruota(); s.attrezza()

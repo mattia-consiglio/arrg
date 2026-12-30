@@ -48,6 +48,13 @@ def cerca(n, P, T, passo=.05):
                     if N[i] @ np.array(d) < 0 or any(N[h[2]] @ np.array(d) < 0 for h in b.find_nearest_range(c, 2e-4)): break  # il lato buono, anche di una tavola a due facce
                     if not rovescio and dentro(o): break
                     rovescio = True; primo = primo or tuple(round(v, 2) for v in c); p = c + d * 1e-4
+    for q in [q for q in n.passi if q < .5]:  # il filo fra la parete di un castello di poppa e il ponte che le sta sopra, guardato dal ponte di sotto
+        su = float(n.ponte_a(q - .004)); giu = float(n.ponte_a(q + .004)); Z = float(n.z(q)); w = float(n.largo(q, su)) - .06
+        for x in np.linspace(-w, w, 61):
+            for y in [*np.linspace(giu + .02, su, 14), *np.linspace(su, su + .045 * (1 - (x / n.B) ** 2), 5)]:
+                for e in (-.5, 0, .5):
+                    o = Vector((np.clip(x + e, -w, w), giu + n.rail + .35, Z + 1.)); d = Vector((x, y, Z)) - o; L_ = d.length; tanti += 1
+                    if b.ray_cast(o, d.normalized(), L_ + .12)[0] is None: fuori.append((q, x, False, ('parete', round(y - giu, 2)), None))
     return fuori, tanti
 tutto = 0
 for q in a[1:]:

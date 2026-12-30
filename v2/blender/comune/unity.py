@@ -66,10 +66,10 @@ def unisci(L):
     if not L: return None
     dis = any(p['D'] is not None for p in L); return dict(P=np.concatenate([p['P'] for p in L]), N=np.concatenate([p['N'] for p in L]), K=np.concatenate([p['K'] for p in L]), A=np.concatenate([p['A'] for p in L]), T=np.concatenate([p['T'] + a for p, a in zip(L, n)]), D=np.concatenate([p['D'] if p['D'] is not None else np.full((len(p['P']), 2), 9.) for p in L]) if dis else None, pose=tuple(np.concatenate([p['pose'][i] for p in L], 1) for i in (0, 1)) if L[0]['pose'] is not None else None)
 def pozzo(p):
-    """In una nave i ponti, la sponda vista da dentro, il capo di banda, lo specchio di poppa e il fondo della barca: chiudono il mare fuori, quindi non si semplificano mai. Una fessura lì sembra acqua a bordo."""
+    """In una nave i ponti, la sponda vista da dentro, il capo di banda, lo specchio di poppa, le pareti dei castelli e il fondo della barca: chiudono il mare fuori, quindi non si semplificano mai. Una fessura lì sembra acqua a bordo."""
     P, T = p['P'], p['T']; k = pezzi(P, T); X = P[T]; g = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]); a = np.linalg.norm(g, axis=1); N = p['N'][T].mean(1); m = k.max() + 1; q = lambda v: np.bincount(k, v * a, m) / np.maximum(np.bincount(k, a, m), 1e-9)
     kk = np.repeat(k, 3); Y = X.reshape(-1, 3); lo, hi = np.full((m, 3), 1e9), np.full((m, 3), -1e9); np.minimum.at(lo, kk, Y); np.maximum.at(hi, kk, Y); grande = np.linalg.norm(hi - lo, axis=1) > .1 * np.linalg.norm(np.ptp(P[T].reshape(-1, 3), 0))
-    return (((q(N[:, 1]) > .35) | (q(-N[:, 0] * np.sign(X[:, :, 0].mean(1))) > .5) | (q(np.abs(N[:, 2])) > .5) & (q(X[:, :, 2].mean(1)) < X[:, :, 2].min() + 1.4)) & grande & (q(np.isin(p['K'][T[:, 0]], (1, 6)) * 1.) > .5))[k]
+    return (((q(N[:, 1]) > .35) | (q(-N[:, 0] * np.sign(X[:, :, 0].mean(1))) > .5) | (q(np.abs(N[:, 2])) > .5) & ((q(X[:, :, 2].mean(1)) < X[:, :, 2].min() + 1.4) | (q(np.abs(N[:, 2])) > .95))) & grande & (q(np.isin(p['K'][T[:, 0]], (1, 6)) * 1.) > .5))[k]
 def livello(p, quale, seme=3, intero=None):
     """1 da media distanza, 2 da lontano."""
     P, T = p['P'], p['T']; fo = np.isin(p['K'][T[:, 0]], FOGLIE); misura = np.linalg.norm(P[T].reshape(-1, 3).max(0) - P[T].reshape(-1, 3).min(0)); esce = []; S = T[~fo]
