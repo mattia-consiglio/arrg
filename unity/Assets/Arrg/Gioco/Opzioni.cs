@@ -30,6 +30,8 @@ namespace Arrg.Gioco
 #endif
         }
         public static bool Ha(string nome) => Testo(nome) != null;
+        /// <summary>Vero se il gioco è stato avviato per una prova e non da chi gioca. "-audio 1" serve a chi prova proprio i suoni.</summary>
+        public static bool DiProva => (Ha("partita") || Ha("foto") || Ha("film") || Ha("giro") || Ha("copione") || Ha("robot") || Ha("muto")) && !Ha("audio");
         public static int Numero(string nome, int altrimenti) => int.TryParse(Testo(nome), out var n) ? n : altrimenti;
     }
 }
