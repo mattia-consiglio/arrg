@@ -417,6 +417,10 @@ class Serpente(Mostro):
     SCALA = 1.35
     @staticmethod
     def piano(z): return 25.6 - .18 * (np.asarray(z) - 14.5)  # dove passa il vuoto della bocca aperta
+    CORTO, BASSO = .30, .27  # di quanto la bocca è più corta e meno alta delle misure scritte qui: denti, lingua e labbra la seguono
+    @classmethod
+    def raccolta(s, x, y, z):
+        u = np.maximum(0, z - 17); f = smooth(14, 21, z); return x * (1 - .07 * smooth(20, 34, z)), 26.6 + (y - 26.6) * (1 - f * np.where(y < 26.6, s.BASSO, .10)), z - s.CORTO * np.where(u < 4, u * u / 8, u - 2)
     def corpo(s):
         g = pelt(0x0e423e, 0x05171f, 0x173f3d, 22, 5); sc = rgb(0x05161d); cu = lambda P: g(P) * .45; or_ = lambda P: me(g(P), rgb(0x2a6e66), .28); K = lambda k, L: [(k * x, y, z) for x, y, z in L]; m = Massa()
         m.u((0, 29.6, 13), (5.2, 4.4, 6.2), g).u((0, 27.6, 9.6), (5.8, 6.4, 5.2), g, 1.4).via(via((0, 30.2, 17), (0, 30.6, 26), (0, 29.0, 34.2)), lambda t: mix(3.9, 1.9, t), g, 1.6, 10).via(via((0, 23.0, 13), (0, 19.9, 21), (0, 16.3, 33.2)), lambda t: mix(3.0, 1.2, t), g, 1.6, 8)
@@ -443,7 +447,7 @@ class Serpente(Mostro):
             return .045 * sb + .09 * gr_ * smooth(21, 16, z) * smooth(20, 23, y) * smooth(31, 28, y) + .07 * np.maximum(0, np.sin(z * 2.6 + np.abs(P[:, 0]) * 1.4)) ** 6 * smooth(29.5, 31.5, y) * smooth(22, 25, z) + .05 * np.maximum(0, np.sin(z * 2.2 - y * .8)) ** 6 * smooth(21, 19, y)
         s.massa(m, g, .12, 1500, solchi if s.A else None, TESTA)
     def sposta(s, P, q):
-        x, y, z = P.T; sotto, sopra = x > 500, x < -500; x = x - 1000. * sotto + 1000. * sopra; h = smooth(5, 25, y) * smooth(-2, 5, z + (y - 5) * .3); a = .10 * (.5 - .5 * math.cos(q * 2)) * s.v + s.apre; w = np.where(sotto, 1, np.where(sopra, 0, smooth(.7, -.7, y - s.piano(z)))) * smooth(12.5, 17, z) * smooth(12, 14, y); Y, Z, g = y - 25, z - 13, a * w; y1, z = 25 + Y * np.cos(g) - Z * np.sin(g), np.where(w > 0, 13 + Y * np.sin(g) + Z * np.cos(g), z); c = 1 - h; return np.stack([x + (math.sin(q) * 1.7 * h + np.sin(q - z * .12) * 1.1 * c * smooth(8, -2, z)) * s.v, y1 + (math.sin(q * 2) * .5 * h + np.sin(q - z * .10) * .9 * c * smooth(4, -4, z)) * s.v, z + s.collo * h + math.cos(q) * .8 * h * s.v], 1)
+        x, y, z = P.T; sotto, sopra = x > 500, x < -500; x = x - 1000. * sotto + 1000. * sopra; h = smooth(5, 25, y) * smooth(-2, 5, z + (y - 5) * .3); a = .10 * (.5 - .5 * math.cos(q * 2)) * s.v + s.apre; w = np.where(sotto, 1, np.where(sopra, 0, smooth(.7, -.7, y - s.piano(z)))) * smooth(12.5, 17, z) * smooth(12, 14, y); x, y, z = s.raccolta(x, y, z); Y, Z, g = y - 25, z - 13, a * w; y1, z = 25 + Y * np.cos(g) - Z * np.sin(g), np.where(w > 0, 13 + Y * np.sin(g) + Z * np.cos(g), z); c = 1 - h; return np.stack([x + (math.sin(q) * 1.7 * h + np.sin(q - z * .12) * 1.1 * c * smooth(8, -2, z)) * s.v, y1 + (math.sin(q * 2) * .5 * h + np.sin(q - z * .10) * .9 * c * smooth(4, -4, z)) * s.v, z + s.collo * h + math.cos(q) * .8 * h * s.v], 1)
     def resto(s, q):
         s.lumi += [((26, 24, 34), 130, (1., .55, .22))]; A = s.A; gi, pr, ve, fi, ch = map(rgb, (0x0e423e, 0x05171f, 0x1d4f4a, 0x1b4f5c, 0x62a097)); sp = via(*s.SP); gr = lambda t: mix(3.9, 5.6, smooth(0, .26, t)) * (1 - smooth(.34, 1, t) * .88); lastre = lambda T: (T * 74) % 1
         def tinta(T, D): b = smooth(-.1, .9, D + .22 * np.sin(T * 37) + .12 * np.sin(T * 91)); c = me(gi, pr, b); c = me(c, ch, smooth(.07, .0, np.abs(D + .27)) * .55); L = lastre(T); return me(rgb(0x5e7463) * (.80 + .45 * L - .85 * smooth(.88, .97, L))[..., None], c, smooth(-.42, -.30, D))  # il ventre è più chiaro, liscio e a lastre: le squame stanno sul dorso

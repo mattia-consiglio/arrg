@@ -75,7 +75,7 @@ def medusa():
     return scena, [dict(t=c, posto=[x, 1.0, D]) for _, c, x in quali]
 def serpente():
     def scena(t, q):
-        m = mostri.Serpente(False); alza = m.ALZA; m.ALZA = 0.; ca = max(su(c - .75, c - .2, t) * (1 - su(c - .17, c - .02, t)) for c in (1.15, 2.1)); co = max(su(c - .16, c, t) * (1 - su(c + .1, c + .5, t)) for c in (1.15, 2.1)); m.collo = -4.2 * ca + 4.6 * co; m.apre = .14 * ca + .48 * co; return m, Posto(0, alza + .25 * ca - .2 * co, 0, 0, 0, -.05 * ca + .06 * co)
+        m = mostri.Serpente(False); alza = m.ALZA; m.ALZA = 0.; ca = max(su(c - .75, c - .2, t) * (1 - su(c - .17, c - .02, t)) for c in (1.15, 2.1)); co = max(su(c - .16, c, t) * (1 - su(c + .1, c + .5, t)) for c in (1.15, 2.1)); m.collo = -4.2 * ca + 4.6 * co; m.apre = .12 * ca + .42 * co; return m, Posto(0, alza + .25 * ca - .2 * co, 0, 0, 0, -.05 * ca + .06 * co)
     return scena, [dict(t=c, posto='bocca') for c in (1.15, 2.1)]
 def pescatrice():
     def scena(t, q):

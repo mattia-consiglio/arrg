@@ -80,7 +80,7 @@ def pescatrice(fase, nave):
     m = mostri.Pescatrice(RICCO); m.ALZA = 0.; m.apre = tra(fase, 0., .42, .30, .24); m.asta = tra(fase, 0., .30, .85, .90); return m, Posto(tra(fase, 2.5, .4, 0, .15), tra(fase, -3.7, -.1, .70, .05), tra(fase, -17.5, -13.2, -9.5, -9.7), tra(fase, -.15, 0, 0, .05), tra(fase, 0, 0, 0, .10), tra(fase, -.04, -.30, 0, .06)), {}
 def serpente(fase, nave):
     """0 affiora di fianco, 1 si alza e spalanca la bocca, 2 azzanna l'albero maestro con le vele, 3 lo tira giù con tutto il peso."""
-    m = mostri.Serpente(RICCO); m.apre = tra(fase, 0., .55, -.06, -.16); return m, Posto(tra(fase, -15.5, -13.2, -10.7, -10.6), tra(fase, -3.2, .9, .2, -1.0), tra(fase, -3.4, -2.8, -2.8, -2.8), math.pi / 2, tra(fase, 0, .05, 0, -.10), tra(fase, .03, -.26, .02, .14)), {}
+    m = mostri.Serpente(RICCO); m.apre = tra(fase, 0., .44, -.06, -.16); return m, Posto(tra(fase, -15.5, -12.6, -9.3, -9.2), tra(fase, -3.2, .9, .2, -1.0), tra(fase, -3.4, -2.8, -2.8, -2.8), math.pi / 2, tra(fase, 0, .05, 0, -.10), tra(fase, .03, -.26, .02, .14)), {}
 SCENE = dict(kraken=kraken, polpo=polpo, pescatrice=pescatrice, serpente=serpente)
 NAVE = lambda fase, chi: Posto(0, tra(fase, 0, 0, -.05, -.25), 0, 0, tra(fase, 0, 0, .02, .07), tra(fase, 0, 0, -.04, -.17)) if chi == 'pescatrice' else Posto(0, tra(fase, 0, 0, -.1, -.45), 0, 0, tra(fase, 0, .03, .10, .20), tra(fase, 0, 0, .02, .05))
 def corpo_nave(P):
