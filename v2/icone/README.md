@@ -1,6 +1,6 @@
 # Icone del gioco
 
-87 icone frontali e bidimensionali, con volume dato da luce, ombra e materiali. Sostituiscono quelle isometriche a cubetti. La versione browser continua a usare le vecchie: queste servono alla versione Unity.
+88 icone frontali e bidimensionali, con volume dato da luce, ombra e materiali. Sostituiscono quelle isometriche a cubetti. La versione browser continua a usare le vecchie: queste servono alla versione Unity.
 
 ![Prima e dopo](atlante/confronto.jpg)
 
@@ -17,7 +17,7 @@ I nomi sono quelli di `v2/src/ui/iconModels.ts`. I ritratti dei mostri sono `bea
 
 ## Icone in più
 
-- `minus`, `follow` (segui con la vista), `trader` (mercantile, finora uguale a `ship`), `night` (la notte, finora mostrata con la perla `moon`).
+- `minus`, `follow` (segui con la vista), `trader` (mercantile, finora uguale a `ship`), `night` (la notte, finora mostrata con la perla `moon`), `camera` (modalità foto).
 - `scrap_wood` e `scrap_iron`: due munizioni che finora avevano la stessa icona. `scrap` resta quella generica.
 - `hand` e `pointer`: la mano e la freccia della guida, finora disegnate a parte. `pointer` punta in alto e si gira.
 

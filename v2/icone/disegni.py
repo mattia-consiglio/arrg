@@ -1410,3 +1410,20 @@ def pointer(i):
 def night(i):
     i.add(i.path('M62 4 C36 2 10 22 10 52 C10 80 34 98 60 96 C76 95 88 86 94 74 C72 82 48 72 44 50 C41 32 48 14 62 4 Z'), skin(0xf0dfa2, 0xc9ae68, 23, 0.9, 0.7, 0.3, 0.7), 'puff', tall=16)
     i.add(star_shape(i, 74, 38, 15, 0.45), gold(4), 'bevel', 9, 0.6)
+
+
+@icon('comandi', 'Modalità foto')
+def camera(i):
+    # Una macchina a cassetta, di legno e ottone: nel 1715 non esisteva, ma deve capirsi subito.
+    i.add(i.path('M31 30 L37 14 H63 L69 30 Z'), brass(5), 'round', 4)
+    i.add(i.rect(12, 18, 15, 13, 3), brass(7), 'round', 4)
+    i.add(i.rect(4, 26, 92, 62, 8), wood(0x8a4f26, 0, seed=6), 'round', 6)
+    for y in (26, 77):
+        i.add(i.rect(4, y, 92, 11, 4), brass(4 + y), 'round', 3.5)
+    i.add(i.rect(76, 41, 13, 9, 2), plain(0xcfeaf2, 0.95, vary=0.1), 'round', 3, line=1.4)
+    i.add(i.circle(50, 57, 27), brass(3), 'round', 5)
+    i.add(i.circle(50, 57, 20), iron(4, 0.05), 'round', 4)
+    i.add(i.circle(50, 57, 14.5), plain(0x1d4f78, 0.95, vary=0.3), 'round', 14, 0.6)
+    i.shade(i.circle(50, 57, 6), 0.6, 0x05101c)
+    i.shine(i.path('M40.5 55 C41 50 45 47 49 46.5', 4), 0.85, spread=0.6)
+    i.shine(i.circle(57, 63, 2.4), 0.5, 0x9fdcff, 0.6)
