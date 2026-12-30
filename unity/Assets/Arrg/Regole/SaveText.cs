@@ -1,0 +1,190 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Arrg.Regole
+{
+    public sealed class LoadedGame
+    {
+        public SavedGame game;
+        /// <summary>Quando è stata salvata, in millisecondi dal 1970.</summary>
+        public double at;
+    }
+
+    /// <summary>
+    /// La partita come testo. È lo stesso formato del gioco nel browser, versione 6: le partite passano da uno all'altro.
+    /// I nomi scritti qui restano per sempre, anche se nel codice cambiano: da loro dipendono le partite già cominciate.
+    /// </summary>
+    public static class SaveText
+    {
+        /// <summary>Da aumentare quando cambia il formato, insieme a una conversione dal precedente.</summary>
+        public const int Version = 6;
+        const string Kind = "arrg2";
+        /// <summary>Una vita illeggibile torna piena: il gioco la limita al massimo della nave.</summary>
+        const double Full = 1e9;
+
+        static readonly string[] goods =
+        {
+            "food", "water", "rum", "cane", "wood", "iron", "grain", "flour", "biscuit", "plank", "ingot", "cannon", "ration", "cotton", "cloth",
+            "nugget", "bullion", "jewel", "claw", "tooth", "ink", "glow", "lamp", "scale", "heart", "moon", "salt", "bone",
+        };
+        static readonly string[] gears = { "hull", "guns", "sails", "armour" }, works = { "store", "work", "step", "tower" };
+        static readonly string[] posts = { "follow", "guard", "escort" }, delivers = { "auto", "store", "sell", "keep" }, owners = { "player", "enemy" };
+        static readonly string[] categories = { "boss", "flagship", "cargo", "bomb", "ward", "tower" };
+
+        // --- Scrittura ---
+
+        public static string Write(SavedGame game, double now) => Json.Map(("kind", Json.Of(Kind)), ("save", Body(game, now))).ToString();
+
+        static Json Numbers(string[] names, Func<int, double> value) => Json.Map(names.Select((name, i) => (name, Json.Of(value(i)))).ToArray());
+        static Json Cargo(Goods g) => Numbers(goods, i => g.v[i]);
+        static Json Points(StatPoints p) => Json.Map(("life", Json.Of(p.life)), ("attack", Json.Of(p.attack)), ("hold", Json.Of(p.hold)));
+        static Json Place(Post p) => Json.Map(("kind", Json.Of(posts[(int)p.kind])), ("id", Json.Of(p.id)));
+
+        static Json StopOf(Stop s)
+        {
+            var json = Json.Map(("portId", Json.Of(s.portId)), ("deliver", Json.Of(delivers[(int)s.deliver])), ("load", s.load == null ? Json.Null : Json.Of(goods[(int)s.load.Value])),
+                ("via", Json.List(s.via.Select(p => Json.Map(("x", Json.Of(p.x)), ("z", Json.Of(p.z)))))));
+            if (s.collect) json.fields["collect"] = Json.Of(true);
+            if (s.least > 0) json.fields["least"] = Json.Of(s.least);
+            return json;
+        }
+
+        static Json Body(SavedGame g, double now)
+        {
+            var p = g.player;
+            var t = g.tally;
+            return Json.Map(
+                ("version", Json.Of(Version)), ("opened", Json.Of(0)), ("at", Json.Of(now)), ("map", Json.Of((double)g.map)), ("time", Json.Of(g.time)),
+                ("tally", Json.Map(("seconds", Json.Of(t.seconds)), ("sunk", Json.Of(t.sunk)), ("beasts", Json.Of(t.beasts)), ("conquered", Json.Of(t.conquered)), ("lost", Json.Of(t.lost)))),
+                ("seas", Json.List(g.seas.Select(s => Json.Map(("number", Json.Of(s.number)), ("map", Json.Of((double)s.map)), ("generated", Json.Of(s.generated)), ("beaten", Json.Of(s.beaten)),
+                    ("lairs", Json.List(s.lairs.Select(v => Json.Of(v)))), ("explored", Json.Of(Pack(s.explored))))))),
+                ("player", Json.Map(("x", Json.Of(p.x)), ("z", Json.Of(p.z)), ("heading", Json.Of(p.heading)), ("hp", Json.Of(p.hp)), ("gold", Json.Of(p.gold)), ("level", Json.Of(p.level)), ("xp", Json.Of(p.xp)),
+                    ("points", Points(p.points)), ("gear", Numbers(gears, i => p.gear[i])), ("cargo", Cargo(p.cargo)), ("mood", Json.Of(p.mood)), ("freeRespec", Json.Of(p.freeRespec)), ("dockPort", Json.Maybe(p.dockPort)))),
+                ("ports", Json.List(g.ports.Select(q => Json.Map(("id", Json.Of(q.id)), ("owner", Json.Of(owners[(int)q.owner])), ("chest", Json.Of(q.chest)), ("stock", Cargo(q.stock)), ("levels", Numbers(works, i => q.levels[i])),
+                    ("share", Json.Of(q.share)), ("truceUntil", Json.Of(q.truceUntil)),
+                    ("garrison", Json.Map(("ward", Json.Of(q.garrison.ward)), ("bomb", Json.Of(q.garrison.bomb)), ("level", Json.Of(q.garrison.level)), ("losses", Json.Of(q.garrison.losses)))))))),
+                ("guards", Json.List(g.guards.Select(s =>
+                {
+                    var json = Json.Map(("x", Json.Of(s.x)), ("z", Json.Of(s.z)), ("port", Json.Of(s.port)));
+                    if (s.hp != null) json.fields["hp"] = Json.Of(s.hp.Value);
+                    if (s.left != null) json.fields["left"] = Json.Of(s.left.Value);
+                    return json;
+                }))),
+                ("fleet", Json.List(g.fleet.Select(s => Json.Map(("x", Json.Of(s.x)), ("z", Json.Of(s.z)), ("heading", Json.Of(s.heading)), ("hp", Json.Of(s.hp)), ("level", Json.Of(s.level)), ("points", Points(s.points)),
+                    ("category", Json.Of(categories[(int)s.category])), ("post", Place(s.post)))))),
+                ("routes", Json.List(g.routes.Select(r => Json.Map(("stops", Json.List(r.stops.Select(StopOf))), ("next", Json.Of(r.next)), ("earned", Json.Of(r.earned)), ("renew", Json.Of(r.renew)), ("losses", Json.Of(r.losses)),
+                    ("selling", Json.Of(r.selling)), ("level", Json.Of(r.level)), ("ship", r.ship == null ? Json.Null : Json.Map(("x", Json.Of(r.ship.x)), ("z", Json.Of(r.ship.z)), ("heading", Json.Of(r.ship.heading)), ("hp", Json.Of(r.ship.hp)),
+                        ("level", Json.Of(r.ship.level)), ("points", Points(Data.PointsFor(Category.Cargo, r.ship.level))), ("gear", Numbers(gears, i => r.ship.gear[i])), ("cargo", Cargo(r.ship.cargo)), ("gold", Json.Of(r.ship.gold)))))))));
+        }
+
+        // --- Lettura ---
+
+        /// <summary>Legge una partita, oppure dice perché non va bene. Un valore rovinato si sostituisce: non deve costare la partita.</summary>
+        public static LoadedGame Read(string text, out string problem)
+        {
+            problem = "Questo file non è una partita di Arrg";
+            try
+            {
+                var json = Json.Parse(text);
+                if (json["kind"].text != Kind) return null;
+                var save = json["save"];
+                var version = save["version"].Int();
+                if (version > Version) { problem = "Questa partita viene da una versione più recente: aggiorna il gioco"; return null; }
+                if (version < 6) { problem = "Questa partita è molto vecchia: aprila una volta nel gioco sul browser e salvala di nuovo"; return null; }
+                problem = "Il file della partita è rovinato";
+                var game = Game(save);
+                if (game == null) return null;
+                problem = null;
+                return new LoadedGame { game = game, at = save["at"].Number() };
+            }
+            catch (FormatException) { return null; }
+        }
+
+        static int Index(string[] names, string name, int fallback) { var i = Array.IndexOf(names, name); return i < 0 ? fallback : i; }
+        static Goods Cargo(Json json) { var g = new Goods(); for (var i = 0; i < goods.Length; i++) g.v[i] = Math.Max(0, json[goods[i]].Number()); return g; }
+        static int[] Levels(string[] names, Json json, int[] fallback) => names.Select((name, i) => Math.Max(0, json[name].Int(fallback[i]))).ToArray();
+        static StatPoints Points(Json json, Category category, int level) =>
+            json.IsNull ? Data.PointsFor(category, level) : new StatPoints(json["life"].Int(), json["attack"].Int(), json["hold"].Int());
+
+        static SavedGame Game(Json save)
+        {
+            var p = save["player"];
+            if (p["x"].number == null || p["z"].number == null || p["level"].Int() < 1 || save["map"].number == null) return null;
+            var t = save["tally"];
+            var game = new SavedGame
+            {
+                map = (long)save["map"].Number(), time = save["time"].Number(),
+                tally = new Tally { seconds = t["seconds"].Number(), sunk = t["sunk"].Int(), beasts = t["beasts"].Int(), conquered = t["conquered"].Int(), lost = t["lost"].Int() },
+                player = new SavedPlayer
+                {
+                    x = p["x"].Number(), z = p["z"].Number(), heading = p["heading"].Number(), hp = p["hp"].Number(Full), gold = p["gold"].Number(), level = p["level"].Int(), xp = p["xp"].Number(),
+                    points = Points(p["points"], Category.Flagship, p["level"].Int()), gear = Levels(gears, p["gear"], new int[4]), cargo = Cargo(p["cargo"]), mood = p["mood"].Number(Data.StartingMood),
+                    freeRespec = p["freeRespec"].Flag, dockPort = p["dockPort"].number == null ? (int?)null : p["dockPort"].Int(),
+                },
+                seas = save["seas"].Items.Select(s => new SavedSea
+                {
+                    number = s["number"].Int(), map = (long)s["map"].Number(), generated = s["generated"].Flag, beaten = s["beaten"].Flag,
+                    lairs = s["lairs"].Items.Select(l => l.Number()).ToArray(), explored = Unpack(s["explored"].text), owed = s["owed"].Number(),
+                }).ToList(),
+            };
+            foreach (var q in save["ports"].Items)
+            {
+                var g = q["garrison"];
+                game.ports.Add(new SavedPort
+                {
+                    id = q["id"].Int(), owner = q["owner"].text == "enemy" ? Owner.Enemy : Owner.Player, chest = q["chest"].Number(), stock = Cargo(q["stock"]), levels = Levels(works, q["levels"], new[] { 1, 1, 0, 0 }),
+                    share = q["share"].Number(1), truceUntil = q["truceUntil"].Number(), garrison = new Garrison { ward = g["ward"].Int(), bomb = g["bomb"].Int(), level = Math.Max(1, g["level"].Int(1)), losses = g["losses"].Int() },
+                });
+            }
+            foreach (var r in save["routes"].Items)
+            {
+                var stops = r["stops"].Items.Select(s => new Stop(s["portId"].Int(), s["load"].text == null || Array.IndexOf(goods, s["load"].text) < 0 ? (Good?)null : (Good)Array.IndexOf(goods, s["load"].text))
+                {
+                    deliver = (Deliver)Index(delivers, s["deliver"].text, 0), collect = s["collect"].Flag, least = s["least"].Int(),
+                    via = s["via"].Items.Select(v => new Pt(v["x"].Number(), v["z"].Number())).ToList(),
+                }).ToList();
+                if (stops.Count == 0) return null;
+                var ship = r["ship"];
+                game.routes.Add(new SavedRoute
+                {
+                    stops = stops, next = Math.Max(0, Math.Min(stops.Count - 1, r["next"].Int())), earned = r["earned"].Number(), renew = r["renew"].Flag, losses = r["losses"].Int(), selling = r["selling"].Flag,
+                    level = Math.Max(1, r["level"].Int(Math.Max(1, ship["level"].Int(1)))),
+                    ship = ship.IsNull ? null : new SavedTrader
+                    {
+                        x = ship["x"].Number(), z = ship["z"].Number(), heading = ship["heading"].Number(), hp = ship["hp"].Number(Full), gold = ship["gold"].Number(), level = Math.Max(1, ship["level"].Int(1)),
+                        gear = Levels(gears, ship["gear"], new int[4]), cargo = Cargo(ship["cargo"]),
+                    },
+                });
+            }
+            foreach (var s in save["fleet"].Items)
+            {
+                var category = (Category)Index(categories, s["category"].text, (int)Category.Ward);
+                var level = Math.Max(1, s["level"].Int(1));
+                game.fleet.Add(new SavedWarship
+                {
+                    x = s["x"].Number(), z = s["z"].Number(), heading = s["heading"].Number(), hp = s["hp"].Number(Full), level = level, points = Points(s["points"], category, level), category = category,
+                    post = new Post((PostKind)Index(posts, s["post"]["kind"].text, 0), s["post"]["id"].Int()),
+                });
+            }
+            foreach (var s in save["guards"].Items) game.guards.Add(new SavedGuard { x = s["x"].Number(), z = s["z"].Number(), port = s["port"].Int(), hp = s["hp"].number, left = s["left"].number });
+            return game.ports.Exists(q => q.owner == Owner.Player) && game.seas.Count > 0 ? game : null;
+        }
+
+        /// <summary>Le caselle esplorate, otto per carattere.</summary>
+        static string Pack(byte[] cells)
+        {
+            var bytes = new byte[(cells.Length + 7) / 8];
+            for (var i = 0; i < cells.Length; i++) bytes[i >> 3] |= (byte)(cells[i] << (i & 7));
+            return Convert.ToBase64String(bytes);
+        }
+
+        static byte[] Unpack(string text)
+        {
+            var bytes = Convert.FromBase64String(text ?? "");
+            var cells = new byte[Arrg.Regole.Game.SeaCells * Arrg.Regole.Game.SeaCells];
+            for (var i = 0; i < cells.Length && i >> 3 < bytes.Length; i++) cells[i] = (byte)(bytes[i >> 3] >> (i & 7) & 1);
+            return cells;
+        }
+    }
+}

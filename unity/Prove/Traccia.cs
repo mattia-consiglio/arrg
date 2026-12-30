@@ -107,6 +107,30 @@ namespace Prove
             else if (c == 33) { var boss = w.ships.Find(s => s.category == Category.Boss); if (boss != null) { boss.hp = 1; game.Teleport(boss); game.Attack(boss.id); } }
         }
 
+        /// <summary>Riprende la partita salvata dal browser, scrive come va avanti e la salva di nuovo per il browser.</summary>
+        public static void Resume(string seed, string dir)
+        {
+            var found = SaveText.Read(File.ReadAllText($"{dir}/{seed}.browser.json"), out var problem) ?? throw new Exception(problem);
+            var game = new Game(1, found.game, () => 1.8e12);
+            // Appena ripresa e salvata di nuovo, la partita deve restare la stessa.
+            File.WriteAllText($"{dir}/{seed}.cs.json", SaveText.Write(found.game, 1.8e12));
+            using (output = new BinaryWriter(File.Create($"{dir}/{seed}.scrivi.cs.bin")))
+            {
+                Dump(game, 0);
+                for (var i = 1; i <= 900; i++) { game.Step(1 / 30.0); if (i % 15 == 0) Dump(game, i); }
+            }
+            // La partita andata avanti in C# passa al browser.
+            while (game.Player == null) game.Step(1 / 30.0);
+            var saved = game.Save();
+            File.WriteAllText($"{dir}/{seed}.cs.json", SaveText.Write(saved, 1.8e12));
+            var again = new Game(1, SaveText.Read(File.ReadAllText($"{dir}/{seed}.cs.json"), out _).game, () => 1.8e12);
+            using (output = new BinaryWriter(File.Create($"{dir}/{seed}.leggi.cs.bin")))
+            {
+                Dump(again, 0);
+                for (var i = 1; i <= 900; i++) { again.Step(1 / 30.0); if (i % 15 == 0) Dump(again, i); }
+            }
+        }
+
         public static void Run(int seed, double seconds, string file)
         {
             dice = seed * 101 + 5;

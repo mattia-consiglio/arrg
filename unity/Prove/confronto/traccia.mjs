@@ -13,7 +13,9 @@ const r = () => nextRandom(dice)
 const pick = list => list[Math.floor(r() * list.length)]
 const n = v => (v === null || v === undefined ? -1 : v === true ? 1 : v === false ? 0 : v)
 
-export function dump(game, tick) {
+const dump = (game, tick) => dumpTo(out, game, tick)
+export { Game }
+export function dumpTo(out, game, tick) {
 	const w = game.world
 	const o = [tick, w.time, w.seed | 0, w.nextId, n(w.siege?.portId), n(w.playerRespawn), w.seas.length, w.lairs.length, game.vision.explored.reduce((a, b) => a + b, 0), w.respawns.length, w.ships.length]
 	for (const s of w.ships) {
@@ -87,7 +89,7 @@ function command(game) {
 	else if (c === 33) { const boss = w.ships.find(s => s.category === 'boss'); if (boss) { boss.hp = 1; game.teleport(boss); game.attack(boss.id) } }
 }
 
-const game = new Game(seed)
+export const game = new Game(seed)
 dump(game, 0)
 const ticks = Math.floor(seconds * 30)
 const start = performance.now()
@@ -97,4 +99,4 @@ for (let i = 1; i <= ticks; i++) {
 	if (i % 15 === 0) dump(game, i)
 }
 console.log('browser', Math.round(performance.now() - start), 'ms, livello', game.player?.level, 'porti', game.world.ports.filter(p => p.owner === 'player').length, 'mari', game.world.seas.length)
-writeFileSync(file, Buffer.from(new Float64Array(out).buffer))
+if (file !== '-') writeFileSync(file, Buffer.from(new Float64Array(out).buffer))
