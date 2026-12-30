@@ -255,29 +255,29 @@ def ciuffo(A, seme=1):
             else: q = [o + (e * math.cos(b) + f * math.sin(b)) * .06 for b in np.arange(6) * 1.0472]; c.metti(np.array([o + n * .012, *q]), np.tile(unit(n + su), (7, 1)), np.array([(0, 1 + k, 1 + (k + 1) % 6, 1 + (k + 1) % 6) for k in range(6)]), np.r_[[rgb(0xd8a52a)], np.tile(rgb(col), (6, 1))], np.zeros((7, 2)), 0, stoffa=np.tile([.08, 0], (7, 1)), dove='fiori')
     return c
 
-def sasso(c, o, raggi, col, A, seme, kind=17, dove='sassi', spigoli=.28, giro=0.):
+def sasso(c, o, raggi, col, A, seme, kind=17, dove='sassi', spigoli=.28, giro=0., fine=(6, 4)):
     """Un sasso vero: una palla tagliata da piani a caso, consumata sugli spigoli."""
-    r = np.random.RandomState(seme); n = 40 if A else 6; m = n // 2 if A else 4; th = np.linspace(0, np.pi, m + 1); ph = np.linspace(0, 2 * np.pi, n + 1); T, F = np.meshgrid(th, ph, indexing='ij'); D = np.stack([np.sin(T) * np.cos(F), np.cos(T), np.sin(T) * np.sin(F)], -1); piani = unit(r.normal(size=(11, 3))); q = r.uniform(1 - spigoli, 1.02, 11); d = D @ piani.T; rr = np.where(d > .05, q / np.maximum(d, .05), 9.); rr = np.r_['-1', rr, np.full(rr.shape[:-1] + (1,), 1.12)]; rr = -np.log(np.exp(-22 * rr).sum(-1)) / 22
+    r = np.random.RandomState(seme); n = 40 if A else fine[0]; m = n // 2 if A else fine[1]; th = np.linspace(0, np.pi, m + 1); ph = np.linspace(0, 2 * np.pi, n + 1); T, F = np.meshgrid(th, ph, indexing='ij'); D = np.stack([np.sin(T) * np.cos(F), np.cos(T), np.sin(T) * np.sin(F)], -1); piani = unit(r.normal(size=(11, 3))); q = r.uniform(1 - spigoli, 1.02, 11); d = D @ piani.T; rr = np.where(d > .05, q / np.maximum(d, .05), 9.); rr = np.r_['-1', rr, np.full(rr.shape[:-1] + (1,), 1.12)]; rr = -np.log(np.exp(-22 * rr).sum(-1)) / 22
     if A:
         rr += .02 * np.sin(D[..., 0] * 9 + seme) * np.sin(D[..., 1] * 7) * np.sin(D[..., 2] * 8 + 1)
     rr[0] = rr[0].mean(); rr[-1] = rr[-1].mean(); rr[:, -1] = rr[:, 0]; s, k = math.sin(giro), math.cos(giro); P = D * rr[..., None] * np.asarray(raggi); P = np.stack([P[..., 0] * k + P[..., 2] * s, P[..., 1], P[..., 2] * k - P[..., 0] * s], -1) + np.asarray(o); g = np.stack([P[..., 0] + P[..., 1] * .4, P[..., 2] + P[..., 1] * .6], -1); Nn = unit(np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))); w = P - np.asarray(o); Nn = np.where((Nn * w).sum(-1, keepdims=True) < 0, -Nn, Nn); Nn[0] = V(0, 1, 0); Nn[-1] = V(0, -1, 0); c.griglia(P[::-1], col, kind, N=Nn[::-1], grana=g[::-1], dove=dove, dritto=True)
 
 def conchiglia(c, o, s, giro, A, col):
     """Una valva di capasanta, con le coste a ventaglio."""
-    n, m = (49, 14) if A else (7, 3); a = np.linspace(-1.15, 1.15, n); t = np.linspace(.0, 1, m); AA, T = np.meshgrid(a, t); co = np.abs(np.sin(AA * 9.5)) if A else 0 * AA; R = T * (1 - .06 * AA ** 2 + .03 * co); x, z = R * np.sin(AA), R * np.cos(AA) - .5; y = .34 * np.sin(np.pi * np.clip(T * .86 + .1, 0, 1)) * (1 - .3 * AA ** 2) + co * .035 * T; k, q = math.cos(giro), math.sin(giro); P = np.stack([x * k + z * q, y, z * k - x * q], -1) * s + np.asarray(o); C = rgb(col) * (.8 + .25 * np.sin(T * 17)[..., None] * .5 + .2 * co[..., None] * (1 if A else 0)); c.griglia(P, C, 0, verso=(0, 1, 0), dove='sassi')
+    n, m = (49, 14) if A else ((11, 4), (7, 3), (5, 2))[LIV]; a = np.linspace(-1.15, 1.15, n); t = np.linspace(.0, 1, m); AA, T = np.meshgrid(a, t); co = np.abs(np.sin(AA * 9.5)) if A else np.arange(n)[None] % 2 * np.ones((m, 1)); R = T * (1 - .06 * AA ** 2 + .03 * co); x, z = R * np.sin(AA), R * np.cos(AA) - .5; y = .34 * np.sin(np.pi * np.clip(T * .86 + .1, 0, 1)) * (1 - .3 * AA ** 2) + co * (.035 if A else .06) * T; k, q = math.cos(giro), math.sin(giro); P = np.stack([x * k + z * q, y, z * k - x * q], -1) * s + np.asarray(o); C = rgb(col) * (.8 + .25 * np.sin(T * 17)[..., None] * .5 + .2 * co[..., None]); c.griglia(P, C, 0, verso=(0, 1, 0), dove='sassi')
 def riva(A, seme=1):
     """Quattro mucchietti di resti: sassi, conchiglie, un legno portato dal mare, una noce e una cima."""
     c = Cantiere(seme); r = np.random.RandomState(seme * 23); gr = [0x9a948a, 0x7c776f, 0xb8ab98, 0x6f6a66]
-    for i in range(16 if A else 6): a = r.rand() * 6.2832; o = r.rand() ** .6 * .42; q = r.uniform(.02, .11) if A else r.uniform(.05, .11); sasso(c, (math.sin(a) * o, q * .28, math.cos(a) * o), (q, q * r.uniform(.5, .75), q * r.uniform(.7, 1.)), rgb(gr[i % 4]), A, seme * 50 + i, spigoli=.12)
+    for i in range(16 if A else (11, 8, 5)[LIV]): a = r.rand() * 6.2832; o = r.rand() ** .6 * .42; q = r.uniform(.02 if A else .03, .11); sasso(c, (math.sin(a) * o, q * .28, math.cos(a) * o), (q, q * r.uniform(.5, .75), q * r.uniform(.7, 1.)), rgb(gr[i % 4]), A, seme * 50 + i, spigoli=.12, fine=((8, 5), (6, 4), (5, 3))[LIV])
     if seme in (1, 2):
         for i in range(4): a = i * 1.7 + seme; conchiglia(c, (math.sin(a) * .27, .012, math.cos(a) * .27), .075 + .02 * i, a * 3, A, [0xe9ddc8, 0xd9b79a, 0xe8c4b4, 0xd8cbb8][i])
     if seme == 2:  # una stella marina
         o = V(-.1, .022, .02)
-        for k in range(5): a = k * 1.2566 + .3; d = V(math.sin(a), 0, math.cos(a)); c.tubo([o, o + d * .07 + su * .006, o + d * .15 - su * .012], [.036, .024, .006], rgb(0xc8703c), 23, 14 if A else 4, schiaccia=None, dove='sassi')
+        for k in range(5): a = k * 1.2566 + .3; d = V(math.sin(a), 0, math.cos(a)); c.tubo([o, o + d * .07 + su * .006, o + d * .15 - su * .012], [.036, .024, .006], rgb(0xc8703c), 23, 14 if A else 5 - LIV, schiaccia=None, dove='sassi')
     if seme == 3:
-        t = np.linspace(-1, 1, 30 if A else 5); Q = np.stack([t * .85, .085 + .03 * np.sin(t * 3), .10 * np.sin(t * 2.2)], 1); c.tubo(Q, .085 * (1 - .55 * np.abs(t) ** 2.2) + .004 * np.sin(t * 31), rgb(0xb3a48c), SCORZA, 22 if A else 6, dove='legno'); c.tubo([(.10, .10, .06), (.30, .32, .24), (.40, .56, .33), (.52, .66, .34)], [.045, .032, .02, .006], rgb(0xb8aa92), SCORZA, 14 if A else 4, dove='legno'); c.tubo([(-.3, .09, -.02), (-.42, .20, -.20), (-.5, .24, -.36)], [.035, .02, .006], rgb(0xb0a088), SCORZA, 12 if A else 4, dove='legno')
+        t = np.linspace(-1, 1, 30 if A else 8 - LIV * 2); Q = np.stack([t * .85, .085 + .03 * np.sin(t * 3), .10 * np.sin(t * 2.2)], 1); c.tubo(Q, .085 * (1 - .55 * np.abs(t) ** 2.2) + .004 * np.sin(t * 31), rgb(0xb3a48c), SCORZA, 22 if A else 8 - LIV * 2, dove='legno'); c.tubo([(.10, .10, .06), (.30, .32, .24), (.40, .56, .33), (.52, .66, .34)], [.045, .032, .02, .006], rgb(0xb8aa92), SCORZA, 14 if A else 4, dove='legno'); c.tubo([(-.3, .09, -.02), (-.42, .20, -.20), (-.5, .24, -.36)], [.035, .02, .006], rgb(0xb0a088), SCORZA, 12 if A else 4, dove='legno')
     if seme == 4:
-        c.palla((.12, .09, .05), (.10, .115, .10), rgb(0x6d4a2a), 21, 30 if A else 8, dove='cocchi'); a = np.linspace(0, 11, 60 if A else 12); c.tubo(np.stack([-.18 + np.cos(a) * (.13 - a * .004), .02 + a * .0035, np.sin(a) * (.13 - a * .004)], 1), .013, rgb(0xb89a68), CORDA, 10 if A else 4, dove='legno')
+        c.palla((.12, .09, .05), (.10, .115, .10), rgb(0x6d4a2a), 21, 30 if A else 10 - LIV * 2, dove='cocchi'); a = np.linspace(0, 11, 60 if A else 20) if LIV < 2 else np.linspace(0, 6.6, 8); c.tubo(np.stack([-.18 + np.cos(a) * (.13 - a * .004), .02 + a * .0035, np.sin(a) * (.13 - a * .004)], 1), .013, rgb(0xb89a68), CORDA, 10 if A else 4, dove='legno')
     return c
 def ceppo(A, seme=1):
     # il fusto e le radici sono una pelle sola: il piede si allarga e corre in cinque creste, così niente è infilato dentro
@@ -294,21 +294,23 @@ def ceppo(A, seme=1):
     for i in range(18 if A else 5): b = r.rand() * 6.28; o = r.uniform(.42, .72); sasso(c, (math.sin(b) * o, .012, math.cos(b) * o), (r.uniform(.02, .05), .008, r.uniform(.012, .025)), rgb(0xd9b27c) * r.uniform(.8, 1.1), A, i, 1 if A else 0, 'schegge', giro=b * 3)
     return c
 
+LIV = 0  # le piante dei campi si ripetono a centinaia: per media e lunga distanza si fanno apposta, il decimatore qui non sa scegliere
 def canna(A, seme=1):
     c = Cantiere(seme); r = np.random.RandomState(seme * 31)
     for i in range(4 if A else 3):
-        a = i / 3 * 6.2832 + seme; d = V(math.sin(a), 0, math.cos(a)); alto = 2.9 * r.uniform(.86, 1.1); on = alto * .11; col = rgb([0x9aa24a, 0x8c8440, 0xa79a52][i % 3]); n = 17; y = np.linspace(-.02, 1, 150 if A else 4); Q = d * (.10 + .30 * np.maximum(0, y) ** 1.6)[:, None] + su * (y * alto)[:, None]
+        a = i / 3 * 6.2832 + seme; d = V(math.sin(a), 0, math.cos(a)); alto = 2.9 * r.uniform(.86, 1.1); on = alto * .11; col = rgb([0x9aa24a, 0x8c8440, 0xa79a52][i % 3]); n = 17; y = np.linspace(-.02, 1, 150) if A else np.array([-.02, .2, .23, .45, .48, .72, .75, 1]) if not LIV else np.array([-.02, .5, 1]) if LIV == 1 else np.array([-.02, 1]); Q = d * (.10 + .30 * np.maximum(0, y) ** 1.6)[:, None] + su * (y * alto)[:, None]
         if A: f = (y * n) % 1; ra = .030 + .0045 * np.exp(-((f - .02) / .05) ** 2) + .0045 * np.exp(-((f - .98) / .05) ** 2) - .008 * y; C = col * (.86 + .3 * f)[:, None]; C = np.where(((f > .93) | (f < .04))[:, None], rgb(0x6a5638), C)
-        else: ra, C = .031 - .010 * y, col[None] * np.array([.75, 1., 1.1, 1.])[:, None]
-        c.tubo(Q, ra, C, 0, 16 if A else 4, tappi=False, stoffa_y=on / alto, dove='erba')
-        for k in range(15 if A else 8): q = .42 + .57 * k / (14 if A else 7); b = np.array([np.interp(q, y, Q[:, j]) for j in range(3)]); filo_erba(c, r, b, a + k * 2.4 + .5, r.uniform(1.0, 1.4) * (1.1 - .35 * abs(q - .8)), .055 if A else .11, r.uniform(2.0, 3.1) if q < .9 else 1.0, rgb([0x86ad3f, 0x9bbd4c, 0x739c38][k % 3]) if q > .55 or r.rand() > .5 else rgb(0xb8a860), 18 if A else 4, 2 if A else .5, onda=.18)
+        else: ra, C = .031 - .010 * y, col[None] * np.array([.8, 1.05, .6, 1.05, .6, 1.1, .7, 1.] if not LIV else [.8, .95, 1.][:len(y)])[:, None]
+        c.tubo(Q, ra, C, 0, 16 if A else 3, tappi=False, stoffa_y=on / alto, dove='erba')
+        for k in range(15 if A else (10, 7, 5)[LIV]): q = .42 + .57 * k / (14 if A else (9, 6, 4)[LIV]); b = np.array([np.interp(q, y, Q[:, j]) for j in range(3)]); filo_erba(c, r, b, a + k * 2.4 + .5, r.uniform(1.0, 1.4) * (1.1 - .35 * abs(q - .8)), .055 if A else (.075, .09, .13)[LIV], r.uniform(2.0, 3.1) if q < .9 else 1.0, rgb([0x86ad3f, 0x9bbd4c, 0x739c38][k % 3]) if q > .55 or r.rand() > .5 else rgb(0xb8a860), 18 if A else (5, 4, 3)[LIV], 2 if A else .5, onda=.18, **({} if A else dict(kind=0)))
     return c
 def grano(A, seme=1):
-    c = Cantiere(seme); r = np.random.RandomState(seme * 37); m = 9 if A else 5
+    c = Cantiere(seme); r = np.random.RandomState(seme * 37); m = 9 if A else (8, 7, 5)[LIV]
     for i in range(m):
         a = i / m * 6.2832 + seme; d = V(math.sin(a), 0, math.cos(a)); alto = .84 * r.uniform(.85, 1.12); on = .11 * alto; col = rgb(0xc9a448) * r.uniform(.85, 1.1); t = np.linspace(0, 1, 20 if A else 3); Q = d * (.10 * r.uniform(.4, 1.1) + .11 * t ** 2)[:, None] + su * (t * alto)[:, None]; tip = Q[-1]
         if A: c.tubo(Q, .0055 - .002 * t, col, 0, 8, tappi=False, stoffa_y=on / alto, dove='erba')
-        else: c.tubo(Q, .008, col, 0, 3, tappi=False, stoffa_y=on / alto, dove='erba')
+        elif LIV == 2: l = V(d[2], 0, -d[0]) * .008; e_ = unit(su * .2 + d); c.metti(np.array([Q[0] - l, Q[0] + l, tip + l, tip - l]), np.tile(e_, (4, 1)), np.array([(0, 1, 2, 3)]), np.tile(col, (4, 1)), np.zeros((4, 2)), 0, stoffa=np.array([[0, 0], [0, 0], [on, 0], [on, 0]]), dove='erba')
+        else: c.tubo(Q if not LIV else Q[[0, -1]], .006, col, 0, 3, tappi=False, stoffa_y=on / alto, dove='erba')
         # la spiga si china dal peso
         g = unit(d * .55 + su); s = np.linspace(0, 1, 11 if A else 4); S = tip + g * (.20 * s)[:, None] - su * (.035 * s ** 2)[:, None]; oro_ = rgb(0xeac468) if i % 2 else rgb(0xdcb050)
         if A:
@@ -316,29 +318,34 @@ def grano(A, seme=1):
             for k, p in enumerate(S[:-1]):
                 for e in range(4): b = e * 1.5708 + k * .78; l = unit(np.cross(g, V(1, 0, .2))); w = np.cross(g, l); u = l * math.cos(b) + w * math.sin(b); o = p + u * .010; ax = unit(g + u * .35); c.tubo([o, o + ax * .012, o + ax * .026], [.004, .0068, .0015], oro_ * r.uniform(.85, 1.1), 0, 7, dove='erba'); c.tubo([o + ax * .024, o + ax * .10 + g * .03], [.0009, .0003], oro_ * 1.1, 0, 3, tappi=False, dove='erba')
         else:
-            c.tubo(np.stack([np.interp(np.linspace(0, 1, 6), s, S[:, j]) for j in range(3)], 1), [.008, .021, .022, .020, .016, .004], oro_ * np.array([.7, 1.1, .8, 1.1, .85, 1.1])[:, None], 0, 4, dove='erba', tappi=False, stoffa_y=on / alto)
-            for e in (-1, 1): l = unit(np.cross(g, V(1, 0, .2))) * e; q = np.array([S[1] + l * .01, S[2] + l * .012, S[-1] + g * .07 + l * .045]); c.metti(q, np.tile(unit(su + d), (3, 1)), np.array([(0, 1, 2, 2)]), np.tile(oro_, (3, 1)), np.zeros((3, 2)), 0, stoffa=np.tile([on, 0], (3, 1)), dove='erba')
-        if i % 2 or A: filo_erba(c, r, Q[len(Q) // 2], a + 1, .30, .011 if A else .02, 2.2, rgb(0xcaa850), 10 if A else 3, 1, onda=.15)
+            # la spiga è a denti: ogni giro di chicchi sporge e rientra, e in cima si apre il ventaglio delle reste
+            if LIV: f = np.linspace(0, 1, 5 - LIV); c.tubo(np.stack([np.interp(f, s, S[:, j]) for j in range(3)], 1), [.010, .021, .018, .004] if LIV == 1 else [.012, .024, .004], oro_ * np.array([.8, 1.1, .85, 1.1] if LIV == 1 else [.8, 1., 1.1])[:, None], 0, 3, dove='erba', tappi=False, stoffa_y=on / alto)
+            else: f = np.linspace(0, 1, 8); c.tubo(np.stack([np.interp(f, s, S[:, j]) for j in range(3)], 1), [.006, .019, .011, .020, .011, .018, .009, .004], oro_ * np.array([.6, 1.15, .62, 1.15, .62, 1.15, .7, 1.1])[:, None], 0, 3, dove='erba', tappi=False, stoffa_y=on / alto)
+            l = unit(np.cross(g, V(1, 0, .2))); w = np.cross(g, l)
+            for k in range((6, 3, 1)[LIV]): b = k * 6.2832 / (6, 3, 1)[LIV]; u = l * math.cos(b) + w * math.sin(b); o = tip + g * (.05 + .025 * k) - su * .01; q = np.array([o + np.cross(g, u) * (.003 + .004 * LIV), o - np.cross(g, u) * (.003 + .004 * LIV), o + g * .17 + u * .05]); c.metti(q, np.tile(unit(su + d), (3, 1)), np.array([(0, 1, 2, 2)]), np.tile(oro_ * 1.1, (3, 1)), np.zeros((3, 2)), 0, stoffa=np.tile([on, 0], (3, 1)), dove='erba')
+        if (i % 2 or A) and not LIV: filo_erba(c, r, Q[len(Q) // 2], a + 1, .30, .011 if A else .014, 2.2, rgb(0xcaa850), 10 if A else 4, 1 if A else .5, onda=.15, **({} if A else dict(kind=0)))
     return c
 def cotone(A, seme=1):
     c = Cantiere(seme); r = np.random.RandomState(seme * 41); c.tubo([(0, -.02, 0), (.01, .3, 0), (0, .60, .01)], [.014, .010, .004], rgb(0x7a4f38), 0, 10 if A else 3, tappi=False, dove='erba'); punte = []
-    for i in range(9): q = .12 + .48 * i / 8; a = i * 2.39996 + seme; d = V(math.sin(a), 0, math.cos(a)); L = .30 * (1.25 - q); b = su * q; e = b + d * L + su * .12; (c.tubo([b, b + d * L * .5 + su * .08, e], [.006, .004, .002], rgb(0x7a4f38), 0, 6, dove='erba') if A else None); punte.append((e, d, a, b, L))
+    for i in range(9): q = .12 + .48 * i / 8; a = i * 2.39996 + seme; d = V(math.sin(a), 0, math.cos(a)); L = .30 * (1.25 - q); b = su * q; e = b + d * L + su * .12; (c.metti(np.array([b - su * .008, b + su * .008, e]), np.tile(unit(su + V(d[2], 0, -d[0])), (3, 1)), np.array([(0, 1, 2, 2)]), np.tile(rgb(0x7a4f38), (3, 1)), np.zeros((3, 2)), 0, dove='erba') if LIV == 2 else c.tubo([b, b + d * L * .5 + su * .08, e] if not LIV else [b, e], [.006, .004, .002] if A else [.007, .006, .004] if not LIV else .006, rgb(0x7a4f38), 0, 6 if A else 3, tappi=A, dove='erba')); punte.append((e, d, a, b, L))
     for i, (e, d, a, b, L) in enumerate(punte):
-        for k in range(3 if A else 1):  # foglie a tre punte
-            p = b + (e - b) * (.45 + .25 * k); w = a + (k - 1) * .9 if A else a; g = V(math.sin(w), -.12, math.cos(w)); n = unit(su + d * .25); col = rgb([0x5f8a3c, 0x6f9a44][i % 2]) * r.uniform(.8, 1.15)
+        for k in range(3 if A else (2, 2, 1)[LIV]):  # foglie a tre punte
+            h = .45 + .25 * k if A else .5 + .32 * k; p = b + (e - b) * h + (0 if A else su * (.08 - .06) * (1 - abs(2 * h - 1))); w = a + (k - 1) * .9 if A else a + (k - .5) * 1.7; g = V(math.sin(w), -.12 if A else -.28, math.cos(w)); n = unit(su + d * .25); col = rgb([0x5f8a3c, 0x6f9a44][i % 2]) * r.uniform(.8, 1.15)
             if A:
                 c.tubo([p, p + g * .05], .002, rgb(0x7a5a38), 0, 4, dove='erba')
                 for z, s in ((-.75, .72), (0, 1.), (.75, .72)): dd = V(math.sin(w + z), -.12, math.cos(w + z)); c.stampa(_viva(foglia(1., .55, 9, 3), r), assi([dd], [n]) * .15 * s, [p + g * .05], [col], RAMO, mosso=[.03], dove='foglie')
-            else: l = V(d[2], 0, -d[0]); q = np.array([p, p + g * .14 + l * .17, p + g * .19 + l * .07, p + g * .34, p + g * .19 - l * .07, p + g * .14 - l * .17]); c.metti(q, np.tile(n, (6, 1)), np.array([(0, 1, 2, 2), (0, 2, 3, 4), (0, 4, 5, 5)]), col * np.array([.6, 1, .95, 1.1, .95, 1])[:, None], np.stack([[.0, -.8, -.3, 0, .3, .8], [0, .5, .6, 1, .6, .5]], 1) * .2, 13 if False else 0, stoffa=np.tile([.04, 0], (6, 1)), dove='foglie')
+            else:  # tre punte piegate lungo la nervatura: due lati con luce diversa
+                l = unit(np.cross(su, g)); z = (.62, .66, .78)[LIV]; q = np.array([p, p + (g * .10 + l * .17) * z - su * .02, p + (g * .17 + l * .06) * z, p + g * .33 * z - su * .02, p + (g * .17 - l * .06) * z, p + (g * .10 - l * .17) * z - su * .02, p + g * .16 * z + su * .012]); T = np.array([(0, 1, 2, 6), (6, 2, 3, 3), (6, 3, 4, 4), (0, 6, 4, 5)]); N = np.array([n, unit(n + l * .55), unit(n + l * .35), n, unit(n - l * .35), unit(n - l * .55), n]); q, N, T = (q, N, T) if LIV < 2 else (q, N, np.array([(0, 1, 3, 3), (0, 3, 5, 5)])); c.metti(q, N, T, col * np.array([.6, 1, .95, 1.15, .85, .9, .72])[:, None], np.zeros((7, 2)), 0, stoffa=np.tile([.04, 0], (7, 1)), dove='foglie')
         if i % 2 == 0:
             o = e + su * .02
-            for k in range(4): t = k * 1.5708 + a; u = V(math.sin(t), 0, math.cos(t)); c.stampa(foglia(1., .5, 5, 2, .2, -.5) if A else (np.array([(0, 0, 0), (-.25, .6, .1), (0, 1, .3), (.25, .6, .1)], float), np.tile(V(0, 0, 1), (4, 1)), np.array([(0, 1, 2, 3)]), np.zeros((4, 2))), assi([unit(u + su * .15)], [su]) * .085, [o - su * .015], [rgb(0x8a6a48)], RAMO if A else 0, mosso=[.05], dove='foglie')
+            for k in range(4 if not LIV else 0): t = k * 1.5708 + a; u = V(math.sin(t), 0, math.cos(t)); c.stampa(foglia(1., .5, 5, 2, .2, -.5) if A else (np.array([(0, 0, 0), (-.25, .6, .1), (0, 1, .3), (.25, .6, .1)], float), np.tile(V(0, 0, 1), (4, 1)), np.array([(0, 1, 2, 3)]), np.zeros((4, 2))), assi([unit(u + su * .15)], [su]) * .085, [o - su * .015], [rgb(0x8a6a48)], RAMO if A else 0, mosso=[.05], dove='foglie')
             for k in range(4 if A else 1):
                 t = k * 1.5708 + a + .78; p = o + (V(math.sin(t), 0, math.cos(t)) * .034 + su * .03 if A else su * .03)
                 if A:
                     n = 420; D = unit(r.normal(size=(n, 3))); T = unit(D + r.normal(0, .8, D.shape)); q = p + D * .030; c.palla(p, .031, rgb(0xf6f1e4), 0, 18, dove='bioccoli')
                     for j in range(420): c.tubo([q[j], q[j] + T[j] * .006, q[j] + unit(T[j] + D[j] * .3) * .011 - su * .001], [.0012, .0009, .0003], rgb(0xfdfaf2), 0, 3, tappi=False, dove='bioccoli')
-                else: c.palla(p, (.066, .056, .066), rgb(0xf8f4e8), 21, 6, dove='bioccoli')
+                else:  # un fiocco di quattro spicchi gonfi, non una pallina
+                    u_ = np.linspace(0, TAU, (9, 6, 5)[LIV]); v_ = np.array([.0, .24, .50, .76, 1.] if not LIV else [0, .33, .72, 1.] if LIV == 1 else [0, .5, 1.]) * math.pi; U_, W_ = np.meshgrid(u_, v_); R_ = 1 + (.20, 0, 0)[LIV] * np.cos(4 * (U_ - t)) * np.sin(W_) ** .6; D_ = np.stack([np.sin(U_) * np.sin(W_), np.cos(W_), np.cos(U_) * np.sin(W_)], -1); D_[0] = [0, .8 if not LIV else 1, 0]; D_[-1] = [0, -.9, 0]; c.griglia((p + su * .004 + D_ * R_[..., None] * V(.058, .050, .058))[::-1], rgb(0xf8f4e8) * (.78 + .24 * R_ / 1.2)[::-1, :, None], 21, verso=None, N=unit(D_ + su * .15)[::-1], grana=np.stack([U_ * .3, W_ * .3], -1)[::-1], dove='bioccoli')
     return c
 
 PIANTE.update(cespuglio=cespuglio, ciuffo=ciuffo, riva=riva, ceppo=ceppo, canna=canna, grano=grano, cotone=cotone)

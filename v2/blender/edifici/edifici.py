@@ -388,7 +388,8 @@ def riva_fonte(a): a = np.asarray(a, float); return 4.3 + .5 * np.sin(a * 2 + .6
 def pozzo(s):
     s.tondo([(1.12, -.3), (1.08, .9)], PIETRA, MURO, s.lati(64, 14), piede=.6); a = np.linspace(0, TAU, s.lati(64, 14) + 1)
     if s.A: n = 13; [s.__class__.pietra(s, (0, 0, 0), (1e-4, 1e-4, 1e-4)) if False else None for _ in ()]
-    for i in range(12):
+    if not s.A: s.tondo([(1.14, .86), (1.13, 1.03), (.76, 1.03), (.76, .86)], 0xb0a89a, CONCIO, 14)  # da vicino sono dodici pietre: qui un anello solo, perché sovrapposte lasciavano triangoli neri
+    for i in range(12 if s.A else 0):
         with s.at(0, 0, 0, i / 12 * TAU): s.pietra((0, .86, .94), (.50, .16, .36), 0xb0a89a)
     s.tondo([(.78, .95), (.76, .2)], 0x6a645a, MURO, s.lati(64, 14)); s.pal((0, .3, 0), [(.78, 0), (0, .001)], 0x143a44, VETRO, s.lati(48, 14))
     for e in (-1, 1): s.box((e * 1.05, .3, 0), (.17, 2.55, .17), TRAVE, lungo=1); s.trave((e * 1.05, 2.2, 0), (e * 1.05, 2.8, .52), .09, .1, sopra=V(1, 0, 0)); s.trave((e * 1.05, 2.2, 0), (e * 1.05, 2.8, -.52), .09, .1, sopra=V(1, 0, 0))

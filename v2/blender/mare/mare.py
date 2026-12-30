@@ -92,7 +92,7 @@ def fianco(s, L, seme):
     B = [L * k for k in (-.375, -.125, .125, .375)]; F = [L * k for k in (-.25, 0, .25)]; vani = [(x, 2.35, .34, 1.3) for x in F] if s.A else ()
     with s.at(0, 2.2, 3.3): s.muro(L, TALL - 2.2 - .5, PIETRE, CONCIO, vani, filari=f[1], piede=.86, spesso=.5)
     for x in F:
-        with s.at(x, 4.55, 3.28): s.feritoia(.34, 1.3)
+        with s.at(x, 4.55, 3.28 if s.A else 3.33): s.feritoia(.34, 1.3)
     for x in B:  # contrafforti a gradoni
         n = 13 if s.A else 1; h = 7.4 / n
         for i in range(n):
@@ -118,8 +118,7 @@ def merlata(s, L, m, q, rotti=()):
 def piede(s, xs, zs, seme, grande=1.):
     """Gli scogli su cui è fondato."""
     r = np.random.RandomState(seme)
-    if not s.A: s.sassi([(x, -.75, z, r.uniform(.85, 1.35) * grande) for x, z in zip(xs, zs)], 0x77726b); return
-    for i, (x, z) in enumerate(zip(xs, zs)): g = r.uniform(.75, 1.45) * grande; massa(s, [((x, -.55, z), (g * 1.25, g * 1.05, g)), ((x + .5 * g, -1.6, z + .1), (g * 1.2, g * 1.3, g * 1.1))], tinta=[0x86817a, 0x67655f, 0x77726b][i % 3], passo=.06 if s.A else .13, tri=70, taglia=.7 * g + .2, seme=seme * 9 + i)
+    for i, (x, z) in enumerate(zip(xs, zs)): g = r.uniform(.75, 1.45) * grande; massa(s, [((x, -.55, z), (g * 1.25, g * 1.05, g)), ((x + .5 * g, -1.6, z + .1), (g * 1.2, g * 1.3, g * 1.1))], tinta=[0x86817a, 0x67655f, 0x77726b][i % 3], passo=.06 if s.A else .13, tri=70, buccia=(9, 7), taglia=.7 * g + .2, seme=seme * 9 + i)
 def muro(A, seme=1):
     """Un tratto di mura lungo 42,75 m: quattro in fila vanno esattamente dal torrione del varco a metà strada. I capi combaciano, anche girando il pezzo."""
     s = Mare(A, seme); L = TRATTO; s.lontano = 2.; r = s.r
@@ -151,9 +150,9 @@ def torrione(s, R, h, tetto=False):
     """Il corpo tondo di una torre: `R` raggi del piede, della vita e della corona."""
     r0, r1, r2, r3 = R; n = s.lati(120, 18); s.tondo([(r0 + .35, -3), (r0, -1), (r1, 1.6), (r1 - .28, 1.85), (r2, h - 1.75), (r3, h - .75), (r3, h)], PIETRE, CONCIO, n, piede=.66, filari=(.50, .80)); s.tondo([(r3 - .55, h), (r3 - .55, h - .7)], 0x8a8378, CONCIO, n); a = np.linspace(0, TAU, n + 1); s.griglia(np.stack([np.stack([np.sin(a) * q, 0 * a + h, np.cos(a) * q], -1) for q in (r3, r3 - .55)]), rgb(0x9a9388), CONCIO, verso=su, N=np.tile(su, (2, n + 1, 1)))
     a = np.linspace(0, TAU, n + 1); s.griglia(np.stack([np.stack([np.sin(a) * q, 0 * a + h - .62, np.cos(a) * q], -1) for q in (r3 - .5, .01)]), rgb(0x8d867b), CONCIO, verso=su, N=np.tile(su, (2, n + 1, 1)), grana=np.stack([np.stack([np.sin(a) * q, np.cos(a) * q], -1) for q in (r3 - .5, .01)]))
-    k = 30 if s.A else 0  # le mensole sotto la corona
+    k = 30 if s.A else 15  # le mensole sotto la corona
     for i in range(k):
-        with s.at(0, 0, 0, i / k * TAU): s.pietra((0, h - 1.55, r2 + .22), (.34, .42, .5), CHIARA); s.pietra((0, h - 1.12, r2 + .36), (.36, .36, .78), CHIARA)
+        with s.at(0, 0, 0, i / k * TAU): (s.pietra((0, h - 1.55, r2 + .22), (.34, .42, .5), CHIARA), s.pietra((0, h - 1.12, r2 + .36), (.36, .36, .78), CHIARA)) if s.A else s.pietra((0, h - 1.5, r2 + .28), (.62, .72, .74), CHIARA)
 def feritoie(s, dove):
     for a, y, r in dove:
         with s.at(math.sin(a) * r, y, math.cos(a) * r, a): s.feritoia(.24, 1.1)
