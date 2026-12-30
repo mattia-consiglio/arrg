@@ -112,7 +112,7 @@ namespace Arrg.Gioco
             // "-msaa", "-lucido" e "-morbide" servono a misurare quanto costa ognuna di queste tre cose.
             tubo.msaaSampleCount = Opzioni.Numero("msaa", Tra(nitidezza, 1, 2, 2, pc ? 4 : 2));
             Shader.SetKeyword(GlobalKeyword.Create("_LUCIDO"), Opzioni.Numero("lucido", pc || dettagli == Grado.Alto ? 1 : 0) > 0);
-            p.cielo.Morbide = (SoftShadowQuality)Opzioni.Numero("morbide", pc || ombre == Grado.Alto ? 3 : 1);
+            p.cielo.Morbide = (SoftShadowQuality)Opzioni.Numero("morbide", pc ? 3 : 1); // sul telefono 2 costa 5 fotogrammi al secondo e 3 ne costa 9
             tubo.mainLightShadowmapResolution = Tra(ombre, 1024, 1024, 2048, 4096);
             p.cielo.ombre = ombre;
             // Sul telefono il motore accetta al massimo 32 luci insieme, fasci dei fari compresi: oltre, ne spegne alcune a caso.
