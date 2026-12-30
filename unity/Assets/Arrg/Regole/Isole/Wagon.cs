@@ -40,6 +40,7 @@ namespace Arrg.Regole.Isole
         public readonly double size;
         public readonly int seed;
         Good from, to;
+        bool started;
         double at;
         readonly Land land;
         readonly Quarter a, b;
@@ -54,10 +55,10 @@ namespace Arrg.Regole.Isole
             this.land = land; this.crowd = crowd; this.a = a; this.b = b; this.course = course; this.stops = stops; this.at = at; this.seed = seed;
             horse = Noise.Hash(seed, 1) < 0.45;
             size = horse ? 1.14 : 0.96;
-            load = GoodOf(at < stops[0] ? a : b);
-            count = Most;
             discs = new Disc[train.Length];
             Trace();
+            load = GoodOf(this.at < stops[0] ? a : b);
+            count = Most;
             crowd.Join(this);
         }
         /// <summary>Il pezzo di giro che ha davanti.</summary>
@@ -88,6 +89,13 @@ namespace Arrg.Regole.Isole
         public void Update(double time, double dt, bool rest, List<Wagon> others)
         {
             // Tra porti di bandiere diverse non si commercia.
+            if (!started)
+            {
+                // Chi cammina prende posto al primo passo: se il carretto si trova addosso a qualcuno comincia poco più avanti.
+                started = true;
+                for (var i = 0; i < 24 && !crowd.Untouched(this); i++) { at = (at + 1) % course.length; Trace(); }
+                load = GoodOf(at < stops[0] ? a : b);
+            }
             var closed = rest || a.port.owner != b.port.owner;
             double speed = 0, length = course.length;
             crowd.Mark(time, this);

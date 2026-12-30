@@ -108,6 +108,12 @@ namespace Arrg.Regole.Isole
             return false;
         }
 
+        /// <summary>Nessuno, nemmeno fermo, sta dove sta `me`?</summary>
+        public bool Untouched(Body me)
+        {
+            foreach (var body in bodies) if (body != me && !body.hidden) foreach (var b in body.discs) foreach (var d in me.discs) if (M.Hypot(d.x - b.x, d.z - b.z) < d.r + b.r + 0.3) return false;
+            return true;
+        }
         /// <summary>Non c'è nessuno attorno a un punto?</summary>
         public bool Vacant(Pt p, double room)
         {
