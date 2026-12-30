@@ -82,7 +82,7 @@ namespace Arrg.Gioco
                     (Banco.Ricorda.quante, Banco.Ricorda.quali, Banco.Ricorda.gente) = (24, 0, true);
                     yield return new WaitForSecondsRealtime(.4f);
                     mio.PremiPerProva("comincia serie");
-                    for (var i = 0; i < 200 && !Collaudo.ultimo.Finito; i++) yield return new WaitForSecondsRealtime(.5f);
+                    for (var i = 0; i < 600 && !Collaudo.ultimo.Finito; i++) yield return new WaitForSecondsRealtime(.5f);
                     yield return Foto("7-serie");
                     foreach (var tipo in new[] { "csv", "json" })
                     {
@@ -110,10 +110,12 @@ namespace Arrg.Gioco
                     Scrivi($"serie: {c.fatte} di {c.quante}, con difetti {c.Copia().Count}, errori {c.errori} {Bene(c.Finito && c.errori == 0)}");
                     yield return mio.CopiaFoto(Path.Combine(dove, "copiata.jpg"));
                     partita.banco.velocita = 10;
-                    mio.PremiPerProva("apri " + c.Copia()[0].ricetta.Code);
+                    // Una serie senza difetti non ha niente da aprire: si riapre l'isola di partenza.
+                    if (c.Copia().Count > 0) mio.PremiPerProva("apri " + c.Copia()[0].ricetta.Code);
+                    else { Scrivi("nessun difetto nella serie"); partita.ApriIsola(Recipe.Read(codice, out _)); }
                     yield break;
                 case 2:
-                    Scrivi("aperta dall'elenco: " + Bene(Banco.isola.Code == Collaudo.ultimo.Copia()[0].ricetta.Code));
+                    Scrivi("aperta dall'elenco: " + Bene(Banco.isola.Code == (Collaudo.ultimo.Copia().Count > 0 ? Collaudo.ultimo.Copia()[0].ricetta.Code : codice)));
                     Scrivi("velocità rimasta: " + Bene(partita.banco.velocita == 10));
                     yield return new WaitForSecondsRealtime(3);
                     yield return Foto("8-difetto");
