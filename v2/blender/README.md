@@ -44,6 +44,10 @@ Un file `.bin` è una testata JSON seguita dai numeri, già pronti per la scheda
 
 `mostri/attacco.py` mette kraken, polpo, pescatrice e serpente contro l'ammiraglia, in quattro fasi. Le braccia hanno lunghezza fissa, partono dal corpo e girano attorno a scafo e alberi.
 
+La membrana del serpente è arancione; con la variabile `MEMBRANA=azzurra` torna quella di prima.
+
+L'icona dell'app si fa con `navi/mappa_dipinta.py` (la mappa) e poi `navi/icona_mappa.py`: il comando intero è in testa al file.
+
 ```
 blender -b --factory-startup --python v2/blender/mostri/attacco.py -- kraken cartella [fasi=0,1,2,3] [notte] [w=1400 h=1050 campioni=96]
 ```
