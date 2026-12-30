@@ -52,7 +52,7 @@ namespace Arrg.Gioco
         Nodo SchedaRisultati()
         {
             var e = esito;
-            var copia = Bottone(null, "Copia i numeri", () => { GUIUtility.systemCopyBuffer = e.Rapporto(); s.Dici("Copiati: puoi incollarli dove vuoi", 3); });
+            var copia = Bottone(null, "Copia i numeri", () => { Appunti.Testo = e.Rapporto(); s.Dici("Copiati: puoi incollarli dove vuoi", 3); });
             Nodo Fine(Voyage.Plan p) => D("riga tasti", copia, Bottone(null, "Rifai", () => partita.ApriGiro(p)));
             if (e.interrotta != null && e.prova != Voyage.Plan.Tour || e.righe.Count == 0)
                 return Scheda("Prova interrotta", Chiudi, null, null, T("È stata fermata prima della fine, quindi non c'è un risultato. Le impostazioni sono rimaste com'erano."), Fine(e.prova));

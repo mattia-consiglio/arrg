@@ -46,6 +46,8 @@ namespace Arrg.Gioco
             s = partita.sessione;
             documento = gameObject.AddComponent<UIDocument>();
             documento.panelSettings = Catalogo.Unico.pannelli;
+            if (Opzioni.Testo("schermo") == "finestra") partita.scelte.finestra = true;
+            Finestra.Metti(partita.scelte);
             radice = documento.rootVisualElement;
             radice.pickingMode = PickingMode.Ignore;
             radice.style.flexGrow = 1;
@@ -121,6 +123,8 @@ namespace Arrg.Gioco
         void LateUpdate()
         {
             if (s == null) return;
+            SeguiFinestra();
+            TastiIsola();
             // Un punto dell'interfaccia vale quanto un punto dei telefoni; sul computer cresce con la finestra.
             var scala = Application.isMobilePlatform ? Mathf.Max(1, Screen.dpi / 160) : Mathf.Max(.8f, Screen.height / 1080f * 1.15f);
             var corto = Mathf.Min(Screen.width, Screen.height) / scala;

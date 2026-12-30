@@ -171,7 +171,7 @@ namespace Arrg.Gioco
         {
             var m = s.Seguita;
             var io = gioco.Player;
-            if (m == null || io == null || s.vista.libera || partita.giro != null || InSospeso || Opzioni.Ha("zitta") || aiuto || aperto == Pannello.Impostazioni || s.InModifica != null || s.Festa != null || s.vittoria != null || s.lontano != null || s.lezione || m.met(gioco) || s.Tace(m)) { dito.Aggiorna(dt, null, null, null); return; }
+            if (m == null || io == null || s.vista.libera || partita.giro != null || InSospeso || Opzioni.Ha("zitta") || Banco.isola != null || Banco.inProva || aiuto || aperto == Pannello.Impostazioni || s.InModifica != null || s.Festa != null || s.vittoria != null || s.lontano != null || s.lezione || m.met(gioco) || s.Tace(m)) { dito.Aggiorna(dt, null, null, null); return; }
             var scoperto = aperto == Pannello.Niente && s.ricerca == null && s.livelloNuovo == null && s.manca == null;
             var passi = Passi.Ora(m, gioco);
             var arrivo = io.path.Count > 0 ? io.path[io.path.Count - 1] : (Pt?)null;

@@ -73,7 +73,10 @@ namespace Arrg.Gioco
         {
             luci.Clear();
             Visibili = 0;
-            tempo += dt;
+            // Un'isola di prova vive tutta e sempre, anche quando la si guarda da lontano.
+            var prova = Banco.isola != null;
+            if (prova) Sorveglia(dt, gioco, mari);
+            else tempo += dt;
             if (vista.Campo > CampoMassimo || vista.Mappa > .6f) return;
             var fine = Time.realtimeSinceStartup + pazienza;
             var qui = vista.Centro;
@@ -105,12 +108,54 @@ namespace Arrg.Gioco
                             p?.gente.Leave();
                             t.paesi[i] = p = new Paese { gente = new Townsfolk(q, isola.terra, t.folla), padrone = q.port.owner, opere = Opere(q.port) };
                         }
-                        p.pronto = p.gente.Update(tempo, dt, Ora(gioco, q.port, buio), () => Time.realtimeSinceStartup < fine);
+                        p.pronto = prova || p.gente.Update(tempo, dt, Ora(gioco, q.port, buio), () => Time.realtimeSinceStartup < fine);
                         for (var k = 0; k < p.gente.crops.Count; k++) isola.Cresce(i, k, p.gente.crops[k]);
                         if (p.pronto) Paesani(p.gente, folla, piani, notte);
                     }
-                    if (vivo) foreach (var c in t.carretti) { c.Update(tempo, dt, buio, t.carretti); Carretto(c, isola.terra, folla, piani); }
+                    if (vivo) foreach (var c in t.carretti) { if (!prova) c.Update(tempo, dt, buio, t.carretti); Carretto(c, isola.terra, folla, piani); }
                 }
+            }
+        }
+
+        // --- L'isola di prova ---
+
+        /// <summary>Chi segna i difetti mentre si guarda, e quanto manca alla prossima occhiata.</summary>
+        public Vigil Vigile { get; private set; }
+        double occhiata, avanzo;
+        int occhiate;
+
+        /// <summary>Fa vivere l'isola a passi corti, anche quando il tempo corre: con passi lunghi la gente finirebbe addosso ai carretti.</summary>
+        void Sorveglia(float dt, Arrg.Regole.Game gioco, Mari mari)
+        {
+            Mari.Mare mare = null;
+            Isola isola = null;
+            foreach (var m in mari.mari) foreach (var i in m.isole) if (i.isola.id == 1) (mare, isola) = (m, i);
+            if (isola == null) return;
+            if (!terre.TryGetValue(isola, out var t))
+            {
+                terre[isola] = t = new Terra { isola = isola };
+                t.paesi = isola.terra.quarters.Select(q => new Paese { gente = new Townsfolk(q, isola.terra, t.folla), padrone = q.port.owner, opere = Opere(q.port), pronto = true }).ToArray();
+                t.carretti = Wagon.Of(isola.terra, t.folla);
+                t.bandiere = isola.terra.quarters.Select(q => q.port.owner).ToArray();
+                Vigile = new Vigil(isola.terra, t.paesi.Select(p => p.gente).ToList(), t.carretti);
+                occhiata = Vigil.Beat;
+            }
+            // Quando il tempo corre i passi sono interi, gli stessi della prova in serie: si vedono gli stessi difetti. Piano si spezzano, così i movimenti restano fluidi.
+            var interi = dt > Time.unscaledDeltaTime * 2;
+            avanzo += dt;
+            while (avanzo >= occhiata - 1e-9 || !interi && avanzo > 1e-6)
+            {
+                var passo = Math.Min(avanzo, occhiata);
+                var buio = Seas.NightIn(gioco.world.time - avanzo, mare.costa.sea.Rule);
+                avanzo = Math.Max(0, avanzo - passo);
+                var ora = new Hour { rest = buio, work = !buio, step = !buio, ship = tempo % 90 > 30 };
+                foreach (var p in t.paesi) p.gente.Update(tempo, passo, ora);
+                foreach (var c in t.carretti) c.Update(tempo, passo, buio, t.carretti);
+                tempo += passo;
+                if ((occhiata -= passo) > 1e-6) continue;
+                occhiata = Vigil.Beat;
+                tempo = ++occhiate * Vigil.Beat;
+                Vigile.Look(buio);
             }
         }
 

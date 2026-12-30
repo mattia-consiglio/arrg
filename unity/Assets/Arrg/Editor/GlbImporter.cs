@@ -17,7 +17,7 @@ namespace Arrg.Officina
     /// Legge i .glb di Blender. Ogni nodo "_LOD0/1/2" diventa una maglia con al massimo cinque pezzi: tutte le materie
     /// opache stanno in uno solo, perché il numero della materia è scritto in ogni punto. X e V si capovolgono.
     /// </summary>
-    [ScriptedImporter(15, "glb")]
+    [ScriptedImporter(16, "glb")]
     public sealed class GlbImporter : ScriptedImporter
     {
         const float Casella = 0.25f, Basso = 0.35f, Alto = 1.7f;
@@ -179,6 +179,8 @@ namespace Arrg.Officina
             // Le rocce hanno facce mancanti, soprattutto nelle versioni leggere: con le facce doppie da un buco si vede la roccia dietro e non il mare.
             if (nome.StartsWith("scogli")) foreach (var lista in pezzi.Values) for (int i = 0, fine = lista.Count; i < fine; i += 3) { lista.Add(lista[i]); lista.Add(lista[i + 2]); lista.Add(lista[i + 1]); }
 
+            if (pezzi.TryGetValue((int)Materia.Foglia, out var foglie)) Sfoltisci(P, foglie);
+
             // Nelle versioni leggere due punti nello stesso posto possono avere un vento diverso: muovendosi si staccherebbero, e nelle vele si aprirebbero crepe.
             if (sposta.Length == 0)
                 foreach (var posto in Enumerable.Range(0, P.Count).GroupBy(i => Vector3Int.RoundToInt(P[i] * 1000)))
@@ -225,6 +227,41 @@ namespace Arrg.Officina
             if (impronta && impronta.nome.StartsWith("terreno/scogli")) impronta.fette = Fette(P, pezzi.Values.SelectMany(l => l).ToList());
             if (impronta) impronta.impronta = Impronta(P, pezzi.Values.SelectMany(l => l).ToList());
             return new Livello { maglia = mesh, materie = pezzi.Keys.Select(k => (Materia)k).ToArray() };
+        }
+
+        /// <summary>
+        /// Toglie le foglie doppie: due strati uguali nello stesso piano si contendono ogni punto, e muovendosi la chioma sfarfalla. Le foglie si vedono già dai due lati.
+        /// Si toglie un pezzo solo se un altro lo copre per intero.
+        /// </summary>
+        static void Sfoltisci(List<Vector3> p, List<int> t)
+        {
+            var radice = Enumerable.Range(0, p.Count).ToArray();
+            int Capo(int i) { while (radice[i] != i) i = radice[i] = radice[radice[i]]; return i; }
+            for (var i = 0; i < t.Count; i += 3) { radice[Capo(t[i])] = Capo(t[i + 1]); radice[Capo(t[i + 1])] = Capo(t[i + 2]); }
+            var ciuffi = Enumerable.Range(0, t.Count / 3).GroupBy(k => Capo(t[k * 3])).Select(g => g.ToArray()).ToList();
+            bool Copre(int k, Vector3 q)
+            {
+                Vector3 a = p[t[k * 3]], b = p[t[k * 3 + 1]], c = p[t[k * 3 + 2]], n = Vector3.Cross(b - a, c - a);
+                var area = n.magnitude;
+                if (area < 1e-9f) return false;
+                n /= area;
+                if (Mathf.Abs(Vector3.Dot(q - a, n)) > .003f) return false;
+                return Vector3.Dot(Vector3.Cross(b - a, q - a), n) > -.002f * area && Vector3.Dot(Vector3.Cross(c - b, q - b), n) > -.002f * area && Vector3.Dot(Vector3.Cross(a - c, q - c), n) > -.002f * area;
+            }
+            var restano = new List<int[]>();
+            foreach (var ciuffo in ciuffi)
+            {
+                bool Coperto(int[] sotto) => ciuffo.All(k => Enumerable.Range(0, 4).All(v =>
+                {
+                    Vector3 a = p[t[k * 3]], b = p[t[k * 3 + 1]], c = p[t[k * 3 + 2]], m = (a + b + c) / 3;
+                    var q = v == 3 ? m : Vector3.Lerp(p[t[k * 3 + v]], m, .1f);
+                    return sotto.Any(h => Copre(h, q));
+                }));
+                if (!restano.Any(Coperto)) restano.Add(ciuffo);
+            }
+            var nuovi = restano.SelectMany(g => g).SelectMany(k => new[] { t[k * 3], t[k * 3 + 1], t[k * 3 + 2] }).ToArray();
+            if (nuovi.Length < t.Count) Debug.Log($"SFOLTITE da {t.Count / 3} a {nuovi.Length / 3} foglie");
+            t.Clear(); t.AddRange(nuovi);
         }
 
         /// <summary>Il prato in cima a una scogliera non sporge come una tettoia: segue la roccia e scende ai bordi. E i fianchi, tagliati dritti, girano dentro la terra.</summary>

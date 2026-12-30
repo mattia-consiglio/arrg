@@ -111,6 +111,7 @@ namespace Arrg.Gioco
                     Bottone(null, chiedeNuova ? "Comincia" : "Nuova", () => { if (chiedeNuova) partita.CambiaPartita(true); else chiedeNuova = true; }, chiedeNuova)),
                 partita.CeUnAltra && !chiedeNuova ? D("voce", Nome("Partita messa da parte", "Quella in corso prende il suo posto"), Bottone(null, "Riprendi", () => partita.CambiaPartita(false))) : null,
                 T("Grafica", "capo"),
+                VociSchermo(),
                 D("voce a-capo", Nome("Qualità", v.tutto == Insieme.Automatica ? "Si regola da sola per restare fluida" : v.tutto == Insieme.Miei ? "Regolata a mano nelle avanzate" : "Regola tutto insieme"),
                     Scelta(v.tutto, x => { v.Tutte(x); partita.Applica(); }, (Insieme.Bassa, "Bassa"), (Insieme.Media, "Media"), (Insieme.Alta, "Alta"), (Insieme.Automatica, "Automatica"))),
                 v.tutto == Insieme.Automatica ? Automatica(v) : null,

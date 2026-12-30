@@ -65,9 +65,19 @@ namespace Arrg.Gioco
         public static Nodo Casella(string nome, string sotto, bool si, Action<bool> cambia) =>
             B("voce", () => cambia(!si), Nome(nome, sotto), D(si ? "casella spunta" : "casella", si ? I("check", 24) : null));
 
-        /// <summary>Una scelta tra poche voci, tutte in vista.</summary>
-        public static Nodo Scelta<V>(V quale, Action<V> cambia, params (V valore, string nome)[] voci) =>
-            D("scelta", voci.Select(v => B(Equals(v.valore, quale) ? "acceso" : "", () => cambia(v.valore), T(v.nome))).ToArray());
+        /// <summary>Una scelta tra poche voci: quella attuale in mezzo a due frecce, e un puntino per ognuna.</summary>
+        public static Nodo Scelta<V>(V quale, Action<V> cambia, params (V valore, string nome)[] voci)
+        {
+            var ora = Array.FindIndex(voci, v => Equals(v.valore, quale));
+            // Un valore che non è tra le voci sta prima della prima: la freccia avanti porta lì.
+            Nodo Freccia(string segno, int dove) => B("quadro segno", () => cambia(voci[dove].valore), T(segno, "punta")).Spento(dove < 0 || dove >= voci.Length);
+            return D("scelta", Freccia("‹", ora - 1),
+                D("scelta-voce", T(ora < 0 ? "–" : voci[ora].nome, "scelta-nome"), D("puntini", voci.Length > 12 ? new[] { T($"{ora + 1} di {voci.Length}", "piccolo") } : voci.Select((_, i) => D(i == ora ? "puntino pieno" : "puntino")).ToArray())),
+                Freccia("›", ora + 1));
+        }
+
+        /// <summary>Un numero da scrivere.</summary>
+        public static Nodo Campo(string testo, Action<string> scrive) => new Nodo { tipo = Nodo.Tipo.Campo, classi = "campo", testo = testo, scrive = scrive };
 
         public static Nodo Scheda(string titolo, Action chiudi, Nodo lato, Nodo linguette, params Nodo[] dentro) =>
             D("scheda blocca", D("testata", T(titolo, "titolo"), lato == null ? null : D("lato", lato), linguette, B("quadro chiudi", chiudi, I("close", 24)).Guida("chiudi")), Lista("corpo", dentro).Chiave("corpo"));

@@ -107,6 +107,8 @@ namespace Arrg.Gioco
             {
                 vista.Fissa(Banco.guarda ?? new Pt(0, 0), Banco.guarda != null ? 40 : (float)Recipe.Sizes[Banco.isola.size] * 1.9f);
                 banco.scelto = Banco.guarda;
+                // La giornata comincia a metà mattina, come nella prova in serie: così si vedono gli stessi difetti.
+                gioco.world.time = Arrg.Regole.Isole.Inspector.Morning;
                 Banco.guarda = null;
                 if (Banco.avviso != null) sessione.Dici(Banco.avviso, 7);
                 Banco.avviso = null;
@@ -135,6 +137,7 @@ namespace Arrg.Gioco
             if (Opzioni.Ha("copione")) gameObject.AddComponent<Copione>().partita = this;
             if (Opzioni.Ha("provaisola")) gameObject.AddComponent<ProvaIsola>().partita = this;
             if (Opzioni.Ha("provadebug")) gameObject.AddComponent<ProvaDebug>().partita = this;
+            if (Opzioni.Ha("sfarfalla")) gameObject.AddComponent<ProvaSfarfallii>().partita = this;
             if (Opzioni.Ha("girofoto")) gameObject.AddComponent<ProvaGiro>().partita = this;
             if (Opzioni.Ha("ritmo")) gameObject.AddComponent<Ritmo>().partita = this;
             if (Opzioni.Ha("robot")) gameObject.AddComponent<Robot>().partita = this;
@@ -156,7 +159,7 @@ namespace Arrg.Gioco
         {
             var dt = passoFisso > 0 ? passoFisso : Mathf.Min(Fotogramma, Time.unscaledDeltaTime);
             ora += dt;
-            Shader.SetGlobalFloat("_Ora", ora);
+            if (!ProvaSfarfallii.senzaVento) Shader.SetGlobalFloat("_Ora", ora);
             if (giro == null) comandi.Ascolta();
             banco.Avanza(this, dt);
             // Sulle isole di prova niente nemici né mostri: si guarda solo la terra.

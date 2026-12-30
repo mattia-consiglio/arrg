@@ -47,6 +47,9 @@ struct A {
 struct V {
     float4 cs : SV_POSITION; float4 uv : TEXCOORD0; float3 ws : TEXCOORD1; half3 n : TEXCOORD2; half4 t : TEXCOORD3; half4 c : COLOR;
     nointerpolation half2 k : TEXCOORD4;
+#if defined(_FOGLIA)
+    float3 calma : TEXCOORD7; // dove sarebbe senza il vento: le ombre si fanno e si leggono qui, altrimenti a ogni fotogramma le foglie si accendono e si spengono
+#endif
 #if defined(_PADRONE)
     nointerpolation half3 fascia : TEXCOORD5; nointerpolation half3 tela : TEXCOORD6;
 #endif
@@ -72,6 +75,9 @@ V Prepara(A i) {
     o.ws = TransformObjectToWorld(i.p);
 #else
     o.ws = Vento(TransformObjectToWorld(i.p), i.k.zw);
+#if defined(_FOGLIA)
+    o.calma = TransformObjectToWorld(i.p);
+#endif
 #endif
     o.n = TransformObjectToWorldNormal(i.n); o.t = half4(TransformObjectToWorldDir(i.t.xyz), i.t.w * GetOddNegativeScale());
     o.uv = float4(i.uv, i.e); o.k = i.k.xy;

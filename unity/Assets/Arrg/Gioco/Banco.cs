@@ -21,15 +21,30 @@ namespace Arrg.Gioco
         public static string avviso;
         /// <summary>Quella chiesta all'avvio si apre una volta sola.</summary>
         internal static bool chiesta;
-        public static Linee linee_ = Regola;
         const Linee Regola = Linee.Strade | Linee.Sentieri | Linee.Ingressi | Linee.Difetti;
-        public Linee linee { get => linee_; set => linee_ = value; }
+        /// <summary>Ciò che si sceglie guardando le isole resta passando dall'una all'altra e anche riaprendo il gioco.</summary>
+        [Serializable] public sealed class Ricordo { public Linee linee = Regola; public float velocita = 1; public int quante = 200, quali; public bool gente = true, comeQuesta; }
+        static readonly string Dove = Opzioni.DiProva ? "isole-prova" : "isole";
+        static Ricordo ricordo;
+        public static Ricordo Ricorda
+        {
+            get
+            {
+                if (ricordo != null) return ricordo;
+                ricordo = new Ricordo();
+                try { JsonUtility.FromJsonOverwrite(PlayerPrefs.GetString(Dove, "{}"), ricordo); } catch (ArgumentException) { }
+                return ricordo;
+            }
+        }
+        public static void Salva() => PlayerPrefs.SetString(Dove, JsonUtility.ToJson(Ricorda));
+        public Linee linee { get => Ricorda.linee; set { Ricorda.linee = value; Salva(); } }
         /// <summary>I difetti dell'isola di prova, appena la ricerca finisce, e quello scelto nell'elenco.</summary>
         public System.Collections.Generic.List<Flaw> difetti;
         public Pt? scelto;
 
         /// <summary>Quanto corre il gioco: 0 fermo, 1 normale.</summary>
-        public float velocita = 1;
+        public float velocita { get => isola != null ? Ricorda.velocita : sua; set { if (isola == null) sua = value; else { Ricorda.velocita = value; Salva(); } } }
+        float sua = 1;
         /// <summary>Quanto corre il giorno rispetto al resto.</summary>
         public float giorno = 1;
         /// <summary>Mostra le forme usate per gli urti.</summary>

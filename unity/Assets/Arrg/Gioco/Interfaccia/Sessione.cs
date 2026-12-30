@@ -86,6 +86,8 @@ namespace Arrg.Gioco
 
         public void Succede(GameEvent e)
         {
+            // Su un'isola di prova si guarda solo l'isola: niente premi, missioni e avvisi di gioco.
+            if (Banco.isola != null) return;
             switch (e.type)
             {
                 case EventType.Pickup: Carica("gold", "oro", e.gold); break;

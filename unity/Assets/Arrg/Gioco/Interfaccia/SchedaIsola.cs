@@ -1,10 +1,14 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Arrg.Regole;
 using Arrg.Regole.Isole;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
 using static Arrg.Gioco.Ui;
 using static Arrg.Gioco.Pezzi;
 
@@ -19,24 +23,131 @@ namespace Arrg.Gioco
         Recipe bozzaIsola;
         Task<List<Flaw>> cerca;
         static Flaw.Kind? soloQuesti;
-        static int quanteInFila = 200;
-        static bool conLaGente, comeQuesta;
-        int primaRiga;
+        static int primaRiga;
 
         void ApriProva(Recipe r, Pt? guarda = null) => partita.ApriIsola(r, guarda);
+
+        static CancellationTokenSource lascia = new CancellationTokenSource();
+        /// <summary>Le isole guardate finora, per tornare indietro.</summary>
+        static readonly List<Recipe> viste = new List<Recipe>();
+        bool finita;
 
         void PreparaIsola()
         {
             bozzaIsola = Banco.isola.Copy();
             var r = Banco.isola;
-            cerca = Task.Run(() => { var t = Collaudo.Terra(r); var d = Inspector.Look(t); d.AddRange(Inspector.Live(t, 90)); return d; });
+            if (!viste.Exists(x => x.Code == r.Code)) viste.Add(r.Copy());
+            if (viste.Count > 500) viste.RemoveAt(0);
+            // L'isola di prima non interessa più: la sua ricerca si ferma.
+            lascia.Cancel();
+            lascia = new CancellationTokenSource();
+            var ferma = lascia.Token;
+            cerca = Task.Run(() => { var t = Collaudo.Terra(r); var d = Inspector.Look(t); d.AddRange(Inspector.Live(t, Inspector.WholeDay, () => ferma.IsCancellationRequested)); return d; });
             cerca.ContinueWith(t => Debug.LogException(t.Exception), TaskContinuationOptions.OnlyOnFaulted);
+        }
+
+        /// <summary>I difetti trovati in anticipo e quelli visti succedere: lo stesso difetto nello stesso posto conta una volta.</summary>
+        void RaccogliDifetti()
+        {
+            if (cerca.Status != TaskStatus.RanToCompletion) return;
+            var tutti = new List<Flaw>(cerca.Result);
+            if (partita.gente.Vigile is Vigil v)
+            {
+                if (!finita && !oraCambiata && v.Seconds >= Inspector.WholeDay)
+                {
+                    finita = true;
+                    v.Close();
+                }
+                foreach (var f in v.flaws) if (!tutti.Exists(x => x.kind == f.kind && M.Distance(x.at, f.at) < 5)) tutti.Add(f);
+                if (finita && !detta) { detta = true; s.Dici(tutti.Count == 0 ? "Giornata intera provata: nessun difetto" : $"Giornata intera provata: {tutti.Count} {(tutti.Count == 1 ? "difetto" : "difetti")}", 8); }
+            }
+            banco.difetti = tutti;
+        }
+        bool detta, oraCambiata;
+
+        string OraIsola { get { var ora = partita.cielo.Ora; return $"{Math.Floor(ora):0}:{(int)(ora % 1 * 60):00}"; } }
+        string Correre => banco.velocita == 0 ? "in pausa" : "×" + Decimale(banco.velocita);
+        string Giornata => partita.gente.Vigile is not Vigil v ? "" : finita ? "giornata provata" : oraCambiata ? "ora cambiata a mano" : $"giornata al {Math.Min(99, v.Seconds / Inspector.WholeDay * 100):0}%";
+
+        // --- Avanti e indietro ---
+
+        static List<Collaudo.Esito> Filtrate() => Collaudo.ultimo == null ? new List<Collaudo.Esito>() : Collaudo.ultimo.Copia().Where(e => soloQuesti == null || e.difetti.Exists(x => x.kind == soloQuesti)).ToList();
+        static Pt Primo(Collaudo.Esito e) => e.difetti.First(x => soloQuesti == null || x.kind == soloQuesti).at;
+
+        /// <summary>A che punto si è: nell'elenco della prova in serie se l'isola viene da lì, altrimenti tra quelle guardate finora.</summary>
+        (int ora, int quante, bool elenco) DoveSono()
+        {
+            var qui = Banco.isola.Code;
+            var elenco = Filtrate();
+            var i = elenco.FindIndex(e => e.ricetta.Code == qui);
+            return i >= 0 ? (i, elenco.Count, true) : (viste.FindIndex(r => r.Code == qui), viste.Count, false);
+        }
+
+        void Vicina(int passo)
+        {
+            var (ora, quante, elenco) = DoveSono();
+            var dove = ora + passo;
+            if (dove < 0 || dove >= quante) return;
+            if (!elenco) { ApriProva(viste[dove]); return; }
+            var e = Filtrate()[dove];
+            primaRiga = dove / RigheInPagina * RigheInPagina;
+            ApriProva(e.ricetta, Primo(e));
+        }
+
+        /// <summary>Sul computer: frecce per l'isola prima e dopo, Ctrl+C per la foto.</summary>
+        void TastiIsola()
+        {
+            var t = Keyboard.current;
+            if (Banco.isola == null || t == null || s.vista.libera || Ui.Scrive(radice)) return;
+            if (t.leftArrowKey.wasPressedThisFrame) Vicina(-1);
+            else if (t.rightArrowKey.wasPressedThisFrame) Vicina(1);
+            else if (t.ctrlKey.isPressed && t.cKey.wasPressedThisFrame) StartCoroutine(CopiaFoto());
+        }
+
+        // --- La foto da mandare ---
+
+        /// <summary>I difetti in poche righe, uguali insieme: "Carretti fermi senza motivo ×2 (12, -30)".</summary>
+        string DifettiInBreve() => banco.difetti == null ? "ricerca dei difetti in corso" : banco.difetti.Count == 0 ? "nessun difetto trovato"
+            : string.Join(" · ", banco.difetti.GroupBy(d => d.kind).Select(g => $"{Inspector.NameOf(g.Key)}{(g.Count() > 1 ? " ×" + g.Count() : "")} ({g.First().at.x:0}, {g.First().at.z:0})"));
+
+        /// <summary>Tutto lo schermo com'è, con sotto una fascia che dice quale isola è e che cosa non va. La fascia si aggiunge in basso, quindi non copre niente.</summary>
+        public IEnumerator CopiaFoto(string prova = null)
+        {
+            if (scattando) yield break;
+            scattando = true;
+            string capo = $"{Banco.isola.Code}   Arrg {Application.version}", sotto_ = $"Ore {OraIsola}, tempo {Correre}, {Giornata}" + (Banco.isola.Left > 0 ? $", {Banco.isola.Left} {(Banco.isola.Left == 1 ? "porto non ci stava" : "porti non ci stavano")}" : ""), difetti = "Difetti: " + DifettiInBreve();
+            yield return new WaitForEndOfFrame();
+            var scena = ScreenCapture.CaptureScreenshotAsTexture();
+            var fascia = new VisualElement { pickingMode = PickingMode.Ignore };
+            fascia.AddToClassList("fascia");
+            foreach (var riga in new[] { capo, sotto_, difetti }) { var l = new Label(riga); if (riga == capo) l.AddToClassList("fascia-capo"); fascia.Add(l); }
+            radice.Add(fascia);
+            yield return null;
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            var bassa = ScreenCapture.CaptureScreenshotAsTexture();
+            var alta = Mathf.Clamp(Mathf.CeilToInt(fascia.layout.height * documento.panelSettings.scale), 1, bassa.height);
+            fascia.RemoveFromHierarchy();
+            var foto = new Texture2D(scena.width, scena.height + alta, TextureFormat.RGBA32, false);
+            // Se intanto la finestra ha cambiato misura le due foto non combaciano: resta la prima.
+            if (bassa.width == scena.width) foto.SetPixels(0, 0, scena.width, alta, bassa.GetPixels(0, 0, scena.width, alta));
+            foto.SetPixels(0, alta, scena.width, scena.height, scena.GetPixels());
+            foto.Apply();
+            Destroy(scena); Destroy(bassa);
+            if (prova != null) System.IO.File.WriteAllBytes(prova, foto.EncodeToJPG(92));
+            if (prova == null || Opzioni.Ha("appunti"))
+                try { s.Dici(Appunti.Immagine(foto, capo + "\n" + sotto_ + "\n" + difetti), 4); }
+                catch (Exception e) { Debug.LogException(e); s.Dici("Non riesco a copiare la foto", 4); }
+            Destroy(foto);
+            scattando = false;
+            resta = 0;
         }
 
         Nodo[] PannelloIsola()
         {
             if (cerca == null) PreparaIsola();
-            if (cerca.Status == TaskStatus.RanToCompletion) banco.difetti = cerca.Result;
+            RaccogliDifetti();
+            var (ora, quante, _) = DoveSono();
             var r = Banco.isola;
             var trovati = banco.difetti;
             Nodo Voce(Foglio f, string nome) => B(foglio == f ? "acceso" : "", () => { foglio = foglio == f ? Foglio.Niente : f; primaRiga = 0; }, T(nome)).Guida("isola " + f);
@@ -44,9 +155,14 @@ namespace Arrg.Gioco
             {
                 D("isola-su",
                     Quadro("close", partita.LasciaIsola).Guida("chiudi isola"),
-                    D("isola-codice blocca", T(r.Code), T(r.Left > 0 ? $"{r.Left} {(r.Left == 1 ? "porto non ci stava" : "porti non ci stavano")}" : "Il codice rifà questa stessa isola", "piccolo")),
-                    B("", () => { GUIUtility.systemCopyBuffer = r.Code; s.Dici("Codice copiato"); }, T("Copia")).Guida("copia codice"),
+                    D("isola-codice blocca", T(r.Code), T($"Ore {OraIsola} · {Correre} · {Giornata}" + (r.Left > 0 ? $" · {r.Left} {(r.Left == 1 ? "porto non ci stava" : "porti non ci stavano")}" : ""), "piccolo")),
+                    B("", () => { Appunti.Testo = r.Code; s.Dici("Codice copiato"); }, T("Copia")).Guida("copia codice"),
                     B("", Incolla, T("Incolla")).Guida("incolla codice")),
+                D("isola-giro",
+                    B("quadro segno", () => Vicina(-1), T("‹", "punta")).Spento(ora <= 0).Guida("isola prima"),
+                    D("isola-codice", T($"{ora + 1} di {quante}")),
+                    B("quadro segno", () => Vicina(1), T("›", "punta")).Spento(ora >= quante - 1).Guida("isola dopo"),
+                    B("", () => StartCoroutine(CopiaFoto()), T(Application.isMobilePlatform ? "Foto" : "Copia foto")).Guida("copia foto")),
                 D("isola-giu", Voce(Foglio.Scelte, "Scelte"), Voce(Foglio.Linee, "Linee"), Voce(Foglio.Tempo, "Tempo"),
                     Voce(Foglio.Difetti, trovati == null ? "Difetti…" : $"Difetti: {trovati.Count}"), Voce(Foglio.Serie, "In serie"),
                     B("fuoco", () => ApriProva(Recipe.Any(Caso)), T("A caso")).Guida("isola a caso")),
@@ -59,7 +175,7 @@ namespace Arrg.Gioco
 
         void Incolla()
         {
-            var r = Recipe.Read(GUIUtility.systemCopyBuffer, out var versione);
+            var r = Recipe.Read(Appunti.Testo, out var versione);
             if (r == null) { s.Dici("Negli appunti non c'è il codice di un'isola", 5); return; }
             if (versione != Recipe.Generator) Banco.avviso = "Codice di un'altra versione del generatore: l'isola può essere diversa";
             ApriProva(r);
@@ -131,8 +247,8 @@ namespace Arrg.Gioco
             var ora = partita.cielo.Ora;
             return new[]
             {
-                D("voce a-capo", Nome("La gente e i carri", "Per vedere prima dove si incontrano"), Scelta(banco.velocita, x => banco.velocita = x, (0f, "Pausa"), (.3f, "×0,3"), (1f, "Normale"), (3f, "×3"), (10f, "×10"))),
-                D("voce a-capo", Nome("Ora del giorno", $"{Math.Floor(ora):0}:{(int)(ora % 1 * 6) * 10:00}"), Cursore(ora / 24, x => gioco.SetHour(Mathf.Min(23.98f, x * 24)))),
+                D("voce a-capo", Nome("Velocità", "A ×10 la giornata intera passa in un minuto. Resta anche nelle prossime isole"), Scelta(banco.velocita, x => banco.velocita = x, (0f, "Pausa"), (.3f, "×0,3"), (1f, "Normale"), (3f, "×3"), (10f, "×10"), (20f, "×20"))),
+                D("voce a-capo", Nome("Ora del giorno", $"{Math.Floor(ora):0}:{(int)(ora % 1 * 6) * 10:00}"), Cursore(ora / 24, x => { oraCambiata = true; gioco.SetHour(Mathf.Min(23.98f, x * 24)); })),
                 D("voce a-capo", Nome("Telecamera libera", "Per camminare in mezzo alle case"), Bottone(null, "Vola", () => ApriFoto(false))),
             };
         }
@@ -146,7 +262,7 @@ namespace Arrg.Gioco
             var d = banco.difetti;
             if (cerca.IsFaulted) return FoglioIsola("Difetti", T("La ricerca si è interrotta per un errore", "male"));
             if (d == null) return FoglioIsola("Difetti", T("Sto cercando, anche tra la gente che si muove…"));
-            if (d.Count == 0) return FoglioIsola("Difetti", T("Nessun difetto trovato, nemmeno in un minuto e mezzo di vita del paese."));
+            if (d.Count == 0) return FoglioIsola("Difetti", T("Nessun difetto trovato, nemmeno in una giornata intera di vita del paese."));
             return FoglioIsola("Difetti", d.Take(60).Select((x, i) => B("voce", () => Porta(x.at), Nome(Inspector.NameOf(x.kind), Grande(x.text)), T("Vai", "vai")).Chiave("d" + i)).ToArray());
         }
 
@@ -156,27 +272,38 @@ namespace Arrg.Gioco
         Nodo FoglioSerie()
         {
             var c = Collaudo.ultimo;
+            var r = Banco.Ricorda;
+            var quali = (Collaudo.Quali)r.quali;
+            var corre = c != null && !c.Finito;
+            int vecchie = quali == Collaudo.Quali.Nuove ? 0 : quali == Collaudo.Quali.Tutte ? Archivio.Quante : Archivio.Difettose, tutteInsieme = vecchie + (quali == Collaudo.Quali.Difettose ? 0 : r.quante);
+            void Quante(int n) { r.quante = Mathf.Clamp(n, 1, 100000); Banco.Salva(); }
+            Nodo Pronto(int n) => B("", () => Quante(n), T(n.ToString("#,0", new System.Globalization.CultureInfo("it-IT"))));
             var parti = new List<Nodo>
             {
-                D("voce a-capo", Nome("Quante isole", "Si genera ogni isola e si cercano i difetti"), Scelta(quanteInFila, x => quanteInFila = x, (50, "50"), (200, "200"), (1000, "1000"))),
-                D("voce a-capo", Nome("Quali", "Tutte con un numero diverso"), Scelta(comeQuesta, x => comeQuesta = x, (false, "Di ogni tipo"), (true, "Con queste scelte"))),
-                Casella("Prova anche la gente", "Fa vivere ogni isola per un minuto e mezzo: ci mette di più", conLaGente, x => conLaGente = x),
-                c != null && !c.Finito
-                    ? D("voce a-capo", Barra(c.fatte / (double)c.quante, $"{c.fatte} di {c.quante}"), Bottone(null, "Ferma", c.Ferma))
-                    : D("riga tasti", Bottone(null, "Comincia", () => { soloQuesti = null; primaRiga = 0; Collaudo.Parti(quanteInFila, conLaGente, comeQuesta ? Banco.isola : null); }, true).Guida("comincia serie")),
+                D("voce a-capo", Nome("Quali", quali == Collaudo.Quali.Nuove ? "Mai provate finora" : quali == Collaudo.Quali.Tutte ? $"Le {Archivio.Quante} già provate, più altre nuove" : $"Le {Archivio.Difettose} che avevano difetti: si vede se sono corrette"),
+                    Scelta(quali, x => { r.quali = (int)x; Banco.Salva(); }, (Collaudo.Quali.Nuove, "Nuove"), (Collaudo.Quali.Tutte, "Provate e nuove"), (Collaudo.Quali.Difettose, "Con difetti"))),
+                quali == Collaudo.Quali.Difettose ? null : D("voce a-capo", Nome("Quante nuove", "Scrivi il numero che vuoi"), D("riga numeri-isole", Campo(r.quante.ToString(), x => { if (int.TryParse(x, out var n)) Quante(n); }), Pronto(200), Pronto(1000), Pronto(10000))),
+                quali == Collaudo.Quali.Difettose ? null : D("voce a-capo", Nome("Come", "Ognuna con un numero diverso"), Scelta(r.comeQuesta, x => { r.comeQuesta = x; Banco.Salva(); }, (false, "Di ogni tipo"), (true, "Con le scelte"))),
+                Casella("Giornata intera", "Fa vivere ogni isola dalla mattina alla mattina dopo: ci mette di più", r.gente, x => { r.gente = x; Banco.Salva(); }),
+                corre
+                    ? D("voce a-capo", D("nome", Barra(c.fatte / (double)c.quante, $"{c.fatte} di {c.quante}"), T(c.Restano is double manca ? manca < 60 ? "Manca meno di un minuto" : $"Mancano circa {Math.Ceiling(manca / 60):0} minuti" : "Comincio…", "piccolo")), Bottone(null, "Ferma", c.Ferma).Guida("ferma serie"))
+                    : D("riga tasti", Bottone(null, $"Prova {tutteInsieme} {(tutteInsieme == 1 ? "isola" : "isole")}", () => { soloQuesti = null; primaRiga = 0; Collaudo.Parti(r.quante, r.gente, r.comeQuesta ? Banco.isola : null, quali); }, true, tutteInsieme == 0).Guida("comincia serie")),
             };
             if (c != null)
             {
                 var tutte = c.Copia();
                 parti.Add(T($"{c.fatte} isole provate, {c.fatte - tutte.Count - c.errori} senza difetti" + (c.errori > 0 ? $", {c.errori} non riuscite" : ""), "capo"));
+                if (c.corrette + c.ancora + c.peggiorate > 0) parti.Add(T($"Rispetto a prima: {c.corrette} corrette, {c.ancora} ancora con difetti, {c.peggiorate} con difetti nuovi", "nota"));
+                if (c.senzaPorto > 0) parti.Add(T($"A {c.senzaPorto} manca almeno un porto che non ci stava", "nota"));
                 var tipi = tutte.SelectMany(e => e.difetti.Select(x => x.kind).Distinct()).GroupBy(k => k).OrderByDescending(g => g.Count()).ToList();
                 if (tipi.Count > 0) parti.Add(Tasti(tipi.Select(g => Tasto($"{Inspector.NameOf(g.Key)}: {g.Count()}", () => { soloQuesti = soloQuesti == g.Key ? (Flaw.Kind?)null : g.Key; primaRiga = 0; }, soloQuesti == g.Key)).ToArray()));
-                var scelte = tutte.Where(e => soloQuesti == null || e.difetti.Exists(x => x.kind == soloQuesti)).ToList();
+                var scelte = Filtrate();
+                if (scelte.Count > 0) parti.Add(Tasti(Tasto("Copia l'elenco", () => { Appunti.Testo = string.Join("\n", scelte.Select(e => e.ricetta.Code + "\t" + string.Join(", ", e.difetti.Select(d => d.text)))); s.Dici($"{scelte.Count} isole copiate"); })));
                 primaRiga = Mathf.Clamp(primaRiga, 0, Mathf.Max(0, scelte.Count - 1));
                 foreach (var e in scelte.Skip(primaRiga).Take(RigheInPagina))
                 {
                     var primo = e.difetti.First(x => soloQuesti == null || x.kind == soloQuesti);
-                    parti.Add(B("voce", () => { if (Screen.height > Screen.width) foglio = Foglio.Niente; ApriProva(e.ricetta, primo.at); }, Nome(Grande(primo.text), e.ricetta.Code + (e.difetti.Count > 1 ? $", in tutto {e.difetti.Count} difetti" : "")), T("Apri", "vai")).Chiave(e.ricetta.Code).Guida("apri " + e.ricetta.Code));
+                    parti.Add(B(e.ricetta.Code == Banco.isola.Code ? "voce aperta" : "voce", () => { if (Screen.height > Screen.width) foglio = Foglio.Niente; ApriProva(e.ricetta, primo.at); }, Nome(Grande(primo.text), e.ricetta.Code + (e.difetti.Count > 1 ? $", in tutto {e.difetti.Count} difetti" : "")), T("Apri", "vai")).Chiave(e.ricetta.Code).Guida("apri " + e.ricetta.Code));
                 }
                 if (scelte.Count > RigheInPagina)
                     parti.Add(D("riga tasti", Bottone(null, "Prima", () => primaRiga -= RigheInPagina, false, primaRiga == 0), T($"{primaRiga + 1}–{Math.Min(scelte.Count, primaRiga + RigheInPagina)} di {scelte.Count}"), Bottone(null, "Dopo", () => primaRiga += RigheInPagina, false, primaRiga + RigheInPagina >= scelte.Count)));

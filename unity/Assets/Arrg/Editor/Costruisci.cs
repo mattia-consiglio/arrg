@@ -253,6 +253,9 @@ namespace Arrg.Officina
             PlayerSettings.SplashScreen.showUnityLogo = false;
             PlayerSettings.runInBackground = true;
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+            PlayerSettings.resizableWindow = true;
+            // Alt+Invio lo gestisce il gioco, che ricorda la scelta.
+            PlayerSettings.allowFullscreenSwitch = false;
             PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D12 });
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "it.arrg.gioco");

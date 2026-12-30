@@ -128,81 +128,112 @@ namespace Arrg.Regole.Isole
             return true;
         }
 
-        static double Width(Person p) => (p.trade == Trade.Child ? 0.26 : p.woman ? 0.35 : 0.31) * p.size;
+        internal static double Width(Person p) => (p.trade == Trade.Child ? 0.26 : p.woman ? 0.35 : 0.31) * p.size;
 
         /// <summary>Una giornata intera e la mattina dopo, in secondi di gioco.</summary>
         public const double WholeDay = Monsters.Day * 1.15;
-        const double Morning = Monsters.Day * 0.1, Bedtime = 120;
+        public const double Morning = Monsters.Day * 0.1, Bedtime = 120;
 
         /// <summary>Fa vivere l'isola per un po' e segna chi resta bloccato, chi si attraversa e chi passa dentro le cose. Ogni difetto si dice una volta sola.</summary>
         public static List<Flaw> Live(Land land, double seconds, Func<bool> stop = null)
         {
-            var flaws = new List<Flaw>();
             var crowd = new Crowd();
             var folks = land.quarters.Select(q => new Townsfolk(q, land, crowd)).ToList();
             var wagons = Wagon.Of(land, crowd);
-            var said = new HashSet<(Flaw.Kind, int, int)>();
-            var inside = new Dictionary<Person, int>();
-            void Say(Flaw.Kind kind, Pt at, string text) { if (said.Add((kind, (int)Math.Floor(at.x / 4), (int)Math.Floor(at.z / 4)))) flaws.Add(new Flaw { kind = kind, at = at, text = text }); }
+            var vigil = new Vigil(land, folks, wagons);
             var steps = (int)(seconds * 10);
-            var dark = 0.0;
-            var abed = false;
             for (var i = 0; i < steps && stop?.Invoke() != true; i++)
             {
                 // Con una giornata intera l'alba e il tramonto sono quelli veri: si comincia a metà mattina e si finisce la mattina dopo.
                 var whole = seconds >= Monsters.Day;
                 var night = whole ? Monsters.IsNight(i * 0.1 + Morning) : i > steps * 0.65 && i < steps * 0.8;
                 var hour = new Hour { rest = night, work = !night, step = !night, ship = i % 900 > 300 };
-                if (whole && night) dark += 0.1;
-                // Dopo tre minuti di buio sono tutti a casa, tranne il guardiano.
-                if (whole && night && dark >= Bedtime && !abed)
-                {
-                    abed = true;
-                    foreach (var f in folks) foreach (var p in f.people) if (!p.hidden && p.trade != Trade.Watch) Say(Flaw.Kind.Late, p.At, $"una persona è ancora fuori dopo {Bedtime:0} secondi di buio");
-                }
                 foreach (var f in folks) f.Update(i * 0.1, 0.1, hour);
                 foreach (var w in wagons) w.Update(i * 0.1, 0.1, hour.rest, wagons);
-                if (i == 0)
-                    foreach (var f in folks)
-                    {
-                        var there = f.people.Where(p => !p.hidden).ToList();
-                        var worst = there.OrderByDescending(p => there.Count(o => M.Distance(o.At, p.At) < 3)).FirstOrDefault();
-                        var many = worst == null ? 0 : there.Count(o => M.Distance(o.At, worst.At) < 3);
-                        if (many > 6 && many * 2 > there.Count) Say(Flaw.Kind.Crammed, worst.At, $"{many} persone su {there.Count} cominciano nello stesso punto");
-                    }
-                if (i < 20) continue; // appena nati si sistemano
-                for (var k = 0; k < wagons.Count; k++)
-                {
-                    var w = wagons[k];
-                    if (w.Idle > 25) Say(Flaw.Kind.Cart, new Pt(w.x, w.z), $"un carretto è fermo da {w.Idle:0} secondi senza motivo, dopo {i / 10} secondi");
-                    for (var j = k + 1; j < wagons.Count; j++)
-                        if (w.discs.Any(d => wagons[j].discs.Any(e => M.Hypot(d.x - e.x, d.z - e.z) < d.core + e.core - 0.12))) Say(Flaw.Kind.Clash, new Pt(w.x, w.z), $"due carretti si toccano, dopo {i / 10} secondi");
-                }
-                var seen = folks.SelectMany(f => f.people).Where(p => !p.hidden).ToList();
-                for (var k = 0; k < seen.Count; k++)
-                {
-                    var p = seen[k];
-                    if (land.InPond(p.At, -0.3)) Say(Flaw.Kind.Pond, p.At, $"una persona è nell'acqua della fonte, dopo {i / 10} secondi");
-                    if (p.stuck > 12) Say(Flaw.Kind.Stuck, p.At, $"una persona resta ferma e non riesce a passare, dopo {i / 10} secondi");
-                    var hit = p.Going && land.obstacles.Inside(p.x, p.z);
-                    inside[p] = hit ? (inside.TryGetValue(p, out var n) ? n : 0) + 1 : 0;
-                    // Sfiorare un angolo capita; restarci mezzo secondo no.
-                    if (inside[p] > 5) Say(Flaw.Kind.Crossed, p.At, $"una persona cammina dentro qualcosa, dopo {i / 10} secondi");
-                    for (var j = k + 1; j < seen.Count; j++) if (M.Hypot(seen[j].x - p.x, seen[j].z - p.z) < Width(p) + Width(seen[j]) - 0.03) Say(Flaw.Kind.Merged, p.At, $"due persone si attraversano, dopo {i / 10} secondi");
-                    foreach (var w in wagons) if (w.discs.Any(d => M.Hypot(d.x - p.x, d.z - p.z) < d.r + Width(p) - 0.25)) Say(Flaw.Kind.Merged, p.At, $"un carretto passa addosso a una persona, dopo {i / 10} secondi");
-                }
+                vigil.Look(whole && night);
             }
-            if (seconds >= Monsters.Day && stop?.Invoke() != true)
+            if (seconds >= Monsters.Day && stop?.Invoke() != true) vigil.Close();
+            foreach (var f in folks) f.Leave();
+            return vigil.flaws;
+        }
+    }
+
+    /// <summary>Chi sorveglia un'isola viva: ogni decimo di secondo guarda persone e carretti e segna ciò che non dovrebbe succedere. Lo usano la prova in serie e l'isola che si sta guardando.</summary>
+    public sealed class Vigil
+    {
+        /// <summary>Ogni quanti secondi si guarda.</summary>
+        public const double Beat = 0.1;
+        public readonly List<Flaw> flaws = new List<Flaw>();
+        readonly Land land;
+        readonly List<Townsfolk> folks;
+        readonly List<Wagon> wagons;
+        readonly HashSet<(Flaw.Kind, int, int)> said = new HashSet<(Flaw.Kind, int, int)>();
+        readonly Dictionary<Person, int> inside = new Dictionary<Person, int>();
+        int i;
+        double dark;
+        bool abed;
+        /// <summary>Da quanti secondi sorveglia.</summary>
+        public double Seconds => i * Beat;
+
+        public Vigil(Land land, List<Townsfolk> folks, List<Wagon> wagons) { this.land = land; this.folks = folks; this.wagons = wagons; }
+
+        void Say(Flaw.Kind kind, Pt at, string text) { if (said.Add((kind, (int)Math.Floor(at.x / 4), (int)Math.Floor(at.z / 4)))) flaws.Add(new Flaw { kind = kind, at = at, text = text }); }
+
+        /// <summary>Un'occhiata, dopo ogni passo. `night`: è buio e la gente dovrebbe rientrare.</summary>
+        public void Look(bool night)
+        {
+            if (night) dark += Beat; else { dark = 0; abed = false; }
+            // Dopo due minuti di buio sono tutti a casa, tranne il guardiano.
+            if (night && dark >= Inspector.Bedtime && !abed)
+            {
+                abed = true;
+                foreach (var f in folks) foreach (var p in f.people) if (!p.hidden && p.trade != Trade.Watch) Say(Flaw.Kind.Late, p.At, $"una persona è ancora fuori dopo {Inspector.Bedtime:0} secondi di buio");
+            }
+            if (i == 0)
                 foreach (var f in folks)
                 {
-                    // Ognuno deve aver fatto almeno un giro del suo mestiere, essere tornato a casa ed esserne uscito di nuovo.
-                    foreach (var p in f.people)
-                        if (p.rounds == 0 || p.backs == 0 || p.outs == 0) Say(Flaw.Kind.Idle, p.At, $"una persona di {f.quarter.port.name} in un giorno intero ha finito {p.rounds} giri di lavoro, è uscita {p.outs} volte e rientrata {p.backs}");
-                    foreach (var h in f.houses) if (!h.used && f.people.Count >= f.houses.Count) Say(Flaw.Kind.Idle, h.door, $"in un giorno intero nessuno è uscito da una casa di {f.quarter.port.name}");
-                    if (f.quarter.depot != null && f.people.Sum(p => p.carried) == 0) Say(Flaw.Kind.Idle, f.quarter.depot.yard, $"in un giorno intero nessuno ha portato niente al magazzino di {f.quarter.port.name}");
+                    var there = f.people.Where(p => !p.hidden).ToList();
+                    var worst = there.OrderByDescending(p => there.Count(o => M.Distance(o.At, p.At) < 3)).FirstOrDefault();
+                    var many = worst == null ? 0 : there.Count(o => M.Distance(o.At, worst.At) < 3);
+                    if (many > 6 && many * 2 > there.Count) Say(Flaw.Kind.Crammed, worst.At, $"{many} persone su {there.Count} cominciano nello stesso punto");
                 }
-            foreach (var f in folks) f.Leave();
-            return flaws;
+            if (i++ >= 20) Bodies((i - 1) / 10); // appena nati si sistemano
+        }
+
+        void Bodies(int secs)
+        {
+            for (var k = 0; k < wagons.Count; k++)
+            {
+                var w = wagons[k];
+                if (w.Idle > 25) Say(Flaw.Kind.Cart, new Pt(w.x, w.z), $"un carretto è fermo da {w.Idle:0} secondi senza motivo, dopo {secs} secondi");
+                for (var j = k + 1; j < wagons.Count; j++)
+                    if (w.discs.Any(d => wagons[j].discs.Any(e => M.Hypot(d.x - e.x, d.z - e.z) < d.core + e.core - 0.12))) Say(Flaw.Kind.Clash, new Pt(w.x, w.z), $"due carretti si toccano, dopo {secs} secondi");
+            }
+            var seen = folks.SelectMany(f => f.people).Where(p => !p.hidden).ToList();
+            for (var k = 0; k < seen.Count; k++)
+            {
+                var p = seen[k];
+                if (land.InPond(p.At, -0.3)) Say(Flaw.Kind.Pond, p.At, $"una persona è nell'acqua della fonte, dopo {secs} secondi");
+                if (p.stuck > 12) Say(Flaw.Kind.Stuck, p.At, $"una persona resta ferma e non riesce a passare, dopo {secs} secondi");
+                var hit = p.Going && land.obstacles.Inside(p.x, p.z);
+                inside[p] = hit ? (inside.TryGetValue(p, out var n) ? n : 0) + 1 : 0;
+                // Sfiorare un angolo capita; restarci mezzo secondo no.
+                if (inside[p] > 5) Say(Flaw.Kind.Crossed, p.At, $"una persona cammina dentro qualcosa, dopo {secs} secondi");
+                for (var j = k + 1; j < seen.Count; j++) if (M.Hypot(seen[j].x - p.x, seen[j].z - p.z) < Inspector.Width(p) + Inspector.Width(seen[j]) - 0.03) Say(Flaw.Kind.Merged, p.At, $"due persone si attraversano, dopo {secs} secondi");
+                foreach (var w in wagons) if (w.discs.Any(d => M.Hypot(d.x - p.x, d.z - p.z) < d.r + Inspector.Width(p) - 0.25)) Say(Flaw.Kind.Merged, p.At, $"un carretto passa addosso a una persona, dopo {secs} secondi");
+            }
+        }
+
+        /// <summary>A giornata finita: ognuno deve aver fatto almeno un giro del suo mestiere, essere tornato a casa ed esserne uscito di nuovo.</summary>
+        public void Close()
+        {
+            foreach (var f in folks)
+            {
+                foreach (var p in f.people)
+                    if (p.rounds == 0 || p.backs == 0 || p.outs == 0) Say(Flaw.Kind.Idle, p.At, $"una persona di {f.quarter.port.name} in un giorno intero ha finito {p.rounds} giri di lavoro, è uscita {p.outs} volte e rientrata {p.backs}");
+                foreach (var h in f.houses) if (!h.used && f.people.Count >= f.houses.Count) Say(Flaw.Kind.Idle, h.door, $"in un giorno intero nessuno è uscito da una casa di {f.quarter.port.name}");
+                if (f.quarter.depot != null && f.people.Sum(p => p.carried) == 0) Say(Flaw.Kind.Idle, f.quarter.depot.yard, $"in un giorno intero nessuno ha portato niente al magazzino di {f.quarter.port.name}");
+            }
         }
     }
 }

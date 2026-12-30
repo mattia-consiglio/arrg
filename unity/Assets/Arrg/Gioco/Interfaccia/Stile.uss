@@ -151,8 +151,16 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .tendina-voci { background-color: #fff8e4; border-width: 1px; border-color: #8a5a2c; border-radius: 8px; margin: 0 3px; }
 .tendina-voci > .pulsante { justify-content: flex-start; border-width: 0; border-radius: 0; margin: 0; background-color: rgba(0, 0, 0, 0); min-height: 38px; }
 .tendina-voci > .acceso { background-color: #6b3416; }
-.scelta { flex-direction: row; flex-wrap: wrap; }
-.scelta > .pulsante { margin: 2px; min-height: 38px; padding: 2px 10px; }
+.scelta { flex-direction: row; align-items: center; flex-shrink: 0; margin-left: auto; }
+.scelta > .pulsante { margin: 2px; }
+.scelta-voce { width: 138px; align-items: center; justify-content: center; }
+.scelta-nome { -unity-font-style: bold; -unity-text-align: middle-center; white-space: nowrap; }
+.punta { font-size: 24px; margin-top: -5px; }
+.puntini { flex-direction: row; justify-content: center; height: 8px; margin-top: 3px; }
+.puntino { width: 6px; height: 6px; border-radius: 3px; margin: 0 2px; background-color: #d3b57c; }
+.puntino.pieno { background-color: #6b3416; }
+.campo { width: 96px; height: 38px; margin: 2px; flex-shrink: 0; }
+.campo > .unity-base-text-field__input { background-color: #fff8e4; border-width: 1.5px; border-color: #8a5a2c; border-radius: 8px; padding: 2px 8px; -unity-text-align: middle-center; -unity-font-style: bold; color: #2a1a10; }
 .casella { width: 30px; height: 30px; border-width: 2px; border-color: #8a5a2c; border-radius: 6px; background-color: #fff8e4; align-items: center; justify-content: center; flex-shrink: 0; }
 .casella.spunta { background-color: var(--oro); }
 .quantita { width: 84px; align-items: center; margin: 0 4px; }
@@ -342,3 +350,16 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .mestiere { width: 150px; -unity-text-align: middle-center; -unity-font-style: bold; white-space: normal; }
 .tinta { width: 22px; height: 22px; border-radius: 5px; margin-right: 10px; flex-shrink: 0; }
 .vai { -unity-font-style: bold; color: #8a5a2c; margin-left: 8px; }
+.isola-giro { position: absolute; right: 8px; top: 8px; flex-direction: row; align-items: center; }
+.isola-giro > .isola-codice { min-width: 84px; -unity-text-align: middle-center; margin: 0 2px; min-height: 36px; justify-content: center; }
+.verticale .isola-giro { top: 62px; left: 8px; right: auto; }
+.pulsante.voce.aperta { background-color: #f6cf6a; border-color: #8a5a2c; border-width: 2px; }
+.fascia { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 14px; background-color: #23160c; }
+.fascia > Label { color: #fff3d6; font-size: 14px; white-space: normal; }
+.fascia > .fascia-capo { font-size: 16px; -unity-font-style: bold; }
+.numeri-isole { margin-left: auto; margin-right: -6px; }
+.numeri-isole > .campo { width: 78px; margin-right: 3px; }
+.numeri-isole > .pulsante { margin: 2px 1px; min-height: 38px; padding: 2px 5px; }
+.pulsanti { flex-direction: row; flex-wrap: wrap; }
+.pulsanti > .pulsante { margin: 2px; min-height: 38px; padding: 2px 10px; }
+.scheda.isola .a-capo > .nome { min-width: 170px; }

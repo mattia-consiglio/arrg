@@ -12,13 +12,14 @@ namespace Arrg.Gioco
     /// </summary>
     public sealed class Nodo
     {
-        public enum Tipo { Riquadro, Testo, Icona, Pulsante, Lista, Cursore, Disegno, Gruppo }
+        public enum Tipo { Riquadro, Testo, Icona, Pulsante, Lista, Cursore, Disegno, Gruppo, Campo }
         public Tipo tipo;
         public string classi = "", testo, icona, chiave, guida;
         public float grande, valore;
         public bool spento, ripete;
         public Action act;
         public Action<float> cambia;
+        public Action<string> scrive;
         public Action<MeshGenerationContext> disegna;
         /// <summary>Ritocchi che non stanno nel foglio di stile, come la larghezza di una barra.</summary>
         public Action<IStyle> stile;
@@ -113,6 +114,11 @@ namespace Arrg.Gioco
                     c.RegisterValueChangedCallback(v => m.nodo.cambia?.Invoke(v.newValue));
                     e = c;
                     break;
+                case Nodo.Tipo.Campo:
+                    var campo = new TextField { keyboardType = TouchScreenKeyboardType.NumberPad, maxLength = 6, selectAllOnFocus = true };
+                    campo.RegisterValueChangedCallback(v => m.nodo.scrive?.Invoke(v.newValue));
+                    e = campo;
+                    break;
                 case Nodo.Tipo.Pulsante:
                     e = new VisualElement();
                     e.AddToClassList("pulsante");
@@ -120,7 +126,7 @@ namespace Arrg.Gioco
                     break;
                 default: e = new VisualElement(); break;
             }
-            if (n.tipo != Nodo.Tipo.Pulsante && n.tipo != Nodo.Tipo.Lista && n.tipo != Nodo.Tipo.Cursore) e.pickingMode = PickingMode.Ignore;
+            if (n.tipo != Nodo.Tipo.Pulsante && n.tipo != Nodo.Tipo.Lista && n.tipo != Nodo.Tipo.Cursore && n.tipo != Nodo.Tipo.Campo) e.pickingMode = PickingMode.Ignore;
             if (n.tipo == Nodo.Tipo.Disegno) e.generateVisualContent += x => m.nodo.disegna?.Invoke(x);
             e.userData = m;
             if (n.vivo != null)
@@ -188,12 +194,17 @@ namespace Arrg.Gioco
                     if (n.grande > 0 && e.style.width != n.grande) { e.style.width = n.grande; e.style.height = n.grande; }
                     break;
                 case Nodo.Tipo.Cursore: ((Slider)e).SetValueWithoutNotify(n.valore); break;
+                // Mentre si scrive comanda chi scrive.
+                case Nodo.Tipo.Campo: var campo = (TextField)e; if (campo.value != n.testo && !Scrive(campo)) campo.SetValueWithoutNotify(n.testo); break;
                 case Nodo.Tipo.Disegno: if (n.vivo == null) e.MarkDirtyRepaint(); break;
             }
             n.stile?.Invoke(e.style);
             n.vivo?.Invoke(e);
-            if (n.tipo != Nodo.Tipo.Testo && n.tipo != Nodo.Tipo.Icona && n.tipo != Nodo.Tipo.Cursore) Applica(e, n.figli);
+            if (n.tipo != Nodo.Tipo.Testo && n.tipo != Nodo.Tipo.Icona && n.tipo != Nodo.Tipo.Cursore && n.tipo != Nodo.Tipo.Campo) Applica(e, n.figli);
         }
+
+        /// <summary>Si sta scrivendo in un campo di testo? Allora i tasti non sono comandi.</summary>
+        public static bool Scrive(VisualElement e) => e?.panel?.focusController?.focusedElement is VisualElement f && (f is TextField || f.GetFirstAncestorOfType<TextField>() != null);
     }
 
     /// <summary>Tutte le icone stanno in un'immagine sola. Per cambiarle basta sostituire icone.png e icone.json.</summary>

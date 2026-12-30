@@ -13,7 +13,8 @@ namespace Arrg.Gioco
     [Serializable]
     public sealed class Scelte
     {
-        const string Dove = "scelte";
+        /// <summary>Le prove hanno le loro: quelle del giocatore non si toccano.</summary>
+        static readonly string Dove = Opzioni.DiProva ? "scelte-prova" : "scelte";
         public Insieme tutto = Insieme.Automatica;
         public Grado ombre = Grado.Medio, luci = Grado.Medio, bagliori = Grado.Medio, nuvole = Grado.Medio, dettagli = Grado.Medio, nitidezza = Grado.Alto, fari = Grado.Medio, fumo = Grado.Medio, mare = Grado.Medio;
         public int fps = 60;
@@ -31,6 +32,9 @@ namespace Arrg.Gioco
         public bool prestazioni;
         /// <summary>Il pulsante del debug si vede solo dopo averlo sbloccato.</summary>
         public bool debug;
+        /// <summary>Solo sul computer: in finestra o a schermo intero, la risoluzione scelta (0: il 2K, o la più grande) e l'ultima misura della finestra.</summary>
+        public bool finestra;
+        public int largo, alto, finestraLarga = 1600, finestraAlta = 900;
 
         public static Scelte Leggi()
         {

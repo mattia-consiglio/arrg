@@ -84,6 +84,7 @@ Shader "Arrg/Materia" {
             #endif
                 InputData d = Punto(i.ws, i.cs, nw); d.tangentToWorld = half3x3(t, b, n);
             #if defined(_FOGLIA)
+                d.shadowCoord = TransformWorldToShadowCoord(i.calma);
                 { Light sole = GetMainLight(d.shadowCoord); s.emission = s.albedo * sole.color * saturate(dot(-nw, sole.direction) + .35) * .3 * sole.shadowAttenuation; }
             #endif
             #if defined(_VELO) // una membrana sottile e bagnata: più trasparente verso l'orlo, che è più chiaro, e più piena sulle venature. La luce la attraversa
@@ -109,7 +110,11 @@ Shader "Arrg/Materia" {
             #pragma fragment Buio
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             V Ombra(A i) {
-                V o = Prepara(i); o.cs = PostoOmbra(o.ws, o.n);
+                V o = Prepara(i);
+            #if defined(_FOGLIA)
+                o.ws = o.calma;
+            #endif
+                o.cs = PostoOmbra(o.ws, o.n);
             #if defined(_PERSONA) // il vetro della lanterna che uno porta non copre la sua luce
                 if (o.c.r > .2) o.cs = float4(2, 2, 2, 1);
             #endif
