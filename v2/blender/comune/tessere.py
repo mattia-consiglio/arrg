@@ -66,7 +66,7 @@ def corda():
 def oro():
     m = frattale(51, 4, 6, .6); lisa = smooth(1.1, 2.2, m); t = 1.02 + rumore(52, 60) * .035; return np.stack([t * (1 - lisa * .45), t * (1 - lisa * .62), t * (1 - lisa * .72)], -1), m * .07, 1., clamp(.85 - lisa * .7 + rumore(53, 20) * .05)
 
-def teschio(px=N):
+def teschio(px=N, liso=True):
     """Il teschio con le tibie incrociate, dipinto a mano sulla tela: copertura e chiaro dei buchi."""
     y, x = np.mgrid[0:px, 0:px]; x = (x + .5) / px * 2.6 - 1.3; y = (y + .5) / px * 2.6 - 1.3
     def el(cx, cy, rx, ry, a=0., ex=2.): c, s = math.cos(a), math.sin(a); u, v = x - cx, y - cy; p, q = (u * c + v * s) / rx, (v * c - u * s) / ry; return ((np.abs(p) ** ex + np.abs(q) ** ex) ** (1 / ex) - 1) * min(rx, ry)
@@ -75,10 +75,11 @@ def teschio(px=N):
     cranio = np.minimum.reduce([el(0, .24, .56, .52), el(0, -.02, .43, .3, 0, 2.6), el(0, -.30, .30, .23, 0, 3)])
     X = np.abs(x); fuori = lambda d: np.maximum(d, -(cranio - .035)); ossa = fuori(ossa)
     occhi = np.minimum(el(.225, .12, .155, .15, .25), el(-.225, .12, .155, .15, -.25)); naso = np.minimum(el(.045, -.10, .05, .095, .35), el(-.045, -.10, .05, .095, -.35))
-    denti = np.minimum.reduce([el(q * .095, -.335, .012, .085) for q in (-2, -1, 0, 1, 2)] + [el(0, -.325, .235, .013)]); cresta = el(0, .37, .012, .1, .5)
-    ink = np.minimum(cranio, ossa) + nz * .003; buchi = np.minimum.reduce([occhi, naso, denti, cresta]) + nz * .002; s = max(.006, 2 / px)
-    cop = lambda d: np.clip(.5 - d / s, 0, 1); liso = np.clip(1. - np.maximum(0, nz - 1.3) * .35, .6, 1)
-    return cop(ink) * liso, cop(buchi) * cop(ink)
+    denti = np.minimum.reduce([el(q * .095, -.335, .012, .085) for q in (-2, -1, 0, 1, 2)] + [el(0, -.325, .235, .013)])
+    grumi = nz if liso else nz * 0
+    ink = np.minimum(cranio, ossa) + grumi * .003; buchi = np.minimum.reduce([occhi, naso, denti]) + grumi * .002; s = max(.006, 2 / px)
+    cop = lambda d: np.clip(.5 - d / s, 0, 1); usura = np.clip(1. - np.maximum(0, nz - 1.3) * .35, .6, 1) if liso else 1.
+    return cop(ink) * usura, cop(buchi) * cop(ink)
 
 @tessera(7)
 def emblema():
