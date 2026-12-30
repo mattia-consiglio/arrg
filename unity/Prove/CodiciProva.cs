@@ -27,6 +27,12 @@ namespace Prove
                 var night = Monsters.IsNight(i * 0.1 + Inspector.Morning);
                 foreach (var f in folks) f.Update(i * 0.1, 0.1, new Hour { rest = night, left = Monsters.UntilNight(i * 0.1 + Inspector.Morning), work = !night, step = !night, ship = i % 900 > 300 });
                 foreach (var w in wagons) w.Update(i * 0.1, 0.1, night, wagons);
+                // DOVE="x,z": chi c'è lì attorno e che cosa fa, ogni due secondi negli ultimi quaranta.
+                if (Environment.GetEnvironmentVariable("DOVE") is string dove && i * 0.1 > fino - 40 && i % 20 == 0)
+                {
+                    var c = dove.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                    foreach (var p in folks.SelectMany(f => f.people)) if (!p.hidden && M.Hypot(p.x - c[0], p.z - c[1]) < 6) Console.WriteLine($"{i * 0.1:0} ({p.x:0.0} {p.z:0.0}) dentro {land.obstacles.Gap(p.x, p.z, 1, out _):0.00} {p.Why}");
+                }
                 if (i * 0.1 > fino - 30 && i % 50 == 0)
                     foreach (var w in wagons) if (w.stuck > 2 || w.Waiting > 2 || i * 0.1 > fino - 6)
                         Console.WriteLine($"{i * 0.1:0.0} {w.Why} " + string.Join("", folks.SelectMany(f => f.people).Where(p => !p.hidden && w.discs.Any(d => M.Hypot(d.x - p.x, d.z - p.z) < d.r + 0.6)).Select(p => $"| {p.trade} ({p.x:0.00} {p.z:0.00}) muro {(land.obstacles.Hit(p.x, p.z, 0.25) ? "si" : "no")} terra {land.Ground(p.At):0.0} da ruota {M.Hypot(w.discs[4].x - p.x, w.discs[4].z - p.z):0.00}, avanti {Math.Sin(w.Heading(4)) * (p.x - w.discs[4].x) + Math.Cos(w.Heading(4)) * (p.z - w.discs[4].z):0.00}")));

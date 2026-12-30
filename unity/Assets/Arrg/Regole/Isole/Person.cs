@@ -379,10 +379,27 @@ namespace Arrg.Regole.Isole
             if (barred > 0) { brake = Math.Max(0.05, Math.Min(1, (barred - 0.8) / 1.6)); patience += Glance; } else if (lanes.Count == 0) patience = 0;
         }
 
+        /// <summary>Da quanti secondi cammina senza allontanarsi da dov'è.</summary>
+        internal double Jammed { get; private set; }
+        Pt anchor;
+        /// <summary>Chi non riesce a uscire da una strettoia ci passa di fianco, sfiorando ma senza entrare in niente.</summary>
+        bool Slips(IGround ground, Pt next) => Jammed > 3 && ground.Floor(next) > 0.35 && ground.Gap(next) is var room && (room > 0.195 * size && Jammed > 6 || room > ground.Gap(At) + 1e-4);
+
         double Advance(Act now, double dt, IGround ground, double aim)
         {
             var crowd = ground.Crowd;
             var walking = now.kind == Act.Kind.To;
+            // Chi cammina ma da parecchio è sempre lì gira in tondo: prima si stringe un po' di più, poi lascia perdere.
+            if (walking && M.Distance(anchor, At) < 1.5) Jammed += dt; else { anchor = At; Jammed = 0; }
+            if (Jammed > 4 && spare <= 0 && act == now && crowd.Refuge(this, ground) is Pt refuge)
+            {
+                // Un carretto non va all'indietro: ci si fa da parte, lo si lascia passare e poi si riprende.
+                Stop();
+                Jammed = 0;
+                retry.Clear(); retry.Add(Act.Along(0, At, refuge)); retry.Add(Act.Do(Gesture.Wait, 5)); retry.Add(now);
+                return aim;
+            }
+            if (Jammed > 20 && M.Distance(now.to, At) < 4) { Jammed = 0; Stop(); return aim; }
             var pace = now.pace > 0 ? now.pace : (load.Any ? Laden : Walk) * (0.92 + luck * 0.16);
             var rest = course.length - gone;
             var foresee = walking && ground.Foresight;
@@ -413,7 +430,7 @@ namespace Arrg.Regole.Isole
             // Chi si è scostato non finisce dentro le cose mentre rientra.
             // Su una linea precisa ci si torna sempre: è l'unica che passa dalle porte.
             // Dove la strada passa a filo di qualcosa ci si può stringere, ma non andarci dentro: chi c'è già ne può solo uscire.
-            var clear = ground.Dry(next, this) || !ground.Dry(at, this) && (!walking || stuck > 3 || ground.Gap(next) >= Math.Min(0.2, ground.Gap(At) - 0.001)) || !walking && (stuck > 2 && now.file || M.Hypot(asideX, asideZ) < 0.6);
+            var clear = ground.Dry(next, this) || Slips(ground, next) || !ground.Dry(at, this) && (!walking || stuck > 3 || ground.Gap(next) >= Math.Min(0.2, ground.Gap(At) - 0.001)) || !walking && (stuck > 2 && now.file || M.Hypot(asideX, asideZ) < 0.6);
             if (!clear && walking && gone > 0.3)
             {
                 // Scostandosi si è finiti dietro a qualcosa: si cerca la strada da qui.
@@ -552,7 +569,7 @@ namespace Arrg.Regole.Isole
                 var next = new Pt(x + Math.Sin(turn) * step, z + Math.Cos(turn) * step);
                 var to = Math.Min(course.length, gone + step * Math.Max(0, Math.Cos(v)));
                 var line = course.At(to).at;
-                if (M.Distance(next, line) > Detour || !ground.Dry(next, this) || !ground.Crowd.Free(this, discs[0], next)) continue;
+                if (M.Distance(next, line) > Detour || !ground.Dry(next, this) && !Slips(ground, next) || !ground.Crowd.Free(this, discs[0], next)) continue;
                 if (v < 0) veer = -veer;
                 gone = to;
                 Settle(line, next);

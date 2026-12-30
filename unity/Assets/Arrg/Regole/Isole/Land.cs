@@ -443,6 +443,8 @@ namespace Arrg.Regole.Isole
         bool Barred(Pt p, double room)
         {
             foreach (var b in bodies) if (b.Gap(p) < room) return true;
+            // Tra la strada e la fonte deve passare una persona, anche con un carretto fermo.
+            if (Hedged && room >= 0.9 && InPond(p, room + 0.7)) return true;
             return false;
         }
         bool Bars(Pt a, Pt b, double room)

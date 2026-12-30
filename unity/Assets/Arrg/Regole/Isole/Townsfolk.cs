@@ -288,7 +288,7 @@ namespace Arrg.Regole.Isole
         public List<Pt> Reach(Pt a, Pt b, Person who)
         {
             // Chi si è scostato fin contro un muro prima se ne stacca: cercando da lì la strada taglierebbe lo spigolo.
-            var from = land.obstacles.Free(a, Land.Elbows + 0.02);
+            var from = land.obstacles.Away(a, Land.Elbows + 0.02);
             var to = land.obstacles.Free(b, Land.Elbows);
             var path = land.walks.Path(from, to, who.Taste, null, null);
             // Un carretto fermo non si scansa: se sta sulla strada se ne cerca una che gli giri attorno.

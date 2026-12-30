@@ -175,6 +175,23 @@ namespace Arrg.Regole.Isole
             return p;
         }
 
+        /// <summary>Come `Free`, ma dalla parte in cui ci si può davvero andare: chi è stretto contro qualcosa non lo attraversa per liberarsi.</summary>
+        public Pt Away(Pt p, double room)
+        {
+            if (!Hit(p.x, p.z, room)) return p;
+            var here = Gap(p.x, p.z, 0.5, out _);
+            for (var r = 0.25; r < 4; r += 0.25)
+                for (var k = 0; k < 16; k++)
+                {
+                    double a = k / 16.0 * M.TAU, sin = Math.Sin(a), cos = Math.Cos(a);
+                    if (Hit(p.x + sin * r, p.z + cos * r, room)) continue;
+                    var open = true;
+                    for (var d = 0.1; d < r && open; d += 0.1) open = Gap(p.x + sin * d, p.z + cos * d, 0.5, out _) >= Math.Min(0.22, here - 0.002);
+                    if (open) return new Pt(p.x + sin * r, p.z + cos * r);
+                }
+            return Free(p, room);
+        }
+
         /// <summary>Si va dritti da un punto all'altro senza urtare niente?</summary>
         public bool Clear(Pt a, Pt b, double room)
         {

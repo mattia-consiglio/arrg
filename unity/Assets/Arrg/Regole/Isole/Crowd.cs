@@ -228,13 +228,39 @@ namespace Arrg.Regole.Isole
                     {
                         var a = away + (k + 1) / 2 * (k % 2 == 0 ? 1 : -1) * 0.5;
                         var to = new Pt(p.x + Math.Sin(a) * step, p.z + Math.Cos(a) * step);
-                        if (land.obstacles.Hit(to.x, to.z, tight) && !land.obstacles.Hit(p.x, p.z, tight) || land.obstacles.Gap(to.x, to.z, 0.24, out _) is var room && room < 0.23 && room <= land.obstacles.Gap(p.x, p.z, 0.24, out _) || land.Ground(to) < 0.1) continue;
+                        if (land.obstacles.Hit(to.x, to.z, tight) && !land.obstacles.Hit(p.x, p.z, tight) || land.obstacles.Gap(to.x, to.z, 0.24, out _) is var room && room < (cart.Idle > 6 ? 0.19 * p.size : 0.23) && room <= land.obstacles.Gap(p.x, p.z, 0.24, out _) || land.Ground(to) < 0.1) continue;
                         any = any ?? to;
                         if (Free(p, p.discs[0], to)) { p.Shift(to); gone = true; }
                     }
                     if (!gone && any is Pt t) p.Shift(t);
                 }
             }
+        }
+
+        /// <summary>Dove farsi da parte quando un carretto e una persona si bloccano a vicenda: un punto lì vicino, fuori dalla strada che il carretto ha davanti. Null se non c'è nessun carretto fermo per lui.</summary>
+        internal Pt? Refuge(Person p, IGround ground)
+        {
+            foreach (var body in bodies)
+            {
+                if (!(body is Wagon cart) || cart.Idle < 2 || !Other(cart, p)) continue;
+                if (!Array.Exists(cart.discs, d => M.Hypot(p.x - d.x, p.z - d.z) < d.r + 1.2)) continue;
+                var way = new List<Pt>(cart.Way);
+                for (var r = 1.2; r < 6; r += 0.6)
+                    for (var k = 0; k < 16; k++)
+                    {
+                        double a = k * M.TAU / 16, sin = Math.Sin(a), cos = Math.Cos(a);
+                        var to = new Pt(p.x + sin * r, p.z + cos * r);
+                        if (!ground.Dry(to, p) || way.Exists(q => M.Distance(q, to) < 1.7) || Array.Exists(cart.discs, d => M.Hypot(to.x - d.x, to.z - d.z) < d.r + 0.5)) continue;
+                        var open = true;
+                        for (var d = 0.3; d < r && open; d += 0.3)
+                        {
+                            var by = new Pt(p.x + sin * d, p.z + cos * d);
+                            open = (ground.Dry(by, p) || ground.Gap(by) > Math.Min(0.2, ground.Gap(p.At) - 0.002)) && !Array.Exists(cart.discs, c => M.Hypot(by.x - c.x, by.z - c.z) < c.core + 0.25);
+                        }
+                        if (open) return to;
+                    }
+            }
+            return null;
         }
 
         /// <summary>C'è qualcuno accanto che spinge per passare e non ci riesce?</summary>
