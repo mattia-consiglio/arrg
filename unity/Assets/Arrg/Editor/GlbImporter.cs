@@ -17,7 +17,7 @@ namespace Arrg.Officina
     /// Legge i .glb di Blender. Ogni nodo "_LOD0/1/2" diventa una maglia con al massimo cinque pezzi: tutte le materie
     /// opache stanno in uno solo, perché il numero della materia è scritto in ogni punto. X e V si capovolgono.
     /// </summary>
-    [ScriptedImporter(10, "glb")]
+    [ScriptedImporter(11, "glb")]
     public sealed class GlbImporter : ScriptedImporter
     {
         const float Casella = 0.25f, Basso = 0.35f, Alto = 1.7f;
@@ -130,12 +130,13 @@ namespace Arrg.Officina
             foreach (var pezzo in maglia["primitives"].Items)
             {
                 var nomeMateria = glb["materials"].Items[pezzo["material"].Int()]["name"].text;
-                var materia = Materia.Solido; var strato = 0; var iride = false;
+                var materia = Materia.Solido; var strato = 0; var pelle = 0;
                 if (nomeMateria.StartsWith("T")) { strato = int.Parse(nomeMateria.Substring(1)); if (Bucate.Contains(strato)) materia = Materia.Foglia; }
                 else if (nomeMateria == "Luce") materia = Materia.Luce;
                 else if (nomeMateria == "Brace") materia = Materia.Brace;
                 else if (nomeMateria == "Velo") { materia = Materia.Velo; strato = 29; }
-                else if (nomeMateria == "Iride") { strato = 25; iride = true; }
+                else if (nomeMateria == "Iride") { strato = 25; pelle = 4; }
+                else if (nomeMateria == "Osso") { strato = 29; pelle = 5; }
                 else throw new Exception("materia sconosciuta " + nomeMateria);
 
                 var campi = pezzo["attributes"];
@@ -153,7 +154,7 @@ namespace Arrg.Officina
                     {
                         c = colori < 0 ? new Color32(255, 255, 255, 255) : new Color32(dati[colori + i * 4], dati[colori + i * 4 + 1], dati[colori + i * 4 + 2], dati[colori + i * 4 + 3]),
                         strato = Mathf.FloatToHalf(strato),
-                        padrone = Mathf.FloatToHalf(iride ? 4 : Mathf.Round(di[i * 2])),
+                        padrone = Mathf.FloatToHalf(pelle > 0 ? pelle : Mathf.Round(di[i * 2])),
                         a = Mathf.FloatToHalf(sposta.Length > 0 ? id % Largo : vento[i * 2]),
                         b = Mathf.FloatToHalf(sposta.Length > 0 ? id / Largo : vento[i * 2 + 1]),
                         emblemaU = Mathf.FloatToHalf(emblema == null ? -1 - di[i * 2 + 1] : emblema[i * 2]),

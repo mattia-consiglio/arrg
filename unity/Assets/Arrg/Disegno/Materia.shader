@@ -53,6 +53,7 @@ Shader "Arrg/Materia" {
             #endif
                 s.albedo = a.rgb * 2 * i.c.rgb; s.occlusion = i.c.a;
                 half3 orm = SAMPLE_TEXTURE2D_ARRAY(_Orm, sampler_Orm, i.uv.xy, i.k.x).rgb; s.smoothness = 1 - orm.g; s.metallic = orm.b;
+                if (i.k.y > 4.5) { s.smoothness = min(s.smoothness, .15); s.metallic = 0; } // l'osso e il ventre del serpente: opachi e ruvidi
                 s.normalTS = UnpackNormal(SAMPLE_TEXTURE2D_ARRAY(_Normali, sampler_Normali, i.uv.xy, i.k.x));
             #if defined(_FOGLIA)
                 if (i.k.x > 6.5 && i.k.x < 7.5) { s.albedo = i.c.rgb; s.normalTS = half3(0, 0, 1); } // l'emblema ha già il suo colore
@@ -80,7 +81,7 @@ Shader "Arrg/Materia" {
                 half lume = -1 - i.uv.z; // la medusa di notte brilla dalle strisce chiare
                 if (lume > .001) s.emission += lerp(half3(.008, .1, .6), half3(.11, .56, 1), lume) * (.022 + 1.35 * lume) * _Buio;
                 half3 c = Illumina(d, s);
-                if (i.k.y > 3.5 && max(i.c.r, i.c.g) < .25) { // squame cangianti: verde di fronte, blu e viola di taglio
+                if (i.k.y > 3.5 && i.k.y < 4.5 && max(i.c.r, i.c.g) < .25) { // squame cangianti: verde di fronte, blu e viola di taglio
                     half g = 1 - saturate(dot(nw, d.viewDirectionWS)); Light sole = GetMainLight(); half3 h = normalize(sole.direction + d.viewDirectionWS);
                     c += lerp(lerp(half3(.05, .5, .2), half3(.05, .15, .7), saturate(g * 2)), half3(.4, .05, .6), saturate(g * 2 - 1)) * (pow(saturate(dot(nw, h)), 24) * sole.color + d.bakedGI * g * .5);
                 }
