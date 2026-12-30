@@ -64,6 +64,8 @@ namespace Arrg.Gioco
             var giorno = Mathf.Clamp01((Ora - (float)Monsters.DawnHour) / (float)(Monsters.DuskHour - Monsters.DawnHour));
             var luna = notte > .5f;
             var alzo = luna ? 52 : Mathf.Lerp(24, 60, Mathf.Sin(giorno * Mathf.PI));
+            // Con il sole basso le ombre si allungano, e possono entrare nello schermo da più lontano.
+            folla.ombra = Mathf.Max(1, 1 / Mathf.Tan(alzo * Mathf.Deg2Rad));
             var giro = luna ? 30 : Mathf.Lerp(-55, 80, giorno);
             // Verso della luce visto dalla camera: di fianco, così ogni cosa ha un lato chiaro e uno scuro.
             sole.transform.rotation = Quaternion.Euler(alzo, 135 + giro, 0);

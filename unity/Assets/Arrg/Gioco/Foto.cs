@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -120,7 +121,14 @@ namespace Arrg.Gioco
                 var (t, n, peggio) = (Time.realtimeSinceStartup, Time.frameCount, 0f);
                 while (Time.realtimeSinceStartup - t < 5) { peggio = Mathf.Max(peggio, Time.unscaledDeltaTime); yield return null; }
                 var fps = (Time.frameCount - n) / (Time.realtimeSinceStartup - t);
-                testo.Append($"{v.nome}: {fps:0.0} fps, fotogramma peggiore {peggio * 1000:0.0} ms, {partita.folla.Copie} cose, {partita.folla.Triangoli / 1000} mila triangoli, nitidezza {((UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline).renderScale * 100:0}%\n");
+                testo.Append($"{v.nome}: {fps:0.0} fps, fotogramma peggiore {peggio * 1000:0.0} ms, {partita.folla.Copie} cose, {partita.folla.Triangoli / 1000} mila triangoli, alleggerito {partita.folla.alleggerito * 100:0}%\n");
+                if (Opzioni.Ha("conto"))
+                {
+                    partita.folla.conto = new List<(string nome, int livello, int copie, int triangoli, bool ombra)>();
+                    yield return null;
+                    foreach (var c in partita.folla.conto.OrderByDescending(c => c.copie * c.triangoli).Take(14)) testo.Append($"   {c.nome} livello {c.livello}: {c.copie} x {c.triangoli} = {c.copie * c.triangoli / 1000} mila{(c.ombra ? ", ombra" : "")}\n");
+                    partita.folla.conto = null;
+                }
                 yield return new WaitForEndOfFrame();
                 var foto = ScreenCapture.CaptureScreenshotAsTexture();
                 File.WriteAllBytes(Path.Combine(dove, v.nome + ".png"), foto.EncodeToPNG());

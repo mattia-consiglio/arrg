@@ -27,7 +27,7 @@ namespace Arrg.Gioco
             // Le voci nuove, che in un salvataggio vecchio non ci sono, restano come qui sopra.
             var salvate = PlayerPrefs.GetString(Dove, "");
             if (salvate.Length > 0) try { JsonUtility.FromJsonOverwrite(salvate, s); } catch (ArgumentException e) { Debug.LogWarning("Impostazioni illeggibili: " + e.Message); }
-            if (Enum.TryParse<Insieme>(Opzioni.Testo("qualita"), true, out var q)) s.Tutte(q);
+            s.Tutte(Enum.TryParse<Insieme>(Opzioni.Testo("qualita"), true, out var q) ? q : s.tutto);
             return s;
         }
         public void Salva() { if (!Opzioni.Ha("foto")) { PlayerPrefs.SetString(Dove, JsonUtility.ToJson(this)); PlayerPrefs.Save(); } }
@@ -36,11 +36,14 @@ namespace Arrg.Gioco
         public void Tutte(Insieme q)
         {
             tutto = q;
+            var nitida = nitidezza;
             if (q == Insieme.Bassa) Voci(Grado.Basso);
             else if (q == Insieme.Media) Voci(Grado.Medio);
             else if (q == Insieme.Alta) Voci(Grado.Alto);
-            // L'automatica parte dalla media sul telefono e dall'alta sul computer, poi regola la nitidezza da sola.
-            else if (q == Insieme.Automatica) { Voci(Application.isMobilePlatform ? Grado.Medio : Grado.Alto); nitidezza = Grado.Alto; }
+            // L'automatica parte dalla media sul telefono e dall'alta sul computer, poi alleggerisce i modelli da sola se serve.
+            else if (q == Insieme.Automatica) Voci(Application.isMobilePlatform ? Grado.Medio : Grado.Alto);
+            // La risoluzione resta piena in tutte: chi la vuole più bassa la abbassa con la sua voce.
+            nitidezza = q == Insieme.Miei ? nitida : Grado.Alto;
         }
 
         static T Tra<T>(Grado l, T spento, T basso, T medio, T alto) => l == Grado.Spento ? spento : l == Grado.Basso ? basso : l == Grado.Medio ? medio : alto;
@@ -54,8 +57,7 @@ namespace Arrg.Gioco
             var tubo = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = Opzioni.Ha("foto") ? Opzioni.Numero("tetto", pc ? -1 : 120) : fps;
-            // In automatico sul telefono si parte un po' sotto e si sale, invece di partire al massimo e scattare.
-            tubo.renderScale = !pc && tutto == Insieme.Automatica ? .85f : Nitida;
+            tubo.renderScale = Nitida;
             tubo.msaaSampleCount = Tra(nitidezza, 1, 2, 2, pc ? 4 : 2);
             tubo.mainLightShadowmapResolution = Tra(ombre, 1024, 1024, 2048, 4096);
             p.cielo.ombre = ombre;
@@ -75,34 +77,31 @@ namespace Arrg.Gioco
             }
         }
 
-        float attesa = 8, media, lento = 2, dimentica, memoria = 15, salita;
-        readonly FrameTiming[] tempi = new FrameTiming[1];
-        /// <summary>In automatico la nitidezza scende quando il gioco rallenta e risale quando c'è margine, ma non fin dove ha già rallentato.</summary>
-        public void Adatta(float dt)
+        float attesa = 8, media, lento = -1, dimentica, memoria = 15, salita;
+        /// <summary>In automatico, quando il gioco rallenta si semplificano i modelli a partire dai bordi dello schermo, e quando c'è margine tornano ricchi.
+        /// La risoluzione resta sempre piena.</summary>
+        public void Adatta(float dt, Folla folla)
         {
-            if (tutto != Insieme.Automatica) return;
+            if (Opzioni.Ha("alleggerito")) { folla.alleggerito = Opzioni.Numero("alleggerito", 0) / 100f; return; }
+            if (tutto != Insieme.Automatica) { folla.alleggerito = 0; return; }
             attesa -= dt;
             salita += dt;
-            // Un intoppo isolato, come un caricamento, non dice niente su quanto regge la scheda video.
+            // Un intoppo isolato, come un caricamento, non dice niente su quanto regge il telefono.
             if (dt > .08f) return;
             media = media <= 0 ? dt : Mathf.Lerp(media, dt, .05f);
             // Dopo un po' si riprova, un gradino per volta: il telefono può essersi raffreddato, o la scena essere più leggera.
-            if ((dimentica -= dt) <= 0 && lento < 1.1f) (lento, dimentica) = (lento + .05f, 15);
+            if ((dimentica -= dt) <= 0 && lento >= 0) (lento, dimentica) = (lento - .1f, 15);
             if (attesa > 0) return;
-            var tubo = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
-            float peso = media * fps, ora = tubo.renderScale, poi = ora;
+            float peso = media * fps, ora = folla.alleggerito;
             if (peso > 1.05f)
             {
                 attesa = 1;
-                // Se la scheda video ha margine il freno è il processore: togliere nitidezza non servirebbe.
-                if (FrameTimingManager.GetLatestTimings(1, tempi) > 0 && tempi[0].gpuFrameTime > 0 && tempi[0].gpuFrameTime * fps < 700) return;
-                poi = Mathf.Max(.6f, ora - (peso > 1.2f ? .1f : .05f));
-                // Se è appena risalita e ci ricasca, la prossima volta aspetta di più.
+                // Se è appena tornata ricca e ci ricasca, la prossima volta aspetta di più.
                 memoria = salita < 10 ? Mathf.Min(240, memoria * 2) : 15;
-                (lento, dimentica, salita) = (Mathf.Min(lento, ora), memoria, 10);
+                (lento, dimentica, salita) = (Mathf.Max(lento, ora), memoria, 10);
+                folla.alleggerito = Mathf.Min(1, ora + (peso > 1.2f ? .2f : .1f));
             }
-            else if (peso < 1.02f && ora + .05f < lento - .01f) (poi, attesa, salita) = (Mathf.Min(1, ora + .05f), 4, 0);
-            if (poi != ora) tubo.renderScale = poi;
+            else if (peso < 1.02f && ora > 0 && ora - .1f > lento + .01f) (folla.alleggerito, attesa, salita) = (Mathf.Max(0, ora - .1f), 4, 0);
         }
     }
 }

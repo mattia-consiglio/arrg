@@ -130,13 +130,15 @@ namespace Arrg.Gioco
                     gioco.world.events.Clear();
                 }
             sessione.Avanza(dt);
-            scelte.Adatta(Time.unscaledDeltaTime);
+            scelte.Adatta(Time.unscaledDeltaTime, folla);
             suoni.Avanza(Time.unscaledDeltaTime, gioco.InBattle);
             vista.Metti(dt);
             Shader.SetGlobalFloat("_Mappa", vista.Mappa);
             mari.Avanza(vista.centro, Time.timeSinceLevelLoad < 20 ? 12 : 4);
             nebbia.Avanza(dt);
             folla.visuale = vista.Campo;
+            folla.occhio = camera_.projectionMatrix * camera_.worldToCameraMatrix;
+            Bordi();
             cielo.Avanza(dt, vista, folla, mari);
             effetti.Avanza(ferma ? 0 : dt);
             navi.Disegna(ferma ? 0 : dt, vista, folla, segni, acqua, cielo);
@@ -169,14 +171,20 @@ namespace Arrg.Gioco
             nuvole.transform.localScale = Vector3.one * (vista.Campo * Mathf.Max(1, (float)Screen.width / Screen.height) * 2.6f + 60);
         }
 
-        void Isole()
+        void Bordi()
         {
             GeometryUtility.CalculateFrustumPlanes(camera_, piani);
+            piani.CopyTo(folla.bordi, 0);
             // Chi sta appena fuori può ancora fare ombra dentro.
             var margine = Mathf.Min(14, vista.Campo * .25f);
-            for (var i = 0; i < 4; i++) piani[i].distance += margine;
+            for (var i = 0; i < 4; i++) { piani[i].distance += margine; folla.bordi[i].distance += 1; }
+        }
+
+        void Isole()
+        {
             var campo = vista.Campo;
             var dettagli = campo < 200 * folla.dettaglio;
+            var mezzo = Posto.Di(vista.Centro);
             foreach (var mare in mari.mari)
                 foreach (var isola in mare.isole)
                     foreach (var c in isola.caselle)
@@ -184,8 +192,10 @@ namespace Arrg.Gioco
                         if (!GeometryUtility.TestPlanesAABB(piani, c.spazio)) continue;
                         var maglia = campo < 150 ? c.magliaVicina : c.magliaLontana;
                         if (maglia) Graphics.RenderMesh(new RenderParams(Catalogo.Unico.terreno) { receiveShadows = true, shadowCastingMode = campo < 190 ? ShadowCastingMode.On : ShadowCastingMode.Off }, maglia, 0, Matrix4x4.identity);
-                        foreach (var (modello, dove) in c.cose) if (!folla.Sparito(modello)) folla.Aggiungi(modello, folla.Livello(modello), dove);
-                        if (dettagli) foreach (var (modello, dove) in c.minute) if (!folla.Sparito(modello)) folla.Aggiungi(modello, folla.Livello(modello), dove);
+                        // Un riquadro conta per il suo punto più vicino al centro: si alleggerisce solo se sta tutto verso il bordo.
+                        var resta = folla.Resta(c.spazio.ClosestPoint(mezzo));
+                        foreach (var (modello, dove) in c.cose) if (!folla.Sparito(modello, 1, resta)) folla.Aggiungi(modello, folla.Livello(modello, 1, resta), dove);
+                        if (dettagli) foreach (var (modello, dove) in c.minute) if (!folla.Sparito(modello, 1, resta)) folla.Aggiungi(modello, folla.Livello(modello, 1, resta), dove);
                     }
         }
 

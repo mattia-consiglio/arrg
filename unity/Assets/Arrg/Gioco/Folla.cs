@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -19,6 +20,7 @@ namespace Arrg.Gioco
             public int livello;
             public Matrix4x4[] dove = new Matrix4x4[16];
             public int quante;
+            public bool attivo;
             /// <summary>Colori del padrone e posa, solo per i gruppi che ne hanno.</summary>
             public List<Vector4> a, b, c, istante;
             public MaterialPropertyBlock blocco;
@@ -37,6 +39,12 @@ namespace Arrg.Gioco
         public float ombraMinima = 0.006f;
         /// <summary>Quanto si anticipa il passaggio ai modelli più semplici: 1 come consigliato da Blender.</summary>
         public float dettaglio = 1;
+        /// <summary>Quanto si toglie ai modelli quando il gioco rallenta, da 0 a 1: prima ai bordi dello schermo, poi via via fino al centro.</summary>
+        public float alleggerito;
+        /// <summary>Per le prove: se c'è, vi si scrive che cosa si disegna.</summary>
+        public List<(string nome, int livello, int copie, int triangoli, bool ombra)> conto;
+        /// <summary>Dal mondo allo schermo, per sapere quanto una cosa è vicina al bordo.</summary>
+        public Matrix4x4 occhio;
         /// <summary>Altezza di mare visibile, in metri.</summary>
         public float visuale = 46;
 
@@ -47,13 +55,42 @@ namespace Arrg.Gioco
         public Folla(Catalogo catalogo) { this.catalogo = catalogo; }
 
         /// <summary>Il livello di dettaglio di un modello. Con la visuale isometrica dipende solo dallo zoom, non dalla distanza.</summary>
-        public int Livello(Modello m, float scala = 1)
+        public int Livello(Modello m, float scala = 1, float resta = 1)
         {
-            var parte = Mathf.Max(m.misura.size.y, Mathf.Max(m.misura.size.x, m.misura.size.z) * 0.7f) * scala * dettaglio / visuale;
+            var parte = Mathf.Max(m.misura.size.y, Mathf.Max(m.misura.size.x, m.misura.size.z) * 0.7f) * scala * dettaglio * resta / visuale;
             return Mathf.Min(m.livelli.Length - 1, parte > 0.35f ? 0 : parte > 0.12f ? 1 : 2);
         }
         /// <summary>Troppo piccolo per vedersi.</summary>
-        public bool Sparito(Modello m, float scala = 1) => Mathf.Max(m.misura.size.x, m.misura.size.y, m.misura.size.z) * scala / visuale < 0.004f / Mathf.Max(0.5f, dettaglio);
+        public bool Sparito(Modello m, float scala = 1, float resta = 1) => Mathf.Max(m.misura.size.x, m.misura.size.y, m.misura.size.z) * scala / visuale < 0.004f / (Mathf.Max(0.5f, dettaglio) * resta);
+        /// <summary>I bordi di ciò che si vede, e quanto si allunga l'ombra di una cosa rispetto alla sua altezza.</summary>
+        public readonly Plane[] bordi = new Plane[6];
+        public float ombra = 1;
+        readonly Dictionary<Modello, float> raggi = new Dictionary<Modello, float>();
+        float Raggio(Modello m)
+        {
+            if (!raggi.TryGetValue(m, out var r)) raggi[m] = r = m.misura.center.magnitude + m.misura.extents.magnitude;
+            return r * ombra;
+        }
+        /// <summary>Vero se si vede la cosa o la sua ombra.</summary>
+        bool Vede(in Matrix4x4 dove, float raggio)
+        {
+            float x = dove.m03, y = dove.m13, z = dove.m23;
+            raggio *= Mathf.Sqrt(Mathf.Max(dove.m00 * dove.m00 + dove.m10 * dove.m10 + dove.m20 * dove.m20, dove.m01 * dove.m01 + dove.m11 * dove.m11 + dove.m21 * dove.m21));
+            for (var i = 0; i < 4; i++)
+            {
+                var n = bordi[i].normal;
+                if (n.x * x + n.y * y + n.z * z + bordi[i].distance < -raggio) return false;
+            }
+            return true;
+        }
+        /// <summary>Quanto dettaglio resta a ciò che sta in quel punto: 1 tutto, meno se si sta alleggerendo.</summary>
+        public float Resta(Vector3 qui)
+        {
+            if (alleggerito <= 0) return 1;
+            var p = occhio.MultiplyPoint(qui);
+            var bordo = Mathf.Clamp01(Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.y)));
+            return Mathf.Lerp(1, .4f, 2 * alleggerito - (1 - bordo));
+        }
 
         Gruppo Prendi(Modello m, int livello, bool speciale)
         {
@@ -65,7 +102,7 @@ namespace Arrg.Gioco
                 if (m.pose) g.istante = new List<Vector4>();
                 if (speciale || m.pose) g.blocco = new MaterialPropertyBlock();
             }
-            if (g.quante == 0) attivi.Add(g);
+            if (!g.attivo) { g.attivo = true; attivi.Add(g); }
             return g;
         }
 
@@ -80,13 +117,14 @@ namespace Arrg.Gioco
         {
             var g = Prendi(m, livello, false);
             Allarga(g, molte.Length);
-            Array.Copy(molte, 0, g.dove, g.quante, molte.Length);
-            g.quante += molte.Length;
+            var raggio = Raggio(m);
+            for (var i = 0; i < molte.Length; i++) if (Vede(molte[i], raggio)) g.dove[g.quante++] = molte[i];
         }
 
         public void Aggiungi(Modello m, in Matrix4x4 dove, float scala = 1)
         {
-            var g = Prendi(m, Livello(m, scala), false);
+            if (!Vede(dove, Raggio(m))) return;
+            var g = Prendi(m, Livello(m, scala, Resta(dove.GetColumn(3))), false);
             Allarga(g, 1);
             if (g.istante != null) g.istante.Add(default);
             g.dove[g.quante++] = dove;
@@ -95,6 +133,7 @@ namespace Arrg.Gioco
         /// <summary>Una copia con i colori del padrone. `momento` è il punto dell'animazione, da 0 a 1.</summary>
         public void Aggiungi(Modello m, in Matrix4x4 dove, float scala, in Colori colori, float momento = 0)
         {
+            if (!Vede(dove, Raggio(m))) return;
             var g = Prendi(m, Livello(m, scala), true);
             Allarga(g, 1);
             g.a.Add(colori.vele); g.b.Add(colori.fascia); g.c.Add(colori.bandiera);
@@ -105,7 +144,8 @@ namespace Arrg.Gioco
         /// <summary>Una copia animata.</summary>
         public void Anima(Modello m, in Matrix4x4 dove, float scala, float momento)
         {
-            var g = Prendi(m, Livello(m, scala), false);
+            if (!Vede(dove, Raggio(m))) return;
+            var g = Prendi(m, Livello(m, scala, Resta(dove.GetColumn(3))), false);
             Allarga(g, 1);
             g.istante?.Add(Istante(m, momento));
             g.dove[g.quante++] = dove;
@@ -144,6 +184,7 @@ namespace Arrg.Gioco
             Copie = 0; Triangoli = 0;
             foreach (var g in attivi)
             {
+                if (g.quante == 0) continue;
                 var l = g.modello.livelli[g.livello];
                 var speciale = g.blocco != null;
                 if (g.modello.pose)
@@ -184,9 +225,11 @@ namespace Arrg.Gioco
                     Triangoli += (long)l.maglia.GetIndexCount(k) / 3 * g.quante;
                 }
                 Copie += g.quante;
+                conto?.Add((g.modello.name, g.livello, g.quante, Enumerable.Range(0, l.materie.Length).Sum(k => (int)l.maglia.GetIndexCount(k) / 3), ombre && grande));
                 g.quante = 0;
                 g.a?.Clear(); g.b?.Clear(); g.c?.Clear(); g.istante?.Clear();
             }
+            foreach (var g in attivi) g.attivo = false;
             attivi.Clear();
         }
 
