@@ -41,6 +41,9 @@ namespace Arrg.Regole
         public Goods cargo = new Goods();
         public bool freeRespec;
         public int? dockPort;
+        /// <summary>Dove stava andando, e se andava a un porto: riaprendo il gioco riprende la rotta.</summary>
+        public Pt? goal;
+        public int? goalPort;
         public Good? prefers;
         public double? quota;
     }

@@ -10,7 +10,7 @@ namespace Arrg.Gioco
 {
     /// <summary>
     /// "-copione file": usa il gioco con dita finte, un gesto per riga, e scatta foto di ciò che si vede. Serve a chi lo prova senza poterlo toccare.
-    /// tocca x y | tocca "scritta" | trascina x y x y secondi | pizzica da a secondi | gira gradi secondi | insieme quanto secondi | scorri quanto secondi (due dita) | scuoti | aspetta secondi | foto nome. Le posizioni vanno da 0 a 1, da sinistra e dall'alto.
+    /// tocca x y | tocca "scritta" | trascina x y x y secondi | pizzica da a secondi | gira gradi secondi | insieme quanto secondi | scorri quanto secondi (due dita) | scuoti | indietro | aspetta secondi | foto nome. Le posizioni vanno da 0 a 1, da sinistra e dall'alto.
     /// </summary>
     public sealed class Copione : MonoBehaviour
     {
@@ -66,6 +66,28 @@ namespace Arrg.Gioco
                 var p = riga.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
                 var volo = partita.vista.volo;
                 Scrivi(riga);
+                if (p[0] == "avanzata") // una partita molto avanti, per misurare quanto pesa salvarla
+                {
+                    var g = partita.gioco;
+                    g.SetLevel(20); g.Discover();
+                    foreach (var q in g.world.ports) { q.owner = Arrg.Regole.Owner.Player; for (var w = 0; w < q.levels.Length; w++) q.levels[w] = 3; }
+                    var porti = g.world.ports;
+                    for (var i = 0; i < 40; i++) g.world.routes.Add(new Arrg.Regole.Route { id = 100000 + i, stops = new System.Collections.Generic.List<Arrg.Regole.Stop> { new Arrg.Regole.Stop(porti[i % porti.Count].id), new Arrg.Regole.Stop(porti[(i + 1) % porti.Count].id) } });
+                    for (var i = 0; i < 5; i++) { partita.Salva(); yield return null; }
+                    partita.Scritta();
+                    Scrivi($"   {porti.Count} porti, {g.world.routes.Count} rotte, salvataggi in ms: {string.Join(", ", partita.costo.ConvertAll(c => $"{c.copia:0.00}+{c.testo:0.00}"))}");
+                    break;
+                }
+                if (p[0] == "indietro") // il tasto Esc vero, che sul telefono è Indietro
+                {
+                    var tasti = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
+                    InputSystem.QueueStateEvent(tasti, new KeyboardState(Key.Escape));
+                    yield return null; yield return null;
+                    InputSystem.QueueStateEvent(tasti, new KeyboardState());
+                    yield return null;
+                    Scrivi($"   fermo {partita.ferma}, salvata {partita.salvata:HH:mm:ss}, salvataggi in ms: {string.Join(", ", partita.costo.ConvertAll(c => $"{c.copia:0.00}+{c.testo:0.00}"))}");
+                    continue;
+                }
                 if (p[0] == "tocca" && riga.Contains("\""))
                 {
                     var scritta = riga.Split('"')[1];

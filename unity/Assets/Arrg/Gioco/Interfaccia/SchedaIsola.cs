@@ -238,8 +238,9 @@ namespace Arrg.Gioco
                 Linea(Linee.Ingombri, "Ingombri", "Ciò che la gente deve aggirare, da vicino", Banco.Cosa),
                 Linea(Linee.Ingressi, "Ingressi", "Verdi se ci si arriva, rossi se sono bloccati", Banco.Porta),
                 Linea(Linee.Percorsi, "Percorsi", "Dove stanno andando persone e carri", Banco.Percorso),
+                Linea(Linee.Scansi, "Prossimi metri", "Come ognuno scansa chi ha davanti", Banco.Scanso),
                 Linea(Linee.Difetti, "Difetti", "Un cerchio attorno a ognuno", Banco.Difetto),
-                Tasti(Tasto("Tutte", () => banco.linee = (Linee)63), Tasto("Nessuna", () => banco.linee = 0)));
+                Tasti(Tasto("Tutte", () => banco.linee = (Linee)127), Tasto("Nessuna", () => banco.linee = 0)));
         }
 
         Nodo[] TempoIsola()

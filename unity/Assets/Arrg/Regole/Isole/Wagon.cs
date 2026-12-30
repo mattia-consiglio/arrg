@@ -78,6 +78,29 @@ namespace Arrg.Regole.Isole
         /// <summary>Un punto del convoglio: quanti metri dietro la bestia. Il carro ha la sua misura, la bestia cresce con la taglia.</summary>
         public Pt Spot(double behind) => course.At((at - behind + course.length) % course.length).at;
 
+        /// <summary>Un carretto segue il suo giro anche in curva; davanti a una fermata si ferma.</summary>
+        internal override Pt Later(int disc, double t)
+        {
+            if (halted >= 0 || gait < 0.05) return new Pt(discs[disc].x, discs[disc].z);
+            return Spot(train[disc].behind * size - Math.Min(Speed * gait * t, ToStop));
+        }
+        double ToStop { get { double To(double s) { var g = (s - at + course.length) % course.length; return g > 0 ? g : course.length; } return Math.Min(To(stops[0]), To(stops[1])); } }
+
+        /// <summary>Quanto andare piano per chi sta per trovarsi davanti: 1 strada libera.</summary>
+        double Caution()
+        {
+            crowd.Near(this, Spot(-2), 5, near);
+            foreach (var b in near)
+                if (b is Person p)
+                    for (var far = 0.6; far <= 3.6; far += 0.6)
+                    {
+                        Pt a = Spot(-far), q = p.Later(0, far / Speed);
+                        if (M.Hypot(a.x - q.x, a.z - q.z) < 0.55 + p.discs[0].r) return Math.Max(0.2, (far - 0.3) / 3.6);
+                    }
+            return 1;
+        }
+        readonly List<Body> near = new List<Body>();
+
         void Trace()
         {
             var head = Spot(0);
@@ -131,7 +154,7 @@ namespace Arrg.Regole.Isole
                 double To(double s) { var g = (s - at + length) % length; return g > 0 ? g : length; }
                 var next = To(stops[0]) < To(stops[1]) ? 0 : 1;
                 var stop = To(stops[next]);
-                if (!ahead) speed = Speed * Math.Min(1, 0.25 + stop / 3);
+                if (!ahead) speed = Speed * Math.Min(1, 0.25 + stop / 3) * (land.Tidier && stuck < 3 ? Caution() : 1);
                 if ((wait -= dt) > 0) speed = 0;
                 else if (back <= 0 && Open(dt * speed)) stuck = 0;
                 else { speed = 0; stuck += dt; }

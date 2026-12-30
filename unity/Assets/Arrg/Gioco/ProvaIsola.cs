@@ -71,11 +71,12 @@ namespace Arrg.Gioco
                     mio.PremiPerProva("copia codice");
                     Scrivi("codice negli appunti: " + Bene(Appunti.Testo == codice));
                     partita.vista.Fissa(g.world.ports.First(p => p.islandId == 1).dock, 34);
-                    partita.banco.linee |= Linee.Ingombri;
+                    partita.banco.linee |= Linee.Ingombri | Linee.Scansi;
                     partita.banco.velocita = 3;
                     mio.PremiPerProva("isola Difetti");
                     yield return new WaitForSecondsRealtime(3);
                     yield return Foto("6-da-vicino");
+                    if (Opzioni.Ha("soloscansi")) { Application.Quit(); yield break; }
                     mio.PremiPerProva("isola Serie");
                     yield return new WaitForSecondsRealtime(.4f);
                     (Banco.Ricorda.quante, Banco.Ricorda.quali, Banco.Ricorda.gente) = (120, 0, true);

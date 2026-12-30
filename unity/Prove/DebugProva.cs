@@ -66,6 +66,15 @@ static class DebugProva
         Passa(20);
         var testo = SaveText.Write(g.Save(), 0);
         Dice("si salva e si rilegge", SaveText.Read(testo, out _) != null);
+        {
+            var h = new Game(3); var io = h.Player; var porto = h.NearestPort();
+            for (var i = 0; i < 40; i++) h.Step(1 / 30.0);
+            h.SailTo(new Pt(io.x + 150, io.z + 90)); var meta = io.path[io.path.Count - 1];
+            for (var i = 0; i < 90; i++) h.Step(1 / 30.0);
+            var j = new Game(3, SaveText.Read(SaveText.Write(h.Save(), 0), out _).game);
+            Dice("la nave riprende la rotta", j.Player.path.Count > 0 && M.Distance(j.Player.path[j.Player.path.Count - 1], meta) < 3 && M.Distance(j.Player, io) < 2);
+            h.DockAt(porto.id); if (!io.docked) { j = new Game(3, SaveText.Read(SaveText.Write(h.Save(), 0), out _).game); Dice("e anche verso un porto", j.Player.dockPort == porto.id && !j.Player.docked && j.Player.path.Count > 0); }
+        }
             Dice("una partita nuova tiene le regole nuove delle isole", g.isles == Island.NewestRules && SaveText.Read(testo, out _).game.isles == Island.NewestRules);
             var vecchia = System.Text.RegularExpressions.Regex.Replace(testo, "\"isles\":\\s*\\d+,?", "");
             var ripresa = new Game(1, SaveText.Read(vecchia, out _).game);

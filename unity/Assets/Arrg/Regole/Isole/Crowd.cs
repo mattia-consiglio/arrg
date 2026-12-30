@@ -25,6 +25,16 @@ namespace Arrg.Regole.Isole
         public double push;
         /// <summary>Dove arriva l'attrezzo di chi lavora: gli altri ci girano attorno. Raggio 0 se non ne usa.</summary>
         public Disc sweep;
+        /// <summary>Quanto in fretta va e da che parte, misurato sui passi appena fatti: chi guarda avanti prevede da qui dove sarà tra poco.</summary>
+        internal double driftX, driftZ;
+        internal void Drift(double dx, double dz, double dt)
+        {
+            if (dt <= 0) return;
+            var quick = Math.Min(1, dt * 5);
+            driftX += (dx / dt - driftX) * quick; driftZ += (dz / dt - driftZ) * quick;
+        }
+        /// <summary>Dove sarà un suo cerchio tra `t` secondi, se continua così.</summary>
+        internal virtual Pt Later(int disc, double t) => new Pt(discs[disc].x + driftX * t, discs[disc].z + driftZ * t);
     }
 
     /// <summary>Nessuno entra mai dentro qualcun altro: ogni passo si chiede prima qui. Ce n'è uno per isola, perché due porti vicini usano le stesse strade.</summary>
@@ -254,6 +264,18 @@ namespace Arrg.Regole.Isole
                 foreach (var d in body.discs) (found = found ?? new List<(Pt, double)>()).Add((new Pt(d.x, d.z), d.r + elbows));
             }
             return found;
+        }
+
+        /// <summary>Chi c'è entro `far` metri, da tenere d'occhio guardando avanti.</summary>
+        internal void Near(Body me, Pt at, double far, List<Body> into)
+        {
+            into.Clear();
+            foreach (var body in bodies)
+            {
+                if (!Other(body, me)) continue;
+                double dx = body.discs[0].x - at.x, dz = body.discs[0].z - at.z, reach = far + (body is Wagon ? 5 : 0);
+                if (dx * dx + dz * dz < reach * reach) into.Add(body);
+            }
         }
 
         public bool Free(Body me, in Disc from, Pt to)

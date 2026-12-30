@@ -34,7 +34,19 @@ namespace Arrg.Regole
 
         // --- Scrittura ---
 
-        public static string Write(SavedGame game, double now) => Json.Map(("kind", Json.Of(Kind)), ("save", Body(game, now))).ToString();
+        public static string Write(SavedGame game, double now) => Later(game, now)();
+
+        /// <summary>Divide il lavoro in due: ciò che può cambiare si legge subito, il testo lo compone chi chiama la funzione, anche su un altro filo.</summary>
+        public static Func<string> Later(SavedGame game, double now)
+        {
+            var body = Body(game, now);
+            return () =>
+            {
+                var seas = body["seas"].Items;
+                for (var i = 0; i < seas.Count; i++) seas[i].fields["explored"] = Json.Of(Pack(game.seas[i].explored));
+                return Json.Map(("kind", Json.Of(Kind)), ("save", body)).ToString();
+            };
+        }
 
         static Json Numbers(string[] names, Func<int, double> value) => Json.Map(names.Select((name, i) => (name, Json.Of(value(i)))).ToArray());
         static Json Cargo(Goods g) => Numbers(goods, i => g.v[i]);
@@ -65,6 +77,8 @@ namespace Arrg.Regole
         {
             var json = Json.Map(("x", Json.Of(p.x)), ("z", Json.Of(p.z)), ("heading", Json.Of(p.heading)), ("hp", Json.Of(p.hp)), ("gold", Json.Of(p.gold)), ("level", Json.Of(p.level)), ("xp", Json.Of(p.xp)),
                 ("points", Points(p.points)), ("gear", Numbers(gears, i => p.gear[i])), ("cargo", Cargo(p.cargo)), ("mood", Json.Of(p.mood)), ("freeRespec", Json.Of(p.freeRespec)), ("dockPort", Json.Maybe(p.dockPort)));
+            if (p.goal is Pt to) json.fields["goal"] = Json.Map(("x", Json.Of(to.x)), ("z", Json.Of(to.z)));
+            if (p.goalPort != null) json.fields["goalPort"] = Json.Of(p.goalPort.Value);
             if (p.prefers != null) json.fields["prefers"] = Id(p.prefers);
             if (p.quota != null) json.fields["quota"] = Json.Of(p.quota.Value);
             return json;
@@ -98,7 +112,7 @@ namespace Arrg.Regole
                 ("version", Json.Of(Version)), ("opened", Json.Of(0)), ("at", Json.Of(now)), ("map", Json.Of((double)g.map)), ("isles", Json.Of(g.isles)), ("time", Json.Of(g.time)),
                 ("tally", Json.Map(("seconds", Json.Of(t.seconds)), ("sunk", Json.Of(t.sunk)), ("beasts", Json.Of(t.beasts)), ("conquered", Json.Of(t.conquered)), ("lost", Json.Of(t.lost)))),
                 ("seas", Json.List(g.seas.Select(s => Json.Map(("number", Json.Of(s.number)), ("map", Json.Of((double)s.map)), ("generated", Json.Of(s.generated)), ("beaten", Json.Of(s.beaten)),
-                    ("lairs", Json.List(s.lairs.Select(v => Json.Of(v)))), ("explored", Json.Of(Pack(s.explored))))))),
+                    ("lairs", Json.List(s.lairs.Select(v => Json.Of(v)))), ("explored", Json.Null))))),
                 ("armed", Json.Of(g.armed)), ("player", PlayerOf(p)), ("ports", Json.List(g.ports.Select(PortOf))),
                 ("missions", g.missions == null ? Json.Null : LogOf(g.missions)),
                 ("contacts", Json.List(g.contacts.Select(c => Json.Map(("id", Json.Of(c.id)), ("trust", Json.Of(c.contact.trust)), ("bought", Json.Of(c.contact.bought)), ("sold", Json.Of(c.contact.sold)), ("friend", Json.Of(c.contact.friend)), ("welcome", Json.Of(c.welcome)))))),
@@ -171,6 +185,8 @@ namespace Arrg.Regole
                     x = p["x"].Number(), z = p["z"].Number(), heading = p["heading"].Number(), hp = p["hp"].Number(Full), gold = p["gold"].Number(), level = p["level"].Int(), xp = p["xp"].Number(),
                     points = Points(p["points"], Category.Flagship, p["level"].Int()), gear = Levels(gears, p["gear"], new int[4]), cargo = Cargo(p["cargo"]), mood = p["mood"].Number(Data.StartingMood),
                     freeRespec = p["freeRespec"].Flag, dockPort = p["dockPort"].number == null ? (int?)null : p["dockPort"].Int(),
+                    goal = p["goal"]["x"].number is double gx && p["goal"]["z"].number is double gz ? new Pt(gx, gz) : (Pt?)null,
+                    goalPort = p["goalPort"].number == null ? (int?)null : p["goalPort"].Int(),
                     prefers = GoodOf(p["prefers"]), quota = p["quota"].number,
                 },
                 seas = save["seas"].Items.Select(s => new SavedSea

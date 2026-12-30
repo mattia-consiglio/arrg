@@ -86,6 +86,7 @@ namespace Arrg.Regole.Isole
         double behind = CatchUp, seen = double.NaN;
 
         public Crowd Crowd { get; }
+        public bool Foresight => land.Tidier;
 
         public Townsfolk(Quarter quarter, Land land, Crowd crowd, int day = 0)
         {
@@ -260,7 +261,12 @@ namespace Arrg.Regole.Isole
             if (!hour.rest) nightfall = clock;
             else foreach (var p in people) if (Late(p)) p.Dusk();
             Crowd.Untangle(this);
-            foreach (var p in people) p.Update(dt, this, live ? chip : null);
+            foreach (var p in people)
+            {
+                double x = p.x, z = p.z;
+                p.Update(dt, this, live ? chip : null);
+                p.Drift(p.x - x, p.z - z, dt);
+            }
         }
 
         // --- Il terreno ---

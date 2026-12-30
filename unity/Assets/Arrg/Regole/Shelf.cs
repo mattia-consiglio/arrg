@@ -42,12 +42,15 @@ namespace Arrg.Regole
             catch (FormatException) { return false; }
         }
 
-        public bool Save(SavedGame game, double now)
+        public bool Save(SavedGame game, double now) => Write(SaveText.Write(game, now));
+
+        /// <summary>Una partita già diventata testo: può scriverla un altro filo mentre il gioco va avanti.</summary>
+        public bool Write(string text)
         {
             if (Locked) return false;
             var next = At(Current + ".nuova");
             using (var file = new FileStream(next, FileMode.Create))
-            using (var to = new StreamWriter(file)) { to.Write(SaveText.Write(game, now)); to.Flush(); file.Flush(true); }
+            using (var to = new StreamWriter(file)) { to.Write(text); to.Flush(); file.Flush(true); }
             if (File.Exists(At(Current)))
             {
                 // Una copia al giorno, oltre a quella di un momento prima.

@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 namespace Arrg.Gioco
 {
     /// <summary>Le linee che si accendono sopra un'isola di prova.</summary>
-    [Flags] public enum Linee { Strade = 1, Sentieri = 2, Ingombri = 4, Ingressi = 8, Percorsi = 16, Difetti = 32 }
+    [Flags] public enum Linee { Strade = 1, Sentieri = 2, Ingombri = 4, Ingressi = 8, Percorsi = 16, Difetti = 32, Scansi = 64 }
 
     /// <summary>Il banco di prova: ciò che il debug tiene acceso. Ciò che cambia la partita vale solo sulla copia.</summary>
     public sealed class Banco
@@ -79,7 +79,7 @@ namespace Arrg.Gioco
             partita.vista.Torna();
         }
 
-        public static readonly Vector4 Strada = new Vector4(1, .62f, .05f, .8f), Sentiero = new Vector4(.9f, .88f, .7f, .5f), Porta = new Vector4(.1f, .85f, .2f, .95f), Percorso = new Vector4(.05f, .55f, 1, .85f), Difetto = new Vector4(1, .05f, .03f, .95f);
+        public static readonly Vector4 Strada = new Vector4(1, .62f, .05f, .8f), Sentiero = new Vector4(.9f, .88f, .7f, .5f), Porta = new Vector4(.1f, .85f, .2f, .95f), Percorso = new Vector4(.05f, .55f, 1, .85f), Scanso = new Vector4(.75f, .12f, 1, .95f), Difetto = new Vector4(1, .05f, .03f, .95f);
 
         /// <summary>Strade, sentieri, ingressi, percorsi e difetti dell'isola di prova.</summary>
         public void Linee_(Partita partita, Segni segni)
@@ -112,6 +112,7 @@ namespace Arrg.Gioco
                         segni.Disco(p, Mathf.Max(.45f, campo / 160), male ? Difetto : Porta, Y(p) + .25f);
                     }
             if ((linee & Linee.Percorsi) != 0) partita.gente.Percorsi(isola, (a, b) => Tratto(a, b, fine * 1.6f, Percorso, .42f));
+            if ((linee & Linee.Scansi) != 0) partita.gente.Prossimi(isola, (a, b) => Tratto(a, b, fine * 2.4f, Scanso, .5f));
             if ((linee & Linee.Ingombri) != 0 && campo < 90) partita.mari.Ostacoli(partita.vista.centro, Mathf.Min(30, campo * .8f), (p, y) => segni.Palla(Posto.Di(p, y + .15), .12f, Cosa));
             if ((linee & Linee.Difetti) != 0 && difetti != null)
                 foreach (var d in difetti)

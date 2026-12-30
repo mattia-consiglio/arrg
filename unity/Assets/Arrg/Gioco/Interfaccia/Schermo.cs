@@ -124,6 +124,7 @@ namespace Arrg.Gioco
         {
             if (s == null) return;
             SeguiFinestra();
+            SeguiPausa();
             TastiIsola();
             // Un punto dell'interfaccia vale quanto un punto dei telefoni; sul computer cresce con la finestra.
             var scala = Application.isMobilePlatform ? Mathf.Max(1, Screen.dpi / 160) : Mathf.Max(.8f, Screen.height / 1080f * 1.15f);
@@ -162,7 +163,7 @@ namespace Arrg.Gioco
         {
             if (partita.giro != null) return PannelloGiro();
             if (s.vista.libera) return PannelloFoto();
-            if (Banco.isola != null) return PannelloIsola();
+            if (Banco.isola != null) return pausa ? PannelloIsola().Append(MenuPausa()).ToArray() : PannelloIsola();
             var io = gioco.Player;
             var mio = gioco.Port;
             if (aperto == Pannello.Porto && (luogo == null || mondo.PortBy(luogo)?.owner != Owner.Player) || (aperto == Pannello.Nave || aperto == Pannello.Munizioni) && io == null) Chiudi();
@@ -201,6 +202,7 @@ namespace Arrg.Gioco
                 s.lontano != null ? Lontano() : null,
                 s.lezione ? Lezione() : null,
                 aiuto ? Aiuto() : null,
+                pausa ? MenuPausa() : null,
             };
         }
 

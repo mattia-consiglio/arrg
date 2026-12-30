@@ -220,6 +220,7 @@ namespace Arrg.Gioco
             if (Diretta(porto)) { Dici($"{(gioco.Player.docked ? "Sei già a" : "La nave va già a")} {NomePorto(porto)}"); return; }
             gioco.Disengage();
             gioco.DockAt(porto);
+            partita.SalvaPresto();
             Dici($"Si salpa verso {NomePorto(porto)}");
         }
         public void VaiQui(Pt p)
@@ -228,6 +229,7 @@ namespace Arrg.Gioco
             // Chi va in un punto preciso non vuole fermarsi a combattere.
             gioco.Disengage();
             gioco.SailTo(p);
+            partita.SalvaPresto();
             Dici("Si salpa verso quel punto");
         }
 

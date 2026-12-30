@@ -239,6 +239,15 @@ namespace Arrg.Gioco
             if (t.carretti != null) foreach (var c in t.carretti) Fila(c.Way);
         }
 
+        /// <summary>I prossimi metri di chi cammina: come intende scansare chi ha davanti.</summary>
+        public void Prossimi(Isola isola, Action<Pt, Pt> tratto)
+        {
+            if (!terre.TryGetValue(isola, out var t)) return;
+            foreach (var p in t.paesi)
+                if (p != null && p.pronto)
+                    foreach (var chi in p.gente.people) { Pt? prima = null; foreach (var q in chi.Short) { if (prima is Pt a) tratto(a, q); prima = q; } }
+        }
+
         /// <summary>Quanto è lontano il paesano più vicino.</summary>
         public double Vicino(Pt qui) => terre.Values.SelectMany(t => t.paesi).Where(t => t != null && t.pronto).SelectMany(t => t.gente.people).Where(p => !p.hidden).Select(p => M.Distance(new Pt(p.x, p.z), qui)).DefaultIfEmpty(99).Min();
 

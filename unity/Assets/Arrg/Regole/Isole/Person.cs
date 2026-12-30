@@ -73,6 +73,8 @@ namespace Arrg.Regole.Isole
         /// <summary>Qui si possono mettere i piedi?</summary>
         bool Dry(Pt p);
         Crowd Crowd { get; }
+        /// <summary>Chi cammina guarda qualche metro avanti e si scosta per tempo?</summary>
+        bool Foresight { get; }
     }
 
     /// <summary>Una persona: cammina, lavora e si scansa. Non sa nulla di come la si disegna.</summary>
@@ -245,19 +247,139 @@ namespace Arrg.Regole.Isole
             y += (ground.Floor(At) - y) * Math.Min(1, dt * 9);
         }
 
+        // --- Il percorso breve: i prossimi metri, rifatti di continuo guardando dove saranno gli altri ---
+
+        /// <summary>Quanti passi avanti si guarda e quanto è lungo ognuno; quante corsie per parte e quanto sono larghe; ogni quanti secondi si riguarda.</summary>
+        const int Ahead = 8, Lanes = 6;
+        const double Stage = 0.8, Lateral = 0.4, Glance = 0.35;
+        const double Blocked = 40;
+        readonly double[] plan = new double[Ahead + 1];
+        double planFrom, planLeft;
+        int planned;
+        /// <summary>Quanto rallentare perché davanti è chiuso: 1 va al suo passo.</summary>
+        double brake = 1;
+        [ThreadStatic] static List<Body> around;
+        [ThreadStatic] static double[] costs, before_;
+        [ThreadStatic] static int[] came;
+        [ThreadStatic] static List<(double dx, double dz, double both)> seen;
+
+        /// <summary>Quanto starà a destra della sua strada tra `s` metri di strada.</summary>
+        double Offset(double s)
+        {
+            var k = Math.Max(0, Math.Min(planned, (s - planFrom) / Stage));
+            var i = Math.Min(planned - 1, (int)k);
+            return plan[i] + (plan[i + 1] - plan[i]) * (k - i);
+        }
+        Pt Beside(double s, double right) { var (p, way) = course.At(s); return new Pt(p.x - Math.Cos(way) * right, p.z + Math.Sin(way) * right); }
+
+        /// <summary>I prossimi metri, da disegnare. Vuoto se non sta camminando.</summary>
+        public IEnumerable<Pt> Short
+        {
+            get
+            {
+                if (hidden || planned == 0 || act == null || act.kind != Act.Kind.To) yield break;
+                yield return At;
+                for (var i = 1; i <= planned; i++) if (planFrom + i * Stage > gone) yield return Beside(planFrom + i * Stage, plan[i]);
+            }
+        }
+
+        /// <summary>Sceglie, metro per metro, di quanto scostarsi dalla strada: vicino alla sua destra, lontano dalle cose, e dove gli altri non saranno quando ci arriva lui.</summary>
+        void Scout(IGround ground, double pace)
+        {
+            var width = Lanes * 2 + 1;
+            around = around ?? new List<Body>(); seen = seen ?? new List<(double, double, double)>();
+            costs = costs ?? new double[width]; before_ = before_ ?? new double[width];
+            came = came ?? new int[width * (Ahead + 1)];
+            planFrom = gone;
+            planned = Math.Min(Ahead, (int)Math.Ceiling((course.length - gone) / Stage));
+            brake = 1;
+            if (planned < 1) { planned = 0; return; }
+            ground.Crowd.Near(this, At, Ahead * Stage + 2.5, around);
+            // Nessuno in giro: basta la strada, senza fare conti.
+            if (around.Count == 0) { planned = 0; return; }
+            var (_, here) = course.At(gone);
+            var now = -Math.Cos(here) * asideX + Math.Sin(here) * asideZ;
+            plan[0] = now;
+            var mine = discs[0];
+            var first = -1.0;
+            for (var i = 1; i <= planned; i++)
+            {
+                var s = Math.Min(course.length, gone + i * Stage);
+                double rest = course.length - s, t = i * Stage / pace;
+                var like = Math.Min(1, rest / 2) * (Right + (luck - 0.5) * 0.8);
+                var least = double.MaxValue;
+                var (mid, way) = course.At(s);
+                double sideX = -Math.Cos(way), sideZ = Math.Sin(way);
+                seen.Clear();
+                foreach (var body in around)
+                    for (var d = 0; d < body.discs.Length; d++)
+                    {
+                        var q = body.Later(d, Math.Min(t, 4));
+                        double dx = q.x - mid.x, dz = q.z - mid.z, near = Lanes * Lateral + 0.35 + mine.r + body.discs[d].r;
+                        if (dx * dx + dz * dz < near * near) seen.Add((dx, dz, mine.r + body.discs[d].r));
+                    }
+                for (var k = 0; k < width; k++)
+                {
+                    var right = (k - Lanes) * Lateral;
+                    var cost = 0.5 * Math.Abs(right - like);
+                    // Alla fine si arriva giusti.
+                    if (Math.Abs(right) > rest + 0.25) { costs[k] = double.MaxValue; continue; }
+                    double lx = sideX * right, lz = sideZ * right;
+                    if (!ground.Dry(new Pt(mid.x + lx, mid.z + lz))) cost += k == Lanes ? 6 : 200;
+                    foreach (var (dx, dz, both) in seen)
+                    {
+                        double ex = dx - lx, ez = dz - lz, square = ex * ex + ez * ez;
+                        if (square > (both + 0.3) * (both + 0.3)) continue;
+                        var gap = Math.Sqrt(square) - both;
+                        // Più è lontano nel tempo, meno la previsione conta.
+                        cost += gap < 0 ? Blocked * (1 - i * 0.07) : (0.3 - gap) * 6;
+                    }
+                    var best = double.MaxValue;
+                    if (i == 1) { var turn = Math.Abs(right - now); best = turn > Stage * 1.2 ? 30 * turn : turn * turn; }
+                    else
+                        for (var j = Math.Max(0, k - 2); j <= Math.Min(width - 1, k + 2); j++)
+                        {
+                            if (before_[j] == double.MaxValue) continue;
+                            var turn = (k - j) * Lateral;
+                            var sum = before_[j] + turn * turn;
+                            if (sum < best) { best = sum; came[i * width + k] = j; }
+                        }
+                    costs[k] = best == double.MaxValue ? best : best + cost;
+                    least = Math.Min(least, costs[k]);
+                }
+                if (first < 0 && least >= Blocked * 0.6 && least < double.MaxValue) first = i * Stage;
+                (costs, before_) = (before_, costs);
+            }
+            var last = Lanes;
+            for (var k = 0; k < width; k++) if (before_[k] < before_[last]) last = k;
+            for (var i = planned; i >= 1; i--) { plan[i] = (last - Lanes) * Lateral; if (i > 1) last = came[i * width + last]; }
+            // Nessuna corsia libera: si rallenta prima di arrivarci, senza fermarsi del tutto.
+            if (first > 0) brake = Math.Max(0.6, Math.Min(1, (first - 0.4) / 1.6));
+        }
+
         double Advance(Act now, double dt, IGround ground, double aim)
         {
             var crowd = ground.Crowd;
             var walking = now.kind == Act.Kind.To;
             var pace = now.pace > 0 ? now.pace : (load.Any ? Laden : Walk) * (0.92 + luck * 0.16);
             var rest = course.length - gone;
+            var foresee = walking && ground.Foresight;
+            if (foresee)
+            {
+                if ((planLeft -= dt) <= 0) { Scout(ground, pace); planLeft = Glance * (0.8 + luck * 0.4); }
+                pace *= brake;
+            }
             // Si parte e ci si ferma in un paio di passi, non di colpo.
             speed = Math.Min(Math.Min(pace, speed + dt * Hurry), Math.Sqrt(2 * Hurry * rest) + 0.15);
             var step = Math.Min(rest, dt * speed);
             var (at, way) = course.At(gone + step);
             // Sui sentieri ognuno tiene la sua destra; ai capi si arriva giusti.
             double ax = 0, az = 0;
-            if (walking && gone > tight && ground.Open(new Pt(lineX, lineZ), way))
+            if (foresee && planned > 0)
+            {
+                { var wide = Offset(gone + 0.7); ax = -Math.Cos(way) * wide; az = Math.Sin(way) * wide; }
+            }
+            else if (walking && gone > tight && ground.Open(new Pt(lineX, lineZ), way))
             {
                 var wide = Math.Min(1, Math.Min(gone / 2, (course.length - gone) / 2)) * (Right + (luck - 0.5) * 0.8);
                 ax = -Math.Cos(way) * wide; az = Math.Sin(way) * wide;
@@ -542,6 +664,7 @@ namespace Arrg.Regole.Isole
             else { routine.MoveNext(); act = routine.Current; }
             hidden = act.kind == Act.Kind.Inside;
             gone = 0;
+            planned = 0; planLeft = 0; brake = 1;
             gesture = act.gesture;
             // Chi solleva comincia da terra, chi posa da in piedi.
             if (act.gesture == Gesture.Lift) beat = 0; else if (act.gesture == Gesture.Drop) beat = 0.5;

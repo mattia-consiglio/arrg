@@ -158,6 +158,8 @@ namespace Arrg.Regole
             vision.Look(Eyes(), Landfalls());
             if (seas != null) foreach (var s in seas) if (s.owed > 0) Away(s.owed, s.number);
             if (saved != null) missions.Resume(saved.missions);
+            if (saved?.player?.goalPort is int toward && world.PortBy(toward) != null) DockAt(toward);
+            else if (saved?.player?.goal is Pt goal && Player != null) SailTo(goal);
             if (saved != null) foreach (var b in saved.wreck) { b.id = world.nextId++; world.barrels.Add(b); }
             if (!missions.log.met.Contains("affonda")) PlaceFirstPrey();
         }
@@ -243,6 +245,8 @@ namespace Arrg.Regole
                 gear = (int[])ship.gear.Clone(), cargo = ship.cargo.Copy(), mood = ship.mood, freeRespec = ship.freeRespec, prefers = ship.prefers, quota = ship.quota,
                 // Conta solo se è già in porto, non se ci sta andando.
                 dockPort = ship.docked ? ship.dockPort : null,
+                goalPort = ship.docked ? null : ship.dockPort,
+                goal = ship.docked || ship.chasing || ship.path.Count == 0 ? (Pt?)null : ship.path[ship.path.Count - 1],
             };
             foreach (var p in world.ports)
                 if (p.owner == Owner.Player || p.Level(WorksId.Store) > 1 || p.Level(WorksId.Work) > 1 || p.Level(WorksId.Step) > 0)

@@ -14,7 +14,7 @@ namespace Arrg.Gioco
     /// <summary>Tiene insieme il gioco: fa avanzare le regole, le disegna, ascolta le dita e salva.</summary>
     public sealed partial class Partita : MonoBehaviour
     {
-        const float Fotogramma = .1f, Passo = 1 / 30f, OgniQuanto = 10;
+        const float Fotogramma = .1f, Passo = 1 / 30f, OgniQuanto = 5;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Avvia()
@@ -130,6 +130,7 @@ namespace Arrg.Gioco
             nuvole.transform.SetParent(transform, false);
             nuvole.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
             nuvole.AddComponent<MeshRenderer>().sharedMaterial = catalogo.nuvole;
+            if (Banco.isola == null && giro == null) SaveText.Later(gioco.Save(), Adesso()); // la prima volta è più lenta: si fa qui, mentre si carica
             Applica();
             gameObject.AddComponent<Etichetta>().partita = this;
             gameObject.AddComponent<Schermo>().partita = this;
@@ -407,17 +408,41 @@ namespace Arrg.Gioco
                 mari.Stendi(gioco, vista.centro);
             }
             if (e.type == EventType.Respawn) vista.segue = true;
+            // Ciò che conta si salva subito, il resto entro pochi secondi.
             if (e.type == EventType.Conquered || e.type == EventType.Lost || e.type == EventType.Opened) salva = 0;
+            else if (e.type == EventType.LevelUp || e.type == EventType.Built || e.type == EventType.ShipSold || e.type == EventType.BossBeaten || e.type == EventType.Loot || e.type == EventType.Collected || e.type == EventType.Respawn) SalvaPresto();
         }
 
         // --- Salvataggio ---
+
+        /// <summary>Un ordine appena dato si salva quasi subito, ma una volta sola se ne arrivano tanti.</summary>
+        public void SalvaPresto() => salva = Mathf.Min(salva, .4f);
 
         public void Salva()
         {
             salva = OgniQuanto;
             if (Opzioni.Ha("foto") || cambia || giro != null || Banco.isola != null) return;
-            scaffale.Save(gioco.Save(), Adesso());
+            // Il testo si prepara qui, dove la partita è ferma; sul disco lo scrive un altro filo, così lo schermo non si blocca.
+            var da = Time.realtimeSinceStartupAsDouble;
+            var foto = gioco.Save();
+            var mezzo = Time.realtimeSinceStartupAsDouble;
+            var testo = SaveText.Later(foto, Adesso());
+            costo.Add(((float)(mezzo - da) * 1000, (float)(Time.realtimeSinceStartupAsDouble - mezzo) * 1000));
+            scrive = scrive.ContinueWith(_ =>
+            {
+                try { if (scaffale.Write(testo())) (salvata, errore) = (DateTime.Now, null); else errore = "questa partita viene da una versione più nuova del gioco"; }
+                catch (Exception e) { errore = e.Message.TrimEnd('.'); }
+            });
         }
+
+        System.Threading.Tasks.Task scrive = System.Threading.Tasks.Task.CompletedTask;
+        /// <summary>Quando è stata scritta l'ultima volta, e perché non ci si è riusciti.</summary>
+        public DateTime? salvata { get; private set; }
+        public string errore { get; private set; }
+        /// <summary>I millisecondi spesi a preparare ogni salvataggio, prima la copia della partita e poi il testo.</summary>
+        internal readonly System.Collections.Generic.List<(float copia, float testo)> costo = new System.Collections.Generic.List<(float, float)>();
+        /// <summary>Aspetta che l'ultimo salvataggio sia sul disco, e dice se è andato bene.</summary>
+        public bool Scritta() { scrive.Wait(5000); return scrive.IsCompleted && errore == null; }
 
         double lasciata;
         void OnApplicationPause(bool via)
@@ -425,7 +450,7 @@ namespace Arrg.Gioco
             if (gioco == null) return;
             if (giro != null) { giro.Uscito(); return; }
             if (Banco.isola != null) return;
-            if (via) { Salva(); lasciata = Adesso(); return; }
+            if (via) { Salva(); Scritta(); lasciata = Adesso(); return; }
             if (lasciata <= 0) return;
             var secondi = (Adesso() - lasciata) / 1000;
             lasciata = 0;
@@ -447,6 +472,7 @@ namespace Arrg.Gioco
         public void CambiaPartita(bool nuova)
         {
             Salva();
+            Scritta();
             scaffale.Swap(nuova);
             if (nuova) Sessione.DimenticaIgnorate();
             Riavvia();
@@ -490,6 +516,7 @@ namespace Arrg.Gioco
         void Riavvia()
         {
             cambia = true;
+            Scritta(); // la scena nuova legge da qui
             var scena = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
             Destroy(gameObject);
             UnityEngine.SceneManagement.SceneManager.LoadScene(scena);
@@ -498,6 +525,6 @@ namespace Arrg.Gioco
         bool cambia;
         static void Riparti(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m) { UnityEngine.SceneManagement.SceneManager.sceneLoaded -= Riparti; Avvia(); }
         void OnDestroy() { effetti?.Libera(); acqua?.Libera(); }
-        void OnApplicationQuit() { if (gioco != null) Salva(); }
+        void OnApplicationQuit() { if (gioco != null) { Salva(); Scritta(); } }
     }
 }
