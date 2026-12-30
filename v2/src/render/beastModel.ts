@@ -287,7 +287,7 @@ const MODELS: Record<BeastId, (s: Sculpture) => void> = {
 		const rod = path([[0, 15, 3], [0, 23, 4], [0, 28.5, 12], [0, 26, 20], [0, 22, 23]])
 		const sway = (t: number): P => [t * 1.1, 0.4, t]
 		s.limb(rod, t => 0.95 - t * 0.55, t => blend(plum, rgb(0xa58bb0), t), { sides: 8, steps: 34, sway })
-		s.ball([0, 20.4, 23.4], [2.1, 2.4, 2.1], t => blend(rgb(0xffb43a), rgb(0xfffbd8), clamp(0.5 + t * 0.5)), { res: 12, grain: 0, light: 0.35, gloss: 1.2, sway: sway(1) })
+		s.ball([0, 20.4, 23.4], [2.1, 2.4, 2.1], t => blend(rgb(0x1fa8b4), rgb(0xd6fff4), clamp(0.5 + t * 0.5)), { res: 12, grain: 0, light: 0.35, gloss: 1.2, sway: sway(1) })
 		for (let i = 0; i < 7; i++) {
 			const a = (i / 7) * TAU
 			s.limb(path([[0, 19, 23.4], [Math.sin(a) * 2.4, 16.6, 23.4 + Math.cos(a) * 2.4], [Math.sin(a) * 1.8, 13.6, 23.4 + Math.cos(a) * 1.8]]), t => 0.24 - t * 0.16, () => rgb(0xffd766), { sides: 5, steps: 8, grain: 0, light: 0.9, sway: t => [1.1 + t * 0.7, 0.4 + a, 1] })
@@ -454,4 +454,4 @@ export const beastHeight = (kind: BeastId, level: number) => HEIGHT[kind] * beas
 /** Chi fa luce di notte, e di che colore. */
 /** La lanterna della rana pescatrice, che di notte resta accesa. */
 export const LURE: Partial<Record<BeastId, [number, number, number]>> = { angler: [0, 20.4 * UNIT + LIFT.angler!, 23.4 * UNIT] }
-export const GLOWS: Partial<Record<BeastId, number>> = { jelly: 0x4fd8f0, angler: 0xffe36a, kraken: 0xff5a2a }
+export const GLOWS: Partial<Record<BeastId, number>> = { jelly: 0x4fd8f0, angler: 0x2fe8cf, kraken: 0xff5a2a }

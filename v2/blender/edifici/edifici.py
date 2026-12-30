@@ -386,15 +386,24 @@ def fonderia(A, seme=1):
     s.tondo([(2.66, -.3), (2.6, .8), (2.35, 1.), (1.35, 6.0), (1.6, 6.5), (1.6, 7.3)], 0x94705c, MATTONI, s.lati(96, 18), (-2, -.4), .6, tinte=T); s.bocca((-2, 7.3, -.4), 1.6, 1.15); [s.pal((-2, y, -.4), [(2.55 - y * .2 + .02, 0), (2.55 - y * .2 + .04, .02), (2.51 - y * .2 + .04, .2), (2.51 - y * .2 + .02, .22)], FERRAIO, FERRO, s.lati(96, 18), tappi=False) for y in (2.4, 4.4)]
     with s.at(-2, .1, 2.0): s.focolare(1.3, 1.3)
     c = 0x6d665e
-    for e in (-1, 1): s.trave((-2 + e * .27, .62, 2.5), (-2 + e * .27, .26, 4.3), .14, .28, c, CONCIO)
-    s.trave((-2, .46, 2.5), (-2, .12, 4.3), .44, .10, 0x2a2422, CONCIO); s.trave((-2, .54, 2.5), (-2, .19, 4.3), .28, .05, kind=LISCIO, **s.rovente(0xff8a2a, 0x3d3937)); s.spento or s.lume((-2, .8, 3.6), 1.6, (1., .40, .10))
-    for z in (2.9, 3.7): s.box((-2, -.3, z), (.9, .55, .3), c, MURO)
-    s.box((-2, 0, 4.42), (3.1, .08, .5), 0x2a2422, CONCIO); s.box((-2, .08, 4.42), (2.92, .05, .3), kind=LISCIO, smusso=0, **s.rovente(0xff7a1c, 0x3d3937)); s.box((-2, 0, 4.72), (3.3, .22, .12), c, CONCIO); [s.box((x, 0, 4.42), (.14, .22, .6), c, CONCIO) for x in (-3.55, -.45)]
+    # la colata, come negli altiforni veri: un solo letto di ferro che scende dal forno, si apre nella barra ed entra negli stampi dai varchi
+    vivo, tiepido, nero = s.rovente(0xff8a2a, 0x3d3937), s.rovente(0x6a1406, 0x7f848b), 0x2a2422; FUSO = 48 if A and not s.spento else LISCIO; ferro = lambda c, m, w: s.box(c, m, kind=FUSO, smusso=0, **w)
+    for e in (-1, 1): s.trave((-2 + e * .27, .60, 2.2), (-2 + e * .27, .15, 4.26), .14, .28, c, CONCIO)
+    s.trave((-2, .47, 2.0), (-2, .05, 4.30), .44, .10, nero, CONCIO); s.trave((-2, .545, 1.9), (-2, .108, 4.34), .40, .05, kind=FUSO, **vivo); s.spento or s.lume((-2, .8, 3.6), 1.6, (1., .40, .10)); s.spento or s.lume((-2.7, .55, 4.7), .9, (1., .36, .08))
+    for z in (2.9, 3.7): s.box((-2, -.3, z), (.9, .55 if z < 3 else .42, .3), c, MURO)
+    s.box((-2, 0, 4.44), (3.3, .08, .56), nero, CONCIO); ferro((-2, .08, 4.44), (2.96, .05, .34), vivo)
+    for x, w in ((-2.94, 1.34), (-1.06, 1.34)): s.box((x, 0, 4.22), (w, .24, .12), c, CONCIO, lungo=2)  # la sponda dietro si apre dove arriva il canale
+    for x in (-3.55, -.45): s.box((x, 0, 4.44), (.14, .24, .56), c, CONCIO)
+    for i in range(5): x, w = -3.28 + i * .64, .44; x, w = (x - .06, .32) if i == 0 else (x + .06, .32) if i == 4 else (x, w); s.box((x, 0, 4.68), (w, .24, .14), c, CONCIO)
     s.box((-2, -.08, 5.45), (3.3, .12, 1.4), 0x8a7458, TERRA)
-    for x in (-3.28, -2.64, -2., -1.36, -.72): s.box((x, 0, 5.45), (.1, .24, 1.25), c, CONCIO, lungo=2)
-    for i in range(4):  # i lingotti nelle forme: i primi sono ancora roventi
-        for k in range(3): 
-            for j in range(3): x, z = -2.96 + i * .64 + (k - 1) * .142, 5.45 + (j - 1) * .37; caldo = i < 2; s.box((x, .04, z), (.125, .10, .34), kind=LISCIO if caldo and not s.spento else FERRO, smusso=.02, lungo=2, **(s.rovente(0xff6a1a if i == 0 else 0x6a1406, 0x7f848b) if caldo else dict(c=0x8a8f96)))
+    for x in (-3.28, -2.64, -2., -1.36, -.72): s.box((x, 0, 5.45), (.1, .24, 1.4), c, CONCIO, lungo=2)
+    for i in range(4):
+        x0 = -2.96 + i * .64; s.box((x0, 0, 4.68), (.22, .075, .16), nero, CONCIO)
+        if i == 0: ferro((x0, .06, 4.70), (.20, .066, .30), vivo); ferro((x0, .03, 5.44), (.54, .088, 1.32), vivo); continue  # si sta riempiendo
+        if i == 1: ferro((x0, .06, 4.76), (.20, .058, .14), tiepido); ferro((x0, .03, 5.44), (.50, .055, 1.28), tiepido)  # pieno, si raffredda
+        s.box((x0, .06, 4.655), (.27, .30, .025), 0x4a4542, FERRO, smusso=.005); s.box((x0, .34, 4.655), (.09, .05, .05), 0x4a4542, FERRO, smusso=.01)  # la paratoia chiude il varco
+        for k in range(3):
+            for j in range(3): x, z = x0 + (k - 1) * .142, 5.45 + (j - 1) * .37; caldo = i == 1; s.box((x, .04, z), (.125, .10, .34), kind=LISCIO if caldo and not s.spento else FERRO, smusso=.02, lungo=2, **(tiepido if caldo else dict(c=0x8a8f96)))
     with s.at(3.1, 0, -.2): tettoia(s, 4.6, 4.2, 2.9, 0x51535a); s.tronco((-.6, 0, .8), (-.6, .55, .8), .33, 0x6a5039); s.incudine((-.6, .55, .8)); s.lanterna((0, 2.05, 2.1)); s.corda_((0, 2.6, 2.1), (0, 2.8, 2.1), .012); [s.box((1.2 + (k % 3) * .2, .02 + (k // 6) * .11, -.9 + (k // 3 % 2) * .42), (.16, .10, .38), 0x7d828a, FERRO, smusso=.02, lungo=2) for k in range(18)]
     r = np.random.RandomState(2); [s.sassi([(-5.0 + r.normal(0, .45), .07 + r.rand() * .4 * (i > 9), 2.8 + r.normal(0, .5), r.uniform(.14, .30))], 0x6f7a84 if i % 3 else 0xb07a4e) for i in range(34 if A else 12)]; return s
 

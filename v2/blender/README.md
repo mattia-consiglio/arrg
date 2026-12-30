@@ -38,3 +38,23 @@ blender -b --python comune/filmato.py -- faro quadri w=1600 h=900
 `fogli.py` riduce la simulazione a un foglio di trentadue figurine per fuoco: nel gioco (`v2/src/render/fireSheet.ts`) ogni fuoco è un solo rettangolo. `filmato.py` fa i video: `faro` e `nave`.
 
 Un file `.bin` è una testata JSON seguita dai numeri, già pronti per la scheda grafica. Chi si muove porta con sé sedici momenti del movimento più la posa ferma: lo shader passa dall'uno all'altro, senza ossa. La parte `luci` di notte splende sopra il buio.
+
+## Attacchi dei mostri
+
+`mostri/attacco.py` mette kraken, polpo, pescatrice e serpente contro l'ammiraglia, in quattro fasi. Le braccia hanno lunghezza fissa, partono dal corpo e girano attorno a scafo e alberi.
+
+```
+blender -b --factory-startup --python v2/blender/mostri/attacco.py -- kraken cartella [fasi=0,1,2,3] [notte] [w=1400 h=1050 campioni=96]
+```
+
+Con `prova` al posto delle immagini dice di quanto ogni braccio entra nella nave; con `leggero` scrive `<mostro>_attacco.bin`: sedici pose, più il movimento dello scafo.
+
+## Altri motori di gioco
+
+`comune/unity.py` trasforma i `.bin` leggeri in `.glb` con tre livelli per la distanza. Prima spariscono le parti interne e i pezzetti, poi resta la sagoma; i vetri accesi ci sono sempre. Un pezzo si semplifica solo se non si apre e non perde i suoi colori.
+
+```
+blender -b --factory-startup --python v2/blender/comune/unity.py -- cartella v2/src/render/fine
+```
+
+Accanto ai modelli scrive `modelli.json`: triangoli per livello, ingombro, materie, luci, fuochi e animazioni.

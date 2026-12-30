@@ -65,7 +65,7 @@ const silhouette = (shader: Shader) => {
 	pictured(shader)
 	shader.fragmentShader = shader.fragmentShader
 		.replace('#include <common>', `#include <common>\nvarying vec2 vGrain;\nflat varying float vKind;`)
-		.replace('void main() {', `${CUT}\nvoid main() {\nint kind = int(vKind + 0.5);\ncut(kind, vGrain);`)
+		.replace('void main() {', `${CUT}\nvoid main() {\nint kind = int(vKind + 0.5);\n// 30 è la pelle tesa delle pinne, 31 le squame cangianti: la figura è quella della pelle e delle squame.\nbool iridescent = kind == 31;\nkind = kind == 30 ? 29 : iridescent ? 25 : kind;\ncut(kind, vGrain);`)
 }
 const surface = (shader: Shader) => {
 	silhouette(shader)
@@ -97,6 +97,18 @@ const surface = (shader: Shader) => {
 			float turned = length(tilt) / max(abs(area), 1e-9);
 			tilt *= leaf ? 1.1 * length(slope) / max(turned, 1e-6) : kind == 5 ? 0.25 : 1.5;
 			normal = normalize(abs(area) * normal - tilt + vec3(0.0, 0.0, 1e-9));`,
+		)
+		.replace(
+			'#include <lights_phong_fragment>',
+			`#include <lights_phong_fragment>
+			// Il cangiante è solo nel riflesso: verde di fronte, blu e viola dove la pelle gira via. Il ventre, meno verde, non brilla.
+			if (iridescent) {
+				float away = 1.0 - abs(normal.z);
+				vec3 hue = mix(vec3(0.10, 0.95, 0.35), vec3(0.04, 0.50, 1.0), smoothstep(0.2, 0.6, away));
+				hue = mix(hue, vec3(0.55, 0.16, 1.0), smoothstep(0.6, 0.95, away));
+				material.specularColor = mix(material.specularColor, hue * 1.5, smoothstep(0.55, 0.40, vColor.r / max(vColor.g, 1e-4)));
+				material.specularShininess = 14.0;
+			}`,
 		)
 		.replace(
 			'#include <emissivemap_fragment>',
