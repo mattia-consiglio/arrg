@@ -76,6 +76,11 @@ namespace Arrg.Gioco
                 var r = m.piano.AddComponent<MeshRenderer>();
                 r.sharedMaterial = m.acqua;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                // Oltre le mura il mare continua, un po' più in basso: da un varco chiuso non si deve vedere il vuoto.
+                var oltre = UnityEngine.Object.Instantiate(m.piano, m.piano.transform);
+                oltre.transform.localPosition = new Vector3(0, -1.5f, 0);
+                oltre.GetComponent<MeshRenderer>().sharedMaterial = new Material(m.acqua);
+                oltre.transform.localScale = new Vector3(1.6f, 1, 1.6f);
                 mari.Add(m);
             }
             Avvia(qui);

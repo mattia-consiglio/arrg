@@ -125,7 +125,7 @@ namespace Arrg.Gioco
             }
             foreach (var id in moti.Keys.Where(id => !vivi.Contains(id)).ToList()) moti.Remove(id);
             Barili(vista, folla, acqua);
-            Colpi(segni, dt, vista.Mappa < .5f);
+            Colpi(segni, dt, vista.Mappa < .5f, vista.Campo);
             DisegnaAcidi();
             Affondano(dt, folla, acqua, cielo, vista.Mappa < .5f);
         }
@@ -372,8 +372,10 @@ namespace Arrg.Gioco
 
         static readonly Vector4 Ferro = Posto.Lineare(0x1b1c20), Veleno = Posto.Lineare(0xa4e04a);
 
-        void Colpi(Segni segni, float dt, bool vicino)
+        void Colpi(Segni segni, float dt, bool vicino, float campo)
         {
+            // Da lontano le palle si ingrandiscono per vederle, da vicino tornano quasi vere.
+            var palla = Mathf.Lerp(.16f, .5f, Mathf.InverseLerp(12, 50, campo));
             foreach (var colpo in gioco.world.shots)
             {
                 if (colpo.delay > 0) continue;
@@ -383,7 +385,7 @@ namespace Arrg.Gioco
                 var veleno = colpo.look == HitLook.Venom;
                 var y = da.y * (1 - t) + Mathf.Sin(t * Mathf.PI) * (veleno ? (float)colpo.flight * .7f : 1.5f + (float)colpo.flight * 3.2f) + .4f * t;
                 var qui = new Vector3(Mathf.Lerp(da.x, a.x, t), y, Mathf.Lerp(da.z, a.z, t));
-                if (!veleno) { segni.Palla(qui, .5f, Ferro); if (vicino) effetti.Scia(qui, dt); continue; }
+                if (!veleno) { segni.Palla(qui, palla, Ferro); if (vicino) effetti.Scia(qui, dt); continue; }
                 if (!vicino) { segni.Palla(qui, 1.4f, Veleno); continue; }
                 var chi = gioco.world.ShipBy(colpo.fromId);
                 var grande = .72f * Mathf.Sqrt((float)(Data.ShipLength(chi?.level ?? 8) / Data.ShipLength(1)));

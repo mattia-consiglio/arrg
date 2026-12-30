@@ -7,7 +7,7 @@ namespace Arrg.Gioco
     /// <summary>Le rotte dei mercantili e le zone di mare da tenere d'occhio.</summary>
     public sealed partial class Partita
     {
-        static readonly Vector4 Sicura = Con(0xa8f0c0, .9f), Rischiosa = Con(0xff7a55, .95f), Spiata = Con(0xffb9a6, .8f), Nascosto = Con(0xe0402a, .2f), Bordo = Con(0xe0402a, .9f), Pericolo = Con(0xff5a3c, .13f);
+        static readonly Vector4 Sicura = Con(0xa8f0c0, .9f), Rischiosa = Con(0xff7a55, .95f), Spiata = Con(0xffb9a6, .8f), Nascosto = Con(0xe0402a, .2f), Bordo = Con(0xe0402a, .9f), Pericolo = Con(0xff5a3c, .13f), Ombra = Con(0x0c2a3c, .7f);
         const int MassimoTrattini = 1600;
 
         void RotteSulMare()
@@ -35,6 +35,8 @@ namespace Arrg.Gioco
                         var p = new Pt(da.x + (a.x - da.x) * resto / lungo, da.z + (a.z - da.z) * resto / lungo);
                         if (!mappa && !vista.Inquadra(p)) continue;
                         n++;
+                        // Un bordo scuro sotto: sull'acqua bassa il chiaro da solo si perde.
+                        if (mappa) segni.Trattino(p, grande * 3, Ombra, y - .05f);
                         segni.Trattino(p, grande * 2, colore ?? (gioco.fleet.Risky(p) ? Rischiosa : Sicura), y);
                     }
                     resto -= lungo;

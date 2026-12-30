@@ -49,6 +49,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .quadro > .icona { margin: 0; }
 .segno { width: 38px; min-height: 38px; height: 38px; }
 .chiudi { margin-left: 6px; }
+.testata > .chiudi { margin-left: auto; }
 .avviso { position: absolute; right: -5px; top: -6px; width: 18px; height: 18px; border-radius: 9px; background-color: var(--rosso); color: #ffffff; font-size: 12px; -unity-text-align: middle-center; margin: 0; }
 .legame { min-height: 26px; padding: 0 6px; margin: 0; align-self: flex-start; border-bottom-width: 1.5px; }
 
@@ -98,7 +99,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .palle { background-color: rgba(243, 228, 193, 0.94); }
 .poche { background-color: var(--rosso); }
 .poche Label { color: #fff1c9; }
-.missione { position: absolute; left: 350px; top: 6px; max-width: 360px; }
+.missione { position: absolute; left: 372px; top: 6px; max-width: 360px; }
 .traguardo { background-color: rgba(243, 228, 193, 0.94); flex-shrink: 1; min-height: 44px; margin: 0; }
 .traguardo > .nome { min-width: 60px; }
 .missione > .fuoco { margin-left: 8px; }

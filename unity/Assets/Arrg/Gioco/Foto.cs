@@ -94,11 +94,13 @@ namespace Arrg.Gioco
             var origine = Chart.OriginOf(1);
             var lato = Chart.SidesOf(1).First();
             var varco = new Pt(origine.x + lato.dx * Chart.Pitch / 2 + (lato.dx == 0 ? Chart.Gates[0] : 0), origine.z + lato.dz * Chart.Pitch / 2 + (lato.dz == 0 ? Chart.Gates[0] : 0));
+            var fuori = Chart.SidesOf(1).FirstOrDefault(s => !gioco.shores.Any(c => c.sea.info.number == s.beyond));
+            var chiuso = new Pt(origine.x + fuori.dx * Chart.Pitch / 2 + (fuori.dx == 0 ? Chart.Gates[0] : 0), origine.z + fuori.dz * Chart.Pitch / 2 + (fuori.dz == 0 ? Chart.Gates[0] : 0));
             var viste = new (string nome, Pt dove, float campo, int ora, bool mappa)[]
             {
                 ("porto", mio.dock, 46, 11, false), ("isola", gioco.world.islands[0].center, 95, 9, false), ("vicino", new Pt(mio.dock.x - 14 * System.Math.Sin(mio.dockHeading), mio.dock.z - 14 * System.Math.Cos(mio.dockHeading)), 14, 15, false),
                 ("mare", gioco.Player.At, 30, 12, false), ("tramonto", mio.dock, 60, 20, false), ("notte", mio.dock, 46, 23, false), ("faro", faro?.At ?? mio.dock, 60, 23, false), ("mappa", mio.dock, 700, 12, true),
-                ("varco", varco, 110, 10, false), ("varconotte", varco, 110, 23, false), ("pranzo", mio.dock, 34, 12, false),
+                ("varco", varco, 110, 10, false), ("varconotte", varco, 110, 23, false), ("pranzo", mio.dock, 34, 12, false), ("varcochiuso", chiuso, 110, 10, false),
             };
             var solo = Opzioni.Testo("viste")?.Split(',');
             var testo = new StringBuilder($"{SystemInfo.graphicsDeviceName} {SystemInfo.graphicsDeviceType} {Screen.width}x{Screen.height}\n");
