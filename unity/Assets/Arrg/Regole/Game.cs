@@ -983,7 +983,7 @@ namespace Arrg.Regole
             var berth = Quay.BerthAt(world.islands, port, ship);
             if (!Elbows(ship, ship) && world.ships.Exists(o => o != ship && o.speed == 0 && M.Distance(o, berth) < Data.RadiusOf(o) + Data.RadiusOf(ship))) return;
             var inLine = Math.Abs(Quay.FromPier(port, ship).side - Quay.FromPier(port, berth).side) < 0.3;
-            var to = inLine || Quay.BesidePier(port, ship) ? berth : Quay.ApproachTo(port, ship, Quay.OpenSide(world.islands, port));
+            var to = Quay.Solid ? Quay.WayIn(world.islands, port, ship, berth) : inLine || Quay.BesidePier(port, ship) ? berth : Quay.ApproachTo(port, ship, Quay.OpenSide(world.islands, port));
             var d = M.Distance(ship, to);
             if (d < 0.01) return;
             var part = Math.Min(1, step / d);
@@ -1039,6 +1039,14 @@ namespace Arrg.Regole
                 foreach (var ship in ships)
                 {
                     if (ship.category == Category.Tower) continue;
+                    if (Quay.Solid && !ship.IsBeast)
+                        foreach (var port in world.ports)
+                        {
+                            var deep = Quay.PierOverlap(port, ship, out var way);
+                            if (deep <= 0) continue;
+                            ship.x += way.x * deep;
+                            ship.z += way.z * deep;
+                        }
                     foreach (var island in world.islands)
                     {
                         if (M.Distance(island.center, ship) > island.radius + 3) continue;

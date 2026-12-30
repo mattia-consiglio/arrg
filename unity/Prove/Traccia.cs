@@ -60,7 +60,9 @@ namespace Prove
             foreach (var v in o) output.Write(v);
         }
 
-        static void Command(Game game)
+        internal static void Seed(int seed) => dice = seed * 101 + 5;
+
+        internal static void Command(Game game)
         {
             var w = game.world;
             var p = game.Player;
