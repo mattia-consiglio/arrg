@@ -264,10 +264,11 @@ class Nave:
                     else: disco(.1, .02, rgb(DORATO), ORO); disco(.068, .03, rgb(PANE), VETRO); disco(.068, .032, rgb(PANE), VETRO, 'luci')
 
     # --- ponti ---
-    def tavolato(s, a, b, piano, dove='ponti'):
+    def tavolato(s, a, b, piano, dove='ponti', muro=None):
         f = lambda t, x: s.ponte + piano * PIANO + s.insell(t) + (1 - (x / s.B) ** 2) * .05
+        stretto = lambda w, t: w if muro is None else np.where(np.asarray(t) < muro, np.minimum(w, s.largo(muro, s.ponte + piano * PIANO + s.insell(muro)) - .03), w)  # dove il ponte raggiunge la parete non esce dal fianco
         if not s.A:
-            q = np.r_[a, s.st[(s.st > a + .004) & (s.st < b - .004)], b]; T, U = np.meshgrid(q, lin(-1, 1, 5)); w = np.maximum(0, s.largo(T, s.ponte + piano * PIANO + s.insell(T)) - .045); X = U * w
+            q = np.r_[a, s.st[(s.st > a + .004) & (s.st < b - .004)], b]; T, U = np.meshgrid(q, lin(-1, 1, 5)); w = stretto(np.maximum(0, s.largo(T, s.ponte + piano * PIANO + s.insell(T)) - .045), T); X = U * w
             y = f(T, X); s.c.griglia(pt(X, y, s.z(T) + s.slancio(T, y)), rgb(PONTE), LEGNO, grana=np.stack([T * s.L, X], -1) * s.gs, verso=(0, 1, 0)); return
         w = max(.05, .2 * s.m) if s.liv > 1 else .14; n = int(s.B / w) + 1; long = 6 * s.m / s.L; gap = .003
         for i in range(-n, n):
@@ -275,7 +276,7 @@ class Nave:
             while k < b:
                 t0, t1 = max(a, k) + gap / s.L, min(b, k + long) - gap / s.L; k += long
                 if t1 - t0 < .004: continue
-                ts = lin(t0, t1, max(3, int((t1 - t0) / .012))); w2 = s.largo(ts, s.ponte + piano * PIANO + s.insell(ts)) - .065
+                ts = lin(t0, t1, max(3, int((t1 - t0) / .012))); w2 = stretto(s.largo(ts, s.ponte + piano * PIANO + s.insell(ts)) - .065, ts)
                 xa, xb = clamp(x0, -w2, w2), clamp(x1, -w2, w2)
                 ok = xb - xa > .004
                 if not ok.any(): continue
@@ -285,7 +286,7 @@ class Nave:
                 G = [pt(x, f(ts, x) + d, s.z(ts) + s.slancio(ts, s.ponte + piano * PIANO)) for x, d in ((xa, -.02), (xa, -ch), (xa + ch, 0), (xb - ch, 0), (xb, -ch), (xb, -.02))]
                 s.c.loft(np.stack(G), tono * s.rng.uniform(.9, 1.08) * (1 + s.rng.uniform(-.03, .03, 3)), LEGNO, s.rng.uniform(0, 60, 2), verso=[V(-9, 0, 0), V(-1, 1, 0), V(0, 1, 0), V(1, 1, 0), V(9, 0, 0)], dove=dove)
         # la stoppa incatramata tra una tavola e l'altra
-        ts = np.r_[a, s.st[(s.st > a + 1e-4) & (s.st < b - 1e-4)], b]; T, U = np.meshgrid(ts, lin(-1, 1, 9)); Q = s.ponte + piano * PIANO + s.insell(T); X = U * np.maximum(0, s.largo(T, Q) - .045); s.c.griglia(pt(X, f(T, X) - .009, s.z(T) + s.slancio(T, Q)), rgb(0x1c140e), LISCIO, verso=(0, 1, 0), dove='stoppa')
+        ts = np.r_[a, s.st[(s.st > a + 1e-4) & (s.st < b - 1e-4)], b]; T, U = np.meshgrid(ts, lin(-1, 1, 9)); Q = s.ponte + piano * PIANO + s.insell(T); X = U * stretto(np.maximum(0, s.largo(T, Q) - .045), T); s.c.griglia(pt(X, f(T, X) - .009, s.z(T) + s.slancio(T, Q)), rgb(0x1c140e), LISCIO, verso=(0, 1, 0), dove='stoppa')
 
     def paratia(s, t, k, verso):
         """La parete di un castello: porta, finestre e la balaustra del ponte sopra."""
@@ -937,6 +938,6 @@ class Nave:
         if s.liv > 1:
             s.tavolato(s.fine_poppa(0) if s.poppa else 0, s.inizio_prua(0) if s.prua else 1, 0); s.coperta()
             for k in range(1, s.poppa + 1): s.tavolato(0, s.fine_poppa(k - 1) + .02 / s.L, k); s.paratia(s.fine_poppa(k - 1), k, 1)
-            for k in range(1, s.prua + 1): a = s.inizio_prua(k - 1); s.tavolato(a - (float(s.slancio(a, s.ponte + k * PIANO)) + .03) / s.L, 1, k); s.paratia(s.inizio_prua(k - 1), k, -1)
+            for k in range(1, s.prua + 1): a = s.inizio_prua(k - 1); s.tavolato(a - (float(s.slancio(a, s.ponte + k * PIANO)) + .03) / s.L, 1, k, muro=a); s.paratia(s.inizio_prua(k - 1), k, -1)
         else: s.coperta()
         s.specchio(); s.cannoni(); s.ruota(); s.attrezza()
