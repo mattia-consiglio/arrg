@@ -276,7 +276,16 @@ namespace Arrg.Gioco
             var angolo = 3.4f + Mathf.Clamp01(quota) * (180 - 6.8f);
             // Cielo e linea svaniscono verso la base; sole, luna e lancetta restano pieni.
             float Svanisce(float alto) { var t = Mathf.Clamp01(alto / 36); return 1 - .95f * (1 - t * t * (3 - 2 * t)); }
-            Color Con(Color t, float quanta) { t.a *= quanta; return t; }
+            // La scheda grafica mescola le trasparenze in luce vera: lo stesso 5% lì si vede molto di più sul buio. Qui si torna a come il disegno è stato scelto, sul mare di quell'ora.
+            var sotto = Mathf.Lerp(.08f, .5f, Mathf.Clamp01(Mathf.Min(ora - 5, 21.6f - ora) / 2));
+            Color Con(Color t, float quanta)
+            {
+                var a = t.a * quanta;
+                float chiaro = t.grayscale, luce = Mathf.GammaToLinearSpace(sotto), salto = Mathf.GammaToLinearSpace(chiaro) - luce;
+                if (Mathf.Abs(chiaro - sotto) > .02f) a = (Mathf.GammaToLinearSpace(Mathf.Lerp(sotto, chiaro, a)) - luce) / salto;
+                t.a = Mathf.Clamp01(a);
+                return t;
+            }
 
             var i = 0;
             while (i < Cieli.Length - 2 && Cieli[i + 1].ora <= ora) i++;
