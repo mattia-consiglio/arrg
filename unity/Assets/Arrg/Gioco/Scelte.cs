@@ -15,7 +15,7 @@ namespace Arrg.Gioco
     {
         const string Dove = "scelte";
         public Insieme tutto = Insieme.Automatica;
-        public Grado ombre = Grado.Medio, luci = Grado.Medio, bagliori = Grado.Medio, nuvole = Grado.Medio, dettagli = Grado.Medio, nitidezza = Grado.Alto, fari = Grado.Medio, fumo = Grado.Medio;
+        public Grado ombre = Grado.Medio, luci = Grado.Medio, bagliori = Grado.Medio, nuvole = Grado.Medio, dettagli = Grado.Medio, nitidezza = Grado.Alto, fari = Grado.Medio, fumo = Grado.Medio, mare = Grado.Medio;
         public int fps = 60;
         /// <summary>Con la qualità automatica: consumare il meno possibile invece di tenere i fotogrammi scelti.</summary>
         public bool risparmio;
@@ -53,7 +53,7 @@ namespace Arrg.Gioco
         }
         public void Salva() { if (!Opzioni.Ha("giro") && !Opzioni.Ha("ritmo") && !Opzioni.Ha("risparmio") && !Opzioni.Ha("foto") && !Opzioni.Ha("provadebug")) { PlayerPrefs.SetString(Dove, JsonUtility.ToJson(this)); PlayerPrefs.Save(); } }
 
-        void Voci(Grado l) => ombre = luci = bagliori = nuvole = dettagli = nitidezza = fari = fumo = l;
+        void Voci(Grado l) => ombre = luci = bagliori = nuvole = dettagli = nitidezza = fari = fumo = mare = l;
         public void Tutte(Insieme q)
         {
             tutto = q;
@@ -85,7 +85,7 @@ namespace Arrg.Gioco
         public void Ripristina()
         {
             var p = JsonUtility.FromJson<Scelte>(primaDelRisparmio);
-            (tutto, ombre, luci, bagliori, nuvole, dettagli, nitidezza, fari, fumo) = (p.tutto, p.ombre, p.luci, p.bagliori, p.nuvole, p.dettagli, p.nitidezza, p.fari, p.fumo);
+            (tutto, ombre, luci, bagliori, nuvole, dettagli, nitidezza, fari, fumo, mare) = (p.tutto, p.ombre, p.luci, p.bagliori, p.nuvole, p.dettagli, p.nitidezza, p.fari, p.fumo, p.mare);
             (fps, risparmio, minimo, puntiMinimi, primaDelRisparmio) = (p.fps, p.risparmio, p.minimo, p.puntiMinimi, "");
         }
 
@@ -115,6 +115,7 @@ namespace Arrg.Gioco
             p.cielo.maxLampade = Tra(luci, 0, 8, 16, 32);
             p.cielo.maxVive = Tra(luci, 1, 3, 6, 14);
             p.vita.fari = fari;
+            p.acqua.Ricca = mare == Grado.Alto && !Opzioni.Ha("marenormale");
             p.effetti.quantita = Tra(fumo, 0, .4f, .7f, 1);
             p.folla.dettaglio = Tra(dettagli, .5f, .55f, .8f, 1.15f);
             p.folla.ombraMinima = Tra(ombre, 1, .02f, .01f, .005f);

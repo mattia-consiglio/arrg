@@ -124,6 +124,7 @@ namespace Arrg.Gioco
                     Livelli("Bagliori", "L'alone attorno a fuochi e finestre", v.bagliori, x => v.bagliori = x),
                     Livelli("Nuvole", "Lo spessore della nebbia sul mare mai visto", v.nuvole, x => v.nuvole = x, false),
                     Livelli("Dettagli", "Fin da quanto lontano si vedono erba, sassi e finiture", v.dettagli, x => v.dettagli = x, false),
+                    D("voce a-capo", Nome("Mare e costa", "Ricco: onde che si rompono, spruzzi, sabbia che si bagna e si riasciuga"), Scelta(v.mare == Grado.Alto, x => { v.tutto = Insieme.Miei; v.mare = x ? Grado.Alto : Grado.Medio; partita.Applica(); }, (false, "Normale"), (true, "Ricco"))),
                     Livelli("Nitidezza", "Quanti punti si disegnano: è ciò che pesa di più", v.nitidezza, x => v.nitidezza = x, false),
                     v.tutto == Insieme.Automatica ? null : D("voce a-capo", Nome("Fotogrammi al secondo", "Di più è più fluido, ma scalda e consuma"), Scelta(v.fps, x => { v.fps = x; partita.Applica(); }, (60, "60"), (120, "120")))),
                 Versione());

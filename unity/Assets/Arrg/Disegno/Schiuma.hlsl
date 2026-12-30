@@ -1,8 +1,7 @@
 #ifndef ARRG_SCHIUMA
 #define ARRG_SCHIUMA
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-#include "Comune.hlsl"
-TEXTURE2D(_Bolle); SAMPLER(sampler_Bolle);
+#include "Riva.hlsl"
 // Tutto qui è nelle coordinate del gioco: solo alla fine si torna in quelle di Unity.
 float4 SulMare(float2 p, float y) { return TransformWorldToHClip(float3(-p.x, y, p.y)); }
 float3 NelMondo(float2 p) { return float3(-p.x, .05, p.y); }

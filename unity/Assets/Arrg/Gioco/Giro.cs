@@ -44,7 +44,7 @@ namespace Arrg.Gioco
         {
             ("Ombre", s => s.ombre, (s, g) => s.ombre = g, true), ("Luci di notte", s => s.luci, (s, g) => s.luci = g, true), ("Fumo e schizzi", s => s.fumo, (s, g) => s.fumo = g, true),
             ("Fasci dei fari", s => s.fari, (s, g) => s.fari = g, true), ("Bagliori", s => s.bagliori, (s, g) => s.bagliori = g, true), ("Nuvole", s => s.nuvole, (s, g) => s.nuvole = g, false),
-            ("Dettagli", s => s.dettagli, (s, g) => s.dettagli = g, false),
+            ("Dettagli", s => s.dettagli, (s, g) => s.dettagli = g, false), ("Mare e costa", s => s.mare, (s, g) => s.mare = g, false),
         };
 
         public Giro(Partita partita, Voyage.Plan prova)

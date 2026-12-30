@@ -10,23 +10,11 @@ Shader "Arrg/Granelli" {
             #pragma fragment Colore
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-            #include "Comune.hlsl"
+            #include "Gocce.hlsl"
             struct Granello { float3 da; float nato; float3 spinta; float freno; float daGrande, aGrande, vita, sale; float4 colore, verso; float tipo, caso, peso, riserva; };
-            StructuredBuffer<Granello> _Granelli; float _OraGranelli; half4 _LuceCielo;
+            StructuredBuffer<Granello> _Granelli; float _OraGranelli;
             TEXTURE2D(_Bolle); SAMPLER(sampler_Bolle);
             struct V { float4 cs : SV_POSITION; float2 qui : TEXCOORD0; nointerpolation half4 c : COLOR; nointerpolation float3 k : TEXCOORD1; };
-
-            half3 LuceQui(float3 ws, float4 cs) {
-                Light s = GetMainLight(); half3 l = _LuceCielo.rgb + s.color * .4;
-            #if defined(_ADDITIONAL_LIGHTS)
-                half3 vive = 0; InputData inputData = (InputData)0; inputData.positionWS = ws; float4 sp = ComputeScreenPos(cs); inputData.normalizedScreenSpaceUV = saturate(sp.xy / sp.w); uint quante = GetAdditionalLightsCount();
-                LIGHT_LOOP_BEGIN(quante)
-                    Light a = GetAdditionalLight(lightIndex, ws, half4(1, 1, 1, 1)); vive += a.color * (a.distanceAttenuation * .5);
-                LIGHT_LOOP_END
-                l += vive / (1 + max(vive.r, max(vive.g, vive.b))); // un lampo vicinissimo rischiara il fumo, non lo rende una lampada
-            #endif
-                return l;
-            }
 
             V Punta(uint v : SV_VertexID, uint n : SV_InstanceID) {
                 V o = (V)0; Granello g = _Granelli[n]; float t = _OraGranelli - g.nato, eta = t / max(g.vita, .001);

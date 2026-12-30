@@ -22,7 +22,7 @@ namespace Arrg.Gioco
         sealed class Scia { public float lungo, largo; public readonly List<Segno> segni = new List<Segno>(); }
         [StructLayout(LayoutKind.Sequential)] struct Punto { public Vector3 p; public Vector4 scia, corso; }
 
-        readonly Material scie, scafi, schizzi;
+        readonly Material scie, scafi, schizzi, spruzziNavi, spruzziCosta;
         readonly Dictionary<int, Scia> tutte = new Dictionary<int, Scia>();
         readonly Mesh nastro, griglia, quadretti;
         readonly Punto[] punti = new Punto[MaxPunti];
@@ -37,6 +37,9 @@ namespace Arrg.Gioco
         public Acqua(Catalogo c)
         {
             (scie, scafi, schizzi) = (c.scie, c.scafi, c.schizzi);
+            (spruzziNavi, spruzziCosta) = (new Material(c.spruzzi), new Material(c.spruzzi));
+            spruzziCosta.SetFloat("_Costa", 1);
+            coste = new GraphicsBuffer(GraphicsBuffer.Target.Structured, MaxCoste, 16);
             nastro = new Mesh { name = "scie", indexFormat = IndexFormat.UInt16 };
             nastro.MarkDynamic();
             nastro.SetVertexBufferParams(MaxPunti, new VertexAttributeDescriptor(VertexAttribute.Position), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4));
@@ -61,9 +64,10 @@ namespace Arrg.Gioco
         public void Comincia(float ora) { this.ora = ora; scafiOra = 0; }
 
         /// <summary>L'acqua che si muove attorno a uno scafo.</summary>
-        public void Scafo(Pt p, double rotta, float lungo, float largo, float veloce, float fase, float visibile)
+        public void Scafo(Pt p, double rotta, float lungo, float largo, float veloce, float fase, float visibile, float corsa = 0)
         {
             if (scafiOra >= MaxScafi || visibile <= .01f) return;
+            corse[scafiOra] = corsa;
             dove[scafiOra] = new Vector4((float)p.x, (float)p.z, (float)rotta, visibile);
             scafo[scafiOra++] = new Vector4(lungo, largo, Mathf.Clamp01(veloce), fase);
         }
@@ -157,6 +161,52 @@ namespace Arrg.Gioco
             var altro = new MaterialPropertyBlock();
             altro.SetVectorArray("_Dove", colpiDove);
             Graphics.RenderMeshInstanced(new RenderParams(schizzi) { worldBounds = spazio, matProps = altro }, quadretti, 0, ferme, colpi.Count);
+        }
+
+        // --- Il mare della grafica più alta ---
+
+        const int MaxCoste = 1400, GocceNave = 600, GocceCosta = 42;
+        readonly float[] corse = new float[MaxScafi];
+        readonly Vector4[] vicine = new Vector4[MaxCoste];
+        readonly GraphicsBuffer coste;
+        readonly MaterialPropertyBlock bloccoNavi = new MaterialPropertyBlock(), bloccoCosta = new MaterialPropertyBlock();
+        int quanteCoste, mariPronti;
+        Pt doveCoste = new Pt(1e9, 0);
+        float campoCoste;
+        bool ricca;
+        /// <summary>Onde che si rompono, sabbia che si bagna e spruzzi: solo con il mare al massimo.</summary>
+        public bool Ricca { get => ricca; set { ricca = value; Shader.SetKeyword(GlobalKeyword.Create("_MARE_RICCO"), value); } }
+        public void Libera() => coste.Dispose();
+
+        /// <summary>Gli spruzzi di prua e quelli della costa. Qui si dice solo dove: il resto lo fa la scheda grafica.</summary>
+        public void Spruzzi(Bounds spazio, Pt centro, float campo, Mari mari)
+        {
+            if (!ricca || campo > 170) return;
+            if (scafiOra > 0)
+            {
+                bloccoNavi.SetVectorArray("_Dove", dove);
+                bloccoNavi.SetVectorArray("_Scafo", scafo);
+                bloccoNavi.SetFloatArray("_Corsa", corse);
+                bloccoNavi.SetFloat("_OraNavi", ora);
+                bloccoNavi.SetFloat("_Costa", 0);
+                bloccoNavi.SetBuffer("_Coste", coste); // non serve alle navi, ma senza la scheda grafica salterebbe tutto
+                Graphics.RenderPrimitives(new RenderParams(spruzziNavi) { worldBounds = spazio, matProps = bloccoNavi }, MeshTopology.Triangles, GocceNave * 6, scafiOra);
+            }
+            var pronti = mari.mari.Count(m => m.pronto);
+            if (M.Distance(centro, doveCoste) > 4 || Mathf.Abs(campo - campoCoste) > 4 || pronti != mariPronti)
+            {
+                (doveCoste, campoCoste, mariPronti, quanteCoste) = (centro, campo, pronti, 0);
+                float x = (float)centro.x, z = (float)centro.z, raggio = Mathf.Min(campo * 1.1f + 14, 130);
+                foreach (var m in mari.mari)
+                    if (m.pronto && m.orlo != null)
+                        foreach (var p in m.orlo)
+                            if ((p.x - x) * (p.x - x) + (p.y - z) * (p.y - z) < raggio * raggio && quanteCoste < MaxCoste) vicine[quanteCoste++] = p;
+                if (quanteCoste > 0) coste.SetData(vicine, 0, 0, quanteCoste);
+            }
+            if (quanteCoste == 0) return;
+            bloccoCosta.SetFloat("_Costa", 1);
+            bloccoCosta.SetBuffer("_Coste", coste);
+            Graphics.RenderPrimitives(new RenderParams(spruzziCosta) { worldBounds = spazio, matProps = bloccoCosta }, MeshTopology.Triangles, GocceCosta * 6, quanteCoste);
         }
 
         /// <summary>La schiuma vera è una rete di bolle con i bordi bianchi: rosso la rete larga, verde quella fitta, blu un rumore morbido.</summary>

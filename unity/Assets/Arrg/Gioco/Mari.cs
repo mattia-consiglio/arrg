@@ -23,6 +23,8 @@ namespace Arrg.Gioco
             public readonly List<Isola> isole = new List<Isola>();
             internal Task<Isola>[] lavori;
             internal Task<byte[]> riva;
+            /// <summary>I punti della costa, uno ogni metro circa: x, z, da che parte è il largo, quanto è di scoglio.</summary>
+            internal Vector4[] orlo;
             public bool pronto;
             internal Vector4[] porti;
         }
@@ -167,6 +169,7 @@ namespace Arrg.Gioco
                 t.SetPixelData(m.riva.Result, 0);
                 t.Apply(false, true);
                 m.acqua.SetTexture(IdRiva, t);
+                m.orlo = Orlo(m.riva.Result, Chart.OriginOf(m.costa.sea.Number));
                 m.pronto = true;
                 Avvia(qui);
                 return;
@@ -219,6 +222,26 @@ namespace Arrg.Gioco
                 }
             });
             return dati;
+        }
+
+        /// <summary>Dove passa la riva nell'immagine delle distanze.</summary>
+        static Vector4[] Orlo(byte[] dati, Pt centro)
+        {
+            var punti = new List<Vector4>();
+            float metro = (float)Chart.Pitch / Lato;
+            int A(int i, int j) => dati[(j * Lato + i) * 4];
+            for (var j = 3; j < Lato - 3; j++)
+                for (var i = 3; i < Lato - 3; i++)
+                {
+                    var qui = A(i, j);
+                    if (qui < 35 || qui > 45) continue;
+                    float dx = A(i + 2, j) - A(i - 2, j), dz = A(i, j + 2) - A(i, j - 2), quanto = Mathf.Sqrt(dx * dx + dz * dz);
+                    if (quanto < 8) continue;
+                    // Dal centro della casella ci si sposta fino alla riva vera.
+                    float via = (40 - qui) / 10f;
+                    punti.Add(new Vector4((float)centro.x + (i + .5f - Lato / 2f) * metro + dx / quanto * via, (float)centro.z + (j + .5f - Lato / 2f) * metro + dz / quanto * via, Mathf.Atan2(dx, dz), dati[(j * Lato + i) * 4 + 2] / 255f));
+                }
+            return punti.ToArray();
         }
 
         // --- Immagini calcolate all'avvio ---

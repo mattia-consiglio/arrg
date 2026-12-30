@@ -40,7 +40,7 @@ namespace Arrg.Gioco
         public Mura mura;
         public Nebbia nebbia;
         Segni segni;
-        Acqua acqua;
+        internal Acqua acqua;
         public Comandi comandi;
         public Sessione sessione;
         public Scelte scelte;
@@ -134,9 +134,12 @@ namespace Arrg.Gioco
         /// <summary>La prova di velocità in corso, se ce n'è una: allora il mondo è il suo e non si salva niente.</summary>
         public Giro giro;
 
+        /// <summary>Per filmare: ogni fotogramma vale questi secondi, anche se salvarlo ne prende di più.</summary>
+        public float passoFisso;
+
         void Update()
         {
-            var dt = Mathf.Min(Fotogramma, Time.unscaledDeltaTime);
+            var dt = passoFisso > 0 ? passoFisso : Mathf.Min(Fotogramma, Time.unscaledDeltaTime);
             ora += dt;
             Shader.SetGlobalFloat("_Ora", ora);
             if (giro == null) comandi.Ascolta();
@@ -180,6 +183,7 @@ namespace Arrg.Gioco
             if (banco.forme) banco.Forme(this, segni);
             var spazio = new Bounds(Posto.Di(vista.Centro), Vector3.one * (vista.Campo * 4 + 200));
             acqua.Disegna(spazio, 1 - vista.Mappa);
+            if (vista.Mappa < .5f) acqua.Spruzzi(spazio, vista.Centro, vista.Campo, mari);
             if (vista.Mappa < .5f) effetti.Disegna(spazio);
             segni.Disegna(spazio);
             folla.Disegna(spazio, vista.Mappa < .6f, cielo.FuochiAccesi);
@@ -452,7 +456,7 @@ namespace Arrg.Gioco
         }
         bool cambia;
         static void Riparti(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m) { UnityEngine.SceneManagement.SceneManager.sceneLoaded -= Riparti; Avvia(); }
-        void OnDestroy() { effetti?.Libera(); }
+        void OnDestroy() { effetti?.Libera(); acqua?.Libera(); }
         void OnApplicationQuit() { if (gioco != null) Salva(); }
     }
 }

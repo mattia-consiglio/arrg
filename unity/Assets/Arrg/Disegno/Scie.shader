@@ -11,6 +11,7 @@ Shader "Arrg/Scie" {
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _MARE_RICCO
             #include "Schiuma.hlsl"
             // scia: posto nel nastro, età, forza, tipo (0 rimescolata, 1 onda di prua, 2 onde lunghe). corso: quanto si vedeva la nave, distanza da lei, lunghezza dell'onda, mezza larghezza
             struct V { float4 cs : SV_POSITION; float2 p : TEXCOORD0; float4 scia : TEXCOORD1; float4 corso : TEXCOORD2; };
@@ -25,11 +26,20 @@ Shader "Arrg/Scie" {
                 } else if (i.scia.w > .5) {
                     float via = u + mosso * .7, cresta = exp(-via * via * 5), rotta = .62 + .38 * cos(giro * 1.7 * i.corso.y + u * 2.4 + mosso * 2);
                     c = Versante(Pendenza(cresta * .34 * i.corso.w, p)); c.a *= forza * (1 - smoothstep(.25, 1, eta)) * (1 - smoothstep(.7, 1, abs(u)));
-                    c = Sopra(c, half4(.8, .91, .9, Pizzo(p, forza * cresta * (1.05 - eta * 2.6) * lerp(1, rotta, smoothstep(.02, .25, eta))) * .9));
+                    half quanta = forza * cresta * (1.05 - eta * 2.6) * lerp(1, rotta, smoothstep(.02, .25, eta));
+                #if defined(_MARE_RICCO)
+                    half4 bianca = Bianco(p, quanta * 1.12); bianca.a *= .92; c = Sopra(c, bianca);
+                #else
+                    c = Sopra(c, half4(.8, .91, .9, Pizzo(p, quanta) * .9));
+                #endif
                 } else {
                     float via = abs(u + mosso * .35 + fine * .2), corpo = 1 - smoothstep(.55, 1, via), taglio = exp(-pow((via - .72) / .16, 2));
                     c = half4(.075, .39, .43, corpo * forza * .5 * pow(1 - eta, 1.2)); float quanta = forza * (corpo * (.4 * exp(-eta * 9) + .58 * (1 - eta)) + taglio * (.52 - eta * .7));
+                #if defined(_MARE_RICCO) // la scia si dissolve: prima si buca, poi restano isole di bolle sempre più rade
+                    half4 bianca = Bianco(p, quanta * lerp(1.1, .75 + .5 * Rumore(p * .5), smoothstep(.1, .6, eta))); bianca.rgb = lerp(bianca.rgb, half3(.48, .72, .74), eta * .6); bianca.a *= .94 * (1 - eta * .6); c = Sopra(c, bianca);
+                #else
                     c = Sopra(c, half4(lerp(half3(.48, .72, .74), half3(.82, .92, .91), saturate(.62 + fine * .9 + mosso * .7 - eta)), Pizzo(p, quanta) * .92 * (1 - eta * .6)));
+                #endif
                 }
                 return half4(Rischiara(c.rgb, p, i.cs), c.a * i.corso.x);
             }

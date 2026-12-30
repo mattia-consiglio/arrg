@@ -10,7 +10,7 @@ Shader "Arrg/Mare" {
         HLSLINCLUDE
         #pragma target 4.5
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-        #include "Comune.hlsl"
+        #include "Riva.hlsl"
         CBUFFER_START(UnityPerMaterial) float4 _Centro; half4 _Acqua; CBUFFER_END
         TEXTURE2D(_Riva); SAMPLER(sampler_Riva); TEXTURE2D(_Onde); SAMPLER(sampler_Onde); half _Mappa; float4 _Porti[10]; float4 _Meduse[4]; int _QuanteMeduse; // molo di ogni porto, e 1 se è del giocatore
         struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; };
@@ -26,9 +26,8 @@ Shader "Arrg/Mare" {
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _MARE_RICCO
             #define PASSO 1200.0
-            // la stessa onda che si vede arrivare è quella che sale sulla sabbia e sbatte sugli scogli
-            float Giro(float2 p) { return _Ora * .15 + Rumore(p * .021) * 3 + Rumore(p * .09) * .4; }
             float Pizzo(float2 p, float resta) {
                 float2 q = p + float2(Rumore(p * .8), Rumore(p * .8 + 9)) * 1.3; float rete = min(abs(Rumore(q * 1.05) - .5), abs(Rumore(q * 2.3 + 4) - .5) * 1.3);
                 return smoothstep(.02 + resta * .17, resta * .17 - .03, rete) * smoothstep(0, .15, resta);
@@ -53,21 +52,38 @@ Shader "Arrg/Mare" {
                 blu *= 1 + clamp(chiaro * 1.25 + (cresta - .5) * .9, -.5, .8) * largo * calmo;
                 blu += half3(.01, .085, .09) * smoothstep(.52, .8, cresta) * largo * calmo;
                 blu += half3(.24, .35, .39) * smoothstep(.36, .8, chiaro) * largo * calmo * .6;
-                half3 mare = blu * tinta; half schiuma = 0;
+                half3 mare = blu * tinta; half schiuma = 0; half2 pendio = 0;
                 UNITY_BRANCH if (riva < 19) {
                     float giro = riva / 7.5 + Giro(p), onda = floor(giro), dietro = giro - onda, grande = .45 + .55 * smoothstep(.25, .65, Rumore(p * .055 + onda * 5.3));
                     float cresce = smoothstep(17, 6, riva) * smoothstep(-.5, .6, riva) * grande, rompe = smoothstep(7.5, 3.2, riva + (increspa - .5) * 3.5) * smoothstep(.35, .75, grande);
                     float fronte = smoothstep(.8, 1, dietro), filo = max(smoothstep(.9, .99, dietro), 1 - smoothstep(0, .12, dietro)), cavo = smoothstep(.58, .8, dietro) * (1 - fronte);
+                #if defined(_MARE_RICCO)
+                    fronte *= 1 - smoothstep(.965, 1, dietro); // la cresta lontana sfuma da tutte e due le parti
+                #endif
                     float letto = Rumore(p * .21) * .6 + Rumore(p * .55 + 3) * .4, vicino = 1 - smoothstep(0, 14, riva + (letto - .5) * 5);
                     half3 basso = lerp(half3(.05, .4, .45), half3(.15, .59, .56), smoothstep(.35, .85, vicino));
                     basso = lerp(basso, half3(.42, .64, .5), smoothstep(.8, 1, vicino) * (1 - scoglio)); basso = lerp(basso, half3(.045, .25, .27), scoglio * .6 * smoothstep(.3, .6, letto));
                     basso *= 1 + clamp(chiaro * .55 + (cresta - .5) * .7, -.3, .45) * calmo; // la luce che passa tra le increspature balla sul fondo
                     mare = lerp(blu, basso, smoothstep(0, 1, vicino)) * tinta; float vivo = cresce * calmo; mare *= 1 - cavo * vivo * .26; mare = lerp(mare, half3(.15, .66, .62) * tinta, fronte * vivo * .55);
+                #if defined(_MARE_RICCO)
+                    // L'onda ha un'altezza vera: la faccia verso terra è ripida, il dorso dolce. Da che parte sta la terra lo dice la costa stessa.
+                    float2 uv = (p - _Centro.xy) / PASSO + .5, passo = float2(2.5 / PASSO, 0);
+                    float2 largoVerso = float2(SAMPLE_TEXTURE2D_LOD(_Riva, sampler_Riva, uv + passo, 0).r - SAMPLE_TEXTURE2D_LOD(_Riva, sampler_Riva, uv - passo, 0).r, SAMPLE_TEXTURE2D_LOD(_Riva, sampler_Riva, uv + passo.yx, 0).r - SAMPLE_TEXTURE2D_LOD(_Riva, sampler_Riva, uv - passo.yx, 0).r); largoVerso /= max(length(largoVerso), .001);
+                    float faccia = smoothstep(.8, .9, dietro) * (1 - smoothstep(.97, 1, dietro)), dorso = smoothstep(0, .06, dietro) * (1 - smoothstep(.1, .5, dietro)), chiude = smoothstep(8, 4.5, riva + (increspa - .5) * 3) * smoothstep(.4, .8, grande);
+                    pendio = largoVerso * ((faccia * 1.5 - dorso * .5) * vivo); mare *= 1 + clamp(dot(pendio, half2(.42, .9)) * .8, -.35, .55); mare = lerp(mare, half3(.1, .6, .55) * tinta, faccia * vivo * .5);
+                    // Quando si chiude, il bianco rotola in testa e si lascia dietro una coperta di schiuma che si buca e si sfilaccia.
+                    float testa = max(smoothstep(.9, .97, dietro), 1 - smoothstep(.02, .16, dietro)), coperta = pow(1 - dietro, 1.6) * smoothstep(9, 2, riva); float2 tira = p - largoVerso * (riva * .4);
+                    float fresca = 1 - frac(Giro(p)), quanta = chiude * max(testa * (.75 + .4 * Rumore(p * 1.7 - t * .3)), coperta * .72); quanta = max(quanta, filo * vivo * smoothstep(.5, .8, increspa) * .55);
+                    quanta = max(quanta, scoglio * smoothstep(3.6, .4, riva + (increspa - .5)) * (.35 + .75 * fresca * fresca)); // attorno agli scogli ribolle dopo ogni colpo
+                    quanta = max(quanta, smoothstep(1.3, .1, riva + (Rumore(p * 1.4 + float2(t * .3, -t * .2)) - .5) * .9) * (.3 + .55 * fresca) * smoothstep(-1.4, .1, riva));
+                    half4 bianca = Bianco(testa * chiude > .5 ? p : tira, quanta); bianca.a *= .94 - _Mappa * .35; mare = lerp(mare, bianca.rgb, bianca.a); schiuma = bianca.a;
+                #else
                     schiuma = rompe * max(filo * (.55 + .45 * smoothstep(.3, .6, Rumore(p * 1.7 - t * .2))), Pizzo(p, max(1 - dietro * 1.5, 0)) * .8);
                     schiuma = max(schiuma, filo * vivo * smoothstep(.55, .8, increspa) * .45);
                     float colpo = 1 - frac(Giro(p)), bordo = riva - scoglio * (.5 + 1.6 * colpo) + (Rumore(p * 1.4 + float2(t * .3, -t * .2)) - .5) * 1.1;
                     schiuma = max(schiuma, smoothstep(.75, .15, bordo) * .9 * lerp(.12, 1, smoothstep(-1.4, .1, riva))); // dove il mare entra nella sabbia resta un velo, non una macchia bianca schiuma = max(schiuma, Pizzo(p + float2(t * .12, 0), .35 + .35 * colpo) * smoothstep(3.4, 1, riva - scoglio) * .75);
                     schiuma *= .9 - _Mappa * .35; mare = lerp(mare, half3(.8, .91, .9), schiuma);
+                #endif
                 }
                 UNITY_BRANCH if (_Mappa > 0 && terra < 17) {
                     // Sulla mappa ogni costa ha un alone: tela di vela per i porti propri, vinaccia per quelli nemici. Dove si toccano sfumano l'uno nell'altro.
@@ -78,7 +94,7 @@ Shader "Arrg/Mare" {
                     // Mescolati come li vede l'occhio: altrimenti il mare schiarirebbe la vinaccia più della tela.
                     half3 misto = lerp(sqrt(mare), sqrt(alone), forte); mare = misto * misto;
                 }
-                half2 g = pende * .55 + (e.yx - .5) * .35; half3 n = normalize(half3(g.x, 1, -g.y) * half3(calmo, 1, calmo));
+                half2 g = pende * .55 + (e.yx - .5) * .35 - pendio * .5; half3 n = normalize(half3(g.x, 1, -g.y) * half3(calmo, 1, calmo));
                 float3 mosso = i.ws + float3(g.x, 0, g.y) * .5; // le onde muovono il bordo delle ombre
                 InputData inputData = Punto(i.ws, i.cs, n); inputData.shadowCoord = TransformWorldToShadowCoord(mosso);
                 half3 v = inputData.viewDirectionWS; Light sole = GetMainLight(inputData.shadowCoord); half lucido = 1 - schiuma;

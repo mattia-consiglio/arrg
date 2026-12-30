@@ -47,6 +47,7 @@ namespace Arrg.Gioco
                 Scendi(() => v.nuvole = Grado.Medio);
                 Scendi(() => v.ombre = Grado.Medio);
                 Scendi(() => (v.fumo, v.bagliori) = (Grado.Medio, Grado.Medio));
+                Scendi(() => v.mare = Grado.Medio);
                 Scendi(() => v.dettagli = Grado.Medio);
                 Scendi(() => (v.luci, v.fari) = (Grado.Medio, Grado.Medio));
                 Media = scala.Count - 1;

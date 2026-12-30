@@ -108,7 +108,7 @@ namespace Arrg.Gioco
                 var svolta = dt > 0 ? Mathf.Sin((float)nave.heading - m.rotta) / dt : 0;
                 m.rotta = (float)nave.heading;
                 var (lungo, largo) = Ingombro(nave, modello, scala);
-                acqua.Scafo(nave.At, nave.heading, lungo, largo, (float)nave.speed / 8, m.fase % 20, m.visibile * sulMare);
+                acqua.Scafo(nave.At, nave.heading, lungo, largo, (float)nave.speed / 8, m.fase % 20, m.visibile * sulMare, nave.IsBeast ? 0 : Mathf.Max(0, (float)nave.speed));
                 acqua.Segui(nave.id, nave.At, nave.heading, Mathf.Max(0, (float)nave.speed), lungo, largo, m.visibile);
                 var vicino = vista.Mappa < .5f && vista.Inquadra(nave.At);
                 if (nave.IsBeast) { Nuota(nave, modello, m, scala, dt, svolta, folla, acqua, cielo, vicino); continue; }
@@ -120,7 +120,7 @@ namespace Arrg.Gioco
                 if (!vicino) continue;
                 if (vista.Campo < Gente.CampoMassimo) Equipaggio(nave, modello, m, scala, folla);
                 Rovina(nave, modello, m, scala, dt, cielo);
-                Prua(nave, m, lungo, largo * 2, dt);
+                if (!acqua.Ricca) Prua(nave, m, lungo, largo * 2, dt); // con il mare ricco gli spruzzi li fa la scheda grafica
                 Lanterne(nave, modello, m, cielo);
             }
             foreach (var id in moti.Keys.Where(id => !vivi.Contains(id)).ToList()) moti.Remove(id);
