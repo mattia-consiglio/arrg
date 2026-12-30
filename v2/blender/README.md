@@ -20,7 +20,7 @@ blender -b --python natura/esporta.py -- ../src/render/fine/mostri kraken:1 da=m
 python comune/tessere.py ../src/render/fine
 ```
 
-Il primo fotografa (`leggera` per la versione del gioco, `salva=file.blend` per tenere la scena), il secondo scrive il file per il gioco, il terzo ridipinge le trenta tessere comuni a tutti. Le navi hanno i loro `ritrai.py` ed `esporta.py`. `danno=1` o `danno=2` rovina la nave: vele strappate, fori di palla, fumo e fuoco.
+Il primo fotografa (`leggera` per la versione del gioco, `salva=file.blend` per tenere la scena), il secondo scrive il file per il gioco, il terzo ridipinge le trenta tessere comuni a tutti. Le navi hanno i loro `ritrai.py` ed `esporta.py`. Dopo ogni modifica a uno scafo, `navi/buchi.py` cerca le fessure da cui si vedrebbe il mare a bordo: deve dire zero per tutti i livelli di dettaglio. `danno=1` o `danno=2` rovina la nave: vele strappate, fori di palla, fumo e fuoco.
 
 ## Il fuoco
 

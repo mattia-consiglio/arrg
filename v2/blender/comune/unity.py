@@ -65,9 +65,15 @@ def unisci(L):
     L = [p for p in L if len(p['T'])]; n = np.r_[0, np.cumsum([len(p['P']) for p in L])]
     if not L: return None
     dis = any(p['D'] is not None for p in L); return dict(P=np.concatenate([p['P'] for p in L]), N=np.concatenate([p['N'] for p in L]), K=np.concatenate([p['K'] for p in L]), A=np.concatenate([p['A'] for p in L]), T=np.concatenate([p['T'] + a for p, a in zip(L, n)]), D=np.concatenate([p['D'] if p['D'] is not None else np.full((len(p['P']), 2), 9.) for p in L]) if dis else None, pose=tuple(np.concatenate([p['pose'][i] for p in L], 1) for i in (0, 1)) if L[0]['pose'] is not None else None)
-def livello(p, quale, seme=3):
+def pozzo(p):
+    """In una nave i ponti, la sponda vista da dentro, il capo di banda, lo specchio di poppa e il fondo della barca: chiudono il mare fuori, quindi non si semplificano mai. Una fessura lì sembra acqua a bordo."""
+    P, T = p['P'], p['T']; k = pezzi(P, T); X = P[T]; g = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]); a = np.linalg.norm(g, axis=1); N = p['N'][T].mean(1); m = k.max() + 1; q = lambda v: np.bincount(k, v * a, m) / np.maximum(np.bincount(k, a, m), 1e-9)
+    kk = np.repeat(k, 3); Y = X.reshape(-1, 3); lo, hi = np.full((m, 3), 1e9), np.full((m, 3), -1e9); np.minimum.at(lo, kk, Y); np.maximum.at(hi, kk, Y); grande = np.linalg.norm(hi - lo, axis=1) > .1 * np.linalg.norm(np.ptp(P[T].reshape(-1, 3), 0))
+    return (((q(N[:, 1]) > .35) | (q(-N[:, 0] * np.sign(X[:, :, 0].mean(1))) > .5) | (q(np.abs(N[:, 2])) > .5) & (q(X[:, :, 2].mean(1)) < X[:, :, 2].min() + 1.4)) & grande & (q(np.isin(p['K'][T[:, 0]], (1, 6)) * 1.) > .5))[k]
+def livello(p, quale, seme=3, intero=None):
     """1 da media distanza, 2 da lontano."""
     P, T = p['P'], p['T']; fo = np.isin(p['K'][T[:, 0]], FOGLIE); misura = np.linalg.norm(P[T].reshape(-1, 3).max(0) - P[T].reshape(-1, 3).min(0)); esce = []; S = T[~fo]
+    if intero is not None: esce.append(dict(p, T=T[intero])); S = T[~fo & ~intero]
     if len(S):
         S = S[in_vista(P, S)] if len(S) < 60000 and p['pose'] is None else S; k = pezzi(P, S); X = P[S].reshape(-1, 3); kk = np.repeat(k, 3); lo, hi = np.full((k.max() + 1, 3), 1e9), np.full((k.max() + 1, 3), -1e9); np.minimum.at(lo, kk, X); np.maximum.at(hi, kk, X); gr = np.linalg.norm(hi - lo, axis=1); tieni = gr[k] > (min(misura * .018, .30) if quale == 1 else min(misura * .065, 1.1) if misura > 5.5 else misura * .15)
         if tieni.sum() > 40: S = S[tieni]
@@ -136,8 +142,9 @@ def senza(p, lo, hi):
 POSTI = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'posti.json')
 def fai(f, fuori):
     gruppo, nome = os.path.basename(os.path.dirname(f)), os.path.basename(f)[:-4]; h, parti = leggi(f); po = dict(json.load(open(POSTI, encoding='utf8')).get(f'{gruppo}/{nome}', {})); ru = po.pop('ruota', None); parti = {k: senza(p, *np.array(ru)) if ru and k == 'corpo' else p for k, p in parti.items()}; g = Glb(nome.startswith('medusa')); att = nome.endswith(('_attacco', '_colpo')); base = nome.rstrip('0123456789').replace('_attacco', ''); tempi = h.get('tempi'); du = tempi[-1] if tempi else 3. if att else DURATE.get(base, 2.); tri = []
+    chiuso = pozzo(parti['corpo']) if gruppo == 'navi' and not nome.startswith('relitto') else None
     for q in (0, 1, 2):
-        L = {k: (p if q == 0 or k in ('luci', 'brace') else None if k == 'dentro' else livello(p, q)) for k, p in parti.items()}; tri.append(g.nodo(f'{nome}_LOD{q}', L, du, not att, tempi))
+        L = {k: (p if q == 0 or k in ('luci', 'brace') else None if k == 'dentro' else livello(p, q, intero=chiuso if k == 'corpo' else None)) for k, p in parti.items()}; tri.append(g.nodo(f'{nome}_LOD{q}', L, du, not att, tempi))
     gruppo = 'mostri' if att else gruppo; g.scrivi(os.path.join(fuori, gruppo, nome + '.glb'), 'attacco' if att else 'passo'); lo = np.min([p['P'].min(0) for p in parti.values()], 0); hi = np.max([p['P'].max(0) for p in parti.values()], 0); r = dict(file=f'{gruppo}/{nome}.glb', triangoli=tri, da=lo.round(3).tolist(), a=hi.round(3).tolist(), materie=g.m, luci=lampade(parti['luci']) if 'luci' in parti else [])
     if po: r['posti'] = po
     if g.luce: r['notte'] = dict(emissione=dict(dove='UV2.y', fondo=[.008, .10, .60], vivo=[.11, .56, 1.], forza=1.35, minimo=.022), acqua=dict(colore=[.012, .20, .62], raggio=7.5, forza=.11), lume=dict(posto=[0, 2.2, 0], colore=[.08, .40, 1.], raggio=14))

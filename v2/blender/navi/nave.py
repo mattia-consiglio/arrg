@@ -174,7 +174,7 @@ class Nave:
                 T, W = np.meshgrid(st, [0, .999]); YY = mix(P + s.insell(T), s.ponte_a(T) + s.rail, W)
                 c.griglia(s.scafo(T, YY, l), s.legno, LEGNO, grana=np.stack([T * s.L, YY], -1) * s.gs, verso=(l, 0, 0))
             # dentro il parapetto
-            ti = st[st < .993]; T, W = np.meshgrid(ti, [0, 1.]); YY = mix(s.ponte_a(T) - .04, s.ponte_a(T) + s.rail, W); G = s.scafo(T, YY, l); G[..., 0] = l * np.maximum(0, np.abs(G[..., 0]) - .07)
+            T, W = np.meshgrid(st, [0, 1.]); YY = mix(np.minimum(s.ponte_a(T), np.minimum(s.ponte_a(clamp(T - .008, 0, 1)), s.ponte_a(clamp(T + .008, 0, 1)))) - .04, s.ponte_a(T) + s.rail, W); G = s.scafo(T, YY, l); G[..., 0] = l * np.maximum(0, np.abs(G[..., 0]) - .07)
             c.griglia(G, s.tavola * .9, LEGNO, grana=np.stack([T * s.L, YY], -1) * s.gs, verso=(-l, 0, 0), dove='murata')
             s.capo_di_banda(l)
             # cinte
@@ -265,9 +265,9 @@ class Nave:
 
     # --- ponti ---
     def tavolato(s, a, b, piano, dove='ponti'):
-        b = min(b, .985); f = lambda t, x: s.ponte + piano * PIANO + s.insell(t) + (1 - (x / s.B) ** 2) * .05
+        f = lambda t, x: s.ponte + piano * PIANO + s.insell(t) + (1 - (x / s.B) ** 2) * .05
         if not s.A:
-            q = np.r_[a, s.st[(s.st > a + .004) & (s.st < b - .004)], b]; T, U = np.meshgrid(q[::2] if (len(q) - 1) % 2 == 0 else np.r_[q[:-1:2], q[-1]], lin(-1, 1, 5)); w = np.maximum(.01, s.largo(T, s.ponte + piano * PIANO + s.insell(T)) - .06); X = U * w
+            q = np.r_[a, s.st[(s.st > a + .004) & (s.st < b - .004)], b]; T, U = np.meshgrid(q, lin(-1, 1, 5)); w = np.maximum(0, s.largo(T, s.ponte + piano * PIANO + s.insell(T)) - .045); X = U * w
             y = f(T, X); s.c.griglia(pt(X, y, s.z(T) + s.slancio(T, y)), rgb(PONTE), LEGNO, grana=np.stack([T * s.L, X], -1) * s.gs, verso=(0, 1, 0)); return
         w = max(.05, .2 * s.m) if s.liv > 1 else .14; n = int(s.B / w) + 1; long = 6 * s.m / s.L; gap = .003
         for i in range(-n, n):
@@ -285,12 +285,12 @@ class Nave:
                 G = [pt(x, f(ts, x) + d, s.z(ts) + s.slancio(ts, s.ponte + piano * PIANO)) for x, d in ((xa, -.02), (xa, -ch), (xa + ch, 0), (xb - ch, 0), (xb, -ch), (xb, -.02))]
                 s.c.loft(np.stack(G), tono * s.rng.uniform(.9, 1.08) * (1 + s.rng.uniform(-.03, .03, 3)), LEGNO, s.rng.uniform(0, 60, 2), verso=[V(-9, 0, 0), V(-1, 1, 0), V(0, 1, 0), V(1, 1, 0), V(9, 0, 0)], dove=dove)
         # la stoppa incatramata tra una tavola e l'altra
-        ts = lin(a, b, 50); T, U = np.meshgrid(ts, lin(-1, 1, 9)); X = U * (s.largo(T, s.ponte + piano * PIANO) - .05); s.c.griglia(pt(X, f(T, X) - .009, s.z(T) + s.slancio(T, s.ponte + piano * PIANO)), rgb(0x1c140e), LISCIO, verso=(0, 1, 0), dove='stoppa')
+        ts = np.r_[a, s.st[(s.st > a + 1e-4) & (s.st < b - 1e-4)], b]; T, U = np.meshgrid(ts, lin(-1, 1, 9)); Q = s.ponte + piano * PIANO + s.insell(T); X = U * np.maximum(0, s.largo(T, Q) - .045); s.c.griglia(pt(X, f(T, X) - .009, s.z(T) + s.slancio(T, Q)), rgb(0x1c140e), LISCIO, verso=(0, 1, 0), dove='stoppa')
 
     def paratia(s, t, k, verso):
         """La parete di un castello: porta, finestre e la balaustra del ponte sopra."""
         lo, hi = float(s.ponte + s.insell(t) + (k - 1) * PIANO), float(s.ponte + s.insell(t) + k * PIANO); Z = float(s.z(t)); n = V(0, 0, verso); u = V(verso, 0, 0); v = V(0, 1, 0); c = s.c
-        half = lambda y: float(s.largo(t, y)) - .055; mid = (lo + hi) / 2; H = half(mid)
+        half = lambda y: float(s.largo(t, y)) - .055; pieno = lambda y: float(s.largo(t, y)) - .02; Ys = lin(lo - .05, hi, 4); mid = (lo + hi) / 2; H = half(mid)
         porte = [0.] if H < 1.35 else [-H * .42, H * .42] if s.liv >= 9 else [0.]
         fin = [x for x in ([d * e for d in np.arange(.52, H - .3, .44) for e in (-1, 1)] if len(porte) == 1 else [0., *[e * d for d in (.36, H * .42 + .42, H * .42 + .84) for e in (-1, 1)]]) if abs(x) < H - .2 and all(abs(x - p) > .33 for p in porte)]
         if s.A:
@@ -302,8 +302,8 @@ class Nave:
                 for fx, fw, a, b in fori:
                     if x1 > fx - fw and x0 < fx + fw: pezzi = [q for p0, p1 in pezzi for q in ((p0, min(p1, a)), (max(p0, b), p1)) if q[1] - q[0] > .01]
                 for a, b in pezzi: c.cassa(((x0 + x1) / 2, (a + b) / 2, Z), (x1 - x0, b - a, .03), s.legno * s.rng.uniform(.85, 1.12), LEGNO, .004, lungo=1, dove='paratie')
-            c.griglia(np.stack([pt([-H, H], y, Z - verso * .02) for y in (lo - .05, hi)]), rgb(0x0d0806), LISCIO, verso=n, dove='buio')
-        else: c.griglia(np.stack([pt([-half(y), half(y)], y, Z) for y in (lo - .05, hi)]), s.legno, LEGNO, verso=n, grana=np.array([[[lo, -H], [lo, H]], [[hi, -H], [hi, H]]]) * s.gs)
+            c.griglia(np.stack([pt([-pieno(y), pieno(y)], y, Z - verso * .02) for y in Ys]), rgb(0x0d0806), LISCIO, verso=n, dove='buio')
+        else: c.griglia(np.stack([pt([-pieno(y), pieno(y)], y, Z) for y in Ys]), s.legno, LEGNO, verso=n, grana=np.array([[[y, -H], [y, H]] for y in Ys]) * s.gs)
         for p in porte:
             C = V(p, mid - .055, Z)
             if s.A:
@@ -369,6 +369,9 @@ class Nave:
             X, Yy = np.meshgrid(lin(-1, 1, 9), lin(-PESCAGGIO, tetto, 24)); c.griglia(dietro(X * W(Yy) * .995, Yy, -.02), rgb(0x0d0806), LISCIO, verso=(0, 0, -1), dove='buio')
             # dentro, verso il ponte più alto, si vede la murata di poppa
             y0 = float(s.ponte_a(0)) - .03; X, Yy = np.meshgrid(lin(-1, 1, 9), [y0, tetto]); c.griglia(dietro(X * W(Yy) * .97, Yy, -.045), s.tavola, LEGNO, verso=(0, 0, 1), dove='murata')
+        # lo specchio è curvo e il ponte finisce dritto: la mezzaluna fra i due si chiude con una tavola. Nella barca aperta sta in cima
+        y0 = tetto - .012 if s.liv == 1 else float(s.ponte_a(0)); X, K = np.meshgrid(lin(-1, 1, 9), [0, 1]); Yy = y0 + (0 if s.liv == 1 else (1 - X * X) * .05); X = X * (W(y0) - .02); G = dietro(X, Yy); G[0, :, 2] = s.z(0) + s.slancio(0, y0) + .06
+        c.griglia(G, s.filo if s.liv == 1 else rgb(PONTE), LEGNO, verso=(0, 1, 0), grana=np.stack([X, K * .15], -1) * s.gs, dove='ponti')
         ys = lin(-PESCAGGIO, tetto + .02, 40 if A else 8)
         for l in (1, -1): c.tubo(dietro(l * (W(ys) - .012), ys, -.004), .034 if A else .04, s.filo * .9 if s.liv >= 4 else s.tavola, LEGNO, 8 if A else 4, dove='specchio')
         # il coronamento, intagliato e dorato
@@ -678,8 +681,8 @@ class Nave:
 
     def barca(s):
         """La barca più piccola è aperta: fondo, ordinate, banchi, remi. Il fondo sta sopra il pelo dell'acqua."""
-        c, A = s.c, s.A; P = s.ponte; ts = s.st[s.st < .993]; ts = ts if A else ts[::2]
-        T, U = np.meshgrid(ts, lin(-1, 1, 25 if A else 9)); y = mix(.36 + .2 * (2 * T - 1) ** 2, P + s.insell(T), np.abs(U) ** 2.6); W = np.maximum(.01, s.largo(T, y) - .07)
+        c, A = s.c, s.A; P = s.ponte; ts = s.st
+        T, U = np.meshgrid(ts, lin(-1, 1, 25 if A else 9)); y = mix(.36 + .2 * (2 * T - 1) ** 2, P + s.insell(T), np.abs(U) ** 2.6); W = np.maximum(0, s.largo(T, y) - .055)
         c.griglia(pt(U * W, y, s.z(T) + s.slancio(T, y)), rgb(PONTE) * .85, LEGNO, verso=(0, 1, 0), grana=np.stack([T * s.L, U * s.B], -1) * s.gs, dove='fondo')
         f = lambda t, u: (lambda y: pt(u * (np.maximum(.01, s.largo(t, y) - .07) - .012), y + .014, s.z(t) + s.slancio(t, y)))(mix(.36 + .2 * (2 * t - 1) ** 2, P + s.insell(t), np.abs(u) ** 2.6))
         for t in np.arange(.08, .95, .045 if A else .11): c.tubo(f(t, lin(-1, 1, 31 if A else 7)), .024, rgb(0x9a6a3e), LEGNO, 6 if A else 3, dove='ordinate')
@@ -695,7 +698,7 @@ class Nave:
         s.botte(V(.0, .40, -s.L * .1 - .1), .13, .3)
         if A: s.rotolo(V(-.2, .47, s.L * .3), .13); s.secchio(V(.26, .44, .55))
         # lo specchio visto da dentro
-        U, Yy = np.meshgrid(lin(-1, 1, 9), [.3, float(P + s.insell(0)) + .1]); c.griglia(pt(U * s.largo(0, Yy) * .97, Yy, s.z(0) + s.slancio(0, Yy) + .05), s.tavola, LEGNO, verso=(0, 0, 1), dove='murata')
+        U, Yy = np.meshgrid(lin(-1, 1, 9), [.3, float(P + s.insell(0) + s.rail)]); c.griglia(pt(U * (s.largo(0, Yy) - .02), Yy, s.z(0) + s.slancio(0, Yy) + .05), s.tavola, LEGNO, verso=(0, 0, 1), dove='murata')
 
     def secchio(s, p):
         s.c.tornio(p, (0, 1, 0), [(.075, 0), (.095, .16), (.085, .16), (.07, .02), (.001, .02)], rgb(0x9a6a3e), LEGNO, 20, spigoli=True, dove='carico'); [s.c.tubo([p + V(0, y, 0), p + V(0, y + .02, 0)], .075 + .125 * y + .005, rgb(FERRAME), FERRO, 20, tappi=False, dove='ferri') for y in (.03, .12)]
@@ -934,6 +937,6 @@ class Nave:
         if s.liv > 1:
             s.tavolato(s.fine_poppa(0) if s.poppa else 0, s.inizio_prua(0) if s.prua else 1, 0); s.coperta()
             for k in range(1, s.poppa + 1): s.tavolato(0, s.fine_poppa(k - 1), k); s.paratia(s.fine_poppa(k - 1), k, 1)
-            for k in range(1, s.prua + 1): s.tavolato(s.inizio_prua(k - 1), 1, k); s.paratia(s.inizio_prua(k - 1), k, -1)
+            for k in range(1, s.prua + 1): a = s.inizio_prua(k - 1); s.tavolato(a - (float(s.slancio(a, s.ponte + k * PIANO)) + .03) / s.L, 1, k); s.paratia(s.inizio_prua(k - 1), k, -1)
         else: s.coperta()
         s.specchio(); s.cannoni(); s.ruota(); s.attrezza()
