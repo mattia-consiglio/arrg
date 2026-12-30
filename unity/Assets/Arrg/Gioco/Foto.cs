@@ -82,7 +82,7 @@ namespace Arrg.Gioco
             if (fatte == 0) testo.Append($"{come[0]}: nessun attacco in 45 s, distanza {M.Distance(io.At, altro.At):0}\n");
         }
 
-        /// <summary>"-film spiaggia:11:24:8": posto (spiaggia, scogli, nave, costa; con "bassa" in fondo la telecamera libera, vicina all'acqua), ora, quanto campo, secondi. Un'immagine ogni trentesimo di secondo, da montare con strumenti/film.sh.</summary>
+        /// <summary>"-film spiaggia:11:24:8": posto (spiaggia, scogli, nave, costa, virata, approdo; con "bassa" in fondo la telecamera libera, vicina all'acqua), ora, quanto campo, secondi. Un'immagine ogni trentesimo di secondo, da montare con strumenti/film.sh.</summary>
         IEnumerator Film(string[] come, string dove, StringBuilder testo)
         {
             var (gioco, vista, io) = (partita.gioco, partita.vista, partita.gioco.Player);
@@ -95,14 +95,20 @@ namespace Arrg.Gioco
             var orlo = partita.mari.mari[0].orlo;
             float Quanto(Vector4 q, bool scoglio) => orlo.Sum(p => (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) < 144 ? scoglio ? p.w : 1 - Mathf.Max(p.w, 0) * 3 : 0);
             Vector4 Cerca(bool scoglio) => orlo.Where((p, i) => i % 9 == 0 && Mathf.Cos(p.z) > .6f && M.Distance(new Pt(p.x, p.y), io.At) < 220).OrderByDescending(p => Quanto(p, scoglio)).First();
-            if (come[0] == "nave" || come[0] == "costa")
+            var naviga = come[0] is "nave" or "costa" or "virata" or "approdo";
+            if (naviga)
             {
                 gioco.SetLevel(come.Length > 4 ? int.Parse(come[4]) : 9);
                 (io.docked, io.dockPort) = (false, null);
                 gioco.shelter = 0;
-                var qui = come[0] == "costa" ? Cerca(false) : default;
+                var qui = come[0] is "costa" or "approdo" ? Cerca(false) : default;
                 var via = Enumerable.Range(0, 32).Select(i => new Pt(io.x + System.Math.Sin(i * .1963) * 90, io.z + System.Math.Cos(i * .1963) * 90)).OrderByDescending(p => Geo.ShoreDistance(gioco.world.islands, p)).First();
                 if (come[0] == "costa") { io.x = qui.x + System.Math.Sin(qui.z) * 22 - System.Math.Cos(qui.z) * 40; io.z = qui.y + System.Math.Cos(qui.z) * 22 + System.Math.Sin(qui.z) * 40; via = new Pt(io.x + System.Math.Cos(qui.z) * 90, io.z - System.Math.Sin(qui.z) * 90); }
+                if (come[0] == "approdo") // dal largo verso la spiaggia, fin dove la nave si ferma
+                {
+                    io.x = qui.x + System.Math.Sin(qui.z) * 60; io.z = qui.y + System.Math.Cos(qui.z) * 60; io.heading = qui.z + System.Math.PI;
+                    via = new Pt(qui.x + System.Math.Sin(qui.z) * 6, qui.y + System.Math.Cos(qui.z) * 6);
+                }
                 gioco.SailTo(via);
             }
             else { var q = punto = Cerca(come[0] == "scogli"); vista.centro = new Pt(q.x + System.Math.Sin(q.z) * 5, q.y + System.Math.Cos(q.z) * 5); }
@@ -112,7 +118,12 @@ namespace Arrg.Gioco
             var fotogrammi = int.Parse(come[3]) * 30;
             for (var i = -90; i < fotogrammi; i++)
             {
-                if (come[0] == "nave" || come[0] == "costa") vista.centro = io.At;
+                if (come[0] == "virata" && i > 0 && i % 120 == 0) // un colpo di timone ogni quattro secondi
+                {
+                    var verso = io.heading + (i / 120 % 3 == 0 ? -1.9 : 1.5);
+                    gioco.SailTo(new Pt(io.x + System.Math.Sin(verso) * 60, io.z + System.Math.Cos(verso) * 60));
+                }
+                if (naviga) vista.centro = io.At;
                 if (bassa)
                 {
                     if (!vista.libera) vista.Libera(true);
