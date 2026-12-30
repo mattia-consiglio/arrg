@@ -55,7 +55,7 @@ def casa(A, seme=3, tetto=0x3c7478):
             s.box((0, 0, 0), (.95, .2, .24), ASSE2); r = s.r
             for i in range(26 if A else 9): x, z, h = r.uniform(-.42, .42), r.uniform(-.08, .08), r.uniform(.2, .32); s.tubo([(x, .15, z), (x, h, z)], .006, rgb(0x5f8a3a), 0, s.lati(5, 3), tappi=False); s.palla((x, h, z), (.045, .03, .045) if A else (.075, .05, .075), rgb([0xc8506a, 0xe8c25a, 0xf0e8dc][i % 3]), 0, s.lati(10, 6))
     s.lanterna((off + (.72 if off < 0 else -.72), 1.62, d / 2 + .20), .8); s.trave((off + (.72 if off < 0 else -.72), 2.08, d / 2), (off + (.72 if off < 0 else -.72), 2.08, d / 2 + .26), .03, .03, FERRAIO, FERRO); return s
-def casa_nemica(A, seme=5): return casa(A, 5, 0x9a4a38)
+def casa_nemica(A, seme=5): return casa(A, seme, 0x9a4a38)
 
 def bottega(s, w, d, tall, m, tetto, kind=INTONACO, davanti=(), tinte=None, luce=True):
     """Il corpo di ogni lavorazione: zoccolo, muri, cantonali, finestre dietro e di fianco, coppi. `davanti`: vani con che cosa ci va."""
@@ -575,5 +575,69 @@ def faro(A, seme=1, epoca=False):
         s.capanna(3, 2.6, 2., 1., 0x86503a, W, .3)
     s.lanterna((1.12, 1.55, 2.36)); s.trave((1.12, 2.13, 1.6), (1.12, 2.13, 2.42), .04, .04, FERRAIO, FERRO); return s
 def faro_epoca(A, seme=1): return faro(A, seme, True)
-EDIFICI = dict(magazzino=magazzino, casa=casa, casa_nemica=casa_nemica, torre=torre, fortino=fortino, molo=molo, scalo=scalo, mulino=mulino, pale=pale, distilleria=distilleria, segheria=segheria, fonte=fonte, miniera=miniera, miniera_oro=miniera_oro, fonderia=fonderia, arsenale=arsenale, forno=forno, affumicatoio=affumicatoio, tessitoria=tessitoria, zecca=zecca, gioielleria=gioielleria, legname=legname, faro=faro, faro_epoca=faro_epoca)
-SEMI = dict(casa=3, casa_nemica=5)
+def staccionata(A, seme=1):
+    """Due metri di steccato, da un palo al successivo (il secondo palo è il primo del pezzo dopo). Al centro sta la metà del tratto."""
+    s = Opera(A, seme); r = s.r; c = 0x8d7456
+    s.tubo([(-1, -.35, 0), (-1, .5, .004), (-1, 1.0, 0), (-1, 1.04, 0)], [.062, .058, .055, .03], np.array([rgb(0x4e3e2c), rgb(c) * .9, rgb(c) * 1.05, rgb(0xb09a78)]), SCORZA, s.lati(18, 6))
+    for k, (y, d) in enumerate(((.34, .02), (.60, -.015), (.86, .02))):
+        n = 9 if A else 3; t = np.linspace(0, 1, n); P = np.stack([-1.12 + t * 2.24, y + d * (t - .5) - .012 * np.sin(t * math.pi) + (.006 * np.sin(t * 9 + k) if A else 0), .072 + (.006 * np.sin(t * 7 + k * 2) if A else 0) + 0 * t], 1); s.tubo(P, np.linspace(.040, .034, n), s.tono(c, .10), SCORZA, s.lati(14, 5), schiaccia=None)
+        if A:
+            for e in (-1,): q = np.linspace(0, TAU * 2.5, 50); s.tubo(np.stack([e + .070 * np.sin(q) * 1.0, y - .025 + q / TAU * .02, .035 + .088 * np.cos(q)], 1), .008, rgb(0xb39d72), CORDA, 6, tappi=False)
+    s.sassi([(-1 + math.sin(a) * .11, .015, math.cos(a) * .11, g) for a, g in ((.5, .035), (2.3, .045), (3.9, .03), (5.2, .04))][:4 if A else 0])
+    return s
+def steccato_palo(A, seme=1):
+    """Il palo che chiude una fila di steccati."""
+    s = Opera(A, seme); s.tubo([(0, -.35, 0), (0, .5, .004), (0, 1.0, 0), (0, 1.04, 0)], [.062, .058, .055, .03], np.array([rgb(0x4e3e2c), rgb(0x8d7456) * .9, rgb(0x8d7456) * 1.05, rgb(0xb09a78)]), SCORZA, s.lati(18, 6)); s.sassi([(math.sin(a) * .11, .015, math.cos(a) * .11, g) for a, g in ((.5, .035), (2.3, .045), (3.9, .03))][:3 if A else 0]); return s
+def lampione(A, seme=1):
+    """Un palo squadrato con il braccio e la lanterna: il lume sta a 2,3 metri, davanti al palo."""
+    s = Opera(A, seme); s.trave((0, -.4, 0), (0, 2.62, 0), .13, .13, TRAVE); s.box((0, 2.60, 0), (.19, .05, .19), 0x4a3826); s.pal((0, 2.65, 0), [(.095, 0), (.0, .10)], 0x4a3826, LEGNO, 4)
+    s.trave((0, 2.46, -.10), (0, 2.46, .52), .075, .085, TRAVE); s.trave((0, 2.05, .05), (0, 2.42, .36), .055, .06, TRAVE, sopra=V(1, 0, 0)); s.lanterna((0, 1.93, .42), .95)
+    if A:
+        q = np.linspace(0, TAU, 25); s.tubo(np.stack([np.sin(q) * .03, 2.40 + np.cos(q) * .035, .42 + 0 * q], 1), .006, rgb(FERRAIO), FERRO, 8, tappi=False); [s.pal((e * .068, y, .0), [(.014, 0), (.012, .006), (0, .008)], FERRAIO, FERRO, 8, asse=(e, 0, 0)) for e in (-1, 1) for y in (2.44, 2.50)]; [s.box((0, y, 0), (.142, .035, .142), FERRAIO, FERRO, .004) for y in (.18, 1.9)]
+    s.sassi([(math.sin(a) * .16, .03, math.cos(a) * .16, .055 + .02 * math.sin(a * 3)) for a in np.arange(9 if A else 0) * TAU / 9]); return s
+def pozzo_solo(A, seme=1):
+    """Il pozzo del villaggio, con il tetto, il verricello e il secchio."""
+    s = Opera(A, seme); pozzo(s); r = np.random.RandomState(3); s.sassi([(math.sin(a) * 1.22, .03, math.cos(a) * 1.22, r.uniform(.05, .12)) for a in r.rand(26 if A else 9) * TAU], 0x9a9488); return s
+def rotaie(s, P, D):
+    """Due rotaie di ferro lungo la linea `P`, con il verso laterale `D`."""
+    for e in (-1, 1):
+        Q = P + D * e * .52; T = np.gradient(Q, axis=0); T = unit(T); n = len(Q); G = []
+        for u, h in ((-.035, .06), (-.035, .075), (-.016, .085), (-.016, .135), (-.03, .145), (-.03, .172), (.03, .172), (.03, .145), (.016, .135), (.016, .085), (.035, .075), (.035, .06)) if s.A else ((-.035, .05), (-.035, .172), (.035, .172), (.035, .05)): G.append(Q + D * u + su * h)
+        G = np.stack(G); C = rgb(0x6a5a50)[None, None] * np.ones((*G.shape[:2], 1)); C[(5 if s.A else 1):(7 if s.A else 3)] = rgb(0xa9adb2); N = np.stack([D * (-1 if k < len(G) / 2 else 1) for k in range(len(G))]); s.griglia(G, C, FERRO, verso=None, N=N if not s.A else None, grana=np.stack([np.arange(n)[None] * .2 * np.ones((len(G), 1)), np.arange(len(G))[:, None] * .03 * np.ones(n)], -1))
+def binario(A, seme=1):
+    """Un tratto di binari di due metri; il seme 2 è la curva: un ottavo di giro con raggio 2,55 metri, sempre lungo due metri."""
+    s = Opera(A, seme); r = s.r; n = 3
+    if seme == 2: R = 2 / (math.pi / 4); f = lambda t: (np.stack([R - R * np.cos(t * math.pi / 4), 0 * t, R * np.sin(t * math.pi / 4) - 1], -1), np.stack([np.cos(t * math.pi / 4), 0 * t, -np.sin(t * math.pi / 4)], -1))
+    else: f = lambda t: (np.stack([0 * t, 0 * t, t * 2 - 1], -1), np.stack([1 + 0 * t, 0 * t, 0 * t], -1))
+    t = np.linspace(0, 1, (25 if A else 5) if seme == 2 else 2 if not A else 9); rotaie(s, *f(t))
+    for i in range(n):
+        q = (i + .5) / n; p, d = f(V(q)); p, d = p[0], d[0]; a = math.atan2(-d[2], d[0])
+        with s.at(*p, a + r.normal(0, .015)):
+            s.box((0, -.05, 0), (1.62 + r.uniform(-.05, .05), .115, .23), s.tono(ASSE2, .12), lungo=0)
+            if A: [s.box((e * .52 + k * .055, .062, z), (.03, .025, .03), 0x4a3a34, FERRO, .004) for e in (-1, 1) for k in (-1, 1) for z in (-.05, .05)]
+    m = 70 if A else 2
+    for i in range(m): q = r.rand(); p, d = f(V(q)); g = r.uniform(.025, .06) * (1 if A else 1.6); x = r.uniform(-.92, .92); p = p[0] + d[0] * x; s.sassi([(p[0], .01, p[2], g)], 0x8a8176)
+    return s
+def rete(A, seme=1):
+    """Una rete da pesca stesa ad asciugare fra due pali, con i sugheri in cima e i piombi in fondo: 3 x 1,8 metri."""
+    s = Opera(A, seme); r = s.r
+    for e in (-1, 1): s.tubo([(e * 1.62, -.35, 0), (e * 1.58, 1.0, 0), (e * 1.60, 2.02, 0)], [.055, .05, .04], rgb(0x8a7355), SCORZA, s.lati(16, 6)); s.trave((e * 1.6, 1.3, 0), (e * 1.95, -.05, -.55), .04, .04, 0x8a7355)
+    s.tubo([(-1.72, 1.90, 0), (0, 1.87, .01), (1.72, 1.90, 0)], .035, rgb(0x927b5b), SCORZA, s.lati(14, 5))
+    def p(u, v): return np.stack([(u - .5) * 3.0 * (1 - .06 * np.sin(v * 3)), 1.86 - v * (1.66 - .20 * np.sin(u * math.pi * 3) ** 2 * v), .05 + .10 * np.sin(u * 13) * v + .06 * np.sin(u * 5 + 2) * v], -1)
+    nu, nv = (46, 26) if A else (11, 7); c = rgb(0x6d6248); f = .0035 if A else .009
+    if A:  # maglie a rombo: ogni filo scende in diagonale
+        for k in range(-nv, nu + 1):
+            for d in (1, -1):
+                j = np.arange(nv + 1); i = (k + j) if d > 0 else (nu - k - j); m = (i >= 0) & (i <= nu)
+                if m.sum() > 1: s.tubo(p(i[m] / nu, j[m] / nv), f, c * r.uniform(.85, 1.15), CORDA, 5, tappi=False)
+    else:
+        for i in range(nu + 1): s.tubo(p(np.full(4, i / nu), np.linspace(0, 1, 4)), f, c, CORDA, 3, tappi=False)
+        for j in range(1, nv): s.tubo(p(np.linspace(0, 1, 7), np.full(7, j / nv)), f, c, CORDA, 3, tappi=False)
+    for v, g in ((0, .010), (1, .013)): s.tubo(p(np.linspace(0, 1, 60 if A else 8), np.full(60 if A else 8, float(v))), g if A else g * 1.5, rgb(0xb39d72), CORDA, s.lati(8, 3), tappi=False)
+    n = 13 if A else 7
+    for i in range(n):
+        q = p(V((i + .5) / n), V(0.))[0]; s.tubo([q + V(-.05, -.02, .02), q + V(.05, -.02, .02)], .038, s.tono(0xb98a56, .12), LISCIO, s.lati(16, 5)); q = p(V((i + .5) / n), V(1.))[0]; s.tubo([q + V(-.025, 0, 0), q + V(.025, 0, 0)], .02, rgb(0x5b5e64), FERRO, s.lati(12, 4))
+        if A: q = p(V((i + .3) / n), V(0.))[0]; a = np.linspace(0, TAU, 17); s.tubo(np.stack([q[0] + 0 * a, 1.875 + .05 * np.cos(a), .012 + .055 * np.sin(a)], 1), .005, rgb(0xb39d72), CORDA, 6, tappi=False)
+    return s
+EDIFICI = dict(magazzino=magazzino, casa=casa, casa_nemica=casa_nemica, torre=torre, fortino=fortino, molo=molo, scalo=scalo, mulino=mulino, pale=pale, distilleria=distilleria, segheria=segheria, fonte=fonte, miniera=miniera, miniera_oro=miniera_oro, fonderia=fonderia, arsenale=arsenale, forno=forno, affumicatoio=affumicatoio, tessitoria=tessitoria, zecca=zecca, gioielleria=gioielleria, legname=legname, faro=faro, faro_epoca=faro_epoca, staccionata=staccionata, steccato_palo=steccato_palo, lampione=lampione, pozzo=pozzo_solo, binario=binario, rete=rete)
+SEMI = dict(casa={1: 3, 2: 2, 3: 1}, casa_nemica={1: 5, 2: 7})  # la prima casa resta quella di sempre

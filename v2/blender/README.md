@@ -9,7 +9,8 @@ Gli script che costruiscono in Blender 5.3.1 i modelli ad altissima definizione 
 | `natura/` | alberi, cespugli, colture, resti sulla riva, cavalli, asino, gabbiano |
 | `edifici/` | magazzino, case, forte, botteghe, miniere, molo, scalo, i due fari |
 | `mostri/` | i sette mostri, con i loro movimenti e le luci |
-| `terreno/` | scogli, massi, una scogliera e un'isoletta intera |
+| `terreno/` | scogli, massi, tre scogliere e un'isoletta intera |
+| `mare/` | boa, barile e cassa alla deriva, le mura fra i mari con torri, varco e sbarramento, la nave spezzata in due |
 
 Ogni modello è una funzione che riceve `A`: vero costruisce quello ricco, falso quello leggero con le stesse misure. Così i due non si allontanano mai.
 
@@ -48,6 +49,12 @@ blender -b --factory-startup --python v2/blender/mostri/attacco.py -- kraken car
 ```
 
 Con `prova` al posto delle immagini dice di quanto ogni braccio entra nella nave; con `leggero` scrive `<mostro>_attacco.bin`: sedici pose, più il movimento dello scafo.
+
+`mostri/colpo.py` scrive i colpi di tutti e sette i mostri da soli, nelle loro coordinate e con i tempi del gioco: il bersaglio è davanti, a qualunque nave appartenga. Il file dice quando e dove arriva ogni colpo; lo script stampa di quanto ogni posa entra nella fiancata. Solo la chela del granchio e il morso della pescatrice la stringono davvero.
+
+```
+blender -b --factory-startup --python v2/blender/mostri/colpo.py -- cartella [granchio squalo medusa serpente pescatrice polpo kraken]
+```
 
 ## Altri motori di gioco
 

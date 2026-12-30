@@ -38,13 +38,13 @@ def unisci(a, b, t):
     t = np.clip(np.asarray(t, float), 0, 1); d = a[0] * (1 - t)[1:, None] + b[0] * t[1:, None]; n = a[1] * (1 - t)[:, None] + b[1] * t[:, None]; return unit(d + 1e-6), unit(n + 1e-6)
 def braccio_(base, posa, lungo):
     P = V(*base) + np.r_[[V(0, 0, 0)], (posa[0] * (lungo / TRATTI)).cumsum(0)]; return P, posa[1]
-def fuori_nave(P, r, nave, lungo, giri=240):
+def fuori_nave(P, r, nave, lungo, giri=240, solido=None):
     """Spinge fuori dalla nave i tratti che ci entrano, poi rimette ogni tratto alla sua lunghezza: la base non si muove."""
-    W = nave.dentro(P); st = lungo / TRATTI; h = .03; k = np.exp(-(np.arange(-9, 10) / 5.) ** 2); k /= k.sum()
+    solido = solido or corpo_nave; W = nave.dentro(P); st = lungo / TRATTI; h = .03; k = np.exp(-(np.arange(-9, 10) / 5.) ** 2); k /= k.sum()
     for _ in range(giri):
-        d = np.maximum(corpo_nave(W) + r, 0); d[:6] = 0
+        d = np.maximum(solido(W) + r, 0); d[:6] = 0
         if d.max() < .02: break
-        G = np.stack([corpo_nave(W + h * e) - corpo_nave(W - h * e) for e in np.eye(3)], 1); G = unit(G + 1e-9); M = -G * d[:, None] * .8; M = np.stack([np.convolve(np.pad(M[:, i], 9, 'edge'), k, 'valid') for i in range(3)], 1); M *= np.minimum(1, np.arange(len(W)) / 12)[:, None]; W = W + M; D = unit(np.diff(W, axis=0)); D = np.stack([np.convolve(np.pad(D[:, i], 2, 'edge'), [.1, .2, .4, .2, .1], 'valid') for i in range(3)], 1); W = W[0] + np.r_[[V(0, 0, 0)], (unit(D) * st).cumsum(0)]
+        G = np.stack([solido(W + h * e) - solido(W - h * e) for e in np.eye(3)], 1); G = unit(G + 1e-9); M = -G * d[:, None] * .8; M = np.stack([np.convolve(np.pad(M[:, i], 9, 'edge'), k, 'valid') for i in range(3)], 1); M *= np.minimum(1, np.arange(len(W)) / 12)[:, None]; W = W + M; D = unit(np.diff(W, axis=0)); D = np.stack([np.convolve(np.pad(D[:, i], 2, 'edge'), [.1, .2, .4, .2, .1], 'valid') for i in range(3)], 1); W = W[0] + np.r_[[V(0, 0, 0)], (unit(D) * st).cumsum(0)]
     return nave.fuori(W)
 # --- le prese, nelle coordinate della nave: prua verso +z, il mostro arriva da -x ---
 SU = (0, 1, 0)

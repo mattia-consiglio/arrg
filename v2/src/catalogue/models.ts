@@ -87,6 +87,14 @@ const fineBuilt = (name: string, note: string, file: string, land: Land = { top:
 	s.fine(`edifici/${file}`, 0, 0, land.top === 'sea' && file === 'molo1' ? Math.PI / 2 + 0.2 : FRONT)
 	return more(s)
 }, file === 'mulino1' ? ['edifici/mulino1', 'edifici/pale1'] : `edifici/${file}`)
+fineBuilt('Casa 2', 'scuri verdi e casse accanto alla porta', 'casa2')
+fineBuilt('Casa 3', 'scuri azzurri e fiori sul davanzale', 'casa3')
+fineBuilt('Casa nemica 2', 'tetto rosso, scuri blu', 'casa_nemica2')
+fineBuilt('Pozzo', 'con la sua tettoia e il secchio appeso', 'pozzo1')
+fineBuilt('Lampione', 'palo e lanterna per sentieri e moli', 'lampione1')
+fineBuilt('Staccionata', 'due metri, da ripetere', 'staccionata1')
+fineBuilt('Binario dritto', 'due metri di rotaie della miniera', 'binario1')
+fineBuilt('Binario in curva', 'un ottavo di giro', 'binario2')
 fineBuilt('Magazzino', 'tavole e coppi veri, i battenti aperti e la merce dentro', 'magazzino1')
 fineBuilt('Casa', 'travi a vista, scuri e comignolo di pietra', 'casa1')
 fineBuilt('Casa nemica', 'la stessa casa col tetto rosso', 'casa_nemica1')
@@ -280,7 +288,7 @@ ships('Nave danneggiata', 'Sotto due terzi della vita', s => s.ship('flagship', 
 ships('Nave molto danneggiata', 'Sotto un terzo; nel gioco brucia', s => s.ship('flagship', 5, 2))
 
 const fineShips = (name: string, note: string, category: ShipCategory, level: number, ...rest: [number?, ('player' | 'enemy')?, ('navy' | 'bucs' | null)?]) => ships(`${name}, da Blender`, note, s => s.fineShip(category, level, ...rest), `navi/${category}${level}`)
-for (const level of [1, 3, 5, 7, 10]) fineShips(`${CATEGORIES.flagship.name}, livello ${level}`, 'Prova: scafo, vele simulate e materie dal modello in alta definizione', 'flagship', level)
+for (const level of [1, 3, 5, 7, 9, 10]) fineShips(`${CATEGORIES.flagship.name}, livello ${level}`, 'Prova: scafo, vele simulate e materie dal modello in alta definizione', 'flagship', level)
 for (const [category, note] of [['cargo', 'Prova: la stiva grande, con il carico legato sul ponte'], ['bomb', 'Prova: i mortai sui loro affusti girevoli'], ['ward', 'Prova: le piastre di ferro lungo i fianchi']] as const)
 	for (const level of [2, 6]) fineShips(`${CATEGORIES[category].name}, livello ${level}`, note, category, level)
 fineShips('Ammiraglia nemica', 'Prova: vele rosse', 'flagship', 5, 0, 'enemy')
@@ -310,8 +318,25 @@ for (const [id, name, note, top] of [
 	['masso2', 'Masso piccolo', 'più basso e più scuro', 'grass'],
 	['masso3', 'Masso grande', 'il più alto dei tre', 'grass'],
 	['scogliera1', 'Scogliera', 'la roccia a picco sul mare, il prato in cima e i massi caduti ai piedi', 'sea'],
+	['scogliera2', 'Scogliera 2', 'un’altra parete, per non ripetere sempre la stessa', 'sea'],
+	['scogliera3', 'Scogliera 3', 'la terza parete', 'sea'],
 	['isoletta1', 'Isoletta', 'spiaggia, prato, sentiero, scogliera, palme e cespugli in un pezzo solo', 'sea'],
-] as const) lands(`${name}, da Blender`, `Prova: ${note}`, s => { s.land = { top }; s.fine(`terreno/${id}`, 0, 0, id === 'isoletta1' || id === 'scogliera1' ? 0.35 : 0) }, `terreno/${id}`)
+] as const) lands(`${name}, da Blender`, `Prova: ${note}`, s => { s.land = { top }; s.fine(`terreno/${id}`, 0, 0, id === 'isoletta1' || id.startsWith('scogliera') ? 0.35 : 0) }, `terreno/${id}`)
+
+/** Quello che sta in mare: boe, carico alla deriva e le mura fra un mare e l'altro. */
+for (const [file, name, note] of [
+	['mare/boa1', 'Boa', 'legno bianco e rosso, gabbia e lanterna'],
+	['mare/barile1', 'Barile alla deriva', 'il bottino di chi affonda'],
+	['mare/cassa1', 'Cassa alla deriva', 'legno bagnato e cime'],
+	['mare/muro1', 'Mura', 'un tratto di pietra squadrata con i cannoni; i capi combaciano'],
+	['mare/muro2', 'Mura rovinate', 'merli rotti e casse sul camminamento'],
+	['mare/muro_angolo1', 'Torre delle mura', 'copre la giuntura fra due tratti e gli angoli'],
+	['mare/varco1', 'Torrione del varco', 'il braciere in cima si vede da lontano'],
+	['mare/varco_chiuso1', 'Sbarramento del varco', 'tronchi, catene e punte di ferro: per aprirsi si cala sott’acqua'],
+	['navi/relitto_prua1', 'Relitto, la prua', 'mezza nave spezzata, con le ordinate a vista'],
+	['navi/relitto_poppa1', 'Relitto, la poppa', 'l’altra metà: messe insieme combaciano'],
+] as const) lands(`${name}, da Blender`, `Prova: ${note}`, s => { s.land = { top: 'sea' }; s.fine(file, 0, 0, 0.35) }, file)
+
 
 const scenes = group('C', 'Composizioni')
 scenes('Merci accatastate', 'Casse, botti e sacchi uno sull’altro', s => {
