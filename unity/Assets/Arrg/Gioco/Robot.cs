@@ -49,6 +49,60 @@ namespace Arrg.Gioco
             Destroy(t);
         }
 
+        int passo;
+        /// <summary>Chi non segue la guida. "sempre": mai; "sbaglia": un errore e poi la segue; "pulsanti": tocca solo altri pulsanti.</summary>
+        IEnumerator Ignora(Schermo mio, string come)
+        {
+            var s = partita.sessione;
+            var m = s.Seguita;
+            if (m == null) yield break;
+            if (s.Tace(m) && !Sessione.Lunga(m))
+            {
+                yield return new WaitForSecondsRealtime(1.5f);
+                Scrivi($"TACE in {m.id}: dito {(mio.Consigliato() == null ? "assente" : "PRESENTE")}");
+                yield return Fotografa("tace");
+                if (passo++ > 40) yield break;
+                s.MostraMissione(m.id);
+                yield return new WaitForSecondsRealtime(1.5f);
+                Scrivi($"RICHIAMATA in {m.id}: dito {(mio.Consigliato() == null ? "ASSENTE" : "presente")}");
+                yield return Fotografa("richiamata");
+                yield break;
+            }
+            yield return new WaitForSecondsRealtime(1.2f);
+            var c = mio.Consigliato();
+            if (c == null) { passo++; if (mio.Punto("chiudi") is Vector2 x) yield return Tocca(x, x); yield break; }
+            var (cosa, p, trascina) = c.Value;
+            var centro = new Vector2(Screen.width, Screen.height) / 2;
+            passo++;
+            mio.perche = "nessun tocco";
+            // Le schede che coprono tutto si chiudono comunque.
+            if (cosa == "salpa" || cosa == "riscuoti" || cosa == "punti nuovi") { mio.PremiPerProva(cosa); yield break; }
+            if (come == "sbaglia" && passo % 2 == 0)
+            {
+                if (trascina) { var via = Vector2.ClampMagnitude(centro - p, Mathf.Min(centro.x, centro.y) * .5f); yield return Tocca(centro - via * .5f, centro + via * .5f); yield break; }
+                yield return Tocca(p, p);
+            }
+            else if (come != "pulsanti" && cosa.StartsWith("mare"))
+            {
+                // Il mare libero più lontano dalla parte opposta a quella indicata.
+                var nave = partita.vista.SulloSchermo(partita.gioco.Player.At);
+                var meglio = Vector2.zero;
+                var voto = 0f;
+                for (var x = 1; x < 16; x++) for (var y = 2; y < 14; y++)
+                {
+                    var q = new Vector2(Screen.width * x / 16f, Screen.height * y / 16f);
+                    var mare = partita.vista.SulMare(q);
+                    if (partita.comandi.occupato(q) || M.Distance(partita.gioco.navigator.NearestSea(mare), mare) > .5) continue;
+                    var v = -Vector2.Dot((q - nave).normalized, (p - nave).normalized) * Mathf.Min(200, (q - nave).magnitude);
+                    if (v > voto) (meglio, voto) = (q, v);
+                }
+                if (voto > 0) yield return Tocca(meglio, meglio);
+            }
+            else if (mio.Punto(passo % 2 == 0 ? "strumento ship" : "strumento map") is Vector2 altro) yield return Tocca(altro, altro);
+            yield return new WaitForSecondsRealtime(.4f);
+            Scrivi($"{m.id}: invece di {cosa}, distrazioni {mio.Distrazioni} ({mio.perche}){(s.Tace(m) ? ", ORA TACE" : "")}");
+        }
+
         IEnumerator Start()
         {
             dove = Opzioni.Testo("robot");
@@ -72,6 +126,7 @@ namespace Arrg.Gioco
                 if (m?.id != ultima) { ultima = m?.id; Scrivi($"MISSIONE {m?.id} «{m?.title}»  {Stato()}"); yield return Fotografa(ultima ?? "fine"); }
                 // Nelle missioni lunghe il dito va chiesto, come farebbe chi tocca "Portami lì".
                 if (partita.sessione.Seguita is Mission lunga && Sessione.Lunga(lunga)) partita.sessione.guidata = lunga.id;
+                if (Opzioni.Ha("ignora")) { yield return Ignora(mio, Opzioni.Testo("ignora")); continue; }
                 var c = mio.Consigliato();
                 if (c == null) continue;
                 var (cosa, p, trascina) = c.Value;

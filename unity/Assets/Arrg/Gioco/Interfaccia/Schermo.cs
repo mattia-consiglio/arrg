@@ -60,6 +60,8 @@ namespace Arrg.Gioco
             s.schedaAperta = () => aperto != Pannello.Niente;
             toccato = () => { resta = 0; partita.suoni.Tocco(); };
             partita.comandi.occupato = Occupato;
+            premuto = Premuto;
+            partita.primaDelTocco = PrimaDelTocco;
             aiuto = PlayerPrefs.GetInt("aiuto", 0) == 0 && !Opzioni.Ha("foto");
             var apri = Opzioni.Testo("scheda");
             if (apri != null) Prova(apri);
@@ -150,7 +152,7 @@ namespace Arrg.Gioco
             {
                 Stato(),
                 libero && s.ricerca == null && io != null ? CartaMissione() : null,
-                D("ora", Orologio_()),
+                D("ora", Cielo_()),
                 Attrezzi(),
                 s.bottino.Count > 0 && aperto == Pannello.Niente ? D("bottino", s.bottino.Select(r => D("riga stretta", T($"+{r.quanto:0} {r.nome}"), I(r.icona, 26), r.piena ? T("stiva piena", "piccolo male") : null).Chiave("b" + r.id)).ToArray()) : null,
                 libero && !s.vista.mappa && io != null && gioco.Prize != null ? D("conquista", B("fuoco", s.Conquista, I("land", 40), Nome("Conquista", gioco.Prize.name)).Guida("conquista")) : null,
@@ -204,12 +206,61 @@ namespace Arrg.Gioco
                 punti > 0 ? Bottone("star", $"+{punti}", () => Apri(Pannello.Nave), true).Guida("punti presto") : null);
         }
 
-        Nodo Orologio_()
+        /// <summary>
+        /// Il cielo in un mezzo cerchio: il sole lo attraversa da un lato all'altro tra alba e tramonto, la mezzaluna tra tramonto e alba.
+        /// Sotto, in piccolo, l'orario.
+        /// </summary>
+        Nodo[] Cielo_()
         {
             var mare = Seas.In(mondo, gioco.Player?.At ?? s.vista.centro);
             var o = Monsters.DayTimeAt(Seas.SkyTime(mondo.time, mare.Rule), mare.Rule == SeaRule.Night);
+            double alba = Monsters.DawnHour, sera = Monsters.DuskHour;
+            // Dove la notte non finisce mai la luna resta in cima.
+            var quota = o.endless ? .5 : o.hour >= alba && o.hour < sera ? (o.hour - alba) / (sera - alba) : (o.hour - sera + 24) % 24 / (24 - sera + alba);
             var minuti = (int)(o.hour % 1 * 6) * 10;
-            return D("riga stretta", I(o.night ? "moon" : "clock", 26), Nome($"{Math.Floor(o.hour):0}:{minuti:00}", o.endless ? "notte senza fine" : o.night ? $"alba alle {Monsters.DawnHour:0}" : $"notte alle {Monsters.DuskHour:0}"));
+            var notte = o.endless || o.hour < alba || o.hour >= sera;
+            return new[] { Disegno("arco", x => Arco(x, (float)quota, notte)), T($"{Math.Floor(o.hour):0}:{minuti:00}") };
+        }
+
+        static void Arco(MeshGenerationContext x, float quota, bool notte)
+        {
+            float w = x.visualElement.contentRect.width, h = x.visualElement.contentRect.height;
+            const float orlo = 9;
+            var r = Mathf.Min(w / 2, h) - orlo;
+            var c = new Vector2(w / 2, h - 3);
+            var p = x.painter2D;
+            var tinta = notte ? new Color(.75f, .84f, 1) : new Color(1, .82f, .32f);
+            // Il cielo.
+            p.fillColor = notte ? new Color(.05f, .08f, .2f, .62f) : new Color(.10f, .30f, .46f, .5f);
+            p.BeginPath(); p.Arc(c, r, 180, 360); p.ClosePath(); p.Fill();
+            // La strada da fare, e sopra quella già fatta.
+            var ora = 180 + 180 * Mathf.Clamp01(quota);
+            p.lineCap = LineCap.Round;
+            p.lineWidth = 4;
+            p.strokeColor = new Color(.09f, .06f, .04f, .55f);
+            p.BeginPath(); p.Arc(c, r, 180, 360); p.Stroke();
+            p.strokeColor = tinta;
+            if (ora > 181) { p.BeginPath(); p.Arc(c, r, 180, ora); p.Stroke(); }
+            var qui = c + new Vector2(Mathf.Cos(ora * Mathf.Deg2Rad), Mathf.Sin(ora * Mathf.Deg2Rad)) * r;
+            p.fillColor = new Color(.09f, .06f, .04f); p.BeginPath(); p.Arc(qui, 7, 0, 360); p.Fill();
+            p.fillColor = tinta; p.BeginPath(); p.Arc(qui, 5, 0, 360); p.Fill();
+            // Dentro, il simbolo.
+            var m = c - new Vector2(0, r * .46f);
+            p.fillColor = tinta;
+            if (notte)
+            {
+                // Il bordo fuori è un cerchio, quello dentro un arco più stretto che torna alla prima punta.
+                p.BeginPath(); p.Arc(m, 11, 50, 310); p.Arc(m + new Vector2(7.1f, 0), 8.43f, 270, 90, ArcDirection.CounterClockwise); p.ClosePath(); p.Fill();
+                return;
+            }
+            p.BeginPath(); p.Arc(m, 6.5f, 0, 360); p.Fill();
+            p.strokeColor = tinta;
+            p.lineWidth = 2.2f;
+            for (var i = 0; i < 8; i++)
+            {
+                var via = new Vector2(Mathf.Cos(i * Mathf.PI / 4), Mathf.Sin(i * Mathf.PI / 4));
+                p.BeginPath(); p.MoveTo(m + via * 9); p.LineTo(m + via * 12); p.Stroke();
+            }
         }
 
         Nodo Attrezzi()

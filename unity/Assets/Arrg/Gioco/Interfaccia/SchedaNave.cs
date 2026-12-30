@@ -122,6 +122,7 @@ namespace Arrg.Gioco
                     Livelli("Nuvole", "Lo spessore della nebbia sul mare mai visto", v.nuvole, x => v.nuvole = x, false),
                     Livelli("Dettagli", "Fin da quanto lontano si vedono erba, sassi e finiture", v.dettagli, x => v.dettagli = x, false),
                     Livelli("Nitidezza", "Quanti punti si disegnano: è ciò che pesa di più", v.nitidezza, x => v.nitidezza = x, false),
+                    Casella("Mostra le prestazioni", "Fotogrammi al secondo e altri numeri, sopra al gioco", v.prestazioni, x => { v.prestazioni = x; partita.Applica(); }),
                     D("voce a-capo", Nome("Fotogrammi al secondo", "Di più è più fluido, ma scalda e consuma"), Scelta(v.fps, x => { v.fps = x; partita.Applica(); }, (60, "60"), (120, "120")))));
         }
     }

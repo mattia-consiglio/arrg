@@ -32,7 +32,7 @@ namespace Arrg.Gioco
             var premi = tutte.Owed.Count;
             if (tutte.log.met.Count == Missions.All.Length && premi == 0) return null;
             var m = s.Seguita;
-            var ora = m != null && InCaccia ? Passi.Ora(m, gioco).intanto : null;
+            var ora = m != null && InCaccia && (Sessione.Lunga(m) || !s.Tace(m)) ? Passi.Ora(m, gioco).intanto : null;
             var nuove = tutte.Fresh;
             void Elenco() { Apri(Pannello.Missioni); if (aperto == Pannello.Missioni) tutte.MarkSeen(); }
             return D("riga missione",

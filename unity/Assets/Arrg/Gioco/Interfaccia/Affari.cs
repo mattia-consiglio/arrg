@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Arrg.Regole;
+using UnityEngine;
 
 namespace Arrg.Gioco
 {
@@ -90,6 +91,21 @@ namespace Arrg.Gioco
         public string mostrata;
         /// <summary>La missione verso cui il dito sta guidando perché lo si è chiesto con "Portami lì".</summary>
         public string guidata;
+        /// <summary>Le missioni in cui la guida è stata ignorata apposta. Dopo la seconda tace in tutte, finché non la si richiama con "Portami lì".</summary>
+        readonly List<string> ignorate = Opzioni.Ha("foto") || Opzioni.Ha("robot") ? new List<string>() : PlayerPrefs.GetString(Ignorate, "").Split(',').Where(x => x != "").ToList();
+        const string Ignorate = "guida ignorata";
+        const int Basta = 2;
+        void SalvaIgnorate() { if (!Opzioni.Ha("foto") && !Opzioni.Ha("robot")) { PlayerPrefs.SetString(Ignorate, string.Join(",", ignorate)); PlayerPrefs.Save(); } }
+        /// <summary>In una partita nuova la guida ricomincia da capo.</summary>
+        public static void DimenticaIgnorate() => PlayerPrefs.DeleteKey(Ignorate);
+        public bool Tace(Mission m) => guidata != m.id && (Lunga(m) || ignorate.Count >= Basta || ignorate.Contains(m.id));
+        public void Ignora(Mission m)
+        {
+            if (guidata == m.id) guidata = null;
+            if (Lunga(m) || ignorate.Contains(m.id)) return;
+            ignorate.Add(m.id);
+            SalvaIgnorate();
+        }
         /// <summary>Le missioni con un conto da riempire e quelle dal terzo capitolo in poi durano a lungo: lì il dito c'è solo per chi lo chiede.</summary>
         public static bool Lunga(Mission m) => m.chapter > 1 || m.progress != null;
         /// <summary>Missioni compiute da annunciare, la prima è quella a schermo.</summary>
@@ -114,6 +130,8 @@ namespace Arrg.Gioco
             var m = InCorso.Find(x => x.id == id);
             if (m == null) return;
             mostrata = guidata = id;
+            // Chi chiede aiuto lo rivuole anche dopo.
+            if (ignorate.Remove(id)) SalvaIgnorate();
             var meta = m.aim?.Invoke(gioco);
             if (meta == null) { if (!m.Story) Dici("Adesso non ce ne sono in giro: torneranno tra poco", 4); return; }
             Guida(meta.at);

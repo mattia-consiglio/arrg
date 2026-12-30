@@ -76,11 +76,9 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .merce { height: 100%; flex-shrink: 0; }
 
 .ora { position: absolute; left: 230px; top: 8px; }
-/* L'orologio informa e basta: lo stesso velo della missione, non un foglio che pare un pulsante. */
-.ora > .riga { width: 134px; min-height: 38px; padding: 4px 6px; border-radius: 8px; background-color: rgba(24, 16, 10, 0.5); }
-.ora Label { color: #fff1c9; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75); }
-.ora .nome { min-width: 84px; }
-.ora .nome > .piccolo { font-size: 11px; color: #f0dfb4; }
+/* Giorno e notte: un mezzo cerchio con il sole o la mezzaluna, e sotto l'orario in piccolo. Informa e basta, quindi non ha niente di un pulsante. */
+.arco { width: 104px; height: 56px; }
+.ora > Label { font-size: 12px; margin-top: 1px; -unity-text-align: middle-center; color: #fff1c9; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }
 .attrezzi { position: absolute; right: 6px; top: 6px; flex-direction: column; }
 .cerca { position: absolute; left: 0; right: 0; bottom: 10px; align-items: center; }
 .bottino { position: absolute; right: 64px; top: 60px; align-items: flex-end; }
@@ -101,7 +99,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .palle { background-color: rgba(243, 228, 193, 0.94); }
 .poche { background-color: var(--rosso); }
 .poche Label { color: #fff1c9; }
-.missione { position: absolute; left: 372px; top: 8px; }
+.missione { position: absolute; left: 344px; top: 8px; }
 /* La missione è un promemoria, non un pulsante: un velo scuro sul mare, senza bordo, sempre largo uguale. Si tocca lo stesso. */
 .pulsante.traguardo { width: 212px; min-height: 38px; margin: 0; padding: 4px 6px; justify-content: flex-start; border-width: 0; border-radius: 8px; background-color: rgba(24, 16, 10, 0.5); }
 .pulsante.traguardo:active { background-color: rgba(24, 16, 10, 0.62); scale: 1; }
@@ -205,16 +203,22 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .nemica .vita > * { background-color: #e2553f; }
 .nemica .cartello-nome { color: #ffb9a6; }
 .arrabbiata .cartello-nome { color: #ff7a5c; }
-.mia .cartello-nome { color: #c7f0b5; }
+.mia .cartello-nome { color: #a8f0c0; }
 .in-mappa .vita { display: none; }
 .cartello.in-mappa { top: 0; justify-content: flex-start; padding-top: 0; }
-.porto.mio .cartello-nome { color: #ffe08a; }
-.porto.nemico .cartello-nome { color: #ffb9a6; }
+.porto.mio Label { color: #fbe7b4; }
+.porto.nemico Label { color: #f2b4c8; }
+.porto.covo Label { color: #dcb8ff; }
+.porto.varco Label { color: #ffd980; }
 .tappa .cartello-nome { color: #ffffff; font-size: 15px; }
 .cartello.fioco { opacity: 0.35; }
 .isola .cartello-nome { font-size: 16px; }
-.isola.tua .cartello-nome { color: #ffe08a; }
-.mare .cartello-nome { font-size: 22px; letter-spacing: 3px; color: rgba(255, 246, 220, 0.75); }
+.isola.tua .cartello-nome { color: #fbe7b4; }
+.mare .cartello-nome { font-size: 22px; letter-spacing: 3px; color: #ffe9a8; }
+.mare.chiuso { opacity: 0.75; }
+.freccia-nave { position: absolute; left: -7px; top: -9px; width: 14px; height: 18px; color: #ff9c84; }
+.freccia-nave.mercante { color: #a8f0c0; }
+.freccia-nave.mia-nave { left: -10px; top: -12px; width: 20px; height: 25px; color: #ffc94a; }
 .trovato .cartello-nome { min-width: 28px; height: 28px; border-radius: 14px; background-color: var(--rosso); border-width: 2px; border-color: #fff1c9; }
 .trovato.preso .cartello-nome { background-color: var(--oro); color: var(--inchiostro); -unity-text-outline-width: 0; }
 .danno { position: absolute; left: 0; top: 0; font-size: 18px; -unity-font-style: bold; -unity-text-outline-width: 1px; -unity-text-outline-color: rgba(20, 12, 6, 0.9); color: #ffd45a; }
@@ -225,19 +229,19 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 
 /* Telefono in verticale: comandi in basso, sotto il pollice, e schede che salgono dal fondo. */
 .verticale .attrezzi { left: 0; right: 0; top: auto; bottom: 0; flex-direction: row; justify-content: space-around; background-color: rgba(107, 63, 29, 0.92); padding: 4px 2px; }
-.verticale .ora { left: auto; right: 8px; top: 34px; }
-.verticale .stato { top: 34px; width: 212px; }
+.verticale .ora { left: auto; right: 8px; top: 8px; }
+.verticale .stato { top: 8px; width: 212px; }
 .verticale .cerca { bottom: 68px; }
 .verticale .fondo { bottom: 66px; }
 .verticale .carta { width: 96%; max-width: 96%; }
-.verticale .missione { left: 8px; right: 8px; top: 186px; }
-.verticale .festa.semplice { padding-top: 240px; }
+.verticale .missione { left: 8px; right: 8px; top: 160px; }
+.verticale .festa.semplice { padding-top: 214px; }
 .verticale .scatto { bottom: 170px; }
 .verticale .conquista { bottom: 210px; }
-.verticale .messaggi { top: 240px; }
+.verticale .messaggi { top: 214px; }
 .verticale .messaggio { max-width: 88%; }
-.verticale .assedio { top: 290px; }
-.verticale .bottino { right: 8px; top: 96px; }
+.verticale .assedio { top: 264px; }
+.verticale .bottino { right: 8px; top: 88px; }
 .verticale .scheda { left: 0; right: 0; translate: 0 0; top: 12%; bottom: 0; width: auto; max-width: 100%; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .verticale .velo .scheda { top: 25%; }
 .verticale .linguette { width: 100%; margin-top: 4px; }

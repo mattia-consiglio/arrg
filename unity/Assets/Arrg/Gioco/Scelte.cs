@@ -19,6 +19,8 @@ namespace Arrg.Gioco
         public int fps = 60;
         public float musica = .5f, suoni = .7f;
         public bool musicaAccesa = true, suoniAccesi = true, centra = true, danni = true, feste = true;
+        /// <summary>I numeri per chi prova il gioco: di partenza non si vedono.</summary>
+        public bool prestazioni;
 
         public static Scelte Leggi()
         {

@@ -140,6 +140,11 @@ namespace Arrg.Gioco
             }
         }
 
+        public void PremiPerProva(string nome) { if (Trova(nome) is VisualElement e) Ui.Premi(e); }
+
+        /// <summary>Per le prove: dove sta un pulsante, in punti dello schermo.</summary>
+        public Vector2? Punto(string nome) => Trova(nome) is VisualElement e ? new Vector2(e.worldBound.center.x / radice.worldBound.width * Screen.width, (1 - e.worldBound.center.y / radice.worldBound.height) * Screen.height) : (Vector2?)null;
+
         /// <summary>Per le prove: cosa toccare adesso, in punti dello schermo, e se invece bisogna scorrere da quella parte.</summary>
         public (string cosa, Vector2 dove, bool trascina)? Consigliato()
         {
@@ -155,7 +160,7 @@ namespace Arrg.Gioco
         {
             var m = s.Seguita;
             var io = gioco.Player;
-            if (m == null || io == null || aiuto || aperto == Pannello.Impostazioni || s.InModifica != null || s.Festa != null || s.vittoria != null || s.lontano != null || m.met(gioco) || Sessione.Lunga(m) && s.guidata != m.id) { dito.Aggiorna(dt, null, null, null); return; }
+            if (m == null || io == null || Opzioni.Ha("zitta") || aiuto || aperto == Pannello.Impostazioni || s.InModifica != null || s.Festa != null || s.vittoria != null || s.lontano != null || m.met(gioco) || s.Tace(m)) { dito.Aggiorna(dt, null, null, null); return; }
             var scoperto = aperto == Pannello.Niente && s.ricerca == null && s.livelloNuovo == null && s.manca == null;
             var passi = Passi.Ora(m, gioco);
             var arrivo = io.path.Count > 0 ? io.path[io.path.Count - 1] : (Pt?)null;
@@ -191,6 +196,62 @@ namespace Arrg.Gioco
             dito.Aggiorna(dt, tasti, meta != null && !occupato && !cerca && scoperto ? meta : null, passi.la);
         }
 
+        // --- Chi la guida la ignora apposta ---
+
+        /// <summary>Un tocco sbagliato non basta: andare dalla parte opposta vale due, un'altra cosa qualsiasi uno, e seguire il dito azzera tutto.</summary>
+        const int Troppe = 3;
+        int distrazioni;
+        string distratta;
+        /// <summary>Per le prove.</summary>
+        public int Distrazioni => distrazioni;
+        public string perche = "";
+
+        void Segue() => distrazioni = 0;
+        void Distratto(int quanto)
+        {
+            var m = s.Seguita;
+            if (m == null) return;
+            if (distratta != m.id) (distratta, distrazioni) = (m.id, 0);
+            if ((distrazioni += quanto) < Troppe) return;
+            distrazioni = 0;
+            s.Ignora(m);
+        }
+
+        void Premuto(VisualElement e)
+        {
+            // Chi apre le missioni o ritira un premio non sta ignorando la guida.
+            if (!dito.Letto || e.ClassListContains("traguardo") || e.ClassListContains("forziere") || e.name == "riscuoti") return;
+            perche = "pulsante " + e.name;
+            if (e == dito.Tasto) Segue(); else Distratto(1);
+        }
+
+        Action PrimaDelTocco()
+        {
+            perche = "non letto";
+            if (!dito.Letto || gioco.Player == null) return null;
+            var meta = dito.Meta;
+            var scelta = partita.scelta;
+            return () =>
+            {
+                var io = gioco.Player;
+                perche = "altro";
+                if (io == null) return;
+                if (meta == null) { Distratto(1); return; }
+                if (partita.scelta != scelta || meta.shipId != null && partita.scelta == meta.shipId)
+                {
+                    // Un nemico diverso da quello indicato va bene lo stesso.
+                    if (meta.shipId != null && mondo.ShipBy(partita.scelta)?.owner == Owner.Enemy) Segue(); else Distratto(1);
+                    return;
+                }
+                if (io.path.Count == 0) { Distratto(1); return; }
+                var arrivo = io.path[io.path.Count - 1];
+                double ax = arrivo.x - io.At.x, az = arrivo.z - io.At.z, mx = meta.at.x - io.At.x, mz = meta.at.z - io.At.z;
+                var verso = (ax * mx + az * mz) / Math.Max(1e-6, Math.Sqrt((ax * ax + az * az) * (mx * mx + mz * mz)));
+                perche = $"verso {verso:0.00}, da {M.Distance(io.At, meta.at):0} a {M.Distance(arrivo, meta.at):0} m";
+                if (verso > .5 || M.Distance(arrivo, meta.at) < M.Distance(io.At, meta.at) * .7) Segue(); else Distratto(verso < 0 ? 2 : 1);
+            };
+        }
+
         /// <summary>Il riquadro illuminato e il dito che indicano dove toccare, un pulsante oppure un punto del mare, con scritto a cosa serve.</summary>
         sealed class Dito
         {
@@ -223,6 +284,12 @@ namespace Arrg.Gioco
                 carta.AddManipulator(new Clickable(Segui));
                 strato.style.display = DisplayStyle.None;
             }
+
+            /// <summary>Da quando lo si vede: subito dopo che è comparso, un tocco altrove non vuol dire che lo si ignora.</summary>
+            float visto = -1;
+            public bool Letto => visto >= 0 && Time.unscaledTime - visto > 1;
+            public VisualElement Tasto => tasto;
+            public Aim Meta => tasto == null ? meta : null;
 
             public (string cosa, Vector2 dove, bool tasto, bool trascina)? Adesso => strato.style.display == DisplayStyle.None ? null
                 : tasto != null ? (detto.dove, tasto.worldBound.center, true, false) : meta == null ? null : ("mare: " + mostrato?.fai, di.partita.vista.SulloSchermo(meta.at), false, lontano);
@@ -258,7 +325,8 @@ namespace Arrg.Gioco
                 var c0 = tasto != null ? detto : la;
                 var si = c0 != null && (tasto != null || meta != null);
                 strato.style.display = si ? DisplayStyle.Flex : DisplayStyle.None;
-                if (!si) return;
+                if (!si) { visto = -1; return; }
+                if (visto < 0) visto = Time.unscaledTime;
                 var schermo = di.radice.worldBound.size;
                 var dritto = schermo.y > schermo.x;
                 Rect r;
@@ -332,7 +400,7 @@ namespace Arrg.Gioco
                         if (largo) a = new Vector2(posto.x > c.x ? c.x - 50 - g.x : c.x + 50, Dentro(c.y - g.y / 2, schermo.y - g.y));
                         else a.y = Dentro(posto.y > c.y + 1 ? c.y - 90 - g.y : c.y + 55, schermo.y - g.y);
                     // In orizzontale in alto c'è la missione, che deve restare da toccare.
-                    if (largo) a.y = Mathf.Max(a.y, 60);
+                    if (largo) a.y = Mathf.Max(a.y, 84);
                     // In alto a sinistra c'è lo stato della nave: la spiegazione gli va sotto, o accanto se sotto non entra.
                     if (largo && di.sotto.Q(null, "stato") is VisualElement stato && stato.worldBound.Overlaps(new Rect(a, g)))
                         if (stato.worldBound.yMax + 8 + g.y <= schermo.y - 8) a.y = stato.worldBound.yMax + 8;

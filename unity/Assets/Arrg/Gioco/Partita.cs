@@ -134,6 +134,7 @@ namespace Arrg.Gioco
             suoni.Avanza(Time.unscaledDeltaTime, gioco.InBattle);
             vista.Metti(dt);
             Shader.SetGlobalFloat("_Mappa", vista.Mappa);
+            if (vista.Mappa > 0) mari.Padroni();
             mari.Avanza(vista.centro, Time.timeSinceLevelLoad < 20 ? 12 : 4);
             nebbia.Avanza(dt);
             folla.visuale = vista.Campo;
@@ -201,7 +202,7 @@ namespace Arrg.Gioco
 
         // --- Rotta, bersaglio e cerchi ---
 
-        static readonly Vector4 Rotta = Con(0xfff3cf, .85f), Attacco = Con(0xff7a55, .9f), Oro = Con(0xffc94a, .9f), Rosso = Con(0xff5a3c, .95f), Verde = Con(0x8be0a0, .9f), Tela = Con(0xf8e6b8, .35f), Riparo = Con(0x9fe8ff, .75f);
+        static readonly Vector4 Rotta = Con(0xfff3cf, .85f), Attacco = Con(0xff7a55, .9f), Oro = Con(0xffc94a, .9f), Rosso = Con(0xff5a3c, .95f), Verde = Con(0x8be0a0, .9f), Tela = Con(0xf8e6b8, .35f), Riparo = Con(0x9fe8ff, .75f), Covo = Con(0xb26bff, .2f), OrloCovo = Con(0xb26bff, .5f), Tiro = Con(0xfff3cf, .45f);
         static Vector4 Con(int hex, float a) { var c = Posto.Lineare(hex); c.w = a; return c; }
 
         void SegniSulMare()
@@ -215,7 +216,15 @@ namespace Arrg.Gioco
                 segni.Cerchio(altra.At, (float)r, altra.owner == Owner.Player ? Verde : io?.targetId == altra.id ? Rosso : Oro, .25f);
             }
             RotteSulMare();
+            foreach (var c in gioco.world.lairs)
+            {
+                if (!gioco.vision.Knows(c.At)) continue;
+                if (vista.Mappa > .3f) segni.Disco(c.At, (float)c.r, Covo, .16f);
+                segni.Cerchio(c.At, (float)c.r, OrloCovo, .18f);
+            }
             if (io == null) return;
+            // Fin dove arrivano i cannoni: due spicchi ai lati, perché da prua e da poppa non si spara.
+            if (altra?.owner == Owner.Enemy) segni.Gittata(io.At, io.heading, (float)Data.StatsFor(io).range, Tiro);
             if (gioco.shelter > 0 && (gioco.shelter > 8 || ora % .5f < .32f)) segni.Cerchio(io.At, (float)Data.ShipLength(io.level) * (.85f + Mathf.Sin(ora * 3) * .04f), Riparo, .24f);
             foreach (var p in gioco.world.ports)
                 if (p.owner == Owner.Player || gioco.IsPrize(p) && gioco.vision.Knows(p.dock)) segni.Cerchio(p.dock, (float)p.safeRadius, Tela);
@@ -244,6 +253,15 @@ namespace Arrg.Gioco
 
         /// <summary>Un tocco sullo schermo: una nave si sceglie, due tocchi la attaccano, il mare è una rotta, un'isola il suo porto.</summary>
         public void Tocca(Vector2 dove, bool doppio)
+        {
+            var dopo = primaDelTocco();
+            Esegui(dove, doppio);
+            dopo?.Invoke();
+        }
+        /// <summary>Chi osserva i tocchi sul mare vede com'era prima e, con l'azione che restituisce, com'è dopo.</summary>
+        public Func<Action> primaDelTocco = () => null;
+
+        void Esegui(Vector2 dove, bool doppio)
         {
             var qui = vista.SulMare(dove);
             // Mentre si modifica una rotta un tocco sbagliato non deve far partire la nave.
@@ -367,6 +385,7 @@ namespace Arrg.Gioco
         {
             Salva();
             scaffale.Swap(nuova);
+            if (nuova) Sessione.DimenticaIgnorate();
             cambia = true;
             var scena = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
             Destroy(gameObject);

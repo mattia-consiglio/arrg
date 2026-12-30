@@ -39,6 +39,8 @@ namespace Arrg.Gioco
     {
         /// <summary>Si chiama a ogni pulsante premuto: fa il suono e aggiorna subito le schede.</summary>
         public static Action toccato = () => { };
+        /// <summary>Quale pulsante si sta toccando, un attimo prima che faccia effetto.</summary>
+        public static Action<VisualElement> premuto = _ => { };
 
         public static Nodo D(string classi, params Nodo[] figli) => new Nodo { tipo = Nodo.Tipo.Riquadro, classi = classi, figli = figli };
         public static Nodo T(string testo, string classi = "") => new Nodo { tipo = Nodo.Tipo.Testo, testo = testo, classi = classi };
@@ -128,7 +130,7 @@ namespace Arrg.Gioco
         static void Premi(VisualElement e, Memoria m)
         {
             void Fai() { m.nodo.act?.Invoke(); toccato(); }
-            var tocco = new Clickable(() => { if (!m.nodo.ripete && !m.nodo.spento) Fai(); });
+            var tocco = new Clickable(() => { if (m.nodo.ripete || m.nodo.spento) return; premuto(e); Fai(); });
             e.AddManipulator(tocco);
             void Basta() { m.ripeti?.Pause(); m.ripeti = null; }
             e.RegisterCallback<PointerDownEvent>(_ =>
@@ -136,6 +138,7 @@ namespace Arrg.Gioco
                 if (!m.nodo.ripete || m.nodo.spento) return;
                 Basta();
                 m.volte = 0;
+                premuto(e);
                 Fai();
                 m.ripeti = e.schedule.Execute(() => { if (m.nodo.spento) Basta(); else { m.volte++; Fai(); } }).StartingIn(350).Every(80);
             }, TrickleDown.TrickleDown);
@@ -147,7 +150,7 @@ namespace Arrg.Gioco
         }
 
         /// <summary>Come se quel pulsante fosse stato toccato.</summary>
-        public static void Premi(VisualElement e) { if (e.userData is Memoria m && !m.nodo.spento) { m.nodo.act?.Invoke(); toccato(); } }
+        public static void Premi(VisualElement e) { if (e.userData is Memoria m && !m.nodo.spento) { premuto(e); m.nodo.act?.Invoke(); toccato(); } }
 
         /// <summary>Quante unità aggiungere a questo colpo: di più se si tiene premuto a lungo.</summary>
         public static int Quante(int volte) => volte < 12 ? 1 : volte < 30 ? 5 : 25;

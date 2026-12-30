@@ -4,18 +4,21 @@ using UnityEngine.Rendering.Universal;
 
 namespace Arrg.Gioco
 {
-    /// <summary>In alto: motore, versione e fotogrammi al secondo. C'è finché il gioco è in prova.</summary>
+    /// <summary>Motore, versione e fotogrammi al secondo, per chi li accende nelle impostazioni. Sta sopra al resto e non sposta niente.</summary>
     public sealed class Etichetta : MonoBehaviour
     {
         public Partita partita;
         string scritta = "";
         GUIStyle stile;
+        static readonly bool chiesta = Opzioni.Ha("prestazioni");
+        bool Accesa => chiesta || partita.scelte.prestazioni;
         float tempo;
         int quanti;
         readonly FrameTiming[] tempi = new FrameTiming[1];
 
         void Update()
         {
+            if (!Accesa) return;
             tempo += Time.unscaledDeltaTime;
             quanti++;
             FrameTimingManager.CaptureFrameTimings();
@@ -29,15 +32,16 @@ namespace Arrg.Gioco
 
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint) return;
+            if (Event.current.type != EventType.Repaint || !Accesa) return;
             stile ??= new GUIStyle { fontStyle = FontStyle.Bold, normal = { textColor = new Color(1, 1, 1, .9f) } };
             stile.fontSize = Mathf.Max(12, Mathf.Min(Screen.width, Screen.height) / 58);
             var area = Screen.safeArea;
             var testo = new GUIContent(scritta);
             var grande = stile.CalcSize(testo);
-            // In orizzontale al centro ci sono la missione e il forziere: sta accanto ai pulsanti di destra.
-            var x = area.width > area.height ? area.xMax - grande.x - area.height * .15f : area.x + area.width / 2 - grande.x / 2;
-            var y = Screen.height - area.yMax + 4;
+            // Dove copre meno: in orizzontale accanto ai pulsanti di destra, in verticale a metà del bordo sinistro.
+            var sdraiato = area.width > area.height;
+            var x = sdraiato ? area.xMax - grande.x - area.height * .15f : area.x + 8;
+            var y = Screen.height - area.yMax + (sdraiato ? 4 : area.height * .42f);
             var colore = GUI.color;
             GUI.color = new Color(0, 0, 0, .4f);
             GUI.DrawTexture(new Rect(x - 8, y - 2, grande.x + 16, grande.y + 4), Texture2D.whiteTexture);

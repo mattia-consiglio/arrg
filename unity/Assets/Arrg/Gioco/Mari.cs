@@ -24,6 +24,7 @@ namespace Arrg.Gioco
             internal Task<Isola>[] lavori;
             internal Task<byte[]> riva;
             public bool pronto;
+            internal Vector4[] porti;
         }
 
         const int Lato = 1136, Salto = 8;
@@ -97,6 +98,21 @@ namespace Arrg.Gioco
             primo.lavori = primo.costa.islands.Select(i => Task.Run(() => new Isola(i, primo.costa.ports.Where(p => p.islandId == i.id).ToList(), catalogo))).ToArray();
             var centro = Chart.OriginOf(primo.costa.sea.Number);
             primo.riva = Task.WhenAll(primo.lavori).ContinueWith(t => Riva(primo.costa.islands, t.Result, centro), TaskContinuationOptions.OnlyOnRanToCompletion);
+        }
+
+        static readonly int IdPorti = Shader.PropertyToID("_Porti");
+        /// <summary>Di chi è ogni porto: sulla mappa la sua costa ha un alone di quel colore.</summary>
+        public void Padroni()
+        {
+            foreach (var m in mari)
+            {
+                var porti = new Vector4[Chart.PortsEach];
+                for (var i = 0; i < porti.Length; i++)
+                    porti[i] = i < m.costa.ports.Count ? new Vector4((float)m.costa.ports[i].dock.x, (float)m.costa.ports[i].dock.z, m.costa.ports[i].owner == Owner.Player ? 1 : 0) : new Vector4(1e6f, 1e6f, 0);
+                if (m.porti != null && m.porti.SequenceEqual(porti)) continue;
+                m.porti = porti;
+                m.acqua.SetVectorArray(IdPorti, porti);
+            }
         }
 
         /// <summary>Un po' di lavoro a ogni fotogramma: `millisecondi` al massimo.</summary>

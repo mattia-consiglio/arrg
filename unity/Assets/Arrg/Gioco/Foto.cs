@@ -102,6 +102,8 @@ namespace Arrg.Gioco
                 ("porto", mio.dock, 46, 11, false), ("isola", gioco.world.islands[0].center, 95, 9, false), ("vicino", new Pt(mio.dock.x - 14 * System.Math.Sin(mio.dockHeading), mio.dock.z - 14 * System.Math.Cos(mio.dockHeading)), 14, 15, false),
                 ("mare", gioco.Player.At, 30, 12, false), ("tramonto", mio.dock, 60, 20, false), ("notte", mio.dock, 46, 23, false), ("faro", faro?.At ?? mio.dock, 60, 23, false), ("mappa", mio.dock, 700, 12, true),
                 ("varco", varco, 110, 10, false), ("varconotte", varco, 110, 23, false), ("pranzo", mio.dock, 34, 12, false), ("varcochiuso", chiuso, 110, 10, false),
+                // Solo a richiesta: la mappa con i nomi dei porti e quella con tutti i mari.
+                ("mappavicina", mio.dock, 420, 12, true), ("mappalontana", mio.dock, 2600, 12, true),
             };
             var solo = Opzioni.Testo("viste")?.Split(',');
             var testo = new StringBuilder($"{SystemInfo.graphicsDeviceName} {SystemInfo.graphicsDeviceType} {Screen.width}x{Screen.height}\n");

@@ -13,8 +13,10 @@ namespace Arrg.Gioco
         /// <summary>Metri inquadrati oltre i quali i nomi dei porti si coprirebbero.</summary>
         const float MappaVicina = 620;
         const float Trascina = 8, TrattoCorto = 80;
+        /// <summary>Punti per metro sotto i quali i nomi delle isole si coprirebbero, e quanto è corta una nave che si vede meglio come freccia.</summary>
+        const float Affollata = .27f, Minuscola = 30;
 
-        sealed class Cartello { public VisualElement tutto, vita; public Label nome, sotto; public Image icona; public string classi = ""; public bool usato; }
+        sealed class Cartello { public VisualElement tutto, vita; public Label nome, sotto; public Image icona; public string classi = ""; public bool usato, giu; }
         sealed class Danno { public Label scritta; public int nave; public float eta, lato; }
         readonly Dictionary<string, Cartello> cartelli = new Dictionary<string, Cartello>();
         readonly List<Danno> danni = new List<Danno>();
@@ -86,9 +88,10 @@ namespace Arrg.Gioco
             foreach (var c in cartelli.Values) c.usato = false;
             scritti.Clear();
             var mappa = vista.Mappa > .5f;
-            if (vista.Mappa < .02f || vista.Mappa > .98f || mappa) { Navi(mappa); if (mappa) DallAlto(); else Insegne(); Covi(mappa); }
+            if (vista.Mappa < .02f || vista.Mappa > .98f || mappa) { if (mappa) DallAlto(); else { Insegne(); Varchi(false); } Navi(mappa); Covi(mappa); }
             List<string> via = null;
             foreach (var (k, c) in cartelli) if (!c.usato) (via ??= new List<string>()).Add(k);
+            Frecce();
             if (via != null) foreach (var k in via) { cartelli[k].tutto.RemoveFromHierarchy(); cartelli.Remove(k); }
             Danni();
             Maniglie();
@@ -99,7 +102,7 @@ namespace Arrg.Gioco
         void Navi(bool mappa)
         {
             var mondo = gioco.world;
-            foreach (var n in mondo.ships)
+            foreach (var n in mappa ? mondo.ships.OrderBy(n => n.id == mondo.playerId ? 0 : n.owner == Owner.Player ? 1 : 2).ThenBy(n => n.id) : (IEnumerable<Ship>)mondo.ships)
             {
                 if (!gioco.Sees(n) || mappa && (n.category == Category.Tower || n.IsBeast)) continue;
                 var io = n.id == mondo.playerId;
@@ -121,7 +124,98 @@ namespace Arrg.Gioco
                     c.tutto.Insert(1, barra);
                 }
                 c.vita.style.width = Length.Percent((float)Math.Max(0, n.hp / massima) * 100);
+                if (mappa) Accanto(c, dove, Punta(n, dove)); else Metti(c, dove);
+            }
+        }
+
+        // --- Navi piccole sulla mappa ---
+
+        sealed class Freccia { public VisualElement tutto; public bool usata; public string classi = ""; }
+        readonly Dictionary<int, Freccia> frecce = new Dictionary<int, Freccia>();
+
+        /// <summary>Una nave troppo piccola sulla mappa si indica con una freccia. Dà lo spazio da lasciare prima della scritta.</summary>
+        float Punta(Ship n, Vector2 dove)
+        {
+            var prua = Sul(new Pt(n.x + Math.Sin(n.heading) * 10, n.z + Math.Cos(n.heading) * 10)) - dove;
+            var lunga = (float)Data.ShipLength(n.level) * vista.ScalaNavi * Screen.height * punto / vista.Campo;
+            if (lunga >= Minuscola) return 3 + lunga / 2 * Mathf.Max(.35f, Mathf.Abs(prua.y) / Mathf.Max(1e-4f, prua.magnitude));
+            if (!frecce.TryGetValue(n.id, out var f))
+            {
+                f = new Freccia { tutto = new VisualElement { pickingMode = PickingMode.Ignore } };
+                f.tutto.AddToClassList("freccia-nave");
+                f.tutto.generateVisualContent += x => Disegna(x);
+                strato.Insert(0, f.tutto);
+                frecce[n.id] = f;
+            }
+            f.usata = true;
+            var classi = n.id == gioco.world.playerId ? "mia-nave" : n.owner == Owner.Player ? "mercante" : "nemico";
+            if (f.classi != classi) { if (f.classi != "") f.tutto.RemoveFromClassList(f.classi); f.tutto.AddToClassList(f.classi = classi); f.tutto.MarkDirtyRepaint(); }
+            f.tutto.style.translate = new Translate(dove.x, dove.y);
+            f.tutto.style.rotate = new Rotate(Angle.Radians(Mathf.Atan2(prua.x, -prua.y)));
+            return 10;
+        }
+
+        /// <summary>Una punta con il bordo scuro, rivolta verso l'alto. Il colore è quello del testo.</summary>
+        static void Disegna(MeshGenerationContext x)
+        {
+            var e = x.visualElement;
+            float w = e.contentRect.width, h = e.contentRect.height;
+            var p = x.painter2D;
+            p.BeginPath();
+            p.MoveTo(new Vector2(w / 2, 1)); p.LineTo(new Vector2(w - 1, h - 1)); p.LineTo(new Vector2(w / 2, h * .8f)); p.LineTo(new Vector2(1, h - 1));
+            p.ClosePath();
+            p.fillColor = e.resolvedStyle.color;
+            p.Fill();
+            p.strokeColor = new Color(.08f, .05f, .02f);
+            p.lineWidth = 1.6f;
+            p.lineJoin = LineJoin.Round;
+            p.Stroke();
+        }
+
+        void Frecce()
+        {
+            List<int> via = null;
+            foreach (var (k, f) in frecce) if (f.usata) f.usata = false; else (via ??= new List<int>()).Add(k);
+            if (via != null) foreach (var k in via) { frecce[k].tutto.RemoveFromHierarchy(); frecce.Remove(k); }
+        }
+
+        /// <summary>La scritta di una nave va sopra o sotto, dove c'è posto. Se non ce n'è, resta solo la nave.</summary>
+        void Accanto(Cartello c, Vector2 dove, float spazio)
+        {
+            const float alta = 16;
+            var mezza = c.nome.text.Length * 3.5f;
+            float su = dove.y - spazio - alta, giu = dove.y + spazio;
+            foreach (var sotto in new[] { c.giu, !c.giu })
+            {
+                var r = new Rect(dove.x - mezza, sotto ? giu : su, mezza * 2, alta);
+                if (scritti.Exists(o => o.Overlaps(r))) continue;
+                scritti.Add(r);
+                c.giu = sotto;
+                Metti(c, new Vector2(dove.x, r.y));
+                return;
+            }
+            Metti(c, dove, 0);
+        }
+
+        /// <summary>Un lucchetto sui varchi che si apriranno.</summary>
+        void Varchi(bool mappa)
+        {
+            var mari = gioco.world.seas;
+            var poi = mari.FirstOrDefault(m => !m.open);
+            if (poi == null || poi.Number < 2) return;
+            Pt a = Chart.OriginOf(poi.Number), da = Chart.OriginOf(poi.Number - 1);
+            foreach (var varco in Chart.Gates)
+            {
+                var qui = new Pt((a.x + da.x) / 2 + (a.x == da.x ? varco : 0), (a.z + da.z) / 2 + (a.x == da.x ? 0 : varco));
+                // Sulla mappa basta il lucchetto di mezzo: i tre varchi si aprono insieme.
+                if (mappa ? varco != 0 : M.Distance(qui, vista.centro) >= Chart.Gate * 3) continue;
+                var c = Prendi("v" + varco, "porto varco");
+                Icona(c, "lock");
+                Scrivi(c.nome, mappa ? "Varchi chiusi" : "Varco chiuso");
+                Scrivi(c.sotto, $"{(mappa ? "si aprono" : "si apre")} battendo {mari.First(m => m.Number == poi.Number - 1).info.admiral}");
+                var dove = Sul(qui, mappa ? 0 : 9);
                 Metti(c, dove);
+                if (mappa) scritti.Add(new Rect(dove.x - 80, dove.y - 60, 160, 60));
             }
         }
 
@@ -150,14 +244,23 @@ namespace Arrg.Gioco
             var mondo = gioco.world;
             var vicina = vista.Campo < MappaVicina;
             var tappe = sessione.InMostra?.stops;
+            var affollata = Screen.height * punto / vista.Campo <= Affollata;
+            var poi = mondo.seas.FirstOrDefault(m => !m.open);
+            if (tappe == null) Varchi(true);
             foreach (var m in mondo.seas)
             {
-                if (vicina && mondo.seas.Count < 2) break;
-                var o = Chart.OriginOf(m.Number);
-                var c = Prendi("m" + m.Number, m.open ? "mare" : "mare chiuso");
-                Scrivi(c.nome, m.info.name);
-                Scrivi(c.sotto, m.open ? "" : "varchi chiusi");
-                Metti(c, Sul(new Pt(o.x, o.z - Chart.Pitch * .46)));
+                // Da vicino basta il nome delle isole.
+                if (!vicina && tappe == null)
+                {
+                    var o = Chart.OriginOf(m.Number);
+                    var c = Prendi("m" + m.Number, m.open ? "mare" : "mare chiuso");
+                    Scrivi(c.nome, m.info.name);
+                    Scrivi(c.sotto, m.open ? $"Porti tuoi: {mondo.ports.Count(p => p.sea == m.Number && p.owner == Owner.Player)} di {mondo.ports.Count(p => p.sea == m.Number)}" : "ancora chiuso");
+                    // Sotto la scritta del varco chiuso serve un po' di posto.
+                    var su = Sul(new Pt(o.x, affollata ? o.z : o.z - Chart.Pitch * (m.Number == poi?.Number ? .36 : .44)));
+                    Metti(c, su);
+                    scritti.Add(new Rect(su.x - m.info.name.Length * 7, su.y - 48, m.info.name.Length * 14, 48));
+                }
                 if (gioco.world.ShipBy(m.bossId) is Ship boss)
                 {
                     var b = Prendi("b" + m.Number, "porto nemico");
@@ -167,7 +270,7 @@ namespace Arrg.Gioco
                     Metti(b, Sul(boss.home));
                 }
             }
-            if (!vicina && tappe == null)
+            if (!affollata && !vicina && tappe == null)
                 foreach (var i in mondo.islands)
                 {
                     var qui = mondo.ports.Where(p => p.islandId == i.id).ToList();
@@ -176,7 +279,9 @@ namespace Arrg.Gioco
                     var c = Prendi("i" + i.id, miei == qui.Count ? "isola tua" : "isola");
                     Scrivi(c.nome, i.name);
                     Scrivi(c.sotto, qui.Count == 1 ? miei > 0 ? "tua" : "nemica" : $"Porti tuoi: {miei} di {qui.Count}");
-                    Metti(c, Sul(new Pt(i.center.x, i.center.z - i.radius)));
+                    var su = Sul(new Pt(i.center.x, i.center.z - i.radius));
+                    Metti(c, su);
+                    scritti.Add(new Rect(su.x - i.name.Length * 5, su.y - 40, i.name.Length * 10, 40));
                 }
             if (vicina || tappe != null || sessione.ricerca?.merce != null)
                 foreach (var (p, parte) in mondo.ports.Select(p => (p, Parte(p))).OrderBy(x => x.Item2?.adatto == true || tappe != null && tappe.Exists(t => t.portId == x.p.id) ? 0 : x.p.owner == Owner.Player ? 1 : 2))
@@ -186,7 +291,7 @@ namespace Arrg.Gioco
                     var noto = gioco.vision.Knows(p.dock);
                     var posto = tappe?.FindIndex(t => t.portId == p.id) ?? -1;
                     var titolo = !noto ? "Porto ignoto" : posto >= 0 ? $"{posto + 1}. {p.name}" : p.owner == Owner.Player ? $"{p.name} · Liv {Production.PortLevel(p)}" : p.name;
-                    var sotto = !noto ? "da esplorare" : parte is var (adatto, testo) && adatto ? testo + (p.owner == Owner.Player ? "" : ", nemico") : p.owner == Owner.Player ? p.specialty : $"nemico, difesa {p.defence.level}";
+                    var sotto = !noto ? "da esplorare" : parte is var (adatto, testo) && adatto ? testo + (p.owner == Owner.Player ? "" : ", nemico") : p.owner == Owner.Player ? p.specialty : $"{p.specialty} · nemico, difesa {p.defence.level}";
                     var mezzo = 8 + Mathf.Max(titolo.Length * 4, sotto.Length * 3.2f);
                     var spazio = new Rect(dove.x - mezzo, dove.y - 56, mezzo * 2, 56);
                     // Se manca posto resta solo l'icona.

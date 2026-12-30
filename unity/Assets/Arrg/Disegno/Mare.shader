@@ -12,7 +12,7 @@ Shader "Arrg/Mare" {
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Comune.hlsl"
         CBUFFER_START(UnityPerMaterial) float4 _Centro; half4 _Acqua; CBUFFER_END
-        TEXTURE2D(_Riva); SAMPLER(sampler_Riva); TEXTURE2D(_Onde); SAMPLER(sampler_Onde); half _Mappa;
+        TEXTURE2D(_Riva); SAMPLER(sampler_Riva); TEXTURE2D(_Onde); SAMPLER(sampler_Onde); half _Mappa; float4 _Porti[10]; // molo di ogni porto, e 1 se è del giocatore
         struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; };
         V Punta(float3 p : POSITION) { V o; o.ws = TransformObjectToWorld(p); o.cs = TransformWorldToHClip(o.ws); return o; }
         ENDHLSL
@@ -68,6 +68,15 @@ Shader "Arrg/Mare" {
                     float colpo = 1 - frac(Giro(p)), bordo = riva - scoglio * (.5 + 1.6 * colpo) + (Rumore(p * 1.4 + float2(t * .3, -t * .2)) - .5) * 1.1;
                     schiuma = max(schiuma, smoothstep(.75, .15, bordo) * .9 * lerp(.12, 1, smoothstep(-1.4, .1, riva))); // dove il mare entra nella sabbia resta un velo, non una macchia bianca schiuma = max(schiuma, Pizzo(p + float2(t * .12, 0), .35 + .35 * colpo) * smoothstep(3.4, 1, riva - scoglio) * .75);
                     schiuma *= .9 - _Mappa * .35; mare = lerp(mare, half3(.8, .91, .9), schiuma);
+                }
+                UNITY_BRANCH if (_Mappa > 0 && terra < 17) {
+                    // Sulla mappa ogni costa ha un alone: tela di vela per i porti propri, vinaccia per quelli nemici. Dove si toccano sfumano l'uno nell'altro.
+                    float miei = 1e9, loro = 1e9;
+                    for (int k = 0; k < 10; k++) { float d = distance(p, _Porti[k].xy); if (_Porti[k].z > .5) miei = min(miei, d); else loro = min(loro, d); }
+                    half3 alone = lerp(half3(.2542, .0137, .0685), half3(.9387, .7913, .4793), smoothstep(-22, 22, loro - miei));
+                    half forte = ((1 - smoothstep(3, 17, terra)) * .55 + (1 - smoothstep(4.2, 5.8, terra)) * .21) * _Mappa;
+                    // Mescolati come li vede l'occhio: altrimenti il mare schiarirebbe la vinaccia più della tela.
+                    half3 misto = lerp(sqrt(mare), sqrt(alone), forte); mare = misto * misto;
                 }
                 half2 g = pende * .55 + (e.yx - .5) * .35; half3 n = normalize(half3(g.x, 1, -g.y) * half3(calmo, 1, calmo));
                 float3 mosso = i.ws + float3(g.x, 0, g.y) * .5; // le onde muovono il bordo delle ombre
