@@ -1,0 +1,83 @@
+"""Disegna tutte le icone e scrive l'atlante, le coordinate e il foglio per guardarle.
+
+    pip install -r requirements.txt
+    python atlante.py                  # tutto, in atlante/
+    python atlante.py --singole 512 cartella   # un PNG per icona, alla misura voluta
+"""
+import json
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage
+
+SIDE = 2048
+CELL = 204
+FIRST = 8  # l'icona comincia sempre a un multiplo di 4: serve alle texture compresse a blocchi
+SIZE = 192
+COLS = 10
+
+
+def draw(job):
+    from disegni import ICONS
+    from motore import Icon
+    name, sizes = job
+    i = Icon()
+    ICONS[name][0](i)
+    return name, i.finish(sizes)
+
+
+def draw_all(size):
+    from disegni import ICONS
+    with ProcessPoolExecutor() as pool:
+        return dict(pool.map(draw, [(n, size) for n in ICONS]))
+
+
+def bleed(img):
+    """Dà ai punti trasparenti il colore del bordo più vicino: così rimpicciolendo non nascono aloni neri."""
+    empty = img[..., 3] == 0
+    near = ndimage.distance_transform_edt(empty, return_distances=False, return_indices=True)
+    out = img.copy()
+    out[..., :3] = img[near[0], near[1], :3]
+    return out
+
+
+def main():
+    from disegni import ICONS
+    here = Path(__file__).parent
+    if len(sys.argv) > 1 and sys.argv[1] == '--singole':
+        out = Path(sys.argv[3])
+        out.mkdir(parents=True, exist_ok=True)
+        for name, img in draw_all(int(sys.argv[2])).items():
+            Image.fromarray(bleed(img)).save(out / f'{name}.png', optimize=True)
+        return
+    out = here / 'atlante'
+    out.mkdir(exist_ok=True)
+    assert len(ICONS) <= COLS * COLS, "l'atlante è pieno"
+    done = draw_all(SIZE)
+    sheet = np.zeros((SIDE, SIDE, 4), np.uint8)
+    icons = []
+    for k, (name, (_, group, label)) in enumerate(ICONS.items()):
+        x, y = FIRST + k % COLS * CELL, FIRST + k // COLS * CELL
+        sheet[y:y + SIZE, x:x + SIZE] = done[name]
+        icons.append({'name': name, 'group': group, 'label': label, 'x': x, 'y': y, 'yBottom': SIDE - y - SIZE, 'w': SIZE, 'h': SIZE})
+    Image.fromarray(bleed(sheet)).save(out / 'icone.png', optimize=True)
+    data = {'image': 'icone.png', 'width': SIDE, 'height': SIDE, 'iconSize': SIZE, 'padding': CELL - SIZE, 'icons': icons}
+    (out / 'icone.json').write_text(json.dumps(data, ensure_ascii=False, indent='\t') + '\n', encoding='utf8')
+
+    # Il foglio con i nomi, per chi deve scegliere.
+    cw, ch = 150, 158
+    page = Image.new('RGB', (COLS * cw, -(-len(icons) // COLS) * ch), (243, 228, 193))
+    pen = ImageDraw.Draw(page)
+    for k, q in enumerate(icons):
+        im = Image.fromarray(done[q['name']]).resize((128, 128), Image.LANCZOS)
+        page.paste(im, (k % COLS * cw + 11, k // COLS * ch + 6), im)
+        pen.text((k % COLS * cw + cw / 2, k // COLS * ch + 138), q['name'], fill=(42, 26, 16), anchor='ma', font_size=15)
+    page.save(out / 'nomi.jpg', quality=88)
+    print(len(icons), 'icone')
+
+
+if __name__ == '__main__':
+    main()
