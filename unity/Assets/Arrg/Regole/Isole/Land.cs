@@ -301,6 +301,12 @@ namespace Arrg.Regole.Isole
             foreach (var d in depots) Add("edifici/magazzino1", d.spot, d.yaw, 4.8, 0.42, PropKind.Depot);
             PlantTrees();
             if (Facaded) props.RemoveAll(p => p.kind == PropKind.Plant && InPond(p.At));
+            if (Hedged)
+            {
+                // Davanti a una porta di casa non cresce niente: chi esce ci finirebbe dentro.
+                var sills = quarters.SelectMany(Homes).Select(h => { var plan = PlanOf(HouseModel(h.at, 0)); return (Facing(h.at, h.yaw, plan.off, plan.d / 2), Facing(h.at, h.yaw, plan.off, plan.d / 2 + 2.6)); }).ToList();
+                props.RemoveAll(p => p.kind == PropKind.Plant && sills.Exists(s => ToLane(new Lane { a = s.Item1, b = s.Item2 }, p.At) < (double.IsNaN(p.trunk) ? 0.9 : p.trunk + 0.5)));
+            }
             foreach (var p in props) obstacles.Add(p);
             PlaceCrags();
             if (Tidier) foreach (var o in pools) obstacles.Add(new Prop { x = o.at.x, z = o.at.z, trunk = Pond });

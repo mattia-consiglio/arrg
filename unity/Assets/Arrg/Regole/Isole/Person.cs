@@ -490,7 +490,7 @@ namespace Arrg.Regole.Isole
                 foreach (var v in new[] { 0, 0.5, -0.5, 1, -1 })
                 {
                     var next = new Pt(x + Math.Sin(outward + v) * speed * dt, z + Math.Cos(outward + v) * speed * dt);
-                    if (!ground.Dry(next, this) && ground.Dry(At, this) || !ground.Crowd.Free(this, discs[0], next)) continue;
+                    if (!Fits(ground, next) || !ground.Crowd.Free(this, discs[0], next)) continue;
                     step = speed * dt;
                     Settle(next, next);
                     break;
@@ -507,6 +507,9 @@ namespace Arrg.Regole.Isole
             if (still > 0.1) { var rest = Math.Round(phase * 2) / 2 - phase; phase += Math.Sign(rest) * Math.Min(Math.Abs(rest), dt * 0.6); }
             y += (ground.Floor(At) - y) * Math.Min(1, dt * 9);
         }
+
+        /// <summary>Si può fare un passo fin qui? Chi è già a filo di qualcosa può solo allontanarsene.</summary>
+        bool Fits(IGround ground, Pt next) => ground.Dry(next, this) || !ground.Dry(At, this) && ground.Gap(next) >= Math.Min(0.2, ground.Gap(At) - 0.001);
 
         /// <summary>Un punto un po' prima dell'inizio di una linea, se si è ancora lì.</summary>
         Pt? Aback(Act line)
@@ -534,7 +537,7 @@ namespace Arrg.Regole.Isole
             foreach (var v in aways)
             {
                 var next = new Pt(x + Math.Sin(turn + v) * dt * 0.7, z + Math.Cos(turn + v) * dt * 0.7);
-                if ((!ground.Dry(next, this) && ground.Dry(At, this)) || !crowd.Free(this, discs[0], next)) continue;
+                if (!Fits(ground, next) || !crowd.Free(this, discs[0], next)) continue;
                 Settle(next, next);
                 break;
             }

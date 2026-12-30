@@ -1053,11 +1053,14 @@ namespace Arrg.Regole.Isole
         IEnumerable<Act> SweepDoor(Person me)
         {
             // Meglio le porte girate verso chi guarda: dietro alle case il suo lavoro non si vedrebbe.
-            var open = houses.Where(h => Math.Cos(h.yaw - Math.PI / 4) > 0.3).ToList();
-            if (open.Count == 0) open = houses;
+            const double from = -2.6, to = 1.8;
+            // E solo dove lo spazzino può camminare dritto senza trovarsi un albero o un muro davanti.
+            bool Room(House h) => land.obstacles.Clear(Land.Facing(h.door, h.yaw, from, 0.5), Land.Facing(h.door, h.yaw, to + 0.2, 0.5), 0.3);
+            var open = houses.Where(h => Math.Cos(h.yaw - Math.PI / 4) > 0.3 && Room(h)).ToList();
+            if (open.Count == 0) open = houses.Where(Room).ToList();
+            if (open.Count == 0) { foreach (var a in Idle(me)) yield return a; yield break; }
             var home = open[random.Next(open.Count)];
             Pt At(double side, double ahead = 0.5) => Land.Facing(home.door, home.yaw, side, ahead);
-            const double from = -2.6, to = 1.8;
             leaves.Clear();
             for (var i = 0; i < Fallen; i++) leaves.Add(new Leaf { at = At(from + 0.8 + random.NextDouble() * (to - from), 0.5 + (random.NextDouble() - 0.5) * 1.5), since = clock + random.NextDouble() * 5, turn = random.NextDouble() * 6 });
             yield return Act.To(At(from));
