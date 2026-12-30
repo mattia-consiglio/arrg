@@ -36,7 +36,7 @@ Shader "Arrg/Scie" {
                     float via = abs(u + mosso * .35 + fine * .2), corpo = 1 - smoothstep(.55, 1, via), taglio = exp(-pow((via - .72) / .16, 2));
                     c = half4(.075, .39, .43, corpo * forza * .5 * pow(1 - eta, 1.2)); float quanta = forza * (corpo * (.4 * exp(-eta * 9) + .58 * (1 - eta)) + taglio * (.52 - eta * .7));
                 #if defined(_MARE_RICCO) // la scia si dissolve: prima si buca, poi restano isole di bolle sempre più rade
-                    half4 bianca = Bianco(p, quanta * lerp(1.1, .75 + .5 * Rumore(p * .5), smoothstep(.1, .6, eta))); bianca.rgb = lerp(bianca.rgb, half3(.48, .72, .74), eta * .6); bianca.a *= .94 * (1 - eta * .6); c = Sopra(c, bianca);
+                    half4 bianca = Bianco(p, quanta * lerp(1, .5 + .55 * Rumore(p * .5), smoothstep(.02, .4, eta))); bianca.rgb = lerp(bianca.rgb, half3(.48, .72, .74), eta * .6); bianca.a *= .94 * (1 - eta * .6); c = Sopra(c, bianca);
                 #else
                     c = Sopra(c, half4(lerp(half3(.48, .72, .74), half3(.82, .92, .91), saturate(.62 + fine * .9 + mosso * .7 - eta)), Pizzo(p, quanta) * .92 * (1 - eta * .6)));
                 #endif

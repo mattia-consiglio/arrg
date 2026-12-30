@@ -165,7 +165,7 @@ namespace Arrg.Gioco
 
         // --- Il mare della grafica più alta ---
 
-        const int MaxCoste = 1400, GocceNave = 600, GocceCosta = 42;
+        const int MaxCoste = 1400, GocceNave = 900, GocceCosta = 84;
         readonly float[] corse = new float[MaxScafi];
         readonly Vector4[] vicine = new Vector4[MaxCoste];
         readonly GraphicsBuffer coste;

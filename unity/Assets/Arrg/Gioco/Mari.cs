@@ -22,7 +22,7 @@ namespace Arrg.Gioco
             public GameObject piano;
             public readonly List<Isola> isole = new List<Isola>();
             internal Task<Isola>[] lavori;
-            internal Task<byte[]> riva;
+            internal Task<(byte[] dati, ushort[] fine)> riva;
             /// <summary>I punti della costa, uno ogni metro circa: x, z, da che parte è il largo, quanto è di scoglio.</summary>
             internal Vector4[] orlo;
             public bool pronto;
@@ -166,10 +166,15 @@ namespace Arrg.Gioco
                 if (m.riva.IsFaulted) { Debug.LogException(m.riva.Exception); m.pronto = true; return; }
                 if (!m.riva.IsCompleted) return;
                 var t = new Texture2D(Lato, Lato, TextureFormat.RGBA32, false, true) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
-                t.SetPixelData(m.riva.Result, 0);
+                t.SetPixelData(m.riva.Result.dati, 0);
                 t.Apply(false, true);
                 m.acqua.SetTexture(IdRiva, t);
-                m.orlo = Orlo(m.riva.Result, Chart.OriginOf(m.costa.sea.Number));
+                // La stessa distanza in metri e senza gradini, per il mare ricco.
+                var f = new Texture2D(Lato, Lato, TextureFormat.RHalf, false, true) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                f.SetPixelData(m.riva.Result.fine, 0);
+                f.Apply(false, true);
+                m.acqua.SetTexture("_RivaFine", f);
+                m.orlo = Orlo(m.riva.Result.dati, Chart.OriginOf(m.costa.sea.Number));
                 m.pronto = true;
                 Avvia(qui);
                 return;
@@ -180,9 +185,10 @@ namespace Arrg.Gioco
         /// Distanza dalla costa: precisa vicino a riva, per l'acqua bassa e le onde, e grossolana al largo, per il fondale.
         /// Poi quanto la costa è di scoglio.
         /// </summary>
-        static byte[] Riva(List<Island> isole, Isola[] terre, Pt centro)
+        static (byte[] dati, ushort[] fine) Riva(List<Island> isole, Isola[] terre, Pt centro)
         {
             var dati = new byte[Lato * Lato * 4];
+            var fine = new ushort[Lato * Lato];
             const int largo = Lato / Salto + 1;
             var rada = new float[largo * largo];
             Pt At(double i, double j) => new Pt(centro.x + (i / Lato - 0.5) * Chart.Pitch, centro.z + (j / Lato - 0.5) * Chart.Pitch);
@@ -216,12 +222,13 @@ namespace Arrg.Gioco
                     }
                     var c = (j * Lato + i) * 4;
                     dati[c] = Byte(orlo * 10 + 40);
+                    fine[j * Lato + i] = Mathf.FloatToHalf((float)orlo);
                     dati[c + 1] = Byte(riva * 2);
                     dati[c + 2] = Byte(scoglio * 255);
                     dati[c + 3] = 255;
                 }
             });
-            return dati;
+            return (dati, fine);
         }
 
         /// <summary>Dove passa la riva nell'immagine delle distanze.</summary>

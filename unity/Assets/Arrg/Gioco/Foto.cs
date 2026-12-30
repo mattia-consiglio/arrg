@@ -82,12 +82,16 @@ namespace Arrg.Gioco
             if (fatte == 0) testo.Append($"{come[0]}: nessun attacco in 45 s, distanza {M.Distance(io.At, altro.At):0}\n");
         }
 
-        /// <summary>"-film spiaggia:11:24:8": posto (spiaggia, scogli, nave, costa), ora, quanto campo, secondi. Un'immagine ogni trentesimo di secondo, da montare con strumenti/film.sh.</summary>
+        /// <summary>"-film spiaggia:11:24:8": posto (spiaggia, scogli, nave, costa; con "bassa" in fondo la telecamera libera, vicina all'acqua), ora, quanto campo, secondi. Un'immagine ogni trentesimo di secondo, da montare con strumenti/film.sh.</summary>
         IEnumerator Film(string[] come, string dove, StringBuilder testo)
         {
             var (gioco, vista, io) = (partita.gioco, partita.vista, partita.gioco.Player);
             gioco.SetHour(int.Parse(come[1]));
             vista.mappa = false; vista.trascina = true; vista.segue = false; vista.altezza = int.Parse(come[2]);
+            var bassa = come[0].EndsWith("bassa");
+            var nome = come[0];
+            come[0] = come[0].Replace("bassa", "");
+            Vector4 punto = default;
             var orlo = partita.mari.mari[0].orlo;
             float Quanto(Vector4 q, bool scoglio) => orlo.Sum(p => (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) < 144 ? scoglio ? p.w : 1 - p.w * 3 : 0);
             Vector4 Cerca(bool scoglio) => orlo.Where((p, i) => i % 9 == 0 && Mathf.Cos(p.z) > .6f && M.Distance(new Pt(p.x, p.y), io.At) < 220).OrderByDescending(p => Quanto(p, scoglio)).First();
@@ -101,7 +105,7 @@ namespace Arrg.Gioco
                 if (come[0] == "costa") { io.x = qui.x + System.Math.Sin(qui.z) * 22 - System.Math.Cos(qui.z) * 40; io.z = qui.y + System.Math.Cos(qui.z) * 22 + System.Math.Sin(qui.z) * 40; via = new Pt(io.x + System.Math.Cos(qui.z) * 90, io.z - System.Math.Sin(qui.z) * 90); }
                 gioco.SailTo(via);
             }
-            else { var q = Cerca(come[0] == "scogli"); vista.centro = new Pt(q.x + System.Math.Sin(q.z) * 5, q.y + System.Math.Cos(q.z) * 5); }
+            else { var q = punto = Cerca(come[0] == "scogli"); vista.centro = new Pt(q.x + System.Math.Sin(q.z) * 5, q.y + System.Math.Cos(q.z) * 5); }
             var schermo = GetComponent<UnityEngine.UIElements.UIDocument>();
             if (schermo && !Opzioni.Ha("conpulsanti")) schermo.rootVisualElement.style.display = UnityEngine.UIElements.DisplayStyle.None;
             partita.passoFisso = 1 / 30f;
@@ -109,14 +113,30 @@ namespace Arrg.Gioco
             for (var i = -90; i < fotogrammi; i++)
             {
                 if (come[0] == "nave" || come[0] == "costa") vista.centro = io.At;
+                if (bassa)
+                {
+                    if (!vista.libera) vista.Libera(true);
+                    var largo = float.Parse(come[2]);
+                    double si = System.Math.Sin(io.heading), co = System.Math.Cos(io.heading);
+                    // La nave si guarda dal fianco e un po' da prua; la costa dal largo, quasi di profilo.
+                    var (da, a) = punto != default
+                        ? (Posto.Di(new Pt(punto.x + System.Math.Sin(punto.z) * largo * .7 + System.Math.Cos(punto.z) * largo * .7, punto.y + System.Math.Cos(punto.z) * largo * .7 - System.Math.Sin(punto.z) * largo * .7), largo * .22f), Posto.Di(new Pt(punto.x, punto.y), .5f))
+                        : (Posto.Di(new Pt(io.x + si * largo * .5 + co * largo, io.z + co * largo * .5 - si * largo), largo * .25f), Posto.Di(io.At, 1.5f));
+                    vista.volo.Parti(da, Quaternion.LookRotation(a - da));
+                }
                 if (i < 0) { yield return null; continue; }
                 yield return new WaitForEndOfFrame();
                 var foto = ScreenCapture.CaptureScreenshotAsTexture();
-                File.WriteAllBytes(Path.Combine(dove, $"film_{come[0]}_{come[1]}_{i:0000}.jpg"), foto.EncodeToJPG(92));
+                File.WriteAllBytes(Path.Combine(dove, $"film_{nome}_{come[1]}_{i:0000}.jpg"), foto.EncodeToJPG(92));
                 Destroy(foto);
                 yield return null;
             }
             partita.passoFisso = 0;
+            var (t0, n0, peggio) = (Time.realtimeSinceStartup, Time.frameCount, 0f);
+            yield return null;
+            while (Time.realtimeSinceStartup - t0 < 2) { yield return null; peggio = Mathf.Max(peggio, Time.unscaledDeltaTime); }
+            testo.Append($"{(Time.frameCount - n0) / (Time.realtimeSinceStartup - t0):0} fps, fotogramma peggiore {peggio * 1000:0.0} ms; ");
+            if (bassa) vista.Libera(false);
             if (schermo) schermo.rootVisualElement.style.display = UnityEngine.UIElements.DisplayStyle.Flex;
             testo.Append($"film {string.Join(":", come)}: velocità {io.speed:0.0}, scogli {orlo.Count(p => p.w > .35f)} e sabbia {orlo.Count(p => p.w <= .35f)} punti di costa\n");
         }

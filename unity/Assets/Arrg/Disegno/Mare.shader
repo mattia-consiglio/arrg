@@ -2,6 +2,7 @@
 Shader "Arrg/Mare" {
     Properties {
         [NoScaleOffset] _Riva("Distanza dalla costa, fondo, scogli", 2D) = "white" {}
+        [NoScaleOffset] _RivaFine("Distanza dalla costa in metri", 2D) = "white" {}
         _Centro("Centro nel gioco", Vector) = (0, 0, 0, 0)
         _Acqua("Colore di questo mare", Vector) = (1, 1, 1, 1)
     }
@@ -12,7 +13,7 @@ Shader "Arrg/Mare" {
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Riva.hlsl"
         CBUFFER_START(UnityPerMaterial) float4 _Centro; half4 _Acqua; CBUFFER_END
-        TEXTURE2D(_Riva); SAMPLER(sampler_Riva); TEXTURE2D(_Onde); SAMPLER(sampler_Onde); half _Mappa; float4 _Porti[10]; float4 _Meduse[4]; int _QuanteMeduse; // molo di ogni porto, e 1 se è del giocatore
+        TEXTURE2D(_Riva); SAMPLER(sampler_Riva); TEXTURE2D(_RivaFine); SAMPLER(sampler_RivaFine); TEXTURE2D(_Onde); SAMPLER(sampler_Onde); half _Mappa; float4 _Porti[10]; float4 _Meduse[4]; int _QuanteMeduse; // molo di ogni porto, e 1 se è del giocatore
         struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; };
         V Punta(float3 p : POSITION) { V o; o.ws = TransformObjectToWorld(p); o.cs = TransformWorldToHClip(o.ws); return o; }
         ENDHLSL
@@ -28,6 +29,12 @@ Shader "Arrg/Mare" {
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fragment _ _MARE_RICCO
             #define PASSO 1200.0
+            /// La distanza dalla riva in metri, senza gradini: quattro letture che lisciano le caselle da un metro.
+            float Liscia(float2 uv) {
+                const float lato = 1136; float2 x = uv * lato - .5, f = frac(x); x -= f; float2 f2 = f * f, f3 = f2 * f, w0 = (1 - f) * (1 - f) * (1 - f) / 6, w1 = (4 - 6 * f2 + 3 * f3) / 6, w3 = f3 / 6, w2 = 1 - w0 - w1 - w3;
+                float2 g0 = w0 + w1, g1 = w2 + w3, a = (x - .5 + w1 / g0) / lato, b = (x + 1.5 + w3 / g1) / lato;
+                return lerp(lerp(SAMPLE_TEXTURE2D_LOD(_RivaFine, sampler_RivaFine, a, 0).r, SAMPLE_TEXTURE2D_LOD(_RivaFine, sampler_RivaFine, float2(b.x, a.y), 0).r, g1.x), lerp(SAMPLE_TEXTURE2D_LOD(_RivaFine, sampler_RivaFine, float2(a.x, b.y), 0).r, SAMPLE_TEXTURE2D_LOD(_RivaFine, sampler_RivaFine, b, 0).r, g1.x), g1.y);
+            }
             float Pizzo(float2 p, float resta) {
                 float2 q = p + float2(Rumore(p * .8), Rumore(p * .8 + 9)) * 1.3; float rete = min(abs(Rumore(q * 1.05) - .5), abs(Rumore(q * 2.3 + 4) - .5) * 1.3);
                 return smoothstep(.02 + resta * .17, resta * .17 - .03, rete) * smoothstep(0, .15, resta);
@@ -54,7 +61,14 @@ Shader "Arrg/Mare" {
                 blu += half3(.24, .35, .39) * smoothstep(.36, .8, chiaro) * largo * calmo * .6;
                 half3 mare = blu * tinta; half schiuma = 0; half2 pendio = 0;
                 UNITY_BRANCH if (riva < 19) {
+                #if defined(_MARE_RICCO)
+                    if (terra < muro) riva = max(Liscia((p - _Centro.xy) / PASSO + .5), .02); // qui il mare si vede, quindi è mare anche dove la riva passa per un pelo
+                #endif
                     float giro = riva / 7.5 + Giro(p), onda = floor(giro), dietro = giro - onda, grande = .45 + .55 * smoothstep(.25, .65, Rumore(p * .055 + onda * 5.3));
+                    
+                #if defined(_MARE_RICCO)
+                    grande = .45 + .55 * Grossa(p, floor(giro + .25) - 1); // la cresta è di un'onda sola da tutte e due le parti
+                #endif
                     float cresce = smoothstep(17, 6, riva) * smoothstep(-.5, .6, riva) * grande, rompe = smoothstep(7.5, 3.2, riva + (increspa - .5) * 3.5) * smoothstep(.35, .75, grande);
                     float fronte = smoothstep(.8, 1, dietro), filo = max(smoothstep(.9, .99, dietro), 1 - smoothstep(0, .12, dietro)), cavo = smoothstep(.58, .8, dietro) * (1 - fronte);
                 #if defined(_MARE_RICCO)
@@ -68,7 +82,7 @@ Shader "Arrg/Mare" {
                 #if defined(_MARE_RICCO)
                     // L'onda ha un'altezza vera: la faccia verso terra è ripida, il dorso dolce. Da che parte sta la terra lo dice la costa stessa.
                     float2 uv = (p - _Centro.xy) / PASSO + .5, passo = float2(2.5 / PASSO, 0);
-                    float2 largoVerso = float2(SAMPLE_TEXTURE2D_LOD(_Riva, sampler_Riva, uv + passo, 0).r - SAMPLE_TEXTURE2D_LOD(_Riva, sampler_Riva, uv - passo, 0).r, SAMPLE_TEXTURE2D_LOD(_Riva, sampler_Riva, uv + passo.yx, 0).r - SAMPLE_TEXTURE2D_LOD(_Riva, sampler_Riva, uv - passo.yx, 0).r); largoVerso /= max(length(largoVerso), .001);
+                    float2 largoVerso = float2(SAMPLE_TEXTURE2D_LOD(_RivaFine, sampler_RivaFine, uv + passo, 0).r - SAMPLE_TEXTURE2D_LOD(_RivaFine, sampler_RivaFine, uv - passo, 0).r, SAMPLE_TEXTURE2D_LOD(_RivaFine, sampler_RivaFine, uv + passo.yx, 0).r - SAMPLE_TEXTURE2D_LOD(_RivaFine, sampler_RivaFine, uv - passo.yx, 0).r); largoVerso /= max(length(largoVerso), .001);
                     float faccia = smoothstep(.8, .9, dietro) * (1 - smoothstep(.97, 1, dietro)), dorso = smoothstep(0, .06, dietro) * (1 - smoothstep(.1, .5, dietro)), chiude = smoothstep(8, 4.5, riva + (increspa - .5) * 3) * smoothstep(.4, .8, grande);
                     pendio = largoVerso * ((faccia * 1.5 - dorso * .5) * vivo); mare *= 1 + clamp(dot(pendio, half2(.42, .9)) * .8, -.35, .55); mare = lerp(mare, half3(.1, .6, .55) * tinta, faccia * vivo * .5);
                     // Quando si chiude, il bianco rotola in testa e si lascia dietro una coperta di schiuma che si buca e si sfilaccia.
@@ -76,7 +90,9 @@ Shader "Arrg/Mare" {
                     float fresca = 1 - frac(Giro(p)), quanta = chiude * max(testa * (.75 + .4 * Rumore(p * 1.7 - t * .3)), coperta * .72); quanta = max(quanta, filo * vivo * smoothstep(.5, .8, increspa) * .55);
                     quanta = max(quanta, scoglio * smoothstep(3.6, .4, riva + (increspa - .5)) * (.35 + .75 * fresca * fresca)); // attorno agli scogli ribolle dopo ogni colpo
                     quanta = max(quanta, smoothstep(1.3, .1, riva + (Rumore(p * 1.4 + float2(t * .3, -t * .2)) - .5) * .9) * (.3 + .55 * fresca) * smoothstep(-1.4, .1, riva));
-                    half4 bianca = Bianco(testa * chiude > .5 ? p : tira, quanta); bianca.a *= .94 - _Mappa * .35; mare = lerp(mare, bianca.rgb, bianca.a); schiuma = bianca.a;
+                    // Sul filo della sabbia acqua e schiuma sono le stesse del velo che sale sulla spiaggia: così non si vede dove finisce uno e comincia l'altro.
+                    float passo1 = 1 - fresca, unisce = smoothstep(2.6, .1, riva) * (1 - scoglio); quanta = lerp(quanta, Coperta(passo1), unisce); mare = lerp(mare, ACQUA_BASSA * tinta, unisce);
+                    half4 bianca = Bianco(tira, quanta); bianca.a *= .94 - _Mappa * .35; mare = lerp(mare, bianca.rgb, bianca.a); schiuma = bianca.a;
                 #else
                     schiuma = rompe * max(filo * (.55 + .45 * smoothstep(.3, .6, Rumore(p * 1.7 - t * .2))), Pizzo(p, max(1 - dietro * 1.5, 0)) * .8);
                     schiuma = max(schiuma, filo * vivo * smoothstep(.55, .8, increspa) * .45);

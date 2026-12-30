@@ -17,6 +17,10 @@ float Stesa(float f) { float su = 1 - f / SALE, giu = (f - SALE) / TORNA; return
 /// A che punto del giro l'acqua lascia la sabbia che sta a questa parte della strada.
 float Lascia(float parte) { return SALE + TORNA * sqrt(saturate(1 - parte)); }
 
+/// La schiuma sull'acqua che si stende, e il colore di quell'acqua proprio sul filo della riva.
+float Coperta(float f) { return max(0, .82 - f * .95); }
+#define ACQUA_BASSA half3(.4, .62, .52)
+
 TEXTURE2D(_Bolle); SAMPLER(sampler_Bolle);
 /// Schiuma con uno spessore: bolle larghe, fitte e minute, più bianche dove è alta e in ombra dal lato opposto al sole. quanta: 0 niente, 1 piena.
 half4 Bianco(float2 p, half quanta) {
