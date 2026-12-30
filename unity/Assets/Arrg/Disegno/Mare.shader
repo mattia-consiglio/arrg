@@ -88,7 +88,11 @@ Shader "Arrg/Mare" {
                     // Quando si chiude, il bianco rotola in testa e si lascia dietro una coperta di schiuma che si buca e si sfilaccia.
                     float rotto = dietro + (Rumore(p * 1.9 + t * .4) - .5) * .09, testa = max(smoothstep(.83, .92, rotto), 1 - smoothstep(.02, .13, dietro)), coperta = pow(1 - dietro, 1.6) * smoothstep(9, 2, riva); float2 tira = p - largoVerso * (riva * .22);
                     float fresca = 1 - frac(Giro(p)), quanta = chiude * max(testa * (.75 + .4 * Rumore(p * 1.7 - t * .3)), coperta * .72); quanta = max(quanta, filo * vivo * smoothstep(.5, .8, increspa) * .55);
-                    quanta = max(quanta, scoglio * smoothstep(5.6, 2, riva + (increspa - .5) * 2.4) * (.2 + .85 * pow(1 - dietro, 1.4))); // attorno agli scogli ribolle dopo ogni colpo
+                    // Contro una parete l'onda si schianta tutta insieme: il bianco esplode nel momento in cui la tocca, si allarga verso il largo, ricade e torna indietro.
+                    float botto = frac(Giro(p)), colpita = .35 + .65 * grande, fin = 1 + 5 * colpita * (1 - exp(-botto * 5)) + (increspa - .5) * 2.4;
+                    quanta = max(quanta, scoglio * smoothstep(fin, fin - 2.2, riva) * (.15 + colpita * pow(1 - botto, 1.5)));
+                    quanta = max(quanta, scoglio * smoothstep(.84, .95, botto) * smoothstep(2.6, .6, riva) * (.4 + .7 * colpita));
+                    float torna = riva - 1 - botto * 9, eco = scoglio * exp(-torna * torna * 1.6) * smoothstep(.05, .2, botto) * smoothstep(.95, .35, botto) * colpita; quanta = max(quanta, eco * (.25 + .5 * increspa)); mare = lerp(mare, half3(.16, .62, .6) * tinta, eco * .35);
                     quanta = max(quanta, smoothstep(1.3, .1, riva + (Rumore(p * 1.4 + float2(t * .3, -t * .2)) - .5) * .9) * (.3 + .55 * fresca) * smoothstep(-1.4, .1, riva));
                     // Sul filo della sabbia acqua e schiuma sono le stesse del velo che sale sulla spiaggia: così non si vede dove finisce uno e comincia l'altro.
                     float passo1 = 1 - fresca, unisce = smoothstep(2.6, .1, riva) * (1 - scoglio); quanta = lerp(quanta, Coperta(passo1), unisce); mare = lerp(mare, ACQUA_BASSA * tinta, unisce);

@@ -17,7 +17,7 @@ namespace Arrg.Officina
     /// Legge i .glb di Blender. Ogni nodo "_LOD0/1/2" diventa una maglia con al massimo cinque pezzi: tutte le materie
     /// opache stanno in uno solo, perché il numero della materia è scritto in ogni punto. X e V si capovolgono.
     /// </summary>
-    [ScriptedImporter(11, "glb")]
+    [ScriptedImporter(14, "glb")]
     public sealed class GlbImporter : ScriptedImporter
     {
         const float Casella = 0.25f, Basso = 0.35f, Alto = 1.7f;
@@ -172,6 +172,12 @@ namespace Arrg.Officina
                 for (var i = 0; i < indici["count"].Int(); i += 3) { lista.Add(Indice(i)); lista.Add(Indice(i + 2)); lista.Add(Indice(i + 1)); }
             }
 
+            // Le scogliere hanno il retro che finisce a filo del mare: il piede si allunga sotto, così da nessun lato sembrano sospese sull'acqua.
+            if (nome.StartsWith("scogliera")) for (var i = 0; i < P.Count; i++) if (P[i].y < .02f) P[i] += Vector3.down * 1.6f;
+
+            // Le rocce hanno facce mancanti, soprattutto nelle versioni leggere: con le facce doppie da un buco si vede la roccia dietro e non il mare.
+            if (nome.StartsWith("scogli")) foreach (var lista in pezzi.Values) for (int i = 0, fine = lista.Count; i < fine; i += 3) { lista.Add(lista[i]); lista.Add(lista[i + 2]); lista.Add(lista[i + 1]); }
+
             // Nelle versioni leggere due punti nello stesso posto possono avere un vento diverso: muovendosi si staccherebbero, e nelle vele si aprirebbero crepe.
             if (sposta.Length == 0)
                 foreach (var posto in Enumerable.Range(0, P.Count).GroupBy(i => Vector3Int.RoundToInt(P[i] * 1000)))
@@ -215,8 +221,32 @@ namespace Arrg.Officina
             mesh.UploadMeshData(false);
             if (impronta && Fumanti.Any(f => impronta.nome.StartsWith("edifici/" + f))) impronta.camino = Camino(P);
             if (impronta && impronta.nome.StartsWith("navi/")) (impronta.fianchi, impronta.scafo, impronta.ponte) = Fianchi(P, pezzi.Values.SelectMany(l => l).ToList());
+            if (impronta && impronta.nome.StartsWith("terreno/scogli")) impronta.fette = Fette(P, pezzi.Values.SelectMany(l => l).ToList());
             if (impronta) impronta.impronta = Impronta(P, pezzi.Values.SelectMany(l => l).ToList());
             return new Livello { maglia = mesh, materie = pezzi.Keys.Select(k => (Materia)k).ToArray() };
+        }
+
+        /// <summary>Quanto è larga una roccia in 32 direzioni, a otto altezze.</summary>
+        static float[] Fette(List<Vector3> p, List<int> t)
+        {
+            var r = new float[8 * 32];
+            for (var piano = 0; piano < 8; piano++)
+            {
+                var y = piano * .5f + .013f;
+                for (var i = 0; i < t.Count; i += 3)
+                {
+                    var taglio = new List<Vector3>();
+                    for (var k = 0; k < 3; k++) { Vector3 a = p[t[i + k]], b = p[t[i + (k + 1) % 3]]; if (a.y < y != b.y < y) taglio.Add(Vector3.Lerp(a, b, (y - a.y) / (b.y - a.y))); }
+                    if (taglio.Count < 2) continue;
+                    for (var f = 0; f <= 12; f++)
+                    {
+                        var q = Vector3.Lerp(taglio[0], taglio[1], f / 12f);
+                        var dove = piano * 32 + (Mathf.RoundToInt(Mathf.Atan2(-q.x, q.z) / (Mathf.PI * 2) * 32) & 31);
+                        r[dove] = Mathf.Max(r[dove], new Vector2(q.x, q.z).magnitude);
+                    }
+                }
+            }
+            return r;
         }
 
         static readonly string[] Fumanti = { "casa", "distilleria", "forno", "fonderia", "arsenale", "affumicatoio", "zecca" };

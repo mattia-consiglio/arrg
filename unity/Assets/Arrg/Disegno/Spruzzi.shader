@@ -42,10 +42,11 @@ Shader "Arrg/Spruzzi" {
                 } else {
                     float4 r = _Coste[n]; float2 fuori = float2(sin(r.z), cos(r.z)), lungo = float2(fuori.y, -fuori.x); float4 h = Caso(float3(k, r.xy)); bool scoglio = r.w > .35; if (r.w < 0) return o;
                     // Sulla sabbia le gocce saltano dalla cresta che si rompe, sugli scogli da dove l'onda sbatte.
-                    float via = scoglio ? 1.5 + h.x * 2.4 : 1 + h.x * 6; p = r.xy + fuori * via + lungo * (h.y - .5) * 1.4; float giro = GiroV(p) + (scoglio ? via - .5 : via) / 7.5, numero = floor(giro), grossa = Grossa(p, numero - 1);
-                    float4 g = Caso(float3(k + 300, numero % 977, r.x + r.y)); t = frac(giro) / GIRI_AL_SECONDO - g.w * (scoglio ? .35 : .1); vita = (scoglio ? 1.7 : .5) * (nebbia ? .75 : 1);
+                    float via = scoglio ? .15 + h.x * h.x * 1.3 : 1 + h.x * 6; p = r.xy + fuori * via + lungo * (h.y - .5) * 1.4; float giro = GiroV(p) + (scoglio ? .1 : via / 7.5), numero = floor(giro), grossa = Grossa(p, numero - 1);
+                    float4 g = Caso(float3(k + 300, numero % 977, r.x + r.y)); t = frac(giro) / GIRI_AL_SECONDO - (scoglio ? g.w * g.w * 1.1 : g.w * .1); // sulla roccia parte quando il bianco la tocca, e continua finché l'onda ci si schiaccia contro
+                    vita = (scoglio ? 1.7 : .5) * (nebbia ? .75 : 1);
                     if (t < 0 || t > vita || g.x > (scoglio ? .4 : .15) + grossa * .75) return o;
-                    float forza = scoglio ? .6 + .5 * grossa : .35 + .65 * grossa; alto = .1; su = scoglio ? (2.2 + 4.6 * g.y * g.y + 1.2 * g.z) * forza : (.8 + 1.7 * g.y) * forza; if (nebbia) { su *= .8; cade = 7; }
+                    float forza = scoglio ? .6 + .5 * grossa : .35 + .65 * grossa; alto = .1; su = scoglio ? (2.6 + 5.2 * g.y * g.y + 1.2 * g.z) * forza : (.8 + 1.7 * g.y) * forza; if (nebbia) { su *= .8; cade = 7; }
                     va = fuori * (scoglio ? .3 + g.z * 1.5 : -1.1 - g.z * .5) + lungo * (h.z - .5) * 1.6; p += va * t;
                     grande = nebbia ? lerp(scoglio ? .28 : .22, scoglio ? .95 : .42, t / vita) * forza : (.01 + .015 * h.w * h.w * h.w) * (scoglio ? 1 : .9); fitto = scoglio ? .95 : .8;
                     // Una nave tra le onde: l'acqua le sbatte sulla fiancata e schizza su, ma dentro non entra mai.

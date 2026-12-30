@@ -43,7 +43,7 @@ Shader "Arrg/Terreno" {
                 half bagnato = saturate(1 - (i.ws.y - .05) / .4); half velo = 0, lucido = 0, basso = 0; half4 bianca = 0;
             #if defined(_MARE_RICCO)
                 UNITY_BRANCH if (roccia > .01 && i.ws.y < 3.4) {
-                    half2 colpo = Schiaffo(i.ws, fianco.x) * roccia; bagnato = max(bagnato, colpo.x); lucido = colpo.y * .7;
+                    half2 colpo = Schiaffo(i.ws, fianco.x) * roccia; bagnato = max(bagnato, colpo.x); lucido = colpo.y * .28;
                 }
                 UNITY_BRANCH if (i.ws.y < 1.3) {
                     // L'onda che si stende sulla spiaggia: quanto è alta la sabbia dice quanto manca all'acqua per arrivarci.

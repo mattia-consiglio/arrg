@@ -91,10 +91,24 @@ namespace Arrg.Gioco
             var bassa = come[0].EndsWith("bassa");
             var nome = come[0];
             come[0] = come[0].Replace("bassa", "");
+            // "scogli3": la terza scogliera del mare, contando dalla più lunga e saltando quelle vicine a una già contata.
+            var numero = char.IsDigit(come[0][^1]) ? come[0][^1] - '0' : 0;
+            come[0] = come[0].TrimEnd("0123456789".ToCharArray());
             Vector4 punto = default;
             var orlo = partita.mari.mari[0].orlo;
             float Quanto(Vector4 q, bool scoglio) => orlo.Sum(p => (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) < 144 ? scoglio ? p.w : 1 - Mathf.Max(p.w, 0) * 3 : 0);
             Vector4 Cerca(bool scoglio) => orlo.Where((p, i) => i % 9 == 0 && Mathf.Cos(p.z) > .6f && M.Distance(new Pt(p.x, p.y), io.At) < 220).OrderByDescending(p => Quanto(p, scoglio)).First();
+            Vector4 Altra(int quale)
+            {
+                var prese = new System.Collections.Generic.List<Vector4>();
+                foreach (var p in orlo.Where((p, i) => i % 9 == 0 && Mathf.Cos(p.z) > .3f).OrderByDescending(p => Quanto(p, true)))
+                {
+                    if (prese.Any(q => (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) < 60 * 60)) continue;
+                    prese.Add(p);
+                    if (prese.Count == quale) break;
+                }
+                return prese[^1];
+            }
             var naviga = come[0] is "nave" or "costa" or "virata" or "approdo";
             if (naviga)
             {
@@ -111,10 +125,10 @@ namespace Arrg.Gioco
                 }
                 gioco.SailTo(via);
             }
-            else { var q = punto = Cerca(come[0] == "scogli"); vista.centro = new Pt(q.x + System.Math.Sin(q.z) * 5, q.y + System.Math.Cos(q.z) * 5); }
+            else { var q = punto = numero > 0 ? Altra(numero) : Cerca(come[0] == "scogli"); vista.centro = new Pt(q.x + System.Math.Sin(q.z) * 5, q.y + System.Math.Cos(q.z) * 5); }
             var schermo = GetComponent<UnityEngine.UIElements.UIDocument>();
             if (schermo && !Opzioni.Ha("conpulsanti")) schermo.rootVisualElement.style.display = UnityEngine.UIElements.DisplayStyle.None;
-            partita.passoFisso = 1 / 30f;
+            partita.passoFisso = 1 / 30f / Opzioni.Numero("rallenta", 1);
             var fotogrammi = int.Parse(come[3]) * 30;
             for (var i = -90; i < fotogrammi; i++)
             {

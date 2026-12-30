@@ -195,6 +195,33 @@ namespace Arrg.Gioco
             Parallel.For(0, largo, j => { for (var i = 0; i < largo; i++) rada[j * largo + i] = (float)Geo.ShoreDistance(isole, At(i * Salto, j * Salto)); });
             var sole = isole.Select(i => new List<Island> { i }).ToArray();
             var perIsola = isole.Select(i => terre.First(t => t.isola == i)).ToArray();
+            // Le rocce sulla riva, per riquadri: ognuno elenca quelle che possono fermare un'onda lì dentro.
+            const double cella = 16, portata = 20;
+            var vicini = new Dictionary<(int, int), List<Isola.Scoglio>>();
+            foreach (var t in terre) foreach (var s in t.scogli)
+            {
+                var fin = portata + s.scala * s.sagoma.Max();
+                for (var a = (int)Math.Floor((s.x - fin) / cella); a <= (int)Math.Floor((s.x + fin) / cella); a++)
+                    for (var b = (int)Math.Floor((s.z - fin) / cella); b <= (int)Math.Floor((s.z + fin) / cella); b++)
+                    {
+                        if (!vicini.TryGetValue((a, b), out var lista)) vicini[(a, b)] = lista = new List<Isola.Scoglio>();
+                        lista.Add(s);
+                    }
+            }
+            double Parete(Pt p)
+            {
+                var meno = 99.0;
+                if (!vicini.TryGetValue(((int)Math.Floor(p.x / cella), (int)Math.Floor(p.z / cella)), out var lista)) return meno;
+                foreach (var s in lista)
+                {
+                    double dx = p.x - s.x, dz = p.z - s.z, r = Math.Sqrt(dx * dx + dz * dz);
+                    if (r - s.scala * 6 > meno) continue;
+                    var g = Math.Atan2(dx * s.cos - dz * s.sin, dx * s.sin + dz * s.cos) / (Math.PI * 2) * 32 + 32;
+                    int k = (int)g; var f = g - k;
+                    meno = Math.Min(meno, r - s.scala * (s.sagoma[k & 31] * (1 - f) + s.sagoma[k + 1 & 31] * f));
+                }
+                return meno;
+            }
             byte Byte(double v) => (byte)Math.Max(0, Math.Min(255, v));
             Parallel.For(0, Lato, j =>
             {
@@ -219,6 +246,10 @@ namespace Arrg.Gioco
                             orlo = -dentro * (1 - via) + riva * via;
                             scoglio = cliff;
                         }
+                        // L'onda si ferma sulla parete che si vede, non sulla costa nascosta sotto la roccia.
+                        var parete = Parete(p);
+                        if (parete < 99) scoglio = Math.Max(scoglio, Math.Max(0, Math.Min(1, (orlo - parete) / 2 + 0.5)));
+                        orlo = Math.Min(orlo, parete);
                     }
                     var c = (j * Lato + i) * 4;
                     dati[c] = Byte(orlo * 10 + 40);

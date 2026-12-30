@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnityEngine;
 
 namespace Arrg.Gioco
@@ -44,6 +45,20 @@ namespace Arrg.Gioco
         public Vector3[] naveSposta = new Vector3[0], naveGira = new Vector3[0];
         /// <summary>Le caselle da 25 cm occupate ad altezza d'uomo, nelle coordinate del gioco.</summary>
         public Vector2[] impronta = new Vector2[0];
+
+        /// <summary>Per gli scogli: quanto sono larghi in 32 direzioni attorno al centro, a fette alte mezzo metro da 0 in su. L'angolo gira da z verso x nelle coordinate del gioco.</summary>
+        public float[] fette = new float[0];
+        /// <summary>La pianta alla quota `y` del modello. Vuota dove la roccia è già finita.</summary>
+        public float[] Fetta(float y)
+        {
+            var piani = fette.Length / 32;
+            if (piani == 0 || y > (piani - 1) * .5f) return null;
+            float a = Mathf.Max(0, y) * 2;
+            int k = Mathf.Min((int)a, piani - 1), su = Mathf.Min(k + 1, piani - 1);
+            var r = new float[32];
+            for (var i = 0; i < 32; i++) r[i] = Mathf.Lerp(fette[k * 32 + i], fette[su * 32 + i], a - k);
+            return r.Max() < .3f ? null : r;
+        }
 
         /// <summary>I secondi di ogni posa di un attacco: non sono a distanza uguale.</summary>
         public float[] tempi = new float[0];

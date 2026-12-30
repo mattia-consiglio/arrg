@@ -51,6 +51,10 @@ namespace Arrg.Gioco
         /// <summary>Le cime dei camini, con la casa o la bottega a cui appartengono.</summary>
         public readonly List<(Vector3 posto, Prop cosa)> camini = new List<(Vector3, Prop)>();
 
+        /// <summary>Una roccia piantata sulla riva: le onde si fermano sulla sua parete, non sul terreno che ci sta dietro.</summary>
+        internal struct Scoglio { public double x, z, sin, cos, scala; public float[] sagoma; }
+        internal readonly List<Scoglio> scogli = new List<Scoglio>();
+
         static readonly (int basso, int alto)[] Prati = { (0x7f9f3f, 0x92aa4a), (0x55803a, 0x688c40), (0x688a42, 0x7c954c), (0x7a8c50, 0x8b945a) };
 
         readonly Catalogo catalogo;
@@ -112,6 +116,8 @@ namespace Arrg.Gioco
             {
                 var chiave = ((int)Math.Floor(x / Riquadro), (int)Math.Floor(z / Riquadro));
                 if (!perCasella.TryGetValue(chiave, out var lista)) perCasella[chiave] = lista = new List<(string, Matrix4x4, bool, int)>();
+                if (modello.StartsWith("terreno/scogli") && catalogo.Cerca(modello) is Modello sasso && sasso.Fetta((float)(-y / scala)) is float[] fetta)
+                    scogli.Add(new Scoglio { x = x, z = z, sin = Math.Sin(yaw), cos = Math.Cos(yaw), scala = scala, sagoma = fetta });
                 lista.Add((modello, Matrix4x4.TRS(Posto.Di(x, y, z), Posto.Giro(yaw), new Vector3((float)scala, (float)(scala * alto), (float)scala)), minuta, pianta));
             }
             foreach (var p in terra.props)
@@ -283,7 +289,18 @@ namespace Arrg.Gioco
             }
             else if (s.sand > 0.8 && s.y > 0.35 && sorte < 0.045) metti("natura/riva" + (1 + (int)(quale * 4)), px, terra.At(px, pz).y, pz, giro, 0.7 + taglia * 0.5, 1, true);
             else if (s.cliff > 0.45 && Math.Abs(s.inland) < 1.6 && sorte < 0.16)
-                metti(quale < 0.3 ? "terreno/scogliera" + (1 + (int)(taglia * 3)) : "terreno/scoglio" + (1 + (int)(taglia * 2)), px, Math.Min(s.y, 0.1) - 0.3, pz, giro, 0.55 + taglia * 0.5, 1, false);
+            {
+                var scala = 0.55 + taglia * 0.5;
+                if (quale >= 0.3) { metti("terreno/scoglio" + (1 + (int)(taglia * 2)), px, Math.Min(s.y, 0.1) - 0.3, pz, giro, scala, 1, false); return; }
+                // Una scogliera guarda il mare con la sua faccia di roccia e tiene il retro, che è piatto, dentro la terra. In cima arriva poco sopra il prato che ha dietro.
+                double dentro = terra.Coast(px, pz).inland, vx = terra.Coast(px - 1.5, pz).inland - terra.Coast(px + 1.5, pz).inland, vz = terra.Coast(px, pz - 1.5).inland - terra.Coast(px, pz + 1.5).inland, quanto = M.Hypot(vx, vz);
+                if (quanto < 0.6) return;
+                (vx, vz) = (vx / quanto, vz / quanto);
+                var via = dentro - scala * (0.7 + quale * 2);
+                (px, pz) = (px + vx * via, pz + vz * via);
+                var prato = (terra.At(px - vx * 3 * scala, pz - vz * 3 * scala).y + terra.At(px - vx * scala, pz - vz * scala).y) / 2;
+                metti("terreno/scogliera" + (1 + (int)(taglia * 3)), px, M.Clamp(prato + 0.12 - 4.2 * scala, -2.2, -0.3), pz, Math.Atan2(vx, vz) + (giro / M.TAU - 0.5) * 0.5, scala, 1, false);
+            }
         }
 
         // --- Sul filo principale ---
