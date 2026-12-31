@@ -42,7 +42,7 @@ namespace Arrg.Regole
                 // Se è appena risalita e ci ricasca, la prossima volta aspetta di più.
                 memory = since < 10 ? Math.Min(240, memory * 2) : 15;
                 (failed, forget, since) = (Math.Max(failed, rung), memory, 10);
-                return Move(Math.Min(last, rung + (load > 1.2 ? 2 : 1)), 1);
+                return Move(Math.Min(last, rung + (load > 2 ? 6 : load > 1.5 ? 4 : load > 1.2 ? 2 : 1)), 1);
             }
             if (load > 1.02 || rung == 0 || rung - 1 <= failed || heat > Warm) return false;
             // Oltre il punto di partenza si sale solo se si vede che avanza tempo.

@@ -179,7 +179,7 @@ namespace Arrg.Gioco
                     B(banco.fermo ? "acceso tempo" : "tempo", () => banco.fermo = !banco.fermo, T(partita.gente.Cerca ? "Attendi…" : banco.fermo ? "Riprendi" : "Pausa")).Spento(partita.gente.Cerca).Guida("isola pausa"),
                     banco.fermo ? B("", banco.Passo, T("Un passo")).Guida("isola passo") : null,
                     Voce(Foglio.Scelte, "Scelte"), Voce(Foglio.Linee, "Linee"), Voce(Foglio.Tempo, "Tempo"),
-                    Voce(Foglio.Difetti, trovati == null ? "Difetti…" : $"Difetti: {banco.Veri}"), Voce(Foglio.Serie, "In serie"),
+                    Voce(Foglio.Difetti, trovati == null ? "Difetti…" : trovati.Count > banco.Veri ? $"Difetti: {banco.Veri}, mezzi {trovati.Count - banco.Veri}" : $"Difetti: {banco.Veri}"), Voce(Foglio.Serie, "In serie"),
                     B("fuoco", () => ApriProva(Recipe.Any(Caso)), T("A caso")).Guida("isola a caso")),
                 foglio == Foglio.Scelte ? FoglioScelte() : foglio == Foglio.Linee ? FoglioLinee() : foglio == Foglio.Tempo ? FoglioIsola("Tempo", TempoIsola()) : foglio == Foglio.Difetti ? FoglioDifetti() : foglio == Foglio.Serie ? FoglioSerie() : null,
                 Rivedendo(),

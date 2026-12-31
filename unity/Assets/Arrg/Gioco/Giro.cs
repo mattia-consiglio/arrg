@@ -36,6 +36,7 @@ namespace Arrg.Gioco
         {
             public string scena, regolazione;
             public bool notte;
+            public float triangoli, cose;
             public readonly List<float> durate = new List<float>(4096), lavori = new List<float>(4096), scheda = new List<float>(4096), processore = new List<float>(4096);
         }
 
@@ -59,6 +60,7 @@ namespace Arrg.Gioco
                 // Avanti e poi indietro: ciò che cambia da solo col passare dei secondi pesa uguale su tutti.
                 regolazioni.AddRange(tre); regolazioni.AddRange(Enumerable.Reverse(tre));
             }
+            if (Causa) for (var i = 0; i < 2; i++) foreach (var c in Cause) regolazioni.Add((c, mie));
             if (prova == Voyage.Plan.Items)
             {
                 var base_ = mie.Copia();
@@ -99,7 +101,7 @@ namespace Arrg.Gioco
                 return;
             }
             Misura(vero);
-            viaggio.Advance(vero, succede);
+            viaggio.Advance(Causa ? vero / 4 : vero, succede);
             if (viaggio.Done) { Finisci(null); return; }
             Segui();
             Inquadra();
@@ -115,6 +117,8 @@ namespace Arrg.Gioco
             if (assesta > 0) return;
             var ms = vero * 1000;
             ora.durate.Add(ms);
+            ora.triangoli += partita.folla.Triangoli / 1000f;
+            ora.cose += partita.folla.Copie;
             if (FrameTimingManager.GetLatestTimings(1, tempi) == 0) { ora.lavori.Add(ms); return; }
             var t = tempi[0];
             var cpu = (float)Math.Max(t.cpuMainThreadFrameTime - t.cpuMainThreadPresentWaitTime, t.cpuRenderThreadFrameTime);
@@ -136,10 +140,32 @@ namespace Arrg.Gioco
             var nome = regolazioni.Count > 0 ? regolazioni[tocca].nome : null;
             ora = nome == null ? null : tratti.Find(t => t.scena == s.name && t.regolazione == nome);
             if (ora == null) tratti.Add(ora = new Tratto { scena = s.name, regolazione = nome, notte = viaggio.Dark });
-            if (regolazioni.Count > 0) { partita.scelte = regolazioni[tocca].scelte; partita.scelte.Applica(partita); }
+            if (Causa) Togli(nome);
+            else if (regolazioni.Count > 0) { partita.scelte = regolazioni[tocca].scelte; partita.scelte.Applica(partita); }
             if (stacco || regolazioni.Count > 0) assesta = Assesta + (stacco ? (float)s.lead : 0);
             cambiaTratto(ora);
         }
+
+        /// <summary>"-causa": in ogni scena si toglie una cosa alla volta, per sapere che cosa pesa sulla scheda video. Solo per le misure.</summary>
+        static bool Causa => Opzioni.Ha("causa");
+        static readonly string[] Cause = { "", "metà punti", "modelli medi", "modelli leggeri", "senza ombre", "senza modelli", "senza mare", "senza terra", "senza nuvole" };
+        void Togli(string cosa)
+        {
+            partita.scelte.Applica(partita);
+            var tubo = (UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+            if (cosa == "metà punti") tubo.renderScale = .5f;
+            tubo.shadowDistance = cosa == "senza ombre" ? 0 : lontananza = Mathf.Max(lontananza, tubo.shadowDistance);
+            partita.folla.forza = cosa == "modelli medi" ? 1 : cosa == "modelli leggeri" ? 2 : -1;
+            partita.folla.nascosta = cosa == "senza modelli";
+            SenzaTerra = cosa == "senza terra";
+            foreach (var q in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+            {
+                var chi = q.sharedMaterial != null ? q.sharedMaterial.shader.name : "";
+                q.forceRenderingOff = cosa == "senza mare" && chi == "Arrg/Mare" || cosa == "senza nuvole" && chi == "Arrg/Nuvole";
+            }
+        }
+        float lontananza;
+        public static bool SenzaTerra;
 
         void Inquadra()
         {
@@ -206,7 +232,7 @@ namespace Arrg.Gioco
     [Serializable]
     public sealed class Esito
     {
-        [Serializable] public struct Riga { public string nome; public bool notte; public float fps, regge, lavoro, scheda, processore; }
+        [Serializable] public struct Riga { public string nome; public bool notte; public float fps, regge, lavoro, scheda, processore, triangoli, cose; }
         [Serializable] public struct Peso { public string voce; public float senza, alto; }
         public Voyage.Plan prova;
         public string grafica, quando, interrotta;
@@ -233,7 +259,7 @@ namespace Arrg.Gioco
             grafica = mie.InBreve();
             tratti = tratti.Where(t => t.durate.Count > 5).ToList();
             foreach (var t in tratti)
-                righe.Add(new Riga { nome = t.scena + (string.IsNullOrEmpty(t.regolazione) ? "" : " " + t.regolazione), notte = t.notte, fps = t.durate.Count / (t.durate.Sum() / 1000), regge = Regge(t.lavori), lavoro = Tipico(t.lavori), scheda = Tipico(t.scheda), processore = Tipico(t.processore) });
+                righe.Add(new Riga { nome = t.scena + (string.IsNullOrEmpty(t.regolazione) ? "" : " " + t.regolazione), notte = t.notte, fps = t.durate.Count / (t.durate.Sum() / 1000), regge = Regge(t.lavori), lavoro = Tipico(t.lavori), scheda = Tipico(t.scheda), processore = Tipico(t.processore), triangoli = t.triangoli / t.durate.Count, cose = t.cose / t.durate.Count });
             if (righe.Count == 0) { interrotta ??= "nessun fotogramma misurato"; return; }
             if (prova == Voyage.Plan.Tour) Punti(tratti, mie);
             else if (perche == null && prova == Voyage.Plan.Presets) Livelli(tratti);
@@ -356,7 +382,7 @@ namespace Arrg.Gioco
             foreach (var l in livelli) t.AppendLine($"Livello {l.nome}: regge in media {l.regge:0.0} fps, nel posto peggiore {l.fps:0.0}");
             foreach (var p in pesi) t.AppendLine($"{p.voce}: al minimo {p.senza:+0.00;-0.00} ms, al massimo {p.alto:+0.00;-0.00} ms");
             if (haProposta) t.AppendLine($"Proposta: {proposta.InBreve()}, circa {regge:0} fps nel posto peggiore");
-            foreach (var r in righe) t.AppendLine($"{r.nome}{(prova == Voyage.Plan.Tour ? r.notte ? ", notte" : ", giorno" : "")}: {r.fps:0.0} fps, regge {r.regge:0.0}; di solito {r.lavoro:0.0} ms (scheda {r.scheda:0.0}, processore {r.processore:0.0})");
+            foreach (var r in righe) t.AppendLine($"{r.nome}{(prova == Voyage.Plan.Tour ? r.notte ? ", notte" : ", giorno" : "")}: {r.fps:0.0} fps, regge {r.regge:0.0}; di solito {r.lavoro:0.0} ms (scheda {r.scheda:0.0}, processore {r.processore:0.0}), {r.cose:0} cose, {r.triangoli:0} mila triangoli");
             return t.ToString();
         }
 

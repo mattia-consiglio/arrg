@@ -254,7 +254,7 @@ namespace Arrg.Gioco
                         if (vista.libera) campo = vista.CampoA(Vector3.Distance(occhio, c.spazio.ClosestPoint(occhio)));
                         var dettagli = campo < 200 * folla.dettaglio;
                         var maglia = campo < 150 ? c.magliaVicina : c.magliaLontana;
-                        if (maglia) Graphics.RenderMesh(new RenderParams(Catalogo.Unico.terreno) { receiveShadows = true, shadowCastingMode = campo < 190 ? ShadowCastingMode.On : ShadowCastingMode.Off }, maglia, 0, Matrix4x4.identity);
+                        if (maglia && !Giro.SenzaTerra) Graphics.RenderMesh(new RenderParams(Catalogo.Unico.terreno) { receiveShadows = true, shadowCastingMode = campo < 190 ? ShadowCastingMode.On : ShadowCastingMode.Off }, maglia, 0, Matrix4x4.identity);
                         // Un riquadro conta per il suo punto più vicino al centro: si alleggerisce solo se sta tutto verso il bordo.
                         var resta = folla.Resta(c.spazio.ClosestPoint(vista.libera ? occhio : mezzo));
                         foreach (var (modello, dove) in c.cose) if (!folla.Sparito(modello, 1, resta)) folla.Aggiungi(modello, folla.Livello(modello, 1, resta), dove);

@@ -45,6 +45,8 @@ namespace Arrg.Gioco
         public float dettaglio = 1;
         /// <summary>Quanto si toglie ai modelli quando il gioco rallenta, da 0 a 1: prima ai bordi dello schermo, poi via via fino al centro.</summary>
         public float alleggerito;
+        /// <summary>Per le misure: non si disegna nessun modello.</summary>
+        public bool nascosta;
         /// <summary>Per le prove: se c'è, vi si scrive che cosa si disegna.</summary>
         public List<(string nome, int livello, int copie, int triangoli, bool ombra)> conto;
         /// <summary>Dal mondo allo schermo, per sapere quanto una cosa è vicina al bordo.</summary>
@@ -200,6 +202,8 @@ namespace Arrg.Gioco
         public void Disegna(Bounds dove, bool ombre, bool brace)
         {
             Copie = 0; Triangoli = 0;
+            // Solo per le misure: tutto si conta e niente si disegna.
+            if (nascosta) { foreach (var g in attivi) { g.quante = 0; g.a?.Clear(); g.b?.Clear(); g.c?.Clear(); g.istante?.Clear(); g.attivo = false; } attivi.Clear(); return; }
             Array.Clear(Usati, 0, 3);
             foreach (var g in attivi)
             {
