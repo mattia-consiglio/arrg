@@ -271,7 +271,9 @@ class Opera(Cantiere):
         x, y = np.meshgrid(np.array([-.5, .12, .5]), np.array([-.5, -.12, .5])); d = np.hypot(x - fuoco[0], y - fuoco[1]); t = np.clip(d / .72, 0, 1)[..., None]; s.griglia(np.stack([p[0] + x * w, p[1] + y * h, p[2] + 0 * x], -1), (rgb(0xffe2a0) * (1 - t) + rgb(0xa8541c) * t) * k, VETRO, N=np.tile(V(0, 0, 1), (3, 3, 1)), dove='luci')
     def feritoia(s, w=.16, h=.8, aperta=False):
         if not aperta: s.box((0, -.02, -.02), (w, h, .05), 0x0e0e10, LISCIO); s.griglia(np.array([[(-w / 2, 0, .012), (w / 2, 0, .012)], [(-w / 2, h, .012), (w / 2, h, .012)]]), rgb(0xffd58a), VETRO, N=np.tile(V(0, 0, 1), (2, 2, 1)), dove='luci'); s.lume((0, h / 2, .2), .10)
-        for e in (-1, 1): s.pietra((e * (w / 2 + .10), -.04, .01), (.20, h * .52, .16), PIETRA); s.pietra((e * (w / 2 + .12), -.04 + h * .53, .01), (.24, h * .52, .16), PIETRA)
+        for e in (-1, 1):
+            if not s.A: s.pietra((e * (w / 2 + .11), -.04, .01), (.22, h * 1.05, .16), PIETRA); continue  # una pietra sola per lato: resta anche da lontano, e il buio non sporge nudo dal muro
+            s.pietra((e * (w / 2 + .10), -.04, .01), (.20, h * .52, .16), PIETRA); s.pietra((e * (w / 2 + .12), -.04 + h * .53, .01), (.24, h * .52, .16), PIETRA)
         s.pietra((0, h, .02), (w + .5, .2, .18), PIETRA); s.pietra((0, -.18, .02), (w + .44, .15, .2), PIETRA)
     def lanterna(s, p, g=1.):
         """Lanterna di ferro: `p` è il fondo della gabbia."""

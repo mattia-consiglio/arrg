@@ -67,7 +67,7 @@ def barile(A, seme=1):
     """Un barile che galleggia coricato, zuppo, con un capo di cima e le alghe."""
     s = Mare(A, seme); s.lontano = .4; s.doghe_botte = 14
     with s.at(0, .10, -.5, .0, 0, .5, 1.22): s.botte((0, 0, 0), 1., True, 0, 0x6f4a2c)
-    a = np.linspace(0, TAU * 1.0, 60 if A else 11); s.tubo(np.stack([np.sin(a) * .435, .10 + np.cos(a) * .435, .05 + .02 * np.sin(a * 2)], 1), .020 if A else .03, rgb(0xc2ab7c), CORDA, s.lati(10, 3), tappi=False); t = np.linspace(0, 1, 30 if A else 5); s.tubo(np.stack([.40 + t * .55, .10 - .09 * np.minimum(1, t * 2.2), .05 + .22 * np.sin(t * 5) * t], 1), .020 if A else .03, rgb(0xb09a6c), CORDA, s.lati(10, 3))
+    a = np.linspace(0, TAU * 1.0, 60 if A else 11) + (0 if A else TAU / 4); t = np.linspace(0, 1, 5)[1:]; giro, capo = np.stack([np.sin(a) * .435, .10 + np.cos(a) * .435, .05 + .02 * np.sin(a * 2)], 1), np.stack([.40 + t * .55, .10 - .09 * np.minimum(1, t * 2.2), .05 + .22 * np.sin(t * 5) * t], 1); s.tubo(giro if A else np.r_[giro, capo], .020 if A else .03, rgb(0xc2ab7c), CORDA, s.lati(10, 3), tappi=False); t = np.linspace(0, 1, 30); A and s.tubo(np.stack([.40 + t * .55, .10 - .09 * np.minimum(1, t * 2.2), .05 + .22 * np.sin(t * 5) * t], 1), .020 if A else .03, rgb(0xb09a6c), CORDA, s.lati(10, 3))
     alga(s, (-.36, .0, .2), .4, 3); alga(s, (.3, -.1, -.25), .35, 5); bagna(s, .13, .75, (VETRO, FERRO)); return s
 def cassa(A, seme=1):
     """Una cassa che galleggia di sghembo, legata, metà sott'acqua."""
@@ -185,7 +185,7 @@ def varco(A, seme=1):
     s.trave((3.6, h - 2.7, 0), (7.4, h - 2.2, 0), .34, .34); s.trave((4.3, h - 4.6, 0), (6.3, h - 2.45, 0), .22, .22); s.lanterna((7.05, h - 4.35, 0), 3.0); s.tubo([(7.05, h - 2.5, 0), (7.05, h - 2.75, 0)], .05, rgb(FERRO_), FERRO, s.lati(10, 4)); s.lumi[-1] = (s.lumi[-1][0], 9., s.lumi[-1][2])
     # la finestra dell'argano: da lì escono le catene dello sbarramento
     with s.at(4.62, 3.9, 0, math.pi / 2):
-        for e in (-1, 1): [s.pietra((e * 1.0, i * .45, .12), (.62 if i % 2 else .5, .44, .6), CHIARA) for i in range(4)]
+        for e in (-1, 1): [s.pietra((e * 1.0, i * .45, .12), (.62 if i % 2 else .5, .44, .6), CHIARA) for i in range(4)] if A else s.pietra((e * 1.0, 0, .12), (.56, 1.76, .6), CHIARA)
         s.pietra((0, 1.75, .14), (2.7, .42, .66), CHIARA); s.pietra((0, -.36, .16), (2.7, .36, .7), CHIARA); s.box((0, 0, -.05), (1.6, 1.75, .3), 0x0c0b0b, LISCIO, smusso=0); s.tubo([(-.8, .9, .22), (.8, .9, .22)], .2, rgb(0x5a4030), LEGNO, s.lati(20, 8)); [s.tornio((e * .5, .9, .22), (1, 0, 0), [(.21, -.05), (.24, -.05), (.24, .05), (.21, .05)], rgb(FERRO_), FERRO, s.lati(24, 8), tappi=False) for e in (-1, 1)]
     # il braciere in cima: si vede da lontano, da tutti e due i mari
     with s.at(3.35, y, 0):
@@ -274,7 +274,7 @@ def contrabbando(A, seme=1):
     with s.at(0, 0, 0):
         if A: s.box((-.10, h * .10, g / 2 - .004), (.46, h * .74, .016), 0x7b5836, lungo=0)
         else: s.box((-.10, h * .10, g / 2 - .010), (.46, h * .74, .018), 0x7b5836, lungo=0)
-        n = 72 if A else 18; a = np.linspace(0, TAU, n + 1); f = np.abs((a + math.pi) % TAU - math.pi); R = .150 + .012 * np.cos(2 * a) + .062 * np.exp(-((f - .62) / .13) ** 2) - .020 * np.exp(-(f / .30) ** 2); segno(np.stack([np.sin(a) * R * 1.10, np.cos(a) * R], 1), 0x0d0c0e, 1)
+        a = np.linspace(0, TAU, 73) if A else np.unique(np.round([*np.arange(0, 19, 2) / 18 * TAU, .42, .62, .84, TAU - .42, TAU - .62, TAU - .84], 5)); f = np.abs((a + math.pi) % TAU - math.pi); R = .150 + .012 * np.cos(2 * a) + .062 * np.exp(-((f - .62) / .13) ** 2) - .020 * np.exp(-(f / .30) ** 2); segno(np.stack([np.sin(a) * R * 1.10, np.cos(a) * R], 1), 0x0d0c0e, 1)
         b = np.linspace(0, TAU, 33 if A else 9); o = lambda x, y, r: np.stack([x + np.sin(b) * r, y + np.cos(b) * r], 1)
         for e in (-1, 1): segno(o(e * .066, .030, .056), 0xcfc4a4, 2, (e * .066, .030)); segno(o(e * .060, .030, .024), 0x0d0c0e, 3, (e * .060, .030))
         segno([(-.022, -.018), (.022, -.018), (0, -.078), (-.022, -.018)], 0xcfc4a4, 3, (0, -.035))
@@ -286,7 +286,7 @@ def contrabbando(A, seme=1):
     # due giri di corda, con il nodo sopra
     for z in (-.17, .10):
         H = gia + .034; e = g / 2 + .045; q = np.array([(-e + .010, .02, z), (-e, h * .5, z), (-e + .005, H - .03, z), (-e + .06, H - .004, z), (0, H + .004, z), (e - .05, H, z), (e + .02, H - .05, z), (e + .030, h * .62, z), (e - .012, h * .36, z), (e - .024, .02, z)]); liscia = lambda p: np.stack([np.convolve(np.pad(p[:, j], 4, 'edge'), np.ones(9) / 9, 'valid') for j in range(3)], 1); s.tubo(liscia(np.stack([np.interp(np.linspace(0, 9, 82), np.arange(10), q[:, j]) for j in range(3)], 1)) if A else q, .011 if A else .014, rgb(0xb39d72), CORDA, s.lati(12, 3))
-        s.palla((.02, H + .012, z), (.030, .020, .026), rgb(0xa88f62), CORDA, s.lati(20, 5)); [s.tubo([(.02, H + .015, z), (.07 * k + .02, H + .02, z + .03), (.13 * k + .02, H + .006, z + .06)], .009, rgb(0xb39d72), CORDA, s.lati(10, 3)) for k in (1, -1)]
+        s.palla((.02, H + .012, z), (.030, .020, .026), rgb(0xa88f62), CORDA, 20) if A else s.tubo([(-.11, H + .006, z + .06), (.0, H + .018, z + .01), (.04, H + .018, z + .01), (.15, H + .006, z + .06)], [.009, .026, .026, .009], rgb(0xb39d72), CORDA, 4); [s.tubo([(.02, H + .015, z), (.07 * k + .02, H + .02, z + .03), (.13 * k + .02, H + .006, z + .06)], .009, rgb(0xb39d72), CORDA, 10) for k in ((1, -1) if A else ())]
     return s
 from redini import redini
 MARE = dict(boa=boa, barile=barile, cassa=cassa, muro=muro, muro_angolo=muro_angolo, varco=varco, varco_chiuso=varco_chiuso, relitto_prua=relitto_prua, relitto_poppa=relitto_poppa, palla=palla, catena_tiro=catena_tiro, contrabbando=contrabbando, redini_cavallo=lambda A, seme=1: redini(A, 'cavallo'), redini_asino=lambda A, seme=1: redini(A, 'asino'))
