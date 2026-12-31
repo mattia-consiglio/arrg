@@ -365,7 +365,7 @@ namespace Arrg.Regole.Isole
                 Hold = ahead ? "in coda" : yields ? "cede il passo" : clear < 0.8 ? "aspetta il tratto" : "";
                 // Di notte chi ha davanti è fermo fino al mattino: quell'attesa non conta.
                 // Nemmeno la sera, quando chi è alla fermata non riparte più, e la mattina si ricomincia a contare.
-                Waiting = clear >= 0.8 ? 0 : closed || Late ? dt : Waiting + dt;
+                Waiting = clear >= 0.8 ? 0 : closed || Late ? dt : Waiting + dt; behindFor = Waiting <= 0 ? 0 : behindFor + dt;
                 // Si riparte piano: chi sta già passando davanti fa in tempo a finire.
                 run = speed = Math.Min(speed, Math.Max(run, 0.35) + dt * 0.9);
                 if (speed < 0.02) speed = 0;
@@ -393,7 +393,7 @@ namespace Arrg.Regole.Isole
                 hasty = false;
                 tailing = 0;
                 if (Sheltered) foreach (var o in others) if (o != this && o.queued && o.phase == Phase.Road && o.course == course && (at - o.at + length) % length < 60) tailing++;
-                foreach (var o in others) if (o != this && o.Waiting > 45 && !closed && M.Distance(o.Spot(0), Spot(0)) < 45) hasty = true;
+                foreach (var o in others) if (o != this && o.behindFor > 45 && !closed && M.Distance(o.Spot(0), Spot(0)) < 45) hasty = true;
                 Serve(dt, closed);
                 // Qualcuno è rimasto preso tra il carretto e un muro: chi guida va avanti di un paio di metri e lo lascia passare.
                 pinned = crowd.Pinned(this) ? pinned + dt : Math.Max(0, pinned - dt);
@@ -683,7 +683,7 @@ namespace Arrg.Regole.Isole
                         for (var s = from; s <= line.length; s += 0.7) { var p = line.At(s).at; if (M.Hypot(p.x - d.x, p.z - d.z) < 1.9) { inTheWay = b as Wagon; return false; } }
             return true;
         }
-        double turning, barred, giving;
+        double turning, barred, giving, behindFor;
         /// <summary>Girato verso l'uscita sbarrerebbe la strada a un altro che sta ancora uscendo o entrando? Poi si aspetterebbero a vicenda.</summary>
         bool Shuts(List<Wagon> others)
         {
