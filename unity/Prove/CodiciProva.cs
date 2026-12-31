@@ -57,6 +57,10 @@ namespace Prove
                 var night = Monsters.IsNight(i * 0.1 + Inspector.Morning);
                 foreach (var f in folks) f.Update(i * 0.1, 0.1, new Hour { rest = night, left = Monsters.UntilNight(i * 0.1 + Inspector.Morning), work = !night, step = !night, ship = i % 900 > 300 });
                 if (Environment.GetEnvironmentVariable("CARRO") is string carro && i % (Environment.GetEnvironmentVariable("FITTO") == "1" ? 1 : 10) == 0) foreach (var w in wagons) { var c = w.Spot(0); if (M.Hypot(c.x - Numeri(carro)[0], c.z - Numeri(carro)[1]) < 12) Console.WriteLine($"{i * 0.1:0} carretto {c.x:0.0} {c.z:0.0}{w.Why}"); }
+                // CASA=1: chi in pieno giorno è ancora in casa, ogni trenta secondi.
+                if (Environment.GetEnvironmentVariable("CASA") != null && i % 300 == 0 && !night && Monsters.UntilNight(i * 0.1 + Inspector.Morning) is var left && left > 60 && left < 200) foreach (var f in folks) foreach (var p in f.people) if (p.hidden) Console.WriteLine($"{i * 0.1:0} casa {f.people.IndexOf(p)} {p.trade} ({p.x:0.0} {p.z:0.0}) fuori {p.outs} dentro {p.backs} manca {left:0} {p.Doing?.kind} {p.Doing?.secs:0.0} {p}");
+                // PORTA=1: la fila a ogni magazzino, ogni due secondi negli ultimi sessanta.
+                if (Environment.GetEnvironmentVariable("PORTA") != null && i % 20 == 0 && i * 0.1 > fino - 60) foreach (var d in land.depots) Console.WriteLine($"{i * 0.1:0} porta {d.spot.x:0} {d.spot.z:0}: {folks[0].Crowd.At(d).Now}");
                 if (Environment.GetEnvironmentVariable("STALLE") != null && i % 10 == 0) foreach (var w in wagons) if (w.Stage != "") Console.WriteLine($"{i * 0.1:0} {w.Stage}");
                 foreach (var w in wagons) w.Update(i * 0.1, 0.1, night, wagons, Monsters.UntilNight(i * 0.1 + Inspector.Morning));
                 // DOVE="x,z": chi c'è lì attorno e che cosa fa, ogni due secondi negli ultimi quaranta.

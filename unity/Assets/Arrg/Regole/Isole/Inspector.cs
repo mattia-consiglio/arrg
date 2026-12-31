@@ -52,6 +52,8 @@ namespace Arrg.Regole.Isole
         };
 
         /// <summary>Che cos'è, per chi legge: gli edifici per mestiere, il resto dal suo modello.</summary>
+        /// <summary>"la bottega" diventa "dalla bottega", "una casa" resta "da una casa".</summary>
+        internal static string From(string name) => name.StartsWith("la ") ? "dalla " + name.Substring(3) : name.StartsWith("lo ") ? "dallo " + name.Substring(3) : name.StartsWith("il ") ? "dal " + name.Substring(3) : name.StartsWith("l'") ? "dall'" + name.Substring(2) : "da " + name;
         internal static string Named(Prop p) => p == null ? "qualcosa" : Built(p) ? Called(p) : p.kind == PropKind.Crag ? "una roccia della scogliera" : p.kind == PropKind.Rock ? "un masso" : p.kind == PropKind.Plant ? p.small ? "un cespuglio" : "un albero"
             : p.model == null ? "la fonte" : "«" + p.model.Substring(p.model.LastIndexOf('/') + 1).TrimEnd('1', '2', '3', '4', '5').Replace('_', ' ') + "»";
 
@@ -271,7 +273,7 @@ namespace Arrg.Regole.Isole
             if (t.beats < 3) return;
             var time = $"per {t.beats * Beat:0.0} secondi";
             if (real) { Say(Flaw.Kind.Crossed, t.at, $"una persona entra per {t.deep * 100:0} cm in {Inspector.Named(t.what)}, {time}" + t.why, t.since); return; }
-            if (grazed.Add(((int)Math.Floor(t.at.x / 4), (int)Math.Floor(t.at.z / 4)))) near.Add(new Flaw { half = true, kind = Flaw.Kind.Crossed, at = t.at, after = t.since, text = $"una persona passa a {(Berth - t.deep) * 100:0} cm da {Inspector.Named(t.what)}, {time}" });
+            if (grazed.Add(((int)Math.Floor(t.at.x / 4), (int)Math.Floor(t.at.z / 4)))) near.Add(new Flaw { half = true, kind = Flaw.Kind.Crossed, at = t.at, after = t.since, text = $"una persona passa a {(Berth - t.deep < 0.015 ? "meno di 1" : $"{(Berth - t.deep) * 100:0}")} cm {Inspector.From(Inspector.Named(t.what))}, {time}" });
         }
         int i;
         /// <summary>Da quanti secondi è buio. Chi comincia a guardare a notte fatta lo dice.</summary>

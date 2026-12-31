@@ -307,6 +307,8 @@ namespace Arrg.Regole.Isole
             // Un carretto fermo non si scansa: se sta sulla strada se ne cerca una che gli giri attorno.
             // Lo stesso con la gente ferma, che però si scansa: si gira al largo solo se non è molto più lungo.
             var standing = Crowd.Standing(path, Land.Elbows + 0.05);
+            // Chi ci sta già accanto, o deve arrivarci accanto, non è "dentro": altrimenti nessuna strada andrebbe bene.
+            if (standing != null) for (var i = 0; i < standing.Count; i++) standing[i] = (standing[i].at, Math.Max(0.1, Math.Min(standing[i].r, Math.Min(M.Distance(standing[i].at, from), M.Distance(standing[i].at, to)) - 0.08)));
             // Chi gira in tondo ha davanti qualcuno che lavora e non si scosta: è come un muro.
             if (who.Jammed > 6) foreach (var p in people) if (p != who && !p.hidden && p.Busy && M.Distance(p.At, a) is var far && far < 5 && far > 0.8) (standing = standing ?? new List<(Pt, double)>()).Add((p.At, Math.Min(0.35 + Land.Elbows, far - 0.1)));
             var queued = Crowd.Queued(who, path);
@@ -489,6 +491,8 @@ namespace Arrg.Regole.Isole
         {
             if (hour.rest || me.ended) return true;
             if (hour.left <= 0 || hour.left > 215 || me.trade == Trade.Watch) return false;
+            // Chi stamattina ha trovato la porta di casa occupata a lungo esce lo stesso, almeno per poco.
+            if (hour.left > 100 && (me.indoors || clock >= me.sortie && clock - me.sortie < 45)) return false;
             var number = people.IndexOf(me);
             var home = houses[number % houses.Count];
             // Chi lavora può trovarsi con un carico da un momento all'altro: per lui la strada passa sempre dal magazzino.
@@ -521,9 +525,12 @@ namespace Arrg.Regole.Isole
             for (;;)
             {
                 // Ognuno si sveglia con i suoi tempi.
+                me.indoors = true;
                 yield return Act.Inside(1 + me.luck * 14, () => !Rest(me) && Vacant(home));
                 foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
                 me.outs++;
+                me.sortie = clock;
+                me.indoors = false;
                 home.used = true;
                 while (!Rest(me))
                 {
@@ -570,6 +577,8 @@ namespace Arrg.Regole.Isole
                 yield return Act.Inside(12 + me.luck * 10, () => hour.rest && Vacant(home));
                 foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
                 me.outs++;
+                me.sortie = clock;
+                me.indoors = false;
                 home.used = true;
                 // Rientra un po' prima dell'alba: dopo si troverebbe in mezzo a chi va al lavoro.
                 var until = clock + (1 - Monsters.Dusk) * Monsters.Day - 80;
@@ -754,15 +763,18 @@ namespace Arrg.Regole.Isole
             if (Crowd.Awake(queue.line) > 0 || queue.Spots == 0) yield return Act.Close(Slot(Crowd.Awake(queue.line)), 2);
             else yield return Act.Close(At(0, 6.2), 1.2);
             queue.line.Add(me);
-            var since = clock;
+            var since = me.queued = clock;
+            // Tocca a chi è più vicino alla porta: chiamando chi sta dietro, quello dovrebbe attraversare tutti gli altri. Ogni dieci secondi d'attesa valgono un metro.
+            // I facchini passano avanti, perché un carretto aspetta loro.
+            double Turn(Person p) => M.Distance(p.At, front) - (clock - p.queued) * 0.1 - (p.trade == Trade.Porter ? 2.5 : 0);
+            bool Next() { var mine = Turn(me); return !queue.line.Exists(o => o != me && o is Person q && Crowd.Awake(q) && Turn(q) < mine); }
             try
             {
                 var lane = -1;
                 for (var place = -1; ;)
                 {
                     var now = Crowd.Awake(queue.line, me);
-                    // I facchini hanno la precedenza: un carretto aspetta loro.
-                    if ((now <= 0 || me.trade == Trade.Porter) && queue.Spots > 0 && (lane = queue.Take(me, 1, (me.x - depot.Face.x) * Math.Cos(depot.yaw) - (me.z - depot.Face.z) * Math.Sin(depot.yaw) < 0 ? 0 : 2)) >= 0) break;
+                    if (Next() && queue.Spots > 0 && (lane = queue.Take(me, 1, (me.x - depot.Face.x) * Math.Cos(depot.yaw) - (me.z - depot.Face.z) * Math.Sin(depot.yaw) < 0 ? 0 : 2)) >= 0) break;
                     if (now != place && (place >= 0 || now > 0) && M.Distance(me.At, Slot(now)) > 0.6)
                     {
                         // Di un posto per volta si va dritti, come su un binario.
@@ -1172,7 +1184,9 @@ namespace Arrg.Regole.Isole
             if (!(step ? hour.step : hour.work)) { foreach (var a in Idle(me)) yield return a; yield break; }
             foreach (var a in Store(me, from.Length > 0 ? Load.Of(from[(int)clock % from.Length]) : Load.None)) yield return a;
             yield return Act.To(spot);
-            if (me.load.Any)
+            // Se c'era folla ed è rimasto dove arriva l'onda, si avvicina ancora.
+            for (var i = 0; i < 3 && Wet(me.At); i++) yield return Act.To(Ashore(me.At, face));
+            if (me.load.Any && !Wet(me.At))
             {
                 me.load = Load.None;
                 yield return Act.Do(Gesture.Drop, 1.5, face);

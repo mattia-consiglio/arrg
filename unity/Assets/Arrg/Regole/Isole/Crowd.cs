@@ -87,6 +87,11 @@ namespace Arrg.Regole.Isole
                 if (best >= 0) spots[best] = me;
                 return best;
             }
+            /// <summary>Per le prove: chi aspetta, chi tiene una corsia e da dove, quanti posti dentro restano.</summary>
+            public string Now { get {
+                string Of(Body b) => b is Person p ? $"{p.trade}({p.x:0.0} {p.z:0.0}){(p.hidden ? "nascosto" : "")}" : "carretto";
+                return $"fila {string.Join(" ", line.ConvertAll(Of))} | corsie {string.Join(" / ", Array.ConvertAll(lanes, l => string.Join("+", l.ConvertAll(Of))))} versi {ways[0]} {ways[1]} {ways[2]} | posti {Spots} stalla {barn != null}";
+            } }
             public int Spots { get { var n = 0; foreach (var s in spots) if (s == null) n++; return n; } }
             /// <summary>Se ne va del tutto, da dovunque fosse arrivato.</summary>
             public void Drop(Body me) { line.Remove(me); busy.Remove(me); Clear(me); for (var i = 0; i < spots.Length; i++) if (spots[i] == me) spots[i] = null; }
@@ -192,7 +197,7 @@ namespace Arrg.Regole.Isole
             return q;
         }
 
-        bool Awake(Body b) => Math.Abs(now - b.seen) < 0.5;
+        internal bool Awake(Body b) => Math.Abs(now - b.seen) < 0.5;
         /// <summary>Quanti si stanno muovendo adesso, prima di `until`: nessuno aspetta chi è rimasto fermo in un porto lontano.</summary>
         public int Awake(List<Body> list, Body until = null)
         {
@@ -334,7 +339,7 @@ namespace Arrg.Regole.Isole
                 {
                     var dx = to.x - d.x;
                     var dz = to.z - d.z;
-                    var sum = me is Wagon && me.stuck > 1.5 && body is Person || me is Person q && q.Jammed > 3 && body is Wagon w && w.Parked ? from.core + d.core + 0.06 : from.r + d.r;
+                    var sum = me is Wagon && me.stuck > 1.5 && body is Person || me is Person q && q.Jammed > 3 && body is Wagon w && w.Parked ? from.core + d.core + (me is Wagon c && c.Idle > 8 ? -0.1 : 0.06) : from.r + d.r;
                     if (dx >= sum || dx <= -sum || dz >= sum || dz <= -sum) continue;
                     var far = M.Hypot(dx, dz);
                     if (far >= sum) continue;

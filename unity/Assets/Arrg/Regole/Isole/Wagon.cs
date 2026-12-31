@@ -831,7 +831,7 @@ namespace Arrg.Regole.Isole
                     {
                         var p = course.At((s - back - behind * 1.1 + course.length) % course.length).at;
                         // Tra il carretto e una porta deve starci chi aspetta di rientrare e chi gli passa accanto.
-                        for (var k = 0; k < doors.Count && free; k++) if (M.Distance(p, doors[k]) < core + (k < homes ? apart : 0.85)) free = false;
+                        for (var k = 0; k < doors.Count && free; k++) if (M.Distance(p, doors[k]) < core + (k < homes ? apart : apart > 1.5 ? 1.5 : 0.85)) free = false;
                         if (!beside || !free) continue;
                         var h = course.At((s - back - behind * 1.1 + course.length) % course.length).heading;
                         if (Damp(p, h)) { free = false; continue; }

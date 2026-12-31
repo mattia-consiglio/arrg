@@ -760,6 +760,11 @@ namespace Arrg.Regole.Isole
         internal int stage;
         /// <summary>Ha smesso per oggi; sta portando in magazzino l'ultimo carico; ha in mano la spesa per casa.</summary>
         internal bool ended, delivering, shopping, hurry;
+        /// <summary>Quando si è messo in fila al magazzino.</summary>
+        internal double queued;
+        /// <summary>Quando è uscito di casa l'ultima volta, e se oggi deve ancora uscire.</summary>
+        internal double sortie = -1000;
+        internal bool indoors;
         /// <summary>Per le prove: quanti secondi mancavano al buio quando ha smesso di lavorare, e quanta strada aveva.</summary>
         internal double quit, distant;
         bool slept;
