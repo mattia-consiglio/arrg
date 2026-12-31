@@ -285,7 +285,7 @@ namespace Arrg.Regole.Isole
         {
             (dark, daylight) = (rest, left);
             // Se il paese si è svuotato perché nessuno guardava, al mattino il carretto ha di nuovo chi lo guida.
-            if (!Manned && phase != Phase.Home) { orphan = rest || left > 0 && left < 200 ? 0 : orphan + dt; if (orphan > 90 && crowd.Vacant(Seat, train[train.Length - 1].core)) Man(); }
+            if (!Manned && phase == Phase.Road) { orphan = rest || left > 0 && left < 200 ? 0 : orphan + dt; if (orphan > 90 && crowd.Vacant(Seat, train[train.Length - 1].core)) Man(); }
             // Tra porti di bandiere diverse non si commercia.
             if (!started)
             {
@@ -479,6 +479,8 @@ namespace Arrg.Regole.Isole
                 case Phase.Ready:
                     // Aspetta che chi guida entri; se non arriva nessuno parte lo stesso.
                     if (!Manned && beat < 25 || !crowd.Vacant(nest.depot.At(Depot.Gate, 2), 1.6)) return 0;
+                    // Se chi guida è ancora per strada qui dentro, il suo posto si riempie quando ci arriva.
+                    if (!Manned && beat < 60 && !crowd.Vacant(nest.depot.At(Depot.Gate, 3), 3.6, this)) return 0;
                     Manned = true;
                     gate.open = false;
                     (phase, beat) = (Phase.Closing, 0);
