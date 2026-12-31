@@ -392,10 +392,10 @@ namespace Arrg.Regole.Isole
             foreach (var body in bodies) if (body is Person o && o != me && Other(o, null) && M.Distance(o.At, p) < room) return false;
             return true;
         }
-        public bool Vacant(Pt p, double room)
+        public bool Vacant(Pt p, double room, Body but = null)
         {
             foreach (var body in bodies)
-                if (Other(body, null)) foreach (var d in body.discs) if (M.Hypot(d.x - p.x, d.z - p.z) < room + d.r) return false;
+                if (Other(body, but)) foreach (var d in body.discs) if (M.Hypot(d.x - p.x, d.z - p.z) < room + d.r) return false;
             return true;
         }
 

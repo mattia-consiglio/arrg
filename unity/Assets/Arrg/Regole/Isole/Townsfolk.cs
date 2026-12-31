@@ -891,7 +891,7 @@ namespace Arrg.Regole.Isole
         bool Solid(Pt p) => Firm(p) && Firm(new Pt(p.x + 1, p.z)) && Firm(new Pt(p.x - 1, p.z)) && Firm(new Pt(p.x, p.z + 1)) && Firm(new Pt(p.x, p.z - 1));
         Pt Meadow(Func<Pt> any)
         {
-            for (var k = 0; k < 25; k++) { var p = any(); if (land.Free(p) && Solid(p)) return p; }
+            for (var k = 0; k < 25; k++) { var p = any(); if (land.Free(p) && Solid(p) && !OnTrack(p)) return p; }
             // Nessun posto asciutto da quella parte: davanti a casa di qualcuno.
             foreach (var h in houses) { var p = Land.Facing(h.door, h.yaw, 1.6, 1.4); if (!Solid(Yard) && land.Free(p) && Solid(p)) return p; }
             // O il primo posto asciutto attorno allo spiazzo.
@@ -900,13 +900,20 @@ namespace Arrg.Regole.Isole
                     for (var k = 0; k < 16; k++) { var p = new Pt(Yard.x + Math.Sin(k * M.TAU / 16) * r, Yard.z + Math.Cos(k * M.TAU / 16) * r); if (land.Free(p) && Solid(p) && !land.InCrop(p, 0.4)) return p; }
             return Yard;
         }
+        /// <summary>Sui binari della miniera, dove passa chi spinge il carrello: non può girarti attorno.</summary>
+        bool OnTrack(Pt p)
+        {
+            if (cart == null) return false;
+            double dx = p.x - quarter.site.x, dz = p.z - quarter.site.z, sin = Math.Sin(quarter.yaw), cos = Math.Cos(quarter.yaw), ahead = dx * sin + dz * cos;
+            return Math.Abs(dx * cos - dz * sin) < 1.7 && ahead > 0 && ahead < Minecart.Halt + 2.5;
+        }
         /// <summary>Un punto qualunque del paese dove ci si può fermare senza dare fastidio.</summary>
         Pt Somewhere()
         {
             for (var tries = 0; tries < 12; tries++)
             {
                 var p = quarter.At(6 + random.NextDouble() * 26, (random.NextDouble() - 0.5) * 30);
-                if (land.Free(p) && !land.InCrop(p, 0.5) && Firm(p) && land.At(p.x, p.z).inland > 2.5 && Crowd.Vacant(p, 2.2) && houses.TrueForAll(h => M.Distance(h.door, p) > 1.8) && (quarter.depot == null || M.Distance(quarter.depot.yard, p) > 5)) return p;
+                if (land.Free(p) && !land.InCrop(p, 0.5) && Firm(p) && land.At(p.x, p.z).inland > 2.5 && Crowd.Vacant(p, 2.2) && houses.TrueForAll(h => M.Distance(h.door, p) > 1.8) && (quarter.depot == null || M.Distance(quarter.depot.yard, p) > 5) && !OnTrack(p)) return p;
             }
             return Meadow(() => Dry(12 + random.NextDouble() * 9, random.NextDouble() < 0.5 ? 3.8 : -3.2));
         }
@@ -1308,7 +1315,7 @@ namespace Arrg.Regole.Isole
             // Meglio le porte girate verso chi guarda: dietro alle case il suo lavoro non si vedrebbe.
             const double from = -2.6, to = 1.8;
             // E solo dove lo spazzino può camminare dritto senza trovarsi un albero o un muro davanti.
-            bool Room(House h) => !Wet(h.door) && !land.InCrop(Land.Facing(h.door, h.yaw, from, 0.5), 0.2) && !land.InCrop(Land.Facing(h.door, h.yaw, to, 0.5), 0.2) && !Wet(Land.Facing(h.door, h.yaw, from, 0.5)) && !Wet(Land.Facing(h.door, h.yaw, to, 0.5)) && !Wet(Land.Facing(h.door, h.yaw, to + 1, 0.5)) && land.obstacles.Clear(Land.Facing(h.door, h.yaw, from, 0.5), Land.Facing(h.door, h.yaw, to + 0.2, 0.5), 0.3) && !land.obstacles.Hit(Land.Facing(h.door, h.yaw, to, 0.5).x, Land.Facing(h.door, h.yaw, to, 0.5).z, 0.5);
+            bool Room(House h) => !Wet(h.door) && !land.InCrop(Land.Facing(h.door, h.yaw, from, 0.5), 0.2) && !land.InCrop(Land.Facing(h.door, h.yaw, to, 0.5), 0.2) && !Wet(Land.Facing(h.door, h.yaw, from, 0.5)) && !Wet(Land.Facing(h.door, h.yaw, to, 0.5)) && Solid(Land.Facing(h.door, h.yaw, to, 0.5)) && land.obstacles.Clear(Land.Facing(h.door, h.yaw, from, 0.5), Land.Facing(h.door, h.yaw, to + 0.2, 0.5), 0.3) && !land.obstacles.Hit(Land.Facing(h.door, h.yaw, to, 0.5).x, Land.Facing(h.door, h.yaw, to, 0.5).z, 0.5);
             var open = houses.Where(h => Math.Cos(h.yaw - Math.PI / 4) > 0.3 && Room(h)).ToList();
             if (open.Count == 0) open = houses.Where(Room).ToList();
             if (open.Count == 0) { foreach (var a in Idle(me)) yield return a; yield break; }

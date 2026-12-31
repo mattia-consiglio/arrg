@@ -70,8 +70,8 @@ namespace Arrg.Gioco
         bool detta, oraCambiata;
 
         string OraIsola { get { var ora = partita.cielo.Ora; return $"{Math.Floor(ora):0}:{(int)(ora % 1 * 60):00}"; } }
-        string Correre => banco.Sospeso ? "ferma durante la serie" : banco.fermo ? "in pausa" : "×" + Decimale(banco.velocita);
-        string Giornata => partita.gente.Vigile is not Vigil v ? "" : finita ? "giornata provata" : oraCambiata ? "ora cambiata a mano" : $"giornata al {Math.Min(99, v.Seconds / Inspector.WholeDay * 100):0}%";
+        string Correre => banco.Sospeso ? "sospesa" : banco.fermo ? "pausa" : "×" + Decimale(banco.velocita);
+        string Giornata => partita.gente.Vigile is not Vigil v ? "" : finita ? "giorno finito" : oraCambiata ? "ora cambiata" : $"giorno {Math.Min(99, v.Seconds / Inspector.WholeDay * 100):0}%";
 
         // --- Avanti e indietro ---
 

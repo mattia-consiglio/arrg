@@ -458,7 +458,7 @@ namespace Arrg.Regole.Isole
                     if (beat > (Manned ? 12 : 60)) Shut();
                     return 0;
                 case Phase.Shutting:
-                    if (beat < 1 || !crowd.Vacant(nest.depot.At(Depot.Gate, Depot.Sill), 0.9)) return 0;
+                    if (beat < 1 || !crowd.Vacant(nest.depot.At(Depot.Gate, Depot.Sill), 0.9, this)) return 0;
                     if (gate.open) { gate.open = false; beat = 1; }
                     if (beat < 1 + Swing) return 0;
                     (phase, beat, wanted, gate.barn) = (Phase.Away, 0, false, null);
