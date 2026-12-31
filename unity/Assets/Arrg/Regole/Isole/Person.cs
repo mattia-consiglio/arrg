@@ -76,6 +76,8 @@ namespace Arrg.Regole.Isole
         bool Open(Pt p, double heading);
         /// <summary>Qui si possono mettere i piedi?</summary>
         bool Dry(Pt p, Person who);
+        /// <summary>Qui arriva l'onda più lunga? Ci si passa, ma non ci si lavora.</summary>
+        bool Splashed(Pt p);
         /// <summary>Quanto c'è tra un punto e la cosa più vicina, fino a mezzo metro; sotto zero si è dentro.</summary>
         double Gap(Pt p);
         Crowd Crowd { get; }
@@ -809,7 +811,7 @@ namespace Arrg.Regole.Isole
             hidden = act.kind == Act.Kind.Inside;
             gone = 0;
             planned = 0; planLeft = 0; brake = 1;
-            gesture = act.gesture;
+            gesture = act.kind == Act.Kind.Do && act.gesture != Gesture.None && act.gesture != Gesture.Talk && ground.Splashed(At) ? Gesture.Wait : act.gesture;
             // Chi solleva comincia da terra, chi posa da in piedi.
             if (act.gesture == Gesture.Lift) beat = 0; else if (act.gesture == Gesture.Drop) beat = 0.5;
             if (act.kind == Act.Kind.Inside || act.kind == Act.Kind.Do) { left = act.secs; return; }

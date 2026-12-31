@@ -356,7 +356,7 @@ namespace Arrg.Regole.Isole
                 // Nei campi entra solo chi li coltiva; gli altri passano dai sentieri, o tra un campo e l'altro.
                 if (p.trade != Trade.Field && p.Going && Amid(p.At)) Say(Flaw.Kind.Trample, p.At, $"qualcuno che non coltiva attraversa un campo, dopo {secs} secondi" + Why(p));
                 // Dove l'onda si stende sulla sabbia si passa, ma non ci si mette a lavorare.
-                if (p.Doing is Act job && job.kind == Act.Kind.Do && job.gesture is not (Gesture.Wait or Gesture.Talk) && folks.Exists(f => f.people.Contains(p) && f.Wet(p.At))) Say(Flaw.Kind.Tide, p.At, $"una persona lavora dove arriva l'onda, dopo {secs} secondi" + Why(p));
+                if (p.Doing is Act job && job.kind == Act.Kind.Do && job.gesture is not (Gesture.Wait or Gesture.Talk) && p.gesture is not (Gesture.Wait or Gesture.Talk) && folks.Exists(f => f.people.Contains(p) && f.Wet(p.At))) Say(Flaw.Kind.Tide, p.At, $"una persona lavora dove arriva l'onda, dopo {secs} secondi" + Why(p));
                 if (land.InPond(p.At, -0.3)) Say(Flaw.Kind.Pond, p.At, $"una persona è nell'acqua della fonte, dopo {secs} secondi" + Why(p));
                 if (p.stuck > 12) Say(Flaw.Kind.Stuck, p.At, $"una persona resta ferma e non riesce a passare, dopo {secs} secondi" + Why(p));
                 if (p.Jammed > 30) Say(Flaw.Kind.Stuck, p.At, $"una persona gira in tondo da {p.Jammed:0} secondi, dopo {secs} secondi" + Why(p));

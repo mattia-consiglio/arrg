@@ -342,6 +342,7 @@ namespace Arrg.Regole.Isole
                 if (land.obstacles.Hit(p.x + sin * ahead - cos * Person.Right, p.z + cos * ahead + sin * Person.Right, Land.Elbows + 0.2)) return false;
             return true;
         }
+        bool IGround.Splashed(Pt p) => Wet(p);
         double IGround.Gap(Pt p) => land.obstacles.Gap(p.x, p.z, 0.5, out _);
         bool IGround.Dry(Pt p, Person who) => (who.trade == Trade.Field || !land.Hedged || !land.InCrop(p, -0.05)) && Beside(p, who.Jammed > 12 ? 0.225 : 0.25) && Floor(p) > 0.35;
         /// <summary>Chi gira in tondo passa più stretto: a filo delle cose, ma senza entrarci.</summary>
