@@ -407,20 +407,26 @@ namespace Arrg.Gioco
             var carro = Matrix4x4.TRS(Posto.Di(asse, y1), Posto.Giro(verso, pende), Vector3.one * (float)w.size);
             var m = catalogo.Cerca("merci/carretto");
             if (m != null) folla.Aggiungi(m, carro);
-            var merce = merci[w.load];
-            if (merce != null)
-                for (var i = 0; i < w.count; i++)
+            void Carico(Good quale, int quanti, bool dalFondo)
+            {
+                var merce = merci[quale];
+                if (merce == null) return;
+                for (var n = 0; n < quanti; n++)
                 {
+                    var i = dalFondo ? Wagon.Most - 1 - n : n;
                     // Ciò che è lungo si mette per il lungo.
-                    var lungo = w.load == Good.Plank || w.load == Good.Cannon || w.load == Good.Wood;
-                    var steso = w.load == Good.Cane || lungo;
+                    var lungo = quale == Good.Plank || quale == Good.Cannon || quale == Good.Wood;
+                    var steso = quale == Good.Cane || lungo;
                     var (x, z) = steso ? ((i % 3 - 1) * .32f, -.1f) : Cassone[i];
                     var alto = .8f + (steso && i > 2 ? .26f : 0);
                     folla.Aggiungi(merce, carro * Matrix4x4.TRS(new Vector3(-x, alto, z), Quaternion.Euler(0, lungo ? 90 : 0, 0), Vector3.one));
                 }
+            }
+            Carico(w.load, w.count, w.flip);
+            if (w.fresh > 0) Carico(w.Next, w.fresh, !w.flip);
             // Chi guida sta a cassetta; alla fermata scende, va dietro, carica e scarica.
             var cassetta = catalogo.Cerca("persone/carrettiere");
-            if (w.heaving == 0 && m != null && m.carrettiere.Length > 0 && cassetta != null)
+            if (w.heaving == 0 && !w.Down && m != null && m.carrettiere.Length > 0 && cassetta != null)
             {
                 Visibili++;
                 var g = (float)w.size;

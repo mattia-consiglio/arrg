@@ -202,6 +202,8 @@ namespace Arrg.Regole.Isole
         public readonly List<Quarter> quarters;
         public readonly List<Road> roads = new List<Road>();
         public readonly List<Depot> depots = new List<Depot>();
+        /// <summary>Tra quali paesi va un carretto.</summary>
+        internal List<(Quarter a, Quarter b)> carted;
         /// <summary>Le strade tra i paesi.</summary>
         public readonly Trails trails;
         /// <summary>Le vie di chi va a piedi: girano attorno a ogni tronco e a ogni cassa.</summary>
@@ -939,6 +941,8 @@ namespace Arrg.Regole.Isole
         Footing Passage(double x, double z)
         {
             var s = At(x, z);
+            // Nell'acqua non si passa mai, e dove arriva l'onda solo se non c'è altro.
+            if (built && s.y < 0.5) return new Footing(s.y, 400);
             if (s.inland < 1.2) return new Footing(s.y, 60);
             if (obstacles.Hit(x, z, Elbows)) return new Footing(s.y, 400);
             // Una strettoia: ci si passa uno alla volta, se non c'è di meglio.
@@ -950,6 +954,7 @@ namespace Arrg.Regole.Isole
             foreach (var o in pools) if (M.Distance(o.at, p) < 6.3) return new Footing(s.y, 60);
             // Tra due muri vicini non ci si incrocia: chi può fa il giro largo.
             if (Narrow(x, z)) return new Footing(s.y, 5);
+            if (built && s.y < 0.95) return new Footing(s.y, 12);
             // I sentieri sono la prima scelta: sul prato si taglia solo se si fa molta meno strada.
             return new Footing(s.y, s.soil > 0.4 ? 0.7 : 1.5 + s.sand * 0.4 + Math.Max(0, s.y - 9) * 0.5);
         }

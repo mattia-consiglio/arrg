@@ -53,12 +53,15 @@ namespace Prove
             var conti = new Dictionary<Flaw.Kind, int>();
             var esempi = new Dictionary<Flaw.Kind, List<string>>();
             Array.Clear(come, 0, 3);
+            // Quanto è lontana ogni fermata dei carretti dal magazzino, e quanto ci mettono i facchini.
+            var lontane = new List<double>(); var soste = new List<double>(); var piene = 0;
+            Wagon.Left = (t, tutto) => { lock (soste) { soste.Add(t); if (tutto) piene++; } };
             var orologio = System.Diagnostics.Stopwatch.StartNew();
             int sane = 0;
             Parallel.ForEach(giochi, new ParallelOptions { MaxDegreeOfParallelism = int.TryParse(Environment.GetEnvironmentVariable("INSIEME"), out var insieme) ? insieme : Math.Max(1, Environment.ProcessorCount - 4) }, v =>
             {
                 List<Flaw> f;
-                try { var l = v.terra(); f = Inspector.Look(l); if (secondi > 0) f.AddRange(Inspector.Live(l, secondi)); }
+                try { var l = v.terra(); foreach (var w in Wagon.Of(l, new Crowd())) lock (lontane) lontane.AddRange(w.Walks.Select(x => x.far)); f = Inspector.Look(l); if (secondi > 0) f.AddRange(Inspector.Live(l, secondi)); }
                 catch (Exception e) { lock (conti) { bene = false; Console.WriteLine("ERRORE " + v.nome + " " + e); } return; }
                 lock (conti)
                 {
@@ -69,6 +72,9 @@ namespace Prove
             if (Environment.GetEnvironmentVariable("MOSTRA") is string quella && Recipe.Read(quella, out _) is Recipe una) giochi.Add((quella, () => { var s = Shore.Found(1, 1, true, null, una); return new Land(s.islands[0], s.ports); }));
             if (Environment.GetEnvironmentVariable("MOSTRA") is string chi) foreach (var v in giochi.Where(v => v.nome == chi)) { var l = v.terra(); foreach (var f in Inspector.Look(l)) Console.WriteLine("  " + f.text); foreach (var q in l.quarters) { Console.WriteLine($"{q.port.name} lavoro {q.work} sito {q.site.x:F0} {q.site.z:F0} molo {q.port.dock.x:F0} {q.port.dock.z:F0} seconda {(q.annex == null ? "-" : $"{q.annex.inland} {q.annex.side}")} case {l.Homes(q).Count()} magazzino {(q.depot == null ? "no" : "sì")} cantiere {q.port.shipyard}"); foreach (var (d, lato) in new[] { (3.0, 0.3), (6.0, 0.0), (10.0, 0.5), (13.0, 1.0), (18.6, 1.0), (24.0, 1.0) }) { var p = q.At(d, lato); var a = l.At(p.x, p.z); Console.Write($"   {d}: y {a.y:F2} dentro {a.inland:F1} ostacolo {l.obstacles.Hit(p.x, p.z, .4)} libero {l.Free(p)};"); } Console.WriteLine(); } for (var z = 40; z >= -40; z -= 2) { var riga = ""; for (var x = -60; x <= 60; x++) { var p = new Pt(l.island.center.x + x * l.island.radius / 60, l.island.center.z + z * l.island.radius / 40); riga += l.obstacles.Hit(p.x, p.z, .3) ? "#" : l.Ground(p) < 0 ? " " : l.OnPath(p, .2) ? "+" : "."; } Console.WriteLine(riga); } }
             Console.WriteLine($"{giochi.Count} isole, {sane} senza difetti, {orologio.ElapsedMilliseconds} ms; nate giuste {come[0]}, con i moli girati {come[1]}, ridisegnate {come[2]}");
+            lontane.Sort(); soste.Sort();
+            if (lontane.Count > 0) Console.WriteLine($"fermate {lontane.Count}, senza magazzino {lontane.Count(x => x < 0)}, a più di {Wagon.Carry} metri {lontane.Count(x => x > Wagon.Carry)}; a metà {lontane[lontane.Count / 2]:0.0} m, la peggiore su dieci {lontane[lontane.Count * 9 / 10]:0.0} m");
+            if (soste.Count > 0) Console.WriteLine($"soste {soste.Count}, complete {piene}; a metà {soste[soste.Count / 2]:0} s, la peggiore su dieci {soste[soste.Count * 9 / 10]:0} s");
             foreach (var c in conti.OrderByDescending(c => c.Value)) { Console.WriteLine($"  {Inspector.NameOf(c.Key)}: {c.Value} isole"); foreach (var e in esempi[c.Key]) Console.WriteLine("      " + e); }
             Console.WriteLine(bene ? "TUTTO BENE" : "FALLITO");
         }

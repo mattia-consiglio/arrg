@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Arrg.Regole.Isole
 {
     public enum Gesture { None, Pick, Axe, Hammer, Scythe, Cut, Saw, Broom, Ladle, Can, Push, Rod, Gather, Fill, Lift, Drop, Talk, Wait }
-    public enum Trade { None, Rough, Mine, Fire, Field, Child, Watch }
+    public enum Trade { None, Rough, Mine, Fire, Field, Child, Watch, Porter }
     /// <summary>Come si porta un carico: in testa o tra le braccia, in spalla, con il giogo.</summary>
     public enum Hold { None, Head, Shoulder, Arms, Yoke }
 

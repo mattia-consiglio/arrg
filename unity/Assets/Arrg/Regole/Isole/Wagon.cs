@@ -23,7 +23,7 @@ namespace Arrg.Regole.Isole
         const double Aside = 12;
         /// <summary>Secondi per ogni pezzo caricato o scaricato, prima di cominciare, e quanti pezzi porta.</summary>
         public const double Heave = 2.2, Rest = 1.1;
-        public const int Most = 5;
+        public const int Most = 3;
         /// <summary>Quanto posto occupa: distanza dalla bestia e mezza larghezza di ogni pezzo. L'ultimo è chi guida.</summary>
         static readonly (double behind, double core)[] train = { (-1.1, 0.35), (-0.35, 0.45), (0.45, 0.45), (1.4, 0.6), (2, 0.8), (2.9, 0.8), (Behind, 0.37) };
         public const double Behind = 4.45;
@@ -38,6 +38,45 @@ namespace Arrg.Regole.Isole
         /// <summary>Cosa porta, quanti pezzi, e da quanti secondi è fermo. Negativo se è in viaggio.</summary>
         public Good load;
         public int count;
+        /// <summary>Quanti pezzi nuovi ci sono già sopra mentre si finisce di scaricare, e se il cassone si riempie dal fondo.</summary>
+        public int fresh;
+        public bool flip;
+        public Good Next => to;
+        /// <summary>Il paese dove è fermo. Null in viaggio.</summary>
+        internal Quarter Place { get; private set; }
+        /// <summary>Qui la merce la portano in magazzino i facchini, un pezzo per volta, e dal magazzino portano quella nuova: chi guida la passa giù e la sistema.</summary>
+        internal bool Served => Place?.depot != null && M.Distance(Hand(0), Place.depot.yard) < Carry;
+        /// <summary>Fin dove si porta la merce a mano dalla fermata alla porta del magazzino.</summary>
+        public const double Carry = 32;
+        /// <summary>Per le prove: un carretto riparte, dopo quanti secondi, e se ha scaricato e caricato tutto.</summary>
+        public static Action<double, bool> Left;
+        int leaving, coming;
+        double done, hand, waited;
+        int handing;
+        bool settled;
+        /// <summary>Dove sta chi aiuta, dietro al carro, accanto a chi guida.</summary>
+        internal Pt Hand(int k) { var (p, h) = course.At((at - (Behind + 1.05) * size + course.length * 2) % course.length); var side = (k % 3 - 1) * 0.85; return new Pt(p.x + Math.Cos(h) * side, p.z - Math.Sin(h) * side); }
+        /// <summary>Chi guida è sceso e aspetta i facchini dietro al carro.</summary>
+        public bool Down => halted > Rest && Served && !closed && done <= 0;
+        /// <summary>Per le prove: quanto dista ogni fermata dalla porta del suo magazzino. Meno di zero se il paese non ne ha uno.</summary>
+        public IEnumerable<(Quarter q, double far)> Walks { get { foreach (var (s, q) in new[] { (stops[0], b), (stops[1], a) }) yield return (q, q.depot == null ? -1 : M.Distance(course.At((s - Behind * size + course.length) % course.length).at, q.depot.yard)); } }
+        internal Pt Bed => Spot(Shaft * size + 0.6);
+        /// <summary>C'è un pezzo da portare giù che nessuno sta già venendo a prendere? Allora è suo.</summary>
+        internal bool Claim() { if (closed || settled || count - leaving <= 0) return false; leaving++; return true; }
+        internal bool Wanting => !closed && (!settled && count - leaving > 0 || (settled ? count : fresh) + coming < Most);
+        internal void Unclaim() => leaving--;
+        /// <summary>Manca un pezzo nuovo che nessuno sta già portando?</summary>
+        internal bool Promise() { if (closed || (settled ? count : fresh) + coming >= Most) return false; coming++; return true; }
+        internal void Unpromise() => coming--;
+        /// <summary>Un pezzo cambia di mano: chi guida lo passa (1) o lo prende (-1).</summary>
+        internal void Pass(int way) { handing = way; hand = Heave; }
+        internal void Taken() { leaving--; if (count > 0) count--; Empty(); }
+        internal void Given() { coming--; if (settled) count++; else fresh++; Empty(); }
+        void Empty()
+        {
+            if (settled || count > 0) return;
+            settled = true; load = to; count = fresh; fresh = 0; flip = !flip;
+        }
         public double halted = -1;
         /// <summary>Chi guida sta sollevando (1), posando (-1) o niente (0); e da quanti secondi.</summary>
         public int heaving;
@@ -108,7 +147,7 @@ namespace Arrg.Regole.Isole
         }
         const double Loaded = Rest * 2 + Most * Heave * 2;
         /// <summary>Tra quanti secondi riparte. 0 se è già in viaggio, moltissimi se resta lì per la notte.</summary>
-        double Leaving => halted < 0 ? 0 : closed ? 1e6 : Math.Max(0, Loaded - halted);
+        double Leaving => halted < 0 ? 0 : Served ? closed ? 1e6 : done > 0 ? Math.Max(0, Rest - done) : 20 : closed ? 1e6 : Math.Max(0, Loaded - halted);
 
         /// <summary>La corsia che sta per percorrere, anche se adesso è fermo: i punti, e tra quanti secondi ci arriva. Chi cammina non ci si ferma e non gli taglia la strada.</summary>
         internal void Claims(List<(Pt at, double from, double to)> into)
@@ -169,7 +208,7 @@ namespace Arrg.Regole.Isole
             get
             {
                 crowd.Near(this, Spot(1), 9, near);
-                var s = $" [a {at:0.0} di {course.length:0} fermo {stuck:0.0} aspetta {Waiting:0.0} sosta {halted:0.0} {turns.Who(this)}";
+                var s = $" [a {at:0.0} di {course.length:0} fermo {stuck:0.0} aspetta {Waiting:0.0} sosta {halted:0.0} {(Place != null ? $"pezzi {count}+{fresh} giù {leaving} su {coming} {(settled ? "nuovi" : "vecchi")} a {Hand(0).x:0.0} {Hand(0).z:0.0} " : "")}{turns.Who(this)}";
                 foreach (var b in near)
                     for (var i = 0; i < train.Length; i++)
                     {
@@ -238,7 +277,9 @@ namespace Arrg.Regole.Isole
                     at = stops[next];
                     halted = 0; run = 0;
                     from = load;
-                    to = GoodOf(next == 1 ? a : b);
+                    Place = next == 1 ? a : b;
+                    to = GoodOf(Place);
+                    (leaving, coming, fresh, done, hand, waited, settled) = (0, 0, 0, 0, 0, 0, false);
                 }
                 else at = (at + dt * speed) % length;
             }
@@ -266,6 +307,16 @@ namespace Arrg.Regole.Isole
         void Serve(double dt, bool closed)
         {
             halted += dt;
+            if (Served)
+            {
+                // Fermo finché tutto è sceso e tutto è salito; se qualcosa va storto non resta lì per sempre.
+                heaving = (hand -= dt) > 0 ? handing : 0;
+                heave = heaving == 0 ? 0 : Heave - hand;
+                done = settled && count >= Most && leaving + coming == 0 || waited > 300 && !closed ? done + dt : 0;
+                if (!closed) waited += dt;
+                if (done > Rest && !closed && (done > Rest + 8 || Free())) { Left?.Invoke(waited, settled && count >= Most); halted = -1; heaving = 0; Place = null; }
+                return;
+            }
             double unloaded = Rest + Most * Heave, loaded = unloaded + Most * Heave;
             var empty = halted >= unloaded;
             load = empty ? to : from;
@@ -273,7 +324,7 @@ namespace Arrg.Regole.Isole
             heaving = halted < Rest || halted >= loaded ? 0 : empty ? 1 : -1;
             heave = heaving == 0 ? 0 : (halted - Rest) % Heave;
             // Prima di muoversi guarda che davanti non ci sia nessuno. Se la gente non finisce mai di passare, dopo un po' parte lo stesso, piano.
-            if (halted > loaded + Rest && !closed && (halted > loaded + Rest + 8 || Free())) { halted = -1; heaving = 0; }
+            if (halted > loaded + Rest && !closed && (halted > loaded + Rest + 8 || Free())) { halted = -1; heaving = 0; Place = null; }
         }
 
         /// <summary>Quanto può salire la via dei carri, quanto può pendere di lato e quanto può essere alto un gradino.</summary>
@@ -323,15 +374,29 @@ namespace Arrg.Regole.Isole
             return found;
         }
 
+        /// <summary>I facchini servono in questo paese? Solo se ci si ferma un carretto.</summary>
+        internal static bool Serves(Land land, Quarter q)
+        {
+            if (land.carted == null)
+            {
+                land.carted = new List<(Quarter, Quarter)>();
+                foreach (var w in Of(land, new Crowd(), false, true)) land.carted.Add((w.a, w.b));
+            }
+            return land.carted.Exists(t => (t.a == q || t.b == q) && t.a.port.owner == t.b.port.owner);
+        }
+
         /// <summary>I carretti di un'isola: uno o due per ogni strada tra due porti, o tra il paese e un magazzino lontano.</summary>
-        public static List<Wagon> Of(Land land, Crowd crowd, bool everyone = false)
+        public static List<Wagon> Of(Land land, Crowd crowd, bool everyone = false, bool foes = false)
         {
             var all = new List<Wagon>();
             var trips = new List<(Quarter a, Quarter b, Course course, double[] stops, int seed)>();
             void Trip(Quarter a, Quarter b, List<Pt> path, int i)
             {
                 if (new Course(path).length < Short) return;
-                var (course, stops) = Circuit(land, path);
+                var (course, stops) = Circuit(land, path, a.depot, b.depot);
+                // Un carretto ha senso solo se ai due capi c'è un magazzino diverso, abbastanza vicino da portarci la merce a mano.
+                double Off(double s, Depot d) => M.Distance(course.At((s - Behind + course.length) % course.length).at, d.yard);
+                if (!everyone && (a.depot == null || b.depot == null || a.depot == b.depot || Off(stops[0], b.depot) > Carry - 3 || Off(stops[1], a.depot) > Carry - 3)) return;
                 trips.Add((a, b, course, stops, a.port.id * 13 + i));
             }
             var n = 0;
@@ -352,7 +417,7 @@ namespace Arrg.Regole.Isole
             foreach (var (a, b, course, stops, seed) in trips)
             {
                 // Tra porti di bandiere diverse non si commercia: un carretto fermo lì per sempre chiuderebbe la strada agli altri.
-                if (!everyone && a.port.owner != b.port.owner) continue;
+                if (!everyone && !foes && a.port.owner != b.port.owner) continue;
                 for (var k = 0; k < (course.length / 2 > Long && !turns.Shared(course) ? 2 : 1); k++)
                 {
                     var w = new Wagon(land, crowd, a, b, course, stops, (0.2 + k * 0.5) * course.length % course.length, seed + k * 7, turns);
@@ -392,7 +457,7 @@ namespace Arrg.Regole.Isole
         }
 
         /// <summary>Il giro di un carretto: va tenendo la destra, si gira in fondo con una curva larga e torna.</summary>
-        static (Course course, double[] stops) Circuit(Land land, List<Pt> path)
+        static (Course course, double[] stops) Circuit(Land land, List<Pt> path, Depot start = null, Depot end = null)
         {
             var line = new Course(path);
             double from = Bend * 1.6, to = line.length - Bend * 1.6;
@@ -481,10 +546,27 @@ namespace Arrg.Regole.Isole
             // Nemmeno davanti a un magazzino: lì passa tutto il paese.
             foreach (var q in land.quarters) if (q.depot != null) for (var out_ = 3.4; out_ < 5.5; out_ += 1) { doors.Add(Land.Facing(q.depot.spot, q.depot.yaw, 0.7, out_)); doors.Add(Land.Facing(q.depot.spot, q.depot.yaw, -0.7, out_)); }
             // Di fianco deve restare da passare: chi va a piedi non può aspettare che riparta.
-            double Stop(double s) => Halt(s, true) ?? Halt(s, false) ?? s;
-            double? Halt(double s, bool beside)
+            // La fermata sta il più vicino possibile alla porta del magazzino: da lì la merce si porta a mano.
+            double Near(double s, Depot depot)
             {
-                for (var back = 0.0; back < Math.Min(beside ? 24 : 16, far / 3); back += 0.5)
+                if (depot == null) return Halt(s, true) ?? Halt(s, false) ?? s;
+                foreach (var beside in new[] { true, false })
+                {
+                    double? best = null; var least = double.MaxValue;
+                    for (var k = -4.0; k < far * 0.45; k += 1)
+                    {
+                        if (!(Halt(s - k, beside, true) is double at)) continue;
+                        var p = course.At((at - Behind * 1.1 + course.length) % course.length).at;
+                        var way = M.Distance(p, depot.yard);
+                        if (way < least - 0.5) (best, least) = (at, way);
+                    }
+                    if (best != null) return best.Value;
+                }
+                return s;
+            }
+            double? Halt(double s, bool beside, bool here = false)
+            {
+                for (var back = 0.0; back < (here ? 0.1 : Math.Min(beside ? 24 : 16, far / 3)); back += 0.5)
                 {
                     var free = true;
                     foreach (var (behind, core) in train)
@@ -500,7 +582,7 @@ namespace Arrg.Regole.Isole
                 }
                 return null;
             }
-            return (course, new[] { Stop(far - 0.5), Stop(far + (course.length - 2 * far) / 2 + far - 0.5) });
+            return (course, new[] { Near(far - 0.5, end), Near(far + (course.length - 2 * far) / 2 + far - 0.5, start) });
         }
     }
 }

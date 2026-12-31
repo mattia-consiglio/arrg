@@ -237,6 +237,9 @@ namespace Arrg.Regole.Isole
             }
         }
 
+        /// <summary>Il carretto fermo in questo paese con ancora qualcosa da portare giù o su, se c'è.</summary>
+        internal Wagon Docked(Quarter q) { foreach (var b in bodies) if (b is Wagon w && w.Place == q && w.Served && w.Wanting) return w; return null; }
+
         /// <summary>Dove farsi da parte quando un carretto e una persona si bloccano a vicenda: un punto lì vicino, fuori dalla strada che il carretto ha davanti. Null se non c'è nessun carretto fermo per lui.</summary>
         internal Pt? Refuge(Person p, IGround ground)
         {

@@ -189,6 +189,8 @@ namespace Arrg.Regole.Isole
             for (var i = 0; i < 2; i++) Hire(me => Play(me), Trade.Child);
             Hire(null, Trade.Watch, false);
             for (var i = 0; i < land.island.crowd; i++) Hire(Idle, Trade.None, i % 2 == 0);
+            // Tre facchini per i carretti, dove un carretto si ferma: un pezzo a testa.
+            if (quarter.depot != null && Wagon.Serves(land, quarter)) for (var i = 0; i < Wagon.Most; i++) { var k = i; Hire(me => Haul(me, k), Trade.Porter); }
             // Incudini e forme sono ostacoli nuovi.
             land.walks.Forget();
         }
@@ -440,10 +442,12 @@ namespace Arrg.Regole.Isole
             if (hour.left <= 0 || hour.left > 190 || me.trade == Trade.Watch) return false;
             var home = houses[people.IndexOf(me) % houses.Count];
             // Chi lavora può trovarsi con un carico da un momento all'altro: per lui la strada passa sempre dal magazzino.
-            var via = !me.shopping && (me.load.Any || me.trade != Trade.None && me.trade != Trade.Child);
+            var via = !me.shopping && (me.load.Any || me.trade != Trade.None && me.trade != Trade.Child && me.trade != Trade.Porter);
             var way = via ? M.Distance(me.At, Yard) + M.Distance(Yard, home.door) : M.Distance(me.At, home.door);
             // Il margine è per la porta e per non arrivare tutti insieme.
             var spare = (me.load.Any ? 75 : 45) + me.luck * 20;
+            // Con un carretto da finire i facchini restano un po' di più.
+            if (me.trade == Trade.Porter) spare = 18 + me.luck * 12;
             // La strada vera si cerca solo quando potrebbe servire, e di rado: gira attorno alle cose, anche parecchio.
             if (hour.left > way * 4 / Person.Laden + spare) return false;
             if (clock - me.asked > 12 || me.asked > clock)
@@ -658,7 +662,8 @@ namespace Arrg.Regole.Isole
                 for (var place = -1; ;)
                 {
                     var now = Crowd.Awake(queue.line, me);
-                    if (now <= 0 && queue.Spots > 0 && (lane = queue.Take(me, 1, (me.x - depot.spot.x) * Math.Cos(depot.yaw) - (me.z - depot.spot.z) * Math.Sin(depot.yaw) < 0 ? 0 : 2)) >= 0) break;
+                    // I facchini hanno la precedenza: un carretto aspetta loro.
+                    if ((now <= 0 || me.trade == Trade.Porter) && queue.Spots > 0 && (lane = queue.Take(me, 1, (me.x - depot.spot.x) * Math.Cos(depot.yaw) - (me.z - depot.spot.z) * Math.Sin(depot.yaw) < 0 ? 0 : 2)) >= 0) break;
                     if (now != place && place >= 0 && M.Distance(me.At, Slot(now)) > 0.6)
                     {
                         // Di un posto per volta si va dritti, come su un binario.
@@ -1053,6 +1058,71 @@ namespace Arrg.Regole.Isole
         }
 
         /// <summary>Al molo si portano le merci solo se c'è una nave da caricare.</summary>
+        /// <summary>I facchini: quando arriva un carretto portano la merce in magazzino, e tornano con quella che parte. Tra un carretto e l'altro tengono pulito lo spiazzo.</summary>
+        IEnumerable<Act> Haul(Person me, int k)
+        {
+            if (me.load.Any) { foreach (var a in Store(me, Load.None)) yield return a; yield break; }
+            var w = Crowd.Docked(quarter);
+            bool Still() => w.Place == quarter && w.Served && !hour.rest;
+            var down = w != null && !Rest(me) && w.Claim();
+            if (down)
+            {
+                var got = false;
+                try
+                {
+                    yield return Act.To(w.Hand(k));
+                    if (Still() && M.Distance(me.At, w.Hand(k)) < 1.6)
+                    {
+                        w.Pass(1);
+                        yield return Act.Do(Gesture.Lift, Wagon.Heave, w.Bed, -1, true);
+                        if (Still()) { me.load = Load.Of(w.load); w.Taken(); got = true; }
+                    }
+                }
+                finally { if (!got) w.Unclaim(); }
+                if (!got) yield break;
+            }
+            if (w == null || Rest(me) || !w.Promise())
+            {
+                if (down) { foreach (var a in Store(me, Load.None)) yield return a; yield break; }
+                yield return Act.To(Post(k));
+                yield return k == 0 ? Act.Do(Gesture.Broom, 4 + me.luck * 3, quarter.depot.yard, Dust) : Act.Do(Gesture.Wait, 3 + me.luck * 3, quarter.depot.yard);
+                yield break;
+            }
+            var gave = false;
+            try
+            {
+                foreach (var a in Store(me, Load.Of(w.Next))) yield return a;
+                if (me.load.Any && Still())
+                {
+                    yield return Act.To(w.Hand(k));
+                    if (Still() && M.Distance(me.At, w.Hand(k)) < 1.6)
+                    {
+                        w.Pass(-1);
+                        yield return Act.Do(Gesture.Drop, Wagon.Heave, w.Bed, -1, true);
+                        me.load = Load.None; w.Given(); gave = true;
+                    }
+                }
+            }
+            finally { if (!gave) w.Unpromise(); }
+        }
+        readonly Pt?[] posts = new Pt?[Wagon.Most];
+        /// <summary>Dove i facchini aspettano: di fianco allo spiazzo del magazzino, fuori dalla fila e dalla strada.</summary>
+        Pt Post(int k)
+        {
+            if (posts[k] is Pt known) return known;
+            for (var r = 3.6; r < 9; r += 0.7)
+                for (var i = 0; i < 10; i++)
+                {
+                    var a = (1.6 - i / 2 * 0.2) * ((i + k) % 2 == 0 ? 1 : -1);
+                    var p = Land.Facing(quarter.depot.yard, quarter.depot.yaw, Math.Sin(a) * r, Math.Cos(a) * r - 0.5);
+                    if (Math.Abs(Math.Sin(a) * r) < 3) continue;
+                    if (!land.Free(p) || land.Ground(p) < DryLand || land.InCrop(p, 0.5) || land.OnRoad(p, 2.2) || land.obstacles.Hit(p.x, p.z, 0.6)) continue;
+                    if (Crowd.At(quarter.depot).row is List<Pt> row && row.Exists(o => M.Distance(o, p) < 1.1) || Enumerable.Range(0, k).Any(o => M.Distance(Post(o), p) < 1.6) || houses.Exists(h => M.Distance(h.door, p) < 1.8)) continue;
+                    return (posts[k] = p).Value;
+                }
+            return (posts[k] = Yard).Value;
+        }
+
         IEnumerable<Act> LoadShip(Person me, int i)
         {
             if (!hour.ship) { foreach (var a in Idle(me)) yield return a; yield break; }

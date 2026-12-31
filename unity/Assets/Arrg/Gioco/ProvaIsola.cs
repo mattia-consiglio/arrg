@@ -134,9 +134,9 @@ namespace Arrg.Gioco
                             yield return Foto("8-rivedi");
                             partita.banco.velocita = 1;
                             mio.PremiPerProva("isola pausa");
-                            for (var i = 0; i < 24 && partita.gente.Vigile.flaws.Count == 0; i++) yield return new WaitForSecondsRealtime(.25f);
+                            for (var i = 0; i < 24 && partita.gente.Vigile.flaws.Count + partita.gente.Vigile.near.Count == 0; i++) yield return new WaitForSecondsRealtime(.25f);
                             mio.PremiPerProva("isola pausa");
-                            Scrivi($"si rivede lo stesso difetto ({quale.text}): " + Bene(partita.gente.Vigile.flaws.Exists(d => d.kind == quale.kind && Arrg.Regole.M.Distance(d.at, quale.at) < 3)));
+                            Scrivi($"si rivede lo stesso difetto ({quale.text}): " + Bene(partita.gente.Vigile.flaws.Concat(partita.gente.Vigile.near).Any(d => d.kind == quale.kind && Arrg.Regole.M.Distance(d.at, quale.at) < 3)));
                             yield return Foto("8-rivisto");
                             mio.PremiPerProva("torna dal difetto");
                             yield return new WaitForSecondsRealtime(.5f);
