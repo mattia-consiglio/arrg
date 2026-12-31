@@ -26,6 +26,7 @@ namespace Arrg.Officina
             foreach (var c in new[] { "Assets/Arrg/Impostazioni", "Assets/Generati/Resources" }) Directory.CreateDirectory(c);
             AssetDatabase.Refresh();
             Catalogo();
+            LaCopertina();
             Tubi();
             Impostazioni();
             if (!File.Exists(Scena)) EditorSceneManager.SaveScene(EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single), Scena);
@@ -51,6 +52,15 @@ namespace Arrg.Officina
             come?.Invoke(m);
             EditorUtility.SetDirty(m);
             return m;
+        }
+
+        /// <summary>Le poche cose della schermata di caricamento, separate dal catalogo che è grande.</summary>
+        static void LaCopertina()
+        {
+            var c = Prendi(Generati + "Resources/Copertina.asset", ScriptableObject.CreateInstance<Copertina>);
+            c.figura = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Arrg/IconaApp/icona.png");
+            c.carattere = AssetDatabase.LoadAssetAtPath<Font>(Generati + "Inter-SemiBold.ttf");
+            EditorUtility.SetDirty(c);
         }
 
         static void Catalogo()
@@ -253,6 +263,9 @@ namespace Arrg.Officina
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.enableFrameTimingStats = true;
             PlayerSettings.SplashScreen.showUnityLogo = false;
+            // La schermata di caricamento è la nostra: quella del motore la ritarderebbe.
+            PlayerSettings.SplashScreen.show = false;
+            PlayerSettings.SplashScreen.backgroundColor = new Color32(0x0c, 0x27, 0x33, 255);
             PlayerSettings.runInBackground = true;
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
             PlayerSettings.resizableWindow = true;
@@ -273,13 +286,13 @@ namespace Arrg.Officina
 
         const string FileNumero = "versione.txt";
         static int Numero() => File.Exists(FileNumero) ? int.Parse(File.ReadAllText(FileNumero)) : 0;
-        static void Compila(BuildTarget per, string dove)
+        static void Compila(BuildTarget per, string dove, BuildOptions altro = BuildOptions.None)
         {
             if (per == BuildTarget.Android) { File.WriteAllText(FileNumero, (Numero() + 1).ToString()); Impostazioni(); }
             File.WriteAllText("Assets/Generati/Resources/compilazione.txt", DateTime.Now.ToString("d MMMM, HH:mm", new System.Globalization.CultureInfo("it-IT")));
             AssetDatabase.Refresh();
             Directory.CreateDirectory(Path.GetDirectoryName(dove));
-            var r = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Scena }, locationPathName = dove, target = per, options = BuildOptions.CompressWithLz4 });
+            var r = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Scena }, locationPathName = dove, target = per, options = BuildOptions.CompressWithLz4 | altro });
             Debug.Log($"COMPILATO {PlayerSettings.bundleVersion} {r.summary.result} {r.summary.totalSize / 1048576} MB {r.summary.totalTime}");
             if (Application.isBatchMode && r.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(3);
         }
@@ -301,6 +314,34 @@ namespace Arrg.Officina
             PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Vulkan });
             try { Compila(BuildTarget.StandaloneWindows64, "Build/Vulkan/Arrg.exe"); }
             finally { PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D12 }); AssetDatabase.SaveAssets(); }
+        }
+        /// <summary>Il gioco da misurare: Prova.exe -profiler-enable -profiler-log-file x.raw. Poi Profilo() dice dove va il tempo dei primi fotogrammi.</summary>
+        public static void Misura() { Prepara(); Compila(BuildTarget.StandaloneWindows64, "Build/Misura/Arrg.exe", BuildOptions.Development | BuildOptions.EnableDeepProfilingSupport); }
+        /// <summary>Legge Logs/avvio.raw e scrive in Logs/profilo.txt le voci più lunghe dei primi fotogrammi.</summary>
+        public static void Profilo()
+        {
+            UnityEditorInternal.ProfilerDriver.LoadProfile(Path.GetFullPath("Logs/avvio.raw"), false);
+            var righe = new System.Text.StringBuilder();
+            int da = UnityEditorInternal.ProfilerDriver.firstFrameIndex, a = UnityEditorInternal.ProfilerDriver.lastFrameIndex;
+            Debug.Log($"PREPARATO da {da} a {a}");
+            for (var f = Math.Max(0, da); f <= Math.Min(a, da + 40); f++)
+                for (var filo = 0; filo < 3; filo++)
+                    using (var v = UnityEditorInternal.ProfilerDriver.GetHierarchyFrameDataView(f, filo, UnityEditor.Profiling.HierarchyFrameDataView.ViewModes.MergeSamplesWithTheSameName, UnityEditor.Profiling.HierarchyFrameDataView.columnTotalTime, false))
+                    {
+                        if (v == null || !v.valid) break;
+                        void Giu(int id, int livello)
+                        {
+                            var ms = v.GetItemColumnDataAsFloat(id, UnityEditor.Profiling.HierarchyFrameDataView.columnTotalTime);
+                            if (ms < 25) return;
+                            righe.Append(' ', livello).Append($"{ms:0} ms (suoi {v.GetItemColumnDataAsFloat(id, UnityEditor.Profiling.HierarchyFrameDataView.columnSelfTime):0}) x{v.GetItemColumnData(id, UnityEditor.Profiling.HierarchyFrameDataView.columnCalls)} {v.GetItemName(id)}\n");
+                            var figli = new List<int>();
+                            v.GetItemChildren(id, figli);
+                            foreach (var x in figli) Giu(x, livello + 1);
+                        }
+                        if (v.frameTimeMs > 25) { righe.Append($"--- fotogramma {f} filo {v.threadName}: {v.frameTimeMs:0} ms\n"); Giu(v.GetRootItemID(), 0); }
+                    }
+            File.WriteAllText("Logs/profilo.txt", righe.ToString());
+            Debug.Log("PREPARATO profilo");
         }
         [MenuItem("Arrg/Compila per Android")] public static void Android() { Prepara(); Compila(BuildTarget.Android, "Build/Arrg.apk"); }
     }

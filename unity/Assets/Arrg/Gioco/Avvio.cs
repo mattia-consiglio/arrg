@@ -16,11 +16,7 @@ namespace Arrg.Gioco
         static void Primo() { ultimo = -1; finito = false; tempi.Clear(); Segna("motore"); }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Scena()
-        {
-            Segna("prima della scena");
-            UnityEngine.Rendering.RenderPipelineManager.beginContextRendering += (c, l) => Segna("disegna");
-            UnityEngine.Rendering.RenderPipelineManager.endContextRendering += (c, l) => Segna("fine disegno");
-        }
+        { Segna("prima della scena"); }
 
         static double DaQuandoEsiste()
         {
@@ -41,6 +37,7 @@ namespace Arrg.Gioco
             if (finito) return;
             Segna(passo);
             finito = true;
+            if (Opzioni.Ha("esci")) { UnityEngine.Profiling.Profiler.enabled = false; Application.Quit(); }
             UnityEngine.Debug.Log($"avvio: {tempi}; in tutto {ultimo:0.00} s, dal lancio {DaQuandoEsiste():0.00}");
         }
     }

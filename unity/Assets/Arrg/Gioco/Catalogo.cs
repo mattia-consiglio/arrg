@@ -19,6 +19,7 @@ namespace Arrg.Gioco
 
         [NonSerialized] Dictionary<string, Modello> perNome;
         static Catalogo unico;
+        public static bool Letto => unico;
         public static Catalogo Unico => unico ? unico : unico = Resources.Load<Catalogo>("Catalogo");
 
         /// <summary>Il modello con quel nome, o null se Blender non l'ha ancora fatto.</summary>

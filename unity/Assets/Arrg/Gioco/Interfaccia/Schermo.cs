@@ -51,6 +51,9 @@ namespace Arrg.Gioco
             radice = documento.rootVisualElement;
             radice.pickingMode = PickingMode.Ignore;
             radice.style.flexGrow = 1;
+            // Sotto la schermata di caricamento non si tocca niente.
+            radice.RegisterCallback<PointerDownEvent>(e => { if (Carica.Copre) e.StopImmediatePropagation(); }, TrickleDown.TrickleDown);
+            radice.RegisterCallback<PointerUpEvent>(e => { if (Carica.Copre) e.StopImmediatePropagation(); }, TrickleDown.TrickleDown);
             var strato = new VisualElement { pickingMode = PickingMode.Ignore };
             strato.AddToClassList("strato");
             sotto = new VisualElement { pickingMode = PickingMode.Ignore };

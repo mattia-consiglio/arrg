@@ -38,7 +38,7 @@ namespace Arrg.Gioco
             if (Opzioni.Ha("conquista"))
             {
                 // Un porto cambia padrone sotto gli occhi: le case devono cambiare senza riaprire la partita.
-                while (!partita.mari.mari[0].pronto) yield return null;
+                while (Carica.Copre || !partita.mari.mari[0].pronto) yield return null;
                 mio.PremiPerProva("salpa");
                 var isola = partita.mari.mari[0].isole.First(i => i.terra.quarters.Any(q => q.port.owner == Owner.Player));
                 var posto = partita.mari.mari[0].isole.IndexOf(isola);

@@ -20,10 +20,9 @@ namespace Arrg.Gioco
         static void Avvia()
         {
             Avvio.Segna("scena");
-            if (Catalogo.Unico == null) { Debug.LogError("Manca il catalogo: lanciare Costruisci.Prepara"); return; }
             var o = new GameObject("Arrg");
             DontDestroyOnLoad(o);
-            o.AddComponent<Partita>();
+            o.AddComponent<Carica>();
         }
 
         public Arrg.Regole.Game gioco;
@@ -72,6 +71,7 @@ namespace Arrg.Gioco
                 System.Threading.Tasks.Task.Run(() => { try { var da = System.Diagnostics.Stopwatch.StartNew(); var testo = Fingerprint.Of(seme, 3, secondi); System.IO.File.WriteAllText(file, testo + "secondi impiegati " + da.Elapsed.TotalSeconds.ToString("0") + "\n"); } catch (Exception e) { System.IO.File.WriteAllText(file, e.ToString()); } });
             }
             Avvio.Segna("elenco");
+            regolatore = new Regolatore();
             sessione = new Sessione(this);
             scelte = Scelte.Leggi();
             var prova = Opzioni.Testo("partita");
@@ -166,7 +166,7 @@ namespace Arrg.Gioco
         List<Circle> Sagome() => gioco.shores.SelectMany(s => s.islands.Select(i => new Circle(i.center.x, i.center.z, i.radius))).ToList();
 
         public Suoni suoni;
-        public readonly Regolatore regolatore = new Regolatore();
+        public Regolatore regolatore;
         /// <summary>La mostra dei modelli, quando è aperta.</summary>
         public Mostra mostra;
         /// <summary>La prova di velocità in corso, se ce n'è una: allora il mondo è il suo e non si salva niente.</summary>
@@ -180,15 +180,14 @@ namespace Arrg.Gioco
         {
             if (fotogrammi < 4) Avvio.Segna("fotogramma " + fotogrammi);
             fotogrammi++;
-            if (mari.mari.Any(m => m.pronto)) Avvio.Finito($"isole pronte (fotogramma {fotogrammi})");
             var dt = passoFisso > 0 ? passoFisso : Mathf.Min(Fotogramma, Time.unscaledDeltaTime);
             ora += dt;
             if (!ProvaSfarfallii.senzaVento) Shader.SetGlobalFloat("_Ora", ora);
-            if (giro == null) comandi.Ascolta();
+            if (giro == null && !Carica.Copre) comandi.Ascolta();
             banco.Avanza(this, dt);
             // Sulle isole di prova niente nemici né mostri: si guarda solo la terra.
             if (Banco.isola != null) { gioco.world.lairs.Clear(); gioco.world.ships.RemoveAll(n => n.owner == Owner.Enemy); }
-            var passa = ferma ? 0 : banco.Passa(dt);
+            var passa = ferma || Carica.Copre ? 0 : banco.Passa(dt);
             if (giro != null) { giro.Avanza(Time.unscaledDeltaTime, Succede); if (!giro.Pronto) passa = 0; giro.viaggio.Between(); }
             else if (!ferma)
                 for (var resta = passa; resta > 0; resta -= Passo)
@@ -197,15 +196,15 @@ namespace Arrg.Gioco
                     foreach (var e in gioco.world.events) Succede(e);
                     gioco.world.events.Clear();
                 }
-            if (giro == null) sessione.Avanza(dt);
+            if (giro == null && !Carica.Copre) sessione.Avanza(dt);
             // Durante una prova niente si regola da solo: falserebbe le misure.
-            if (giro == null || Opzioni.Ha("regolato")) regolatore.Avanza(Time.unscaledDeltaTime, scelte, this);
+            if (!Carica.Copre && (giro == null || Opzioni.Ha("regolato"))) regolatore.Avanza(Time.unscaledDeltaTime, scelte, this);
             if (fotogrammi == 1) Avvio.Segna("regole");
             suoni.Avanza(Time.unscaledDeltaTime, gioco.InBattle);
             vista.Metti(dt);
             Shader.SetGlobalFloat("_Mappa", vista.Mappa);
             if (vista.Mappa > 0) mari.Padroni();
-            mari.Avanza(vista.centro, Time.timeSinceLevelLoad < 20 ? 12 : 4);
+            mari.Avanza(vista.centro, Carica.Copre ? 30 : Time.timeSinceLevelLoad < 20 ? 12 : 4);
             if (fotogrammi == 1) Avvio.Segna("isole avanza");
             nebbia.Avanza(dt);
             folla.visuale = vista.Campo;

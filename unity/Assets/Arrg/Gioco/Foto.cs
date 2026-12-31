@@ -172,7 +172,7 @@ namespace Arrg.Gioco
             var dove = Opzioni.Testo("foto");
             if (string.IsNullOrEmpty(dove) || dove == "1") dove = Path.Combine(Application.persistentDataPath, "foto");
             Directory.CreateDirectory(dove);
-            while (!partita.mari.mari[0].pronto) yield return null;
+            while (Carica.Copre || !partita.mari.mari[0].pronto) yield return null;
             var gioco = partita.gioco;
             var vista = partita.vista;
             var mio = gioco.world.ports.First(p => p.owner == Owner.Player);

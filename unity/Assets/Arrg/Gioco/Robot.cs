@@ -110,7 +110,7 @@ namespace Arrg.Gioco
             Directory.CreateDirectory(dove);
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             schermo = InputSystem.AddDevice<Touchscreen>("robot");
-            while (!partita.mari.mari[0].pronto) yield return null;
+            while (Carica.Copre || !partita.mari.mari[0].pronto) yield return null;
             var mio = GetComponent<Schermo>();
             // Una nave più forte, per arrivare in fretta alle missioni di dopo.
             if (Opzioni.Ha("livello")) { partita.gioco.SetLevel(Opzioni.Numero("livello", 6)); partita.gioco.Player.gold += 5000; }

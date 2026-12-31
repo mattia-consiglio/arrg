@@ -54,7 +54,7 @@ namespace Arrg.Gioco
             File.Delete(Path.Combine(dove, "diario.txt"));
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             schermo = InputSystem.AddDevice<Touchscreen>("copione");
-            while (!partita.mari.mari[0].pronto) yield return null;
+            while (Carica.Copre || !partita.mari.mari[0].pronto) yield return null;
             yield return new WaitForSecondsRealtime(2);
             var mio = GetComponent<Schermo>();
             if (Opzioni.Ha("senzadebug")) { partita.scelte.debug = false; partita.Applica(); }

@@ -26,6 +26,17 @@ namespace Arrg.Gioco
             /// <summary>I punti della costa, uno ogni metro circa: x, z, da che parte è il largo, quanto è di scoglio.</summary>
             internal Vector4[] orlo;
             public bool pronto;
+            /// <summary>Quanto ne è stato costruito, da 0 a 1: le isole finite, poi quelle mandate alla scheda video e infine la riva.</summary>
+            public float Fatto
+            {
+                get
+                {
+                    if (pronto || lavori == null) return pronto ? 1 : 0;
+                    float finite = 0;
+                    foreach (var l in lavori) if (l.IsCompleted) finite++;
+                    return .8f * finite / Mathf.Max(1, lavori.Length) + (riva != null && riva.IsCompleted ? .15f : 0);
+                }
+            }
             internal Vector4[] porti;
             internal (Task<Isola> lavoro, int quale)? rifa;
         }
@@ -97,7 +108,7 @@ namespace Arrg.Gioco
         {
             if (mari.Any(m => m.lavori != null && !m.pronto)) return;
             var primo = mari.Where(m => m.lavori == null).OrderBy(m => M.Distance(Chart.OriginOf(m.costa.sea.Number), qui)).FirstOrDefault();
-            if (primo == null) return;
+            if (primo == null || Opzioni.Ha("esci")) return; // misurando l'avvio con il profilatore le isole ne coprirebbero il resto
             // I modelli si cercano una volta sola prima di partire, perché l'elenco si riempie al primo uso.
             catalogo.Cerca("");
             primo.lavori = primo.costa.islands.Select(i => Task.Run(() => new Isola(i, primo.costa.ports.Where(p => p.islandId == i.id).ToList(), catalogo))).ToArray();
