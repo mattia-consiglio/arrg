@@ -49,7 +49,7 @@ namespace Prove
                     if (i * 0.1 > fino - 1600 && i % 40 == 0) foreach (var p in folks.SelectMany(f => f.people)) { if (!storia.TryGetValue(p, out var l)) storia[p] = l = new List<string>(); l.Add($"{i * 0.1:0} {(p.hidden ? "dentro" : "")} ({p.x:0.0} {p.z:0.0}) {p.load.good} {p.Why}"); }
                     if (Math.Abs(i * 0.1 - fino + 0.5) < 0.01)
                     {
-                        var chi = fine[0] == '#' ? folks[0].people[int.Parse(fine.Substring(1))] : null; // "#19": la persona 19 del primo paese
+                        var chi = fine[0] == '#' ? folks[fine.Contains(':') ? int.Parse(fine.Substring(1).Split(':')[0]) : 0].people[int.Parse(fine.Substring(1).Split(':').Last())] : null; // "#19": la persona 19 del primo paese; "#2:19" del terzo
                         if (chi == null) { var c = fine.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); chi = folks.SelectMany(f => f.people).Where(p => !p.hidden).OrderBy(p => M.Hypot(p.x - c[0], p.z - c[1])).First(); }
                         foreach (var riga in storia[chi]) Console.WriteLine(riga);
                     }

@@ -187,16 +187,19 @@ namespace Arrg.Regole
             var luck = new Dice(map * 15_485_863 + isle.id * 97);
             // Nei mari lontani sullo scoglio del faro c'è anche una miniera d'oro con il suo paese: lì l'isola cresce quanto serve, senza stringere troppo il mare attorno.
             var tight = isle.rules >= 6 && sea > 1 && isle.id == 4;
-            for (var shape = tight ? 1 : 0; shape <= (tight ? Shapes * 2 : Shapes) && least > 0; shape++)
+            // Se nessuna forma va bene, dalle regole 6 si riprova con meno scogliera e pendii più dolci, sempre di più: su un'isola troppo rocciosa le strade non ci stanno.
+            var usual = tight ? Shapes * 2 : Shapes;
+            for (var shape = tight ? 1 : 0; shape <= usual + (isle.rules >= 6 ? Milder : 0) && least > 0; shape++)
             {
                 var land = isle;
                 if (shape > 0)
                 {
-                    var size = tight ? 40 + 3 * shape : isle.radius;
+                    var size = tight ? 40 + 3 * Math.Min(shape, usual) : isle.radius;
                     land = Data.MakeIsland(isle.id, isle.biome, isle.center, ShapeFor(size * 0.97, luck));
                     if (land.radius > size) continue;
                     if (tight && (Math.Max(Math.Abs(land.center.x), Math.Abs(land.center.z)) + land.radius + Margin * 0.6 > Half || isles.Exists(o => o.id != land.id && M.Distance(o.center, land.center) < o.radius + land.radius + Strait * 0.8))) continue;
                     land.rules = isle.rules;
+                    if (shape > usual) { land.rocks = isle.rocks - 0.08 * (shape - usual); land.relief = isle.relief * (1 - 0.08 * (shape - usual)); }
                 }
                 for (var attempt = 0; attempt < (shape == 0 ? Turns : Turns / 2) && least > 0; attempt++)
                 {
@@ -209,7 +212,7 @@ namespace Arrg.Regole
                     }
                     if (target != null && target != (shape, attempt)) continue;
                     if (here.Any(a => here.Any(b => a != b && M.Distance(a.dock, b.dock) < DocksApart))) continue;
-                    var wrong = target != null ? 0 : Wrong(land, here, sea);
+                    var wrong = target != null ? 0 : Wrong(land, here, sea, least);
                     if (wrong >= least) continue;
                     least = wrong;
                     best = (land, here.Select(p => (p.dockHeading, p.dock)).ToList(), shape == 0 ? Mend.Turned : tight ? Mend.Larger : Mend.Redrawn, shape, attempt);
@@ -219,7 +222,7 @@ namespace Arrg.Regole
         }
 
         /// <summary>Quanti edifici, strade e porte non hanno trovato un posto buono. Un albero di troppo non conta: si toglie da solo.</summary>
-        internal static int Wrong(Island isle, IEnumerable<Port> ports, int sea = 1)
+        internal static int Wrong(Island isle, IEnumerable<Port> ports, int sea = 1, int enough = int.MaxValue)
         {
             // L'isola va guardata dov'è davvero e con i mestieri di quel mare: rilievi, alberi e ghiaia dipendono dal punto della mappa. Fino alle regole 5 si guardava sempre come se fosse nel primo.
             if (isle.rules < 6) sea = 1;
@@ -239,7 +242,7 @@ namespace Arrg.Regole
             }).ToList();
             var wrong = 0;
             // Dalle regole 6 l'isola dev'essere giusta anche con le altre lavorazioni che i suoi porti possono imparare.
-            for (var k = 0; k == 0 || isle.rules >= 6 && there.Exists(p => p.crafts.Length > k); k++)
+            for (var k = 0; k == 0 || wrong < enough /* oltre non serve: c'è già di meglio */ && isle.rules >= 6 && there.Exists(p => p.crafts.Length > k); k++)
             {
                 if (k > 0) foreach (var p in there) p.step = p.crafts[(k - (p.native == null ? 1 : 0)) % p.crafts.Length];
                 // Un controllo nuovo non fa rifare le isole già nate: vale dalle regole con cui è arrivato.
@@ -256,6 +259,7 @@ namespace Arrg.Regole
         public string plan;
         const int Shapes = 6;
         const int Turns = 16;
+        const int Milder = 6;
 
         public static Atlas Generate(long map)
         {

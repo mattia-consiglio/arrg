@@ -526,8 +526,20 @@ namespace Arrg.Regole.Isole
         {
             if (makes == Good.Plank || makes == Good.Rum) { AddSaw(spot, quarter.yaw + Math.PI / 2, true, step); return; }
             var yaw = quarter.yaw;
+            // Davanti alla porta di una casa no: si prova un po' più in là, e se non c'è posto il banco non si mette.
+            bool Room(Pt p, Pt s) => !land.obstacles.Hit(p.x, p.z, 0.35) && land.Free(s) && !land.OnRoad(s, 3) && Firm(s) && Firm(p);
             var stand = Land.Facing(spot, yaw, 0, AnvilAhead);
-            if (land.obstacles.Hit(spot.x, spot.z, 0.35) || !land.Free(stand) || land.OnRoad(stand, 3) || !Firm(stand) || !Firm(spot)) return;
+            if (!Room(spot, stand)) return;
+            if (Threshold(stand))
+            {
+                var first = spot; var found = false;
+                foreach (var (side, ahead) in new[] { (1.5, 0.0), (-1.5, 0.0), (0.0, 1.5), (0.0, -1.5), (3.0, 0.0), (-3.0, 0.0), (0.0, 3.0), (2.2, 2.2), (-2.2, 2.2) })
+                {
+                    spot = Land.Facing(first, yaw, side, ahead); stand = Land.Facing(spot, yaw, 0, AnvilAhead);
+                    if (Room(spot, stand) && !Threshold(stand) && !Threshold(spot)) { found = true; break; }
+                }
+                if (!found) return;
+            }
             Block(spot, 0.2);
             var bench = new Bench { spot = spot, yaw = yaw + Math.PI };
             benches.Add(bench);
@@ -616,7 +628,14 @@ namespace Arrg.Regole.Isole
                 // Ognuno si sveglia con i suoi tempi.
                 me.indoors = true;
                 // Al mattino si esce un po' per volta, più scaglionati dove si è in tanti, e nessuno esce mentre al magazzino c'è già la fila.
-                yield return Act.Inside(1 + me.luck * Math.Max(14, people.Count * 1.2), () => !Rest(me) && !Yields(me, home) && Vacant(home) && (quarter.depot == null || Crowd.Awake(Crowd.At(quarter.depot).line) + people.Count(p => p != me && p.outs > 0 && !p.indoors && clock - p.sortie < 12) < 5));
+                var woke = -1.0;
+                bool Calm()
+                {
+                    // Aspetta poco: dove la fila c'è tutto il giorno non uscirebbe mai.
+                    if (woke < 0) woke = clock;
+                    return clock - woke > 30 || quarter.depot == null || Crowd.Awake(Crowd.At(quarter.depot).line) + people.Count(p => p != me && p.outs > 0 && !p.indoors && clock - p.sortie < 12) < 5;
+                }
+                yield return Act.Inside(1 + me.luck * Math.Max(14, people.Count * 1.2), () => !Rest(me) && Calm() && !Yields(me, home) && Vacant(home));
                 foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
                 me.outs++;
                 me.sortie = clock;
@@ -762,7 +781,7 @@ namespace Arrg.Regole.Isole
         bool Vacant(House home, bool passing = false)
         {
             // Se un altro ha appena avuto il permesso di uscire, si aspetta che sia fuori.
-            if (clock - home.left < 2 || !Crowd.Vacant(home.inner, 0.45) || !Crowd.Vacant(home.door, 0.45)) return false;
+            if (clock - home.left < 2 || !Crowd.Vacant(home.inner, 0.1) /* chi lavora contro il muro, dall'altra parte, non c'entra */ || !Crowd.Vacant(home.door, 0.45)) return false;
             if (!passing) foreach (var o in home.bound) if (!o.hidden && M.Distance(o.At, home.door) < 4) return false;
             home.left = clock;
             return true;
