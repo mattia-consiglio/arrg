@@ -9,6 +9,9 @@ Shader "Arrg/Materia" {
         [NoScaleOffset] _Pose("Pose", 2D) = "black" {}
         [NoScaleOffset] _Versi("Versi", 2D) = "black" {}
         [NoScaleOffset] _Persona("Persona", 2D) = "black" {}
+        [NoScaleOffset] _CottaColore("Colore cotto", 2D) = "grey" {}
+        [NoScaleOffset] _CottaRilievo("Rilievo cotto", 2D) = "bump" {}
+        [NoScaleOffset] _CottaOrm("Finitura cotta", 2D) = "white" {}
         _Righe("Righe", Float) = 1
     }
     SubShader {
@@ -16,7 +19,7 @@ Shader "Arrg/Materia" {
         HLSLINCLUDE
         #pragma target 4.5
         #pragma multi_compile_instancing
-        #pragma shader_feature_local _ _FOGLIA _ACCESO _VELO _PERSONA
+        #pragma shader_feature_local _ _FOGLIA _ACCESO _VELO _PERSONA _COTTA _COTTAVELO
         #pragma multi_compile_local _ _POSE
         #pragma multi_compile_local _ _PADRONE
         #pragma multi_compile_local _ _LONTANO
@@ -49,6 +52,31 @@ Shader "Arrg/Materia" {
                     nw = Rilievo(i.ws, i.uv.xy, nw, UnpackNormal(SAMPLE_TEXTURE2D_ARRAY(_PersonaRilievo, sampler_PersonaRilievo, i.uv.xy, i.k.x)));
                     #endif
                     return half4(Vela(Illumina(Punto(i.ws, i.cs, nw), s), i.ws), 1);
+                }
+            #endif
+            #if defined(_COTTA) || defined(_COTTAVELO)
+                { // un mostro con le sue immagini: colore, rilievo e finitura sono già lì, restano i riflessi e la trasparenza
+                    SurfaceData s = (SurfaceData)0; s.normalTS = half3(0, 0, 1);
+                    half4 tinta = SAMPLE_TEXTURE2D_BIAS(_CottaColore, sampler_CottaColore, i.uv.xy, GRANA), orm = SAMPLE_TEXTURE2D_BIAS(_CottaOrm, sampler_CottaColore, i.uv.xy, GRANA);
+                    s.albedo = tinta.rgb; s.occlusion = orm.r; s.smoothness = 1 - orm.g; s.alpha = 1;
+                    half3 nw = normalize(i.n); if (!davanti) nw = -nw;
+                    #if !defined(_LONTANO)
+                    nw = Rilievo(i.ws, i.uv.xy, nw, UnpackNormal(SAMPLE_TEXTURE2D(_CottaRilievo, sampler_CottaColore, i.uv.xy)));
+                    #endif
+                    InputData d = Punto(i.ws, i.cs, nw); Light sole = GetMainLight(d.shadowCoord);
+                    s.emission = s.albedo * sole.color * saturate(dot(-nw, sole.direction)) * orm.b * .65 * sole.shadowAttenuation + tinta.rgb * orm.a * 2; // la luce che lo attraversa, e quella che manda
+                    #if defined(_COTTAVELO)
+                    s.alpha = tinta.a;
+                    #endif
+                    half3 c = Illumina(d, s);
+                    #if !defined(_COTTAVELO)
+                    if (i.k.y > 3.5 && i.k.y < 4.5) { // squame cangianti: verdi di fronte, azzurre di taglio. La bocca, rossa, no
+                        half g = 1 - saturate(dot(nw, d.viewDirectionWS)); half3 h = normalize(sole.direction + d.viewDirectionWS);
+                        half3 riflesso = lerp(lerp(half3(.12, 1, .36), half3(.05, .9, .5), saturate(g * 2)), half3(.05, .6, .8), saturate(g * 2 - 1)) * step(tinta.r, tinta.g * .5 + .02);
+                        c += riflesso * orm.r * (pow(saturate(dot(nw, h)), 40) * sole.color * sole.shadowAttenuation * .5 + d.bakedGI * (.12 + g * g * .5));
+                    }
+                    #endif
+                    return half4(Vela(c, i.ws), s.alpha);
                 }
             #endif
                 half4 a = Tinta(i); SurfaceData s = (SurfaceData)0; s.alpha = 1;

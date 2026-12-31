@@ -57,16 +57,18 @@ namespace Arrg.Regole.Isole
         /// <summary>Dove sta chi aiuta, dietro al carro, accanto a chi guida.</summary>
         internal Pt Hand(int k) { var (p, h) = course.At((at - (Behind + 1.05) * size + course.length * 2) % course.length); var side = (k % 3 - 1) * 0.85; return new Pt(p.x + Math.Cos(h) * side, p.z - Math.Sin(h) * side); }
         /// <summary>Chi guida è sceso e aspetta i facchini dietro al carro.</summary>
-        public bool Down => halted > Rest && Served && !closed && done <= 0;
+        public bool Down => Manned && halted > Rest && (dark || Late || Served && !closed && done <= 0);
         /// <summary>Per le prove: quanto dista ogni fermata dalla porta del suo magazzino. Meno di zero se il paese non ne ha uno.</summary>
         public IEnumerable<(Quarter q, double far)> Walks { get { foreach (var (s, q) in new[] { (stops[0], b), (stops[1], a) }) yield return (q, q.depot == null ? -1 : M.Distance(course.At((s - Behind * size + course.length) % course.length).at, q.depot.yard)); } }
         internal Pt Bed => Spot(Shaft * size + 0.6);
         /// <summary>C'è un pezzo da portare giù che nessuno sta già venendo a prendere? Allora è suo.</summary>
+        /// <summary>Dietro c'è un altro carretto che aspetta da un po': si finisce ciò che è già in mano e si riparte, anche a mezzo carico.</summary>
+        bool hasty;
         internal bool Claim() { if (closed || settled || count - leaving <= 0) return false; leaving++; return true; }
-        internal bool Wanting => !closed && (!settled && count - leaving > 0 || (settled ? count : fresh) + coming < Most);
+        internal bool Wanting => !closed && (!settled && count - leaving > 0 || !hasty && (settled ? count : fresh) + coming < Most);
         internal void Unclaim() => leaving--;
         /// <summary>Manca un pezzo nuovo che nessuno sta già portando?</summary>
-        internal bool Promise() { if (closed || (settled ? count : fresh) + coming >= Most) return false; coming++; return true; }
+        internal bool Promise() { if (closed || hasty || (settled ? count : fresh) + coming >= Most) return false; coming++; return true; }
         internal void Unpromise() => coming--;
         /// <summary>Un pezzo cambia di mano: chi guida lo passa (1) o lo prende (-1).</summary>
         internal void Pass(int way) { handing = way; hand = Heave; }
@@ -91,7 +93,19 @@ namespace Arrg.Regole.Isole
         double pinned, creep;
         /// <summary>Quanto va adesso, in metri al secondo: riparte piano.</summary>
         double run;
-        bool closed;
+        bool closed, dark;
+        /// <summary>Quanti secondi mancano al buio, zero se non si sa; e da quanto è giorno senza che chi guida sia tornato.</summary>
+        double daylight, orphan;
+        /// <summary>C'è chi guida? La sera va a casa, e il carretto resta alla fermata fino al mattino.</summary>
+        public bool Manned { get; private set; } = true;
+        /// <summary>Prima del buio non arriverebbe alla prossima fermata: resta qui.</summary>
+        bool Late => daylight > 0 && daylight < ToStop / Speed * 1.3 + 70;
+        /// <summary>Per oggi ha finito: chi guida può andare a casa.</summary>
+        internal bool Retiring => Manned && halted > Rest && (dark || Late && (hand <= 0 && (!Wanting && leaving + coming == 0 || daylight < 50)));
+        /// <summary>Dove sta chi guida quando è a terra, dietro al carro.</summary>
+        internal Pt Seat => Spot(Behind * size);
+        internal void Unman() { Manned = false; heaving = 0; orphan = 0; Trace(); }
+        internal void Man() { Manned = true; Trace(); }
         /// <summary>I tratti dove passa un carretto alla volta, in comune con gli altri dell'isola.</summary>
         readonly Turns turns;
         /// <summary>Da quanti secondi aspetta che un altro carretto liberi un tratto stretto.</summary>
@@ -186,8 +200,10 @@ namespace Arrg.Regole.Isole
             x = head.x; z = head.z;
             for (var i = 0; i < train.Length; i++)
             {
-                var p = Spot(train[i].behind * size);
-                discs[i] = new Disc(p.x, p.z, train[i].core + 0.05, train[i].core);
+                // Senza chi guida, dietro al carro si passa.
+                var j = i == train.Length - 1 && !Manned ? i - 1 : i;
+                var p = Spot(train[j].behind * size);
+                discs[i] = new Disc(p.x, p.z, train[j].core + 0.05, train[j].core);
             }
         }
 
@@ -233,8 +249,11 @@ namespace Arrg.Regole.Isole
             return true;
         }
 
-        public void Update(double time, double dt, bool rest, List<Wagon> others)
+        public void Update(double time, double dt, bool rest, List<Wagon> others, double left = 0)
         {
+            (dark, daylight) = (rest, left);
+            // Se il paese si è svuotato perché nessuno guardava, al mattino il carretto ha di nuovo chi lo guida.
+            if (!Manned) { orphan = rest || left > 0 && left < 200 ? 0 : orphan + dt; if (orphan > 90 && crowd.Vacant(Seat, train[train.Length - 1].core)) Man(); }
             // Tra porti di bandiere diverse non si commercia.
             if (!started)
             {
@@ -243,7 +262,7 @@ namespace Arrg.Regole.Isole
                 for (var i = 0; i < 24 && !crowd.Untouched(this) && turns.Vacant(this, course, at + 1 + Tail, at + 1 + Nose); i++) { at = (at + 1) % course.length; Trace(); }
                 load = GoodOf(at < stops[0] ? a : b);
             }
-            closed = rest || a.port.owner != b.port.owner;
+            closed = rest || !Manned || a.port.owner != b.port.owner;
             double speed = 0, length = course.length;
             crowd.Mark(time, this);
             var here = at;
@@ -285,6 +304,8 @@ namespace Arrg.Regole.Isole
             }
             else
             {
+                hasty = false;
+                foreach (var o in others) if (o != this && o.Waiting > 45 && !closed && M.Distance(o.Spot(0), Spot(0)) < 45) hasty = true;
                 Serve(dt, closed);
                 // Qualcuno è rimasto preso tra il carretto e un muro: chi guida va avanti di un paio di metri e lo lascia passare.
                 pinned = crowd.Pinned(this) ? pinned + dt : Math.Max(0, pinned - dt);
@@ -312,9 +333,9 @@ namespace Arrg.Regole.Isole
                 // Fermo finché tutto è sceso e tutto è salito; se qualcosa va storto non resta lì per sempre.
                 heaving = (hand -= dt) > 0 ? handing : 0;
                 heave = heaving == 0 ? 0 : Heave - hand;
-                done = settled && count >= Most && leaving + coming == 0 || waited > 300 && !closed ? done + dt : 0;
+                done = settled && (count >= Most || hasty) && leaving + coming == 0 || waited > 300 && !closed ? done + dt : 0;
                 if (!closed) waited += dt;
-                if (done > Rest && !closed && (done > Rest + 8 || Free())) { Left?.Invoke(waited, settled && count >= Most); halted = -1; heaving = 0; Place = null; }
+                if (done > Rest && !closed && !Late && (done > Rest + 8 || Free())) { Left?.Invoke(waited, settled && count >= Most); halted = -1; heaving = 0; Place = null; }
                 return;
             }
             double unloaded = Rest + Most * Heave, loaded = unloaded + Most * Heave;
@@ -324,7 +345,7 @@ namespace Arrg.Regole.Isole
             heaving = halted < Rest || halted >= loaded ? 0 : empty ? 1 : -1;
             heave = heaving == 0 ? 0 : (halted - Rest) % Heave;
             // Prima di muoversi guarda che davanti non ci sia nessuno. Se la gente non finisce mai di passare, dopo un po' parte lo stesso, piano.
-            if (halted > loaded + Rest && !closed && (halted > loaded + Rest + 8 || Free())) { halted = -1; heaving = 0; Place = null; }
+            if (halted > loaded + Rest && !closed && !Late && (halted > loaded + Rest + 8 || Free())) { halted = -1; heaving = 0; Place = null; }
         }
 
         /// <summary>Quanto può salire la via dei carri, quanto può pendere di lato e quanto può essere alto un gradino.</summary>

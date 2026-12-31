@@ -5,13 +5,15 @@ python copia.py <cartella "Per Unity"> <cartella delle immagini comuni> [<cartel
 Le persone che ci sono solo in "Per Unity/Persone" si aggiungono a quelle del browser.
 
 I modelli vanno in Assets/Modelli, solo quelli cambiati. Le materie diventano tre fogli
-(tinta, normale, orm) con 30 caselle, che Unity legge come una sola immagine a strati.
+(tinta, normale, orm) con 35 caselle: le prime 30 sono le comuni, poi quelle di `ALTRE`, che Unity legge come una sola immagine a strati.
 """
 import json, os, shutil, struct, sys
 from pathlib import Path
 from PIL import Image
 
-COLONNE, RIGHE, LATO = 5, 6, 512
+COLONNE, RIGHE, LATO = 5, 7, 512
+# Le materie arrivate dopo, in fondo al foglio: il numero nel modello non è quello della casella (lo sa GlbImporter).
+ALTRE = ['33_taglio']
 # Le persone sono più delle materie: una riga in più.
 FILE_PERSONE = 7
 
@@ -39,11 +41,11 @@ def modelli(da: Path, a: Path):
     print(f'modelli {len(elenco)}, copiati {copiati}')
 
 
-def immagini(da: Path, a: Path):
+def immagini(da: Path, a: Path, nuove: Path):
     a.mkdir(parents=True, exist_ok=True)
     materie = json.loads((da / 'materie.json').read_text(encoding='utf8'))
     for tipo in ('tinta', 'normale', 'orm'):
-        origini = [da / f"{m['file']}_{tipo}.png" for m in materie]
+        origini = [da / f"{m['file']}_{tipo}.png" for m in materie] + [nuove / 'comuni' / f'{n}_{tipo}.png' for n in ALTRE]
         foglio = a / f'materie_{tipo}.png'
         if foglio.exists() and foglio.stat().st_mtime >= max(o.stat().st_mtime for o in origini):
             continue
@@ -55,6 +57,13 @@ def immagini(da: Path, a: Path):
     for nome in ('onde_normale', 'fuoco'):
         if not (a / f'{nome}.png').exists():
             shutil.copyfile(da / f'{nome}.png', a / f'{nome}.png')
+    # I mostri con i colori già cotti in immagini loro.
+    (a / 'cotte').mkdir(exist_ok=True)
+    for o in list((nuove / 'mostri').glob('*.png')):
+        arrivo = a / 'cotte' / o.name
+        if not arrivo.exists() or arrivo.read_bytes() != o.read_bytes():
+            shutil.copyfile(o, arrivo)
+            print('cotta', o.name)
 
 
 def persone(cartelle: list, a: Path, fogli: Path):
@@ -88,6 +97,6 @@ def persone(cartelle: list, a: Path, fogli: Path):
 if __name__ == '__main__':
     qui = Path(__file__).resolve().parent.parent / 'Assets'
     modelli(Path(sys.argv[1]) / 'Modelli', qui / 'Modelli')
-    immagini(Path(sys.argv[2]), qui / 'Immagini')
+    immagini(Path(sys.argv[2]), qui / 'Immagini', Path(sys.argv[1]) / 'Modelli')
     if len(sys.argv) > 3:
         persone([Path(sys.argv[3]), Path(sys.argv[1]) / 'Persone'], qui / 'Modelli' / 'persone', qui / 'Immagini')

@@ -7,6 +7,7 @@ using System.Text;
 using Arrg.Gioco;
 using Arrg.Regole;
 using Unity.Collections;
+using UnityEditor;
 using UnityEditor.AssetImporters;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -17,7 +18,7 @@ namespace Arrg.Officina
     /// Legge i .glb di Blender. Ogni nodo "_LOD0/1/2" diventa una maglia con al massimo cinque pezzi: tutte le materie
     /// opache stanno in uno solo, perché il numero della materia è scritto in ogni punto. X e V si capovolgono.
     /// </summary>
-    [ScriptedImporter(17, "glb")]
+    [ScriptedImporter(18, "glb")]
     public sealed class GlbImporter : ScriptedImporter
     {
         const float Casella = 0.25f, Basso = 0.35f, Alto = 1.7f;
@@ -50,6 +51,7 @@ namespace Arrg.Officina
 
         byte[] dati;
         int inizio;
+        bool cotta;
         Json glb;
 
         float[] Numeri(Json quale, int quanti)
@@ -96,6 +98,13 @@ namespace Arrg.Officina
             var sposta = Enumerable.Range(0, pose).Select(_ => new List<Vector3>()).ToArray();
             var volge = Enumerable.Range(0, pose).Select(_ => new List<Vector3>()).ToArray();
             var livelli = new List<Livello>();
+            // Un mostro può avere immagini tutte sue, uguali per fermo, attacco e colpo.
+            var sue = "Assets/Immagini/cotte/" + m.name.Split('_')[0].TrimEnd('1', '2', '3');
+            if (cotta = File.Exists(sue + "_colore.png"))
+            {
+                Texture2D Sua(string tipo) { var dove = sue + tipo + ".png"; ctx.DependsOnArtifact(dove); return AssetDatabase.LoadAssetAtPath<Texture2D>(dove); }
+                (m.colore, m.rilievo, m.orm) = (Sua("_colore"), Sua("_normale"), Sua("_orm"));
+            }
             foreach (var nodo in nodi)
             {
                 var livello = Maglia(glb["meshes"].Items[nodo["mesh"].Int()], m.name + "_" + livelli.Count, sposta, volge, livelli.Count == 0 ? m : null);
@@ -131,20 +140,23 @@ namespace Arrg.Officina
             {
                 var nomeMateria = glb["materials"].Items[pezzo["material"].Int()]["name"].text;
                 var materia = Materia.Solido; var strato = 0; var pelle = 0;
-                if (nomeMateria.StartsWith("T")) { strato = int.Parse(nomeMateria.Substring(1)); if (Bucate.Contains(strato)) materia = Materia.Foglia; }
+                if (nomeMateria.StartsWith("T")) { strato = int.Parse(nomeMateria.Substring(1)); if (strato == 33) strato = 30; if (Bucate.Contains(strato)) materia = Materia.Foglia; }
                 else if (nomeMateria == "Luce") materia = Materia.Luce;
                 else if (nomeMateria == "Brace") materia = Materia.Brace;
                 else if (nomeMateria == "Velo") { materia = Materia.Velo; strato = 29; }
                 else if (nomeMateria == "Iride") { strato = 25; pelle = 4; }
                 else if (nomeMateria == "Osso") { strato = 29; pelle = 5; }
                 else throw new Exception("materia sconosciuta " + nomeMateria);
+                if (cotta && materia == Materia.Solido) materia = Materia.Cotta;
+                if (cotta && materia == Materia.Velo) materia = Materia.CottaVelo;
 
                 var campi = pezzo["attributes"];
                 var v = Vettori(campi["POSITION"]); var basi = P.Count;
                 P.AddRange(v); N.AddRange(Vettori(campi["NORMAL"]));
                 float[] Coppie(string c) => campi[c].IsNull ? new float[v.Length * 2] : Numeri(campi[c], 2);
-                var uv = Coppie("TEXCOORD_0"); var vento = Coppie("TEXCOORD_1"); var di = Coppie("TEXCOORD_2");
-                var emblema = campi["TEXCOORD_3"].IsNull ? null : Numeri(campi["TEXCOORD_3"], 2);
+                // Con le immagini cotte conta solo il posto dentro di loro, e serve preciso.
+                var uv = Coppie(cotta ? "TEXCOORD_3" : "TEXCOORD_0"); var vento = Coppie("TEXCOORD_1"); var di = Coppie("TEXCOORD_2");
+                var emblema = cotta || campi["TEXCOORD_3"].IsNull ? null : Numeri(campi["TEXCOORD_3"], 2);
                 var colori = campi["COLOR_0"].IsNull ? -1 : inizio + glb["bufferViews"].Items[glb["accessors"].Items[campi["COLOR_0"].Int()]["bufferView"].Int()]["byteOffset"].Int();
                 for (var i = 0; i < v.Length; i++)
                 {

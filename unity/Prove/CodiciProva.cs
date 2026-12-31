@@ -26,7 +26,7 @@ namespace Prove
             {
                 var night = Monsters.IsNight(i * 0.1 + Inspector.Morning);
                 foreach (var f in folks) f.Update(i * 0.1, 0.1, new Hour { rest = night, left = Monsters.UntilNight(i * 0.1 + Inspector.Morning), work = !night, step = !night, ship = i % 900 > 300 });
-                foreach (var w in wagons) w.Update(i * 0.1, 0.1, night, wagons);
+                foreach (var w in wagons) w.Update(i * 0.1, 0.1, night, wagons, Monsters.UntilNight(i * 0.1 + Inspector.Morning));
                 // DOVE="x,z": chi c'è lì attorno e che cosa fa, ogni due secondi negli ultimi quaranta.
                 if (Environment.GetEnvironmentVariable("DOVE") is string dove && i * 0.1 > fino - (Environment.GetEnvironmentVariable("SOLO") != null ? 200 : 40) && i % 20 == 0)
                 {

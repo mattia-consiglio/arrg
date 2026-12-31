@@ -8,7 +8,7 @@ namespace Arrg.Gioco
     public sealed class Catalogo : ScriptableObject
     {
         public Modello[] modelli;
-        public Material solido, foglia, luce, brace, velo, persona;
+        public Material solido, foglia, luce, brace, velo, persona, cotta, cottaVelo;
         public Material terreno, mare, nuvole, aria, fascio, fuoco, tratto, scie, scafi, schizzi, granelli, schegge, acido, spruzzi, colonna;
         public Texture2DArray tinte, normali, orm, personaColore, personaRilievo;
         public UnityEngine.Rendering.VolumeProfile effetti;
@@ -41,6 +41,8 @@ namespace Arrg.Gioco
                 case Materia.Brace: return brace;
                 case Materia.Velo: return velo;
                 case Materia.Persona: return persona;
+                case Materia.Cotta: return cotta;
+                case Materia.CottaVelo: return cottaVelo;
                 default: return solido;
             }
         }

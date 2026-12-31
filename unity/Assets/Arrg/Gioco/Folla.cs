@@ -56,6 +56,7 @@ namespace Arrg.Gioco
         public Func<float, float> campoA;
 
         static readonly int IdA = Shader.PropertyToID("_ColoreA"), IdB = Shader.PropertyToID("_ColoreB"), IdC = Shader.PropertyToID("_ColoreC"), IdIstante = Shader.PropertyToID("_Istante"),
+            IdColore = Shader.PropertyToID("_CottaColore"), IdRilievo = Shader.PropertyToID("_CottaRilievo"), IdOrm = Shader.PropertyToID("_CottaOrm"),
             IdPose = Shader.PropertyToID("_Pose"), IdVersi = Shader.PropertyToID("_Versi"), IdRighe = Shader.PropertyToID("_Righe"),
             IdPersona = Shader.PropertyToID("_Persona"), IdDa = Shader.PropertyToID("_PersonaDa"), IdSu = Shader.PropertyToID("_PersonaSu");
 
@@ -219,6 +220,12 @@ namespace Arrg.Gioco
                         g.blocco.SetVector(IdSu, g.modello.ampio);
                     }
                     g.blocco.SetFloat(IdRighe, g.modello.righe);
+                    if (g.modello.colore)
+                    {
+                        g.blocco.SetTexture(IdColore, g.modello.colore);
+                        g.blocco.SetTexture(IdRilievo, g.modello.rilievo);
+                        g.blocco.SetTexture(IdOrm, g.modello.orm);
+                    }
                 }
                 var grande = g.modello.misura.size.magnitude / visuale > ombraMinima;
                 for (var k = 0; k < l.materie.Length; k++)

@@ -18,6 +18,8 @@ float3 VersoDa(uint w) {
     float2 e = float2(w & 255, w >> 8) / 127.5 - 1; float3 n = float3(e, 1 - abs(e.x) - abs(e.y));
     float t = saturate(-n.z); n.xy -= float2(n.x >= 0 ? t : -t, n.y >= 0 ? t : -t); return normalize(n);
 }
+#endif
+#if defined(_PERSONA) || defined(_COTTA) || defined(_COTTAVELO)
 // Il rilievo senza tangenti: si ricavano da come cambia l'immagine da un punto all'altro dello schermo.
 half3 Rilievo(float3 ws, float2 uv, half3 n, half3 ts) {
     float3 px = ddx(ws), py = ddy(ws); float2 ux = ddx(uv), uy = ddy(uv);
@@ -25,6 +27,10 @@ half3 Rilievo(float3 ws, float2 uv, half3 n, half3 ts) {
     float3 t = (a * ux.x + b * uy.x) * verso, k = (a * ux.y + b * uy.y) * verso;
     float s = rsqrt(max(max(dot(t, t), dot(k, k)), 1e-12)); return normalize(t * s * ts.x + k * s * ts.y + n * ts.z);
 }
+#endif
+
+#if defined(_COTTA) || defined(_COTTAVELO)
+TEXTURE2D(_CottaColore); SAMPLER(sampler_CottaColore); TEXTURE2D(_CottaRilievo); TEXTURE2D(_CottaOrm);
 #endif
 
 // Ciò che cambia da una copia all'altra dello stesso modello.

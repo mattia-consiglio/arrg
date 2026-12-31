@@ -62,6 +62,8 @@ namespace Arrg.Officina
             c.luce = Materiale("Luce", "Materia", m => m.EnableKeyword("_ACCESO"));
             c.brace = Materiale("Brace", "Materia", m => m.EnableKeyword("_ACCESO"));
             c.velo = Materiale("Velo", "Materia", m => { m.EnableKeyword("_VELO"); m.SetFloat("_Lati", 0); m.SetFloat("_DaMescola", (float)BlendMode.SrcAlpha); m.SetFloat("_AMescola", (float)BlendMode.OneMinusSrcAlpha); m.SetFloat("_Scrive", 0); m.renderQueue = (int)RenderQueue.Transparent; });
+            c.cotta = Materiale("Cotta", "Materia", m => m.EnableKeyword("_COTTA"));
+            c.cottaVelo = Materiale("CottaVelo", "Materia", m => { m.EnableKeyword("_COTTAVELO"); m.SetFloat("_Lati", 0); m.SetFloat("_DaMescola", (float)BlendMode.SrcAlpha); m.SetFloat("_AMescola", (float)BlendMode.OneMinusSrcAlpha); m.SetFloat("_Scrive", 0); m.renderQueue = (int)RenderQueue.Transparent; });
             c.persona = Materiale("Persona", "Materia", m => { m.EnableKeyword("_PERSONA"); m.SetFloat("_Lati", 0); });
             c.terreno = Materiale("Terreno", "Terreno");
             c.mare = Materiale("Mare", "Mare");
@@ -303,7 +305,7 @@ namespace Arrg.Officina
         [MenuItem("Arrg/Compila per Android")] public static void Android() { Prepara(); Compila(BuildTarget.Android, "Build/Arrg.apk"); }
     }
 
-    /// <summary>Come entrano le immagini: i fogli delle materie diventano 30 strati, compressi come vuole ogni scheda.</summary>
+    /// <summary>Come entrano le immagini: i fogli delle materie diventano 35 strati, compressi come vuole ogni scheda.</summary>
     sealed class Immagini : AssetPostprocessor
     {
         void OnPreprocessTexture()
@@ -317,19 +319,21 @@ namespace Arrg.Officina
             t.mipmapEnabled = true;
             t.anisoLevel = 4;
             t.maxTextureSize = persona ? 8192 : 4096;
+            // Le immagini di un mostro solo: 2048 sul PC, 1024 sui telefoni.
+            var cotta = assetPath.Contains("/cotte/");
             if (persona || nome.StartsWith("materie_"))
             {
                 var s = new TextureImporterSettings();
                 t.ReadTextureSettings(s);
                 s.textureShape = TextureImporterShape.Texture2DArray;
                 s.flipbookColumns = 5;
-                s.flipbookRows = persona ? 7 : 6;
+                s.flipbookRows = 7;
                 t.SetTextureSettings(s);
                 t.wrapMode = TextureWrapMode.Repeat;
                 t.npotScale = TextureImporterNPOTScale.None;
             }
             t.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Standalone", overridden = true, maxTextureSize = persona ? 8192 : 4096, format = rilievo ? TextureImporterFormat.BC5 : TextureImporterFormat.BC7 });
-            t.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = persona ? 8192 : 4096, format = nome.EndsWith("_orm") || persona && rilievo ? TextureImporterFormat.ASTC_8x8 : TextureImporterFormat.ASTC_6x6 });
+            t.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = persona ? 8192 : cotta ? 1024 : 4096, format = nome.EndsWith("_orm") || persona && rilievo ? TextureImporterFormat.ASTC_8x8 : TextureImporterFormat.ASTC_6x6 });
         }
     }
 }

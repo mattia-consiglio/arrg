@@ -190,9 +190,14 @@ namespace Arrg.Regole.Isole
             Hire(Idle, Trade.None, true);
             for (var i = 0; i < 2; i++) Hire(me => Play(me), Trade.Child);
             Hire(null, Trade.Watch, false);
-            for (var i = 0; i < land.island.crowd; i++) Hire(Idle, Trade.None, i % 2 == 0);
+            // Ma non più di quanti ne possono dormire nelle case.
+            for (var i = 0; i < land.island.crowd && people.Count < houses.Count * 22; i++) Hire(Idle, Trade.None, i % 2 == 0);
             // Tre facchini per i carretti, dove un carretto si ferma: un pezzo a testa.
-            if (quarter.depot != null && Wagon.Serves(land, quarter)) for (var i = 0; i < Wagon.Most; i++) { var k = i; Hire(me => Haul(me, k), Trade.Porter); }
+            if (quarter.depot != null && Wagon.Serves(land, quarter)) 
+            {
+                for (var i = 0; i < Wagon.Most; i++) { var k = i; Hire(me => Haul(me, k), Trade.Porter); }
+                for (var i = 0; i < 2; i++) Hire(null, Trade.Carter, false);
+            }
             // Incudini e forme sono ostacoli nuovi.
             land.walks.Forget();
         }
@@ -363,7 +368,7 @@ namespace Arrg.Regole.Isole
             var me = new Person(trade, luck, (trade == Trade.Child ? 0.94 : 0.96) + Noise.Hash(seed, 3, 77) * 0.08, her);
             var home = houses[id % houses.Count];
             me.Place(home.inner, home.y);
-            me.routine = (trade == Trade.Watch ? Watch(me, home) : Live(me, home, day)).GetEnumerator();
+            me.routine = (trade == Trade.Watch ? Watch(me, home) : trade == Trade.Carter ? Drive(me, home) : Live(me, home, day)).GetEnumerator();
             people.Add(me);
             Crowd.Join(me);
             return me;
@@ -537,6 +542,32 @@ namespace Arrg.Regole.Isole
                 foreach (var a in Knock(me, home)) yield return a;
                 foreach (var a in Cross(me, home, Within(me.At, home) ? me.At : home.door, home.inner)) yield return a;
                 me.backs++;
+            }
+        }
+
+        /// <summary>Chi guida un carretto: di giorno è sul carretto; la sera lo lascia alla fermata, va a dormire in paese, e al mattino torna a prenderlo.</summary>
+        IEnumerable<Act> Drive(Person me, House home)
+        {
+            for (;;)
+            {
+                yield return Act.Inside(0.5, () => Crowd.Retiring(quarter) != null);
+                var w = Crowd.Retiring(quarter);
+                if (w == null) continue;
+                w.Unman();
+                me.Place(w.Seat, Floor(w.Seat));
+                me.heading = w.Heading(5);
+                me.ended = true;
+                yield return Act.Do(Gesture.Wait, 1.5, w.Bed);
+                foreach (var a in Knock(me, home)) yield return a;
+                foreach (var a in Cross(me, home, Within(me.At, home) ? me.At : home.door, home.inner)) yield return a;
+                me.backs++;
+                yield return Act.Inside(3 + me.luck * 10, () => !hour.rest && (hour.left <= 0 || hour.left > 200) && Vacant(home));
+                foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
+                me.outs++;
+                for (var i = 0; i < 4 && !w.Manned && M.Distance(me.At, w.Seat) > 0.8; i++) yield return Act.To(w.Seat);
+                // Sale sul carretto: da qui lo si vede lì.
+                if (!w.Manned) w.Man();
+                me.Place(home.inner, home.y);
             }
         }
 

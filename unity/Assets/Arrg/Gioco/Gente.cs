@@ -113,7 +113,7 @@ namespace Arrg.Gioco
                         for (var k = 0; k < p.gente.crops.Count; k++) isola.Cresce(i, k, p.gente.crops[k]);
                         if (p.pronto) Paesani(p.gente, folla, piani, notte);
                     }
-                    if (vivo) foreach (var c in t.carretti) { if (!prova) c.Update(tempo, dt, buio, t.carretti); Carretto(c, isola.terra, folla, piani); }
+                    if (vivo) foreach (var c in t.carretti) { if (!prova) c.Update(tempo, dt, buio, t.carretti, Monsters.UntilNight(tempo)); Carretto(c, isola.terra, folla, piani); }
                     if (t.viva != null) Rimetti(t);
                 }
             }
@@ -424,6 +424,7 @@ namespace Arrg.Gioco
             }
             Carico(w.load, w.count, w.flip);
             if (w.fresh > 0) Carico(w.Next, w.fresh, !w.flip);
+            if (!w.Manned) return;
             // Chi guida sta a cassetta; alla fermata scende, va dietro, carica e scarica.
             var cassetta = catalogo.Cerca("persone/carrettiere");
             if (w.heaving == 0 && !w.Down && m != null && m.carrettiere.Length > 0 && cassetta != null)

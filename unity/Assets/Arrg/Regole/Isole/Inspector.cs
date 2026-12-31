@@ -218,7 +218,7 @@ namespace Arrg.Regole.Isole
         {
             var hour = new Hour { rest = night, left = Monsters.UntilNight(Seconds + Inspector.Morning), work = !night, step = !night, ship = steps % 900 > 300 };
             foreach (var f in folks) f.Update(Seconds, Vigil.Beat, hour);
-            foreach (var w in wagons) w.Update(Seconds, Vigil.Beat, night, wagons);
+            foreach (var w in wagons) w.Update(Seconds, Vigil.Beat, night, wagons, hour.left);
             steps++;
         }
     }
@@ -347,7 +347,7 @@ namespace Arrg.Regole.Isole
             foreach (var f in folks)
             {
                 foreach (var p in f.people)
-                    if (p.rounds == 0 || p.backs < Math.Max(1, nights) || p.outs < Math.Max(1, nights)) Say(Flaw.Kind.Idle, p.At, $"una persona di {f.quarter.port.name} in un giorno intero ha finito {p.rounds} giri di lavoro, è uscita {p.outs} volte e rientrata {p.backs}" + Why(p));
+                    if (p.trade != Trade.Carter && (p.rounds == 0 || p.backs < Math.Max(1, nights) || p.outs < Math.Max(1, nights))) Say(Flaw.Kind.Idle, p.At, $"una persona di {f.quarter.port.name} in un giorno intero ha finito {p.rounds} giri di lavoro, è uscita {p.outs} volte e rientrata {p.backs}" + Why(p));
                 foreach (var h in f.houses) if (!h.used && f.people.Count >= f.houses.Count) Say(Flaw.Kind.Idle, h.door, $"in un giorno intero nessuno è uscito da una casa di {f.quarter.port.name}");
                 if (f.quarter.depot != null && f.people.Sum(p => p.carried) == 0) Say(Flaw.Kind.Idle, f.quarter.depot.yard, $"in un giorno intero nessuno ha portato niente al magazzino di {f.quarter.port.name}");
             }

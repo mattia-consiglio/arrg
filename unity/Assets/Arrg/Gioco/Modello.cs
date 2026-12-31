@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Arrg.Gioco
 {
     /// <summary>Con che materiale si disegna un pezzo di un modello.</summary>
-    public enum Materia { Solido, Foglia, Luce, Brace, Velo, Persona }
+    public enum Materia { Solido, Foglia, Luce, Brace, Velo, Persona, Cotta, CottaVelo }
 
     /// <summary>Un punto da cui un modello fa luce.</summary>
     [Serializable] public struct Lume { public Vector3 posto, verso; public float area; }
@@ -37,6 +37,8 @@ namespace Arrg.Gioco
         public Fuoco[] fuochi = new Fuoco[0];
         /// <summary>Spostamento e verso di ogni punto in ogni posa. Vuoti se il modello sta fermo.</summary>
         public Texture2D pose, versi;
+        /// <summary>Colore, rilievo e finitura già cotti per questo modello solo. Vuoti se usa le materie comuni.</summary>
+        public Texture2D colore, rilievo, orm;
         /// <summary>Per le persone le pose sono posti interi, da 0 a 65535 tra `basso` e `basso + ampio`.</summary>
         public Vector3 basso, ampio;
         public int quante, righe;
