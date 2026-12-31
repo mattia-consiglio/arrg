@@ -50,6 +50,8 @@ namespace Arrg.Regole.Isole
             public double potYaw;
             /// <summary>Quante persone stanno passando dalla porta.</summary>
             public int busy;
+            /// <summary>A chi tocca passare dalla porta.</summary>
+            public Person next;
             /// <summary>Qualcuno ne è uscito, da quando si guarda.</summary>
             public bool used;
             /// <summary>Quando è uscito l'ultimo.</summary>
@@ -262,7 +264,8 @@ namespace Arrg.Regole.Isole
                 var near = people.Where(o => !o.hidden && !o.crowded && M.Distance(o.At, p.At) < 7).OrderBy(o => o.Busy).ToList();
                 for (var i = 0; i < near.Count - 4 && !near[i].Busy; i++) near[i].crowded = true;
             }
-            for (var i = 0; i < people.Count; i++) if (people[i].crowded && houses.Count > 0) { var home = houses[i % houses.Count]; people[i].Home(home.inner, home.door, this, () => Vacant(home)); }
+            // Chi stava già passando dalla porta la tiene occupata: esce per primo, senza aspettare chi vuole entrare.
+            for (var i = 0; i < people.Count; i++) if (people[i].crowded && houses.Count > 0) { var home = houses[i % houses.Count]; var passing = people[i].Passing; people[i].Home(home.inner, home.door, this, () => passing ? Crowd.Vacant(home.inner, 0.45) && Crowd.Vacant(home.door, 0.45) : Vacant(home)); }
         }
 
         void Tick(double dt, bool live)
@@ -274,6 +277,7 @@ namespace Arrg.Regole.Isole
             foreach (var p in people)
             {
                 p.Evening(hour.rest);
+                p.hurry = p.ended && (hour.rest || hour.left > 0 && hour.left < 25);
                 if (Late(p)) p.Dusk();
             }
             Crowd.Untangle(this);
@@ -450,7 +454,9 @@ namespace Arrg.Regole.Isole
             // Con un carretto da finire i facchini restano un po' di più.
             if (me.trade == Trade.Porter) spare = 18 + me.luck * 12;
             // Dalla porta si passa uno per volta: in una casa affollata ci si avvia a turno.
-            else spare += number / houses.Count * 4.5;
+            else spare += Math.Min(90, number / houses.Count * 6.5);
+            // E chi ha un carico conta anche la fila al magazzino.
+            if (via && quarter.depot != null) spare += Math.Min(60, Crowd.Awake(Crowd.At(quarter.depot).line) * 7);
             // La strada vera si cerca solo quando potrebbe servire, e di rado: gira attorno alle cose, anche parecchio.
             if (hour.left > way * 4 / Person.Laden + spare) return false;
             if (clock - me.asked > 12 || me.asked > clock)
@@ -562,7 +568,11 @@ namespace Arrg.Regole.Isole
                     // Chi facendo posto è finito nel vano della porta entra per primo: da lì non potrebbe scansarsi.
                     if (Within(me.At, home)) yield break;
                     var now = home.line.IndexOf(me);
-                    if (now == 0 && home.busy == 0) break;
+                    // Tocca a chi è più vicino alla porta: chi è dietro nella calca non potrebbe arrivarci.
+                    // La sera, quando nessuno esce più, si entra uno dietro l'altro.
+                    var open = home.busy == 0 || me.ended && home.busy == 1 && hour.left < 60;
+                    if (open && (home.next == null || !home.line.Contains(home.next))) home.next = home.line.OrderBy(o => M.Distance(o.At, front)).First();
+                    if (home.next == me && open) break;
                     if (now != place && place >= 0) yield return Act.To(Slot(now));
                     else yield return Act.Do(Gesture.Wait, 0.4, home.door);
                     place = now;

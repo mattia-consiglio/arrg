@@ -414,6 +414,8 @@ namespace Arrg.Regole.Isole
             }
             if (walking && Jammed > 20 && M.Distance(now.to, At) < 4) { Jammed = 0; Stop(); return aim; }
             var pace = now.pace > 0 ? now.pace : (load.Any ? Laden : Walk) * (0.92 + luck * 0.16);
+            // Chi è in ritardo la sera allunga il passo.
+            if (hurry && walking) pace *= 1.3;
             var rest = course.length - gone;
             var foresee = walking && ground.Foresight;
             if (foresee)
@@ -685,6 +687,8 @@ namespace Arrg.Regole.Isole
 
         /// <summary>All'inizio non c'è proprio posto per lui dove dovrebbe stare: è ancora in casa, e ci arriva da lì.</summary>
         internal bool crowded;
+        /// <summary>Sta passando da una porta.</summary>
+        internal bool Passing => act != null && act.file;
         internal void Home(Pt inner, Pt door, IGround ground, Func<bool> until = null)
         {
             crowded = false;
@@ -717,7 +721,7 @@ namespace Arrg.Regole.Isole
         double dusk = -1, strolled, halted;
         internal int stage;
         /// <summary>Ha smesso per oggi; sta portando in magazzino l'ultimo carico; ha in mano la spesa per casa.</summary>
-        internal bool ended, delivering, shopping;
+        internal bool ended, delivering, shopping, hurry;
         bool slept;
         /// <summary>È stato interrotto: ciò che veniva dopo non si fa.</summary>
         internal bool cut;
