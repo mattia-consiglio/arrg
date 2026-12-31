@@ -493,6 +493,24 @@ namespace Arrg.Regole.Isole
         internal bool Facaded => island.rules >= 4;
         /// <summary>I campi lasciano libero dove si passa, e ci entra solo chi li coltiva.</summary>
         internal bool Hedged => island.rules >= 5;
+        /// <summary>Le botti non stanno più dove si passa.</summary>
+        internal bool Stowed => island.rules >= 6;
+
+        /// <summary>Dove ammucchiare le botti accanto a una distilleria: fuori dalle vie, dagli edifici e dai piazzali. Null se non c'è posto.</summary>
+        Pt? Heap(Quarter q)
+        {
+            foreach (var ahead in new[] { 5.0, 2.5, 0, 7.5, -2.5 })
+                foreach (var side in new[] { 7.5, -7.5, 8.8, -8.8 })
+                {
+                    var p = Facing(q.site, q.yaw, side, ahead);
+                    var y = Ground(p);
+                    if (OnPath(p, 1.5) || OnRoad(p, 1.5) || bodies.Exists(b => b.Gap(p) < 1.6) || depots.Exists(d => d.Apron(p, 1.6)) || Coast(p.x, p.z).inland < 3) continue;
+                    var flat = true;
+                    for (var k = 0; k < 8 && flat; k++) flat = Math.Abs(Ground(new Pt(p.x + Math.Sin(k * 0.7854) * 1.3, p.z + Math.Cos(k * 0.7854) * 1.3)) - y) < 0.35;
+                    if (flat) return p;
+                }
+            return null;
+        }
 
         /// <summary>Un sentiero che si allarga di `room` toccherebbe un edificio, qui?</summary>
         bool Barred(Pt p, double room)
@@ -1375,8 +1393,8 @@ namespace Arrg.Regole.Isole
                     Add(CraftOf(good), q.site, good == Good.Flour ? Downwind : q.yaw, 5.6, 0.45, PropKind.Work, q.port);
                     if (good == Good.Rum)
                     {
-                        var by = Facing(q.site, q.yaw, 7.5, 5);
-                        for (var i = 0; i < 5; i++)
+                        var heap = Stowed ? Heap(q) : Facing(q.site, q.yaw, 7.5, 5);
+                        if (heap is Pt by) for (var i = 0; i < 5; i++)
                         {
                             var cask = Add("merci/botte", new Pt(by.x + Math.Sin(i * 2.4) * (i == 0 ? 0 : 0.8), by.z + Math.Cos(i * 2.4) * (i == 0 ? 0 : 0.8)), i * 1.3, 0.6, 0.3, PropKind.Barrels, q.port);
                             if (cask != null) { cask.scale = 1.5; cask.trunk = 0.4; cask.small = true; }

@@ -13,6 +13,7 @@ namespace Prove
             else if (args.Length == 2 && args[0] == "isole") IsoleProva.Run(args[1]);
             else if (args.Length >= 2 && args[0] == "gente") GenteProva.Run(args[1], args.Length > 2 ? int.Parse(args[2]) : 4);
             else if (args.Length >= 2 && args[0] == "calca") CalcaProva.Run(args[1]);
+            else if (args.Length >= 3 && args[0] == "rilievi") RilieviProva.Run(args[1], int.Parse(args[2]));
             else if (args.Length >= 3 && args[0] == "lavoro") LavoroProva.Run(args[1], int.Parse(args[2]), args.Length > 3 ? double.Parse(args[3]) : 552);
             else if (args.Length >= 3 && args[0] == "ricette") RicetteProva.Run(args[1], int.Parse(args[2]), args.Length > 3 ? double.Parse(args[3]) : 0);
             else if (args.Length >= 3 && args[0] == "codici") CodiciProva.Run(args[1], args[2], args.Length > 3 ? int.Parse(args[3]) : 1);

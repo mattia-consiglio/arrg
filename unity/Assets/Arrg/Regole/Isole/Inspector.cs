@@ -7,7 +7,7 @@ namespace Arrg.Regole.Isole
     /// <summary>Un difetto di un'isola: cosa non va e dove.</summary>
     public sealed class Flaw
     {
-        public enum Kind { Overlap, Hanging, Wet, Door, Road, Depot, Tree, Field, Stuck, Merged, Crossed, Buried, Crammed, Late, Idle, Cart, Clash, Rough, Pond, Backwards, Hidden, Covered, Soaked, Trample, Tide }
+        public enum Kind { Overlap, Hanging, Wet, Door, Road, Depot, Tree, Field, Stuck, Merged, Crossed, Buried, Crammed, Late, Idle, Cart, Clash, Rough, Pond, Backwards, Hidden, Covered, Soaked, Trample, Tide, Litter, Steep, Shallow, Detour }
         public Kind kind;
         public string text;
         public Pt at;
@@ -29,7 +29,7 @@ namespace Arrg.Regole.Isole
         public static int Grade(Flaw f) => f.half ? 0 : f.kind switch
         {
             Flaw.Kind.Soaked or Flaw.Kind.Tree => 0,
-            Flaw.Kind.Overlap or Flaw.Kind.Hanging or Flaw.Kind.Wet or Flaw.Kind.Rough or Flaw.Kind.Buried or Flaw.Kind.Field or Flaw.Kind.Backwards or Flaw.Kind.Hidden or Flaw.Kind.Tide => 1,
+            Flaw.Kind.Overlap or Flaw.Kind.Hanging or Flaw.Kind.Wet or Flaw.Kind.Rough or Flaw.Kind.Buried or Flaw.Kind.Field or Flaw.Kind.Backwards or Flaw.Kind.Hidden or Flaw.Kind.Tide or Flaw.Kind.Litter or Flaw.Kind.Steep or Flaw.Kind.Shallow or Flaw.Kind.Detour => 1,
             _ => 2
         };
         public static string GradeName(int grade) => grade == 2 ? "Grave" : grade == 1 ? "Medio" : "Lieve";
@@ -39,11 +39,11 @@ namespace Arrg.Regole.Isole
         {
             Flaw.Kind.Overlap => "Edifici uno nell'altro", Flaw.Kind.Hanging => "Edifici sospesi", Flaw.Kind.Wet => "Edifici nell'acqua", Flaw.Kind.Door => "Porte bloccate",
             Flaw.Kind.Road => "Strade che mancano", Flaw.Kind.Depot => "Magazzini isolati", Flaw.Kind.Tree => "Alberi sui sentieri", Flaw.Kind.Field => "Campi che mancano",
-            Flaw.Kind.Stuck => "Gente bloccata", Flaw.Kind.Tide => "Gente al lavoro nell'acqua", Flaw.Kind.Crammed => "Gente ammassata all'inizio", Flaw.Kind.Late => "Gente fuori la notte", Flaw.Kind.Idle => "Giornate incomplete", Flaw.Kind.Pond => "Gente nella fonte", Flaw.Kind.Cart => "Carretti fermi senza motivo", Flaw.Kind.Clash => "Carretti uno nell'altro", Flaw.Kind.Backwards => "Edifici girati di spalle", Flaw.Kind.Hidden => "Ingressi nascosti", Flaw.Kind.Covered => "Strade coperte", Flaw.Kind.Soaked => "Piante nella fonte", Flaw.Kind.Trample => "Gente in mezzo ai campi", Flaw.Kind.Rough => "Strade dei carri sconnesse", Flaw.Kind.Buried => "Sentieri sotto gli edifici", Flaw.Kind.Merged => "Gente che si attraversa", _ => "Gente dentro le cose",
+            Flaw.Kind.Stuck => "Gente bloccata", Flaw.Kind.Tide => "Gente al lavoro nell'acqua", Flaw.Kind.Crammed => "Gente ammassata all'inizio", Flaw.Kind.Late => "Gente fuori la notte", Flaw.Kind.Idle => "Giornate incomplete", Flaw.Kind.Pond => "Gente nella fonte", Flaw.Kind.Cart => "Carretti fermi senza motivo", Flaw.Kind.Clash => "Carretti uno nell'altro", Flaw.Kind.Backwards => "Edifici girati di spalle", Flaw.Kind.Hidden => "Ingressi nascosti", Flaw.Kind.Covered => "Strade coperte", Flaw.Kind.Soaked => "Piante nella fonte", Flaw.Kind.Trample => "Gente in mezzo ai campi", Flaw.Kind.Rough => "Strade dei carri sconnesse", Flaw.Kind.Buried => "Sentieri sotto gli edifici", Flaw.Kind.Merged => "Gente che si attraversa", Flaw.Kind.Litter => "Cose in mezzo alla strada", Flaw.Kind.Steep => "Vie troppo ripide", Flaw.Kind.Shallow => "Moli senza fondale", Flaw.Kind.Detour => "Giri troppo lunghi", _ => "Gente dentro le cose",
         };
 
         /// <summary>Da quale versione delle regole il generatore si corregge da solo per un difetto.</summary>
-        public static int Since(Flaw.Kind kind) => kind >= Flaw.Kind.Backwards ? 4 : 1;
+        public static int Since(Flaw.Kind kind) => kind >= Flaw.Kind.Litter ? 6 : kind >= Flaw.Kind.Backwards ? 4 : 1;
 
         static bool Built(Prop p) => p.kind is PropKind.House or PropKind.Tower or PropKind.Slip or PropKind.Depot or PropKind.Work or PropKind.Annex or PropKind.Mill;
         static string Called(Prop p) => p.kind switch
@@ -147,6 +147,7 @@ namespace Arrg.Regole.Isole
                     Say(Flaw.Kind.Buried, hits[(from + to) / 2].at, $"un sentiero passa per {(to - from) * 0.2:0.0} metri sotto {Called(p)}" + (System.Environment.GetEnvironmentVariable("DOVE") == null ? "" : $" [largo {wide}, {path.Count} punti, lungo {hits.Count * .2:0.0}, da {from * .2:0.0} a {to * .2:0.0}, lontano dal centro {hits.Skip(from).Take(to - from + 1).Min(h => M.Distance(h.at, p.At)):0.0}, capi {M.Distance(path[0], p.At):0.0} {M.Distance(path[path.Count - 1], p.At):0.0} {p.model}]"));
                 }
             foreach (var p in built) Entrance(p, built, Say);
+            Passable(land, Say);
             // Senza una strada si è uniti solo se si passa per un altro paese.
             var joined = new HashSet<Quarter>(land.quarters.Take(1));
             for (var grown = true; grown;) { grown = false; foreach (var r in land.roads) if (joined.Contains(r.a) != joined.Contains(r.b)) { joined.Add(r.a); joined.Add(r.b); grown = true; } }
@@ -176,6 +177,47 @@ namespace Arrg.Regole.Isole
             foreach (var o in built) if (o != p) veil |= Sight.Veil(me, new Block(o.model, o.At, o.yaw), o.y - p.y);
             if (Sight.Lost(veil)) say(Flaw.Kind.Hidden, door, $"davanti all'ingresso di {Called(p)} c'è un altro edificio, che lo copre");
         }
+
+        /// <summary>Si va dappertutto comodi: per terra niente in mezzo, salite che si salgono, strade che non girano al largo, e acqua abbastanza sotto le navi.</summary>
+        static void Passable(Land land, Action<Flaw.Kind, Pt, string> say)
+        {
+            foreach (var p in land.props)
+                if (p.kind is PropKind.Barrels or PropKind.Stump && land.OnPath(p.At, p.trunk * 0.5)) say(Flaw.Kind.Litter, p.At, p.kind == PropKind.Barrels ? "una botte sta in mezzo a una via" : "un ceppo sta in mezzo a una via");
+            foreach (var (path, wide) in land.Ways)
+            {
+                var course = new Course(path);
+                double worst = 0, before = land.Ground(course.At(0).at); var where = path[0];
+                for (var s = 0.5; s < course.length; s += 0.5)
+                {
+                    var at = course.At(s).at; var y = land.Ground(at);
+                    if (Math.Abs(y - before) > worst) (worst, where) = (Math.Abs(y - before), at);
+                    before = y;
+                }
+                if (worst > Climb) say(Flaw.Kind.Steep, where, $"una via sale di {worst:0.0} metri in mezzo metro");
+            }
+            foreach (var q in land.quarters)
+            {
+                var least = double.PositiveInfinity;
+                for (var out_ = 0.0; out_ <= 60; out_ += 3) for (var side = -4.0; side <= 4; side += 4) least = Math.Min(least, -land.Ground(q.At(-9 - out_, side)));
+                if (least < Draught) say(Flaw.Kind.Shallow, q.port.dock, $"davanti al molo di {q.port.name} ci sono solo {Math.Max(0, least):0.0} metri d'acqua");
+                var gate = q.At(18.6, 1);
+                void Far(string from, Pt a, string to, Pt b)
+                {
+                    var straight = M.Distance(a, b);
+                    var walked = Trails.Measure(land.walks.Path(land.obstacles.Free(a, Land.Elbows), land.obstacles.Free(b, Land.Elbows)));
+                    if (walked > straight * 3 && walked - straight > 15) say(Flaw.Kind.Detour, a, $"{from} {to} si fanno {walked:0} metri, in linea d'aria sono {straight:0}");
+                }
+                foreach (var h in land.Homes(q))
+                {
+                    var door = Land.DoorOf(h, q.port.owner, 1.3);
+                    Far("da una casa", door, "alla piazza", gate);
+                    if (q.depot != null) Far("da una casa", door, "al magazzino", q.depot.yard);
+                }
+                if (q.depot != null) Far("dal molo", q.At(6, 0), "al magazzino", q.depot.yard);
+            }
+        }
+        /// <summary>Quanto può salire una via in mezzo metro, e quanta acqua serve a una nave.</summary>
+        const double Climb = 0.9, Draught = 1.2;
 
         static bool Walkable(Land land, Pt a, Pt b)
         {
