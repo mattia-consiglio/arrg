@@ -279,6 +279,15 @@ namespace Arrg.Regole.Isole
             return null;
         }
 
+        /// <summary>C'è lì accanto un carretto che non va avanti per colpa sua?</summary>
+        internal bool Halts(Person p)
+        {
+            foreach (var body in bodies)
+                if (body is Wagon w && !w.Hidden && !w.Parked && (w.Idle > 1 || w.stuck > 1))
+                    foreach (var d in w.discs) if (M.Hypot(p.x - d.x, p.z - d.z) < d.r + 0.8) return true;
+            return false;
+        }
+
         /// <summary>Andando dritti da qui a lì si finirebbe contro un carretto?</summary>
         internal bool Carted(Pt a, Pt b)
         {
@@ -354,7 +363,7 @@ namespace Arrg.Regole.Isole
                     var dx = to.x - d.x;
                     var dz = to.z - d.z;
                     // Chi ha cominciato a passare di stretta misura finisce: fermarsi a ogni passo lascerebbe l'altro stretto per minuti.
-                    var sum = me is Wagon slow && (me.stuck > 1.5 || slow.Idle > 6) && body is Person || me is Person q && q.Jammed > 3 && body is Wagon w && (w.Parked || (w.Still || w.stuck > 5) && q.Jammed > 8) ? from.core + d.core + (me is Wagon c && c.Idle > 8 ? -0.1 : 0.06) : from.r + d.r;
+                    var sum = me is Wagon slow && (me.stuck > 1.5 || slow.Idle > 6) && body is Person || me is Person q && q.Jammed > 3 && body is Wagon w && (w.Parked || (w.Still || w.stuck > 5) && q.Jammed > 8) ? from.core + d.core + (me is Wagon c && c.Idle > 8 ? -0.1 : me is Person stretto && stretto.Jammed > 20 ? -0.3 /* chiuso da tempo tra il carro e un muro: meglio che si strusci fuori piuttosto che restarci per giorni */ : 0.06) : from.r + d.r;
                     if (dx >= sum || dx <= -sum || dz >= sum || dz <= -sum) continue;
                     var far = M.Hypot(dx, dz);
                     if (far >= sum) continue;

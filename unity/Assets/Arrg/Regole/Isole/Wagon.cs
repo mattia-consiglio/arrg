@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Arrg.Regole.Isole
 {
@@ -106,7 +107,9 @@ namespace Arrg.Regole.Isole
         /// <summary>Prima del buio non arriverebbe alla prossima fermata: resta qui.</summary>
         bool Late => daylight > 0 && daylight < Need;
         /// <summary>Quanta luce serve per arrivare alla prossima fermata con un po' di soste, e mettersi al coperto poco dopo il tramonto.</summary>
-        double Need => ToStop / Speed * 1.15 + (Array.Exists(barns, n => n != null) ? Math.Max(45, 25 + Math.Max(barns[0]?.into.length ?? 0, barns[1]?.into.length ?? 0) / Speed) : 30);
+        double Need => ToStop / Speed * 1.15 + (Array.Exists(barns, n => n != null) ? Math.Max(45, 25 + Math.Max(barns[0]?.into.length ?? 0, barns[1]?.into.length ?? 0) / Speed) : 30) + Math.Max(0, rivals - 1) * 45;
+        /// <summary>Quanti altri carretti passano dallo stesso tratto stretto: ci si passa uno per volta, e la sera chi è terzo in fila deve partire prima.</summary>
+        int rivals;
         /// <summary>Al mattino è già troppo tardi per uscire: il giro finirebbe al buio.</summary>
         internal bool Tardy => daylight > 0 && daylight < Need + 20;
         /// <summary>Per oggi ha finito: chi guida può andare a casa.</summary>
@@ -298,6 +301,7 @@ namespace Arrg.Regole.Isole
             // Tra porti di bandiere diverse non si commercia.
             if (!started)
             {
+                rivals = turns.zones.ConvertAll(z => z.parts.Exists(p => p.course == course) ? others.FindAll(o => o != this && z.parts.Exists(p => p.course == o.course)).Count : 0).DefaultIfEmpty(0).Max();
                 // Chi cammina prende posto al primo passo: se il carretto si trova addosso a qualcuno comincia poco più avanti.
                 started = true;
                 for (var i = 0; i < 24 && !crowd.Untouched(this) && turns.Vacant(this, course, at + 1 + Tail, at + 1 + Nose); i++) { at = (at + 1) % course.length; Trace(); }
@@ -481,7 +485,7 @@ namespace Arrg.Regole.Isole
         /// <summary>È chiuso in magazzino: da fuori non si vede.</summary>
         public bool Hidden => phase == Phase.Away || phase == Phase.Opening || phase == Phase.Ready || phase == Phase.Closing && beat < Swing;
         /// <summary>Sta varcando la porta del magazzino proprio adesso.</summary>
-        internal bool Arriving => phase == Phase.In && crowd.At(nest.depot).barn == this && way.length - along < 10 && beat < 120;
+        internal bool Arriving => phase == Phase.Home || phase == Phase.Shutting || phase == Phase.In && crowd.At(nest.depot).barn == this && way.length - along < 10 && beat < 120;
         /// <summary>Quanto è più alto del terreno il pavimento sotto un suo punto: conta solo quando sale la rampa del magazzino.</summary>
         public double Lift(Pt p) => phase != Phase.Road ? nest.depot.Rise(p) : 0;
         internal Depot Housed => phase != Phase.Road ? nest.depot : null;
@@ -527,6 +531,8 @@ namespace Arrg.Regole.Isole
                 case Phase.In:
                     if (gate.barn == null) gate.barn = this;
                     // Un altro è entrato prima di lui: aspetta un po' indietro che abbia chiuso.
+                    // E se le due strade si uniscono prima, si ferma prima dell'incrocio: arrivandoci insieme si incastrerebbero.
+                    if (gate.barn != this && Yields(others, gate.barn)) { run = 0; return 0; }
                     if (gate.barn != this) return way.length - along > 15 && Roll(dt, way.length - along - 14) is double near ? near : 0;
                     gate.open = way.length - along < 16;
                     if (Roll(dt, way.length - along) is double speed && way.length - along > 0.01) return speed;
@@ -606,11 +612,11 @@ namespace Arrg.Regole.Isole
             }
         }
         /// <summary>Nei prossimi metri c'è la strada di uno che sta entrando in magazzino o ne sta uscendo? Chi c'è già sopra va avanti e la libera.</summary>
-        bool Yields(List<Wagon> others)
+        bool Yields(List<Wagon> others, Wagon only = null)
         {
             foreach (var o in others)
             {
-                if (o == this || !(o.phase == Phase.In || o.phase == Phase.Out && o.gone)) continue;
+                if (o == this || only != null && o != only || !(o.phase == Phase.In || o.phase == Phase.Out && o.gone)) continue;
                 bool Over(Pt p, double room)
                 {
                     for (var s = Math.Max(0, o.along + o.Tail - 1); s <= o.way.length; s += 0.9) { var q = o.way.At(s).at; if (M.Hypot(p.x - q.x, p.z - q.z) < room) return true; }

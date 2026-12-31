@@ -24,10 +24,10 @@ namespace Prove
                 var codice = ricette[i].Code;
                 var orologio = Stopwatch.StartNew();
                 var mondo = ricette[i].Draw();
-                Nota("- secondi per disegnare", orologio.Elapsed.TotalSeconds, codice);
+                Nota("+ secondi per disegnare", orologio.Elapsed.TotalSeconds, codice);
                 orologio.Restart();
                 var land = new Land(mondo.islands[0], mondo.ports);
-                Nota("- secondi per costruire", orologio.Elapsed.TotalSeconds, codice);
+                Nota("+ secondi per costruire", orologio.Elapsed.TotalSeconds, codice);
                 string Qui(Pt p) => $"{codice} {p.x:0},{p.z:0}";
                 foreach (var q in land.quarters)
                 {

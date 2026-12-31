@@ -180,14 +180,21 @@ namespace Arrg.Regole
         internal static int Wrong(Island isle, IEnumerable<Port> ports)
         {
             var info = Seas.Of(1);
-            var land = new Isole.Land(isle, ports.Select(model =>
+            var there = ports.Select(model =>
             {
                 var port = Seas.PortIn(model, info);
                 (port.id, port.islandId, port.dock, port.dockHeading, port.name) = (model.id, model.islandId, model.dock, model.dockHeading, "");
                 return port;
-            }).ToList());
-            // Un controllo nuovo non fa rifare le isole già nate: vale dalle regole con cui è arrivato.
-            return Isole.Inspector.Look(land).Count(f => f.kind != Isole.Flaw.Kind.Tree && Isole.Inspector.Since(f.kind) <= land.island.rules);
+            }).ToList();
+            var wrong = 0;
+            // Dalle regole 6 l'isola dev'essere giusta anche con le altre lavorazioni che i suoi porti possono imparare.
+            for (var k = 0; k == 0 || isle.rules >= 6 && there.Exists(p => p.crafts.Length > k); k++)
+            {
+                if (k > 0) foreach (var p in there) p.step = p.crafts[(k - (p.native == null ? 1 : 0)) % p.crafts.Length];
+                // Un controllo nuovo non fa rifare le isole già nate: vale dalle regole con cui è arrivato.
+                wrong += Isole.Inspector.Look(new Isole.Land(isle, there)).Count(f => f.kind != Isole.Flaw.Kind.Tree && Isole.Inspector.Since(f.kind) <= isle.rules);
+            }
+            return wrong;
         }
 
         /// <summary>Come è venuta un'isola: giusta subito, con i moli girati, o disegnata da capo.</summary>

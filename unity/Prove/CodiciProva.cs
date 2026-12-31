@@ -49,8 +49,8 @@ namespace Prove
                     if (i * 0.1 > fino - 1600 && i % 40 == 0) foreach (var p in folks.SelectMany(f => f.people)) { if (!storia.TryGetValue(p, out var l)) storia[p] = l = new List<string>(); l.Add($"{i * 0.1:0} {(p.hidden ? "dentro" : "")} ({p.x:0.0} {p.z:0.0}) {p.load.good} {p.Why}"); }
                     if (Math.Abs(i * 0.1 - fino + 0.5) < 0.01)
                     {
-                        var c = fine.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-                        var chi = folks.SelectMany(f => f.people).Where(p => !p.hidden).OrderBy(p => M.Hypot(p.x - c[0], p.z - c[1])).First();
+                        var chi = fine[0] == '#' ? folks[0].people[int.Parse(fine.Substring(1))] : null; // "#19": la persona 19 del primo paese
+                        if (chi == null) { var c = fine.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); chi = folks.SelectMany(f => f.people).Where(p => !p.hidden).OrderBy(p => M.Hypot(p.x - c[0], p.z - c[1])).First(); }
                         foreach (var riga in storia[chi]) Console.WriteLine(riga);
                     }
                 }
@@ -103,7 +103,7 @@ namespace Prove
             var r = vera != null ? null : Recipe.Read(codice, out _);
             if (r == null && vera == null) return codice + " non si legge";
             if (r != null && Environment.GetEnvironmentVariable("COMERA") == null) r.rules = Recipe.Generator;
-            var costa = vera != null ? Shore.Found(1, vera[0], true, null, null, Island.NewestRules) : Shore.Found(1, 1, true, null, r);
+            var costa = vera != null ? Shore.Found(1, vera[0], true, null, null, int.TryParse(Environment.GetEnvironmentVariable("REGOLE"), out var qr) ? qr : Island.NewestRules) : Shore.Found(1, 1, true, null, r);
             var terra = new Land(costa.islands[vera == null ? 0 : vera[1] - 1], costa.ports);
             if (Environment.GetEnvironmentVariable("SEGUI") is string segui) { Segui(terra, double.Parse(segui)); return ""; }
             var difetti = Inspector.Look(terra);

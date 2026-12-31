@@ -67,7 +67,10 @@ namespace Arrg.Regole.Isole
         /// <summary>Coordinate dal molo: quanto si entra nell'isola e quanto ci si sposta di lato.</summary>
         public Pt At(double inland, double side) => new Pt(port.dock.x - sin * (inland + 9) + cos * side, port.dock.z - cos * (inland + 9) - sin * side);
     }
-    public sealed class Annex { public Good good; public Pt spot; public double inland, side; }
+    public sealed class Annex
+    {
+        /// <summary>Che cosa vi si lavora adesso, e con che cosa è nato il porto. L'isola si dispone sempre sulla seconda: cambiare mestiere cambia la bottega, non il paese.</summary>
+        public Good good, born; public Pt spot; public double inland, side; }
     public sealed class Road { public Quarter a, b; public List<Pt> path; }
     public struct Home { public Pt at; public double inland, side, yaw; public int seed; }
 
@@ -338,6 +341,7 @@ namespace Arrg.Regole.Isole
             foreach (var q in quarters) Pave(q);
             if (!Tidier) foreach (var q in quarters) Obstruct(q);
             Connect();
+            if (Stowed) foreach (var q in quarters) if (q.port.step != null && q.port.native == null) Late(q);
             foreach (var q in quarters) Settle(q);
             foreach (var d in depots) Add(d.Model, d.spot, d.yaw, d.wide ? 5.6 : 4.8, 0.42, PropKind.Depot);
             PlantTrees();
@@ -448,6 +452,11 @@ namespace Arrg.Regole.Isole
             return q;
         }
 
+        Good Born(Port port) => Stowed && port.native != null ? port.native.to : port.step.to;
+        /// <summary>Le botteghe che potranno stare al posto della seconda lavorazione, per prima quella con cui il porto nasce.</summary>
+        Good[] Crafts(Quarter q) => Stowed && q.port.native != null && q.port.crafts?.Length > 0 ? q.port.crafts.Select(c => c.to).Distinct().ToArray() : new[] { Born(q.port) };
+        double Turn(Quarter q, Good good) => good == Good.Flour ? Downwind : q.yaw;
+
         /// <summary>Sceglie il posto della seconda lavorazione: all'asciutto e lontano dagli altri paesi.</summary>
         void PlaceAnnex(Quarter q)
         {
@@ -476,7 +485,7 @@ namespace Arrg.Regole.Isole
                 if (r > 0) break;
             }
             var at = q.At(best.Item1, best.Item2);
-            q.annex = new Annex { good = q.port.step.to, spot = at, inland = best.Item1, side = best.Item2 };
+            q.annex = new Annex { good = q.port.step.to, born = Born(q.port), spot = at, inland = best.Item1, side = best.Item2 };
             flats.Add(new Flat { x = at.x, z = at.z, r = AnnexRoom, site = true, port = q.port, quarter = q });
         }
 
@@ -504,7 +513,7 @@ namespace Arrg.Regole.Isole
                 {
                     var p = Facing(q.site, q.yaw, side, ahead);
                     var y = Ground(p);
-                    if (OnPath(p, 1.5) || OnRoad(p, 1.5) || bodies.Exists(b => b.Gap(p) < 1.6) || depots.Exists(d => d.Apron(p, 1.6)) || Coast(p.x, p.z).inland < 3) continue;
+                    if (OnPath(p, 1.5) || OnRoad(p, 1.5) || bodies.Exists(b => b.Gap(p) < 1.6) || depots.Exists(d => d.Apron(p, 1.6)) || yards.Exists(c => M.Hypot(c.x - p.x, c.z - p.z) < c.r + 1.5) || Coast(p.x, p.z).inland < 3) continue;
                     var flat = true;
                     for (var k = 0; k < 8 && flat; k++) flat = Math.Abs(Ground(new Pt(p.x + Math.Sin(k * 0.7854) * 1.3, p.z + Math.Cos(k * 0.7854) * 1.3)) - y) < 0.35;
                     if (flat) return p;
@@ -590,6 +599,32 @@ namespace Arrg.Regole.Isole
             return true;
         }
 
+        /// <summary>Una lavorazione imparata da un porto nato senza: la bottega trova posto dove ne è rimasto, e il resto del paese non si muove.</summary>
+        void Late(Quarter q)
+        {
+            var good = q.port.step.to;
+            var yaw = Turn(q, good);
+            foreach (var gap in new[] { 2.4, 1.2 })
+                foreach (var spot in annexes.Concat(moreAnnexes).Concat(Around((30, 0), 60)))
+                {
+                    if (spot.Item1 < 8) continue;
+                    var b = new Block(CraftOf(good), q.At(spot.Item1, spot.Item2), yaw);
+                    var yard = new Circle(Facing(b.at, yaw, 0, b.plan.front + 2.6), 2.6);
+                    if (!Fits(b, yard, gap) || b.plan.cells.Any(c => OnRoad(b.World(c), 1.2)) || quarters.Exists(o => o != q && M.Distance(o.At(18, 0), b.at) < M.Distance(q.At(18, 0), b.at))) continue;
+                    var y = Ground(b.at);
+                    if (b.plan.cells.Any(c => Math.Abs(Ground(b.World(c)) - y) > 1.2)) continue;
+                    q.annex = new Annex { good = good, born = good, spot = b.at, inland = spot.Item1, side = spot.Item2 };
+                    flats.Add(new Flat { x = b.at.x, z = b.at.z, r = AnnexRoom, site = true, port = q.port, quarter = q });
+                    pads.Add(new Pad { at = b.at, r = b.plan.reach + 0.3, y = y });
+                    Put(b, yard);
+                    solids.Add(new Circle(b.at, 5));
+                    alleys.Forget();
+                    Alley(Facing(b.at, yaw, 0, b.plan.front + 1.6), q.At(18.6, 1), 0.9);
+                    AddLane(b.at, Facing(b.at, yaw, 0, 5), 3.4);
+                    return;
+                }
+        }
+
         /// <summary>Il posto tenuto da parte per il magazzino.</summary>
         Block berth;
         /// <summary>Non c'è posto all'asciutto per il magazzino: ci si accontenta di uno spiazzo dove l'onda più grossa può arrivare.</summary>
@@ -643,17 +678,18 @@ namespace Arrg.Regole.Isole
             foreach (var q in quarters) if (q.port.shipyard) { var b = new Block("edifici/scalo1", q.At(q.slip, SlipSide), q.port.dockHeading); Put(b, new Circle(q.At(q.slip + 8, SlipSide), 1.5)); }
             foreach (var q in quarters)
             {
-                if (q.port.step == null) continue;
-                var (model, yaw) = (CraftOf(q.port.step.to), q.port.step.to == Good.Flour ? Downwind : q.yaw);
+                if (q.port.step == null || Stowed && q.port.native == null) continue;
+                var crafts = Crafts(q);
                 (double inland, double side) best = annexes[0];
                 var second = false;
                 foreach (var spot in annexes.Concat(moreAnnexes).Concat(Around((30, 0), 60)))
                 {
                     if (spot.Item1 < 8) continue;
-                    var b = new Block(model, q.At(spot.Item1, spot.Item2), yaw);
-                    if (!Fits(b, Ahead(b, yaw, 2.6), 2.4)) continue;
+                    var at = q.At(spot.Item1, spot.Item2);
+                    // Dalle regole 6 il posto va bene per ogni bottega che si potrà scegliere.
+                    if (!Array.TrueForAll(crafts, c => { var b = new Block(CraftOf(c), at, Turn(q, c)); return Fits(b, Ahead(b, Turn(q, c), 2.6), 2.4); })) continue;
                     // Chi porta il grano e ritira la farina sta davanti: lì l'onda non deve arrivare. Se non c'è di meglio, il primo posto dove ci sta.
-                    if (Hedged && new[] { -1.0, 1.1, 2.5 }.Any(s => { var p = Facing(b.at, yaw, s, 6.4); return Coast(p.x, p.z).inland < Swash + 0.8; }))
+                    if (Hedged && new[] { -1.0, 1.1, 2.5 }.Any(s => { var p = Facing(at, Turn(q, crafts[0]), s, 6.4); return Coast(p.x, p.z).inland < Swash + 0.8; }))
                     {
                         if (!second) best = spot;
                         second = true;
@@ -662,10 +698,9 @@ namespace Arrg.Regole.Isole
                     best = spot;
                     break;
                 }
-                q.annex = new Annex { good = q.port.step.to, spot = q.At(best.inland, best.side), inland = best.inland, side = best.side };
+                q.annex = new Annex { good = q.port.step.to, born = Born(q.port), spot = q.At(best.inland, best.side), inland = best.inland, side = best.side };
                 flats.Add(new Flat { x = q.annex.spot.x, z = q.annex.spot.z, r = AnnexRoom, site = true, port = q.port, quarter = q });
-                var body = new Block(model, q.annex.spot, yaw);
-                Put(body, Ahead(body, yaw, 2.6));
+                foreach (var c in crafts) { var body = new Block(CraftOf(c), q.annex.spot, Turn(q, c)); Put(body, Ahead(body, Turn(q, c), 2.6)); }
             }
             // Su un'isoletta con un porto solo il magazzino prende posto prima del resto: è il più grande, dopo non ci starebbe.
             if (Hedged && quarters.Count == 1)
@@ -940,7 +975,7 @@ namespace Arrg.Regole.Isole
             if (q.annex != null)
             {
                 // Dal lato della strada, passando davanti ai campi e non in mezzo.
-                var door = Tidier ? Facing(q.annex.spot, q.yaw, 0, Plan.Of(CraftOf(q.annex.good)).front + 1.6) : q.At(q.annex.inland - 6, q.annex.side);
+                var door = Tidier ? Facing(q.annex.spot, q.yaw, 0, Crafts(q).Max(c => Plan.Of(CraftOf(c)).front) + 1.6) : q.At(q.annex.inland - 6, q.annex.side);
                 var bend = q.At(21, Math.Sign(q.annex.side) * 13);
                 if (Tidier) Alley(door, q.At(18.6, 1), 0.9);
                 else { AddLane(q.At(18.6, 1), bend, 0.9); AddLane(bend, door, 0.9); }
@@ -985,7 +1020,7 @@ namespace Arrg.Regole.Isole
             if (q.port.shipyard) Solid(q.At(q.slip, SlipSide), 5.6);
             if (q.annex != null) Solid(q.annex.spot, 5);
             // Attorno alle forme della fonderia si gira: dentro c'è metallo rovente.
-            if (q.annex?.good == Good.Ingot) Solid(Facing(q.annex.spot, q.yaw, -2, 5), 3.2);
+            if (q.annex != null && Crafts(q).Contains(Good.Ingot)) Solid(Facing(q.annex.spot, q.yaw, -2, 5), 3.2);
             switch (q.work)
             {
                 case Work.Craft:

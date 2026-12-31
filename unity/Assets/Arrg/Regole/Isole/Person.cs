@@ -396,7 +396,7 @@ namespace Arrg.Regole.Isole
             var crowd = ground.Crowd;
             var walking = now.kind == Act.Kind.To;
             // Chi cammina ma da parecchio è sempre lì gira in tondo: prima si stringe un po' di più, poi lascia perdere.
-            if ((walking || now.gesture == Gesture.Push || now.kind != Act.Kind.Do && now.gesture == Gesture.None && now.each == null) && M.Distance(anchor, At) < 1.5) Jammed += dt; else { anchor = At; Jammed = 0; }
+            if ((walking || now.gesture == Gesture.Push || now.kind != Act.Kind.Do && now.gesture == Gesture.None && now.each == null) && M.Distance(anchor, At) < 1.5) Jammed += dt; else { anchor = At; Jammed = yielding = 0; }
             // A due passi dal posto in fila, con qualcuno in mezzo, si aspetta lì.
             if (now.near > 0 && Jammed > 3 && M.Distance(now.to, At) < 1.9) { Jammed = 0; Stop(); return aim; }
             if (walking && Jammed > 4 && spare <= 0 && act == now && crowd.Refuge(this, ground) is Pt refuge)
@@ -470,7 +470,8 @@ namespace Arrg.Regole.Isole
                 Stop();
                 retry.Clear();
                 // Ci ha già provato: per ora da qui non si esce, di solito perché un carretto chiude il passaggio. Aspetta fermo invece di fare avanti e indietro.
-                if (Jammed > 8) retry.Add(Act.Do(Gesture.Wait, 8));
+                // Se però quel carretto è fermo proprio per lui, aspettarsi a vicenda durerebbe per sempre: continua a cercare di sgusciare via.
+                if (Jammed > 8 && !crowd.Halts(this)) retry.Add(Act.Do(Gesture.Wait, 8));
                 retry.Add(now);
                 tight = 5;
                 // Si riparte da dove si è davvero, non dalla linea da cui ci si era scostati.
@@ -539,7 +540,7 @@ namespace Arrg.Regole.Isole
             else if (!walking && now.gesture != Gesture.None && now.gesture != Gesture.Push && stuck > 4)
                 // Qualcuno non si toglie da dove si deve lavorare: si smette, e si ricomincia altrove.
                 Stop();
-            else if (walking && act != null && crowd.Pressed(this, discs[0], out _, out _))
+            else if (walking && act != null && !(Jammed > 8 && crowd.Halts(this)) && crowd.Pressed(this, discs[0], out _, out _))
             {
                 // In una strettoia si torna indietro, si lascia passare e si riprova.
                 Stop();
@@ -595,6 +596,9 @@ namespace Arrg.Regole.Isole
         /// <summary>Spostato di lato da un carretto: tiene la sua strada e la riprende appena è passato.</summary>
         internal void Shift(Pt to) => Settle(course != null && act != null && act.kind != Act.Kind.Do ? Line : to, to);
 
+        /// <summary>Da quanto rimanda la partenza per fare posto, da quando si è mosso davvero l'ultima volta.</summary>
+        double yielding;
+
         /// <summary>Chi sta fermo senza attrezzi in mano fa posto a chi deve passare.</summary>
         void GiveWay(double dt, IGround ground)
         {
@@ -603,7 +607,8 @@ namespace Arrg.Regole.Isole
             {
                 // A ogni passaggio l'insistenza cala: così l'ultimo della catena non la rimanda indietro.
                 Insist(by - 0.25);
-                if (retry.Count > 0) left = Math.Max(left, 0.8);
+                // Aspettare che chi preme sia passato va bene, ma non per sempre: se preme un carretto fermo proprio per lui, ci riprova.
+                if (retry.Count > 0 && (yielding += dt) < 10) left = Math.Max(left, 0.8);
             }
             else if (!crowd.Yield(this, discs[0], out away)) return;
             var turn = Math.Atan2(away.x, away.z);

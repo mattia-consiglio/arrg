@@ -56,12 +56,27 @@ namespace Prove
             // Quanto è lontana ogni fermata dei carretti dal magazzino, e quanto ci mettono i facchini.
             var lontane = new List<double>(); var soste = new List<double>(); var piene = 0;
             Wagon.Left = (t, tutto) => { lock (soste) { soste.Add(t); if (tutto) piene++; } };
+            // CAMBIA=mio|loro|bottega: la partita riaperta dopo che un porto ha cambiato padrone o mestiere. L'isola dev'essere la stessa di prima, e senza difetti.
+            var cambia = Environment.GetEnvironmentVariable("CAMBIA");
+            int mossi = 0, giri = int.TryParse(Environment.GetEnvironmentVariable("GIRI"), out var gg) ? gg : 1;
+            Land Cambia(Land l, string nome)
+            {
+                string Dove(Land t) => string.Join(";", t.props.Where(p => p.kind != PropKind.Plant && p.kind != PropKind.Annex && p.kind != PropKind.Barrels && p.kind != PropKind.Rock).Select(p => $"{p.kind} {p.x:F2} {p.z:F2} {p.yaw:F2}"));
+                var prima = Dove(l);
+                var porti = l.quarters.Select(q => q.port).ToList();
+                foreach (var p in porti)
+                    if (cambia == "bottega") { if (p.crafts?.Length > 0) p.step = p.crafts[(Array.IndexOf(p.crafts, p.step) + giri) % p.crafts.Length]; }
+                    else p.owner = cambia == "mio" ? Owner.Player : Owner.Enemy;
+                var dopo = new Land(l.island, porti);
+                if (Dove(dopo) != prima) { if (System.Threading.Interlocked.Increment(ref mossi) <= 4) { string[] x = prima.Split(';'), y = Dove(dopo).Split(';'); Console.WriteLine($"  {nome}: non è più uguale, {x.Length} e {y.Length} cose; " + string.Join(" | ", x.Except(y).Take(3)) + " ora " + string.Join(" | ", y.Except(x).Take(3))); } }
+                return dopo;
+            }
             var orologio = System.Diagnostics.Stopwatch.StartNew();
             int sane = 0;
             Parallel.ForEach(giochi, new ParallelOptions { MaxDegreeOfParallelism = int.TryParse(Environment.GetEnvironmentVariable("INSIEME"), out var insieme) ? insieme : Math.Max(1, Environment.ProcessorCount - 4) }, v =>
             {
                 List<Flaw> f;
-                try { var l = v.terra(); foreach (var w in Wagon.Of(l, new Crowd())) lock (lontane) lontane.AddRange(w.Walks.Select(x => x.far)); f = Inspector.Look(l); if (secondi > 0) f.AddRange(Inspector.Live(l, secondi)); }
+                try { var l = v.terra(); if (cambia != null) l = Cambia(l, v.nome); foreach (var w in Wagon.Of(l, new Crowd())) lock (lontane) lontane.AddRange(w.Walks.Select(x => x.far)); f = Inspector.Look(l); if (secondi > 0) f.AddRange(Inspector.Live(l, secondi)); }
                 catch (Exception e) { lock (conti) { bene = false; Console.WriteLine("ERRORE " + v.nome + " " + e); } return; }
                 lock (conti)
                 {
@@ -75,8 +90,9 @@ namespace Prove
             lontane.Sort(); soste.Sort();
             if (lontane.Count > 0) Console.WriteLine($"fermate {lontane.Count}, senza magazzino {lontane.Count(x => x < 0)}, a più di {Wagon.Carry} metri {lontane.Count(x => x > Wagon.Carry)}; a metà {lontane[lontane.Count / 2]:0.0} m, la peggiore su dieci {lontane[lontane.Count * 9 / 10]:0.0} m");
             if (soste.Count > 0) Console.WriteLine($"stalle: fermate piccole {Barn.Tally[0]}, grandi {Barn.Tally[1]}, non si entra {Barn.Tally[2]}, non si esce {Barn.Tally[3]}, buone {Barn.Tally[4]}; notti {Barn.Tally[5]}, mattine {Barn.Tally[6]}");
-            Console.WriteLine($"soste {soste.Count}, complete {piene}; a metà {soste[soste.Count / 2]:0} s, la peggiore su dieci {soste[soste.Count * 9 / 10]:0} s");
+            if (soste.Count > 0) Console.WriteLine($"soste {soste.Count}, complete {piene}; a metà {soste[soste.Count / 2]:0} s, la peggiore su dieci {soste[soste.Count * 9 / 10]:0} s");
             foreach (var c in conti.OrderByDescending(c => c.Value)) { Console.WriteLine($"  {Inspector.NameOf(c.Key)}: {c.Value} isole"); foreach (var e in esempi[c.Key]) Console.WriteLine("      " + e); }
+            if (cambia != null) Console.WriteLine($"isole che cambiano forma: {mossi}");
             Console.WriteLine(bene ? "TUTTO BENE" : "FALLITO");
         }
     }

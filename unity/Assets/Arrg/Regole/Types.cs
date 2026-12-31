@@ -340,6 +340,8 @@ namespace Arrg.Regole
         public Turns turns;
         /// <summary>Passaggio successivo della filiera, più lento: si costruisce a parte e lavora sul posto.</summary>
         public Step step;
+        /// <summary>Il passaggio successivo con cui il porto nasce, null se nasce senza.</summary>
+        public Step native;
         /// <summary>Tutto ciò che si può scegliere come passaggio successivo, per primo quello con cui il porto nasce.</summary>
         public Step[] crafts;
         /// <summary>Secondi prima che la lavorazione appena scelta cominci, 0 se è pronta.</summary>

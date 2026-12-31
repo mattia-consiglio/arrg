@@ -151,6 +151,7 @@ namespace Arrg.Regole
             }
             OpenMarket(port);
             port.crafts = CraftsOf(port);
+            port.native = port.step;
             port.defence = new Defence(port.defence.level + sea.rise, port.defence.towers, port.defence.ships);
             port.shelf = Ammo.ShelfSize(port);
             port.income = M.Round(port.income * (1 + sea.rise / 10.0));

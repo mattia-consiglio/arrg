@@ -195,8 +195,8 @@ namespace Arrg.Regole.Isole
             Hire(Idle, Trade.None, true);
             for (var i = 0; i < 2; i++) Hire(me => Play(me), Trade.Child);
             Hire(null, Trade.Watch, false);
-            // Ma non più di quanti ne possono dormire nelle case.
-            for (var i = 0; i < land.island.crowd && people.Count < houses.Count * 22; i++) Hire(Idle, Trade.None, i % 2 == 0);
+            // Ma non più di quanti ne possono dormire nelle case: dalla porta si passa uno per volta, e in troppi qualcuno non esce mai.
+            for (var i = 0; i < land.island.crowd && people.Count < houses.Count * 9; i++) Hire(Idle, Trade.None, i % 2 == 0);
             // Tre facchini per i carretti, dove un carretto si ferma: un pezzo a testa.
             if (quarter.depot != null && Wagon.Serves(land, quarter)) 
             {
@@ -574,7 +574,7 @@ namespace Arrg.Regole.Isole
             {
                 // Ognuno si sveglia con i suoi tempi.
                 me.indoors = true;
-                yield return Act.Inside(1 + me.luck * 14, () => !Rest(me) && Vacant(home));
+                yield return Act.Inside(1 + me.luck * 14, () => !Rest(me) && !Yields(me, home) && Vacant(home));
                 foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
                 me.outs++;
                 me.sortie = clock;
@@ -701,6 +701,17 @@ namespace Arrg.Regole.Isole
                 if (!w.Manned) w.Man();
                 me.Place(home.inner, home.y);
             }
+        }
+
+        /// <summary>In casa c'è qualcuno pronto a uscire che è rimasto dentro più giorni di lui? Allora tocca a quello: dalla porta si passa uno per volta.</summary>
+        bool Yields(Person me, House home)
+        {
+            for (var i = 0; i < people.Count; i++)
+            {
+                var o = people[i];
+                if (o != me && houses[i % houses.Count] == home && o.hidden && o.indoors && o.outs < me.outs && !o.ended && o.trade != Trade.Watch && o.trade != Trade.Carter) return true;
+            }
+            return false;
         }
 
         /// <summary>Si può uscire: davanti non c'è nessuno, e nessuno sta per entrare.</summary>
@@ -1077,7 +1088,13 @@ namespace Arrg.Regole.Isole
             if (!hour.work) { foreach (var a in Idle(me)) yield return a; yield break; }
             Sheaf sheaf = null;
             foreach (var s in sheaves) if (!s.taken && (sheaf == null || M.Distance(s.at, me.At) < M.Distance(sheaf.at, me.At))) sheaf = s;
-            if (sheaf == null) { yield return Act.Do(Gesture.Wait, 3); yield break; }
+            if (sheaf == null)
+            {
+                // Appena uscito di casa non aspetta i covoni davanti alla porta: chi deve ancora uscire a mietere resterebbe chiuso dentro, e i covoni non arriverebbero mai.
+                var near = houses.Exists(h => M.Distance(h.door, me.At) < 2.6) && crops.Count > 0 ? crops.OrderBy(c => M.Distance(c.World(c.Margin(Nearer(me, c))), me.At)).First() : null;
+                if (near != null) yield return Act.To(near.World(near.Margin(Nearer(me, near))));
+                yield return Act.Do(Gesture.Wait, 3); yield break;
+            }
             sheaf.taken = true;
             var crop = sheaf.crop;
             var edge = crop.Margin(sheaf.local.x * 2 < crop.area.x0 + crop.area.x1 ? -1 : 1);
