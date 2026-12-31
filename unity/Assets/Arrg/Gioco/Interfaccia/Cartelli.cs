@@ -350,6 +350,13 @@ namespace Arrg.Gioco
                 if (!gioco.vision.Knows(p.dock)) continue;
                 var dove = Sul(p.dock, 7);
                 if (!Vicino(dove)) continue;
+                // Con una nave al molo il nome del porto sta sopra quello della nave, non in mezzo.
+                foreach (var n in gioco.world.ships)
+                {
+                    if (n.category == Category.Tower || n.IsBeast || M.Distance(n.At, p.dock) > 60 || !gioco.Sees(n)) continue;
+                    var sua = Sul(n.At, (float)Data.ShipLength(n.level) * .95f);
+                    if (Mathf.Abs(sua.x - dove.x) < 130 && Mathf.Abs(sua.y - dove.y) < 46) dove.y = sua.y - 46;
+                }
                 var c = Prendi("p" + p.id, p.owner == Owner.Player ? "porto mio insegna" : "porto nemico insegna");
                 Icona(c, null);
                 Scrivi(c.nome, p.name);

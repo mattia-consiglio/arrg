@@ -255,7 +255,11 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .verticale .messaggio { max-width: 88%; }
 .verticale .assedio { top: 290px; }
 .verticale .bottino { right: 8px; top: 88px; }
-.verticale .scheda { left: 0; right: 0; translate: 0 0; top: 12%; bottom: 0; width: auto; max-width: 100%; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.verticale .catena { flex-wrap: nowrap; }
+.verticale .anello { flex-shrink: 1; min-width: 0; }
+.verticale .anello Label { white-space: normal; }
+.verticale .freccia { flex-shrink: 0; max-width: 74px; }
+.verticale .scheda { left: 0; right: 0; translate: 0 0; top: 17%; bottom: 0; width: auto; max-width: 100%; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .verticale .velo .scheda { top: 25%; }
 .verticale .linguette { width: 100%; margin-top: 4px; }
 .verticale .testata > .chiudi { position: absolute; right: 4px; top: 4px; }
@@ -370,5 +374,5 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .pulsanti { flex-direction: row; flex-wrap: wrap; }
 .pulsanti > .pulsante { margin: 2px; min-height: 38px; padding: 2px 10px; }
 .scheda.isola .a-capo > .nome { min-width: 170px; }
-.conto { position: absolute; left: 0; right: 0; top: 18%; align-items: center; }
+.alla-rovescia { position: absolute; left: 0; right: 0; top: 18%; align-items: center; }
 .numerone { font-size: 96px; -unity-font-style: bold; color: #fff4d6; -unity-text-outline-width: 2px; -unity-text-outline-color: #3a2413; }

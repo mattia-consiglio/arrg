@@ -615,7 +615,8 @@ namespace Arrg.Regole.Isole
             {
                 // Ognuno si sveglia con i suoi tempi.
                 me.indoors = true;
-                yield return Act.Inside(1 + me.luck * 14, () => !Rest(me) && !Yields(me, home) && Vacant(home));
+                // Al mattino si esce un po' per volta, più scaglionati dove si è in tanti, e nessuno esce mentre al magazzino c'è già la fila.
+                yield return Act.Inside(1 + me.luck * Math.Max(14, people.Count * 1.2), () => !Rest(me) && !Yields(me, home) && Vacant(home) && (quarter.depot == null || Crowd.Awake(Crowd.At(quarter.depot).line) + people.Count(p => p != me && p.outs > 0 && !p.indoors && clock - p.sortie < 12) < 5));
                 foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
                 me.outs++;
                 me.sortie = clock;

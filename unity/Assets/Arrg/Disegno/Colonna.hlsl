@@ -7,7 +7,7 @@ float4 Caso(float3 p) { float4 q = frac(p.xyzx * float4(.1031, .103, .0973, .109
 struct Getto { bool vivo; float2 p, fuori, lungo; float t, spinta, larga, grossa, forza, seme, apre; };
 Getto Colonna(float4 r) {
     Getto c = (Getto)0; c.fuori = float2(sin(r.z), cos(r.z)); c.lungo = float2(c.fuori.y, -c.fuori.x); float4 h = Caso(float3(7, r.xy)); if (r.w <= .35 || h.z > .62) return c; // poche e larghe: tante una sull'altra diventerebbero un muro bianco
-    c.p = r.xy + c.lungo * (h.y - .5); float giro = GiroV(c.p) + .1, numero = floor(giro); c.grossa = Grossa(c.p, numero - 1); float4 g = Caso(float3(311, numero % 977, r.x + r.y));
+    c.p = r.xy + c.lungo * (h.y - .5); float giro = GiroV(c.p) + .17, numero = floor(giro); c.grossa = Grossa(c.p, numero - 1); float4 g = Caso(float3(311, numero % 977, r.x + r.y));
     c.t = frac(giro) / GIRI_AL_SECONDO - g.w * .3; c.vivo = g.x < .62 + c.grossa * .38; c.forza = .74 + .4 * c.grossa; c.spinta = (5 + 2.6 * g.y) * c.forza; c.larga = (1.5 + g.z) * (.8 + .4 * c.grossa); c.seme = g.x * 37 + numero % 97 * .37; c.apre = .35 + 1.1 * g.z; return c;
 }
 /// Quanto spinge a u metà larghezze dal centro: una cupola, più bassa ai lati.

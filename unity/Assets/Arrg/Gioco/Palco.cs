@@ -90,7 +90,7 @@ namespace Arrg.Gioco
                 var k = (int)g;
                 return Mathf.Lerp(sagoma[k & 31], sagoma[k + 1 & 31], g - k);
             }), 1);
-            return Matrix4x4.TRS(Posto.Di(Centro), Posto.Giro(0), Vector3.one);
+            return Matrix4x4.TRS(Posto.Di(Centro, -Navi.Sotto(m)), Posto.Giro(0), Vector3.one);
         }
 
         /// <summary>Quanto dista la riva da ogni punto del mare, per le onde e la schiuma. Senza bordo è mare aperto.</summary>

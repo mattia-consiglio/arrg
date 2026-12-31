@@ -66,7 +66,7 @@ namespace Arrg.Regole.Isole
         /// <summary>Dietro c'è un altro carretto che aspetta da un po': si finisce ciò che è già in mano e si riparte, anche a mezzo carico.</summary>
         bool hasty;
         internal bool Claim() { if (closed || settled || count - leaving <= 0) return false; leaving++; return true; }
-        internal bool Wanting => !closed && (!settled && count - leaving > 0 || !hasty && (settled ? count : fresh) + coming < Most);
+        internal bool Wanting => !closed && !(Late && waited > 90 && leaving + coming == 0) /* i facchini hanno smesso: non arriva più niente */ && (!settled && count - leaving > 0 || !hasty && (settled ? count : fresh) + coming < Most);
         internal void Unclaim() => leaving--;
         /// <summary>Manca un pezzo nuovo che nessuno sta già portando?</summary>
         internal bool Promise() { if (closed || hasty || (settled ? count : fresh) + coming >= Most) return false; coming++; return true; }

@@ -130,7 +130,7 @@ namespace Arrg.Gioco
         }
 
         /// <summary>Forge e camini si accendono a mattina prestissimo e di notte sono spenti.</summary>
-        public bool FuochiAccesi => Ora >= 4.5f && Ora < 21;
+        public bool FuochiAccesi => Ora >= 6 && Ora < 21;
 
         /// <summary>Le luci che si muovono con la gente.</summary>
         public List<(Vector3 posto, float area)> mobili;

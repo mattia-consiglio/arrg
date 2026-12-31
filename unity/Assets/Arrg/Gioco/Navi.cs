@@ -14,7 +14,7 @@ namespace Arrg.Gioco
         /// <summary>Come sta muovendosi una nave adesso.</summary>
         public sealed class Moto
         {
-            public float colpo, slancio, piega, prua, fase, rotta, bracciata, avanti, volge, secondi = -1, sparo = -9, scarica, spruzzo, visibile = 1;
+            public float colpo, slancio, piega, prua, fase, rotta, bracciata, sotto, avanti, volge, secondi = -1, sparo = -9, scarica, spruzzo, visibile = 1;
             public bool guardia;
             public Matrix4x4 dove = Matrix4x4.identity;
             public float scala = 1;
@@ -159,6 +159,8 @@ namespace Arrg.Gioco
         /// <summary>Chi si lancia contro la nave invece di restarle accanto.</summary>
         static bool Corre(Style s) => s == Style.Ram || s == Style.Bite;
 
+        /// <summary>Quanto sta sott'acqua un mostro che nuota: dello squalo si vedono le pinne, il dorso e la testa. Per mordere viene su.</summary>
+        public static float Sotto(Modello m) => m.nome == "mostri/squalo1" ? 1.7f : 0;
         void Nuota(Ship nave, Modello modello, Moto m, float scala, float dt, float svolta, Folla folla, Acqua acqua, Cielo cielo, bool vicino)
         {
             var t = ora + m.fase;
@@ -188,10 +190,11 @@ namespace Arrg.Gioco
             m.avanti += (avanti - m.avanti) * Posto.Passo(dt, 7);
             m.volge += (volge - m.volge) * Posto.Passo(dt, 6);
             m.prua += ((secondi >= 0 ? 0 : fase == Phase.Aim ? -.09f : 0) - m.prua) * Posto.Passo(dt, 7);
+            m.sotto += ((secondi >= 0 ? 0 : Sotto(modello)) - m.sotto) * Posto.Passo(dt, 4);
             var calmo = secondi >= 0 ? .35f : 1;
             var rotta = nave.heading + m.volge + (carica ? 0 : Mathf.Sin(t * .7f) * .05f * calmo) + scuote;
             var qui = new Pt(nave.x + Math.Sin(rotta) * m.avanti, nave.z + Math.Cos(rotta) * m.avanti);
-            m.dove = Matrix4x4.TRS(Posto.Di(qui, Mathf.Sin(t * 1.1f) * .35f * calmo), Posto.Giro(rotta, Mathf.Sin(t * .8f) * .04f * calmo + m.prua + m.colpo, Mathf.Sin(t * .9f + 1) * .05f * calmo + scuote), Vector3.one * scala);
+            m.dove = Matrix4x4.TRS(Posto.Di(qui, Mathf.Sin(t * 1.1f) * .35f * calmo - m.sotto * scala), Posto.Giro(rotta, Mathf.Sin(t * .8f) * .04f * calmo + m.prua + m.colpo, Mathf.Sin(t * .9f + 1) * .05f * calmo + scuote), Vector3.one * scala);
             if (secondi >= 0) folla.Anima(attacco, m.dove, scala, attacco.Momento(secondi)); else folla.Anima(modello, m.dove, scala, m.bracciata);
             if (vicino)
             {

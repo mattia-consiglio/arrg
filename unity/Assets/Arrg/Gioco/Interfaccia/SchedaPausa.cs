@@ -20,7 +20,7 @@ namespace Arrg.Gioco
         }
 
         /// <summary>Tre, due, uno: il tempo di ritrovare la propria nave prima che ricomincino a sparare.</summary>
-        Nodo Conto() => riparte > 0 ? D("conto", T(Mathf.Clamp(Mathf.CeilToInt(riparte - Time.unscaledTime), 1, 3).ToString(), "numerone")) : null;
+        Nodo Conto() => riparte > 0 ? D("alla-rovescia", T(Mathf.Clamp(Mathf.CeilToInt(riparte - Time.unscaledTime), 1, 3).ToString(), "numerone")) : null;
 
         void SeguiPausa()
         {

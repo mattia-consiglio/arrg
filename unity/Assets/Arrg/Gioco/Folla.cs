@@ -236,7 +236,7 @@ namespace Arrg.Gioco
                 {
                     var materia = l.materie[k];
                     if (materia == Materia.Brace && !brace) continue;
-                    var rp = new RenderParams(Di(materia, g.a != null, g.modello.pose, g.livello >= 2 && Leggere))
+                    var rp = new RenderParams(Di(materia, g.a != null, g.modello.pose, g.livello >= 3 && Leggere))
                     {
                         worldBounds = dove, receiveShadows = true, matProps = g.blocco,
                         shadowCastingMode = ombre && grande && materia != Materia.Luce && materia != Materia.Brace ? ShadowCastingMode.On : ShadowCastingMode.Off,
