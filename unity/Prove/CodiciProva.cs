@@ -108,7 +108,7 @@ namespace Prove
             if (Environment.GetEnvironmentVariable("SEGUI") is string segui) { Segui(terra, double.Parse(segui)); return ""; }
             var difetti = Inspector.Look(terra);
             var mezzi = new List<Flaw>();
-            difetti.AddRange(Inspector.Live(terra, Inspector.WholeDay + (giorni - 1) * Monsters.Day, null, mezzi));
+            difetti.AddRange(Inspector.Live(terra, double.TryParse(Environment.GetEnvironmentVariable("SECONDI"), out var secondi) ? secondi : Inspector.WholeDay + (giorni - 1) * Monsters.Day, null, mezzi));
             var carri = Wagon.Of(terra, new Crowd());
             return $"{(r == null ? codice : r.Code)}: {terra.quarters.Count} porti ({r?.Left ?? 0} non ci stavano), carretti {carri.Count}, difetti {difetti.Count}, mezzi difetti {mezzi.Count}, blocchi {terra.crags.Count}\n" + string.Join("", difetti.Concat(mezzi.Take(4)).Select(f => $"   {f.after:0} {Inspector.NameOf(f.kind)} ({f.at.x:0}, {f.at.z:0}): {f.text}\n"));
         }

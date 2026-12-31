@@ -307,6 +307,8 @@ namespace Arrg.Regole.Isole
             if (phase == Phase.Road && Nest != null)
             {
                 gaveUp += dark ? dt : 0;
+                // Il buio passato per strada non conta: chi arriva tardi alla fermata prova lo stesso a mettersi al coperto.
+                if (halted < Rest) gaveUp = Math.Min(gaveUp, 30);
                 if (Done && gaveUp < 90) Enter();
                 // Sulla strada per entrare c'è uno fermo ad aspettare proprio lui: non si sbloccherebbero più. Va avanti con il giro ed entra dall'altra parte.
                 if (Sheltered && phase == Phase.Road && Manned && halted > Rest && hand <= 0 && (dark || Late) && Joining(Spot(0)) is var into && into >= 0 && !Unhindered(Nest.into, into + 2) && inTheWay.phase == Phase.Road && (inTheWay.halted < 0 && inTheWay.run == 0 || inTheWay.halted > Rest && inTheWay.inTheWay == this)) hampered += dt;

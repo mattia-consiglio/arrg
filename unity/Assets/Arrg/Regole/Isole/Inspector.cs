@@ -373,7 +373,7 @@ namespace Arrg.Regole.Isole
             foreach (var f in folks)
             {
                 foreach (var p in f.people)
-                    if (p.trade != Trade.Carter && (p.rounds == 0 || p.backs < Math.Max(1, nights) || p.outs < Math.Max(1, nights))) Say(Flaw.Kind.Idle, p.At, $"una persona di {f.quarter.port.name} in un giorno intero ha finito {p.rounds} giri di lavoro, è uscita {p.outs} volte e rientrata {p.backs}" + (explain ? $" notti {nights}, n. {f.people.IndexOf(p)}" : "") + Why(p));
+                    if (p.trade != Trade.Carter && (p.rounds == 0 || p.backs < Math.Max(1, nights) - (p.trade == Trade.Watch && !p.hidden ? 1 : 0) /* il guardiano finisce all'alba: può essere ancora per strada */ || p.outs < Math.Max(1, nights))) Say(Flaw.Kind.Idle, p.At, $"una persona di {f.quarter.port.name} in un giorno intero ha finito {p.rounds} giri di lavoro, è uscita {p.outs} volte e rientrata {p.backs}" + (explain ? $" notti {nights}, n. {f.people.IndexOf(p)}" : "") + Why(p));
                 foreach (var h in f.houses) if (!h.used && f.people.Count >= f.houses.Count) Say(Flaw.Kind.Idle, h.door, $"in un giorno intero nessuno è uscito da una casa di {f.quarter.port.name}");
                 if (f.quarter.depot != null && f.people.Sum(p => p.carried) == 0) Say(Flaw.Kind.Idle, f.quarter.depot.yard, $"in un giorno intero nessuno ha portato niente al magazzino di {f.quarter.port.name}");
             }
