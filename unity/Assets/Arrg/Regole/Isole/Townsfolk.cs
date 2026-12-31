@@ -318,7 +318,7 @@ namespace Arrg.Regole.Isole
             var from = land.obstacles.Away(a, Land.Elbows + 0.02);
             var to = land.obstacles.Free(b, Land.Elbows);
             // Un angolino tra uno scoglio e la fonte può avere un'uscita più stretta delle caselle con cui si cerca la strada: chi non riesce ad andarsene la cerca passo per passo.
-            if (who.Jammed > 8 && land.walks.Penned(from) && Wriggle(a, who) is List<Pt> out_)
+            if ((who.Jammed > 8 || who.Pent > 12) && land.walks.Penned(from) && Wriggle(a, who) is List<Pt> out_)
             {
                 var away = out_[out_.Count - 1];
                 out_.AddRange(Passable(land.walks.Path(away, to, who.Taste, null, null), away, to, who, null, null).Skip(1));
@@ -334,7 +334,7 @@ namespace Arrg.Regole.Isole
             if (who.Jammed > 6) foreach (var p in people) if (p != who && !p.hidden && p.Busy && M.Distance(p.At, a) is var far && far < 5 && far > 0.8) (standing = standing ?? new List<(Pt, double)>()).Add((p.At, Math.Min(0.35 + Land.Elbows, far - 0.1)));
             var queued = Crowd.Queued(who, path);
             if (standing != null || queued != null) path = land.walks.Path(from, to, who.Taste, standing, queued);
-            if (who.Jammed > 8) path = Passable(path, from, to, who, standing, queued);
+            if (who.Jammed > 8 || who.Pent > 15) path = Passable(path, from, to, who, standing, queued);
             if (from.x != a.x || from.z != a.z) path.Insert(0, a);
             return path;
         }

@@ -111,7 +111,17 @@ namespace Arrg.Regole.Isole
         /// <summary>Quanti altri carretti passano dallo stesso tratto stretto: ci si passa uno per volta, e la sera chi è terzo in fila deve partire prima.</summary>
         int rivals;
         /// <summary>Al mattino è già troppo tardi per uscire: il giro finirebbe al buio.</summary>
-        internal bool Tardy => daylight > 0 && daylight < Need + 20;
+        internal bool Tardy => daylight > 0 && daylight < Math.Min(230, Need + 20 + Leg / Speed * 1.15);
+        /// <summary>Per chi sta ancora in magazzino: dalla porta alla prossima fermata.</summary>
+        double Leg
+        {
+            get
+            {
+                if (nest == null || phase == Phase.Road || phase == Phase.In) return 0;
+                double To(double s) { var g = (s - nest.join + course.length) % course.length; return g > 0.5 ? g : course.length; }
+                return Math.Min(To(stops[0]), To(stops[1]));
+            }
+        }
         /// <summary>Per oggi ha finito: chi guida può andare a casa.</summary>
         internal bool Retiring => Manned && (phase != Phase.Road ? phase == Phase.Home : (Nest != null || Sheltered) && gaveUp < 90 ? false : halted < 0 ? run == 0 && (dark || Late && (Waiting > 0 || queued) && held > (barring ? 60 : 25)) : halted > Rest && (dark || Late && (hand <= 0 && (!Wanting && leaving + coming == 0 || daylight < 50 + 40 * tailing))));
         /// <summary>In che paese dorme chi guida: quello della fermata, o il più vicino se la notte l'ha colto in coda per strada.</summary>

@@ -398,7 +398,9 @@ namespace Arrg.Regole.Isole
         {
             var crowd = ground.Crowd;
             var walking = now.kind == Act.Kind.To;
-            if (now.kind != Act.Kind.Do && now.each == null && M.Distance(corner, At) < 1.5) Pent += dt; else { corner = At; Pent = 0; }
+            // Una pausa tra un tentativo e l'altro non vuol dire esserne usciti.
+            if (now.each != null || M.Distance(corner, At) > 2.5) { corner = At; Pent = 0; }
+            else Pent = now.kind != Act.Kind.Do ? Pent + dt : Math.Max(0, Pent - dt * 0.3);
             // Chi cammina ma da parecchio è sempre lì gira in tondo: prima si stringe un po' di più, poi lascia perdere.
             if ((walking || now.gesture == Gesture.Push || now.kind != Act.Kind.Do && now.gesture == Gesture.None && now.each == null) && M.Distance(anchor, At) < 1.5) Jammed += dt; else { anchor = At; Jammed = yielding = 0; }
             // A due passi dal posto in fila, con qualcuno in mezzo, si aspetta lì.

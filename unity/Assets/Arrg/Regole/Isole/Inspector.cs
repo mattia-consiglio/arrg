@@ -402,6 +402,7 @@ namespace Arrg.Regole.Isole
                 if (land.InPond(p.At, -0.3)) Say(Flaw.Kind.Pond, p.At, $"una persona è nell'acqua della fonte, dopo {secs} secondi" + Why(p));
                 if (p.stuck > 12) Say(Flaw.Kind.Stuck, p.At, $"una persona resta ferma e non riesce a passare, dopo {secs} secondi" + Why(p));
                 if (p.Jammed > 30) Say(Flaw.Kind.Stuck, p.At, $"una persona gira in tondo da {p.Jammed:0} secondi, dopo {secs} secondi" + Why(p));
+                if (p.Pent > 60) Say(Flaw.Kind.Stuck, p.At, $"una persona non riesce a uscire da un angolo da {p.Pent:0} secondi, dopo {secs} secondi" + Why(p));
                 Touches(p);
                 for (var j = k + 1; j < seen.Count; j++) if (M.Hypot(seen[j].x - p.x, seen[j].z - p.z) < Inspector.Width(p) + Inspector.Width(seen[j]) - 0.03) Say(Flaw.Kind.Merged, p.At, $"due persone si attraversano, dopo {secs} secondi");
                 foreach (var w in wagons) if (w.discs.Any(d => M.Hypot(d.x - p.x, d.z - p.z) < d.r + Inspector.Width(p) - 0.25)) Say(Flaw.Kind.Merged, p.At, $"un carretto passa addosso a una persona, dopo {secs} secondi" + (explain ? w.Why + $" via {w.Stage} persona {p.x:0.0} {p.z:0.0}" : "") + Why(p));
