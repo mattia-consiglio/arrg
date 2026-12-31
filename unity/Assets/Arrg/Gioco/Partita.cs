@@ -63,6 +63,12 @@ namespace Arrg.Gioco
             Obstacles.Outline = nome => catalogo.Cerca(nome) is Modello m && m.sagoma.Length > 0 ? new Shape(Modello.Fine, m.sx, m.sz, m.sw, m.sh, m.sagoma) : null;
             Obstacles.Footprint = nome => catalogo.Cerca(nome)?.impronta.Select(v => new Pt(v.x, v.y)).ToArray() ?? new Pt[0];
             catalogo.Cerca("");
+            if (Opzioni.Ha("uguali"))
+            {
+                // Solo per prova: le stesse isole su PC e telefono? Si confrontano i due file. Lontano dal gioco, che intanto parte.
+                var (seme, secondi, file) = (Opzioni.Numero("uguali", 1), Opzioni.Numero("secondi", 480), System.IO.Path.Combine(Application.persistentDataPath, "uguali.txt"));
+                System.Threading.Tasks.Task.Run(() => { try { var da = System.Diagnostics.Stopwatch.StartNew(); var testo = Fingerprint.Of(seme, 3, secondi); System.IO.File.WriteAllText(file, testo + "secondi impiegati " + da.Elapsed.TotalSeconds.ToString("0") + "\n"); } catch (Exception e) { System.IO.File.WriteAllText(file, e.ToString()); } });
+            }
             sessione = new Sessione(this);
             scelte = Scelte.Leggi();
             var prova = Opzioni.Testo("partita");
@@ -76,7 +82,7 @@ namespace Arrg.Gioco
             if (problema != null) Debug.LogWarning("Salvataggio: " + problema);
             if (giro == null && Opzioni.Testo("isola") is string codice && !Banco.chiesta) { Banco.chiesta = true; Banco.isola = Recipe.Read(codice, out _) ?? Recipe.Any(() => UnityEngine.Random.value * .999999); }
             if (Banco.isola != null) salvata = null;
-            gioco = giro?.viaggio.game ?? (Banco.isola != null ? new Arrg.Regole.Game(1, null, Adesso, Banco.isola) : null) ?? new Arrg.Regole.Game(salvata?.game == null ? Opzioni.Numero("seme", UnityEngine.Random.Range(1, int.MaxValue)) : 1, salvata?.game, Adesso);
+            gioco = giro?.viaggio.game ?? (Banco.isola != null ? new Arrg.Regole.Game(1, null, Adesso, Banco.isola) : null) ?? new Arrg.Regole.Game(salvata?.game == null ? Opzioni.Numero("seme", (int)Worlds.Pick(UnityEngine.Random.Range(1, int.MaxValue))) : 1, salvata?.game, Adesso);
             // Durante una prova di velocità la partita è rimasta ferma: non si è stati via.
             if (salvata != null && Giro.finito == null) { var via = (Adesso() - salvata.at) / 1000; if (via > 30) Assente(via); }
             if (Banco.isola != null) { gioco.Discover(); gioco.SetHour(10); gioco.SetTrials(new Trials { heal = true, supplies = true }); }
@@ -177,7 +183,7 @@ namespace Arrg.Gioco
                 }
             if (giro == null) sessione.Avanza(dt);
             // Durante una prova niente si regola da solo: falserebbe le misure.
-            if (giro == null) regolatore.Avanza(Time.unscaledDeltaTime, scelte, this);
+            if (giro == null || Opzioni.Ha("regolato")) regolatore.Avanza(Time.unscaledDeltaTime, scelte, this);
             suoni.Avanza(Time.unscaledDeltaTime, gioco.InBattle);
             vista.Metti(dt);
             Shader.SetGlobalFloat("_Mappa", vista.Mappa);

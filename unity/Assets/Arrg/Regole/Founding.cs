@@ -13,6 +13,10 @@ namespace Arrg.Regole
         /// <summary>Falso per il primo mare delle partite cominciate quando la mappa era uguale per tutti.</summary>
         public bool generated;
         public bool beaten;
+        /// <summary>Regole delle sue isole, o 0 se sono quelle della partita: nei salvataggi più vecchi non c'era scritto.</summary>
+        public int isles;
+        /// <summary>Come si sono corrette le sue isole alla nascita: riaprendo si rifanno uguali senza ricontrollarle.</summary>
+        public string plan;
         /// <summary>Secondi di attesa di ogni covo.</summary>
         public double[] lairs = new double[0];
         /// <summary>Il mare già esplorato: un quadrato di caselle da un muro all'altro.</summary>
@@ -36,16 +40,17 @@ namespace Arrg.Regole
         public static Shore Found(int number, long firstMap, bool open, SavedSea saved = null, Recipe trial = null, int rules = 1)
         {
             var info = Seas.Of(number);
+            if (number > 1) rules = !open ? Island.NewestRules : saved?.isles > 0 ? saved.isles : rules;
             var map = saved?.map ?? (number == 1 ? firstMap : Seas.MapOf(firstMap, number));
             var generated = saved?.generated ?? true;
-            var atlas = trial != null && number == 1 ? trial.Draw() : generated ? Atlas.Generate(map, rules) : Atlas.First;
+            var atlas = trial != null && number == 1 ? trial.Draw() : generated ? Atlas.Generate(map, rules, number, saved?.plan ?? Worlds.PlanOf(firstMap, number)) : Atlas.First;
             var at = Chart.OriginOf(number);
             var lands = number == 1 ? Names.Islands(map, Chart.IslandsEach) : Names.FarIslands(firstMap, number, Chart.IslandsEach);
             var harbours = number == 1 ? Names.Ports(map, Chart.PortsEach) : Names.FarPorts(firstMap, number, Chart.PortsEach);
             return new Shore
             {
                 mends = atlas.mends.ToDictionary(m => Chart.IdIn(number, m.Key, Chart.IslandsEach), m => m.Value),
-                sea = new Sea { info = info, map = map, generated = generated, open = open, beaten = saved?.beaten ?? false },
+                sea = new Sea { info = info, map = map, generated = generated, rules = rules, plan = atlas.plan, open = open, beaten = saved?.beaten ?? false },
                 islands = atlas.islands.Select((island, i) => new Island
                 {
                     id = Chart.IdIn(number, island.id, Chart.IslandsEach), sea = number, name = lands[i], biome = island.biome, radius = island.radius,

@@ -577,8 +577,9 @@ namespace Arrg.Regole.Isole
                     {
                         // Dentro il carretto si gira verso l'uscita: si aspetta che chi posa la merce lì accanto si sia tolto.
                         // Ma non per sempre.
+                        if (barred < 90 && Shuts(others)) { barred += dt; beat = Swing - 0.001; return 0; }
                         if ((turning += dt) < 25 && Beside(nest.outof, nest.ready)) { beat = Swing - 0.001; return 0; }
-                        turning = 0;
+                        turning = barred = 0;
                         (way, along) = (nest.outof, nest.ready);
                     }
                     if (beat < Swing + 0.3) return 0;
@@ -665,7 +666,21 @@ namespace Arrg.Regole.Isole
                         for (var s = from; s <= line.length; s += 0.7) { var p = line.At(s).at; if (M.Hypot(p.x - d.x, p.z - d.z) < 1.9) { inTheWay = b as Wagon; return false; } }
             return true;
         }
-        double turning;
+        double turning, barred;
+        /// <summary>Girato verso l'uscita sbarrerebbe la strada a un altro che sta ancora uscendo o entrando? Poi si aspetterebbero a vicenda.</summary>
+        bool Shuts(List<Wagon> others)
+        {
+            foreach (var o in others)
+            {
+                if (o == this || o.way == null || !(o.phase == Phase.In || o.phase == Phase.Out && o.gone)) continue;
+                foreach (var (tail, core) in train)
+                {
+                    var p = nest.outof.At(Math.Max(0, nest.ready - tail * size)).at;
+                    for (var s = Math.Max(0, o.along + o.Tail); s <= o.way.length; s += 0.6) { var q = o.way.At(s).at; if (M.Hypot(p.x - q.x, p.z - q.z) < core * size + 1.1) return true; }
+                }
+            }
+            return false;
+        }
         /// <summary>C'è qualcuno dove starebbe il convoglio, con la testa a `s` metri su quella strada?</summary>
         bool Beside(Course line, double s)
         {

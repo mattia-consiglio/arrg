@@ -526,6 +526,10 @@ namespace Arrg.Regole
         public long map;
         /// <summary>Falso per le partite cominciate sulla prima mappa, che era uguale per tutti.</summary>
         public bool generated;
+        /// <summary>Regole con cui sono nate le sue isole. Un mare ancora chiuso segue le più recenti: nessuno c'è mai stato.</summary>
+        public int rules;
+        /// <summary>Come si sono corrette le sue isole alla nascita.</summary>
+        public string plan;
         /// <summary>Vero se i varchi nelle sue mura si possono passare.</summary>
         public bool open;
         /// <summary>Il suo ammiraglio è affondato.</summary>

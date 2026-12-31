@@ -254,7 +254,7 @@ namespace Arrg.Regole.Isole
         internal Wagon Docked(Quarter q) { foreach (var b in bodies) if (b is Wagon w && w.Place == q && w.Served && w.Wanting) return w; return null; }
 
         /// <summary>Dove farsi da parte quando un carretto e una persona si bloccano a vicenda: un punto lì vicino, fuori dalla strada che il carretto ha davanti. Null se non c'è nessun carretto fermo per lui.</summary>
-        internal Pt? Refuge(Person p, IGround ground)
+        internal Pt[] Refuge(Person p, IGround ground)
         {
             foreach (var body in bodies)
             {
@@ -273,8 +273,47 @@ namespace Arrg.Regole.Isole
                             var by = new Pt(p.x + sin * d, p.z + cos * d);
                             open = (ground.Dry(by, p) || ground.Gap(by) > Math.Min(0.2, ground.Gap(p.At) - 0.002)) && !Array.Exists(cart.discs, c => M.Hypot(by.x - c.x, by.z - c.z) < c.core + 0.25);
                         }
-                        if (open) return to;
+                        if (open) return new[] { p.At, to };
                     }
+                if (Creep(p, cart, way, ground) is Pt[] round) return round;
+            }
+            return null;
+        }
+
+        /// <summary>Se dritti non si va da nessuna parte, si striscia tra il carretto e il muro a passi di quindici centimetri, fino a dove il carretto non passerà.</summary>
+        static Pt[] Creep(Person p, Wagon cart, List<Pt> way, IGround ground)
+        {
+            const double pace = 0.15;
+            const int far = 24;
+            var start = p.At;
+            var came = new Dictionary<(int, int), (int, int)> { [(0, 0)] = (0, 0) };
+            var open = new Queue<(int i, int j)>();
+            open.Enqueue((0, 0));
+            Pt Spot((int i, int j) c) => new Pt(start.x + c.i * pace, start.z + c.j * pace);
+            // Quanto spazio resta dal carretto: chi è già a filo può solo staccarsene.
+            double Aside(Pt q) { var least = 9.0; foreach (var d in cart.discs) least = Math.Min(least, M.Hypot(q.x - d.x, q.z - d.z) - d.core); return least; }
+            double room = Math.Min(0.25, Aside(start) - 0.02), gap = Math.Min(0.2, ground.Gap(start) - 0.002);
+            while (open.Count > 0)
+            {
+                var c = open.Dequeue();
+                var at = Spot(c);
+                if (ground.Dry(at, p) && Aside(at) > 0.5 && !way.Exists(q => M.Distance(q, at) < 1.5))
+                {
+                    var line = new List<Pt>();
+                    for (var k = c; k != (0, 0); k = came[k]) line.Add(Spot(k));
+                    line.Add(start);
+                    line.Reverse();
+                    return line.ToArray();
+                }
+                for (var t = 0; t < 4; t++)
+                {
+                    var n = (i: c.i + (t == 0 ? 1 : t == 1 ? -1 : 0), j: c.j + (t == 2 ? 1 : t == 3 ? -1 : 0));
+                    if (Math.Abs(n.i) > far || Math.Abs(n.j) > far || came.ContainsKey(n)) continue;
+                    var to = Spot(n);
+                    if (Aside(to) < room || !ground.Dry(to, p) && (ground.Floor(to) < 0.35 || ground.Gap(to) < gap)) continue;
+                    came[n] = c;
+                    open.Enqueue(n);
+                }
             }
             return null;
         }

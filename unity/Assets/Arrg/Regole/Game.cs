@@ -239,7 +239,7 @@ namespace Arrg.Regole
             foreach (var sea in world.seas)
                 saved.seas.Add(new SavedSea
                 {
-                    number = sea.Number, map = sea.map, generated = sea.generated, beaten = sea.beaten,
+                    number = sea.Number, map = sea.map, generated = sea.generated, beaten = sea.beaten, isles = sea.rules, plan = sea.plan,
                     lairs = world.lairs.Where(l => l.sea == sea.Number).Select(l => l.shipId == null ? Math.Max(0, l.left) : 0).ToArray(),
                     explored = vision.Tile(Chart.BoundsOf(sea.Number, sea.Number).From, SeaCells),
                 });
@@ -293,9 +293,13 @@ namespace Arrg.Regole
         /// <summary>Fa nascere i mari fino a `count`. Quelli oltre `open` si vedono da lontano, ma i varchi sono chiusi.</summary>
         void Found(int count, int open, List<SavedSea> saved = null)
         {
-            for (var number = shores.Count + 1; number <= count; number++)
+            var first = shores.Count + 1;
+            if (count < first) return;
+            // Controllare le isole è lungo: i mari nascono insieme.
+            var born = new Shore[count - first + 1];
+            System.Threading.Tasks.Parallel.For(0, born.Length, i => born[i] = Shore.Found(first + i, map, first + i <= open, saved?.Find(s => s.number == first + i), trial, isles));
+            foreach (var shore in born)
             {
-                var shore = Shore.Found(number, map, number <= open, saved?.Find(s => s.number == number), trial, isles);
                 foreach (var port in shore.ports) port.truceUntil = Sieges.TruceFrom(Now());
                 shores.Add(shore);
                 world.seas.Add(shore.sea);

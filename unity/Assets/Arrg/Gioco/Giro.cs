@@ -156,7 +156,7 @@ namespace Arrg.Gioco
             var s = viaggio.scenes[viaggio.scene];
             if (partita.folla.conto != null)
             {
-                contati.AppendLine($"{s.name}: {partita.folla.Triangoli / 1000} mila triangoli, {partita.folla.Copie} cose");
+                contati.AppendLine($"{s.name}: {partita.folla.Triangoli / 1000} mila triangoli, {partita.folla.Copie} cose, {partita.regolatore.Stato}");
                 foreach (var c in partita.folla.conto.OrderByDescending(c => c.copie * (long)c.triangoli).Take(16)) contati.AppendLine($"   {c.nome} livello {c.livello}: {c.copie} x {c.triangoli} = {c.copie * (long)c.triangoli / 1000} mila{(c.ombra ? ", ombra" : "")}");
                 partita.folla.conto = null;
             }

@@ -12,6 +12,8 @@ namespace Prove
     {
         static readonly int Regole = int.TryParse(Environment.GetEnvironmentVariable("REGOLE"), out var r) ? r : Island.NewestRules;
 
+        /// <summary>MARE=n: le isole vere di quel mare, dove alcuni porti lavorano cotone e oro.</summary>
+        internal static readonly int Mare = int.TryParse(Environment.GetEnvironmentVariable("MARE"), out var m) ? m : 1;
         public static void Run(string impronte, int quante, double secondi)
         {
             GenteProva.Impronte(impronte);
@@ -48,7 +50,7 @@ namespace Prove
                     giochi.Add((r.Code, () => { var s = Shore.Found(1, 1, true, null, r); return Conta(s, 0); }));
                     if (i < 3) Vero(Impronta(giochi[i].terra()) == Impronta(giochi[i].terra()), "non si rifà uguale " + r.Code);
                 }
-            else for (var i = 0; i < -quante; i++) { var seme = i + 1 + salto * 1000; for (var k = 0; k < 4; k++) { var quale = k; giochi.Add(($"vera {seme}/{k + 1}", () => { var s = Shore.Found(1, seme, true, null, null, Regole); return Conta(s, quale); })); } }
+            else for (var i = 0; i < -quante; i++) { var seme = i + 1 + salto * 1000; for (var k = 0; k < 4; k++) { var quale = k; giochi.Add(($"vera {seme}/{k + 1}", () => { var s = Shore.Found(Mare, seme, true, null, null, Regole); return Conta(s, quale); })); } }
             for (var i = 0; i < 12 && !veloce; i++) { var g = new Game(1, null, () => 0, Recipe.Any(random.NextDouble)); for (var k = 0; k < 300; k++) g.Step(0.1); }
             var conti = new Dictionary<Flaw.Kind, int>();
             var esempi = new Dictionary<Flaw.Kind, List<string>>();

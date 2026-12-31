@@ -317,6 +317,12 @@ namespace Arrg.Regole.Isole
             // Chi si è scostato fin contro un muro prima se ne stacca: cercando da lì la strada taglierebbe lo spigolo.
             var from = land.obstacles.Away(a, Land.Elbows + 0.02);
             var to = land.obstacles.Free(b, Land.Elbows);
+            // Un angolino tra uno scoglio e la fonte può avere un'uscita più stretta delle caselle con cui si cerca la strada: chi non riesce ad andarsene la cerca passo per passo.
+            if (who.Jammed > 8 && land.walks.Penned(from) && Wriggle(a, who) is List<Pt> out_)
+            {
+                out_.AddRange(land.walks.Path(out_[out_.Count - 1], to, who.Taste, null, null).Skip(1));
+                return out_;
+            }
             var path = land.walks.Path(from, to, who.Taste, null, null);
             // Un carretto fermo non si scansa: se sta sulla strada se ne cerca una che gli giri attorno.
             // Lo stesso con la gente ferma, che però si scansa: si gira al largo solo se non è molto più lungo.
@@ -329,6 +335,39 @@ namespace Arrg.Regole.Isole
             if (standing != null || queued != null) path = land.walks.Path(from, to, who.Taste, standing, queued);
             if (from.x != a.x || from.z != a.z) path.Insert(0, a);
             return path;
+        }
+
+        /// <summary>La via d'uscita da un angolino chiuso, a passi di venti centimetri e fino a quattro metri. Null se è chiuso davvero.</summary>
+        List<Pt> Wriggle(Pt a, Person who)
+        {
+            const double pace = 0.2;
+            const int far = 20;
+            var came = new Dictionary<(int, int), (int, int)> { [(0, 0)] = (0, 0) };
+            var open = new Queue<(int i, int j)>();
+            open.Enqueue((0, 0));
+            Pt At((int i, int j) c) => new Pt(a.x + c.i * pace, a.z + c.j * pace);
+            while (open.Count > 0)
+            {
+                var c = open.Dequeue();
+                if (Math.Abs(c.i) + Math.Abs(c.j) > 4 && ((IGround)this).Dry(At(c), who) && !land.walks.Penned(At(c)))
+                {
+                    var way = new List<Pt>();
+                    for (var k = c; k != (0, 0); k = came[k]) way.Add(At(k));
+                    way.Add(a);
+                    way.Reverse();
+                    return way;
+                }
+                for (var t = 0; t < 4; t++)
+                {
+                    var n = (i: c.i + (t == 0 ? 1 : t == 1 ? -1 : 0), j: c.j + (t == 2 ? 1 : t == 3 ? -1 : 0));
+                    if (Math.Abs(n.i) > far || Math.Abs(n.j) > far || came.ContainsKey(n)) continue;
+                    // I primi passi possono essere stretti quanto il posto in cui si è finiti.
+                    if (!((IGround)this).Dry(At(n), who) && !(Math.Abs(n.i) + Math.Abs(n.j) < 5 && ((IGround)this).Gap(At(n)) > 0.2)) continue;
+                    came[n] = c;
+                    open.Enqueue(n);
+                }
+            }
+            return null;
         }
 
         /// <summary>Dove si poggiano i piedi: il ponte del molo, il pavimento del magazzino oppure il terreno.</summary>
@@ -529,7 +568,7 @@ namespace Arrg.Regole.Isole
         // --- Le giornate ---
 
         /// <summary>È sera anche per lui: ognuno smette con i suoi tempi, non tutti nello stesso istante.</summary>
-        bool Late(Person me) => Rest(me) && !(me.delivering && !hour.rest);
+        bool Late(Person me) => Rest(me) && !(me.delivering && !hour.rest && hour.left > M.Distance(me.At, houses[people.IndexOf(me) % houses.Count].door) * 1.5 / Person.Laden + 18); // se la consegna va per le lunghe il carico si porta a casa
 
         /// <summary>
         /// Per lui la giornata è finita? Si va verso casa di sera, prima del buio: chi abita lontano o ha ancora un carico da consegnare parte prima.
@@ -559,13 +598,15 @@ namespace Arrg.Regole.Isole
             if (clock - me.asked > 12 || me.asked > clock)
             {
                 me.asked = clock;
-                double Length(Pt a, Pt b) { var path = land.walks.Path(land.obstacles.Free(a, Land.Elbows + 0.02), land.obstacles.Free(b, Land.Elbows), me.Taste, null, null); var sum = 0.0; for (var i = 1; i < path.Count; i++) sum += M.Distance(path[i - 1], path[i]); return sum; }
-                me.homeward = via ? Length(me.At, Yard) + Length(Yard, home.door) : Length(me.At, home.door);
+                me.homeward = via ? Length(me, me.At, Yard) + Length(me, Yard, home.door) : Length(me, me.At, home.door);
             }
             me.ended = hour.left < Math.Max(way, me.homeward) * 1.35 / Person.Laden + 14 + spare;
             if (me.ended) (me.quit, me.distant) = (hour.left, Math.Max(way, me.homeward));
             return me.ended;
         }
+
+        /// <summary>Quanti metri di strada vera ci sono tra due punti.</summary>
+        double Length(Person me, Pt a, Pt b) { var path = land.walks.Path(land.obstacles.Free(a, Land.Elbows + 0.02), land.obstacles.Free(b, Land.Elbows), me.Taste, null, null); var sum = 0.0; for (var i = 1; i < path.Count; i++) sum += M.Distance(path[i - 1], path[i]); return sum; }
 
         /// <summary>La vita di una persona: di giorno il suo mestiere, di notte a casa.</summary>
         IEnumerable<Act> Live(Person me, House home, Func<Person, IEnumerable<Act>> day)
@@ -594,7 +635,9 @@ namespace Arrg.Regole.Isole
                     me.rounds++;
                 }
                 // Il carico in mano si consegna prima di andare a casa, finché c'è luce. Pochi per volta: se ci andassero tutti insieme davanti al magazzino ci sarebbe la calca, e gli altri lo portano domani.
-                if (me.load.Any && !me.shopping && !hour.rest && hour.left > me.homeward * 1.2 / Person.Laden + 25 && people.Count(p => p.delivering) < 3)
+                if (me.load.Any && !me.shopping && !hour.rest && hour.left > me.homeward * 1.2 / Person.Laden + 25 && people.Count(p => p.delivering) < 3
+                    // Il carico può essere stato preso dopo aver deciso di rientrare: il giro dal magazzino si misura adesso.
+                    && hour.left > (Length(me, me.At, Yard) + Length(me, Yard, houses[people.IndexOf(me) % houses.Count].door)) * 1.2 / Person.Laden + 40 + (quarter.depot == null ? 0 : Crowd.Awake(Crowd.At(quarter.depot).line) * 5))
                 {
                     me.delivering = true;
                     foreach (var a in Store(me, Load.None))

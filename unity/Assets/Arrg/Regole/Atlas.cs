@@ -127,63 +127,114 @@ namespace Arrg.Regole
         }
 
         /// <summary>La mappa di un codice: lo stesso numero dà sempre la stessa.</summary>
-        public static Atlas Generate(long map, int rules)
+        /// <summary>`plan`: come era stata corretta la prima volta, se si sa già. Così una partita ripresa non deve ricontrollare niente.</summary>
+        public static Atlas Generate(long map, int rules, int sea = 1, string plan = null)
         {
             var atlas = Generate(map);
             if (rules < 3 || atlas == First) return atlas;
             var isles = atlas.islands.ToList();
-            for (var at = 0; at < isles.Count; at++)
+            foreach (var isle in isles) isle.rules = rules;
+            Dictionary<int, (int shape, int attempt)> known = null;
+            if (plan != null && plan.StartsWith(rules + ";"))
+            {
+                known = new Dictionary<int, (int, int)>();
+                foreach (var piece in plan.Substring(plan.IndexOf(';') + 1).Split(';'))
+                {
+                    var n = piece.Split(':');
+                    if (n.Length == 3 && int.TryParse(n[0], out var id) && int.TryParse(n[1], out var shape) && int.TryParse(n[2], out var attempt)) known[id] = (shape, attempt);
+                }
+            }
+            var done = new (Island isle, List<(double heading, Pt dock)> docks, Mend how, int shape, int attempt)?[isles.Count];
+            // Le isole non si guardano tra loro, tranne lo scoglio che cresce: quello viene per ultimo.
+            var last = isles.FindIndex(i => i.id == 4);
+            void One(int at)
             {
                 var isle = isles[at];
-                isle.rules = rules;
-                var here = atlas.ports.Where(p => p.islandId == isle.id).ToList();
-                var least = Wrong(isle, here);
-                if (least == 0) continue;
-                // Qualcosa non ci sta: si girano i moli attorno all'isola finché ogni edificio trova il suo posto. Se non basta si rifà l'isola, nello stesso punto e non più grande.
-                var best = (isle, docks: here.Select(p => (p.dockHeading, p.dock)).ToList(), how: Mend.None);
-                var luck = new Dice(map * 15_485_863 + isle.id * 97);
-                for (var shape = 0; shape <= Shapes && least > 0; shape++)
-                {
-                    var land = isle;
-                    if (shape > 0)
-                    {
-                        land = Data.MakeIsland(isle.id, isle.biome, isle.center, ShapeFor(isle.radius * 0.97, luck));
-                        if (land.radius > isle.radius) continue;
-                        land.rules = rules;
-                    }
-                    for (var attempt = 0; attempt < (shape == 0 ? Turns : Turns / 2) && least > 0; attempt++)
-                    {
-                        var turn = luck.Next() * M.TAU;
-                        for (var i = 0; i < here.Count; i++)
-                        {
-                            var heading = turn + (i + luck.Between(-0.18, 0.18)) / here.Count * M.TAU;
-                            here[i].dockHeading = M.Atan2(M.Sin(heading), M.Cos(heading));
-                            here[i].dock = Data.DockAt(land, here[i].dockHeading);
-                        }
-                        if (here.Any(a => here.Any(b => a != b && M.Distance(a.dock, b.dock) < DocksApart))) continue;
-                        var wrong = Wrong(land, here);
-                        if (wrong >= least) continue;
-                        least = wrong;
-                        best = (land, here.Select(p => (p.dockHeading, p.dock)).ToList(), shape == 0 ? Mend.Turned : Mend.Redrawn);
-                    }
-                }
-                for (var i = 0; i < here.Count; i++) (here[i].dockHeading, here[i].dock) = best.docks[i];
-                isles[at] = best.isle;
-                atlas.mends[isle.id] = best.how;
+                var target = known != null && known.TryGetValue(isle.id, out var k) ? k : ((int, int)?)null;
+                if (known == null || target != null) done[at] = Fix(map, isle, atlas.ports.Where(p => p.islandId == isle.id).ToList(), sea, isles, target);
             }
+            System.Threading.Tasks.Parallel.For(0, isles.Count, at => { if (at != last) One(at); });
+            for (var pass = 0; pass < 2; pass++)
+            {
+                if (pass == 1 && last >= 0) One(last);
+                for (var at = 0; at < isles.Count; at++)
+                    if (at == last == (pass == 1) && done[at] is var (isle, docks, how, _, _))
+                    {
+                        var here = atlas.ports.Where(p => p.islandId == isle.id).ToList();
+                        for (var i = 0; i < here.Count; i++) (here[i].dockHeading, here[i].dock) = docks[i];
+                        isles[at] = isle;
+                        atlas.mends[isle.id] = how;
+                    }
+            }
+            atlas.plan = rules + ";" + string.Join(";", Enumerable.Range(0, isles.Count).Where(at => done[at] != null).Select(at => $"{isles[at].id}:{done[at].Value.shape}:{done[at].Value.attempt}"));
             // Chi naviga si sceglie guardando i porti: se si sono spostati va rifatto.
             if (atlas.mends.Count > 0) { atlas.islands = isles; atlas.spawns = Scatter(isles, atlas.ports.ToList(), new Dice(map * 104_729 + 72)); }
             return atlas;
         }
 
-        /// <summary>Quanti edifici, strade e porte non hanno trovato un posto buono. Un albero di troppo non conta: si toglie da solo.</summary>
-        internal static int Wrong(Island isle, IEnumerable<Port> ports)
+        /// <summary>
+        /// Se qualcosa non ci sta si girano i moli attorno all'isola finché ogni edificio trova il suo posto. Se non basta si rifà l'isola, nello stesso punto e non più grande.
+        /// Null se va bene com'è. Con `target` si ripete il tentativo che era riuscito, senza cercare.
+        /// </summary>
+        static (Island isle, List<(double heading, Pt dock)> docks, Mend how, int shape, int attempt)? Fix(long map, Island isle, List<Port> ports, int sea, List<Island> isles, (int shape, int attempt)? target)
         {
-            var info = Seas.Of(1);
+            // Si prova su copie: gli altri mari e le altre isole si controllano nello stesso momento.
+            var here = ports.Select(p => p.Copy()).ToList();
+            var least = target != null ? int.MaxValue : Wrong(isle, here, sea);
+            if (least == 0) return null;
+            var best = (isle, docks: here.Select(p => (p.dockHeading, p.dock)).ToList(), how: Mend.None, shape: -1, attempt: 0);
+            if (target?.shape < 0) return best;
+            var luck = new Dice(map * 15_485_863 + isle.id * 97);
+            // Nei mari lontani sullo scoglio del faro c'è anche una miniera d'oro con il suo paese: lì l'isola cresce quanto serve, senza stringere troppo il mare attorno.
+            var tight = isle.rules >= 6 && sea > 1 && isle.id == 4;
+            for (var shape = tight ? 1 : 0; shape <= (tight ? Shapes * 2 : Shapes) && least > 0; shape++)
+            {
+                var land = isle;
+                if (shape > 0)
+                {
+                    var size = tight ? 40 + 3 * shape : isle.radius;
+                    land = Data.MakeIsland(isle.id, isle.biome, isle.center, ShapeFor(size * 0.97, luck));
+                    if (land.radius > size) continue;
+                    if (tight && (Math.Max(Math.Abs(land.center.x), Math.Abs(land.center.z)) + land.radius + Margin * 0.6 > Half || isles.Exists(o => o.id != land.id && M.Distance(o.center, land.center) < o.radius + land.radius + Strait * 0.8))) continue;
+                    land.rules = isle.rules;
+                }
+                for (var attempt = 0; attempt < (shape == 0 ? Turns : Turns / 2) && least > 0; attempt++)
+                {
+                    var turn = luck.Next() * M.TAU;
+                    for (var i = 0; i < here.Count; i++)
+                    {
+                        var heading = turn + (i + luck.Between(-0.18, 0.18)) / here.Count * M.TAU;
+                        here[i].dockHeading = M.Atan2(M.Sin(heading), M.Cos(heading));
+                        here[i].dock = Data.DockAt(land, here[i].dockHeading);
+                    }
+                    if (target != null && target != (shape, attempt)) continue;
+                    if (here.Any(a => here.Any(b => a != b && M.Distance(a.dock, b.dock) < DocksApart))) continue;
+                    var wrong = target != null ? 0 : Wrong(land, here, sea);
+                    if (wrong >= least) continue;
+                    least = wrong;
+                    best = (land, here.Select(p => (p.dockHeading, p.dock)).ToList(), shape == 0 ? Mend.Turned : tight ? Mend.Larger : Mend.Redrawn, shape, attempt);
+                }
+            }
+            return best;
+        }
+
+        /// <summary>Quanti edifici, strade e porte non hanno trovato un posto buono. Un albero di troppo non conta: si toglie da solo.</summary>
+        internal static int Wrong(Island isle, IEnumerable<Port> ports, int sea = 1)
+        {
+            // L'isola va guardata dov'è davvero e con i mestieri di quel mare: rilievi, alberi e ghiaia dipendono dal punto della mappa. Fino alle regole 5 si guardava sempre come se fosse nel primo.
+            if (isle.rules < 6) sea = 1;
+            var info = Seas.Of(sea);
+            var at = sea == 1 ? new Pt(0, 0) : Chart.OriginOf(sea);
+            if (sea > 1)
+            {
+                var model = isle;
+                isle = new Island { id = Chart.IdIn(sea, model.id, Chart.IslandsEach), sea = sea, name = model.name, biome = model.biome, radius = model.radius, center = model.center.Plus(at), land = Array.ConvertAll(model.land, c => c.Moved(at)), rules = model.rules, relief = model.relief, woods = model.woods, rocks = model.rocks, crowd = model.crowd };
+            }
             var there = ports.Select(model =>
             {
                 var port = Seas.PortIn(model, info);
-                (port.id, port.islandId, port.dock, port.dockHeading, port.name) = (model.id, model.islandId, model.dock, model.dockHeading, "");
+                (port.id, port.islandId, port.dock, port.dockHeading, port.name) = (Chart.IdIn(sea, model.id, Chart.PortsEach), Chart.IdIn(sea, model.islandId, Chart.IslandsEach), model.dock.Plus(at), model.dockHeading, "");
+                port.sea = sea;
                 return port;
             }).ToList();
             var wrong = 0;
@@ -201,6 +252,8 @@ namespace Arrg.Regole
         public enum Mend { None, Turned, Redrawn, Larger }
         /// <summary>Le isole che si sono dovute correggere da sole.</summary>
         public readonly Dictionary<int, Mend> mends = new Dictionary<int, Mend>();
+        /// <summary>Le correzioni fatte, da ripetere senza ricontrollare: regole, poi isola:forma:tentativo.</summary>
+        public string plan;
         const int Shapes = 6;
         const int Turns = 16;
 

@@ -135,7 +135,7 @@ namespace Arrg.Regole
             var json = Json.Map(
                 ("version", Json.Of(Version)), ("opened", Json.Of(0)), ("at", Json.Of(now)), ("map", Json.Of((double)g.map)), ("isles", Json.Of(g.isles)), ("time", Json.Of(g.time)),
                 ("tally", Json.Map(("seconds", Json.Of(t.seconds)), ("sunk", Json.Of(t.sunk)), ("beasts", Json.Of(t.beasts)), ("conquered", Json.Of(t.conquered)), ("lost", Json.Of(t.lost)))),
-                ("seas", Json.List(g.seas.Select(s => Json.Map(("number", Json.Of(s.number)), ("map", Json.Of((double)s.map)), ("generated", Json.Of(s.generated)), ("beaten", Json.Of(s.beaten)),
+                ("seas", Json.List(g.seas.Select(s => Json.Map(("number", Json.Of(s.number)), ("map", Json.Of((double)s.map)), ("generated", Json.Of(s.generated)), ("beaten", Json.Of(s.beaten)), ("isles", Json.Of(s.isles)), ("plan", s.plan == null ? Json.Null : Json.Of(s.plan)),
                     ("lairs", Json.List(s.lairs.Select(v => Json.Of(v)))), ("explored", Json.Null))))),
                 ("armed", Json.Of(g.armed)), ("player", PlayerOf(p)), ("ports", Json.List(g.ports.Select(PortOf))),
                 ("missions", g.missions == null ? Json.Null : LogOf(g.missions)),
@@ -217,7 +217,7 @@ namespace Arrg.Regole
                 },
                 seas = save["seas"].Items.Select(s => new SavedSea
                 {
-                    number = s["number"].Int(), map = (long)s["map"].Number(), generated = s["generated"].Flag, beaten = s["beaten"].Flag,
+                    number = s["number"].Int(), map = (long)s["map"].Number(), generated = s["generated"].Flag, beaten = s["beaten"].Flag, isles = Math.Max(0, Math.Min(Island.NewestRules, s["isles"].Int(0))), plan = s["plan"].text,
                     lairs = s["lairs"].Items.Select(l => l.Number()).ToArray(), explored = Unpack(s["explored"].text), owed = s["owed"].Number(),
                 }).ToList(),
             };

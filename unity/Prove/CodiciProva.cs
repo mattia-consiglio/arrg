@@ -71,6 +71,14 @@ namespace Prove
                     foreach (var p in folks.SelectMany(f => f.people)) if (Environment.GetEnvironmentVariable("SOLO") is string solo ? p.trade.ToString() == solo : !p.hidden && M.Hypot(p.x - c[0], p.z - c[1]) < 6) Console.WriteLine($"{i * 0.1:0.#} ({p.x:0.0} {p.z:0.0}) dentro {land.obstacles.Gap(p.x, p.z, 1, out _):0.00} {(p.load.Any ? "con " + p.load.good : "")} {p.Why}");
                 }
                 // QUI="x,z": la pianta dei dintorni un secondo prima della fine. P gente, O carretti, # cose, + troppo vicino, : strada, ~ fonte, c campi.
+                // GIOCO="x,z": quanto spazio c'è attorno a quel punto, che cosa tocca e dove si possono mettere i piedi, un secondo prima della fine.
+                if (Environment.GetEnvironmentVariable("GIOCO") is string gioco && Math.Abs(i * 0.1 - fino + 1) < 0.01)
+                {
+                    var c = gioco.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                    var chi = folks.SelectMany(f => f.people).OrderBy(p => M.Hypot(p.x - c[0], p.z - c[1])).First(); IGround suolo = folks.First(f => f.people.Contains(chi));
+                    for (var dz = -1.2; dz <= 1.21; dz += 0.2) Console.WriteLine(string.Join(" ", Enumerable.Range(-6, 13).Select(k => new Pt(c[0] + k * 0.2, c[1] + dz)).Select(q => $"{suolo.Gap(q),5:0.00}{(suolo.Dry(q, chi) ? ' ' : land.InPond(q) ? '~' : 'x')}")));
+                    foreach (var pr in land.props.OrderBy(q => M.Hypot(q.x - c[0], q.z - c[1])).Take(6)) Console.WriteLine($"{pr.kind} {pr.model} {pr.x:0.0} {pr.z:0.0}");
+                }
                 // MINIERA=1: dove si aspetta, dove si entra e che cosa c'è attorno.
                 if (i == 1000 && Environment.GetEnvironmentVariable("MINIERA") != null) foreach (var q in land.quarters.Where(q => q.work == Work.Mine)) { Pt A(double x, double z) => Land.Facing(q.site, q.yaw, x, z); foreach (var (x, z) in new[] { (3.4, 6.4), (1.12, 6.0), (1.12, 3.0), (1.12, -3.0), (0.0, 6.0), (3.4, 7.5), (6.0, 3.1) }) Console.WriteLine($"MINIERA {q.port.name} {x} {z}: {A(x, z).x:0.0} {A(x, z).z:0.0} spazio {land.obstacles.Gap(A(x, z).x, A(x, z).z, 2, out var che):0.00} {che?.model}"); }
                 if (Environment.GetEnvironmentVariable("QUI") is string qui && Math.Abs(i * 0.1 - fino + 1) < 0.01)
@@ -103,7 +111,7 @@ namespace Prove
             var r = vera != null ? null : Recipe.Read(codice, out _);
             if (r == null && vera == null) return codice + " non si legge";
             if (r != null && Environment.GetEnvironmentVariable("COMERA") == null) r.rules = Recipe.Generator;
-            var costa = vera != null ? Shore.Found(1, vera[0], true, null, null, int.TryParse(Environment.GetEnvironmentVariable("REGOLE"), out var qr) ? qr : Island.NewestRules) : Shore.Found(1, 1, true, null, r);
+            var costa = vera != null ? Shore.Found(RicetteProva.Mare, vera[0], true, null, null, int.TryParse(Environment.GetEnvironmentVariable("REGOLE"), out var qr) ? qr : Island.NewestRules) : Shore.Found(1, 1, true, null, r);
             var terra = new Land(costa.islands[vera == null ? 0 : vera[1] - 1], costa.ports);
             if (Environment.GetEnvironmentVariable("SEGUI") is string segui) { Segui(terra, double.Parse(segui)); return ""; }
             var difetti = Inspector.Look(terra);

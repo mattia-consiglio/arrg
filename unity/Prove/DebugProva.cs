@@ -52,6 +52,7 @@ static class DebugProva
         Dice("oro e merci fermi", p.gold >= oro && p.cargo[Good.Food] > 0);
         g.SetTrials(new Trials()); p.gold -= 50; Passa(.1);
         Dice("spenti, l'oro cala", p.gold < oro);
+        g.SetTrials(new Trials { still = true }); // altrimenti il primo mostro affonda la nave, e gli altri non hanno nessuno da cui emergere
         foreach (var c in Enum.GetValues<Category>().Where(c => Data.Of(c).beast != null))
         {
             Dice($"mostro {c} livello 9", g.SummonBeast(c, 9) && g.world.ships.Any(s => s.category == c && s.level == 9));
@@ -81,5 +82,26 @@ static class DebugProva
             var vecchia = System.Text.RegularExpressions.Regex.Replace(testo, "\"isles\":\\s*\\d+,?", "");
             var ripresa = new Game(1, SaveText.Read(vecchia, out _).game);
             Dice("una partita di prima resta con le isole di prima", vecchia != testo && ripresa.isles == 1 && ripresa.world.islands.TrueForAll(i => i.rules == 1) && ripresa.Save().isles == 1);
+            // Una partita con le regole 5 che apre il secondo mare: quello nasce con le regole nuove, e da lì in poi non cambia più.
+            var cinque = System.Text.RegularExpressions.Regex.Replace(testo, "\"isles\":\\s*\\d+", "\"isles\":5");
+            var k5 = new Game(1, SaveText.Read(cinque, out _).game);
+            typeof(Game).GetMethod("OpenSea", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(k5, new object[] { 2 });
+            string Forma(Game x) => string.Join(";", x.world.islands.Select(i => $"{i.sea} {i.rules} {i.center.x:0.00} {i.radius:0.00}")) + string.Join(";", x.world.ports.Select(q => $"{q.id} {q.dock.x:0.00} {q.dock.z:0.00}"));
+            k5.world.seas[0].beaten = true; // in gioco è affondare l'ammiraglio ad aprire il mare dopo
+            var salvata = SaveText.Write(k5.Save(), 0);
+            var dopo5 = new Game(1, SaveText.Read(salvata, out _).game);
+            Dice("il mare appena aperto ha le regole nuove, il primo le sue", k5.world.islands.Exists(i => i.sea == 2) && k5.world.islands.TrueForAll(i => i.rules == (i.sea == 1 ? 5 : Island.NewestRules)));
+            Dice("e riaprendo sono le stesse isole", Forma(k5) == Forma(dopo5)); if (Forma(k5) != Forma(dopo5)) { Console.WriteLine(Forma(k5)); Console.WriteLine(Forma(dopo5)); }
+            var senza = new Game(1, SaveText.Read(System.Text.RegularExpressions.Regex.Replace(salvata, "(\"beaten\":\\s*\\w+,)\"isles\":\\s*\\d+,", "$1"), out _).game);
+            Dice("un mare aperto prima di questa versione resta com'era", senza.world.islands.Count == dopo5.world.islands.Count && senza.world.islands.TrueForAll(i => i.rules == 5));
+            // I mondi già controllati: si rifanno in un attimo e con le correzioni dell'elenco.
+            {
+                var mondi = Enumerable.Range(0, Math.Min(Worlds.Count, 40)).Select(i => Worlds.Pick(i)).ToList();
+                var fermi = mondi.TrueForAll(m => Enumerable.Range(1, 5).All(n => Shore.Found(n, m, true, null, null, Island.NewestRules).sea.plan == Worlds.PlanOf(m, n)));
+                var da = System.Diagnostics.Stopwatch.StartNew();
+                foreach (var m in mondi) new Game(m, null, () => 0);
+                Console.WriteLine($"mondi pronti {Worlds.Count}; una partita nuova si crea in {(mondi.Count == 0 ? 0 : da.Elapsed.TotalMilliseconds / mondi.Count):0} ms");
+                Dice("i mondi dell'elenco si rifanno uguali", mondi.Count > 0 && fermi);
+            }
     }
 }

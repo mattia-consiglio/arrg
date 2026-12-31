@@ -177,7 +177,7 @@ namespace Arrg.Gioco
         }
 
         /// <summary>I modelli più semplici usano superfici più piccole, senza rilievo. Si spegne solo per misurare.</summary>
-        public static bool Leggere = !System.Environment.GetCommandLineArgs().Contains("-superficipiene");
+        public static bool Leggere = !Opzioni.Ha("superficipiene");
 
         Material Di(Materia materia, bool padrone, bool pose, bool lontano)
         {
