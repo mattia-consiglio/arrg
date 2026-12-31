@@ -148,6 +148,7 @@ namespace Arrg.Gioco
                 }
             }
             pianta = -1;
+            Argini(x0 - orlo, z0 - orlo, x1 + orlo, z1 + orlo);
             for (var i = (int)Math.Floor((x0 - orlo) / Riquadro); i <= (int)Math.Floor((x1 + orlo) / Riquadro); i++)
                 for (var j = (int)Math.Floor((z0 - orlo) / Riquadro); j <= (int)Math.Floor((z1 + orlo) / Riquadro); j++)
                 {
@@ -219,6 +220,41 @@ namespace Arrg.Gioco
             c.minute = Di(true);
         }
 
+        // Quanto deve salire il mare in più, rispetto alla sabbia di quel punto, per arrivarci: zero su una spiaggia, l'altezza del dosso in una conca riparata.
+        float[] argini; int arginiW, arginiH; double arginiX, arginiZ;
+        const double Maglia = 1.0;
+        /// <summary>L'acqua parte dal mare e passa sempre dal punto più basso: chi sta dietro un dosso si bagna solo quando l'onda lo scavalca.</summary>
+        void Argini(double x0, double z0, double x1, double z1)
+        {
+            const double Alto = 1.3, Gradino = 0.02;
+            (arginiX, arginiZ, arginiW, arginiH) = (x0, z0, (int)Math.Ceiling((x1 - x0) / Maglia) + 1, (int)Math.Ceiling((z1 - z0) / Maglia) + 1);
+            int w = arginiW, h = arginiH;
+            var y = new double[w * h]; var passa = new double[w * h];
+            for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) (y[j * w + i], passa[j * w + i]) = (terra.At(x0 + i * Maglia, z0 + j * Maglia).y, 99);
+            var file = new List<int>[(int)(Alto / Gradino) + 2];
+            for (var i = 0; i < file.Length; i++) file[i] = new List<int>();
+            void Arriva(int k, double da) { var su = Math.Max(da, Math.Max(0, y[k])); if (su < Alto && su < passa[k] - 1e-6) { passa[k] = su; file[(int)(su / Gradino)].Add(k); } }
+            // Il mare aperto è ai bordi del riquadro.
+            for (var i = 0; i < w; i++) { Arriva(i, 0); Arriva((h - 1) * w + i, 0); }
+            for (var j = 0; j < h; j++) { Arriva(j * w, 0); Arriva(j * w + w - 1, 0); }
+            for (var f = 0; f < file.Length; f++)
+                for (var n = 0; n < file[f].Count; n++)
+                {
+                    int k = file[f][n], i = k % w, j = k / w; var da = passa[k];
+                    if ((int)(da / Gradino) != f) continue;
+                    if (i > 0) Arriva(k - 1, da); if (i < w - 1) Arriva(k + 1, da); if (j > 0) Arriva(k - w, da); if (j < h - 1) Arriva(k + w, da);
+                }
+            argini = new float[w * h];
+            for (var k = 0; k < argini.Length; k++) argini[k] = (float)(Math.Min(passa[k], Alto) - Math.Min(Alto, Math.Max(0, y[k])));
+        }
+        float Argine(double x, double z)
+        {
+            double u = (x - arginiX) / Maglia, v = (z - arginiZ) / Maglia; int i = (int)Math.Floor(u), j = (int)Math.Floor(v);
+            if (i < 0 || j < 0 || i >= arginiW - 1 || j >= arginiH - 1) return 0;
+            float a = (float)(u - i), b = (float)(v - j); var k = j * arginiW + i;
+            return Mathf.Lerp(Mathf.Lerp(argini[k], argini[k + 1], a), Mathf.Lerp(argini[k + arginiW], argini[k + arginiW + 1], a), b);
+        }
+
         /// <summary>Un riquadro di terreno. Attorno si calcola un giro di punti in più, così le ombre combaciano con i riquadri accanto.</summary>
         Tela Tessi(int ci, int cj, int passi, Action<string, double, double, double, double, double, double, bool> metti)
         {
@@ -256,7 +292,7 @@ namespace Arrg.Gioco
                         p = new Vector3(-(float)x, (float)q.y, (float)z),
                         n = N(dx * inv) | N(ny) << 8 | N(-dz * inv) << 16,
                         pesi = new Color32(B(q.sand), B(q.soil), B(roccia), B(luce / 1.1)),
-                        prato = new Color32(Lin(prato.x), Lin(prato.y), Lin(prato.z), 255),
+                        prato = new Color32(Lin(prato.x), Lin(prato.y), Lin(prato.z), B(Argine(x, z) / 1.3)),
                     };
                     if (metti != null && i < passi && j < passi) Sparpaglia(q, roccia, x, z, passo, metti);
                 }

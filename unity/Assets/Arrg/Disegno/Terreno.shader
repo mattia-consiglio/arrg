@@ -8,8 +8,8 @@ Shader "Arrg/Terreno" {
         #include "Riva.hlsl"
         // pesi: r = sabbia, g = terra, b = roccia, a = luce già calcolata. prato: il colore dell'erba in quel punto
         struct A { float3 p : POSITION; float3 n : NORMAL; half4 pesi : COLOR; half4 prato : TEXCOORD0; };
-        struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; half3 n : TEXCOORD1; half4 pesi : COLOR; half3 prato : TEXCOORD2; };
-        V Punta(A i) { V o; o.ws = TransformObjectToWorld(i.p); o.n = i.n; o.pesi = i.pesi; o.prato = i.prato.rgb; o.cs = TransformWorldToHClip(o.ws); return o; }
+        struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; half3 n : TEXCOORD1; half4 pesi : COLOR; half4 prato : TEXCOORD2; };
+        V Punta(A i) { V o; o.ws = TransformObjectToWorld(i.p); o.n = i.n; o.pesi = i.pesi; o.prato = i.prato; o.cs = TransformWorldToHClip(o.ws); return o; }
         ENDHLSL
         Pass {
             Name "ForwardLit" Tags { "LightMode" = "UniversalForward" }
@@ -35,7 +35,7 @@ Shader "Arrg/Terreno" {
                 half3 w = saturate(i.pesi.rgb); half roccia = w.b, terra = w.g * (1 - roccia), sabbia = w.r * (1 - roccia) * (1 - w.g), prato = saturate(1 - roccia - terra - sabbia);
                 float2 m = i.ws.xz; half largo = lerp(.72, 1.28, Rumore(m / 9) * .6 + Rumore(m / 2.7) * .4);
                 half3 col = 0, nn = 0;
-                Strato(24, m / 1.6, prato, i.prato * largo, col, nn);
+                Strato(24, m / 1.6, prato, i.prato.rgb * largo, col, nn);
                 Strato(23, m / 3.2, sabbia, half3(.79, .61, .32), col, nn);
                 // le pareti ripide si guardano di fianco, altrimenti la roccia si stira
                 float2 fianco = abs(i.n.x) > abs(i.n.z) ? i.ws.zy : i.ws.xy; Strato(17, i.n.y > .6 ? m / 3.2 : fianco / 3.2, roccia, half3(.23, .21, .18), col, nn);
@@ -48,9 +48,9 @@ Shader "Arrg/Terreno" {
                 }
                 UNITY_BRANCH if (i.ws.y < 1.3) {
                     // L'onda che si stende sulla spiaggia: quanto è alta la sabbia dice quanto manca all'acqua per arrivarci.
-                    float2 p = NelGioco(i.ws); float su = max(0, i.ws.y) / .24 + (Rumore(p * .9) - .5) * .9 + (Rumore(p * 3.1) - .5) * .25, giro = Giro(p), onda = floor(giro), f = giro - onda, fin = Arriva(p, onda), acqua = max(fin * Stesa(f), .64), dentro = acqua - su;
+                    float2 p = NelGioco(i.ws); float su = (max(0, i.ws.y) + i.prato.a * 1.3 /* il dosso da scavalcare, per le conche riparate */) / .24 + (Rumore(p * .9) - .5) * .9 + (Rumore(p * 3.1) - .5) * .25, giro = Giro(p), onda = floor(giro), f = giro - onda, fin = Arriva(p, onda), acqua = max(fin * Stesa(f), .64), dentro = acqua - su;
                     // La sabbia ricorda le ultime onde: chi è stata coperta da meno è più scura, e si riasciuga a chiazze.
-                    half umido = max(bagnato * roccia, smoothstep(.55, .1, i.ws.y - .02)); float lenta = lerp(2.4, 1, saturate(su / 3.4)) + .9 * Rumore(p * .8);
+                    half umido = max(bagnato * roccia, smoothstep(.55, .1, i.ws.y + i.prato.a * 1.3 - .02)); float lenta = lerp(2.4, 1, saturate(su / 3.4)) + .9 * Rumore(p * .8);
                     for (int k = 0; k < 5; k++) { float r = Arriva(p, onda - k), eta = k + f - Lascia(su / r); if (k == 0 && f < SALE) eta = dentro > 0 ? 0 : 9; if (eta > -.05) { half preso = smoothstep(-.1, .55, r - su + (Rumore(p * 2.3) - .5) * .5); umido = max(umido, (1 - roccia) * preso * (1 - smoothstep(.05, 1, eta / lenta))); lucido = max(lucido, (1 - roccia) * preso * (1 - smoothstep(0, .5, eta))); } }
                     velo = smoothstep(0, .12, dentro) * (1 - roccia); bagnato = max(umido, velo); basso = velo * exp(-su * 1.1); lucido = max(lucido, velo * .6);
                     // Il bordo bianco che avanza, la schiuma che lo segue e quella che resta sulla sabbia quando l'acqua torna indietro.

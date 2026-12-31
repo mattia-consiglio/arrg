@@ -59,6 +59,9 @@ namespace Arrg.Regole.Isole
             /// <summary>Chi aspetta di entrare, in ordine, e dove aspetta: di lato, così chi passa dalla porta ha la via libera.</summary>
             internal readonly List<Person> line = new List<Person>();
             internal List<Pt> row;
+            /// <summary>Dove ci si ferma la sera a prendere il fresco, e chi c'è.</summary>
+            internal List<Pt> porch;
+            internal readonly Person[] sitting = new Person[4];
             /// <summary>Chi sta tornando: gli si lascia libera la porta.</summary>
             internal readonly HashSet<Person> bound = new HashSet<Person>();
         }
@@ -607,6 +610,7 @@ namespace Arrg.Regole.Isole
                 me.shopping = false;
                 // Chi era già in casa ci resta.
                 if (me.hidden && M.Distance(me.At, home.inner) < 0.3) { me.load = Load.None; me.backs++; continue; }
+                foreach (var a in Linger(me, home)) yield return a;
                 foreach (var a in Knock(me, home)) yield return a;
                 me.load = Load.None;
                 foreach (var a in Cross(me, home, Within(me.At, home) ? me.At : home.door, home.inner)) yield return a;
@@ -707,6 +711,39 @@ namespace Arrg.Regole.Isole
             if (!passing) foreach (var o in home.bound) if (!o.hidden && M.Distance(o.At, home.door) < 4) return false;
             home.left = clock;
             return true;
+        }
+
+        /// <summary>Chi ha finito presto non si chiude in casa con il sole ancora alto: resta lì davanti a prendere il fresco con i vicini, e rientra prima del buio, uno alla volta.</summary>
+        IEnumerable<Act> Linger(Person me, House home)
+        {
+            var porch = home.porch ?? (home.porch = Porch(home));
+            var place = Enumerable.Range(0, porch.Count).Where(i => home.sitting[i] == null).DefaultIfEmpty(-1).First();
+            // Gli ultimi posti rientrano per primi: alla porta non si fa la fila.
+            var until = 26 + place * 7;
+            if (place < 0 || me.load.Any || hour.rest || hour.left < until + 15) yield break;
+            home.sitting[place] = me;
+            try
+            {
+                yield return Act.To(porch[place]);
+                while (!hour.rest && hour.left > until && M.Distance(me.At, porch[place]) < 1)
+                {
+                    var near = Array.Find(home.sitting, o => o != null && o != me && M.Distance(o.At, me.At) < 4);
+                    yield return Act.Do(near != null ? Gesture.Talk : Gesture.Wait, 3 + me.luck * 3, near != null ? near.At : Land.Facing(home.door, home.yaw, 0, 8));
+                }
+            }
+            finally { home.sitting[place] = null; }
+        }
+        /// <summary>Fino a quattro posti vicino alla porta, fuori dalla strada, dai campi e dal passaggio di chi entra.</summary>
+        List<Pt> Porch(House home)
+        {
+            var found = new List<Pt>();
+            for (var r = 3.4; r < 6.5 && found.Count < 4; r += 0.8)
+                foreach (var side in new[] { 0.9, -0.9, 0.6, -0.6, 1.25, -1.25 })
+                {
+                    var p = Land.Facing(home.door, home.yaw, Math.Sin(side) * r, Math.Cos(side) * r);
+                    if (found.Count < 4 && land.Free(p) && !land.OnRoad(p, 3) && !Threshold(p) && !Narrow(p) && !land.InCrop(p, 0.5) && Firm(p) && !land.obstacles.Hit(p.x, p.z, 0.6) && !found.Exists(o => M.Distance(o, p) < 1.5)) found.Add(p);
+                }
+            return found;
         }
 
         /// <summary>Torna a casa e aspetta che la porta sia libera.</summary>
