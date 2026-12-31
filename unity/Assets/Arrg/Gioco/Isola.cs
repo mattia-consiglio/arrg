@@ -341,7 +341,8 @@ namespace Arrg.Gioco
             {
                 if (sorte < 0.26 && terra.obstacles != null && !terra.obstacles.Hit(px, pz, 0.15) && !terra.quarters.Exists(q => q.depot != null && q.depot.Covers(new Pt(px, pz))) && Regge(s, px, pz)) metti("natura/ciuffo" + (1 + (int)(quale * 5)), px, terra.At(px, pz).y - 0.02, pz, giro, 0.8 + taglia * 0.7, 1, true);
             }
-            else if (s.sand > 0.8 && s.y > 0.35 && sorte < 0.045) metti("natura/riva" + (1 + (int)(quale * 4)), px, terra.At(px, pz).y, pz, giro, 0.7 + taglia * 0.5, 1, true);
+            // Conchiglie e legni sono gruppi piatti: dove la spiaggia scende ripida una parte resterebbe per aria.
+            else if (s.sand > 0.8 && s.y > 0.35 && sorte < 0.045 && Math.Abs(terra.At(px + 0.5, pz).y - terra.At(px - 0.5, pz).y) + Math.Abs(terra.At(px, pz + 0.5).y - terra.At(px, pz - 0.5).y) < 0.24) metti("natura/riva" + (1 + (int)(quale * 4)), px, terra.At(px, pz).y, pz, giro, 0.7 + taglia * 0.5, 1, true);
             else if (s.cliff > 0.45 && Math.Abs(s.inland) < 1.6 && sorte < 0.16)
             {
                 var scala = 0.55 + taglia * 0.5;

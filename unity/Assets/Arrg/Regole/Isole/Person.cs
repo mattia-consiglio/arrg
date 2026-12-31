@@ -79,6 +79,8 @@ namespace Arrg.Regole.Isole
         bool Open(Pt p, double heading);
         /// <summary>Qui si possono mettere i piedi?</summary>
         bool Dry(Pt p, Person who);
+        /// <summary>Ci si arriva dai sentieri, senza salire su un molo?</summary>
+        bool Ashore(Pt p);
         /// <summary>Qui arriva l'onda più lunga? Ci si passa, ma non ci si lavora.</summary>
         bool Splashed(Pt p);
         /// <summary>Quanto c'è tra un punto e la cosa più vicina, fino a mezzo metro; sotto zero si è dentro.</summary>
@@ -756,6 +758,13 @@ namespace Arrg.Regole.Isole
         internal void Home(Pt inner, Pt door, IGround ground, Func<bool> until = null)
         {
             crowded = false;
+            // Era sul molo: da casa le strade non ci arrivano. Si dà per finito ciò che faceva là, e riprende da dove sarebbe tornato a terra.
+            for (var i = 0; i < 12 && act != null && !ground.Ashore(act.kind == Act.Kind.Do ? At : act.kind == Act.Kind.To ? act.to : act.along[0]); i++)
+            {
+                if (act.kind == Act.Kind.Along && ground.Ashore(act.along[act.along.Count - 1])) { act = Act.To(act.along[act.along.Count - 1]); break; }
+                routine.MoveNext();
+                act = routine.Current.kind == Act.Kind.Inside ? Act.To(door) : routine.Current;
+            }
             var back = act == null || act.kind == Act.Kind.Do ? At : act.kind == Act.Kind.To ? act.to : act.along[0];
             // Usciva da una galleria: da fuori non può riprendere da lì dentro, va dove sarebbe arrivato.
             if (act != null && act.kind == Act.Kind.Along && act.each == null && ground.Gap(back) < 0 && ground.Gap(act.along[act.along.Count - 1]) > 0) { back = act.along[act.along.Count - 1]; act = null; }

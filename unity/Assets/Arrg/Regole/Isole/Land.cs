@@ -1492,6 +1492,8 @@ namespace Arrg.Regole.Isole
             for (var i = 0; i < 16; i++)
             {
                 var p = Facing(q.site, i * 2.4, 0, 9 + Hash(i, 3) * 6);
+                // Sulla sabbia e sui pendii non è mai cresciuto un albero da tagliare.
+                if (Stowed && (At(p.x, p.z).sand > 0.35 || Rooted(p, Ground(p), 0.9) < Ground(p) - 0.3)) continue;
                 if (Ground(p) > 0.8 && !lanes.Exists(lane => ToLane(lane, p) < lane.wide + 0.8) && !homes.Exists(h => M.Distance(p, h.at) < 4) && !depots.Exists(d => M.Distance(p, d.spot) < 5.5) && !pools.Exists(o => M.Distance(o.at, p) < 7.5)) yield return p;
             }
         }

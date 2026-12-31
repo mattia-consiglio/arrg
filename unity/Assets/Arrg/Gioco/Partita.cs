@@ -19,6 +19,7 @@ namespace Arrg.Gioco
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Avvia()
         {
+            Avvio.Segna("scena");
             if (Catalogo.Unico == null) { Debug.LogError("Manca il catalogo: lanciare Costruisci.Prepara"); return; }
             var o = new GameObject("Arrg");
             DontDestroyOnLoad(o);
@@ -60,6 +61,7 @@ namespace Arrg.Gioco
         {
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             var catalogo = Catalogo.Unico;
+            Avvio.Segna("catalogo");
             Obstacles.Outline = nome => catalogo.Cerca(nome) is Modello m && m.sagoma.Length > 0 ? new Shape(Modello.Fine, m.sx, m.sz, m.sw, m.sh, m.sagoma) : null;
             Obstacles.Footprint = nome => catalogo.Cerca(nome)?.impronta.Select(v => new Pt(v.x, v.y)).ToArray() ?? new Pt[0];
             catalogo.Cerca("");
@@ -69,6 +71,7 @@ namespace Arrg.Gioco
                 var (seme, secondi, file) = (Opzioni.Numero("uguali", 1), Opzioni.Numero("secondi", 480), System.IO.Path.Combine(Application.persistentDataPath, "uguali.txt"));
                 System.Threading.Tasks.Task.Run(() => { try { var da = System.Diagnostics.Stopwatch.StartNew(); var testo = Fingerprint.Of(seme, 3, secondi); System.IO.File.WriteAllText(file, testo + "secondi impiegati " + da.Elapsed.TotalSeconds.ToString("0") + "\n"); } catch (Exception e) { System.IO.File.WriteAllText(file, e.ToString()); } });
             }
+            Avvio.Segna("elenco");
             sessione = new Sessione(this);
             scelte = Scelte.Leggi();
             var prova = Opzioni.Testo("partita");
@@ -89,6 +92,7 @@ namespace Arrg.Gioco
             if (Banco.isola != null) { gioco.Discover(); gioco.SetHour(10); gioco.SetTrials(new Trials { heal = true, supplies = true }); }
             if (Opzioni.Ha("ora")) gioco.SetHour(Opzioni.Numero("ora", 12));
 
+            Avvio.Segna("partita");
             camera_ = new GameObject("Camera").AddComponent<Camera>();
             camera_.transform.SetParent(transform, false);
             // "-verso dritto" o "-verso sdraiato": per provare i due orientamenti senza toccare il telefono.
@@ -101,6 +105,7 @@ namespace Arrg.Gioco
             if (Opzioni.DiProva) AudioListener.volume = 0; // le prove sono sempre senza audio, e i volumi scelti dal giocatore non cambiano
             suoni = camera_.gameObject.AddComponent<Suoni>();
             suoni.Prepara(catalogo);
+            Avvio.Segna("suoni");
             volume = new GameObject("Effetti").AddComponent<Volume>();
             volume.transform.SetParent(transform, false);
             volume.isGlobal = true;
@@ -111,6 +116,7 @@ namespace Arrg.Gioco
             acqua = new Acqua(catalogo);
             gente = new Gente(catalogo);
             vista = new Vista(gioco, camera_);
+            Avvio.Segna("disegno");
             if (Banco.isola != null)
             {
                 vista.Fissa(Banco.guarda ?? new Pt(0, 0), Banco.guarda != null ? 40 : (float)Recipe.Sizes[Banco.isola.size] * 1.9f);
@@ -124,8 +130,11 @@ namespace Arrg.Gioco
             vista.volo.suolo = p => mari.Suolo(p);
             if (Opzioni.Ha("campo")) vista.altezza = Opzioni.Numero("campo", 46);
             mari = new Mari(catalogo, transform);
+            Avvio.Segna("mari");
             mari.Stendi(gioco, vista.centro);
+            Avvio.Segna("stesi");
             nebbia = new Nebbia(gioco.vision, Sagome(), gioco.shores.Count);
+            Avvio.Segna("nebbia");
             effetti = new Effetti(catalogo, acqua);
             navi = new Navi(gioco, catalogo, effetti);
             vista.volo.scafi = navi.Fuori;
@@ -139,7 +148,9 @@ namespace Arrg.Gioco
             nuvole.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
             nuvole.AddComponent<MeshRenderer>().sharedMaterial = catalogo.nuvole;
             if (Banco.isola == null && giro == null) SaveText.Later(gioco.Save(), Adesso()); // la prima volta è più lenta: si fa qui, mentre si carica
+            Avvio.Segna("altro");
             Applica();
+            Avvio.Segna("scelte");
             gameObject.AddComponent<Etichetta>().partita = this;
             gameObject.AddComponent<Schermo>().partita = this;
             if (Opzioni.Ha("foto")) gameObject.AddComponent<Foto>().partita = this;
@@ -161,11 +172,15 @@ namespace Arrg.Gioco
         /// <summary>La prova di velocità in corso, se ce n'è una: allora il mondo è il suo e non si salva niente.</summary>
         public Giro giro;
 
+        int fotogrammi;
         /// <summary>Per filmare: ogni fotogramma vale questi secondi, anche se salvarlo ne prende di più.</summary>
         public float passoFisso;
 
         void Update()
         {
+            if (fotogrammi < 4) Avvio.Segna("fotogramma " + fotogrammi);
+            fotogrammi++;
+            if (mari.mari.Any(m => m.pronto)) Avvio.Finito($"isole pronte (fotogramma {fotogrammi})");
             var dt = passoFisso > 0 ? passoFisso : Mathf.Min(Fotogramma, Time.unscaledDeltaTime);
             ora += dt;
             if (!ProvaSfarfallii.senzaVento) Shader.SetGlobalFloat("_Ora", ora);
@@ -185,11 +200,13 @@ namespace Arrg.Gioco
             if (giro == null) sessione.Avanza(dt);
             // Durante una prova niente si regola da solo: falserebbe le misure.
             if (giro == null || Opzioni.Ha("regolato")) regolatore.Avanza(Time.unscaledDeltaTime, scelte, this);
+            if (fotogrammi == 1) Avvio.Segna("regole");
             suoni.Avanza(Time.unscaledDeltaTime, gioco.InBattle);
             vista.Metti(dt);
             Shader.SetGlobalFloat("_Mappa", vista.Mappa);
             if (vista.Mappa > 0) mari.Padroni();
             mari.Avanza(vista.centro, Time.timeSinceLevelLoad < 20 ? 12 : 4);
+            if (fotogrammi == 1) Avvio.Segna("isole avanza");
             nebbia.Avanza(dt);
             folla.visuale = vista.Campo;
             folla.Assesta(dt, vista.Centro);
@@ -206,9 +223,11 @@ namespace Arrg.Gioco
                 mura.Disegna(dt, vista, folla, piani);
                 vita.Avanza(passa, vista, mari, folla, cielo, mura, cielo.vive);
             }
+            if (fotogrammi == 1) Avvio.Segna("navi e vita");
             effetti.Lampi(cielo.vive);
             cielo.Accendi(vista);
             if (mostra == null) gente.Avanza(passa, gioco, vista, mari, folla, piani, cielo.Buio);
+            if (fotogrammi == 1) Avvio.Segna("gente");
             cielo.mobili = mostra?.luci ?? gente.luci;
             mostra?.Disegna(folla, ora);
             if (!vista.libera && Banco.isola == null) SegniSulMare();
@@ -226,6 +245,7 @@ namespace Arrg.Gioco
             var tubo = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             // L'ombra copre giusto ciò che si vede: più vicino si guarda, più è nitida.
             tubo.shadowDistance = mostra != null ? Mathf.Clamp(vista.volo.distanza * 1.4f + 12, 14, 420) : vista.libera ? Mathf.Clamp(vista.Campo * 1.6f, 60, 170) : vista.Lontananza + Mathf.Min(vista.Campo, 160) * .8f + 12;
+            if (fotogrammi == 1) Avvio.Segna("disegnato");
             salva -= dt;
             if (salva <= 0) Salva();
         }

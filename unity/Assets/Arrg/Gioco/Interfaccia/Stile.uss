@@ -216,7 +216,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .vita > * { height: 100%; background-color: #61c15b; }
 .nemica .vita > * { background-color: #e2553f; }
 .nemica .cartello-nome { color: #ffb9a6; }
-.arrabbiata .cartello-nome { color: #ffc4b0; font-size: 14px; }
+.arrabbiata .cartello-nome { color: #ffd9cb; font-size: 14px; -unity-text-outline-width: 0.3px; background-color: rgba(24, 12, 8, 0.6); border-radius: 6px; padding: 1px 7px; }
 .mia .cartello-nome { color: #a8f0c0; }
 .in-mappa .vita { display: none; }
 .cartello.in-mappa { top: 0; justify-content: flex-start; padding-top: 0; }
