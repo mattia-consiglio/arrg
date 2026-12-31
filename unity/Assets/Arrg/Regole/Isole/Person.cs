@@ -487,6 +487,13 @@ namespace Arrg.Regole.Isole
                 Stop();
                 retry.Clear(); retry.Add(Act.To(now.along[0])); retry.Add(now);
             }
+            else if (!walking && !now.file && now.gesture == Gesture.None && now.each == null && stuck > 10)
+            {
+                // Sulla linea diritta c'è qualcosa che non si toglie: si arriva in fondo girandoci attorno.
+                var end = now.along[now.along.Count - 1];
+                Stop();
+                retry.Clear(); retry.Add(Act.To(end));
+            }
             else if (now.file && stuck > 5 && Aback(now) is Pt back && ground.Dry(back, this))
             {
                 // Nel vano della porta c'è qualcuno che non può uscire: si fa un passo indietro e poi si riprova.

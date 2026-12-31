@@ -245,7 +245,7 @@ namespace Arrg.Regole.Isole
         {
             foreach (var body in bodies)
             {
-                if (!(body is Wagon cart) || cart.Idle < 2 && cart.Waiting < 2 || !Other(cart, p)) continue;
+                if (!(body is Wagon cart) || cart.Idle < 2 && cart.Waiting < 2 && p.Jammed < 8 || !Other(cart, p)) continue;
                 if (!Array.Exists(cart.discs, d => M.Hypot(p.x - d.x, p.z - d.z) < d.r + 1.2 || p.discs.Length > 1 && Array.Exists(p.discs, o => M.Hypot(o.x - d.x, o.z - d.z) < d.r + o.r + 0.8))) continue;
                 var way = new List<Pt>(cart.Way);
                 for (var r = 1.2; r < 6; r += 0.6)

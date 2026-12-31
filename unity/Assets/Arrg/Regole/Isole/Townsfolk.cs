@@ -440,7 +440,8 @@ namespace Arrg.Regole.Isole
         {
             if (hour.rest || me.ended) return true;
             if (hour.left <= 0 || hour.left > 190 || me.trade == Trade.Watch) return false;
-            var home = houses[people.IndexOf(me) % houses.Count];
+            var number = people.IndexOf(me);
+            var home = houses[number % houses.Count];
             // Chi lavora può trovarsi con un carico da un momento all'altro: per lui la strada passa sempre dal magazzino.
             var via = !me.shopping && (me.load.Any || me.trade != Trade.None && me.trade != Trade.Child && me.trade != Trade.Porter);
             var way = via ? M.Distance(me.At, Yard) + M.Distance(Yard, home.door) : M.Distance(me.At, home.door);
@@ -448,6 +449,8 @@ namespace Arrg.Regole.Isole
             var spare = (me.load.Any ? 75 : 45) + me.luck * 20;
             // Con un carretto da finire i facchini restano un po' di più.
             if (me.trade == Trade.Porter) spare = 18 + me.luck * 12;
+            // Dalla porta si passa uno per volta: in una casa affollata ci si avvia a turno.
+            else spare += number / houses.Count * 4.5;
             // La strada vera si cerca solo quando potrebbe servire, e di rado: gira attorno alle cose, anche parecchio.
             if (hour.left > way * 4 / Person.Laden + spare) return false;
             if (clock - me.asked > 12 || me.asked > clock)
@@ -615,9 +618,9 @@ namespace Arrg.Regole.Isole
         IEnumerable<Act> Cross(Person me, House home, Pt from, Pt to)
         {
             home.busy++;
-            yield return Act.File(1.3, from, to);
-            home.busy--;
-            home.bound.Remove(me);
+            // Anche se smette a metà, la porta torna libera.
+            try { yield return Act.File(1.3, from, to); }
+            finally { home.busy--; home.bound.Remove(me); }
         }
 
         /// <summary>Quanto è larga la porta di un magazzino, misurata sul posto: le corsie esterne stanno a mezzo metro dagli stipiti.</summary>
