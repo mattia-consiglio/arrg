@@ -19,6 +19,9 @@ namespace Prove
             var righe = new List<(string isola, string paese, Work lavoro, int consegne, double lontano)>();
             var carri = new List<(string isola, int soste)>();
             int diverse = 0, rifatte = 0;
+            // Quanta gente è in giro a tanti secondi dal buio.
+            var momenti = new[] { 200, 150, 120, 90, 60, 30, 10 };
+            var fuori = new int[momenti.Length]; var tutti = new int[momenti.Length];
             Parallel.For(0, quante, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
             {
                 var codice = ricette[i].Code;
@@ -33,6 +36,8 @@ namespace Prove
                     while (viva.Seconds < secondi)
                     {
                         viva.Step(viva.Night);
+                        if (conta) for (var m = 0; m < momenti.Length; m++) if (Math.Abs(Monsters.UntilNight(viva.Seconds + Inspector.Morning) - momenti[m]) < 0.05 && !viva.Night)
+                            lock (righe) foreach (var f in viva.folks) foreach (var p in f.people) if (p.trade != Trade.Watch && p.trade != Trade.Carter) { tutti[m]++; if (!p.hidden) fuori[m]++; }
                         foreach (var f in viva.folks) foreach (var p in f.people)
                         {
                             portava.TryGetValue(p, out var prima);
@@ -59,6 +64,7 @@ namespace Prove
                 Console.WriteLine($"  {g.Key,-10} {g.Count(),4} paesi, consegne in media {g.Average(r => r.consegne),5:0.0}, la meno {g.Min(r => r.consegne)}, senza {g.Count(r => r.consegne == 0)}");
             foreach (var r in righe.Where(r => r.consegne < 3).Take(12)) Console.WriteLine($"    {r.isola} {r.paese} {r.lavoro}: {r.consegne}, bottega a {r.lontano:0} m dal magazzino");
             Console.WriteLine($"  carretti: {carri.Count} isole, metri fatti in media {(carri.Count > 0 ? carri.Average(c => c.soste) : 0):0.0}, isole con meno di 60 metri a carretto {carri.Count(c => c.soste < 60)}");
+            Console.WriteLine("  in giro prima del buio: " + string.Join(", ", momenti.Select((m, i) => $"{m} s {(tutti[i] > 0 ? 100.0 * fuori[i] / tutti[i] : 0):0}%")));
             foreach (var c in carri.Where(c => c.soste < 60).Take(5)) Console.WriteLine($"    {c.isola}");
         }
     }

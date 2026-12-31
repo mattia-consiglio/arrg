@@ -536,15 +536,15 @@ namespace Arrg.Regole.Isole
             if (hour.left > 100 && (me.indoors || clock >= me.sortie && clock - me.sortie < 45)) return false;
             var number = people.IndexOf(me);
             var home = houses[number % houses.Count];
-            // Chi lavora può trovarsi con un carico da un momento all'altro: per lui la strada passa sempre dal magazzino.
-            var via = !me.shopping && (me.load.Any || me.trade != Trade.None && me.trade != Trade.Child && me.trade != Trade.Porter);
+            // Con un carico la strada passa dal magazzino, finché c'è tempo: dopo se lo porta a casa.
+            var via = !me.shopping && me.load.Any;
             var way = via ? M.Distance(me.At, Yard) + M.Distance(Yard, home.door) : M.Distance(me.At, home.door);
             // Il margine è per la porta e per non arrivare tutti insieme.
-            var spare = (me.load.Any ? 85 : 60) + me.luck * 20;
+            var spare = (via ? 42 : 32) + me.luck * 26;
             // Con un carretto da finire i facchini restano un po' di più.
             if (me.trade == Trade.Porter) spare = 18 + me.luck * 12;
             // Dalla porta si passa uno per volta: in una casa affollata ci si avvia a turno.
-            else spare += Math.Min(160, number / houses.Count * 8);
+            else spare += Math.Min(160, number / houses.Count * 10);
             // E chi ha un carico conta anche la fila al magazzino.
             if (via && quarter.depot != null) spare += Math.Min(60, Crowd.Awake(Crowd.At(quarter.depot).line) * 7);
             // La strada vera si cerca solo quando potrebbe servire, e di rado: gira attorno alle cose, anche parecchio.
@@ -555,7 +555,7 @@ namespace Arrg.Regole.Isole
                 double Length(Pt a, Pt b) { var path = land.walks.Path(land.obstacles.Free(a, Land.Elbows + 0.02), land.obstacles.Free(b, Land.Elbows), me.Taste, null, null); var sum = 0.0; for (var i = 1; i < path.Count; i++) sum += M.Distance(path[i - 1], path[i]); return sum; }
                 me.homeward = via ? Length(me.At, Yard) + Length(Yard, home.door) : Length(me.At, home.door);
             }
-            me.ended = hour.left < Math.Max(way, me.homeward) * 1.25 / Person.Laden + 14 + spare;
+            me.ended = hour.left < Math.Max(way, me.homeward) * 1.35 / Person.Laden + 14 + spare;
             if (me.ended) (me.quit, me.distant) = (hour.left, Math.Max(way, me.homeward));
             return me.ended;
         }
@@ -587,7 +587,7 @@ namespace Arrg.Regole.Isole
                     me.rounds++;
                 }
                 // Il carico in mano si consegna prima di andare a casa, finché c'è luce.
-                if (me.load.Any && !me.shopping && !hour.rest)
+                if (me.load.Any && !me.shopping && !hour.rest && hour.left > me.homeward * 1.2 / Person.Laden + 25)
                 {
                     me.delivering = true;
                     foreach (var a in Store(me, Load.None))

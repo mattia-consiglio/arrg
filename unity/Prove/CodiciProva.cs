@@ -46,7 +46,7 @@ namespace Prove
                 if (Environment.GetEnvironmentVariable("FILE") != null && i % 100 == 0) Console.WriteLine($"{i * 0.1:0} " + string.Join(" | ", land.quarters.Where(q => q.depot != null).Select(q => crowd.At(q.depot)).Select(q => $"fila {q.line.Count} dentro {q.busy.Count} passati {q.passed}")));
                 if (Environment.GetEnvironmentVariable("STORIA") is string fine)
                 {
-                    if (i * 0.1 > fino - 240 && i % 40 == 0) foreach (var p in folks.SelectMany(f => f.people)) { if (!storia.TryGetValue(p, out var l)) storia[p] = l = new List<string>(); l.Add($"{i * 0.1:0} {(p.hidden ? "dentro" : "")} ({p.x:0.0} {p.z:0.0}) {p.load.good} {p.Why}"); }
+                    if (i * 0.1 > fino - 1600 && i % 40 == 0) foreach (var p in folks.SelectMany(f => f.people)) { if (!storia.TryGetValue(p, out var l)) storia[p] = l = new List<string>(); l.Add($"{i * 0.1:0} {(p.hidden ? "dentro" : "")} ({p.x:0.0} {p.z:0.0}) {p.load.good} {p.Why}"); }
                     if (Math.Abs(i * 0.1 - fino + 0.5) < 0.01)
                     {
                         var c = fine.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
