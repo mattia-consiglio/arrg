@@ -84,7 +84,8 @@ namespace Arrg.Gioco
             if (Banco.isola != null) salvata = null;
             gioco = giro?.viaggio.game ?? (Banco.isola != null ? new Arrg.Regole.Game(1, null, Adesso, Banco.isola) : null) ?? new Arrg.Regole.Game(salvata?.game == null ? Opzioni.Numero("seme", (int)Worlds.Pick(UnityEngine.Random.Range(1, int.MaxValue))) : 1, salvata?.game, Adesso);
             // Durante una prova di velocità la partita è rimasta ferma: non si è stati via.
-            if (salvata != null && Giro.finito == null) { var via = (Adesso() - salvata.at) / 1000; if (via > 30) Assente(via); }
+            if (salvata != null && Giro.finito == null) { var via = ((ripartito > 0 ? ripartito : Adesso()) - salvata.at) / 1000; if (via > 30) Assente(via); }
+            ripartito = 0;
             if (Banco.isola != null) { gioco.Discover(); gioco.SetHour(10); gioco.SetTrials(new Trials { heal = true, supplies = true }); }
             if (Opzioni.Ha("ora")) gioco.SetHour(Opzioni.Numero("ora", 12));
 
@@ -527,8 +528,11 @@ namespace Arrg.Gioco
             Riavvia();
         }
 
+        /// <summary>Quando è ripartita la scena, in millisecondi: il tempo che ci mette a caricarsi non è un'assenza.</summary>
+        static double ripartito;
         void Riavvia()
         {
+            ripartito = Adesso();
             cambia = true;
             Scritta(); // la scena nuova legge da qui
             var scena = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;

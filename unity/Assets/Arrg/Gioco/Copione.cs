@@ -128,7 +128,7 @@ namespace Arrg.Gioco
                     File.WriteAllBytes(Path.Combine(dove, p[1] + ".jpg"), t.EncodeToJPG(90));
                     Destroy(t);
                 }
-                if (p[0] == "tocca") Scrivi($"   debug {(partita.scelte.debug ? "attivo" : "spento")}, tocchi sulla versione {mio.tocchi}");
+                if (p[0] == "tocca") Scrivi($"   {(Application.isFocused ? "" : "FINESTRA NON IN PRIMO PIANO: i pulsanti non sentono i tocchi; ")}debug {(partita.scelte.debug ? "attivo" : "spento")}, tocchi sulla versione {mio.tocchi}");
                 if (partita.vista.libera && partita.mostra == null) Scrivi($"   telecamera {volo.dove.x:0.0} {volo.dove.y:0.0} {volo.dove.z:0.0}, giro {Mathf.Repeat(volo.giro, 360):0}°, alzata {volo.alza:0}°");
                 if (!partita.vista.libera) Scrivi($"   si vedono {partita.vista.Campo:0.0} m{(partita.vista.mappa ? ", mappa" : "")}");
                 if (partita.mostra != null) Scrivi($"   giro {Mathf.Repeat(volo.giro, 360):0}°, alzata {-volo.alza:0}°, a {volo.distanza:0.0} m");
