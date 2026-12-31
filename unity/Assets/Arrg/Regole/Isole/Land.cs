@@ -514,7 +514,7 @@ namespace Arrg.Regole.Isole
         /// <summary>Un edificio sta bene qui: tutto all'asciutto, staccato di `gap` dagli altri, fuori da vie, campi e cortili, e con il suo cortile libero.</summary>
         bool Fits(Block b, Circle yard, double gap, double dry = 2)
         {
-            if (Coast(b.at.x, b.at.z).inland < dry || Coast(yard.x, yard.z).inland < 1.4) return false;
+            if (Coast(b.at.x, b.at.z).inland < dry || Coast(yard.x, yard.z).inland < (Hedged ? Swash : 1.4)) return false;
             foreach (var o in bodies) if (o.Gap(new Pt(yard.x, yard.z)) < yard.r) return false;
             var near = bodies.Where(o => M.Distance(o.at, b.at) < o.plan.reach + b.plan.reach + gap).ToList();
             var open = yards.Where(c => M.Hypot(c.x - b.at.x, c.z - b.at.z) < c.r + b.plan.reach).ToList();

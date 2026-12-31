@@ -339,7 +339,9 @@ namespace Arrg.Regole.Isole
             return true;
         }
         double IGround.Gap(Pt p) => land.obstacles.Gap(p.x, p.z, 0.5, out _);
-        bool IGround.Dry(Pt p, Person who) => (who.trade == Trade.Field || !land.Hedged || !land.InCrop(p, -0.05)) && !land.obstacles.Hit(p.x, p.z, 0.25) && land.obstacles.Gap(p.x, p.z, 0.25, out _) > 0.235 && Floor(p) > 0.35;
+        bool IGround.Dry(Pt p, Person who) => (who.trade == Trade.Field || !land.Hedged || !land.InCrop(p, -0.05)) && Beside(p, who.Jammed > 12 ? 0.19 : 0.25) && Floor(p) > 0.35;
+        /// <summary>Chi gira in tondo passa più stretto: a filo delle cose, ma senza entrarci.</summary>
+        bool Beside(Pt p, double room) => !land.obstacles.Hit(p.x, p.z, room) && land.obstacles.Gap(p.x, p.z, 0.25, out _) > room - 0.015;
 
         /// <summary>All'asciutto anche con l'onda più grossa: qui ci si può fermare a lavorare.</summary>
         bool Firm(Pt p) => land.Ground(p) >= DryLand && !Wet(p);
@@ -1256,7 +1258,7 @@ namespace Arrg.Regole.Isole
             // Meglio le porte girate verso chi guarda: dietro alle case il suo lavoro non si vedrebbe.
             const double from = -2.6, to = 1.8;
             // E solo dove lo spazzino può camminare dritto senza trovarsi un albero o un muro davanti.
-            bool Room(House h) => !Wet(h.door) && !Wet(Land.Facing(h.door, h.yaw, to + 1, 0.5)) && land.obstacles.Clear(Land.Facing(h.door, h.yaw, from, 0.5), Land.Facing(h.door, h.yaw, to + 0.2, 0.5), 0.3) && !land.obstacles.Hit(Land.Facing(h.door, h.yaw, to, 0.5).x, Land.Facing(h.door, h.yaw, to, 0.5).z, 0.5);
+            bool Room(House h) => !Wet(h.door) && !Wet(Land.Facing(h.door, h.yaw, from, 0.5)) && !Wet(Land.Facing(h.door, h.yaw, to, 0.5)) && !Wet(Land.Facing(h.door, h.yaw, to + 1, 0.5)) && land.obstacles.Clear(Land.Facing(h.door, h.yaw, from, 0.5), Land.Facing(h.door, h.yaw, to + 0.2, 0.5), 0.3) && !land.obstacles.Hit(Land.Facing(h.door, h.yaw, to, 0.5).x, Land.Facing(h.door, h.yaw, to, 0.5).z, 0.5);
             var open = houses.Where(h => Math.Cos(h.yaw - Math.PI / 4) > 0.3 && Room(h)).ToList();
             if (open.Count == 0) open = houses.Where(Room).ToList();
             if (open.Count == 0) { foreach (var a in Idle(me)) yield return a; yield break; }
