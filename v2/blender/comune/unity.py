@@ -287,7 +287,15 @@ def livello(p, quale, seme=3, intero=None, nave=False, fanali=(), casa=False, pi
     fiori = None
     if fo.mean() > .3 and quale == 2:
         c = p['A'][S, :3].mean(1); m = (p['K'][S[:, 0]] == 0) & (c[:, 0] > c[:, 1] * 1.6) & (c[:, 2] > c[:, 1] * 1.1); fiori = S[m] if m.sum() > 20 else None; S = S[~m] if fiori is not None else S
-    ta = p['K'][S[:, 0]] == 33; esce.append(dict(p, T=S[ta])); S = S[~ta]  # la testa di un tronco segato porta una figura intera: non si tocca
+    ta = p['K'][S[:, 0]] == 33; esce.append(dict(p, T=S[ta])); S = S[~ta]
+    pe = p['K'][S[:, 0]] == 25
+    if interi and quale == 2 and pe.any():  # i pesci stesi: restano tutti, ognuno con le sue sei punte
+        F = S[pe]; S = S[~pe]; k = pezzi(P, F); R = []
+        for c in range(k.max() + 1):
+            u = np.unique(F[k == c]); X = P[u] - P[u].mean(0); X = X @ np.linalg.svd(X, full_matrices=False)[2].T; e = [(u[X[:, j].argmin()], u[X[:, j].argmax()]) for j in range(3)]; m = P[u].mean(0)
+            for t in ((e[0][a], e[1][b], e[2][d_]) for a in (0, 1) for b in (0, 1) for d_ in (0, 1)):
+                Q = P[list(t)]; R.append(t if np.cross(Q[1] - Q[0], Q[2] - Q[0]) @ (Q.mean(0) - m) > 0 else t[::-1])
+        esce.append(dict(p, T=np.array(R, F.dtype)))  # la testa di un tronco segato porta una figura intera: non si tocca
     if len(S):
         if nave and quale == 2:  # da lontano la grata del boccaporto è un foglio bruno dentro la sua cornice: il buio di sotto, senza grata, taglia le assi del ponte e sembra accartocciato
             buio = S[(p['A'][S[:, 0], :3].max(1) < .1) & (p['N'][S[:, 0], 1] > .95) & (p['K'][S[:, 0]] == 0)]; u = np.unique(buio)
@@ -326,6 +334,12 @@ def livello(p, quale, seme=3, intero=None, nave=False, fanali=(), casa=False, pi
             if misura < 1 and quale == 1: intero_ |= (n_ > 500) & (np.bincount(k, p['K'][S[:, 0]] == 1) == n_) & (np.bincount(k, v_) > .8 * n_)  # le doghe di un secchio: tolte quelle sotto il pelo dell'acqua, sopra restano fessure
             S = S[v_ | quasi[k] | intero_[k] & (np.bincount(k, v_) > 0)[k]]
         k = pezzi(P, S, np.where(p['K'][:, None] == 2, np.sign(p['N'] @ np.array([.31, .17, .93]))[:, None], 0)); n = np.bincount(k);  # le due facce di una vela sono due pezzi: saldate insieme non si semplificano
+        if misura < 1 and quale == 2 and not nave and p['pose'] is None:  # il secchio di lontano ha pochi lati e i suoi spigoli bucherebbero il cerchio di ferro: il cerchio si allarga un poco
+            P = P.copy()
+            for c in np.nonzero((n > 60) & (np.bincount(k, p['K'][S[:, 0]] == 3) == n))[0]:
+                q = tondo(P, S[k == c]); u = np.unique(S[k == c])
+                if q and np.ptp([x[0] for x in q[2]]) < .3 * max(x[1] for x in q[2]): X = P[u] - q[0]; X = X - np.outer(X @ q[1], q[1]); P[u] += X * .05
+            p = dict(p, P=P)
         quota = .40 if quale == 1 else .13; minimo = 24; esce.append(dict(p, T=S[n[k] <= minimo]))  # scatole e assi hanno già il minimo: togliendo ancora si rompono
         area = lambda P, T: np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1).sum()
         via, giri, fasce = set(), {}, {}
