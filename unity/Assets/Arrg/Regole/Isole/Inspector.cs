@@ -89,6 +89,22 @@ namespace Arrg.Regole.Isole
                 if (wet / plan.Count > 0.02) Say(Flaw.Kind.Wet, p.At, $"{Called(p)} sta per il {wet / plan.Count * 100:0}% nell'acqua");
                 else if (p.y - least > Footing) Say(Flaw.Kind.Hanging, p.At, $"sotto {Called(p)} il terreno scende di {p.y - least:0.0} metri");
             }
+            // Le rampe del magazzino grande poggiano per terra, e davanti alle porte non c'è un gradino.
+            foreach (var d in land.depots)
+            {
+                if (!d.wide) continue;
+                var floor = land.Ground(d.spot);
+                foreach (var side in new[] { -4.6, -2.8, -1, 1.6, Depot.Gate, 4.7 })
+                {
+                    var before = floor;
+                    for (var ahead = 4.0; ahead < 8.1; ahead += 0.5)
+                    {
+                        var y = land.Ground(d.At(side, ahead));
+                        if (ahead < 5.6 && Math.Abs(y - floor) > 0.4 || Math.Abs(y - before) > 0.45) { Say(Flaw.Kind.Hanging, d.At(side, ahead), $"davanti a un magazzino c'è un gradino di {Math.Max(Math.Abs(y - before), ahead < 5.6 ? Math.Abs(y - floor) : 0) * 100:0} centimetri"); break; }
+                        before = y;
+                    }
+                }
+            }
             foreach (var q in land.quarters)
             {
                 var gate = q.At(18.6, 1);
@@ -299,6 +315,9 @@ namespace Arrg.Regole.Isole
                 abed = true;
                 foreach (var f in folks) foreach (var p in f.people) if (!p.hidden && p.trade != Trade.Watch && p.trade != Trade.Carter) Say(Flaw.Kind.Late, p.At, $"una persona è ancora fuori dopo {Inspector.Bedtime:0} secondi di buio: {p.Delay}" + Why(p));
             }
+            // Dove c'è il magazzino con la porta carraia, dopo un paio di minuti di buio nessun carretto è rimasto fuori.
+            if (night && land.Hedged && dark >= Inspector.Bedtime + 100 && dark < Inspector.Bedtime + 100 + Beat)
+                foreach (var w in wagons) if (!w.Hidden) Say(Flaw.Kind.Cart, new Pt(w.x, w.z), $"un carretto è ancora fuori dopo {Inspector.Bedtime + 100:0} secondi di buio" + (explain ? w.Why : ""));
             // Chi guida un carretto arriva quando può: ha qualche secondo in più per chiuderlo in magazzino e tornare a casa.
             if (night && dark >= Inspector.Bedtime + 50 && dark < Inspector.Bedtime + 50 + Beat)
                 foreach (var f in folks) foreach (var p in f.people) if (!p.hidden && p.trade == Trade.Carter) Say(Flaw.Kind.Late, p.At, $"una persona è ancora fuori dopo {Inspector.Bedtime + 50:0} secondi di buio: {p.Delay}" + Why(p));

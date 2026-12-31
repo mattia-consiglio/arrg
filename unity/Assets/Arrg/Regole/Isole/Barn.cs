@@ -12,7 +12,7 @@ namespace Arrg.Regole.Isole
         /// <summary>A che metro si comincia a entrare; dove si sta al mattino, pronti a uscire; quando la coda è fuori dalla porta; e dove si riprende il giro.</summary>
         public double start, ready, clear, join;
         /// <summary>Quanto può essere lunga la strada per entrare e per uscire, e quanto del giro resta dietro o davanti.</summary>
-        const double Longest = 75, Trail = 9;
+        const double Longest = 130, Trail = 9;
         /// <summary>Fin dove arriva la bestia entrando, e da dove parte uscendo, in metri dal centro verso la facciata.</summary>
         const double Deep = -2.1, Front = 0.55;
 
@@ -32,13 +32,13 @@ namespace Arrg.Regole.Isole
             var door = depot.At(Depot.Gate, 8);
             List<Pt> best = null, back = null;
             double least = Longest, join = 0;
-            for (var more = 0.0; more < Math.Min(L - 4, 60); more += 1.5)
+            for (var more = 0.0; more < Math.Min(L - 4, 110); more += 1.5)
             {
                 if (more >= least) break;
                 var (p, h) = On(stop + more);
-                if (M.Distance(p, door) > 40) continue;
-                foreach (var far in new[] { 7.0, 8.5, 10.5, 13 })
-                    foreach (var turn in new[] { 3.4, 2.7 })
+                if (M.Distance(p, door) > 48) continue;
+                foreach (var far in new[] { 7.0, 8.5, 10.5, 13, 16, 20 })
+                    foreach (var turn in new[] { 3.4, 2.7, 5, 7.5 })
                         foreach (var line in Bends(p, h, depot.At(Depot.Gate, far), depot.yaw + Math.PI, turn))
                         {
                             var size = more + new Course(line).length + far;
@@ -54,9 +54,9 @@ namespace Arrg.Regole.Isole
             for (var s = 0.0; s < L; s += 1.5)
             {
                 var (p, h) = On(s);
-                if (M.Distance(p, door) > 34) continue;
-                foreach (var far in new[] { 7.0, 8.5, 10.5, 13 })
-                    foreach (var turn in new[] { 3.4, 2.7 })
+                if (M.Distance(p, door) > 48) continue;
+                foreach (var far in new[] { 7.0, 8.5, 10.5, 13, 16, 20 })
+                    foreach (var turn in new[] { 3.4, 2.7, 5, 7.5 })
                         foreach (var line in Bends(depot.At(Depot.Gate, far), depot.yaw, p, h, turn))
                         {
                             var size = new Course(line).length + far;

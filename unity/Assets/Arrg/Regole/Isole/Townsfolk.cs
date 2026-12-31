@@ -645,9 +645,9 @@ namespace Arrg.Regole.Isole
                 foreach (var a in Cross(me, home, Within(me.At, home) ? me.At : home.door, home.inner)) yield return a;
                 me.backs++;
                 // Quando il giorno che resta non basta più per un giro, i carretti non escono.
-                bool Gone() => hour.rest || hour.left > 0 && hour.left < 200;
+                bool Gone() => hour.rest || w.Tardy;
                 Morning:
-                yield return Act.Inside(3 + me.luck * 10, () => !hour.rest && (hour.left <= 0 || hour.left > 200) && Vacant(home));
+                yield return Act.Inside(3 + me.luck * 10, () => !hour.rest && !w.Tardy && Vacant(home));
                 foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
                 me.outs++;
                 if (barn != null && !w.Manned)

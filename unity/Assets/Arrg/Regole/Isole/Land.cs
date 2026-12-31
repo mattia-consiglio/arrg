@@ -1199,8 +1199,8 @@ namespace Arrg.Regole.Isole
             var depot = Widen(spot, yaw) ?? new Depot { spot = spot, yaw = yaw, yard = yard };
             (spot, yard) = (depot.spot, depot.yard);
             var level = Tidier ? Roadside(spot, yard) : Ground(spot);
-            flats.Add(new Flat { x = spot.x, z = spot.z, r = DepotRoom + 1, site = true, y = level });
-            if (Newer) pads.Add(new Pad { at = spot, r = 6, y = Tidier ? level : Ground(spot) });
+            flats.Add(new Flat { x = spot.x, z = spot.z, r = DepotRoom + (depot.wide ? 3.5 : 1), site = true, y = level });
+            if (Newer) pads.Add(new Pad { at = depot.wide ? depot.At(0, 1.5) : spot, r = depot.wide ? 8.5 : 6, y = Tidier ? level : Ground(spot) });
             solids.Add(new Circle(spot, 5.3));
             if (Tidier) Put(new Block(depot.Model, spot, yaw), new Circle(yard, 1.8));
             if (depot.wide)

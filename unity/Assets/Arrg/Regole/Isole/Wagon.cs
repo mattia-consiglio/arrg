@@ -102,7 +102,11 @@ namespace Arrg.Regole.Isole
         /// <summary>C'è chi guida? La sera va a casa, e il carretto resta alla fermata fino al mattino.</summary>
         public bool Manned { get; private set; } = true;
         /// <summary>Prima del buio non arriverebbe alla prossima fermata: resta qui.</summary>
-        bool Late => daylight > 0 && daylight < ToStop / Speed * 1.3 + (Array.Exists(barns, n => n != null) ? 105 : 70);
+        bool Late => daylight > 0 && daylight < Need;
+        /// <summary>Quanta luce serve per arrivare alla prossima fermata con un po' di soste, e mettersi al coperto poco dopo il tramonto.</summary>
+        double Need => ToStop / Speed * 1.15 + (Array.Exists(barns, n => n != null) ? Math.Max(45, 25 + Math.Max(barns[0]?.into.length ?? 0, barns[1]?.into.length ?? 0) / Speed) : 30);
+        /// <summary>Al mattino è già troppo tardi per uscire: il giro finirebbe al buio.</summary>
+        internal bool Tardy => daylight > 0 && daylight < Need + 20;
         /// <summary>Per oggi ha finito: chi guida può andare a casa.</summary>
         internal bool Retiring => Manned && (phase != Phase.Road ? phase == Phase.Home : Nest != null && gaveUp < 90 ? false : halted < 0 ? run == 0 && (dark || Late && (Waiting > 0 || queued) && held > (barring ? 60 : 25)) : halted > Rest && (dark || Late && (hand <= 0 && (!Wanting && leaving + coming == 0 || daylight < 50))));
         /// <summary>In che paese dorme chi guida: quello della fermata, o il più vicino se la notte l'ha colto in coda per strada.</summary>
@@ -285,7 +289,7 @@ namespace Arrg.Regole.Isole
         {
             (dark, daylight) = (rest, left);
             // Se il paese si è svuotato perché nessuno guardava, al mattino il carretto ha di nuovo chi lo guida.
-            if (!Manned && phase == Phase.Road) { orphan = rest || left > 0 && left < 200 ? 0 : orphan + dt; if (orphan > 90 && crowd.Vacant(Seat, train[train.Length - 1].core)) Man(); }
+            if (!Manned && phase == Phase.Road) { orphan = rest || Tardy ? 0 : orphan + dt; if (orphan > 90 && crowd.Vacant(Seat, train[train.Length - 1].core)) Man(); }
             // Tra porti di bandiere diverse non si commercia.
             if (!started)
             {
@@ -329,7 +333,7 @@ namespace Arrg.Regole.Isole
                 Hold = ahead ? "in coda" : yields ? "cede il passo" : clear < 0.8 ? "aspetta il tratto" : "";
                 // Di notte chi ha davanti è fermo fino al mattino: quell'attesa non conta.
                 // Nemmeno la sera, quando chi è alla fermata non riparte più, e la mattina si ricomincia a contare.
-                Waiting = clear >= 0.8 ? 0 : closed || daylight > 0 && daylight < 170 ? dt : Waiting + dt;
+                Waiting = clear >= 0.8 ? 0 : closed || Late ? dt : Waiting + dt;
                 // Si riparte piano: chi sta già passando davanti fa in tempo a finire.
                 run = speed = Math.Min(speed, Math.Max(run, 0.35) + dt * 0.9);
                 if (speed < 0.02) speed = 0;
@@ -360,7 +364,7 @@ namespace Arrg.Regole.Isole
                 // Qualcuno è rimasto preso tra il carretto e un muro: chi guida va avanti di un paio di metri e lo lascia passare.
                 pinned = crowd.Pinned(this) ? pinned + dt : Math.Max(0, pinned - dt);
                 // Chi sta per entrare in magazzino no: la sua strada comincia proprio da lì.
-                if (pinned > 3) { creep = Nest != null && (Late || closed) || Bars(at + 2.5) ? 0 : 2.5; pinned = 0; }
+                if (pinned > 3) { creep = Nest != null && (Late || closed || Joining(course.At((at + 2.6) % length).at) < 0) || Bars(at + 2.5) ? 0 : 2.5; pinned = 0; }
                 if (halted >= 0 && creep > 0 && turns.Clear(this, course, at + Tail, at + Nose, 1) > 1)
                 {
                     if (Open(dt * Speed * 0.4)) { speed = Speed * 0.4; at = (at + dt * speed) % length; }
@@ -410,7 +414,13 @@ namespace Arrg.Regole.Isole
         Barn nest;
         Quarter inn;
         /// <summary>Alla fermata dov'è adesso c'è un posto al coperto per lui?</summary>
-        Barn Nest => halted >= 0 && Place != null ? barns[at == stops[0] ? 0 : 1] : null;
+        Barn Nest => halted >= 0 && Place != null ? barns[Place == b ? 0 : 1] : null;
+        /// <summary>A che metro della strada per entrare è questo punto del giro, se ci sta sopra: la fermata, o poco più avanti se si è dovuto spostare. Meno di zero se no.</summary>
+        double Joining(Pt p)
+        {
+            for (var s = Nest.start; s < Math.Min(Nest.start + 9, Nest.into.length); s += 0.1) if (M.Distance(p, Nest.into.At(s).at) < 0.25) return s;
+            return -1;
+        }
         /// <summary>Per oggi ha finito di caricare e scaricare.</summary>
         bool Done => Manned && halted > Rest && a.port.owner == b.port.owner && (dark || Late && (hand <= 0 && (!Wanting && leaving + coming == 0 || daylight < 50)));
         /// <summary>È chiuso in magazzino: da fuori non si vede.</summary>
@@ -428,9 +438,10 @@ namespace Arrg.Regole.Isole
         void Enter()
         {
             var gate = crowd.At(Nest.depot);
-            if (M.Distance(Spot(0), Nest.into.At(Nest.start).at) > 0.25) return;
-            if (gate.barn != null && gate.barn != this || !Unhindered(Nest.into, Nest.start + 2)) return;
-            (nest, inn, phase, way, along) = (Nest, Place, Phase.In, Nest.into, Nest.start);
+            var from = Joining(Spot(0));
+            if (from < 0) return;
+            if (gate.barn != null && gate.barn != this || !Unhindered(Nest.into, from + 2)) return;
+            (nest, inn, phase, way, along) = (Nest, Place, Phase.In, Nest.into, from);
             gate.barn = this;
             (halted, heaving, run, Place, beat, gaveUp, Idle, stuck) = (-1, 0, 0, null, 0, 0, 0, 0);
         }
@@ -467,7 +478,7 @@ namespace Arrg.Regole.Isole
                     if (!settled || count < Most) (load, count, fresh, settled) = (GoodOf(inn), Most, 0, true);
                     return 0;
                 case Phase.Away:
-                    var day = !dark && (daylight <= 0 || daylight > 200);
+                    var day = !dark && !Tardy;
                     if (!day) { beat = 0; return 0; }
                     if (gate.barn != null || !(wanted || beat > 90)) return 0;
                     gate.barn = this; gate.open = true;
@@ -684,7 +695,7 @@ namespace Arrg.Regole.Isole
             var all = new List<Wagon>();
             var trips = new List<(Quarter a, Quarter b, Course course, double[] stops, int seed)>();
             // Chi va solo a misurare le strade non ha bisogno dei posti per la notte.
-            Barn[] Nests(Quarter a, Quarter b, Course course, double[] stops) => everyone || foes ? new Barn[2] : new[] { Barn.Of(land, course, stops[0], b.depot), Barn.Of(land, course, stops[1], a.depot) };
+            Barn[] Nests(Quarter a, Quarter b, Course course, double[] stops) => everyone || foes && !land.Hedged ? new Barn[2] : new[] { Barn.Of(land, course, stops[0], b.depot), Barn.Of(land, course, stops[1], a.depot) };
             void Trip(Quarter a, Quarter b, List<Pt> path, int i)
             {
                 if (new Course(path).length < Short) return;
@@ -714,6 +725,8 @@ namespace Arrg.Regole.Isole
                 // Tra porti di bandiere diverse non si commercia: un carretto fermo lì per sempre chiuderebbe la strada agli altri.
                 if (!everyone && !foes && a.port.owner != b.port.owner) continue;
                 var barns = Nests(a, b, course, stops);
+                // Sulle isole nuove un carretto c'è solo se la sera può entrare in magazzino, da una parte e dall'altra: fuori la notte non resta niente.
+                if (land.Hedged && !everyone && (barns[0] == null || barns[1] == null)) continue;
                 for (var k = 0; k < (course.length / 2 > Long && !turns.Shared(course) ? 2 : 1); k++)
                 {
                     var w = new Wagon(land, crowd, a, b, course, stops, barns, (0.2 + k * 0.5) * course.length % course.length, seed + k * 7, turns);
