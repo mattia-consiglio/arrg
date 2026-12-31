@@ -402,7 +402,7 @@ namespace Arrg.Regole.Isole
                     var dx = to.x - d.x;
                     var dz = to.z - d.z;
                     // Chi ha cominciato a passare di stretta misura finisce: fermarsi a ogni passo lascerebbe l'altro stretto per minuti.
-                    var sum = me is Wagon slow && (me.stuck > 1.5 || slow.Idle > 6) && body is Person || me is Person q && q.Jammed > 3 && body is Wagon w && (w.Parked || (w.Still || w.stuck > 5) && q.Jammed > 8) ? from.core + d.core + (me is Wagon c && c.Idle > 8 ? -0.1 : me is Person stretto && stretto.Jammed > 20 ? -0.3 /* chiuso da tempo tra il carro e un muro: meglio che si strusci fuori piuttosto che restarci per giorni */ : 0.06) : from.r + d.r;
+                    var sum = me is Wagon slow && (me.stuck > 1.5 || slow.Idle > 6) && body is Person || me is Person q && (q.Jammed > 3 || q.Pent > 12) && body is Wagon w && (w.Parked || (w.Still || w.stuck > 5) && (q.Jammed > 8 || q.Pent > 16)) ? from.core + d.core + (me is Wagon c && c.Idle > 8 ? -0.1 : me is Person stretto && (stretto.Jammed > 20 || stretto.Pent > 28) ? -0.3 /* chiuso da tempo tra il carro e un muro: meglio che si strusci fuori piuttosto che restarci per giorni */ : 0.06) : from.r + d.r;
                     if (dx >= sum || dx <= -sum || dz >= sum || dz <= -sum) continue;
                     var far = M.Hypot(dx, dz);
                     if (far >= sum) continue;

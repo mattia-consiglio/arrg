@@ -525,6 +525,9 @@ namespace Arrg.Regole.Isole
                 if (creep <= 0 && Sheltered) (halted, heaving, run, Place) = (-1, 0, 0, null);
             }
             if (Refused != "") return;
+            // Imboccando la strada il cavallo si sposta un po' di lato: se in quel momento ci passa qualcuno, si aspetta che sia passato.
+            var muzzle = 1.1 * size; var turned = Nest.into.At(from + muzzle).at;
+            if (gaveUp < 60 && M.Distance(turned, Spot(-muzzle)) > 0.15 && !crowd.Vacant(turned, 0.45, this)) { Refused = "sta passando qualcuno"; return; }
             (nest, inn, phase, way, along) = (Nest, Place, Phase.In, Nest.into, from);
             gate.barn = this;
             (halted, heaving, run, Place, beat, gaveUp, Idle, stuck) = (-1, 0, 0, null, 0, 0, 0, 0);
@@ -548,8 +551,16 @@ namespace Arrg.Regole.Isole
                     // E se le due strade si uniscono prima, si ferma prima dell'incrocio: arrivandoci insieme si incastrerebbero.
                     if (gate.barn != this && Yields(others, gate.barn)) { run = 0; return 0; }
                     // Lo stesso con chi va verso un altro magazzino e gli taglia la strada: passa prima chi si è mosso prima.
+                    // A meno che l'altro sia ancora lontano e lui faccia in tempo a togliersi di mezzo.
+                    if (beat < dt * 1.5) ahead_.Clear();
                     foreach (var o in others)
-                        if (o != this && o.phase == Phase.In && o.nest.depot != nest.depot && (o.beat > beat + 1e-6 || Math.Abs(o.beat - beat) < dt * 1.5 && others.IndexOf(o) < others.IndexOf(this)) && Yields(others, o)) { run = 0; giving += dt; return 0; }
+                    {
+                        if (o == this || o.phase != Phase.In || o.nest.depot == nest.depot || ahead_.Contains(o)) continue;
+                        var older = o.beat > beat + 1e-6 || Math.Abs(o.beat - beat) < dt * 1.5 && others.IndexOf(o) < others.IndexOf(this);
+                        if (!older && !o.ahead_.Contains(this) || !Yields(others, o)) continue;
+                        if (older && !o.ahead_.Contains(this) && Sooner(o)) { ahead_.Add(o); continue; }
+                        run = 0; giving += dt; return 0;
+                    }
                     if (gate.barn != this) return way.length - along > 15 && Roll(dt, way.length - along - 14) is double near ? near : 0;
                     gate.open = way.length - along < 16;
                     if (Roll(dt, way.length - along) is double speed && way.length - along > 0.01) return speed;
@@ -647,6 +658,24 @@ namespace Arrg.Regole.Isole
                 for (var far = 0.5; far < 3.6; far += 0.8) if (Over(Spot(-Nose - far), 2)) return true;
             }
             return false;
+        }
+        /// <summary>Quelli che entrano in un altro magazzino e a cui ha deciso di passare davanti.</summary>
+        readonly HashSet<Wagon> ahead_ = new HashSet<Wagon>();
+        /// <summary>Passa tutto intero dal punto in cui le due strade si toccano prima che l'altro ci arrivi?</summary>
+        bool Sooner(Wagon o)
+        {
+            double mine = -1, theirs = double.MaxValue;
+            for (var s = along; s <= way.length; s += 0.8)
+            {
+                var p = way.At(s).at;
+                for (var t = Math.Max(0, o.along); t <= o.way.length; t += 0.8)
+                {
+                    var q = o.way.At(t).at;
+                    if (M.Hypot(p.x - q.x, p.z - q.z) >= 2.4) continue;
+                    mine = s; theirs = Math.Min(theirs, t);
+                }
+            }
+            return mine >= 0 && (mine - along - Tail) * 1.4 + 6 < theirs - o.along - Nose;
         }
         /// <summary>Dove riprende il giro c'è posto anche per tutto il carro, senza stare addosso a chi è fermo più avanti?</summary>
         bool Roomy(List<Wagon> others)

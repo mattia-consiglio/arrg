@@ -320,7 +320,8 @@ namespace Arrg.Regole.Isole
             // Un angolino tra uno scoglio e la fonte può avere un'uscita più stretta delle caselle con cui si cerca la strada: chi non riesce ad andarsene la cerca passo per passo.
             if (who.Jammed > 8 && land.walks.Penned(from) && Wriggle(a, who) is List<Pt> out_)
             {
-                out_.AddRange(land.walks.Path(out_[out_.Count - 1], to, who.Taste, null, null).Skip(1));
+                var away = out_[out_.Count - 1];
+                out_.AddRange(Passable(land.walks.Path(away, to, who.Taste, null, null), away, to, who, null, null).Skip(1));
                 return out_;
             }
             var path = land.walks.Path(from, to, who.Taste, null, null);
@@ -333,8 +334,43 @@ namespace Arrg.Regole.Isole
             if (who.Jammed > 6) foreach (var p in people) if (p != who && !p.hidden && p.Busy && M.Distance(p.At, a) is var far && far < 5 && far > 0.8) (standing = standing ?? new List<(Pt, double)>()).Add((p.At, Math.Min(0.35 + Land.Elbows, far - 0.1)));
             var queued = Crowd.Queued(who, path);
             if (standing != null || queued != null) path = land.walks.Path(from, to, who.Taste, standing, queued);
+            if (who.Jammed > 8) path = Passable(path, from, to, who, standing, queued);
             if (from.x != a.x || from.z != a.z) path.Insert(0, a);
             return path;
+        }
+
+        /// <summary>
+        /// Le caselle con cui si cerca la strada sono larghe, e a volte ne uniscono due con in mezzo una fessura dove una persona non passa.
+        /// Chi ci è rimasto davanti la considera un muro, e cerca un'altra strada.
+        /// </summary>
+        List<Pt> Passable(List<Pt> path, Pt from, Pt to, Person who, List<(Pt at, double r)> standing, List<Pt> queued)
+        {
+            var walls = standing == null ? new List<(Pt at, double r)>() : new List<(Pt at, double r)>(standing);
+            var way = path;
+            for (var turn = 0; turn < 20; turn++)
+            {
+                if (!(Slit(way, who) is Pt slit)) return way;
+                walls.Add((slit, Math.Max(0.1, Math.Min(0.5, Math.Min(M.Distance(slit, from), M.Distance(slit, to)) - 0.08))));
+                way = land.walks.Path(from, to, who.Taste, walls, queued);
+            }
+            return path;
+        }
+        /// <summary>Il primo punto troppo stretto nei prossimi cinque metri di strada.</summary>
+        Pt? Slit(List<Pt> way, Person who)
+        {
+            var gone = 0.0;
+            for (var i = 1; i < way.Count && gone < 5; i++)
+            {
+                var far = M.Distance(way[i - 1], way[i]);
+                for (var s = 0.0; s < far && gone + s < 5; s += 0.1)
+                {
+                    if (gone + s < 0.3) continue;
+                    var p = new Pt(way[i - 1].x + (way[i].x - way[i - 1].x) * s / far, way[i - 1].z + (way[i].z - way[i - 1].z) * s / far);
+                    if (M.Distance(p, way[way.Count - 1]) > 0.5 && !((IGround)this).Dry(p, who) && ((IGround)this).Gap(p) < 0.2) return p;
+                }
+                gone += far;
+            }
+            return null;
         }
 
         /// <summary>La via d'uscita da un angolino chiuso, a passi di venti centimetri e fino a quattro metri. Null se è chiuso davvero.</summary>

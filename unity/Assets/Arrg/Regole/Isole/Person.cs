@@ -388,6 +388,9 @@ namespace Arrg.Regole.Isole
         /// <summary>Da quanti secondi cammina senza allontanarsi da dov'è.</summary>
         internal double Jammed { get; private set; }
         Pt anchor;
+        /// <summary>Come `Jammed`, ma non ricomincia quando prova a farsi da parte: chi riprova sempre dallo stesso angolo ci sta chiuso davvero.</summary>
+        internal double Pent { get; private set; }
+        Pt corner;
         /// <summary>Chi non riesce a uscire da una strettoia ci passa di fianco, sfiorando ma senza entrare in niente.</summary>
         bool Slips(IGround ground, Pt next) => Jammed > 3 && ground.Floor(next) > 0.35 && ground.Gap(next) is var room && (room > 0.195 * size && Jammed > 6 || room > ground.Gap(At) + 1e-4);
 
@@ -395,6 +398,7 @@ namespace Arrg.Regole.Isole
         {
             var crowd = ground.Crowd;
             var walking = now.kind == Act.Kind.To;
+            if (now.kind != Act.Kind.Do && now.each == null && M.Distance(corner, At) < 1.5) Pent += dt; else { corner = At; Pent = 0; }
             // Chi cammina ma da parecchio è sempre lì gira in tondo: prima si stringe un po' di più, poi lascia perdere.
             if ((walking || now.gesture == Gesture.Push || now.kind != Act.Kind.Do && now.gesture == Gesture.None && now.each == null) && M.Distance(anchor, At) < 1.5) Jammed += dt; else { anchor = At; Jammed = yielding = 0; }
             // A due passi dal posto in fila, con qualcuno in mezzo, si aspetta lì.

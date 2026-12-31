@@ -50,7 +50,7 @@ namespace Arrg.Regole.Isole
         /// <summary>L'ora dell'isola dopo tanti secondi di prova, che comincia al mattino.</summary>
         static string Hour(double after)
         {
-            var minutes = (int)((Inspector.Morning + after) / Monsters.Day * 1440) % 1440;
+            var minutes = (int)(Monsters.DayTimeAt(Inspector.Morning + after).hour * 60);
             return $"{minutes / 60}:{minutes % 60:00}";
         }
 

@@ -14,6 +14,8 @@ namespace Arrg.Regole.Isole
         {
             public readonly List<(Course course, double from, double far)> parts = new List<(Course, double, double)>();
             internal Wagon holder;
+            /// <summary>Chi ce l'ha ci è già entrato?</summary>
+            internal bool used;
             internal readonly List<Wagon> line = new List<Wagon>();
         }
 
@@ -137,9 +139,15 @@ namespace Arrg.Regole.Isole
                     z.line.Remove(me);
                     continue;
                 }
-                if (z.holder == me) continue;
+                if (z.holder == me)
+                {
+                    if (far <= 0) z.used = true;
+                    // Su un giro corto il tratto ricomincia pochi metri dopo la fine: chi ne è appena uscito lo lascia a chi aspetta, invece di tenerselo per sempre.
+                    if (far <= 0.5 || !z.used || z.line.Count == 0) continue;
+                    z.holder = null;
+                }
                 if (!z.line.Contains(me)) z.line.Add(me);
-                if (z.holder == null && z.line[0] == me) { z.holder = me; z.line.RemoveAt(0); }
+                if (z.holder == null && z.line[0] == me) { z.holder = me; z.used = false; z.line.RemoveAt(0); }
                 else clear = Math.Min(clear, far);
             }
             return clear;
