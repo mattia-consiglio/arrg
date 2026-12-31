@@ -57,6 +57,9 @@ namespace Arrg.Regole.Isole
             internal List<Pt> row;
             /// <summary>Quanto stanno di lato le due corsie esterne.</summary>
             internal double Gate;
+            /// <summary>Il carretto che sta usando la porta carraia, e se la porta è aperta.</summary>
+            internal Wagon barn;
+            public bool open;
 
             /// <summary>Una corsia libera in quel verso, o -1. Al massimo due per verso: una resta sempre per chi va dall'altra parte.</summary>
             public int Take(Body me, int way, int near)

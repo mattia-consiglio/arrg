@@ -295,8 +295,11 @@ namespace Arrg.Regole.Isole
             if (night && dark >= Inspector.Bedtime && !abed)
             {
                 abed = true;
-                foreach (var f in folks) foreach (var p in f.people) if (!p.hidden && p.trade != Trade.Watch) Say(Flaw.Kind.Late, p.At, $"una persona è ancora fuori dopo {Inspector.Bedtime:0} secondi di buio: {p.Delay}" + Why(p));
+                foreach (var f in folks) foreach (var p in f.people) if (!p.hidden && p.trade != Trade.Watch && p.trade != Trade.Carter) Say(Flaw.Kind.Late, p.At, $"una persona è ancora fuori dopo {Inspector.Bedtime:0} secondi di buio: {p.Delay}" + Why(p));
             }
+            // Chi guida un carretto arriva quando può: ha qualche secondo in più per chiuderlo in magazzino e tornare a casa.
+            if (night && dark >= Inspector.Bedtime + 50 && dark < Inspector.Bedtime + 50 + Beat)
+                foreach (var f in folks) foreach (var p in f.people) if (!p.hidden && p.trade == Trade.Carter) Say(Flaw.Kind.Late, p.At, $"una persona è ancora fuori dopo {Inspector.Bedtime + 50:0} secondi di buio: {p.Delay}" + Why(p));
             if (i == 0)
                 foreach (var f in folks)
                 {

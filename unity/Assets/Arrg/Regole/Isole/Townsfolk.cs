@@ -328,7 +328,7 @@ namespace Arrg.Regole.Isole
             }
             if (-(dx * sin + dz * cos) - 9 < 5.2 && Math.Abs(dx * cos - dz * sin) < 1.8) return Math.Max(ground, Land.Deck);
             var depot = quarter.depot;
-            return depot != null && M.Distance(p, depot.spot) < 2.4 ? ground + 0.22 : ground;
+            return depot != null ? ground + depot.Rise(p) : ground;
         }
 
         public bool Open(Pt p, double heading)
@@ -557,16 +557,26 @@ namespace Arrg.Regole.Isole
                 if (w == null) continue;
                 w.Unman();
                 me.Place(w.Seat, Floor(w.Seat));
+                var barn = w.Housed;
                 me.heading = w.Heading(5);
                 me.ended = true;
                 yield return Act.Do(Gesture.Wait, 1.5, w.Bed);
+                // Dal magazzino esce per la porta carraia, e gliela chiude dietro.
+                if (barn != null) { yield return Act.File(0, w.Seat, barn.At(Depot.Gate, 7)); w.Shut(); }
                 foreach (var a in Knock(me, home)) yield return a;
                 foreach (var a in Cross(me, home, Within(me.At, home) ? me.At : home.door, home.inner)) yield return a;
                 me.backs++;
                 yield return Act.Inside(3 + me.luck * 10, () => !hour.rest && (hour.left <= 0 || hour.left > 200) && Vacant(home));
                 foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
                 me.outs++;
-                for (var i = 0; i < 4 && !w.Manned && M.Distance(me.At, w.Seat) > 0.8; i++) yield return Act.To(w.Seat);
+                if (barn != null && !w.Manned)
+                {
+                    // Apre, entra, e poco dopo esce con il carretto.
+                    yield return Act.To(barn.At(Depot.Gate, 6.6));
+                    while (!w.Manned && !w.Knock()) yield return Act.Do(Gesture.Wait, 0.5, barn.At(Depot.Gate, 0));
+                    if (!w.Manned && M.Distance(me.At, barn.At(Depot.Gate, 6.6)) < 2) yield return Act.File(0, me.At, barn.At(Depot.Gate, 4.4), barn.At(Depot.Gate, 0.5));
+                }
+                else for (var i = 0; i < 4 && !w.Manned && M.Distance(me.At, w.Seat) > 0.8; i++) yield return Act.To(w.Seat);
                 // Sale sul carretto: da qui lo si vede lì.
                 if (!w.Manned) w.Man();
                 me.Place(home.inner, home.y);
@@ -621,7 +631,7 @@ namespace Arrg.Regole.Isole
         List<Pt> Row(Pt front, double yaw, double lane, double deep)
         {
             var row = new List<Pt>();
-            bool Good(Pt p, double room) => land.Ground(p) >= DryLand && !land.obstacles.Hit(p.x, p.z, room) && !(land.Hedged && land.InCrop(p, 0.2)) && !land.OnRoad(p, 1.5);
+            bool Good(Pt p, double room) => land.Ground(p) >= DryLand && !land.obstacles.Hit(p.x, p.z, room) && !(land.Hedged && land.InCrop(p, 0.2)) && !land.OnRoad(p, 1.5) && !(quarter.depot != null && quarter.depot.Apron(p, 0.4));
             // Prima di tutto una fila vera, uno dietro l'altro di fianco alla porta: dritta, lungo la facciata, o ad angolo. Si prende la più lunga che ci sta.
             foreach (var side in new[] { 1, -1 })
                 foreach (var bend in new[] { 9, 0, 3, 4, 2 })
@@ -670,7 +680,7 @@ namespace Arrg.Regole.Isole
         double GateOf(Depot depot)
         {
             var half = 0.0;
-            bool Wall(double x) => land.obstacles.Inside(Land.Facing(depot.spot, depot.yaw, x, 2.4).x, Land.Facing(depot.spot, depot.yaw, x, 2.4).z);
+            bool Wall(double x) => land.obstacles.Inside(Land.Facing(depot.Face, depot.yaw, x, 2.4).x, Land.Facing(depot.Face, depot.yaw, x, 2.4).z);
             while (half < 2 && !Wall(half) && !Wall(-half)) half += 0.05;
             return Math.Max(0.7, Math.Min(1.1, half - 0.42));
         }
@@ -689,11 +699,12 @@ namespace Arrg.Regole.Isole
                 yield break;
             }
             // Tre corsie nella porta, due al massimo per verso: mentre due entrano uno può sempre uscire, e viceversa.
-            Pt At(double side, double ahead) => Land.Facing(depot.spot, depot.yaw, side, ahead);
+            Pt At(double side, double ahead) => Land.Facing(depot.Face, depot.yaw, side, ahead);
             var queue = Crowd.At(depot);
             if (queue.Gate == 0) queue.Gate = GateOf(depot);
             Pt Lane(int k, double ahead) => At((k - 1) * queue.Gate, ahead);
-            Pt Place(int k, double ahead) => At((k - 2) * 1.25, ahead);
+            // Nel magazzino grande la porta non sta in mezzo alla stanza: i posti si spostano verso il centro.
+            Pt Place(int k, double ahead) => At((k - 2) * 1.25 + (depot.wide ? 0.95 : 0), ahead);
             var front = At(0, 5.4);
             // Chi trova altri davanti aspetta ai lati dello spiazzo, e lascia libera la strada di chi esce.
             var row = queue.row ?? (queue.row = Row(front, depot.yaw, queue.Gate + 0.95, 4.5));
@@ -709,7 +720,7 @@ namespace Arrg.Regole.Isole
                 {
                     var now = Crowd.Awake(queue.line, me);
                     // I facchini hanno la precedenza: un carretto aspetta loro.
-                    if ((now <= 0 || me.trade == Trade.Porter) && queue.Spots > 0 && (lane = queue.Take(me, 1, (me.x - depot.spot.x) * Math.Cos(depot.yaw) - (me.z - depot.spot.z) * Math.Sin(depot.yaw) < 0 ? 0 : 2)) >= 0) break;
+                    if ((now <= 0 || me.trade == Trade.Porter) && queue.Spots > 0 && (lane = queue.Take(me, 1, (me.x - depot.Face.x) * Math.Cos(depot.yaw) - (me.z - depot.Face.z) * Math.Sin(depot.yaw) < 0 ? 0 : 2)) >= 0) break;
                     if (now != place && place >= 0 && M.Distance(me.At, Slot(now)) > 0.6)
                     {
                         // Di un posto per volta si va dritti, come su un binario.

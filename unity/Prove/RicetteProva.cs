@@ -74,7 +74,8 @@ namespace Prove
             Console.WriteLine($"{giochi.Count} isole, {sane} senza difetti, {orologio.ElapsedMilliseconds} ms; nate giuste {come[0]}, con i moli girati {come[1]}, ridisegnate {come[2]}");
             lontane.Sort(); soste.Sort();
             if (lontane.Count > 0) Console.WriteLine($"fermate {lontane.Count}, senza magazzino {lontane.Count(x => x < 0)}, a più di {Wagon.Carry} metri {lontane.Count(x => x > Wagon.Carry)}; a metà {lontane[lontane.Count / 2]:0.0} m, la peggiore su dieci {lontane[lontane.Count * 9 / 10]:0.0} m");
-            if (soste.Count > 0) Console.WriteLine($"soste {soste.Count}, complete {piene}; a metà {soste[soste.Count / 2]:0} s, la peggiore su dieci {soste[soste.Count * 9 / 10]:0} s");
+            if (soste.Count > 0) Console.WriteLine($"stalle: fermate piccole {Barn.Tally[0]}, grandi {Barn.Tally[1]}, non si entra {Barn.Tally[2]}, non si esce {Barn.Tally[3]}, buone {Barn.Tally[4]}; notti {Barn.Tally[5]}, mattine {Barn.Tally[6]}");
+            Console.WriteLine($"soste {soste.Count}, complete {piene}; a metà {soste[soste.Count / 2]:0} s, la peggiore su dieci {soste[soste.Count * 9 / 10]:0} s");
             foreach (var c in conti.OrderByDescending(c => c.Value)) { Console.WriteLine($"  {Inspector.NameOf(c.Key)}: {c.Value} isole"); foreach (var e in esempi[c.Key]) Console.WriteLine("      " + e); }
             Console.WriteLine(bene ? "TUTTO BENE" : "FALLITO");
         }

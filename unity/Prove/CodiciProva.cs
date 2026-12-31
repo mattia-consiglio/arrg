@@ -22,6 +22,16 @@ namespace Prove
             var crowd = new Crowd();
             var folks = land.quarters.Select(q => new Townsfolk(q, land, crowd)).ToList();
             var wagons = Wagon.Of(land, crowd);
+            // Con DOVE si dice anche dove sta quel punto rispetto al magazzino: di lato, e verso la facciata.
+            if (Environment.GetEnvironmentVariable("DOVE") is string punto)
+            {
+                var c = punto.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                foreach (var d in land.quarters.Select(q => q.depot).Where(d => d != null).Distinct())
+                {
+                    double dx = c[0] - d.spot.x, dz = c[1] - d.spot.z, sin = Math.Sin(d.yaw), cos = Math.Cos(d.yaw);
+                    if (M.Hypot(dx, dz) < 20) Console.WriteLine($"magazzino {d.Model}: lato {dx * cos - dz * sin:0.00}, avanti {dx * sin + dz * cos:0.00}");
+                }
+            }
             for (var i = 0; i * 0.1 < fino; i++)
             {
                 var night = Monsters.IsNight(i * 0.1 + Inspector.Morning);

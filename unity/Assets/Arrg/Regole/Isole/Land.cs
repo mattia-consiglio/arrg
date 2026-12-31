@@ -9,7 +9,33 @@ namespace Arrg.Regole.Isole
     public enum Work { Cane, Grain, Cotton, Lumber, Spring, Mine, Craft, Lighthouse }
 
     /// <summary>Un magazzino: dove sta, dove guarda e lo spiazzo davanti alla porta.</summary>
-    public sealed class Depot { public Pt spot, yard; public double yaw; }
+    public sealed class Depot
+    {
+        public Pt spot, yard; public double yaw;
+        /// <summary>Quello con la porta carraia: di notte i carretti stanno dentro.</summary>
+        public bool wide;
+        public string Model => wide ? "edifici/magazzino2" : "edifici/magazzino1";
+        /// <summary>Un punto dell'edificio, in metri dal suo centro: di lato, e verso la facciata.</summary>
+        public Pt At(double side, double ahead) => Land.Facing(spot, yaw, side, ahead);
+        /// <summary>Da dove si misurano la porta della gente e la sua fila: come nel magazzino piccolo, dove la porta sta in mezzo.</summary>
+        public Pt Face => wide ? At(-2.8, 1.4) : spot;
+        /// <summary>L'asse della porta carraia, e fin dove il carretto sparisce.</summary>
+        public const double Gate = 3.16, Sill = 3.6;
+        /// <summary>Quanto è alto il pavimento sopra il terreno, rampa compresa.</summary>
+        public double Rise(Pt p)
+        {
+            if (!wide) return M.Distance(p, spot) < 2.4 ? 0.22 : 0;
+            double dx = p.x - spot.x, dz = p.z - spot.z, sin = Math.Sin(yaw), cos = Math.Cos(yaw), side = dx * cos - dz * sin, ahead = dx * sin + dz * cos;
+            return Math.Abs(side) > 5.3 || ahead < -4 ? 0 : 0.27 * Math.Max(0, Math.Min(1, (5.51 - ahead) / 1.75));
+        }
+        /// <summary>Davanti alla porta carraia: lì non ci si ferma e non si fa la fila.</summary>
+        public bool Apron(Pt p, double room = 0)
+        {
+            if (!wide) return false;
+            double dx = p.x - spot.x, dz = p.z - spot.z, sin = Math.Sin(yaw), cos = Math.Cos(yaw), side = dx * cos - dz * sin, ahead = dx * sin + dz * cos;
+            return Math.Abs(side - Gate) < 1.5 + room && ahead > 3 && ahead < 12;
+        }
+    }
 
     /// <summary>Un paese attorno al suo molo.</summary>
     public sealed class Quarter
@@ -207,6 +233,7 @@ namespace Arrg.Regole.Isole
         /// <summary>Qui passa un carretto? Chi aspetta fermo non ci si mette.</summary>
         internal bool OnTrack(Pt p, double room)
         {
+            if (quarters.Exists(q => q.depot != null && q.depot.Apron(p, room - 1))) return true;
             foreach (var t in carted) for (var s = 0.0; s < t.course.length; s += 0.7) if (M.Distance(t.course.At(s).at, p) < room) return true;
             return false;
         }
@@ -306,7 +333,7 @@ namespace Arrg.Regole.Isole
             if (!Tidier) foreach (var q in quarters) Obstruct(q);
             Connect();
             foreach (var q in quarters) Settle(q);
-            foreach (var d in depots) Add("edifici/magazzino1", d.spot, d.yaw, 4.8, 0.42, PropKind.Depot);
+            foreach (var d in depots) Add(d.Model, d.spot, d.yaw, d.wide ? 5.6 : 4.8, 0.42, PropKind.Depot);
             PlantTrees();
             if (Facaded) props.RemoveAll(p => p.kind == PropKind.Plant && InPond(p.At));
             if (Hedged)
@@ -1110,14 +1137,41 @@ namespace Arrg.Regole.Isole
             trails.Forget();
             return best;
         }
+        /// <summary>Dove ci sta, il magazzino è quello grande con la porta carraia: nello stesso posto, o spostato di poco. Null se non ci sta.</summary>
+        Depot Widen(Pt spot, double yaw)
+        {
+            if (!Hedged) return null;
+            foreach (var back in new[] { 0, -1.0, 1, -2, 2, -3.5 })
+                foreach (var side in new[] { 0, 1.2, -1.2, 2.4, -2.4, 4, -4 })
+                {
+                    var d = new Depot { spot = Facing(spot, yaw, side, back), yaw = yaw, wide = true };
+                    d.yard = Facing(d.Face, yaw, 0, 6.2);
+                    var b = new Block(d.Model, d.spot, yaw);
+                    var free = true;
+                    // Davanti alla porta carraia ci deve arrivare un carretto.
+                    foreach (var ahead in new[] { 7.0, 9.5 })
+                    {
+                        var p = d.At(Depot.Gate, ahead);
+                        if (Coast(p.x, p.z).inland < 1.6 || bodies.Exists(o => o.Gap(p) < 1.8)) free = false;
+                    }
+                    if (free && Fits(b, new Circle(d.yard, 1.6), 1.4)) return d;
+                }
+            return null;
+        }
         Depot Raise(Pt spot, double yaw, Pt yard)
         {
-            var depot = new Depot { spot = spot, yaw = yaw, yard = yard };
+            var depot = Widen(spot, yaw) ?? new Depot { spot = spot, yaw = yaw, yard = yard };
+            (spot, yard) = (depot.spot, depot.yard);
             var level = Tidier ? Roadside(spot, yard) : Ground(spot);
             flats.Add(new Flat { x = spot.x, z = spot.z, r = DepotRoom + 1, site = true, y = level });
             if (Newer) pads.Add(new Pad { at = spot, r = 6, y = Tidier ? level : Ground(spot) });
             solids.Add(new Circle(spot, 5.3));
-            if (Tidier) Put(new Block("edifici/magazzino1", spot, yaw), new Circle(yard, 1.8));
+            if (Tidier) Put(new Block(depot.Model, spot, yaw), new Circle(yard, 1.8));
+            if (depot.wide)
+            {
+                yards.Add(new Circle(depot.At(Depot.Gate, 8), 1.8));
+                AddLane(depot.At(Depot.Gate, 5.5), depot.At(Depot.Gate, 11), 2);
+            }
             depots.Add(depot);
             trails.Forget();
             return depot;
@@ -1398,7 +1452,7 @@ namespace Arrg.Regole.Isole
         }
 
         /// <summary>Dove passa la gente non si semina: sentieri, strade e lo spiazzo davanti ai magazzini, dove si fa la fila.</summary>
-        bool Trodden(Pt p) => Hedged && (OnPath(p, 0.4) || OnRoad(p, 1.7) || quarters.Exists(q => q.depot != null && M.Distance(Facing(q.depot.spot, q.depot.yaw, 0, 6.6), p) < 4.2));
+        bool Trodden(Pt p) => Hedged && (OnPath(p, 0.4) || OnRoad(p, 1.7) || quarters.Exists(q => q.depot != null && M.Distance(Facing(q.depot.Face, q.depot.yaw, 0, 6.6), p) < 4.2));
 
         /// <summary>I campi di un porto agricolo.</summary>
         public List<Plot> Plots(Quarter q)
