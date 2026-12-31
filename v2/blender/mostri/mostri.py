@@ -71,6 +71,7 @@ class Massa(Creta):
         return np.where((peso > 1e-3)[:, None], som / np.maximum(peso, 1e-3)[:, None], base(P) if callable(base) else base)
 
 class Mostro(Cantiere):
+    FILO = 1e-7  # sotto quest'area un triangolo si toglie: ai poli degli occhi sta sul confine e cambierebbe da un movimento all'altro
     ALZA, SCALA, LEVA = 0., 1., 0.  # SCALA: quanto è più grande delle misure scritte qui
     def __init__(s, A, seme=1): super().__init__(seme); s.vie = {}; s.arti = {}; s.scarto = V(0, 0, 0); s.apre = s.asta = s.muso = s.polso = s.collo = 0.; s.moto = None; s.giro = (0., 0., 0.); s.A = A; s.masse = []; s.lumi = []; s.corpo()
     def l(s, a, b): return a if s.A else b if FITTO == 1 or not isinstance(b, int) or not isinstance(a, int) or b < 2 or a <= b else min(a, round(b * FITTO))
@@ -123,6 +124,9 @@ class Mostro(Cantiere):
         C = tinta(T, OO); C = C * (1 - .3 * (np.abs(np.cos(T * math.pi * raggi)) ** 14))[..., None] if raggi else C
         for e in (1, -1):
             W = P + N * (e * np.maximum(sp, .02 if s.A else .06))[..., None]; M = np.cross(np.gradient(W, axis=0), np.gradient(W, axis=1)); M = unit(M + 1e-12); M = np.where((M * N * e).sum(-1, keepdims=True) < 0, -M, M); s.griglia(W, C, kind, N=M, dritto=True, grana=np.stack([T * np.linalg.norm(np.diff(a, axis=0), axis=1).sum(), OO * np.linalg.norm(b - a, axis=1).mean()], -1) * UNITA, dove=dove)
+        if not s.A:  # i due fogli si chiudono sugli orli, altrimenti di taglio si vede dentro
+            W = [P + N * (e * np.maximum(sp, .06))[..., None] for e in (1, -1)]
+            for g, v in (((0, slice(None)), P[0].mean(0) - P[1].mean(0)), ((-1, slice(None)), P[-1].mean(0) - P[-2].mean(0)), ((slice(None), -1), (b - a).mean(0))): s.griglia(np.stack([W[0][g], W[1][g]], 1), np.repeat(C[g][:, None], 2, 1), kind, verso=v, dove=dove)
         if s.A: W = np.stack([P[:, -1] + N[:, -1] * sp[:, -1:], P[:, -1] - N[:, -1] * sp[:, -1:]], 1); s.griglia(W, np.repeat(C[:, -1:], 2, 1), kind, verso=(b - a).mean(0), dove=dove); W = np.stack([P[-1] + N[-1] * sp[-1][:, None], P[-1] - N[-1] * sp[-1][:, None]], 1); s.griglia(W, np.repeat(C[-1][:, None], 2, 1), kind, verso=P[-1].mean(0) - P[-2].mean(0), dove=dove)  # anche il bordo davanti è chiuso: non si vede fra le due facce
     def vela(s, base, orlo, spess, pelle, osso, passi, raggi, grosso, cute=None, seme=0):
         """Una pinna ad ala, come una calza tirata da stecchi: un foglio solo che veste i raggi, si gonfia dove ci sono e si assottiglia in mezzo. Venature che nascono dai raggi, orlo ad archi, qualche strappo. `orlo` è la punta dei raggi."""
@@ -168,6 +172,7 @@ class Mostro(Cantiere):
     def ventosa(s, P, N, R, c, scuro):
         """Tante ventose in un colpo solo: anelli con la coppa."""
         if s.A: pr = [(.55, -.5), (.95, -.1), (1., .25), (.82, .42), (.62, .30), (.35, .05), (0, -.05)]; q = 18; cc = np.array([.8, 1, 1.15, 1.2, .8, .45, .4])
+        elif FITTO > 1: pr = [(1., -.12), (.92, .28), (0, .02)]; q = 8; cc = np.array([1.0, 1.2, .42])  # da vicino la ventosa è tonda e ha il bordo
         else: pr = [(1., .16), (0, .02)]; q = 5; cc = np.array([1.15, .45])
         a = np.linspace(0, TAU, q + 1); pr = np.array(pr); L = unit(np.cross(N, su + V(.013, .02, .3))); D = np.cross(L, N); G = P[:, None, None] + (L[:, None, None] * (np.cos(a)[None, None, :, None] * pr[None, :, None, :1]) + D[:, None, None] * (np.sin(a)[None, None, :, None] * pr[None, :, None, :1]) + N[:, None, None] * pr[None, :, None, 1:]) * R[:, None, None, None]; m = np.gradient(pr, axis=0); no = unit(np.stack([m[:, 1], -m[:, 0]], 1)); M = L[:, None, None] * (np.cos(a)[None, None, :, None] * no[None, :, None, :1]) + D[:, None, None] * (np.sin(a)[None, None, :, None] * no[None, :, None, :1]) + N[:, None, None] * no[None, :, None, 1:]; k = len(pr); i = np.arange(k * (q + 1)).reshape(k, q + 1); F = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
         f0 = np.cross(G[0].reshape(-1, 3)[F[:, 1]] - G[0].reshape(-1, 3)[F[:, 0]], G[0].reshape(-1, 3)[F[:, 3]] - G[0].reshape(-1, 3)[F[:, 0]])
@@ -178,7 +183,8 @@ class Mostro(Cantiere):
         P = np.concatenate([m[0] for m in s.masse]); N = np.concatenate([m[1] for m in s.masse]); i = np.argmin(((P - V(*p)) ** 2).sum(1)); return P[i], N[i]
     def segno(s, *punti, r=.22, c=0xb9c7cb):
         """Una cicatrice: segue la pelle e ne sporge appena."""
-        Q = via(*punti)(np.linspace(0, 1, s.l(16, 7))); K = [s.cerca(q) for q in Q]; P = np.array([a for a, _ in K]); N = np.array([b for _, b in K]); T = unit(np.gradient(P, axis=0)); L = unit(np.cross(N, T)); s.arto(P - N * r * .55, lambda T, D: r * np.sin(np.clip(T, .02, .98) * math.pi) + .02, rgb(c), L, s.l(14, 4), t=np.linspace(0, 1, len(P)), punta=False)
+        Q = via(*punti)(np.linspace(0, 1, s.l(16, 7))); K = [s.cerca(q) for q in Q]; P = np.array([a for a, _ in K]); N = np.array([b for _, b in K]); P = P if s.A else Q - N * ((Q - P) * N).sum(1, keepdims=True);  # con pochi vertici il più vicino salta di qua e di là: si resta sul piano della pelle
+        T = unit(np.gradient(P, axis=0)); L = unit(np.cross(N, T)); s.arto(P - N * r * .55, lambda T, D: r * np.sin(np.clip(T, .02, .98) * math.pi) + .02, rgb(c), L, s.l(14, 4), t=np.linspace(0, 1, len(P)), punta=False)
     def posa(s, p=0., vivo=1):
         q = p * TAU; s.pezzi = {}; s.lumi = []; s.v = vivo
         for P, N, F, C, G, k in s.masse: s.metti(P, N, F, C, G, k)
@@ -385,7 +391,7 @@ CAMPANA = 54  # la gelatina con le strisce che di notte brillano
 class Medusa(Mostro):
     ALZA, SCALA = .4, 1.3
     def resto(s, q):
-        A = s.A; aq, ve, ro, ch = map(rgb, (0x2a1450, 0x5a2f8c, 0xb0182c, 0xc9a6ff)); po = .055 * math.sin(q * 2) * s.v + s.polso; n, m = (256, 80) if A else (96, 12); a = np.linspace(0, TAU, n + 1); v = np.linspace(.004, 1, m); AA, W = np.meshgrid(a, v); orl = 1 + .045 * np.cos(AA * 16) + .03 * np.cos(AA * 8)
+        A = s.A; aq, ve, ro, ch = map(rgb, (0x2a1450, 0x5a2f8c, 0xb0182c, 0xc9a6ff)); po = .055 * math.sin(q * 2) * s.v + s.polso; n, m = (256, 80) if A else (96, 12); a = np.linspace(0, TAU, n + 1); v = np.linspace(.004 if A else 0, 1, m); AA, W = np.meshgrid(a, v); orl = 1 + .045 * np.cos(AA * 16) + .03 * np.cos(AA * 8)
         def campana(AA, W, k=1.): r = 16.5 * k * np.sin(np.minimum(1, W * 1.04) * math.pi * .56) * (1 + (orl - 1) * smooth(.6, 1, W)) * (1 + po * W); y = 1.5 + 14 * k * np.cos(W * math.pi * .54) * (1 - po) + .25 * np.cos(AA * 32) * smooth(.3, .8, W) * (1 if A else 0); return np.stack([np.sin(AA) * r, y - smooth(.9, 1, W) * (1 + (.8 if A else .25) * np.cos(AA * 16)), np.cos(AA) * r], -1)
         P = campana(AA, W); N = unit(np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1)) + 1e-12); N[0] = su; N = np.where((N * (P - V(0, -4, 0))).sum(-1, keepdims=True) < 0, -N, N); N[:, -1] = N[:, 0]; costa = smooth(.55, 1, np.cos(AA * 32)) * smooth(.25, .6, W); pet = np.abs(np.hypot((((AA / TAU) * 4 + .5) % 1 - .5) * 2.2, (W - .31) * 6.4) - .62); C = me(me(ve, aq, smooth(.1, .85, W)), ch, costa * .55); C = me(me(C, ro * .7, (1 - smooth(.05, .5, pet)) * .55), ch, smooth(.93, 1, W) * .6); s.griglia(P, C, CAMPANA if A else PELLE, N=N, dritto=True, grana=np.stack([AA * 3, W * 4], -1) * .3)
         if A: Pi = campana(AA, W, .94) - V(0, .5, 0); s.griglia(Pi, C, GELO, N=-N, dritto=True)

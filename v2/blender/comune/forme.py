@@ -212,7 +212,7 @@ class Cantiere:
         if not T: return {**{k: np.zeros((0, 3 if k in 'PNC' else 2)) for k in 'PNCGSD'}, 'I': np.zeros(0), 'K': np.zeros(0), 'T': np.zeros((0, 3), int)}
         r = {k: np.concatenate(v) for k, v in out.items()}; T = np.concatenate(T); p = r['P']
         a = np.linalg.norm(np.cross(p[T[:, 1]] - p[T[:, 0]], p[T[:, 2]] - p[T[:, 0]]), axis=1)
-        r['T'] = T[a > 1e-9]
+        r['T'] = T[a > getattr(s, 'FILO', 1e-9)]
         return r
 
 def in_blender(cant, materiali, nome='Nave', liscio=True):
