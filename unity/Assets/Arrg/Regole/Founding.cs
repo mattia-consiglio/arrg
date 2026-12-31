@@ -41,9 +41,12 @@ namespace Arrg.Regole
         {
             var info = Seas.Of(number);
             if (number > 1) rules = !open ? Island.NewestRules : saved?.isles > 0 ? saved.isles : rules;
-            var map = saved?.map ?? (number == 1 ? firstMap : Seas.MapOf(firstMap, number));
+            // Un mare ancora chiuso, in un mondo che non è tra quelli controllati, si prende da uno che lo è: nasce subito e senza difetti.
+            var world = number > 1 && !open && trial == null && !Worlds.Checked(firstMap) ? Worlds.Pick(firstMap) : firstMap;
+            if (world != firstMap && saved != null) saved = new SavedSea { number = saved.number, map = Seas.MapOf(world, number), generated = true, beaten = saved.beaten };
+            var map = saved?.map ?? (number == 1 ? firstMap : Seas.MapOf(world, number));
             var generated = saved?.generated ?? true;
-            var atlas = trial != null && number == 1 ? trial.Draw() : generated ? Atlas.Generate(map, rules, number, saved?.plan ?? Worlds.PlanOf(firstMap, number)) : Atlas.First;
+            var atlas = trial != null && number == 1 ? trial.Draw() : generated ? Atlas.Generate(map, rules, number, saved?.plan ?? Worlds.PlanOf(world, number)) : Atlas.First;
             var at = Chart.OriginOf(number);
             var lands = number == 1 ? Names.Islands(map, Chart.IslandsEach) : Names.FarIslands(firstMap, number, Chart.IslandsEach);
             var harbours = number == 1 ? Names.Ports(map, Chart.PortsEach) : Names.FarPorts(firstMap, number, Chart.PortsEach);

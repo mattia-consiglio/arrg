@@ -25,6 +25,8 @@ namespace Arrg.Regole
             }
         }
         public static int Count => Known.Count;
+        /// <summary>Questo mondo è tra quelli controllati?</summary>
+        internal static bool Checked(long map) => Known.ContainsKey(map);
 
         /// <summary>Il numero di mappa di un mondo controllato, scelto con un numero qualsiasi. Se non ce ne sono resta quello.</summary>
         public static long Pick(long any)
