@@ -644,6 +644,9 @@ namespace Arrg.Regole.Isole
                 foreach (var a in Knock(me, home)) yield return a;
                 foreach (var a in Cross(me, home, Within(me.At, home) ? me.At : home.door, home.inner)) yield return a;
                 me.backs++;
+                // Quando il giorno che resta non basta più per un giro, i carretti non escono.
+                bool Gone() => hour.rest || hour.left > 0 && hour.left < 200;
+                Morning:
                 yield return Act.Inside(3 + me.luck * 10, () => !hour.rest && (hour.left <= 0 || hour.left > 200) && Vacant(home));
                 foreach (var a in Cross(me, home, home.inner, home.door)) yield return a;
                 me.outs++;
@@ -651,7 +654,15 @@ namespace Arrg.Regole.Isole
                 {
                     // Apre, entra, e poco dopo esce con il carretto.
                     yield return Act.To(barn.At(Depot.Gate, 6.6));
-                    while (!w.Manned && !w.Knock()) yield return Act.Do(Gesture.Wait, 0.5, barn.At(Depot.Gate, 0));
+                    while (!w.Manned && !w.Knock() && !Gone()) yield return Act.Do(Gesture.Wait, 0.5, barn.At(Depot.Gate, 0));
+                    if (!w.Manned && !w.Knock())
+                    {
+                        // Dallo stesso magazzino è uscito prima un altro, e ormai è tardi per partire: torna a casa e riprova domani.
+                        foreach (var a in Knock(me, home)) yield return a;
+                        foreach (var a in Cross(me, home, Within(me.At, home) ? me.At : home.door, home.inner)) yield return a;
+                        me.backs++;
+                        goto Morning;
+                    }
                     if (!w.Manned && M.Distance(me.At, barn.At(Depot.Gate, 6.6)) < 2) yield return Act.File(0, me.At, barn.At(Depot.Gate, 4.4), barn.At(Depot.Gate, 0.5));
                 }
                 else for (var i = 0; i < 4 && !w.Manned && M.Distance(me.At, w.Seat) > 0.8; i++) yield return Act.To(w.Seat);
