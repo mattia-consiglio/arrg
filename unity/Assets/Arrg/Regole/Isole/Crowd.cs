@@ -275,16 +275,16 @@ namespace Arrg.Regole.Isole
                         }
                         if (open) return new[] { p.At, to };
                     }
-                if (Creep(p, cart, way, ground) is Pt[] round) return round;
+                if (Creep(p, cart, cart.Soon(12), ground) is Pt[] round) return round;
             }
             return null;
         }
 
-        /// <summary>Se dritti non si va da nessuna parte, si striscia tra il carretto e il muro a passi di quindici centimetri, fino a dove il carretto non passerà.</summary>
+        /// <summary>Se dritti non si va da nessuna parte, si striscia tra il carretto e il muro a passi di dieci centimetri, fino a dove il carretto non passerà.</summary>
         static Pt[] Creep(Person p, Wagon cart, List<Pt> way, IGround ground)
         {
-            const double pace = 0.15;
-            const int far = 24;
+            const double pace = 0.1;
+            const int far = 60;
             var start = p.At;
             var came = new Dictionary<(int, int), (int, int)> { [(0, 0)] = (0, 0) };
             var open = new Queue<(int i, int j)>();
@@ -292,7 +292,7 @@ namespace Arrg.Regole.Isole
             Pt Spot((int i, int j) c) => new Pt(start.x + c.i * pace, start.z + c.j * pace);
             // Quanto spazio resta dal carretto: chi è già a filo può solo staccarsene.
             double Aside(Pt q) { var least = 9.0; foreach (var d in cart.discs) least = Math.Min(least, M.Hypot(q.x - d.x, q.z - d.z) - d.core); return least; }
-            double room = Math.Min(0.25, Aside(start) - 0.02), gap = Math.Min(0.2, ground.Gap(start) - 0.002);
+            double room = Math.Min(0.18, Aside(start) - 0.02), gap = Math.Min(0.18, ground.Gap(start) - 0.002);
             while (open.Count > 0)
             {
                 var c = open.Dequeue();

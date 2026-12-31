@@ -28,6 +28,8 @@ namespace Arrg.Regole.Isole
                     var flaws = Inspector.Look(land);
                     if (seconds > 0) flaws.AddRange(Inspector.Live(land, seconds));
                     text.Append($"{map} mare {n} isola {island.id}: {land.props.Count} cose, {sum:x16}, difetti {flaws.Count}\n");
+                    // Le misure intere: due numeri a cavallo dell'arrotondamento danno somme diverse anche se la cosa è allo stesso posto.
+                    foreach (var p in land.props) text.Append(FormattableString.Invariant($"  : {p.model} {p.x:0.0000} {p.y:0.0000} {p.z:0.0000} {p.yaw:0.0000}\n"));
                     foreach (var f in flaws) text.Append("  " + f.text + "\n");
                 }
             }

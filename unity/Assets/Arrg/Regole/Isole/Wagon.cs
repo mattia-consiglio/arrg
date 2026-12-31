@@ -155,6 +155,16 @@ namespace Arrg.Regole.Isole
         }
         /// <summary>Il pezzo di giro che ha davanti.</summary>
         public IEnumerable<Pt> Way => course.From(at, 40);
+        /// <summary>Dove passerà nei prossimi secondi, anche mentre entra in magazzino o ne esce.</summary>
+        internal List<Pt> Soon(double far)
+        {
+            var list = new List<Pt>();
+            var inside = way != null && phase != Phase.Road;
+            if (inside) for (var s = Math.Max(0, along); s <= Math.Min(way.length, along + far); s += 0.8) list.Add(way.At(s).at);
+            var rest = inside ? far - (way.length - along) : far;
+            if (!inside || phase == Phase.Out) for (var s = 0.0; s < rest; s += 0.8) list.Add(course.At(((inside ? nest.join : at) + s) % course.length).at);
+            return list;
+        }
         public void Leave() { crowd.Leave(this); turns.Drop(this); }
         /// <summary>Fermo a caricare, per la notte, o perché davanti c'è qualcuno: chi cammina gli gira attorno.</summary>
         internal bool Standing => halted >= 0 || run == 0;
@@ -280,6 +290,9 @@ namespace Arrg.Regole.Isole
             }
         }
 
+        /// <summary>Partendo adesso si fermerebbe subito, perché il tratto stretto davanti è di un altro?</summary>
+        bool Shy => land.Hedged && turns.Taken(this, course, at + Tail, at + Nose, 12);
+
         /// <summary>I primi metri davanti alla bestia sono liberi?</summary>
         bool Free()
         {
@@ -318,7 +331,8 @@ namespace Arrg.Regole.Isole
                 if (Sheltered && phase == Phase.Road && Manned && halted > Rest && hand <= 0 && (dark || Late) && Joining(Spot(0)) is var into && into >= 0 && !Unhindered(Nest.into, into + 2) && inTheWay.phase == Phase.Road && (inTheWay.halted < 0 && inTheWay.run == 0 || inTheWay.halted > Rest && inTheWay.inTheWay == this)) hampered += dt;
                 else hampered = 0;
                 // Se si ostacolano a vicenda ne parte uno solo.
-                if (hampered > 6 && (inTheWay.halted < 0 || others.IndexOf(this) < others.IndexOf(inTheWay)) && (leaving + coming == 0 || daylight < 50) && (hampered > 14 || Free())) (halted, heaving, hampered, run, Place) = (-1, 0, 0, 0, null);
+                // E non chi troverebbe subito il tratto stretto preso da un altro: si fermerebbe proprio sulla strada di chi deve entrare.
+                if (hampered > 6 && !Shy && (inTheWay.halted < 0 || inTheWay.Shy || others.IndexOf(this) < others.IndexOf(inTheWay)) && (leaving + coming == 0 || daylight < 50) && (hampered > 14 || Free())) (halted, heaving, hampered, run, Place) = (-1, 0, 0, 0, null);
             }
             else if (phase == Phase.Road) gaveUp = Sheltered && dark ? gaveUp + dt : 0;
             double speed = 0, length = course.length;
@@ -533,6 +547,9 @@ namespace Arrg.Regole.Isole
                     // Un altro è entrato prima di lui: aspetta un po' indietro che abbia chiuso.
                     // E se le due strade si uniscono prima, si ferma prima dell'incrocio: arrivandoci insieme si incastrerebbero.
                     if (gate.barn != this && Yields(others, gate.barn)) { run = 0; return 0; }
+                    // Lo stesso con chi va verso un altro magazzino e gli taglia la strada: passa prima chi si è mosso prima.
+                    foreach (var o in others)
+                        if (o != this && o.phase == Phase.In && o.nest.depot != nest.depot && (o.beat > beat + 1e-6 || Math.Abs(o.beat - beat) < dt * 1.5 && others.IndexOf(o) < others.IndexOf(this)) && Yields(others, o)) { run = 0; return 0; }
                     if (gate.barn != this) return way.length - along > 15 && Roll(dt, way.length - along - 14) is double near ? near : 0;
                     gate.open = way.length - along < 16;
                     if (Roll(dt, way.length - along) is double speed && way.length - along > 0.01) return speed;

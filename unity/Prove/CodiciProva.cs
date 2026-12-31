@@ -67,7 +67,7 @@ namespace Prove
                 if (Environment.GetEnvironmentVariable("DOVE") is string dove && i * 0.1 > fino - (Environment.GetEnvironmentVariable("SOLO") != null ? 200 : 40) && i % (Environment.GetEnvironmentVariable("FITTO") is string ogni ? (ogni == "2" ? 1 : 5) : 20) == 0)
                 {
                     var c = dove.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-                    foreach (var w in wagons) if (w.discs.Any(d => M.Hypot(d.x - c[0], d.z - c[1]) < 5)) Console.WriteLine($"{i * 0.1:0.#} carretto {string.Join(" ", w.discs.Select(d => $"({d.x:0.0} {d.z:0.0} r{d.r:0.00})"))} {w.Why} stadio {w.Stage} guida {w.Manned}");
+                    foreach (var w in wagons) if (Environment.GetEnvironmentVariable("SOLO") == "carri" || w.discs.Any(d => M.Hypot(d.x - c[0], d.z - c[1]) < 5)) Console.WriteLine($"{i * 0.1:0.#} carretto {string.Join(" ", w.discs.Select(d => $"({d.x:0.0} {d.z:0.0} r{d.r:0.00})"))} {w.Why} stadio {w.Stage} guida {w.Manned}");
                     foreach (var p in folks.SelectMany(f => f.people)) if (Environment.GetEnvironmentVariable("SOLO") is string solo ? p.trade.ToString() == solo : !p.hidden && M.Hypot(p.x - c[0], p.z - c[1]) < 6) Console.WriteLine($"{i * 0.1:0.#} ({p.x:0.0} {p.z:0.0}) dentro {land.obstacles.Gap(p.x, p.z, 1, out _):0.00} {(p.load.Any ? "con " + p.load.good : "")} {p.Why}");
                 }
                 // QUI="x,z": la pianta dei dintorni un secondo prima della fine. P gente, O carretti, # cose, + troppo vicino, : strada, ~ fonte, c campi.
@@ -106,12 +106,12 @@ namespace Prove
 
         static string Una(string codice, int giorni)
         {
-            // "vera 12/3" è la terza isola della partita 12, come le chiama la serie.
+            // "vera 12/3" è la terza isola della partita 12, come le chiama la serie; "vera 12/3/5" è la stessa nel quinto mare.
             var vera = codice.StartsWith("vera ") ? codice.Substring(5).Split('/').Select(int.Parse).ToArray() : null;
             var r = vera != null ? null : Recipe.Read(codice, out _);
             if (r == null && vera == null) return codice + " non si legge";
             if (r != null && Environment.GetEnvironmentVariable("COMERA") == null) r.rules = Recipe.Generator;
-            var costa = vera != null ? Shore.Found(RicetteProva.Mare, vera[0], true, null, null, int.TryParse(Environment.GetEnvironmentVariable("REGOLE"), out var qr) ? qr : Island.NewestRules) : Shore.Found(1, 1, true, null, r);
+            var costa = vera != null ? Shore.Found(vera.Length > 2 ? vera[2] : RicetteProva.Mare, vera[0], true, null, null, int.TryParse(Environment.GetEnvironmentVariable("REGOLE"), out var qr) ? qr : Island.NewestRules) : Shore.Found(1, 1, true, null, r);
             var terra = new Land(costa.islands[vera == null ? 0 : vera[1] - 1], costa.ports);
             if (Environment.GetEnvironmentVariable("SEGUI") is string segui) { Segui(terra, double.Parse(segui)); return ""; }
             var difetti = Inspector.Look(terra);
