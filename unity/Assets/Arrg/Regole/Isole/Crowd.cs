@@ -279,6 +279,20 @@ namespace Arrg.Regole.Isole
             return null;
         }
 
+        /// <summary>Andando dritti da qui a lì si finirebbe contro un carretto?</summary>
+        internal bool Carted(Pt a, Pt b)
+        {
+            double dx = b.x - a.x, dz = b.z - a.z, all = dx * dx + dz * dz;
+            foreach (var body in bodies)
+                if (body is Wagon w && !w.Hidden)
+                    foreach (var d in w.discs)
+                    {
+                        var t = all < 1e-9 ? 0 : Math.Max(0, Math.Min(1, ((d.x - a.x) * dx + (d.z - a.z) * dz) / all));
+                        if (M.Hypot(a.x + dx * t - d.x, a.z + dz * t - d.z) < d.r + 0.2) return true;
+                    }
+            return false;
+        }
+
         /// <summary>C'è qualcuno accanto che spinge per passare e non ci riesce?</summary>
         internal bool Pinned(Body cart)
         {
@@ -340,7 +354,7 @@ namespace Arrg.Regole.Isole
                     var dx = to.x - d.x;
                     var dz = to.z - d.z;
                     // Chi ha cominciato a passare di stretta misura finisce: fermarsi a ogni passo lascerebbe l'altro stretto per minuti.
-                    var sum = me is Wagon slow && (me.stuck > 1.5 || slow.Idle > 6) && body is Person || me is Person q && q.Jammed > 3 && body is Wagon w && (w.Parked || w.Still && q.Jammed > 8) ? from.core + d.core + (me is Wagon c && c.Idle > 8 ? -0.1 : 0.06) : from.r + d.r;
+                    var sum = me is Wagon slow && (me.stuck > 1.5 || slow.Idle > 6) && body is Person || me is Person q && q.Jammed > 3 && body is Wagon w && (w.Parked || (w.Still || w.stuck > 5) && q.Jammed > 8) ? from.core + d.core + (me is Wagon c && c.Idle > 8 ? -0.1 : 0.06) : from.r + d.r;
                     if (dx >= sum || dx <= -sum || dz >= sum || dz <= -sum) continue;
                     var far = M.Hypot(dx, dz);
                     if (far >= sum) continue;

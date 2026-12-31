@@ -868,7 +868,9 @@ namespace Arrg.Regole.Isole
             var since = me.queued = clock;
             // Tocca a chi è più vicino alla porta: chiamando chi sta dietro, quello dovrebbe attraversare tutti gli altri. Ogni dieci secondi d'attesa valgono un metro.
             // I facchini passano avanti, perché un carretto aspetta loro.
-            double Turn(Person p) => M.Distance(p.At, front) - (clock - p.queued) * 0.1 - (p.trade == Trade.Porter ? 2.5 : 0);
+            double Turn(Person p) => M.Distance(p.At, front) - (clock - p.queued) * 0.1 - (p.trade == Trade.Porter ? 2.5 : 0) + (Shut(p) ? 99 : 0);
+            // Chi ha un carretto tra sé e la porta non entra: la sua fila dritta ci finirebbe contro, e resterebbe lì con la corsia presa.
+            bool Shut(Person p) => Crowd.Carted(p.At, At(0, 4.6));
             bool Next() { var mine = Turn(me); return !queue.line.Exists(o => o != me && o is Person q && Crowd.Awake(q) && Turn(q) < mine); }
             try
             {
@@ -876,7 +878,7 @@ namespace Arrg.Regole.Isole
                 for (var place = -1; ;)
                 {
                     var now = Crowd.Awake(queue.line, me);
-                    if (Next() && queue.Spots > 0 && (lane = queue.Take(me, 1, (me.x - depot.Face.x) * Math.Cos(depot.yaw) - (me.z - depot.Face.z) * Math.Sin(depot.yaw) < 0 ? 0 : 2)) >= 0) break;
+                    if (Next() && !Shut(me) && queue.Spots > 0 && (lane = queue.Take(me, 1, (me.x - depot.Face.x) * Math.Cos(depot.yaw) - (me.z - depot.Face.z) * Math.Sin(depot.yaw) < 0 ? 0 : 2)) >= 0) break;
                     if (now != place && (place >= 0 || now > 0) && M.Distance(me.At, Slot(now)) > 0.6)
                     {
                         // Di un posto per volta si va dritti, come su un binario.

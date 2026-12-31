@@ -420,6 +420,14 @@ namespace Arrg.Regole.Isole
                 Jammed = 0;
                 return aim;
             }
+            // Sulla sua linea diritta c'è un carretto fermo per lui, e da nessuna parte c'è posto per scansarsi: arriva dove doveva girandoci attorno.
+            if (!walking && !now.file && now.gesture == Gesture.None && now.each == null && stuck > 9)
+            {
+                var goal = course.At(course.length).at;
+                Stop();
+                retry.Clear(); retry.Add(Act.To(goal));
+                return aim;
+            }
             if (walking && Jammed > 9) crowd.Hush(this);
             if (walking && Jammed > 20 && M.Distance(now.to, At) < 4) { Jammed = 0; Stop(); return aim; }
             var pace = now.pace > 0 ? now.pace : (load.Any ? Laden : Walk) * (0.92 + luck * 0.16);
