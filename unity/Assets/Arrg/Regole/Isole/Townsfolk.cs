@@ -441,6 +441,21 @@ namespace Arrg.Regole.Isole
             }
             return false;
         }
+        /// <summary>Un passaggio tra due cose: chi ci lavorasse in mezzo lo chiuderebbe.</summary>
+        bool Narrow(Pt p)
+        {
+            if (!land.Hedged) return false;
+            for (var k = 0; k < 8; k++)
+            {
+                double Room(int way)
+                {
+                    for (var r = 0.4; r < 2.8; r += 0.3) if (land.obstacles.Hit(p.x + Math.Sin(k * Math.PI / 8) * r * way, p.z + Math.Cos(k * Math.PI / 8) * r * way, 0.1)) return r;
+                    return 9;
+                }
+                if (Room(1) + Room(-1) < 4.2) return true;
+            }
+            return false;
+        }
         /// <summary>C'è posto per chi lavora e per ciò che ha davanti?</summary>
         bool Fits(Pt spot, double turn, double ahead, double room)
         {
@@ -471,7 +486,7 @@ namespace Arrg.Regole.Isole
                     {
                         var spot = new Pt(near.x + Math.Sin(k * 0.628) * r, near.z + Math.Cos(k * 0.628) * r);
                         var turn = yaw + t * Math.PI / 2;
-                        if (!Solid(spot) || !Fits(spot, turn, 1.3, 0.95) || land.Ground(spot) < dry || land.Ground(Land.Facing(spot, turn, 0, 1.3)) < dry) continue;
+                        if (!Solid(spot) || Narrow(spot) || Narrow(Land.Facing(spot, turn, 0, 1.3)) || !Fits(spot, turn, 1.3, 0.95) || land.Ground(spot) < dry || land.Ground(Land.Facing(spot, turn, 0, 1.3)) < dry) continue;
                         Hire(me => Stand(me, Gesture.Saw, spot, Land.Facing(spot, turn, 0, 2), step, job, Splinters), Trade.Rough);
                         return;
                     }
