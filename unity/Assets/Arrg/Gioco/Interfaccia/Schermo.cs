@@ -169,7 +169,8 @@ namespace Arrg.Gioco
             if (aperto == Pannello.Porto && (luogo == null || mondo.PortBy(luogo)?.owner != Owner.Player) || (aperto == Pannello.Nave || aperto == Pannello.Munizioni) && io == null) Chiudi();
             var libero = aperto == Pannello.Niente && s.InModifica == null;
             var scelta = mondo.ShipBy(partita.scelta);
-            var festa = s.Festa;
+            // La festa aspetta che si chiuda la scheda aperta: sopra coprirebbe testi e pulsanti.
+            var festa = aperto == Pannello.Niente && s.InModifica == null ? s.Festa : null;
             return new[]
             {
                 Stato(),

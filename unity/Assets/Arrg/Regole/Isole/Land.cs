@@ -1396,6 +1396,13 @@ namespace Arrg.Regole.Isole
         public bool Washed(Pt p) { var s = At(p.x, p.z); return s.inland > 0 && s.inland < Swash && s.y < 1.3; }
         /// <summary>Quota del terreno, dove poggiano i piedi.</summary>
         public double Ground(Pt p) => At(p.x, p.z).y;
+        /// <summary>Su un pendio un masso affonda finché il lato a valle tocca terra, ma mai tutto.</summary>
+        double Rooted(Pt p, double y, double size)
+        {
+            var low = y;
+            for (var i = 0; i < 8; i++) low = Math.Min(low, Ground(new Pt(p.x + Math.Sin(i * Math.PI / 4) * size * 0.9, p.z + Math.Cos(i * Math.PI / 4) * size * 0.9)));
+            return Math.Max(low, y - size * 0.8);
+        }
         double Steep(double x, double z, double y) => M.Hypot(At(x + 0.8, z).y - y, At(x, z + 0.8).y - y) / 0.8;
 
         Prop Add(string model, Pt at, double yaw, double r, double k, PropKind kind, Port port = null, double dry = 0.35)
@@ -1536,7 +1543,7 @@ namespace Arrg.Regole.Isole
                     else if (luck >= shrub)
                     {
                         var crag = 0.55 + seed * 0.65;
-                        shrubs.Add(new Prop { model = "terreno/masso" + (1 + (int)(Hash(seed * 1e5, 11) * 3)), x = p.x, y = s.y - 0.1, z = p.z, yaw = seed * 97, scale = crag, shadeR = crag * 1.3, shadeK = 0.25, small = true, trunk = crag * 1.15, kind = PropKind.Rock });
+                        shrubs.Add(new Prop { model = "terreno/masso" + (1 + (int)(Hash(seed * 1e5, 11) * 3)), x = p.x, y = Rooted(p, s.y, crag) - 0.1, z = p.z, yaw = seed * 97, scale = crag, shadeR = crag * 1.3, shadeK = 0.25, small = true, trunk = crag * 1.15, kind = PropKind.Rock });
                     }
                 }
             // I cespugli e i massi stanno per conto loro: mai infilati in un tronco o uno nell'altro, né davanti a una porta.

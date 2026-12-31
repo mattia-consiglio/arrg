@@ -160,7 +160,7 @@ namespace Arrg.Gioco
         static bool Corre(Style s) => s == Style.Ram || s == Style.Bite;
 
         /// <summary>Quanto sta sott'acqua un mostro che nuota: dello squalo si vedono le pinne, il dorso e la testa. Per mordere viene su.</summary>
-        public static float Sotto(Modello m) => m.nome == "mostri/squalo1" ? 1.7f : 0;
+        public static float Sotto(Modello m) => m.nome == "mostri/squalo1" ? 1.7f : m.nome == "mostri/squalo_colpo" ? 1.45f : 0;
         void Nuota(Ship nave, Modello modello, Moto m, float scala, float dt, float svolta, Folla folla, Acqua acqua, Cielo cielo, bool vicino)
         {
             var t = ora + m.fase;
@@ -190,7 +190,8 @@ namespace Arrg.Gioco
             m.avanti += (avanti - m.avanti) * Posto.Passo(dt, 7);
             m.volge += (volge - m.volge) * Posto.Passo(dt, 6);
             m.prua += ((secondi >= 0 ? 0 : fase == Phase.Aim ? -.09f : 0) - m.prua) * Posto.Passo(dt, 7);
-            m.sotto += ((secondi >= 0 ? 0 : Sotto(modello)) - m.sotto) * Posto.Passo(dt, 4);
+            // Anche quando morde la pancia resta nell'acqua.
+            m.sotto += (Sotto(secondi >= 0 ? attacco : modello) - m.sotto) * Posto.Passo(dt, 4);
             var calmo = secondi >= 0 ? .35f : 1;
             var rotta = nave.heading + m.volge + (carica ? 0 : Mathf.Sin(t * .7f) * .05f * calmo) + scuote;
             var qui = new Pt(nave.x + Math.Sin(rotta) * m.avanti, nave.z + Math.Cos(rotta) * m.avanti);
@@ -204,9 +205,26 @@ namespace Arrg.Gioco
                     float s = Mathf.Sin((float)rotta), c = Mathf.Cos((float)rotta), arriva = 5 * scala;
                     effetti.Prua((float)qui.x + s * arriva + c * k, (float)qui.z + c * arriva - s * k, c * k * 1.6f, -s * k * 1.6f, 1.2f);
                 }
+                Smuove(nave, m, scala, dt, secondi, rotta, qui);
                 if (cielo.Buio > .3f) Brilla(nave, secondi >= 0 ? attacco : modello, m, scala, cielo);
             }
             m.secondi = secondi;
+        }
+
+        /// <summary>L'acqua che un corpo grosso smuove tutto attorno: un colpo quando si lancia, e spruzzi lungo i fianchi finché attacca.</summary>
+        void Smuove(Ship nave, Moto m, float scala, float dt, float secondi, double rotta, Pt qui)
+        {
+            var attacca = secondi > 0;
+            var mezzo = (float)Data.ShipLength(nave.level) * .5f;
+            float s = Mathf.Sin((float)rotta), c = Mathf.Cos((float)rotta);
+            if (attacca && m.secondi <= 0 && Corre(Data.Of(nave.category).beast.style))
+                effetti.Schiaffo((float)qui.x + s * mezzo * .5f, (float)qui.z + c * mezzo * .5f, Mathf.Min(1.4f, .7f * scala));
+            m.spruzzo -= dt;
+            if (m.spruzzo > 0 || !attacca && nave.speed < 1.5) return;
+            m.spruzzo = attacca ? .07f : .2f;
+            var lato = UnityEngine.Random.value < .5f ? -1 : 1;
+            float lungo = (UnityEngine.Random.value * 1.5f - .6f) * mezzo, largo = lato * mezzo * .28f * Mathf.Sqrt(Mathf.Max(.1f, 1 - lungo * lungo / (mezzo * mezzo)));
+            effetti.Prua((float)qui.x + s * lungo + c * largo, (float)qui.z + c * lungo - s * largo, c * lato * .5f, -s * lato * .5f, attacca ? .7f : .35f);
         }
 
         /// <summary>A che secondo del suo attacco è un mostro. Negativo se nuota e basta, zero se aspetta in guardia accanto alla nave.</summary>

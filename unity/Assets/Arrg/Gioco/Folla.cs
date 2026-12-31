@@ -53,7 +53,8 @@ namespace Arrg.Gioco
             var mossa = Mathf.Abs(visuale - ultimaVisuale) > visuale * .002f || Regole.M.Distance(centro, ultimoCentro) > visuale * .001f;
             (ultimaVisuale, ultimoCentro) = (visuale, centro);
             var passo = dt * (mossa ? .35f : .012f);
-            dettaglio = Mathf.MoveTowards(dettaglio, dettaglioScelto, passo);
+            // L'erba e i fiori non si diradano mai sotto gli occhi: solo mentre la vista si muove.
+            if (mossa) dettaglio = Mathf.MoveTowards(dettaglio, dettaglioScelto, passo);
             alleggerito = Mathf.MoveTowards(alleggerito, alleggeritoScelto, passo);
         }
         /// <summary>Quanto si toglie ai modelli quando il gioco rallenta, da 0 a 1: prima ai bordi dello schermo, poi via via fino al centro.</summary>

@@ -126,6 +126,7 @@ namespace Arrg.Gioco
                 gioco.SailTo(via);
             }
             else { var q = punto = numero > 0 ? Altra(numero) : Cerca(come[0] == "scogli"); vista.centro = new Pt(q.x + System.Math.Sin(q.z) * 5, q.y + System.Math.Cos(q.z) * 5); }
+            testo.AppendLine($"{nome} al punto {punto.x:0.#} {punto.y:0.#}");
             var schermo = GetComponent<UnityEngine.UIElements.UIDocument>();
             if (schermo && !Opzioni.Ha("conpulsanti")) schermo.rootVisualElement.style.display = UnityEngine.UIElements.DisplayStyle.None;
             partita.passoFisso = 1 / 30f / Opzioni.Numero("rallenta", 1);
