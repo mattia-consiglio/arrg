@@ -108,6 +108,17 @@ namespace Arrg.Regole
                     }
                     if (least == 0 || shape > 0) break;
                 }
+            // Su certe isole minuscole non c'è posto nemmeno per un paese solo: crescono poco per volta finché ci sta.
+            if (rules >= 6)
+                for (var step = 1; step <= 7 && least > 0; step++)
+                    for (var attempt = 0; attempt < Turns / 2 && least > 0; attempt++)
+                    {
+                        var wanted = Math.Max(1, ports - left);
+                        var atlas = Draw(wanted, attempt, Shapes + step, 1 + step * 0.08);
+                        if (atlas == null) continue;
+                        var wrong = Atlas.Wrong(atlas.islands[0], atlas.ports);
+                        if (wrong < least) (best, least, left, how) = (atlas, wrong, ports - wanted, Atlas.Mend.Larger);
+                    }
             Left = left;
             if (best != null && how != Atlas.Mend.None) best.mends[1] = how;
             return best;
