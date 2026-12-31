@@ -224,6 +224,8 @@ namespace Arrg.Regole.Isole
             {
                 do { Tick(CatchStep, false); behind -= CatchStep; } while (behind > 0 && (patience == null || patience()));
                 if (behind > 0) return false;
+                // Intanto chi veniva da parti diverse può essersi trovato tutto allo stesso incrocio: nessuno li ha ancora visti.
+                if (settling) { settling = false; Thin(3.5, 5); }
             }
             Tick(dt, true);
             return true;
@@ -239,6 +241,7 @@ namespace Arrg.Regole.Isole
         void Begun(double time)
         {
             behind = Settling;
+            settling = true;
             var from = clock;
             var until = clock + Already;
             foreach (var p in people) p.due = clock;
@@ -265,11 +268,19 @@ namespace Arrg.Regole.Isole
             // Prima chi lavora, che non si può spostare.
             foreach (var p in people.OrderByDescending(p => p.Busy)) { p.Catch(clock, this); Crowd.Mark(time, p); }
             // E se in un punto sono già in tanti, gli altri cominciano da casa e ci arrivano a poco a poco.
+            Thin(7, 4);
+        }
+
+        /// <summary>Le persone appena arrivate si stanno ancora scostando, e nessuno le ha viste.</summary>
+        bool settling;
+        /// <summary>Dove sono già in tanti ne restano pochi: gli altri cominciano da casa e arrivano a poco a poco.</summary>
+        void Thin(double wide, int most)
+        {
             foreach (var p in people)
             {
                 if (p.hidden) continue;
-                var near = people.Where(o => !o.hidden && !o.crowded && M.Distance(o.At, p.At) < 7).OrderBy(o => o.Busy).ToList();
-                for (var i = 0; i < near.Count - 4 && !near[i].Busy; i++) near[i].crowded = true;
+                var near = people.Where(o => !o.hidden && !o.crowded && M.Distance(o.At, p.At) < wide).OrderBy(o => o.Busy).ToList();
+                for (var i = 0; i < near.Count - most && !near[i].Busy; i++) near[i].crowded = true;
             }
             // Chi stava già passando dalla porta la tiene occupata: esce per primo, senza aspettare chi vuole entrare.
             for (var i = 0; i < people.Count; i++) if (people[i].crowded && houses.Count > 0) { var home = houses[i % houses.Count]; var passing = people[i].Passing; people[i].Home(home.inner, home.door, this, () => Vacant(home, passing)); }

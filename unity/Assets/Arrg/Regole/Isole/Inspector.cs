@@ -327,7 +327,7 @@ namespace Arrg.Regole.Isole
                     var there = f.people.Where(p => !p.hidden).ToList();
                     var worst = there.OrderByDescending(p => there.Count(o => M.Distance(o.At, p.At) < 3)).FirstOrDefault();
                     var many = worst == null ? 0 : there.Count(o => M.Distance(o.At, worst.At) < 3);
-                    if (many > 6 && many * 2 > there.Count) Say(Flaw.Kind.Crammed, worst.At, $"{many} persone su {there.Count} cominciano nello stesso punto");
+                    if (many > 6 && many * 2 > there.Count) Say(Flaw.Kind.Crammed, worst.At, $"{many} persone su {there.Count} cominciano nello stesso punto" + (explain ? string.Concat(there.Where(o => M.Distance(o.At, worst.At) < 3).Select(o => $" | {o.x:0.0} {o.z:0.0}" + Why(o))) : ""));
                 }
             if (i++ >= 20) Bodies((i - 1) / 10); // appena nati si sistemano
         }
