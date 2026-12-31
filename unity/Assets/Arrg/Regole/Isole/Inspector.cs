@@ -336,7 +336,9 @@ namespace Arrg.Regole.Isole
         int i;
         /// <summary>Da quanti secondi è buio. Chi comincia a guardare a notte fatta lo dice.</summary>
         public double dark;
-        bool abed;
+        bool abed, rushed;
+        /// <summary>L'ora è stata spostata a mano: chi era lontano non ha avuto il tempo di tornare, e per quella notte non si conta chi è fuori.</summary>
+        public void Rush() => rushed = true;
         /// <summary>Quante notti ha visto cominciare: ognuno deve essere tornato a casa altrettante volte.</summary>
         int nights;
         /// <summary>Da quanti secondi sorveglia.</summary>
@@ -350,18 +352,18 @@ namespace Arrg.Regole.Isole
         public void Look(bool night)
         {
             if (night && dark == 0) nights++;
-            if (night) dark += Beat; else { dark = 0; abed = false; }
+            if (night) dark += Beat; else { if (dark > 0) rushed = false; dark = 0; abed = false; }
             // Quando fa buio sono tutti a casa, tranne il guardiano.
-            if (night && dark >= Inspector.Bedtime && !abed)
+            if (night && !rushed && dark >= Inspector.Bedtime && !abed)
             {
                 abed = true;
                 foreach (var f in folks) foreach (var p in f.people) if (!p.hidden && p.trade != Trade.Watch && p.trade != Trade.Carter) Say(Flaw.Kind.Late, p.At, $"una persona è ancora fuori dopo {Inspector.Bedtime:0} secondi di buio: {p.Delay}" + Why(p));
             }
             // Dove c'è il magazzino con la porta carraia, dopo un paio di minuti di buio nessun carretto è rimasto fuori.
-            if (night && land.Hedged && dark >= Inspector.Bedtime + 100 && dark < Inspector.Bedtime + 100 + Beat)
+            if (night && !rushed && land.Hedged && dark >= Inspector.Bedtime + 100 && dark < Inspector.Bedtime + 100 + Beat)
                 foreach (var w in wagons) if (!w.Hidden && !w.Arriving) Say(Flaw.Kind.Cart, new Pt(w.x, w.z), $"un carretto è ancora fuori dopo {Inspector.Bedtime + 100:0} secondi di buio" + (explain ? w.Why : ""));
             // Chi guida un carretto arriva quando può: ha qualche secondo in più per chiuderlo in magazzino e tornare a casa.
-            if (night && dark >= Inspector.Bedtime + 50 && dark < Inspector.Bedtime + 50 + Beat)
+            if (night && !rushed && dark >= Inspector.Bedtime + 50 && dark < Inspector.Bedtime + 50 + Beat)
                 foreach (var f in folks) foreach (var p in f.people) if (!p.hidden && p.trade == Trade.Carter) Say(Flaw.Kind.Late, p.At, $"una persona è ancora fuori dopo {Inspector.Bedtime + 50:0} secondi di buio: {p.Delay}" + Why(p));
             if (i == 0)
                 foreach (var f in folks)

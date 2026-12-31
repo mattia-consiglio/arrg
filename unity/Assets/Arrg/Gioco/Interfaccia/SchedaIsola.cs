@@ -265,7 +265,7 @@ namespace Arrg.Gioco
             return new[]
             {
                 D("voce a-capo", Nome("Velocità", "A ×10 la giornata intera passa in un minuto. Resta anche nelle prossime isole"), Scelta(banco.velocita, x => banco.velocita = x, (.3f, "×0,3"), (1f, "Normale"), (3f, "×3"), (10f, "×10"), (20f, "×20"))),
-                D("voce a-capo", Nome("Ora del giorno", $"{Math.Floor(ora):0}:{(int)(ora % 1 * 6) * 10:00}"), Cursore(ora / 24, x => { oraCambiata = true; gioco.SetHour(Mathf.Min(23.98f, x * 24)); })),
+                D("voce a-capo", Nome("Ora del giorno", $"{Math.Floor(ora):0}:{(int)(ora % 1 * 6) * 10:00}"), Cursore(ora / 24, x => { oraCambiata = true; partita.gente.Vigile?.Rush(); gioco.SetHour(Mathf.Min(23.98f, x * 24)); })),
                 D("voce a-capo", Nome("Telecamera libera", "Per camminare in mezzo alle case"), Bottone(null, "Vola", () => ApriFoto(false))),
             };
         }
