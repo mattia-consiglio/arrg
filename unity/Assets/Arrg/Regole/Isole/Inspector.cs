@@ -317,7 +317,7 @@ namespace Arrg.Regole.Isole
             }
             // Dove c'è il magazzino con la porta carraia, dopo un paio di minuti di buio nessun carretto è rimasto fuori.
             if (night && land.Hedged && dark >= Inspector.Bedtime + 100 && dark < Inspector.Bedtime + 100 + Beat)
-                foreach (var w in wagons) if (!w.Hidden) Say(Flaw.Kind.Cart, new Pt(w.x, w.z), $"un carretto è ancora fuori dopo {Inspector.Bedtime + 100:0} secondi di buio" + (explain ? w.Why : ""));
+                foreach (var w in wagons) if (!w.Hidden && !w.Arriving) Say(Flaw.Kind.Cart, new Pt(w.x, w.z), $"un carretto è ancora fuori dopo {Inspector.Bedtime + 100:0} secondi di buio" + (explain ? w.Why : ""));
             // Chi guida un carretto arriva quando può: ha qualche secondo in più per chiuderlo in magazzino e tornare a casa.
             if (night && dark >= Inspector.Bedtime + 50 && dark < Inspector.Bedtime + 50 + Beat)
                 foreach (var f in folks) foreach (var p in f.people) if (!p.hidden && p.trade == Trade.Carter) Say(Flaw.Kind.Late, p.At, $"una persona è ancora fuori dopo {Inspector.Bedtime + 50:0} secondi di buio: {p.Delay}" + Why(p));

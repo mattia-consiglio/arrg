@@ -478,7 +478,8 @@ namespace Arrg.Regole.Isole
         bool Done => Manned && halted > Rest && a.port.owner == b.port.owner && (dark || Late && (hand <= 0 && (!Wanting && leaving + coming == 0 || daylight < 50 + 40 * tailing)));
         /// <summary>È chiuso in magazzino: da fuori non si vede.</summary>
         public bool Hidden => phase == Phase.Away || phase == Phase.Opening || phase == Phase.Ready || phase == Phase.Closing && beat < Swing;
-        /// <summary>Il magazzino in cui sta per passare la notte.</summary>
+        /// <summary>Sta varcando la porta del magazzino proprio adesso.</summary>
+        internal bool Arriving => phase == Phase.In && crowd.At(nest.depot).barn == this && way.length - along < 10 && beat < 120;
         /// <summary>Quanto è più alto del terreno il pavimento sotto un suo punto: conta solo quando sale la rampa del magazzino.</summary>
         public double Lift(Pt p) => phase != Phase.Road ? nest.depot.Rise(p) : 0;
         internal Depot Housed => phase != Phase.Road ? nest.depot : null;
@@ -490,11 +491,13 @@ namespace Arrg.Regole.Isole
 
         /// <summary>Per chi cerca la causa: perché non è ancora entrato in magazzino.</summary>
         internal string Refused = "";
+        /// <summary>Sta venendo a dormire ma ha ancora molta strada: intanto chi è già davanti alla porta entra, invece di aspettarlo e di fargli da tappo.</summary>
+        bool Distant => phase == Phase.In && way.length - along > 45;
         void Enter()
         {
             var gate = crowd.At(Nest.depot);
             var from = Joining(Spot(0));
-            Refused = from < 0 ? $"fuori dalla strada, fermate {stops[0]:0.0} {stops[1]:0.0}, comincia a {Nest.start:0.0} di {Nest.into.length:0.0}, manca {M.Distance(Nest.into.At(Nest.start).at, Spot(0)):0.00}" : gate.barn != null && gate.barn != this ? "porta occupata " + gate.barn.Stage : !Unhindered(Nest.into, from + 2) ? $"strada ingombra a {inTheWay?.at:0} {inTheWay?.Hold}" : "";
+            Refused = from < 0 ? $"fuori dalla strada, fermate {stops[0]:0.0} {stops[1]:0.0}, comincia a {Nest.start:0.0} di {Nest.into.length:0.0}, manca {M.Distance(Nest.into.At(Nest.start).at, Spot(0)):0.00}" : gate.barn != null && gate.barn != this && !gate.barn.Distant ? "porta occupata " + gate.barn.Stage : !Unhindered(Nest.into, from + 2) ? $"strada ingombra a {inTheWay?.at:0} {inTheWay?.Hold}" : "";
             if (from < 0 && creep <= 0)
             {
                 // Si è spostato per far passare qualcuno e da qui non si imbocca: va avanti fin dove si può, o riprende il giro ed entra dall'altra parte.
@@ -520,6 +523,9 @@ namespace Arrg.Regole.Isole
             switch (phase)
             {
                 case Phase.In:
+                    if (gate.barn == null) gate.barn = this;
+                    // Un altro è entrato prima di lui: aspetta un po' indietro che abbia chiuso.
+                    if (gate.barn != this) return way.length - along > 15 && Roll(dt, way.length - along - 14) is double near ? near : 0;
                     gate.open = way.length - along < 16;
                     if (Roll(dt, way.length - along) is double speed && way.length - along > 0.01) return speed;
                     (phase, beat) = (Phase.Home, 0);

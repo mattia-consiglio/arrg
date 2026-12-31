@@ -304,7 +304,7 @@ namespace Arrg.Gioco
         {
             var g = partita.gente;
             if (rivisto == null || g.Rivista == null && !g.Cerca) return null;
-            return D("isola-rivedi blocca", T(g.Cerca ? $"Torno a quel momento… {g.Quanto * 100:0}%" : Grande(rivisto.text), "grassetto"),
+            return D("isola-rivedi blocca", T(g.Cerca ? g.Quanto > 0 ? $"Torno a quel momento… {g.Quanto * 100:0}%" : "Rifaccio l'isola…" : Grande(rivisto.text), "grassetto"),
                 T(g.Cerca ? "" : g.Vigile.Seconds is var x && banco.fermo ? "In pausa, tre secondi prima. Premi Riprendi, o vai avanti un passo alla volta" : "", "piccolo"),
                 D("riga", B("", () => { banco.fermo = true; g.Rivivi(Banco.isola, rivisto.after.Value); }, T("Rivedi")).Spento(g.Cerca).Guida("rivedi difetto"),
                     B("", () => { g.Lascia(gioco); banco.fermo = false; rivisto = null; s.vista.Fissa(guardavo.centro, guardavo.altezza); }, T("Torna a dove ero")).Guida("torna dal difetto")),

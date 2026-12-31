@@ -541,6 +541,8 @@ namespace Arrg.Regole.Isole
                 foreach (var f in sown) if (InField(f, p)) return false;
             }
             for (var i = 0; i < b.plan.cells.Length; i += 5) { var p = b.World(b.plan.cells[i]); if (Coast(p.x, p.z).inland < dry) return false; }
+            // Una pozza piccola può stare tra un punto e l'altro: nelle isole nuove si guardano tutti.
+            if (Hedged) foreach (var cell in b.plan.cells) { var p = b.World(cell); if (Coast(p.x, p.z).inland < Math.Min(dry, 1)) return false; }
             return !Facaded || Shows(b);
         }
 
