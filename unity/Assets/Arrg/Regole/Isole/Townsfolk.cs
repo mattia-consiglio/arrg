@@ -429,11 +429,23 @@ namespace Arrg.Regole.Isole
             }
             return null;
         }
+        /// <summary>Lo spiazzo davanti a un magazzino: lì si fa la fila, e chi ci lavorasse chiuderebbe il passaggio a tutti.</summary>
+        bool Threshold(Pt p)
+        {
+            if (!land.Hedged) return false;
+            foreach (var q in land.quarters)
+            {
+                if (q.depot == null) continue;
+                double dx = p.x - q.depot.Face.x, dz = p.z - q.depot.Face.z, sin = Math.Sin(q.depot.yaw), cos = Math.Cos(q.depot.yaw), ahead = dx * sin + dz * cos;
+                if (ahead > 0 && ahead < 8.5 && Math.Abs(dx * cos - dz * sin) < 5.5) return true;
+            }
+            return false;
+        }
         /// <summary>C'è posto per chi lavora e per ciò che ha davanti?</summary>
         bool Fits(Pt spot, double turn, double ahead, double room)
         {
             var work = Land.Facing(spot, turn, 0, ahead);
-            return land.Free(spot) && !land.OnRoad(spot, 3) && !land.OnRoad(work, 3) && !land.obstacles.Hit(work.x, work.z, room) && Firm(work) && Firm(spot) && Math.Abs(land.Ground(work) - land.Ground(spot)) < 0.3;
+            return !Threshold(spot) && !Threshold(work) && land.Free(spot) && !land.OnRoad(spot, 3) && !land.OnRoad(work, 3) && !land.obstacles.Hit(work.x, work.z, room) && Firm(work) && Firm(spot) && Math.Abs(land.Ground(work) - land.Ground(spot)) < 0.3;
         }
 
         /// <summary>Un artigiano al suo banco, di fianco alla bottega: chi lavora il legno sega, gli altri battono sull'incudine.</summary>
@@ -453,7 +465,7 @@ namespace Arrg.Regole.Isole
         /// <summary>`dry`: quanto dev'essere alto il terreno. Sulla spiaggia l'onda sale più su del mare calmo.</summary>
         void AddSaw(Pt near, double yaw, bool job, bool step, double dry = DryLand)
         {
-            for (var r = 0.0; r < (dry > DryLand ? 13 : 5); r += 0.8)
+            for (var r = 0.0; r < (dry > DryLand ? 13 : land.Hedged ? 10 : 5); r += 0.8)
                 for (var k = 0; k < (r == 0 ? 1 : 10); k++)
                     for (var t = 0; t < 4; t++)
                     {
