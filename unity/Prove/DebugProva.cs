@@ -58,7 +58,9 @@ static class DebugProva
             Passa(1);
         }
         g.Discover();
-        Dice("mappa scoperta", g.vision.known == g.vision.nx * g.vision.nz);
+        // Tutto ciò che esiste si vede; dove il mare non c'è ancora resta la nebbia.
+        var aperti = Enumerable.Range(0, g.vision.nx * g.vision.nz).Count(i => Chart.SeaAt(new Pt(Vision.MiddleOf(i % g.vision.nx, g.vision.bounds.x), Vision.MiddleOf(i / g.vision.nx, g.vision.bounds.z))) <= g.world.seas.Count);
+        Dice($"mappa scoperta: {g.vision.known} riquadri su {aperti}", g.vision.known == aperti && aperti > 0);
         var ora = g.missions.Current.id; g.Accomplish(ora);
         Dice("missione compiuta", g.missions.log.met.Contains(ora)); g.Rewind(ora);
         Dice("missione riaperta", g.missions.Current.id == ora); g.Rewind(null);

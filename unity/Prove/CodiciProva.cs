@@ -67,6 +67,7 @@ namespace Prove
                 if (Environment.GetEnvironmentVariable("DOVE") is string dove && i * 0.1 > fino - (Environment.GetEnvironmentVariable("SOLO") != null ? 200 : 40) && i % (Environment.GetEnvironmentVariable("FITTO") is string ogni ? (ogni == "2" ? 1 : 5) : 20) == 0)
                 {
                     var c = dove.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                    foreach (var w in wagons) if (w.discs.Any(d => M.Hypot(d.x - c[0], d.z - c[1]) < 5)) Console.WriteLine($"{i * 0.1:0.#} carretto {string.Join(" ", w.discs.Select(d => $"({d.x:0.0} {d.z:0.0} r{d.r:0.00})"))} {w.Why} stadio {w.Stage} guida {w.Manned}");
                     foreach (var p in folks.SelectMany(f => f.people)) if (Environment.GetEnvironmentVariable("SOLO") is string solo ? p.trade.ToString() == solo : !p.hidden && M.Hypot(p.x - c[0], p.z - c[1]) < 6) Console.WriteLine($"{i * 0.1:0.#} ({p.x:0.0} {p.z:0.0}) dentro {land.obstacles.Gap(p.x, p.z, 1, out _):0.00} {(p.load.Any ? "con " + p.load.good : "")} {p.Why}");
                 }
                 // QUI="x,z": la pianta dei dintorni un secondo prima della fine. P gente, O carretti, # cose, + troppo vicino, : strada, ~ fonte, c campi.

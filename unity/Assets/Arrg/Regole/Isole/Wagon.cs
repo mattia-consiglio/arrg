@@ -96,12 +96,15 @@ namespace Arrg.Regole.Isole
         bool closed, dark, queued;
         /// <summary>Quanti secondi mancano al buio, zero se non si sa; e da quanto è giorno senza che chi guida sia tornato.</summary>
         double daylight, orphan;
+        /// <summary>Da quanto aspetta per strada, e se intanto sta davanti a una porta: chi guida non se ne va appena il carretto si ferma.</summary>
+        double held;
+        bool barring;
         /// <summary>C'è chi guida? La sera va a casa, e il carretto resta alla fermata fino al mattino.</summary>
         public bool Manned { get; private set; } = true;
         /// <summary>Prima del buio non arriverebbe alla prossima fermata: resta qui.</summary>
         bool Late => daylight > 0 && daylight < ToStop / Speed * 1.3 + (Array.Exists(barns, n => n != null) ? 105 : 70);
         /// <summary>Per oggi ha finito: chi guida può andare a casa.</summary>
-        internal bool Retiring => Manned && (phase != Phase.Road ? phase == Phase.Home : Nest != null && gaveUp < 90 ? false : halted < 0 ? run == 0 && (dark || Late && (Waiting > 0 || queued)) : halted > Rest && (dark || Late && (hand <= 0 && (!Wanting && leaving + coming == 0 || daylight < 50))));
+        internal bool Retiring => Manned && (phase != Phase.Road ? phase == Phase.Home : Nest != null && gaveUp < 90 ? false : halted < 0 ? run == 0 && (dark || Late && (Waiting > 0 || queued) && held > (barring ? 60 : 25)) : halted > Rest && (dark || Late && (hand <= 0 && (!Wanting && leaving + coming == 0 || daylight < 50))));
         /// <summary>In che paese dorme chi guida: quello della fermata, o il più vicino se la notte l'ha colto in coda per strada.</summary>
         internal Quarter Inn => phase != Phase.Road ? inn : Place ?? (M.Distance(a.site, Spot(0)) < M.Distance(b.site, Spot(0)) ? a : b);
         /// <summary>Dove sta chi guida quando è a terra, dietro al carro.</summary>
@@ -246,12 +249,14 @@ namespace Arrg.Regole.Isole
 
         internal string Tag => $"c{at:0}/{course.length:0}";
         internal Course Course => course;
+        /// <summary>Per le prove: perché non va avanti.</summary>
+        internal string Hold = "";
         internal string Why
         {
             get
             {
                 crowd.Near(this, Spot(1), 9, near);
-                var s = $" [a {at:0.0} di {course.length:0} fermo {stuck:0.0} aspetta {Waiting:0.0} sosta {halted:0.0} {(Place != null ? $"pezzi {count}+{fresh} giù {leaving} su {coming} {(settled ? "nuovi" : "vecchi")} a {Hand(0).x:0.0} {Hand(0).z:0.0} " : "")}{turns.Who(this)}";
+                var s = $" [{Hold} a {at:0.0} di {course.length:0} fermo {stuck:0.0} aspetta {Waiting:0.0} sosta {halted:0.0} {(Place != null ? $"pezzi {count}+{fresh} giù {leaving} su {coming} {(settled ? "nuovi" : "vecchi")} a {Hand(0).x:0.0} {Hand(0).z:0.0} " : "")}{turns.Who(this)}";
                 foreach (var b in near)
                     for (var i = 0; i < train.Length; i++)
                     {
@@ -304,7 +309,13 @@ namespace Arrg.Regole.Isole
             else if (halted < 0)
             {
                 var ahead = false;
-                foreach (var o in others) if (o != this && o.phase == Phase.Road && o.course == course && (o.at - at + length) % length < Gap) { ahead = true; behind = queued |= o.halted >= 0 || !o.Manned; }
+                // In coda dietro a un altro non ci si ferma davanti alla porta di una casa: ci si ferma prima.
+                bool Behind(Wagon o)
+                {
+                    var far = (o.at - at + length) % length;
+                    return far < Gap || far < Gap + 10 && (o.halted >= 0 || !o.Manned) && Bars(o.at - Gap + length) && !Bars(at);
+                }
+                foreach (var o in others) if (o != this && o.phase == Phase.Road && o.course == course && Behind(o)) { ahead = true; behind = queued |= o.halted >= 0 || !o.Manned; }
                 double To(double s) { var g = (s - at + length) % length; return g > 0 ? g : length; }
                 var next = To(stops[0]) < To(stops[1]) ? 0 : 1;
                 var stop = To(stops[next]);
@@ -313,7 +324,9 @@ namespace Arrg.Regole.Isole
                 var clear = turns.Clear(this, course, at + Tail, at + Nose, 7);
                 if (clear < 7) speed = Math.Min(speed, Speed * Math.Max(0, (clear - 0.4) / 3));
                 // Chi entra in magazzino o ne esce taglia la strada: gli si lascia finire.
-                if (Yields(others)) { speed = 0; clear = 0; }
+                var yields = Yields(others);
+                if (yields) { speed = 0; clear = 0; }
+                Hold = ahead ? "in coda" : yields ? "cede il passo" : clear < 0.8 ? "aspetta il tratto" : "";
                 // Di notte chi ha davanti è fermo fino al mattino: quell'attesa non conta.
                 // Nemmeno la sera, quando chi è alla fermata non riparte più, e la mattina si ricomincia a contare.
                 Waiting = clear >= 0.8 ? 0 : closed || daylight > 0 && daylight < 170 ? dt : Waiting + dt;
@@ -356,6 +369,7 @@ namespace Arrg.Regole.Isole
             }
             if (phase == Phase.Road && way == null) last = (at - here + length) % length;
             if (trail != null && way == null && (at - joined + length) % length > (Behind + 2) * size) trail = null;
+            if (phase == Phase.Road && halted < 0 && at == here) { if (held == 0) barring = Bars(at); held += dt; } else held = 0;
             Trace();
             // Dietro a un altro che carica si aspetta il proprio turno.
             if (phase != Phase.Road) Idle = (phase == Phase.In || phase == Phase.Out && gone) && last == 0 ? Idle + dt : 0;
@@ -367,8 +381,16 @@ namespace Arrg.Regole.Isole
         /// <summary>Fermo in questo punto del giro starebbe davanti alla porta di una casa?</summary>
         bool Bars(double s)
         {
+            // O davanti a quella di un magazzino, dove passa tutto il paese.
+            foreach (var q in land.quarters)
+                if (q.depot != null && M.Distance(q.depot.spot, Spot(0)) < 30)
+                    for (var k = -1; k < 2; k++)
+                    {
+                        var d = Land.Facing(q.depot.Face, q.depot.yaw, k, 4.4);
+                        foreach (var (behind, core) in train) if (M.Distance(course.At((s - behind * size + course.length) % course.length).at, d) < core * size + 0.9) return true;
+                    }
             foreach (var q in land.quarters) foreach (var h in land.Homes(q))
-                if (M.Distance(h.at, Spot(0)) < 16)
+                if (M.Distance(h.at, Spot(0)) < 26)
                     for (var k = 0; k < 4; k++)
                     {
                         var d = Land.DoorOf(h, q.port.owner, k * 0.8);
@@ -463,7 +485,14 @@ namespace Arrg.Regole.Isole
                     return 0;
                 case Phase.Closing:
                     if (beat < Swing) return 0;
-                    if (way != nest.outof) (way, along) = (nest.outof, nest.ready);
+                    if (way != nest.outof)
+                    {
+                        // Dentro il carretto si gira verso l'uscita: si aspetta che chi posa la merce lì accanto si sia tolto.
+                        // Ma non per sempre.
+                        if ((turning += dt) < 25 && Beside(nest.outof, nest.ready)) { beat = Swing; return 0; }
+                        turning = 0;
+                        (way, along) = (nest.outof, nest.ready);
+                    }
                     if (beat < Swing + 0.3) return 0;
                     gate.open = true;
                     if (beat < Swing * 2 + 0.3) return 0;
@@ -538,6 +567,18 @@ namespace Arrg.Regole.Isole
                     foreach (var d in b.discs)
                         for (var s = from; s <= line.length; s += 0.7) { var p = line.At(s).at; if (M.Hypot(p.x - d.x, p.z - d.z) < 1.9) return false; }
             return true;
+        }
+        double turning;
+        /// <summary>C'è qualcuno dove starebbe il convoglio, con la testa a `s` metri su quella strada?</summary>
+        bool Beside(Course line, double s)
+        {
+            crowd.Near(this, line.At(s).at, 12, near);
+            foreach (var (tail, core) in train)
+            {
+                var p = line.At(Math.Max(0, s - tail * size)).at;
+                foreach (var b in near) foreach (var d in b.discs) if (M.Hypot(p.x - d.x, p.z - d.z) < core * size + d.r) return true;
+            }
+            return false;
         }
         /// <summary>Avanti lungo la strada del magazzino, piano, fermandosi se c'è qualcuno.</summary>
         double Roll(double dt, double left)
@@ -831,7 +872,7 @@ namespace Arrg.Regole.Isole
                     {
                         var p = course.At((s - back - behind * 1.1 + course.length) % course.length).at;
                         // Tra il carretto e una porta deve starci chi aspetta di rientrare e chi gli passa accanto.
-                        for (var k = 0; k < doors.Count && free; k++) if (M.Distance(p, doors[k]) < core + (k < homes ? apart : apart > 1.5 ? 1.5 : 0.85)) free = false;
+                        for (var k = 0; k < doors.Count && free; k++) if (M.Distance(p, doors[k]) < core + (k < homes ? apart : apart > 1.5 ? 1.5 : 1.15)) free = false;
                         if (!beside || !free) continue;
                         var h = course.At((s - back - behind * 1.1 + course.length) % course.length).heading;
                         if (Damp(p, h)) { free = false; continue; }
