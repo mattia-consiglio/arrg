@@ -439,7 +439,7 @@ namespace Arrg.Regole.Isole
         /// <summary>Chi lavora proprio nell'unico passaggio smette un momento, così chi è rimasto preso può passare.</summary>
         internal void Hush(Person me)
         {
-            foreach (var body in bodies) if (body is Person o && o != me && Other(o, null) && o.Busy && M.Distance(o.At, me.At) < 1.4) o.Rest(6);
+            foreach (var body in bodies) if (body is Person o && o != me && Other(o, null) && o.Busy && (M.Distance(o.At, me.At) < 1.4 || o.sweep.r > 0 && M.Hypot(o.sweep.x - me.x, o.sweep.z - me.z) < o.sweep.r + 0.5)) o.Rest(6); // anche chi sega o picchia lì accanto
         }
         /// <summary>Nessuno, nemmeno fermo, sta dove sta `me`?</summary>
         public bool Untouched(Body me)

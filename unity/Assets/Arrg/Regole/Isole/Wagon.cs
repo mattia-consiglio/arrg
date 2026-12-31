@@ -410,7 +410,7 @@ namespace Arrg.Regole.Isole
             if (phase == Phase.Road && halted < 0 && at == here) { if (held == 0) barring = Bars(at); held += dt; } else held = 0;
             Trace();
             // Dietro a un altro che carica si aspetta il proprio turno.
-            if (phase != Phase.Road) Idle = (phase == Phase.In || phase == Phase.Out && gone) && last == 0 ? Idle + dt : 0;
+            if (phase != Phase.Road) Idle = (phase == Phase.In || phase == Phase.Out && gone) && last == 0 ? (giving > 0 && giving < 45 ? Idle : Idle + dt) : (giving = 0); // dare la precedenza a chi entra non è restare fermi, se dura poco
             else if (halted >= 0 || behind || Waiting > 0 || !Manned) Idle = 0; else if (at == here) Idle += dt; else Idle = Math.Max(0, Idle - dt * 3);
             walked += dt * speed;
             gait += (speed / Speed - gait) * Math.Min(1, dt * 5);
@@ -549,7 +549,7 @@ namespace Arrg.Regole.Isole
                     if (gate.barn != this && Yields(others, gate.barn)) { run = 0; return 0; }
                     // Lo stesso con chi va verso un altro magazzino e gli taglia la strada: passa prima chi si è mosso prima.
                     foreach (var o in others)
-                        if (o != this && o.phase == Phase.In && o.nest.depot != nest.depot && (o.beat > beat + 1e-6 || Math.Abs(o.beat - beat) < dt * 1.5 && others.IndexOf(o) < others.IndexOf(this)) && Yields(others, o)) { run = 0; return 0; }
+                        if (o != this && o.phase == Phase.In && o.nest.depot != nest.depot && (o.beat > beat + 1e-6 || Math.Abs(o.beat - beat) < dt * 1.5 && others.IndexOf(o) < others.IndexOf(this)) && Yields(others, o)) { run = 0; giving += dt; return 0; }
                     if (gate.barn != this) return way.length - along > 15 && Roll(dt, way.length - along - 14) is double near ? near : 0;
                     gate.open = way.length - along < 16;
                     if (Roll(dt, way.length - along) is double speed && way.length - along > 0.01) return speed;
@@ -683,7 +683,7 @@ namespace Arrg.Regole.Isole
                         for (var s = from; s <= line.length; s += 0.7) { var p = line.At(s).at; if (M.Hypot(p.x - d.x, p.z - d.z) < 1.9) { inTheWay = b as Wagon; return false; } }
             return true;
         }
-        double turning, barred;
+        double turning, barred, giving;
         /// <summary>Girato verso l'uscita sbarrerebbe la strada a un altro che sta ancora uscendo o entrando? Poi si aspetterebbero a vicenda.</summary>
         bool Shuts(List<Wagon> others)
         {

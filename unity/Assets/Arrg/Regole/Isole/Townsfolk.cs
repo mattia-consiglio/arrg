@@ -696,7 +696,7 @@ namespace Arrg.Regole.Isole
                 yield return Act.Inside(0.5, () => Crowd.Retiring(quarter) != null);
                 var w = Crowd.Retiring(quarter);
                 if (w == null) continue;
-                if (w.Housed != null && w.Night > 25)
+                if (w.Housed != null && (w.Night > 25 || w.Night > 0 && w.Night + M.Distance(w.Seat, home.door) * 1.2 > 60))
                 {
                     // È arrivato a buio fatto: dorme in magazzino accanto al cavallo, invece di attraversare il paese di notte.
                     w.Unman();
