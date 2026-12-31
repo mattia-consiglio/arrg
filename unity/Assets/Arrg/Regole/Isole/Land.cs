@@ -1272,6 +1272,10 @@ namespace Arrg.Regole.Isole
         }
         static readonly List<Quarter> none = new List<Quarter>();
 
+        /// <summary>Quanto risale l'onda più grossa sulla sabbia, con un passo di margine: 3,6 metri di spiaggia, come la disegna il mare.</summary>
+        public const double Swash = 4.2;
+        /// <summary>L'acqua ci arriva? Non vale per il molo, che sta alto sopra il mare.</summary>
+        public bool Washed(Pt p) { var s = At(p.x, p.z); return s.inland > 0 && s.inland < Swash && s.y < 1.3; }
         /// <summary>Quota del terreno, dove poggiano i piedi.</summary>
         public double Ground(Pt p) => At(p.x, p.z).y;
         double Steep(double x, double z, double y) => M.Hypot(At(x + 0.8, z).y - y, At(x, z + 0.8).y - y) / 0.8;

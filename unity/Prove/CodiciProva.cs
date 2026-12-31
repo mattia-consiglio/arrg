@@ -22,6 +22,7 @@ namespace Prove
             var crowd = new Crowd();
             var folks = land.quarters.Select(q => new Townsfolk(q, land, crowd)).ToList();
             var wagons = Wagon.Of(land, crowd);
+            if (Environment.GetEnvironmentVariable("STALLE") != null) foreach (var w in wagons) Console.WriteLine($"giro {w.Round:0} stalle {string.Join(" ", w.Nests)}");
             // Con DOVE si dice anche dove sta quel punto rispetto al magazzino: di lato, e verso la facciata.
             if (Environment.GetEnvironmentVariable("DOVE") is string punto)
             {
@@ -32,10 +33,24 @@ namespace Prove
                     if (M.Hypot(dx, dz) < 20) Console.WriteLine($"magazzino {d.Model}: lato {dx * cos - dz * sin:0.00}, avanti {dx * sin + dz * cos:0.00}");
                 }
             }
+            // STORIA="x,z": che cosa ha fatto negli ultimi 240 secondi chi alla fine si trova lì.
+            var storia = new Dictionary<Person, List<string>>();
             for (var i = 0; i * 0.1 < fino; i++)
             {
+                if (Environment.GetEnvironmentVariable("FILE") != null && i % 100 == 0) Console.WriteLine($"{i * 0.1:0} " + string.Join(" | ", land.quarters.Where(q => q.depot != null).Select(q => crowd.At(q.depot)).Select(q => $"fila {q.line.Count} dentro {q.busy.Count} passati {q.passed}")));
+                if (Environment.GetEnvironmentVariable("STORIA") is string fine)
+                {
+                    if (i * 0.1 > fino - 240 && i % 40 == 0) foreach (var p in folks.SelectMany(f => f.people)) { if (!storia.TryGetValue(p, out var l)) storia[p] = l = new List<string>(); l.Add($"{i * 0.1:0} {(p.hidden ? "dentro" : "")} ({p.x:0.0} {p.z:0.0}) {p.load.good} {p.Why}"); }
+                    if (Math.Abs(i * 0.1 - fino + 0.5) < 0.01)
+                    {
+                        var c = fine.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                        var chi = folks.SelectMany(f => f.people).Where(p => !p.hidden).OrderBy(p => M.Hypot(p.x - c[0], p.z - c[1])).First();
+                        foreach (var riga in storia[chi]) Console.WriteLine(riga);
+                    }
+                }
                 var night = Monsters.IsNight(i * 0.1 + Inspector.Morning);
                 foreach (var f in folks) f.Update(i * 0.1, 0.1, new Hour { rest = night, left = Monsters.UntilNight(i * 0.1 + Inspector.Morning), work = !night, step = !night, ship = i % 900 > 300 });
+                if (Environment.GetEnvironmentVariable("STALLE") != null && i % 10 == 0) foreach (var w in wagons) if (w.Stage != "") Console.WriteLine($"{i * 0.1:0} {w.Stage}");
                 foreach (var w in wagons) w.Update(i * 0.1, 0.1, night, wagons, Monsters.UntilNight(i * 0.1 + Inspector.Morning));
                 // DOVE="x,z": chi c'è lì attorno e che cosa fa, ogni due secondi negli ultimi quaranta.
                 if (Environment.GetEnvironmentVariable("DOVE") is string dove && i * 0.1 > fino - (Environment.GetEnvironmentVariable("SOLO") != null ? 200 : 40) && i % (Environment.GetEnvironmentVariable("FITTO") != null ? 5 : 20) == 0)

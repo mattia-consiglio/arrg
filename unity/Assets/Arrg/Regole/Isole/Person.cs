@@ -47,6 +47,8 @@ namespace Arrg.Regole.Isole
         public bool firm;
         /// <summary>Calata la sera si lascia a metà: camminare verso il lavoro, aspettare, lavorare all'aperto. Non chi è dentro una porta, una galleria o su un molo.</summary>
         internal bool loose, sought;
+        /// <summary>A quanti metri dal punto si è già arrivati: chi si mette in fila non deve sgomitare per il posto esatto.</summary>
+        internal double near;
         /// <summary>Quanti metri si sono fatti lungo una linea.</summary>
         public Action<double> each;
         /// <summary>Al chiuso, finché non dice di uscire.</summary>
@@ -54,6 +56,8 @@ namespace Arrg.Regole.Isole
 
         /// <summary>Camminare fino a un punto girando attorno agli ostacoli.</summary>
         public static Act To(Pt to, double pace = 0) => new Act { kind = Kind.To, to = to, pace = pace };
+        /// <summary>Camminare fino a lì vicino.</summary>
+        internal static Act Close(Pt to, double near) => new Act { kind = Kind.To, to = to, near = near };
         /// <summary>Camminare lungo una linea precisa.</summary>
         public static Act Along(double pace, params Pt[] line) => new Act { kind = Kind.Along, along = new List<Pt>(line), pace = pace };
         public static Act File(double pace, params Pt[] line) => new Act { kind = Kind.Along, along = new List<Pt>(line), pace = pace, file = true };
@@ -181,7 +185,7 @@ namespace Arrg.Regole.Isole
             hidden = true;
         }
 
-        internal string Why => $"[{trade} {act?.kind} {gesture} fermo {stuck:0.0} turno {turn} mancano {(course == null ? 0 : course.length - gone):0} in casa {backs} pazienza {patience:0}{(Jammed > 5 && course != null ? " verso " + string.Join(" ", new List<Pt>(course.From(gone, Math.Min(course.length, gone + 8))).ConvertAll(q => q.x.ToString("0.0") + "/" + q.z.ToString("0.0"))) : "")}]";
+        internal string Why => $"[{trade} {act?.kind} {gesture} fermo {stuck:0.0} turno {turn} mancano {(course == null ? 0 : course.length - gone):0} in casa {backs} smette {quit:0} strada {distant:0} pazienza {patience:0}{(Jammed > 5 && course != null ? " verso " + string.Join(" ", new List<Pt>(course.From(gone, Math.Min(course.length, gone + 8))).ConvertAll(q => q.x.ToString("0.0") + "/" + q.z.ToString("0.0"))) : "")}]";
         public bool Busy => gesture != Gesture.None && gesture != Gesture.Talk && gesture != Gesture.Wait && gesture != Gesture.Lift && gesture != Gesture.Drop && gesture != Gesture.Fill;
 
         /// <summary>Quanto posto prende adesso.</summary>
@@ -476,7 +480,7 @@ namespace Arrg.Regole.Isole
             if (now.each != null && gone > lead) now.each(gone - lead);
             // Se il posto è già di qualcuno ci si ferma accanto; se la strada è chiusa se ne cerca un'altra.
             if (gone > tight) tight = 0;
-            if (gone >= course.length - 1e-4 || (walking && stuck > 0.6 && rest < 1.3)) Stop();
+            if (gone >= course.length - 1e-4 || now.near > 0 && walking && rest < now.near || (walking && stuck > 0.6 && rest < 1.3)) Stop();
             else if (walking && stuck > 2.5)
             {
                 veer = -veer;
@@ -737,6 +741,8 @@ namespace Arrg.Regole.Isole
         internal int stage;
         /// <summary>Ha smesso per oggi; sta portando in magazzino l'ultimo carico; ha in mano la spesa per casa.</summary>
         internal bool ended, delivering, shopping, hurry;
+        /// <summary>Per le prove: quanti secondi mancavano al buio quando ha smesso di lavorare, e quanta strada aveva.</summary>
+        internal double quit, distant;
         bool slept;
         /// <summary>È stato interrotto: ciò che veniva dopo non si fa.</summary>
         internal bool cut;

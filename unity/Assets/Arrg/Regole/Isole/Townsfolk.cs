@@ -341,11 +341,35 @@ namespace Arrg.Regole.Isole
         double IGround.Gap(Pt p) => land.obstacles.Gap(p.x, p.z, 0.5, out _);
         bool IGround.Dry(Pt p, Person who) => (who.trade == Trade.Field || !land.Hedged || !land.InCrop(p, -0.05)) && !land.obstacles.Hit(p.x, p.z, 0.25) && land.obstacles.Gap(p.x, p.z, 0.25, out _) > 0.235 && Floor(p) > 0.35;
 
+        /// <summary>All'asciutto anche con l'onda più grossa: qui ci si può fermare a lavorare.</summary>
+        bool Firm(Pt p) => land.Ground(p) >= DryLand && !Wet(p);
+        /// <summary>L'onda arriva fin qui? Sul molo no: sta alto sopra il mare.</summary>
+        internal bool Wet(Pt p) => land.Washed(p) && Floor(p) < land.Ground(p) + 0.1;
+        /// <summary>Se lì arriva l'onda, si sta più vicini alla bottega: il primo punto asciutto e libero andando verso di lei.</summary>
+        Pt Ashore(Pt spot, Pt shop)
+        {
+            for (var t = 0.0; t < 0.5; t += 0.05)
+            {
+                var p = new Pt(spot.x + (shop.x - spot.x) * t, spot.z + (shop.z - spot.z) * t);
+                if (Firm(p) && !land.obstacles.Hit(p.x, p.z, 0.5)) return p;
+            }
+            // Dritto non c'è posto: si prova di fianco, restando attorno alla bottega.
+            var wide = M.Distance(spot, shop);
+            var turn = Math.Atan2(spot.x - shop.x, spot.z - shop.z);
+            for (var k = 1; k < 16; k++)
+                for (var side = -1; side < 2; side += 2)
+                    foreach (var far in new[] { 1, 0.85 })
+                    {
+                        var p = new Pt(shop.x + Math.Sin(turn + side * k * 0.12) * wide * far, shop.z + Math.Cos(turn + side * k * 0.12) * wide * far);
+                        if (Firm(p) && land.Free(p) && !land.obstacles.Hit(p.x, p.z, 0.5) && !land.OnTrack(p, 1.9)) return p;
+                    }
+            return spot;
+        }
         /// <summary>Un punto del paese all'asciutto: dove la costa rientra si va verso l'interno.</summary>
         Pt Dry(double inland, double side)
         {
             var spot = quarter.At(inland, side);
-            for (var more = 1; more < 24 && land.Ground(spot) < DryLand; more++) spot = quarter.At(inland + more, side);
+            for (var more = 1; more < 24 && !Firm(spot); more++) spot = quarter.At(inland + more, side);
             return spot;
         }
         Pt Yard => quarter.depot?.yard ?? Dry(18, 3);
@@ -393,7 +417,7 @@ namespace Arrg.Regole.Isole
         bool Fits(Pt spot, double turn, double ahead, double room)
         {
             var work = Land.Facing(spot, turn, 0, ahead);
-            return land.Free(spot) && !land.OnRoad(spot, 3) && !land.OnRoad(work, 3) && !land.obstacles.Hit(work.x, work.z, room) && land.Ground(work) > DryLand && Math.Abs(land.Ground(work) - land.Ground(spot)) < 0.3;
+            return land.Free(spot) && !land.OnRoad(spot, 3) && !land.OnRoad(work, 3) && !land.obstacles.Hit(work.x, work.z, room) && Firm(work) && Firm(spot) && Math.Abs(land.Ground(work) - land.Ground(spot)) < 0.3;
         }
 
         /// <summary>Un artigiano al suo banco, di fianco alla bottega: chi lavora il legno sega, gli altri battono sull'incudine.</summary>
@@ -402,7 +426,7 @@ namespace Arrg.Regole.Isole
             if (makes == Good.Plank || makes == Good.Rum) { AddSaw(spot, quarter.yaw + Math.PI / 2, true, step); return; }
             var yaw = quarter.yaw;
             var stand = Land.Facing(spot, yaw, 0, AnvilAhead);
-            if (land.obstacles.Hit(spot.x, spot.z, 0.35) || !land.Free(stand) || land.OnRoad(stand, 3)) return;
+            if (land.obstacles.Hit(spot.x, spot.z, 0.35) || !land.Free(stand) || land.OnRoad(stand, 3) || !Firm(stand) || !Firm(spot)) return;
             Block(spot, 0.2);
             var bench = new Bench { spot = spot, yaw = yaw + Math.PI };
             benches.Add(bench);
@@ -457,11 +481,11 @@ namespace Arrg.Regole.Isole
             var via = !me.shopping && (me.load.Any || me.trade != Trade.None && me.trade != Trade.Child && me.trade != Trade.Porter);
             var way = via ? M.Distance(me.At, Yard) + M.Distance(Yard, home.door) : M.Distance(me.At, home.door);
             // Il margine è per la porta e per non arrivare tutti insieme.
-            var spare = (me.load.Any ? 75 : 45) + me.luck * 20;
+            var spare = (me.load.Any ? 85 : 60) + me.luck * 20;
             // Con un carretto da finire i facchini restano un po' di più.
             if (me.trade == Trade.Porter) spare = 18 + me.luck * 12;
             // Dalla porta si passa uno per volta: in una casa affollata ci si avvia a turno.
-            else spare += Math.Min(90, number / houses.Count * 6.5);
+            else spare += Math.Min(130, number / houses.Count * 6.5);
             // E chi ha un carico conta anche la fila al magazzino.
             if (via && quarter.depot != null) spare += Math.Min(60, Crowd.Awake(Crowd.At(quarter.depot).line) * 7);
             // La strada vera si cerca solo quando potrebbe servire, e di rado: gira attorno alle cose, anche parecchio.
@@ -472,7 +496,9 @@ namespace Arrg.Regole.Isole
                 double Length(Pt a, Pt b) { var path = land.walks.Path(land.obstacles.Free(a, Land.Elbows + 0.02), land.obstacles.Free(b, Land.Elbows), me.Taste, null, null); var sum = 0.0; for (var i = 1; i < path.Count; i++) sum += M.Distance(path[i - 1], path[i]); return sum; }
                 me.homeward = via ? Length(me.At, Yard) + Length(Yard, home.door) : Length(me.At, home.door);
             }
-            return me.ended = hour.left < Math.Max(way, me.homeward) * 1.15 / Person.Laden + 12 + spare;
+            me.ended = hour.left < Math.Max(way, me.homeward) * 1.15 / Person.Laden + 12 + spare;
+            if (me.ended) (me.quit, me.distant) = (hour.left, Math.Max(way, me.homeward));
+            return me.ended;
         }
 
         /// <summary>La vita di una persona: di giorno il suo mestiere, di notte a casa.</summary>
@@ -631,7 +657,7 @@ namespace Arrg.Regole.Isole
         List<Pt> Row(Pt front, double yaw, double lane, double deep)
         {
             var row = new List<Pt>();
-            bool Good(Pt p, double room) => land.Ground(p) >= DryLand && !land.obstacles.Hit(p.x, p.z, room) && !(land.Hedged && land.InCrop(p, 0.2)) && !land.OnRoad(p, 1.5) && !(quarter.depot != null && quarter.depot.Apron(p, 0.4));
+            bool Good(Pt p, double room) => Firm(p) && !land.obstacles.Hit(p.x, p.z, room) && !(land.Hedged && land.InCrop(p, 0.2)) && !land.OnRoad(p, 1.5) && !(quarter.depot != null && quarter.depot.Apron(p, 0.4));
             // Prima di tutto una fila vera, uno dietro l'altro di fianco alla porta: dritta, lungo la facciata, o ad angolo. Si prende la più lunga che ci sta.
             foreach (var side in new[] { 1, -1 })
                 foreach (var bend in new[] { 9, 0, 3, 4, 2 })
@@ -652,7 +678,7 @@ namespace Arrg.Regole.Isole
                     var turn = (k / 2 * 0.24 + 0.1) * (k % 2 == 0 ? 1 : -1);
                     var p = Land.Facing(front, yaw, Math.Sin(turn) * r, Math.Cos(turn) * r);
                     if (Math.Abs(Math.Sin(turn) * r) < lane && r < deep || row.Exists(o => M.Distance(o, p) < 1.05)) continue;
-                    if (land.Ground(p) < DryLand || land.obstacles.Hit(p.x, p.z, 0.45) || !land.obstacles.Clear(p, front, 0.4) || land.Hedged && land.InCrop(p, 0.2)) continue;
+                    if (!Firm(p) || land.obstacles.Hit(p.x, p.z, 0.45) || !land.obstacles.Clear(p, front, 0.4) || land.Hedged && land.InCrop(p, 0.2)) continue;
                     row.Add(p);
                 }
             return row;
@@ -709,8 +735,8 @@ namespace Arrg.Regole.Isole
             // Chi trova altri davanti aspetta ai lati dello spiazzo, e lascia libera la strada di chi esce.
             var row = queue.row ?? (queue.row = Row(front, depot.yaw, queue.Gate + 0.95, 4.5));
             Pt Slot(int i) => row.Count == 0 ? At(0, 6.2) : row[Math.Min(i, row.Count - 1)];
-            if (Crowd.Awake(queue.line) > 0 || queue.Spots == 0) yield return Act.To(Slot(Crowd.Awake(queue.line)));
-            else yield return Act.To(At(0, 6.2));
+            if (Crowd.Awake(queue.line) > 0 || queue.Spots == 0) yield return Act.Close(Slot(Crowd.Awake(queue.line)), 2);
+            else yield return Act.Close(At(0, 6.2), 1.2);
             queue.line.Add(me);
             var since = clock;
             try
@@ -721,7 +747,7 @@ namespace Arrg.Regole.Isole
                     var now = Crowd.Awake(queue.line, me);
                     // I facchini hanno la precedenza: un carretto aspetta loro.
                     if ((now <= 0 || me.trade == Trade.Porter) && queue.Spots > 0 && (lane = queue.Take(me, 1, (me.x - depot.Face.x) * Math.Cos(depot.yaw) - (me.z - depot.Face.z) * Math.Sin(depot.yaw) < 0 ? 0 : 2)) >= 0) break;
-                    if (now != place && place >= 0 && M.Distance(me.At, Slot(now)) > 0.6)
+                    if (now != place && (place >= 0 || now > 0) && M.Distance(me.At, Slot(now)) > 0.6)
                     {
                         // Di un posto per volta si va dritti, come su un binario.
                         if (now >= 0 && now == place - 1 && M.Distance(me.At, Slot(place)) < 0.4 && M.Distance(Slot(place), Slot(now)) < 1.1) yield return Act.Along(0, me.At, Slot(now));
@@ -823,7 +849,7 @@ namespace Arrg.Regole.Isole
         /// <summary>Un posto dove si può stare, fuori dai campi: si riprova qualche volta, poi va bene lo spiazzo del magazzino.</summary>
         Pt Meadow(Func<Pt> any)
         {
-            for (var k = 0; k < 10; k++) { var p = any(); if (land.Free(p)) return p; }
+            for (var k = 0; k < 25; k++) { var p = any(); if (land.Free(p) && Firm(p)) return p; }
             return Yard;
         }
         /// <summary>Un punto qualunque del paese dove ci si può fermare senza dare fastidio.</summary>
@@ -832,7 +858,7 @@ namespace Arrg.Regole.Isole
             for (var tries = 0; tries < 12; tries++)
             {
                 var p = quarter.At(6 + random.NextDouble() * 26, (random.NextDouble() - 0.5) * 30);
-                if (land.Free(p) && !land.InCrop(p, 0.5) && land.Ground(p) > DryLand && land.At(p.x, p.z).inland > 2.5 && Crowd.Vacant(p, 2.2) && houses.TrueForAll(h => M.Distance(h.door, p) > 1.8) && (quarter.depot == null || M.Distance(quarter.depot.yard, p) > 5)) return p;
+                if (land.Free(p) && !land.InCrop(p, 0.5) && Firm(p) && land.At(p.x, p.z).inland > 2.5 && Crowd.Vacant(p, 2.2) && houses.TrueForAll(h => M.Distance(h.door, p) > 1.8) && (quarter.depot == null || M.Distance(quarter.depot.yard, p) > 5)) return p;
             }
             return Meadow(() => Dry(12 + random.NextDouble() * 9, random.NextDouble() < 0.5 ? 3.8 : -3.2));
         }
@@ -947,11 +973,21 @@ namespace Arrg.Regole.Isole
                     double dx = Math.Sin(k * M.TAU / 48), dz = Math.Cos(k * M.TAU / 48);
                     var p = new Pt(site.x + dx * r, site.z + dz * r);
                     var cost = M.Distance(p, wanted) + r * 1.5;
-                    if (cost >= least || land.Ground(p) < DryLand || banks.Exists(b => M.Distance(b, p) < 1.5)) continue;
+                    if (cost >= least || !Firm(p) || banks.Exists(b => M.Distance(b, p) < 1.5)) continue;
                     if (land.obstacles.Hit(p.x, p.z, 0.45) || !land.obstacles.Clear(p, new Pt(site.x + dx * 8, site.z + dz * 8), 0.42) || !land.Free(new Pt(site.x + dx * 8, site.z + dz * 8))) continue;
                     best = p;
                     least = cost;
                 }
+            // Nessun posto buono attorno alla fonte: almeno non dentro un albero.
+            if (double.IsPositiveInfinity(least))
+                for (var r = 4.4; r < 11; r += 0.5)
+                    for (var k = 0; k < 32; k++)
+                    {
+                        var p = new Pt(site.x + Math.Sin(k * M.TAU / 32) * r, site.z + Math.Cos(k * M.TAU / 32) * r);
+                        var cost = M.Distance(p, wanted);
+                        if (cost >= least || !Firm(p) || !land.Free(p) || land.obstacles.Hit(p.x, p.z, 0.45) || banks.Exists(b => M.Distance(b, p) < 1.3)) continue;
+                        (best, least) = (p, cost);
+                    }
             banks.Add(best);
             return best;
         }
@@ -1106,6 +1142,7 @@ namespace Arrg.Regole.Isole
         /// <summary>Porta gli ingredienti dal magazzino alla bottega, e il prodotto dalla bottega al magazzino.</summary>
         IEnumerable<Act> Supply(Person me, Pt spot, Pt face, Good[] from, Good? to, bool step)
         {
+            spot = Ashore(spot, face);
             if (!(step ? hour.step : hour.work)) { foreach (var a in Idle(me)) yield return a; yield break; }
             foreach (var a in Store(me, from.Length > 0 ? Load.Of(from[(int)clock % from.Length]) : Load.None)) yield return a;
             yield return Act.To(spot);
@@ -1179,7 +1216,7 @@ namespace Arrg.Regole.Isole
                     var a = (1.6 - i / 2 * 0.2) * ((i + k) % 2 == 0 ? 1 : -1);
                     var p = Land.Facing(quarter.depot.yard, quarter.depot.yaw, Math.Sin(a) * r, Math.Cos(a) * r - 0.5);
                     if (Math.Abs(Math.Sin(a) * r) < 3) continue;
-                    if (!land.Free(p) || land.Ground(p) < DryLand || land.InCrop(p, 0.5) || land.OnRoad(p, 2.2) || land.OnTrack(p, 1.9) || land.obstacles.Hit(p.x, p.z, 0.6)) continue;
+                    if (!land.Free(p) || !Firm(p) || land.InCrop(p, 0.5) || land.OnRoad(p, 2.2) || land.OnTrack(p, 1.9) || land.obstacles.Hit(p.x, p.z, 0.6)) continue;
                     if (Crowd.At(quarter.depot).row is List<Pt> row && row.Exists(o => M.Distance(o, p) < 1.1) || Enumerable.Range(0, k).Any(o => M.Distance(Post(o), p) < 1.6) || houses.Exists(h => M.Distance(h.door, p) < 1.8)) continue;
                     return (posts[k] = p).Value;
                 }
@@ -1219,7 +1256,7 @@ namespace Arrg.Regole.Isole
             // Meglio le porte girate verso chi guarda: dietro alle case il suo lavoro non si vedrebbe.
             const double from = -2.6, to = 1.8;
             // E solo dove lo spazzino può camminare dritto senza trovarsi un albero o un muro davanti.
-            bool Room(House h) => land.obstacles.Clear(Land.Facing(h.door, h.yaw, from, 0.5), Land.Facing(h.door, h.yaw, to + 0.2, 0.5), 0.3);
+            bool Room(House h) => !Wet(h.door) && !Wet(Land.Facing(h.door, h.yaw, to + 1, 0.5)) && land.obstacles.Clear(Land.Facing(h.door, h.yaw, from, 0.5), Land.Facing(h.door, h.yaw, to + 0.2, 0.5), 0.3) && !land.obstacles.Hit(Land.Facing(h.door, h.yaw, to, 0.5).x, Land.Facing(h.door, h.yaw, to, 0.5).z, 0.5);
             var open = houses.Where(h => Math.Cos(h.yaw - Math.PI / 4) > 0.3 && Room(h)).ToList();
             if (open.Count == 0) open = houses.Where(Room).ToList();
             if (open.Count == 0) { foreach (var a in Idle(me)) yield return a; yield break; }

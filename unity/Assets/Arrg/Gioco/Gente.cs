@@ -95,6 +95,7 @@ namespace Arrg.Gioco
                         t.bandiere = bandiere;
                     }
                     if (t.viva != null) Mezzo(t);
+                    Ante(t, folla, piani, buio, dt);
                     var vivo = false;
                     for (var i = 0; i < t.paesi.Length; i++)
                     {
@@ -388,14 +389,46 @@ namespace Arrg.Gioco
             }
         }
 
+        // --- Le porte dei magazzini ---
+
+        /// <summary>Quanto sono aperte le ante dei carri e quelle della gente, da 0 a 1.</summary>
+        readonly Dictionary<Depot, (float carri, float gente)> ante = new Dictionary<Depot, (float, float)>();
+        /// <summary>I cardini, in metri dal centro del magazzino, e da che parte gira ogni anta aprendosi verso l'interno.</summary>
+        static readonly (string nome, float x, bool carri, float gira)[] Cardini = { ("anta1", 1.67f, true, -90), ("anta2", 4.65f, true, 90), ("anta3", -4.65f, false, -90), ("anta4", -.95f, false, 90) };
+
+        void Ante(Terra t, Folla folla, Plane[] piani, bool buio, float dt)
+        {
+            foreach (var q in t.isola.terra.quarters)
+            {
+                var d = q.depot;
+                if (d == null || !d.wide || t.isola.terra.quarters.Find(o => o.depot == d) != q) continue;
+                var y = t.isola.terra.Ground(d.spot);
+                var coda = t.folla.At(d);
+                if (!ante.TryGetValue(d, out var a)) a = (coda.open ? 1 : 0, buio ? 0 : 1);
+                a.carri = Mathf.MoveTowards(a.carri, coda.open ? 1 : 0, dt / (float)Wagon.Swing);
+                // La sera, quando dentro non c'è più nessuno, si chiude anche la porta della gente.
+                a.gente = Mathf.MoveTowards(a.gente, !buio || coda.busy.Count > 0 ? 1 : 0, dt / (float)Wagon.Swing);
+                ante[d] = a;
+                if (Fuori(piani, Posto.Di(d.spot, y), 8)) continue;
+                var casa = Matrix4x4.TRS(Posto.Di(d.spot, y), Posto.Giro(d.yaw), Vector3.one);
+                foreach (var (nome, x, carri, gira) in Cardini)
+                {
+                    var m = catalogo.Cerca("edifici/" + nome);
+                    if (m != null) folla.Aggiungi(m, casa * Matrix4x4.TRS(new Vector3(-x, .27f, 3.51f), Quaternion.Euler(0, Mathf.SmoothStep(0, 1, carri ? a.carri : a.gente) * gira, 0), Vector3.one));
+                }
+            }
+        }
+
         // --- Carretti ---
 
         static readonly (float x, float z)[] Cassone = { (-.27f, -.62f), (.27f, -.62f), (-.27f, .02f), (.27f, .02f), (0, .6f) };
 
         void Carretto(Wagon w, Land terra, Folla folla, Plane[] piani)
         {
+            // Di notte sta chiuso in magazzino.
+            if (w.Hidden) return;
             Pt testa = w.Spot(0), asse = w.Spot(Wagon.Shaft * w.size);
-            double y0 = terra.Ground(testa), y1 = terra.Ground(asse);
+            double y0 = terra.Ground(testa) + w.Lift(testa), y1 = terra.Ground(asse) + w.Lift(asse);
             if (Fuori(piani, Posto.Di(asse, y1), 6)) return;
             var verso = Math.Atan2(testa.x - asse.x, testa.z - asse.z);
             var pende = -Math.Atan2(y0 - y1, Math.Max(M.Distance(testa, asse), .1));
@@ -451,7 +484,7 @@ namespace Arrg.Gioco
             if (uomo == null) return;
             Visibili++;
             var momento = solleva ? (w.heaving > 0 ? 0 : .5) + w.heave / Wagon.Heave * .5 : w.gait < .08 ? tempo / 2.4 : w.walked / 1.152;
-            folla.Anima(uomo, Matrix4x4.TRS(Posto.Di(dietro, terra.Ground(dietro)), Posto.Giro(Math.Atan2(guarda.x - dietro.x, guarda.z - dietro.z)), Vector3.one), 1, (float)(momento - Math.Floor(momento)));
+            folla.Anima(uomo, Matrix4x4.TRS(Posto.Di(dietro, terra.Ground(dietro) + w.Lift(dietro)), Posto.Giro(Math.Atan2(guarda.x - dietro.x, guarda.z - dietro.z)), Vector3.one), 1, (float)(momento - Math.Floor(momento)));
         }
     }
 }

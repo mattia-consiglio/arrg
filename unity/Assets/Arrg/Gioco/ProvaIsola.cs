@@ -55,6 +55,24 @@ namespace Arrg.Gioco
                     codice = Banco.isola.Code;
                     forma = Forma();
                     Scrivi("isola: " + codice + " " + Bene(g.trial != null));
+                    if (Opzioni.Ha("stalla"))
+                    {
+                        // La sera e il mattino davanti a un magazzino con la porta carraia, un'istantanea ogni due secondi.
+                        var quando = Opzioni.Testo("stalla").Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                        var d = partita.mari.mari[0].isole.First(x => x.isola.id == 1).terra.quarters.Select(q => q.depot).Where(x => x != null && x.wide).Distinct().ElementAt((int)quando[0]);
+                        partita.vista.Fissa(d.At(1, 4), 20);
+                        partita.banco.linee = 0;
+                        Scrivi($"magazzino {d.spot.x:0} {d.spot.z:0}");
+                        foreach (var ora in quando.Skip(1))
+                        {
+                            partita.gente.Rivivi(Banco.isola, ora);
+                            for (var i = 0; i < 400 && partita.gente.Rivista != ora; i++) yield return new WaitForSecondsRealtime(.1f);
+                            partita.banco.fermo = false;
+                            partita.banco.velocita = 1;
+                            for (var i = 0; i < 12; i++) yield return Foto($"stalla-{ora:000}-{i:00}");
+                        }
+                        Application.Quit(); yield break;
+                    }
                     yield return Foto("1-isola");
                     mio.PremiPerProva("isola Linee");
                     yield return new WaitForSecondsRealtime(.3f);
