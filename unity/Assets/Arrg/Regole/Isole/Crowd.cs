@@ -211,6 +211,8 @@ namespace Arrg.Regole.Isole
             foreach (var body in bodies)
             {
                 if (!(body is Person p) || !Other(body, cart)) continue;
+                // Chi spazza o lavora con un attrezzo dove deve passare il carretto lascia stare, e riprende dopo.
+                if (p.sweep.r > 0 && Array.Exists(cart.discs, d => M.Hypot(p.sweep.x - d.x, p.sweep.z - d.z) < d.core + p.sweep.r + 0.12)) { p.Rest(3); continue; }
                 // Conta il pezzo del convoglio più vicino: gli altri lo rimanderebbero avanti e indietro.
                 var nearest = -1;
                 var gap = 0.3;
@@ -232,7 +234,8 @@ namespace Arrg.Regole.Isole
                         var a = away + (k + 1) / 2 * (k % 2 == 0 ? 1 : -1) * 0.5;
                         var to = new Pt(p.x + Math.Sin(a) * step, p.z + Math.Cos(a) * step);
                         if (land.obstacles.Hit(to.x, to.z, tight) && !land.obstacles.Hit(p.x, p.z, tight) || land.obstacles.Gap(to.x, to.z, 0.24, out _) is var room && room < (cart.Idle > 6 ? 0.19 * p.size : 0.23) && room <= land.obstacles.Gap(p.x, p.z, 0.24, out _) || land.Ground(to) < 0.1) continue;
-                        any = any ?? to;
+                        // Neanche a forza si finisce sotto un altro pezzo del convoglio.
+                        if (any == null && !Array.Exists(cart.discs, d => M.Hypot(to.x - d.x, to.z - d.z) is var far && far < d.core + p.discs[0].core + 0.02 && far < M.Hypot(p.x - d.x, p.z - d.z))) any = to;
                         if (Free(p, p.discs[0], to)) { p.Shift(to); gone = true; }
                     }
                     if (!gone && any is Pt t) p.Shift(t);

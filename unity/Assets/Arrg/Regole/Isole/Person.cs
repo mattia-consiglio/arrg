@@ -394,7 +394,7 @@ namespace Arrg.Regole.Isole
             var crowd = ground.Crowd;
             var walking = now.kind == Act.Kind.To;
             // Chi cammina ma da parecchio è sempre lì gira in tondo: prima si stringe un po' di più, poi lascia perdere.
-            if ((walking || now.gesture == Gesture.Push) && M.Distance(anchor, At) < 1.5) Jammed += dt; else { anchor = At; Jammed = 0; }
+            if ((walking || now.gesture == Gesture.Push || now.kind != Act.Kind.Do && now.gesture == Gesture.None && now.each == null) && M.Distance(anchor, At) < 1.5) Jammed += dt; else { anchor = At; Jammed = 0; }
             // A due passi dal posto in fila, con qualcuno in mezzo, si aspetta lì.
             if (now.near > 0 && Jammed > 3 && M.Distance(now.to, At) < 1.9) { Jammed = 0; Stop(); return aim; }
             if (walking && Jammed > 4 && spare <= 0 && act == now && crowd.Refuge(this, ground) is Pt refuge)
@@ -405,13 +405,13 @@ namespace Arrg.Regole.Isole
                 retry.Clear(); retry.Add(Act.Along(0, At, refuge)); retry.Add(Act.Do(Gesture.Wait, 5)); retry.Add(now);
                 return aim;
             }
-            if (!walking && !now.file && (now.gesture == Gesture.Push || now.gesture == Gesture.None && now.each == null) && Math.Max(stuck, Jammed - 1) > 3.5 && crowd.Refuge(this, ground) is Pt aside)
+            if (!walking && (now.gesture == Gesture.Push || now.gesture == Gesture.None && now.each == null) && Math.Max(stuck, Jammed - 1) > (now.file ? 7 : 3.5) && crowd.Refuge(this, ground) is Pt aside)
             {
                 // Anche chi porta qualcosa su una linea precisa: poi la riprende da dove l'aveva lasciata.
                 var left = new List<Pt>(course.From(gone, course.length));
                 Stop();
                 retry.Clear(); retry.Add(Act.Along(0, At, aside)); retry.Add(Act.Do(Gesture.Wait, 5)); retry.Add(Act.To(left[0])); var onward = Act.Along(now.pace, left.ToArray());
-                (onward.gesture, onward.chips, onward.firm) = (now.gesture, now.chips, now.firm);
+                (onward.gesture, onward.chips, onward.firm, onward.file) = (now.gesture, now.chips, now.firm, now.file);
                 var done = Math.Max(0, gone - lead);
                 if (now.each != null) onward.each = m => now.each(done + m);
                 retry.Add(onward);
@@ -742,6 +742,8 @@ namespace Arrg.Regole.Isole
         }
 
         /// <summary>Per le prove: spostato di peso in un punto, con qualcosa da fare da lì.</summary>
+        /// <summary>Mette giù l'attrezzo e aspetta: qualcuno deve passare proprio lì.</summary>
+        internal void Rest(double secs) { Stop(); gesture = Gesture.None; retry.Clear(); retry.Add(Act.Do(Gesture.Wait, secs)); }
         internal void Cast(Pt at, Act then) { act = null; hidden = false; gesture = Gesture.None; stuck = push = heldSecs = truce = 0; retry.Clear(); retry.Add(then); Settle(at, at); Room(); }
 
         /// <summary>Finito di camminare: si riparte da dove si è davvero.</summary>

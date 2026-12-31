@@ -53,7 +53,8 @@ namespace Arrg.Regole
             var stats = Data.StatsFor(player);
             foreach (var s in side == 0 ? new[] { -1, 1 } : new[] { side })
             {
-                var angle = player.heading + s * Math.PI / 2;
+                // La rotta cresce verso sinistra: il lato destro sta a rotta meno un quarto di giro.
+                var angle = player.heading - s * Math.PI / 2;
                 var foe = world.ShipBy(player.targetId);
                 if (foe != null && (M.Distance(player, foe) > stats.range || !Bears(player, foe) || Math.Abs(M.AngleDelta(angle, M.HeadingTo(player, foe))) > Math.PI / 2)) foe = null;
                 var far = stats.range * 0.75;

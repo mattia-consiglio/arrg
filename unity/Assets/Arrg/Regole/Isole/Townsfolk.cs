@@ -165,7 +165,7 @@ namespace Arrg.Regole.Isole
             }
             else if (work == Work.Lighthouse)
             {
-                Hire(me => Stand(me, Gesture.Broom, Land.Facing(site, port.dockHeading, 2, 4), site, false, false, Dust));
+                Hire(me => Stand(me, Gesture.Broom, Ashore(Land.Facing(site, port.dockHeading, 2, 4), site), site, false, false, Dust));
                 var mill = quarter.Mill;
                 if (good != null) for (var i = 0; i < 3; i++) { var k = i; Hire(me => Supply(me, Land.Facing(mill, Door(Good.Flour), k - 1, 4.4), mill, port.turns == null ? new Good[0] : new[] { port.turns.from }, good, false)); }
             }
@@ -350,12 +350,13 @@ namespace Arrg.Regole.Isole
         /// <summary>L'onda arriva fin qui? Sul molo no: sta alto sopra il mare.</summary>
         internal bool Wet(Pt p) => land.Washed(p) && Floor(p) < land.Ground(p) + 0.1;
         /// <summary>Se lì arriva l'onda, si sta più vicini alla bottega: il primo punto asciutto e libero andando verso di lei.</summary>
-        Pt Ashore(Pt spot, Pt shop)
+        Pt Ashore(Pt spot, Pt shop) => Ashore(spot, shop, Solid) ?? Ashore(spot, shop, Firm) ?? spot;
+        Pt? Ashore(Pt spot, Pt shop, Func<Pt, bool> fine)
         {
             for (var t = 0.0; t < 0.5; t += 0.05)
             {
                 var p = new Pt(spot.x + (shop.x - spot.x) * t, spot.z + (shop.z - spot.z) * t);
-                if (Firm(p) && !land.obstacles.Hit(p.x, p.z, 0.5)) return p;
+                if (fine(p) && !land.obstacles.Hit(p.x, p.z, 0.5)) return p;
             }
             // Dritto non c'è posto: si prova di fianco, restando attorno alla bottega.
             var wide = M.Distance(spot, shop);
@@ -365,7 +366,7 @@ namespace Arrg.Regole.Isole
                     foreach (var far in new[] { 1, 0.85 })
                     {
                         var p = new Pt(shop.x + Math.Sin(turn + side * k * 0.12) * wide * far, shop.z + Math.Cos(turn + side * k * 0.12) * wide * far);
-                        if (Firm(p) && land.Free(p) && !land.obstacles.Hit(p.x, p.z, 0.5) && !land.OnTrack(p, 1.9)) return p;
+                        if (fine(p) && land.Free(p) && !land.obstacles.Hit(p.x, p.z, 0.5) && !land.OnTrack(p, 1.9)) return p;
                     }
             // Ancora niente: tutto il giro della bottega, anche un po' più stretti o più lontani.
             for (var k = 0; k < 40; k++)
@@ -373,9 +374,9 @@ namespace Arrg.Regole.Isole
                 {
                     var angle = turn + (k % 2 == 0 ? 1 : -1) * ((k + 1) / 2) * M.TAU / 40;
                     var p = new Pt(shop.x + Math.Sin(angle) * wide * far, shop.z + Math.Cos(angle) * wide * far);
-                    if (Firm(p) && land.Free(p) && !land.obstacles.Hit(p.x, p.z, 0.4) && !land.InCrop(p, 0.3)) return p;
+                    if (fine(p) && land.Free(p) && !land.obstacles.Hit(p.x, p.z, 0.4) && !land.InCrop(p, 0.3)) return p;
                 }
-            return spot;
+            return null;
         }
         /// <summary>Un punto del paese all'asciutto: dove la costa rientra si va verso l'interno.</summary>
         Pt Dry(double inland, double side)

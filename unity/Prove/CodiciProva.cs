@@ -17,6 +17,8 @@ namespace Prove
             foreach (var testo in codici.AsParallel().AsOrdered().WithDegreeOfParallelism(8).Select(c => Una(c, giorni))) Console.WriteLine(testo);
         }
 
+        static double[] Numeri(string testo) => testo.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+
         static void Segui(Land land, double fino)
         {
             var crowd = new Crowd();
@@ -54,6 +56,7 @@ namespace Prove
                 }
                 var night = Monsters.IsNight(i * 0.1 + Inspector.Morning);
                 foreach (var f in folks) f.Update(i * 0.1, 0.1, new Hour { rest = night, left = Monsters.UntilNight(i * 0.1 + Inspector.Morning), work = !night, step = !night, ship = i % 900 > 300 });
+                if (Environment.GetEnvironmentVariable("CARRO") is string carro && i % (Environment.GetEnvironmentVariable("FITTO") == "1" ? 1 : 10) == 0) foreach (var w in wagons) { var c = w.Spot(0); if (M.Hypot(c.x - Numeri(carro)[0], c.z - Numeri(carro)[1]) < 12) Console.WriteLine($"{i * 0.1:0} carretto {c.x:0.0} {c.z:0.0}{w.Why}"); }
                 if (Environment.GetEnvironmentVariable("STALLE") != null && i % 10 == 0) foreach (var w in wagons) if (w.Stage != "") Console.WriteLine($"{i * 0.1:0} {w.Stage}");
                 foreach (var w in wagons) w.Update(i * 0.1, 0.1, night, wagons, Monsters.UntilNight(i * 0.1 + Inspector.Morning));
                 // DOVE="x,z": chi c'è lì attorno e che cosa fa, ogni due secondi negli ultimi quaranta.

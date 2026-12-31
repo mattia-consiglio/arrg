@@ -152,7 +152,19 @@ namespace Arrg.Regole.Isole
         double shown = 1, last;
 
         /// <summary>Un punto del convoglio: quanti metri dietro la bestia. Il carro ha la sua misura, la bestia cresce con la taglia.</summary>
-        public Pt Spot(double behind) => way != null ? way.At(Math.Max(0, Math.Min(way.length, along - behind))).at : course.At((at - behind + course.length) % course.length).at;
+        public Pt Spot(double behind) => Where(behind).at;
+        (Pt at, double heading) Where(double behind)
+        {
+            // Uscendo, il muso arriva sul giro prima del resto: è già lì, non aspetta fermo in cima alla strada della porta.
+            if (way != null && nest != null && way == nest.outof && along - behind > way.length) return course.At((nest.join + along - behind - way.length + course.length) % course.length);
+            if (way != null) return way.At(Math.Max(0, Math.Min(way.length, along - behind)));
+            // Appena uscito dal magazzino il carro sta ancora sulla strada della porta, dietro al cavallo.
+            if (trail != null && behind > 0 && (at - joined + course.length) % course.length is var since && since < behind) return trail.At(Math.Max(0, trail.length - (behind - since)));
+            return course.At((at - behind + course.length) % course.length);
+        }
+        /// <summary>La strada da cui è appena rientrato nel giro, e dove ci è rientrato.</summary>
+        Course trail;
+        double joined;
 
         /// <summary>Un carretto segue il suo giro anche in curva; davanti a una fermata si ferma.</summary>
         internal override Pt Later(int disc, double t)
@@ -228,7 +240,7 @@ namespace Arrg.Regole.Isole
         }
 
         /// <summary>Da che parte va un pezzo del convoglio.</summary>
-        internal double Heading(int disc) => way != null ? way.At(Math.Max(0, Math.Min(way.length, along - train[disc].behind * size))).heading : course.At((at - train[disc].behind * size + course.length) % course.length).heading;
+        internal double Heading(int disc) => Where(train[disc].behind * size).heading;
 
         internal string Tag => $"c{at:0}/{course.length:0}";
         internal Course Course => course;
@@ -341,6 +353,7 @@ namespace Arrg.Regole.Isole
                 }
             }
             if (phase == Phase.Road && way == null) last = (at - here + length) % length;
+            if (trail != null && way == null && (at - joined + length) % length > (Behind + 2) * size) trail = null;
             Trace();
             // Dietro a un altro che carica si aspetta il proprio turno.
             if (phase != Phase.Road) Idle = (phase == Phase.In || phase == Phase.Out && gone) && last == 0 ? Idle + dt : 0;
@@ -453,6 +466,7 @@ namespace Arrg.Regole.Isole
                     if (gate.barn == this && along > nest.clear) { gate.open = false; gate.barn = null; }
                     if (along < way.length - 0.01) return fast;
                     if (gate.barn == this) { gate.open = false; gate.barn = null; }
+                    (trail, joined) = (way, nest.join);
                     (at, way, phase, last) = (nest.join, null, Phase.Road, 0);
                     Barn.Note(6);
                     return fast;

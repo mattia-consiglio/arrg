@@ -301,7 +301,7 @@ namespace Arrg.Regole.Isole
             trails = Tidier ? new Trails(OnFoot, 1.6, (a, b) => !Bars(a, b, 0.9)) : new Trails(OnFoot);
             alleys = new Trails(InTown, 0.8, (a, b) => !Bars(a, b, 0.5));
             obstacles = new Obstacles(Ground) { Fine = Facaded };
-            walks = new Trails(Passage, 0.8, (a, b) => obstacles.Clear(a, b, Elbows));
+            walks = new Trails(Passage, 0.8, (a, b) => obstacles.Clear(a, b, Elbows) && !(Hedged && built && Cuts(a, b)));
             quarters = ports.Where(p => p.islandId == island.id).Select(MakeQuarter).ToList();
             foreach (var q in quarters) while (q.port.shipyard && q.slip < 18 && Ground(q.At(q.slip - 4, SlipSide)) < 0.5) q.slip++;
             if (Tidier) Arrange();
@@ -1402,6 +1402,8 @@ namespace Arrg.Regole.Isole
             var shrubs = new List<Prop>();
             // Davanti alle botteghe niente chiome: devono vedersi.
             var fronts = quarters.SelectMany(q => new[] { (Pt?)q.annex?.spot, q.site }).Where(p => p != null).Select(p => new Circle(Facing(p.Value, Viewer, 0, 9), 7.5)).Concat(depots.Select(d => new Circle(Facing(d.spot, Viewer, 0, 8), 7))).ToList();
+            // Il magazzino grande è largo e ha due porte: si devono vedere tutte e due, con il carretto che entra.
+            if (Hedged) foreach (var d in depots) foreach (var side in new[] { -6.5, 6.5 }) fronts.Add(new Circle(Facing(d.spot, Viewer, side, 8.5), 7));
             var kept = quarters.SelectMany(q => new[] { new Circle(q.port.dock, 18), new Circle(q.Tower, 4), new Circle(q.At(q.slip, SlipSide), q.port.shipyard ? 8 : 0) }).Concat(homes.Select(h => new Circle(h.at, 4.4))).Concat(stumps.Select(s => new Circle(s, 1.7))).ToList();
             bool Busy(Pt p) =>
                 flats.Exists(f => f.site && M.Distance(p, f.At) < f.r + 2) || fronts.Exists(c => M.Distance(p, c) < c.r) || kept.Exists(c => M.Distance(p, c) < c.r) || lanes.Exists(lane => ToLane(lane, p) < lane.wide + 1.2);
@@ -1504,6 +1506,14 @@ namespace Arrg.Regole.Isole
 
         List<Plot> sownPlots;
         /// <summary>Si è in mezzo alle piante di un campo? `room`: quanto attorno conta ancora.</summary>
+        /// <summary>Andando dritti da qui a lì si taglierebbe un campo? Chi parte o arriva tra le piante può.</summary>
+        bool Cuts(Pt a, Pt b)
+        {
+            var far = M.Distance(a, b);
+            if (far < 0.5 || InCrop(a, -0.4) || InCrop(b, -0.4)) return false;
+            for (var d = 0.4; d < far; d += 0.4) if (InCrop(new Pt(a.x + (b.x - a.x) * d / far, a.z + (b.z - a.z) * d / far), -0.05)) return true;
+            return false;
+        }
         public bool InCrop(Pt p, double room = 0)
         {
             sownPlots ??= quarters.SelectMany(Plots).ToList();
