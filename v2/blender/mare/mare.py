@@ -155,6 +155,7 @@ def torrione(s, R, h, tetto=False):
         with s.at(0, 0, 0, i / k * TAU): (s.pietra((0, h - 1.55, r2 + .22), (.34, .42, .5), CHIARA), s.pietra((0, h - 1.12, r2 + .36), (.36, .36, .78), CHIARA)) if s.A else s.pietra((0, h - 1.5, r2 + .28), (.62, .72, .74), CHIARA)
 def feritoie(s, dove):
     for a, y, r in dove:
+        if not s.A: r -= .13  # la torre leggera ha diciotto lati e il suo muro sta più dentro: la cornice restava staccata
         with s.at(math.sin(a) * r, y, math.cos(a) * r, a): s.feritoia(.24, 1.1)
 def muro_angolo(A, seme=1):
     """La torre dove due, tre o quattro mura si incontrano: larga dieci metri, va bene anche a metà di un muro lungo."""
