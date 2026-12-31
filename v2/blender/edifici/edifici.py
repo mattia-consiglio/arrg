@@ -218,11 +218,16 @@ def bandiera(s, p, L, H, seme=1):
     """Nera, con il teschio dipinto, tesa dal vento."""
     import os; os.environ.setdefault('TESSERA', '512'); import tessere
     a, b = tessere.teschio(256); n, m = (150, 96) if s.A else (27, 17); U, W = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, m)); X = (U - .5) * L / H * 1.15; i = np.clip(((X + .5) * 256).astype(int), 0, 255); j = np.clip((W * 256).astype(int), 0, 255); den = (np.abs(X) < .5); ink, bu = a[j, i] * den, b[j, i] * den; C = rgb(0x16171b) * (1 - ink)[..., None] + rgb(0xeee4cc) * (ink * (1 - bu))[..., None]; on = .16 * np.sin(U * 9 - W * 1.5) * U ** .7 + .05 * np.sin(U * 19 + W * 4) * U; P = np.stack([p[0] + on, p[1] + W * H - U ** 2 * .22 - .02 * np.sin(U * 9), p[2] + U * L * .96], -1); N = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0)); N = unit(N)
-    for e in (1, -1): s.griglia(P + N * e * .004, C, TELA, N=N * e, grana=np.stack([U * L, W * H], -1), stoffa=np.stack([U * .0, U * 0], -1), dritto=True)
+    G, O = np.stack([U * L, W * H], -1), np.zeros((*U.shape, 2)); j = np.nonzero(ink.max(1) > .02)[0]; i = np.nonzero(ink.max(0) > .02)[0]; r0, r1, c0, c1 = max(j[0] - 1, 0), min(j[-1] + 1, m - 1), max(i[0] - 2, 0), min(i[-1] + 2, n - 1); E = [0, m - 1]
+    # nella versione leggera i riquadri fitti stanno solo sotto il disegno: il nero attorno ne chiede pochi
+    Z = [(np.arange(m), np.arange(n))] if s.A else [(E, np.arange(c0 + 2)), (np.unique(np.r_[0, np.arange(r0, r1 + 1), m - 1]), np.arange(c0, c1 + 1)), (E, np.arange(c1 - 1, n))]  # si sovrappongono di una colonna: accostati, dalla curva passerebbe luce
+    for e in (1, -1):
+        for r_, c_ in Z:
+            if len(c_) > 1: w = np.ix_(r_, c_); s.griglia((P + N * e * .004)[w], C[w], TELA, N=(N * e)[w], grana=G[w], stoffa=O[w], dritto=True)
 def fortino(A, seme=1):
     s = Opera(A, seme); r = np.random.RandomState(3); k = Creta(); k.uovo((0, -.5, 0), (4.0, 1.5, 4.0), .5)
     for i in range(13): a = i / 13 * TAU + r.rand() * .3; g = .75 + r.rand() * .65; k.uovo((math.sin(a) * 3.5, r.rand() * .45 - .2, math.cos(a) * 3.5), (g * 1.1, g * .85, g), .18)
-    s.roccia(k, 0x7d7871, .07, 1500, .8, 5)
+    s.roccia(k, 0x7d7871, .07 if A else .10, 1500, .8, 5, morbida=True)
     # dentro c'è una stanza vera: pavimento, affusti e un lume appeso; fuori si vede solo la canna che esce dal vano
     CANNONI = [(i / 8 * TAU, 3.62, .94, 1.) for i in range(8)]; FER = [(i / 4 * TAU + .39, 5., .2, .66) for i in range(4)]; interno(s, 2.25, 3.44, 5.75, CANNONI + FER, (0, 5.05, 0), 20., 3.52); impalcato(s, 2.25, 3.5)
     if A: s.lanterna((0, 4.95, 0), 1.3); s.tubo([(0, 5.62, 0), (0, 5.75, 0)], .012, rgb(FERRAIO), FERRO, 8); [s.trave((-2.2, 5.66, z), (2.2, 5.66, z), .16, .16) for z in (-1.3, -.45, .45, 1.3)]
