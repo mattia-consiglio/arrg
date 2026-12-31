@@ -45,7 +45,7 @@ namespace Arrg.Gioco
             var sdraiato = area.width > area.height;
             var scheda = !sdraiato && partita.sessione?.schedaAperta?.Invoke() == true;
             var x = scheda ? area.xMax - grande.x - 8 : sdraiato ? area.xMax - grande.x - area.height * .15f : area.x + 8;
-            var y = Screen.height - area.yMax + (sdraiato || scheda ? 4 : area.height * .42f);
+            var y = Screen.height - area.yMax + (sdraiato || scheda ? 4 : area.height * .27f);
             var colore = GUI.color;
             GUI.color = new Color(0, 0, 0, .4f);
             GUI.DrawTexture(new Rect(x - 8, y - 2, grande.x + 16, grande.y + 4), Texture2D.whiteTexture);

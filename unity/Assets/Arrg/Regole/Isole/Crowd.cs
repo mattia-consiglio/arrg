@@ -253,7 +253,7 @@ namespace Arrg.Regole.Isole
         {
             foreach (var body in bodies)
             {
-                if (!(body is Wagon cart) || cart.Idle < 2 && cart.Waiting < 2 && p.Jammed < 8 || !Other(cart, p)) continue;
+                if (!(body is Wagon cart) || cart.Parked || cart.Idle < 2 && cart.Waiting < 2 && p.Jammed < 8 || !Other(cart, p)) continue;
                 if (!Array.Exists(cart.discs, d => M.Hypot(p.x - d.x, p.z - d.z) < d.r + 1.2 || p.discs.Length > 1 && Array.Exists(p.discs, o => M.Hypot(o.x - d.x, o.z - d.z) < d.r + o.r + 0.8))) continue;
                 var way = new List<Pt>(cart.Way);
                 for (var r = 1.2; r < 6; r += 0.6)
@@ -334,7 +334,7 @@ namespace Arrg.Regole.Isole
                 {
                     var dx = to.x - d.x;
                     var dz = to.z - d.z;
-                    var sum = me is Wagon && me.stuck > 1.5 && body is Person ? from.core + d.core + 0.06 : from.r + d.r;
+                    var sum = me is Wagon && me.stuck > 1.5 && body is Person || me is Person q && q.Jammed > 3 && body is Wagon w && w.Parked ? from.core + d.core + 0.06 : from.r + d.r;
                     if (dx >= sum || dx <= -sum || dz >= sum || dz <= -sum) continue;
                     var far = M.Hypot(dx, dz);
                     if (far >= sum) continue;
@@ -368,6 +368,11 @@ namespace Arrg.Regole.Isole
             return false;
         }
 
+        /// <summary>Chi lavora proprio nell'unico passaggio smette un momento, così chi è rimasto preso può passare.</summary>
+        internal void Hush(Person me)
+        {
+            foreach (var body in bodies) if (body is Person o && o != me && Other(o, null) && o.Busy && M.Distance(o.At, me.At) < 1.4) o.Rest(6);
+        }
         /// <summary>Nessuno, nemmeno fermo, sta dove sta `me`?</summary>
         public bool Untouched(Body me)
         {
@@ -375,6 +380,12 @@ namespace Arrg.Regole.Isole
             return true;
         }
         /// <summary>Non c'è nessuno attorno a un punto?</summary>
+        /// <summary>Qui non c'è nessuno a piedi, a parte chi chiede?</summary>
+        internal bool Clear(Person me, Pt p, double room)
+        {
+            foreach (var body in bodies) if (body is Person o && o != me && Other(o, null) && M.Distance(o.At, p) < room) return false;
+            return true;
+        }
         public bool Vacant(Pt p, double room)
         {
             foreach (var body in bodies)

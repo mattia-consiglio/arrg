@@ -422,7 +422,8 @@ namespace Arrg.Regole.Isole
                 var spot = new Pt(stump.x + Math.Sin(a) * r, stump.z + Math.Cos(a) * r);
                 // Si lavora di fianco al ceppo, mai con il tronco sopra.
                 var turn = a + Math.PI / 2;
-                if (Fits(spot, turn, LogAhead, 0.6)) return (spot, Land.Facing(spot, turn, 0, 2));
+                // Un metro d'asciutto tutto attorno: chi arriva o si scansa non deve finire dove passa l'onda.
+                if (Solid(spot) && Fits(spot, turn, LogAhead, 0.6)) return (spot, Land.Facing(spot, turn, 0, 2));
             }
             return null;
         }
@@ -456,7 +457,7 @@ namespace Arrg.Regole.Isole
                     {
                         var spot = new Pt(near.x + Math.Sin(k * 0.628) * r, near.z + Math.Cos(k * 0.628) * r);
                         var turn = yaw + t * Math.PI / 2;
-                        if (!Fits(spot, turn, 1.3, 0.95) || land.Ground(spot) < dry || land.Ground(Land.Facing(spot, turn, 0, 1.3)) < dry) continue;
+                        if (!Solid(spot) || !Fits(spot, turn, 1.3, 0.95) || land.Ground(spot) < dry || land.Ground(Land.Facing(spot, turn, 0, 1.3)) < dry) continue;
                         Hire(me => Stand(me, Gesture.Saw, spot, Land.Facing(spot, turn, 0, 2), step, job, Splinters), Trade.Rough);
                         return;
                     }
@@ -487,7 +488,7 @@ namespace Arrg.Regole.Isole
         bool Rest(Person me)
         {
             if (hour.rest || me.ended) return true;
-            if (hour.left <= 0 || hour.left > 190 || me.trade == Trade.Watch) return false;
+            if (hour.left <= 0 || hour.left > 215 || me.trade == Trade.Watch) return false;
             var number = people.IndexOf(me);
             var home = houses[number % houses.Count];
             // Chi lavora può trovarsi con un carico da un momento all'altro: per lui la strada passa sempre dal magazzino.
@@ -498,7 +499,7 @@ namespace Arrg.Regole.Isole
             // Con un carretto da finire i facchini restano un po' di più.
             if (me.trade == Trade.Porter) spare = 18 + me.luck * 12;
             // Dalla porta si passa uno per volta: in una casa affollata ci si avvia a turno.
-            else spare += Math.Min(130, number / houses.Count * 6.5);
+            else spare += Math.Min(160, number / houses.Count * 8);
             // E chi ha un carico conta anche la fila al magazzino.
             if (via && quarter.depot != null) spare += Math.Min(60, Crowd.Awake(Crowd.At(quarter.depot).line) * 7);
             // La strada vera si cerca solo quando potrebbe servire, e di rado: gira attorno alle cose, anche parecchio.
@@ -509,7 +510,7 @@ namespace Arrg.Regole.Isole
                 double Length(Pt a, Pt b) { var path = land.walks.Path(land.obstacles.Free(a, Land.Elbows + 0.02), land.obstacles.Free(b, Land.Elbows), me.Taste, null, null); var sum = 0.0; for (var i = 1; i < path.Count; i++) sum += M.Distance(path[i - 1], path[i]); return sum; }
                 me.homeward = via ? Length(me.At, Yard) + Length(Yard, home.door) : Length(me.At, home.door);
             }
-            me.ended = hour.left < Math.Max(way, me.homeward) * 1.15 / Person.Laden + 12 + spare;
+            me.ended = hour.left < Math.Max(way, me.homeward) * 1.25 / Person.Laden + 14 + spare;
             if (me.ended) (me.quit, me.distant) = (hour.left, Math.Max(way, me.homeward));
             return me.ended;
         }
@@ -616,6 +617,8 @@ namespace Arrg.Regole.Isole
                     if (!w.Manned && M.Distance(me.At, barn.At(Depot.Gate, 6.6)) < 2) yield return Act.File(0, me.At, barn.At(Depot.Gate, 4.4), barn.At(Depot.Gate, 0.5));
                 }
                 else for (var i = 0; i < 4 && !w.Manned && M.Distance(me.At, w.Seat) > 0.8; i++) yield return Act.To(w.Seat);
+                // Se qualcuno sta passando proprio lì, aspetta che si tolga.
+                for (var i = 0; i < 24 && !w.Manned && !Crowd.Clear(me, w.Seat, 0.75); i++) yield return Act.Do(Gesture.Wait, 0.5, w.Seat);
                 // Sale sul carretto: da qui lo si vede lì.
                 if (!w.Manned) w.Man();
                 me.Place(home.inner, home.y);
@@ -982,6 +985,8 @@ namespace Arrg.Regole.Isole
         }
 
         readonly List<Pt> banks = new List<Pt>();
+        /// <summary>Accanto al carro: se c'è già qualcuno in mezzo, ci si allunga da lì.</summary>
+        static Act Beside(Wagon w, int k) { var a = Act.To(w.Hand(k)); a.near = 1; return a; }
         /// <summary>Un punto sull'orlo della fonte dove ci si arriva dritti da fuori, tra una pietra e l'altra, il più vicino a quello voluto.</summary>
         Pt Bank(Pt wanted)
         {
@@ -1191,8 +1196,8 @@ namespace Arrg.Regole.Isole
                 var got = false;
                 try
                 {
-                    yield return Act.To(w.Hand(k));
-                    if (Still() && M.Distance(me.At, w.Hand(k)) < 1.6)
+                    yield return Beside(w, k);
+                    if (Still() && M.Distance(me.At, w.Hand(k)) < 1.95)
                     {
                         w.Pass(1);
                         yield return Act.Do(Gesture.Lift, Wagon.Heave, w.Bed, -1, true);
@@ -1215,8 +1220,8 @@ namespace Arrg.Regole.Isole
                 foreach (var a in Store(me, Load.Of(w.Next))) yield return a;
                 if (me.load.Any && Still())
                 {
-                    yield return Act.To(w.Hand(k));
-                    if (Still() && M.Distance(me.At, w.Hand(k)) < 1.6)
+                    yield return Beside(w, k);
+                    if (Still() && M.Distance(me.At, w.Hand(k)) < 1.95)
                     {
                         w.Pass(-1);
                         yield return Act.Do(Gesture.Drop, Wagon.Heave, w.Bed, -1, true);

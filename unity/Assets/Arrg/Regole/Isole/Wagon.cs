@@ -105,6 +105,8 @@ namespace Arrg.Regole.Isole
         /// <summary>In che paese dorme chi guida: quello della fermata, o il più vicino se la notte l'ha colto in coda per strada.</summary>
         internal Quarter Inn => phase != Phase.Road ? inn : Place ?? (M.Distance(a.site, Spot(0)) < M.Distance(b.site, Spot(0)) ? a : b);
         /// <summary>Dove sta chi guida quando è a terra, dietro al carro.</summary>
+        /// <summary>Fermo per la notte: non si muove più fino al mattino, e gli si può passare accanto stretti.</summary>
+        internal bool Parked => closed && halted >= 0;
         internal Pt Seat => Spot(Behind * size);
         internal void Unman() { Manned = false; heaving = 0; orphan = 0; Trace(); }
         internal void Man() { Manned = true; Trace(); }
@@ -345,7 +347,7 @@ namespace Arrg.Regole.Isole
                 // Qualcuno è rimasto preso tra il carretto e un muro: chi guida va avanti di un paio di metri e lo lascia passare.
                 pinned = crowd.Pinned(this) ? pinned + dt : Math.Max(0, pinned - dt);
                 // Chi sta per entrare in magazzino no: la sua strada comincia proprio da lì.
-                if (pinned > 3) { creep = Nest != null && (Late || closed) ? 0 : 2.5; pinned = 0; }
+                if (pinned > 3) { creep = Nest != null && (Late || closed) || Bars(at + 2.5) ? 0 : 2.5; pinned = 0; }
                 if (halted >= 0 && creep > 0 && turns.Clear(this, course, at + Tail, at + Nose, 1) > 1)
                 {
                     if (Open(dt * Speed * 0.4)) { speed = Speed * 0.4; at = (at + dt * speed) % length; }
@@ -360,6 +362,19 @@ namespace Arrg.Regole.Isole
             else if (halted >= 0 || behind || Waiting > 0 || !Manned) Idle = 0; else if (at == here) Idle += dt; else Idle = Math.Max(0, Idle - dt * 3);
             walked += dt * speed;
             gait += (speed / Speed - gait) * Math.Min(1, dt * 5);
+        }
+
+        /// <summary>Fermo in questo punto del giro starebbe davanti alla porta di una casa?</summary>
+        bool Bars(double s)
+        {
+            foreach (var q in land.quarters) foreach (var h in land.Homes(q))
+                if (M.Distance(h.at, Spot(0)) < 16)
+                    for (var k = 0; k < 4; k++)
+                    {
+                        var d = Land.DoorOf(h, q.port.owner, k * 0.8);
+                        foreach (var (behind, core) in train) if (M.Distance(course.At((s - behind * size + course.length) % course.length).at, d) < core * size + 1.2) return true;
+                    }
+            return false;
         }
 
         // --- La notte in magazzino ---
@@ -458,7 +473,7 @@ namespace Arrg.Regole.Isole
                     // Si esce quando la strada è libera, senza tagliare la via a chi passa.
                     if (!gone)
                     {
-                        if (!turns.Vacant(this, course, nest.join + Tail, nest.join + Nose) || !Unhindered(way, along + 3) || !Roomy(others)) return 0;
+                        if (!turns.Vacant(this, course, nest.join + Tail, nest.join + Nose) || !Unhindered(way, along + 3) || !Roomy(others) || Crosses(others)) return 0;
                         turns.Clear(this, course, nest.join + Tail, nest.join + Nose, 0.5);
                         gone = true;
                     }
@@ -499,6 +514,20 @@ namespace Arrg.Regole.Isole
                     foreach (var d in o.discs)
                         for (var s = Tail; s < 6; s += 0.8) { var p = course.At((nest.join + s + course.length) % course.length).at; if (M.Hypot(p.x - d.x, p.z - d.z) < 1.9) return false; }
             return true;
+        }
+        /// <summary>Un altro sta già entrando in magazzino, o ne sta uscendo, per una strada che taglia la mia? Allora si aspetta dentro.</summary>
+        bool Crosses(List<Wagon> others)
+        {
+            foreach (var o in others)
+            {
+                if (o == this || o.way == null || !(o.phase == Phase.In || o.phase == Phase.Out && o.gone)) continue;
+                for (var s = Math.Max(0, o.along + o.Tail - 1); s <= o.way.length + 3; s += 0.8)
+                {
+                    var q = s <= o.way.length ? o.way.At(s).at : o.phase == Phase.Out ? o.course.At((o.nest.join + s - o.way.length) % o.course.length).at : o.way.At(o.way.length).at;
+                    for (var mine = along; mine <= way.length; mine += 0.8) { var p = way.At(mine).at; if (M.Hypot(p.x - q.x, p.z - q.z) < 2.2) return true; }
+                }
+            }
+            return false;
         }
         /// <summary>Lungo questa strada non c'è fermo nessun altro carretto?</summary>
         bool Unhindered(Course line, double from)
@@ -766,16 +795,19 @@ namespace Arrg.Regole.Isole
             var far = new Course(there).length;
             // Ci si ferma dove finisce la strada, prima della curva, ma mai davanti a una porta.
             var doors = new List<Pt>();
-            foreach (var q in land.quarters) foreach (var h in land.Homes(q)) for (var out_ = 0; out_ < 3; out_++) doors.Add(Land.DoorOf(h, q.port.owner, out_ * 0.8));
+            foreach (var q in land.quarters) foreach (var h in land.Homes(q)) for (var out_ = 0; out_ < 4; out_++) doors.Add(Land.DoorOf(h, q.port.owner, out_ * 0.8));
+            var homes = doors.Count;
             // Nemmeno davanti a un magazzino: lì passa tutto il paese.
             foreach (var q in land.quarters) if (q.depot != null) for (var out_ = 3.4; out_ < 5.5; out_ += 1) { doors.Add(Land.Facing(q.depot.Face, q.depot.yaw, 0.7, out_)); doors.Add(Land.Facing(q.depot.Face, q.depot.yaw, -0.7, out_)); }
             // Di fianco deve restare da passare: chi va a piedi non può aspettare che riparta.
             // La fermata sta il più vicino possibile alla porta del magazzino: da lì la merce si porta a mano.
+            var apart = 1.2;
             double Near(double s, Depot depot)
             {
                 if (depot == null) return Halt(s, true) ?? Halt(s, false) ?? s;
-                foreach (var beside in new[] { true, false })
+                foreach (var (beside, room) in new[] { (true, 1.9), (true, 1.2), (false, 1.2) })
                 {
+                    apart = room;
                     double? best = null; var least = double.MaxValue;
                     for (var k = -4.0; k < far * 0.45; k += 1)
                     {
@@ -784,21 +816,25 @@ namespace Arrg.Regole.Isole
                         var way = M.Distance(p, depot.yard);
                         if (way < least - 0.5) (best, least) = (at, way);
                     }
-                    if (best != null) return best.Value;
+                    if (best != null && (room < 1.5 || least < Carry - 5)) return best.Value;
                 }
                 return s;
             }
             double? Halt(double s, bool beside, bool here = false)
             {
+                // Dove arriva l'onda non si carica e non si scarica.
+                bool Damp(Pt p, double h) { foreach (var k in new[] { -1.7, 0, 1.7 }) { var q = new Pt(p.x + Math.Cos(h) * k, p.z - Math.Sin(h) * k); if (land.Washed(q) || land.Ground(q) < 0.5) return true; } return false; }
                 for (var back = 0.0; back < (here ? 0.1 : Math.Min(beside ? 24 : 16, far / 3)); back += 0.5)
                 {
                     var free = true;
                     foreach (var (behind, core) in train)
                     {
                         var p = course.At((s - back - behind * 1.1 + course.length) % course.length).at;
-                        foreach (var d in doors) if (M.Distance(p, d) < core + 0.85) free = false;
+                        // Tra il carretto e una porta deve starci chi aspetta di rientrare e chi gli passa accanto.
+                        for (var k = 0; k < doors.Count && free; k++) if (M.Distance(p, doors[k]) < core + (k < homes ? apart : 0.85)) free = false;
                         if (!beside || !free) continue;
                         var h = course.At((s - back - behind * 1.1 + course.length) % course.length).heading;
+                        if (Damp(p, h)) { free = false; continue; }
                         bool Beside(int k) { for (var w = 0.55; w < 1.3; w += 0.3) if (land.obstacles.Hit(p.x + Math.Cos(h) * k * (core + w), p.z - Math.Sin(h) * k * (core + w), 0.42)) return false; return land.Ground(new Pt(p.x + Math.Cos(h) * k * (core + 1), p.z - Math.Sin(h) * k * (core + 1))) > 0.5; }
                         if (!Beside(1) && !Beside(-1)) free = false;
                     }

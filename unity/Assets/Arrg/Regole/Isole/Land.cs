@@ -344,6 +344,18 @@ namespace Arrg.Regole.Isole
             }
             // Un masso nato prima di un sentiero non ci resta in mezzo.
             if (Hedged) props.RemoveAll(p => p.kind == PropKind.Rock && OnPath(p.At, p.trunk * p.scale));
+            if (Hedged)
+            {
+                // Ai lati di un campo cammina chi lo miete: niente cespugli, ceppi o sassi in quella striscia.
+                var strips = new List<Lane>();
+                foreach (var f in quarters.SelectMany(Plots))
+                {
+                    double sin = Math.Sin(f.yaw), cos = Math.Cos(f.yaw);
+                    Pt Out(double x, double z) => new Pt(f.middle.x + x * cos + z * sin, f.middle.z + z * cos - x * sin);
+                    foreach (var x in new[] { f.area.x0 - 0.15, f.area.x1 + 0.15 }) strips.Add(new Lane { a = Out(x, f.area.z0), b = Out(x, f.area.z1 + 1.4) });
+                }
+                props.RemoveAll(p => p.kind is PropKind.Plant or PropKind.Stump or PropKind.Rock && strips.Exists(s => ToLane(s, p.At) < (double.IsNaN(p.trunk) ? 0.3 : p.trunk * p.scale) + 0.6));
+            }
             foreach (var p in props) obstacles.Add(p);
             PlaceCrags();
             if (Tidier) foreach (var o in pools) obstacles.Add(new Prop { x = o.at.x, z = o.at.z, trunk = Pond });
@@ -1403,7 +1415,7 @@ namespace Arrg.Regole.Isole
             // Davanti alle botteghe niente chiome: devono vedersi.
             var fronts = quarters.SelectMany(q => new[] { (Pt?)q.annex?.spot, q.site }).Where(p => p != null).Select(p => new Circle(Facing(p.Value, Viewer, 0, 9), 7.5)).Concat(depots.Select(d => new Circle(Facing(d.spot, Viewer, 0, 8), 7))).ToList();
             // Il magazzino grande è largo e ha due porte: si devono vedere tutte e due, con il carretto che entra.
-            if (Hedged) foreach (var d in depots) foreach (var side in new[] { -6.5, 6.5 }) fronts.Add(new Circle(Facing(d.spot, Viewer, side, 8.5), 7));
+            if (Hedged) foreach (var d in depots) foreach (var side in new[] { -6.5, 6.5 }) { fronts.Add(new Circle(Facing(d.spot, Viewer, side, 8.5), 7)); fronts.Add(new Circle(Facing(d.spot, Viewer, side, 16), 5.5)); }
             var kept = quarters.SelectMany(q => new[] { new Circle(q.port.dock, 18), new Circle(q.Tower, 4), new Circle(q.At(q.slip, SlipSide), q.port.shipyard ? 8 : 0) }).Concat(homes.Select(h => new Circle(h.at, 4.4))).Concat(stumps.Select(s => new Circle(s, 1.7))).ToList();
             bool Busy(Pt p) =>
                 flats.Exists(f => f.site && M.Distance(p, f.At) < f.r + 2) || fronts.Exists(c => M.Distance(p, c) < c.r) || kept.Exists(c => M.Distance(p, c) < c.r) || lanes.Exists(lane => ToLane(lane, p) < lane.wide + 1.2);

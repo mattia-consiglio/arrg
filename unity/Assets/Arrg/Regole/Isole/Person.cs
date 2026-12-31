@@ -418,6 +418,7 @@ namespace Arrg.Regole.Isole
                 Jammed = 0;
                 return aim;
             }
+            if (walking && Jammed > 9) crowd.Hush(this);
             if (walking && Jammed > 20 && M.Distance(now.to, At) < 4) { Jammed = 0; Stop(); return aim; }
             var pace = now.pace > 0 ? now.pace : (load.Any ? Laden : Walk) * (0.92 + luck * 0.16);
             // Chi è in ritardo la sera allunga il passo.

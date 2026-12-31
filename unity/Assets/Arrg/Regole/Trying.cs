@@ -112,7 +112,8 @@ namespace Arrg.Regole
         public void Discover()
         {
             var all = new byte[vision.nx * vision.nz];
-            for (var i = 0; i < all.Length; i++) all[i] = 1;
+            // Solo i mari che ci sono: negli altri riquadri non c'è ancora neanche l'acqua.
+            for (var i = 0; i < all.Length; i++) all[i] = (byte)(Chart.SeaAt(new Pt(Vision.MiddleOf(i % vision.nx, vision.bounds.x), Vision.MiddleOf(i / vision.nx, vision.bounds.z))) <= world.seas.Count ? 1 : 0);
             vision.Fill(all, vision.nx, vision.bounds.From);
         }
 
