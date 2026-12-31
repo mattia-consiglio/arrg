@@ -1510,7 +1510,7 @@ namespace Arrg.Regole.Isole
                 var taken = fields.TakeWhile(f => M.Distance(f.middle, middle) >= 0.01).ToList();
                 Pt World(double x, double z) => new Pt(middle.x + x * q.cos + z * q.sin, middle.z + z * q.cos - x * q.sin);
                 double Lift(double x, double z) { var p = World(x, z); return taken.Exists(f => InField(f, p)) ? double.PositiveInfinity : Ground(p) - ground; }
-                var area = Arable((x, z) => { var p = World(x, z); return Coast(p.x, p.z).inland > Seaside && !homes.Exists(h => M.Distance(h.at, p) < 3.1) && !taken.Exists(f => InField(f, p)) && !Trodden(p); });
+                var area = Arable((x, z) => { var p = World(x, z); return Coast(p.x, p.z).inland > Seaside && !homes.Exists(h => M.Distance(h.at, p) < 3.1) && !(Hedged && bodies.Exists(o => M.Distance(o.at, p) < 14 && o.Gap(p) < 1.2)) && !taken.Exists(f => InField(f, p)) && !Trodden(p); });
                 if (area.x1 - area.x0 > 4 && area.z1 - area.z0 > Furrow * 3) list.Add(new Plot { kind = q.work, port = q.port, middle = middle, ground = ground, yaw = q.port.dockHeading, seed = Hash(inland, side), Lift = Lift, area = area });
             }
             return list;

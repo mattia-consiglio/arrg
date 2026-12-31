@@ -633,6 +633,15 @@ namespace Arrg.Regole.Isole
                 yield return Act.Inside(0.5, () => Crowd.Retiring(quarter) != null);
                 var w = Crowd.Retiring(quarter);
                 if (w == null) continue;
+                if (w.Housed != null && w.Night > 25)
+                {
+                    // È arrivato a buio fatto: dorme in magazzino accanto al cavallo, invece di attraversare il paese di notte.
+                    w.Unman();
+                    w.Shut();
+                    yield return Act.Inside(5, () => !hour.rest && !w.Tardy && (w.Manned || w.Knock()));
+                    if (!w.Manned) w.Man();
+                    continue;
+                }
                 w.Unman();
                 me.Place(w.Seat, Floor(w.Seat));
                 var barn = w.Housed;
@@ -1022,7 +1031,7 @@ namespace Arrg.Regole.Isole
             {
                 yield return Act.To(way[0]);
                 yield return Act.Along(0, way);
-                yield return Act.Do(Gesture.Fill, 1.4, sheaf.at, -1, true);
+                yield return Act.Do(Wet(me.At) ? Gesture.Wait : Gesture.Fill, 1.4, sheaf.at, -1, true);
                 sheaves.Remove(sheaf);
             }
             // Lasciato lì per la sera, domani lo può prendere chiunque.
@@ -1082,6 +1091,9 @@ namespace Arrg.Regole.Isole
         {
             if (!hour.work) { foreach (var a in Idle(me)) yield return a; yield break; }
             yield return Act.To(spot);
+            // Se c'era folla ed è rimasto dove arriva l'onda, non si mette a lavorare lì.
+            if (Wet(me.At)) yield return Act.To(Ashore(me.At, face));
+            if (Wet(me.At)) { yield return Act.Do(Gesture.Wait, 2); yield break; }
             me.load = Load.Of(good ?? Good.Water);
             yield return Act.Do(Gesture.Fill, 5 + me.luck * 3, face);
             foreach (var a in Store(me, Load.None)) yield return a;
@@ -1370,7 +1382,7 @@ namespace Arrg.Regole.Isole
                 }
             };
             yield return sweep;
-            yield return Act.Do(Gesture.Fill, 2, At(to + 1));
+            yield return Act.Do(Wet(me.At) ? Gesture.Wait : Gesture.Fill, 2, At(to + 1));
             leaves.Clear();
             me.load = Load.Litter;
             yield return Act.To(Meadow(() => Dry(24 + random.NextDouble() * 6, 10 + random.NextDouble() * 4)));

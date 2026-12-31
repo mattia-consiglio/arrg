@@ -71,8 +71,8 @@ namespace Arrg.Gioco
         }
         /// <summary>Sotto quale parte dello schermo comincia un livello. Un viso o una mano si guardano più di un tetto: le persone restano più a lungo con quello di mezzo.</summary>
         public static float Soglia(Modello m, int livello) => livello == 1 ? .35f : m.pose != null ? .06f : .12f;
-        /// <summary>Troppo piccolo per vedersi.</summary>
-        public bool Sparito(Modello m, float scala = 1, float resta = 1) => Mathf.Max(m.misura.size.x, m.misura.size.y, m.misura.size.z) * scala / visuale < 0.004f / (Mathf.Max(0.5f, dettaglio) * resta);
+        /// <summary>Troppo piccolo per vedersi. Anche con la qualità più bassa non sparisce mai ciò che è alto un centesimo dello schermo: una casa che va e viene si nota.</summary>
+        public bool Sparito(Modello m, float scala = 1, float resta = 1) => Mathf.Max(m.misura.size.x, m.misura.size.y, m.misura.size.z) * scala / visuale < Mathf.Min(0.008f, 0.004f / (Mathf.Max(0.5f, dettaglio) * resta));
         /// <summary>I bordi di ciò che si vede, e quanto si allunga l'ombra di una cosa rispetto alla sua altezza.</summary>
         public readonly Plane[] bordi = new Plane[6];
         public float ombra = 1;

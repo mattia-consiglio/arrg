@@ -70,7 +70,7 @@ namespace Arrg.Gioco
         bool detta, oraCambiata;
 
         string OraIsola { get { var ora = partita.cielo.Ora; return $"{Math.Floor(ora):0}:{(int)(ora % 1 * 60):00}"; } }
-        string Correre => banco.Sospeso ? "sospesa" : banco.fermo ? "pausa" : "×" + Decimale(banco.velocita);
+        string Correre => banco.Sospeso ? "sospesa" : banco.fermo ? "pausa" : "×" + Decimale(banco.Corre);
         string Giornata => partita.gente.Vigile is not Vigil v ? "" : finita ? "giorno finito" : oraCambiata ? "ora cambiata" : $"giorno {Math.Min(99, v.Seconds / Inspector.WholeDay * 100):0}%";
 
         // --- Avanti e indietro ---
@@ -176,7 +176,7 @@ namespace Arrg.Gioco
                     B("quadro segno", () => Vicina(1), T("›", "punta")).Spento(ora >= quante - 1).Guida("isola dopo"),
                     B("", () => StartCoroutine(CopiaFoto()), T(Application.isMobilePlatform ? "Foto" : "Copia foto")).Guida("copia foto")),
                 D("isola-giu",
-                    B(banco.fermo ? "acceso tempo" : "tempo", () => banco.fermo = !banco.fermo, T(banco.fermo ? "Riprendi" : "Pausa")).Guida("isola pausa"),
+                    B(banco.fermo ? "acceso tempo" : "tempo", () => banco.fermo = !banco.fermo, T(partita.gente.Cerca ? "Attendi…" : banco.fermo ? "Riprendi" : "Pausa")).Spento(partita.gente.Cerca).Guida("isola pausa"),
                     banco.fermo ? B("", banco.Passo, T("Un passo")).Guida("isola passo") : null,
                     Voce(Foglio.Scelte, "Scelte"), Voce(Foglio.Linee, "Linee"), Voce(Foglio.Tempo, "Tempo"),
                     Voce(Foglio.Difetti, trovati == null ? "Difetti…" : $"Difetti: {banco.Veri}"), Voce(Foglio.Serie, "In serie"),
@@ -354,9 +354,9 @@ namespace Arrg.Gioco
             if (c != null)
             {
                 var tutte = c.Copia();
-                parti.Add(T($"{c.fatte} isole provate, {c.fatte - tutte.Count - c.errori} senza difetti" + (c.errori > 0 ? $", {c.errori} non riuscite" : ""), "capo"));
+                parti.Add(T($"{(c.fatte == 1 ? "1 isola provata" : c.fatte + " isole provate")}, {c.fatte - tutte.Count - c.errori} senza difetti" + (c.errori > 0 ? $", {c.errori} non riuscite" : ""), "capo"));
                 if (c.corrette + c.ancora + c.peggiorate > 0) parti.Add(T($"Rispetto a prima: {c.corrette} corrette, {c.ancora} ancora con difetti, {c.peggiorate} con difetti nuovi", "nota"));
-                if (c.mezzi > 0) parti.Add(T($"{c.mezzi} mezzi difetti: gente passata a filo di qualcosa. Non contano", "nota"));
+                if (c.mezzi > 0) parti.Add(T($"{(c.mezzi == 1 ? "1 mezzo difetto" : c.mezzi + " mezzi difetti")}: gente passata a filo di qualcosa. Non contano", "nota"));
                 if (c.senzaPorto > 0) parti.Add(T($"A {c.senzaPorto} manca almeno un porto che non ci stava", "nota"));
                 var tipi = tutte.SelectMany(e => e.difetti.Select(x => x.kind).Distinct()).GroupBy(k => k).OrderByDescending(g => g.Count()).ToList();
                 if (tipi.Count > 0) parti.Add(Tasti(tipi.Select(g => Tasto($"{Inspector.NameOf(g.Key)}: {g.Count()}", () => { soloQuesti = soloQuesti == g.Key ? (Flaw.Kind?)null : g.Key; primaRiga = 0; }, soloQuesti == g.Key)).ToArray()));

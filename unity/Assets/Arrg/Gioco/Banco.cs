@@ -47,6 +47,9 @@ namespace Arrg.Gioco
         /// <summary>Quanto corre il gioco: 0 fermo, 1 normale.</summary>
         public float velocita { get => isola != null ? Ricorda.velocita > 0 ? Ricorda.velocita : 1 : sua; set { if (isola == null) sua = value; else { Ricorda.velocita = value; Salva(); } } }
         float sua = 1;
+        /// <summary>Quanto corre davvero: un difetto si rivede a velocità normale, o passerebbe in un attimo.</summary>
+        bool rivede;
+        public float Corre => isola != null && rivede ? Mathf.Min(1, velocita) : velocita;
         /// <summary>Il tempo dell'isola di prova è in pausa. La velocità scelta resta quella, e la prossima isola riparte da sola.</summary>
         public bool fermo;
         /// <summary>
@@ -81,7 +84,7 @@ namespace Arrg.Gioco
         /// <summary>Quanto tempo di gioco passa in questo fotogramma.</summary>
         public float Passa(float dt)
         {
-            if (isola == null || !fermo) return dt * velocita;
+            if (isola == null || !fermo) return dt * Corre;
             var p = passo;
             passo = 0;
             return p;
@@ -102,8 +105,9 @@ namespace Arrg.Gioco
 
         public void Avanza(Partita partita, float dt)
         {
+            rivede = partita.gente.Rivista != null;
             Sospesa();
-            if (inProva && giorno > 1) partita.gioco.world.time += (isola != null && fermo ? 0 : dt * velocita) * (giorno - 1);
+            if (inProva && giorno > 1) partita.gioco.world.time += (isola != null && fermo ? 0 : dt * Corre) * (giorno - 1);
             if (!Application.isMobilePlatform) return;
             var sente = Accelerometer.current;
             if (sente == null) return;
