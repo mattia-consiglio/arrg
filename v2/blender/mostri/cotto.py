@@ -25,6 +25,9 @@ def carica(dove):
     L = [unity.leggi(os.path.join(dove, NOME + m + '.bin')) for m in MOTI]; c = [q[1]['corpo'] for q in L]
     for m, q in zip(MOTI, c): assert len(q['T']) == len(c[0]['T']) and (q['T'] == c[0]['T']).all(), ('i movimenti hanno punti diversi', m, len(q['T']), len(c[0]['T']))
     ferma = (c[0]['pose'][0][-1], c[0]['pose'][1][-1]); return dict(c[0], P=ferma[0], N=ferma[1], pose=tuple(np.concatenate([q['pose'][i] for q in c]) for i in (0, 1))), [len(q['pose'][0]) for q in c], [q[0] for q in L], [q[1].get('luci') for q in L]
+def campana_(p):
+    """I punti della campana: il pezzo largo e centrato. Bracci e filamenti restano del loro viola."""
+    k = unity.pezzi(p['P'], p['T']); X = p['P'][p['T']].reshape(-1, 3); kk = np.repeat(k, 3); lo, hi = np.full((k.max() + 1, 3), 1e9), np.full((k.max() + 1, 3), -1e9); np.minimum.at(lo, kk, X); np.maximum.at(hi, kk, X); L = p['P'][:, [0, 2]]; r = np.abs(L).max(); si = (np.abs((lo + hi)[:, [0, 2]] / 2).max(1) < .06 * r) & ((hi - lo)[:, [0, 2]].min(1) > .5 * r); v = np.zeros(len(p['P']), bool); v[p['T'][si[k]].ravel()] = True; print('campana', int(si.sum()), 'pezzi', int(v.sum()), 'punti', flush=True); return v
 def interi_(p):
     """Ciò che da lontano fa riconoscere il mostro e non si dirada: i denti dello squalo, le chele del granchio, l'esca della pescatrice."""
     T = p['T']; k = unity.pezzi(p['P'], T); n = np.bincount(k)[k]
@@ -122,15 +125,15 @@ def pieno(livelli, pelle, lato):
             if abs(ar) < 1e-9: continue
             w = [((B_[0] - A_[0]) * (q[..., 1] - A_[1]) - (B_[1] - A_[1]) * (q[..., 0] - A_[0])) / ar for A_, B_ in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0]))]; M[y0:y1, x0:x1][(np.minimum(np.minimum(w[0], w[1]), w[2]) >= -.02)] = k
     return M
-def denti(F, livelli, pelle, lato, misura):
+def denti(F, livelli, pelle, lato, misura, fili=0):
     """I denti piantati sulla pelle leggera non stanno proprio dove stanno quelli del modello definito, e i raggi prendono il vicino: il loro colore è quello dei punti."""
     for p, z in zip(livelli, pelle):
-        T = p['T']; k = unity.pezzi(p['P'], T); X = p['P'][T].reshape(-1, 3); kk = np.repeat(k, 3); lo, hi = np.full((k.max() + 1, 3), 1e9), np.full((k.max() + 1, 3), -1e9); np.minimum.at(lo, kk, X); np.maximum.at(hi, kk, X); v = (np.linalg.norm(hi - lo, axis=1)[k] < misura) & (p['K'][T[:, 0]] == 29)
+        T = p['T']; k = unity.pezzi(p['P'], T); X = p['P'][T].reshape(-1, 3); kk = np.repeat(k, 3); lo, hi = np.full((k.max() + 1, 3), 1e9), np.full((k.max() + 1, 3), -1e9); np.minimum.at(lo, kk, X); np.maximum.at(hi, kk, X); v = (np.linalg.norm(hi - lo, axis=1)[k] < misura) & (p['K'][T[:, 0]] == 29) if not fili else np.bincount(k)[k] < fili * len(T); fili and print('fili', sorted(set(np.bincount(k).tolist())), int(v.sum()), flush=True)
         for t, c in zip(z[v] * lato, p['A'][T[v]][..., :3]):
             x0, y0 = np.maximum(np.floor(t.min(0)).astype(int) - 2, 0); x1, y1 = np.minimum(np.ceil(t.max(0)).astype(int) + 3, lato); q = np.stack(np.meshgrid(np.arange(x0, x1) + .5, np.arange(y0, y1) + .5), -1); ar = (t[1, 0] - t[0, 0]) * (t[2, 1] - t[0, 1]) - (t[1, 1] - t[0, 1]) * (t[2, 0] - t[0, 0])
             if abs(ar) < 1e-9: continue
-            w = np.stack([((b[0] - a_[0]) * (q[..., 1] - a_[1]) - (b[1] - a_[1]) * (q[..., 0] - a_[0])) / ar for a_, b in ((t[1], t[2]), (t[2], t[0]), (t[0], t[1]))], -1); m = w.min(-1) >= -.04; col = np.clip(w, 0, 1) @ c * (.80, .77, .70) * (1 - .10 * np.random.RandomState(int(x0 + y0)).rand(*m.shape)[..., None])  # avorio, un po' sporco come nel modello definito
-            for n_, val in (('colore', col), ('normale', np.broadcast_to((.5, .5, 1.), col.shape)), ('orm', np.broadcast_to((.9, .34, .1), col.shape))): F[n_][y0:y1, x0:x1, :3][m] = val[m]; F[n_][y0:y1, x0:x1, 3][m] = 1.
+            w = np.stack([((b[0] - a_[0]) * (q[..., 1] - a_[1]) - (b[1] - a_[1]) * (q[..., 0] - a_[0])) / ar for a_, b in ((t[1], t[2]), (t[2], t[0]), (t[0], t[1]))], -1); m = w.min(-1) >= -.04; col = np.clip(w, 0, 1) @ c * ((.42, .40, .68) if fili else (.80, .77, .70)) * (1 - .10 * np.random.RandomState(int(x0 + y0)).rand(*m.shape)[..., None])  # avorio, un po' sporco come nel modello definito
+            for n_, val in (('colore', col), ('normale', np.broadcast_to((.5, .5, 1.), col.shape)), ('orm', np.broadcast_to((.9, .34, .1), col.shape)))[:2 if fili else 3]: F[n_][y0:y1, x0:x1, :3][m] = val[m]; F[n_][y0:y1, x0:x1, 3][m] = 1.
 def scrivi_png(f, A, lato):
     A = A.reshape(lato, A.shape[0] // lato, lato, A.shape[1] // lato, -1).mean((1, 3)) if len(A) != lato else A; im = bpy.data.images.new('u', lato, lato, alpha=True); im.colorspace_settings.name = 'Non-Color'; im.alpha_mode = 'CHANNEL_PACKED'; im.pixels.foreach_set(np.clip(A, 0, 1).astype(np.float32).ravel()); im.filepath_raw = f; im.file_format = 'PNG'; im.save(); bpy.data.images.remove(im); print(os.path.basename(f), lato, os.path.getsize(f) // 1024, 'KB', flush=True)
 
@@ -139,10 +142,11 @@ def tangenti(P, N, T, U):
     o = maglia('Tg', P, N, T, U); me = o.data; me.calc_tangents(uvmap='unica'); t = np.zeros(T.size * 3, np.float32); s = np.zeros(T.size, np.float32); me.loops.foreach_get('tangent', t); me.loops.foreach_get('bitangent_sign', s); bpy.data.objects.remove(o); bpy.data.meshes.remove(me); t = t.reshape(-1, 3); return np.stack([t[:, 0], t[:, 2], -t[:, 1]], 1).astype(float), s.astype(float)
 if __name__ == '__main__':
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
-    p0, quanti, teste, luci = carica(FITTI); l0, _, _, luci0 = carica(LONTANI); luci = list(zip(luci, *[luci0] * 2)); livelli = [p0, *([unity.livello(l0, q) for q in (1, 2)] if NOME == 'serpente' else [l0, unity.livello(l0, 1, intero=interi_(l0))])]; livelli = [dict(p, T=dritti(p['P'], p['N'], p['T'])) for p in livelli]; print('triangoli', [len(p['T']) for p in livelli], flush=True)
+    p0, quanti, teste, luci = carica(FITTI); l0, _, _, luci0 = carica(LONTANI); luci = list(zip(luci, *[luci0] * 2)); livelli = [p0, *([unity.livello(l0, q) for q in (1, 2)] if NOME == 'serpente' else [l0, unity.livello(l0, 1, intero=interi_(l0)) if NOME not in ('polpo', 'kraken') else unity.livello(dict(l0, T=l0['T'][np.bincount(unity.pezzi(l0['P'], l0['T']))[unity.pezzi(l0['P'], l0['T'])] > 6]), 1)])]; livelli = [dict(p, T=dritti(p['P'], p['N'], p['T'])) for p in livelli]; print('triangoli', [len(p['T']) for p in livelli], flush=True)
     pelle = stendi(livelli); os.makedirs(os.path.join(FUORI, 'mostri'), exist_ok=True); via = os.path.join(FUORI, 'mostri', NOME)
     if 'solo_forma' not in a:
-        F = cuoci(livelli, pelle); NOME == 'squalo' and denti(F, livelli, pelle, LATO, 1.2); K = pieno(livelli, pelle, LATO); velo = K == 30; preso = F['colore'][..., 3] > .5; C = F['colore'][..., :3].copy(); freddo = (K == 31) & (C[..., 0] < C[..., 1] * .45); C[freddo] *= (2.2, 2.1, 1.55)  # nel gioco il velo cangiante è più debole che in Cycles
+        F = cuoci(livelli, pelle); NOME == 'squalo' and denti(F, livelli, pelle, LATO, 1.2); NOME == 'medusa' and denti(F, livelli, pelle, LATO, 0, .0085); K = pieno(livelli, pelle, LATO); velo = K == 30; preso = F['colore'][..., 3] > .5; C = F['colore'][..., :3].copy(); freddo = (K == 31) & (C[..., 0] < C[..., 1] * .45); C[freddo] *= (2.2, 2.1, 1.55)  # nel gioco il velo cangiante è più debole che in Cycles
+        if NOME == 'medusa': lu_ = C @ (.3, .5, .2); camp = pieno([dict(p, K=np.where(campana_(p), 1, 0)) for p in livelli], pelle, LATO) == 1; C *= np.where(camp, np.clip((lu_ / .28) ** .75, .24, .74), np.clip((lu_ / .28) ** .4, .60, .95))[..., None]  # la campana vera è di vetro scuro: ciò che la luce perde passandoci qui sta nel colore
         caldo = velo & (C[..., 0] > C[..., 2] * 1.5); C[caldo] *= (.80, .50, .32)  # nel velo di Cycles la luce che passa scurisce e scalda: qui la si mette nel colore
         print('buchi: solidi', round(float((~preso & (K >= 0) & ~velo).sum() / max((K >= 0).sum(), 1)), 4), 'velo', round(float((~preso & velo).sum() / max(velo.sum(), 1)), 4), flush=True); C = dilata(C, preso); C = np.where(C <= .0031308, C * 12.92, 1.055 * np.maximum(C, 1e-9) ** (1 / 2.4) - .055); al = np.where(velo & ~preso, 0., 1.)
         Nn = dilata(F['normale'][..., :3], F['normale'][..., 3] > .5); Nn = np.where(Nn.sum(-1, keepdims=True) < .1, (.5, .5, 1.), Nn); Nv = unit(Nn * 2 - 1); Nv[..., 2] = np.maximum(Nv[..., 2], .15); Nn = unit(Nv) * .5 + .5; Om = dilata(F['orm'][..., :3], F['orm'][..., 3] > .5); Om[..., 0] = .42 + .58 * Om[..., 0]; uno = np.ones((LATO, LATO, 1), np.float32); zero = uno * 0
