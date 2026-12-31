@@ -441,10 +441,12 @@ namespace Arrg.Regole.Isole
             }
             return null;
         }
-        /// <summary>Lo spiazzo davanti a un magazzino: lì si fa la fila, e chi ci lavorasse chiuderebbe il passaggio a tutti.</summary>
+        /// <summary>Lo spiazzo davanti a un magazzino, o a una porta: lì si fa la fila, e chi ci lavorasse chiuderebbe il passaggio a tutti.</summary>
         bool Threshold(Pt p)
         {
             if (!land.Hedged) return false;
+            // Nemmeno davanti alla porta di una casa: chi ci abita resterebbe chiuso dentro tutto il giorno.
+            if (houses.Exists(h => M.Distance(h.door, p) < 2.6)) return true;
             foreach (var q in land.quarters)
             {
                 if (q.depot == null) continue;
@@ -540,11 +542,11 @@ namespace Arrg.Regole.Isole
             var via = !me.shopping && me.load.Any;
             var way = via ? M.Distance(me.At, Yard) + M.Distance(Yard, home.door) : M.Distance(me.At, home.door);
             // Il margine è per la porta e per non arrivare tutti insieme.
-            var spare = (via ? 42 : 32) + me.luck * 26;
+            var spare = (via ? 42 : 32) + (me.trade == Trade.Field ? 14 : 0) + me.luck * 26;
             // Con un carretto da finire i facchini restano un po' di più.
             if (me.trade == Trade.Porter) spare = 18 + me.luck * 12;
             // Dalla porta si passa uno per volta: in una casa affollata ci si avvia a turno.
-            else spare += Math.Min(160, number / houses.Count * 10);
+            else spare += Math.Min(160, number / houses.Count * 10) + Math.Min(40, Math.Max(0, people.Count / houses.Count - 4) * 4);
             // E chi ha un carico conta anche la fila al magazzino.
             if (via && quarter.depot != null) spare += Math.Min(60, Crowd.Awake(Crowd.At(quarter.depot).line) * 7);
             // La strada vera si cerca solo quando potrebbe servire, e di rado: gira attorno alle cose, anche parecchio.
@@ -586,8 +588,8 @@ namespace Arrg.Regole.Isole
                     }
                     me.rounds++;
                 }
-                // Il carico in mano si consegna prima di andare a casa, finché c'è luce.
-                if (me.load.Any && !me.shopping && !hour.rest && hour.left > me.homeward * 1.2 / Person.Laden + 25)
+                // Il carico in mano si consegna prima di andare a casa, finché c'è luce. Pochi per volta: se ci andassero tutti insieme davanti al magazzino ci sarebbe la calca, e gli altri lo portano domani.
+                if (me.load.Any && !me.shopping && !hour.rest && hour.left > me.homeward * 1.2 / Person.Laden + 25 && people.Count(p => p.delivering) < 3)
                 {
                     me.delivering = true;
                     foreach (var a in Store(me, Load.None))

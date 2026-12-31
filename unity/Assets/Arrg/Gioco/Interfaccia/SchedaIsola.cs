@@ -304,7 +304,7 @@ namespace Arrg.Gioco
         {
             var g = partita.gente;
             if (rivisto == null || g.Rivista == null && !g.Cerca) return null;
-            return D("isola-rivedi blocca", T(g.Cerca ? "Torno a quel momento…" : Grande(rivisto.text), "grassetto"),
+            return D("isola-rivedi blocca", T(g.Cerca ? $"Torno a quel momento… {g.Quanto * 100:0}%" : Grande(rivisto.text), "grassetto"),
                 T(g.Cerca ? "" : g.Vigile.Seconds is var x && banco.fermo ? "In pausa, tre secondi prima. Premi Riprendi, o vai avanti un passo alla volta" : "", "piccolo"),
                 D("riga", B("", () => { banco.fermo = true; g.Rivivi(Banco.isola, rivisto.after.Value); }, T("Rivedi")).Spento(g.Cerca).Guida("rivedi difetto"),
                     B("", () => { g.Lascia(gioco); banco.fermo = false; rivisto = null; s.vista.Fissa(guardavo.centro, guardavo.altezza); }, T("Torna a dove ero")).Guida("torna dal difetto")),
@@ -352,7 +352,7 @@ namespace Arrg.Gioco
                 quali == Collaudo.Quali.Difettose ? null : D("voce a-capo", Nome("Come", "Ognuna con un numero diverso"), Scelta(r.comeQuesta, x => { r.comeQuesta = x; Banco.Salva(); }, (false, "Di ogni tipo"), (true, "Con le scelte"))),
                 Casella("Giornata intera", "Fa vivere ogni isola dalla mattina alla mattina dopo: ci mette di più", r.gente, x => { r.gente = x; Banco.Salva(); }),
                 corre
-                    ? D("voce a-capo", D("nome", Barra(c.fatte / (double)c.quante, $"{c.fatte} di {c.quante}"), T(c.Restano is double manca ? manca < 60 ? "Manca meno di un minuto" : $"Mancano circa {Math.Ceiling(manca / 60):0} minuti" : "Comincio…", "piccolo")), Bottone(null, "Ferma", c.Ferma).Guida("ferma serie"))
+                    ? D("voce a-capo", D("nome", Barra(c.fatte / (double)c.quante, $"{c.fatte} di {c.quante}"), T(c.Restano is double manca ? manca < 60 ? "Manca meno di un minuto" : $"Mancano circa {Math.Ceiling(manca / 60):0} minuti" : c.fatte == 0 ? "Comincio…" : "Provo le altre…", "piccolo")), Bottone(null, "Ferma", c.Ferma).Guida("ferma serie"))
                     : D("riga tasti", Bottone(null, $"Prova {tutteInsieme} {(tutteInsieme == 1 ? "isola" : "isole")}", () => { soloQuesti = null; primaRiga = 0; Collaudo.Parti(r.quante, r.gente, r.comeQuesta ? Banco.isola : null, quali); banco.Sospendi(); }, true, tutteInsieme == 0).Guida("comincia serie")),
             };
             if (c != null)

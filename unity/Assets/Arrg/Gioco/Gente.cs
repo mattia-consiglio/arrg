@@ -128,6 +128,9 @@ namespace Arrg.Gioco
         /// <summary>L'istante che si sta rivedendo, in secondi dall'inizio. Null se l'isola vive normalmente.</summary>
         public double? Rivista { get; private set; }
         public bool Cerca => rifatta != null;
+        /// <summary>A che punto è il ritorno al momento di un difetto, da 0 a 1.</summary>
+        public float Quanto => quanto;
+        volatile float quanto;
         System.Threading.Tasks.Task<Alive> rifatta;
         double arriva;
         (Terra terra, Vigil vigile, double ora) dopo;
@@ -137,10 +140,11 @@ namespace Arrg.Gioco
         {
             arriva = Math.Max(0, secondi - 3);
             var passi = (int)Math.Round(arriva / Vigil.Beat);
+            quanto = 0;
             rifatta = System.Threading.Tasks.Task.Run(() =>
             {
                 var viva = new Alive(Collaudo.Terra(r));
-                while (viva.steps < passi) viva.Step(viva.Night);
+                while (viva.steps < passi) { viva.Step(viva.Night); quanto = viva.steps / (float)passi; }
                 return viva;
             });
         }
