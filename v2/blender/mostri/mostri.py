@@ -172,7 +172,9 @@ class Mostro(Cantiere):
     def ventosa(s, P, N, R, c, scuro):
         """Tante ventose in un colpo solo: anelli con la coppa."""
         if s.A: pr = [(.55, -.5), (.95, -.1), (1., .25), (.82, .42), (.62, .30), (.35, .05), (0, -.05)]; q = 18; cc = np.array([.8, 1, 1.15, 1.2, .8, .45, .4])
-        elif FITTO > 1: pr = [(1., -.12), (.92, .28), (0, .02)]; q = 8; cc = np.array([1.0, 1.2, .42])  # da vicino la ventosa è tonda e ha il bordo
+        elif FITTO > 1:  # da vicino la ventosa è tonda e ha il bordo; le piccole verso la punta sono solo un disco
+            if scuro is None: g = R > np.sort(R)[-min(len(R), 17)]; [s.ventosa(P[v], N[v], R[v], c[v], w) for v, w in ((g, 1), (~g, 0)) if v.any()]; return
+            pr, q, cc = ([(1., -.12), (.88, .40), (0, .04)], 6, np.array([1.0, 1.2, .42])) if scuro else ([(.98, .12), (0, .0)], 6, np.array([1.15, .45]))
         else: pr = [(1., .16), (0, .02)]; q = 5; cc = np.array([1.15, .45])
         a = np.linspace(0, TAU, q + 1); pr = np.array(pr); L = unit(np.cross(N, su + V(.013, .02, .3))); D = np.cross(L, N); G = P[:, None, None] + (L[:, None, None] * (np.cos(a)[None, None, :, None] * pr[None, :, None, :1]) + D[:, None, None] * (np.sin(a)[None, None, :, None] * pr[None, :, None, :1]) + N[:, None, None] * pr[None, :, None, 1:]) * R[:, None, None, None]; m = np.gradient(pr, axis=0); no = unit(np.stack([m[:, 1], -m[:, 0]], 1)); M = L[:, None, None] * (np.cos(a)[None, None, :, None] * no[None, :, None, :1]) + D[:, None, None] * (np.sin(a)[None, None, :, None] * no[None, :, None, :1]) + N[:, None, None] * no[None, :, None, 1:]; k = len(pr); i = np.arange(k * (q + 1)).reshape(k, q + 1); F = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
         f0 = np.cross(G[0].reshape(-1, 3)[F[:, 1]] - G[0].reshape(-1, 3)[F[:, 0]], G[0].reshape(-1, 3)[F[:, 3]] - G[0].reshape(-1, 3)[F[:, 0]])
@@ -227,12 +229,12 @@ def tentacoli(s, chi, elenco, ventose, tinta, chiaro, q):
         R = lambda T: grosso * (1 - T) ** .8 + min(.35, grosso * .3) + mazza * np.exp(-(((T - .88) / .07) ** 2)); rug = (lambda T, D: 1 + .006 * np.sin(T * lungo * 5.2) * (D > -.3) + .012 * np.sin(T * lungo * 2.1 + D * 4)) if A else (lambda T, D: 1)
         Q, T, LL, D, _ = s.arto(Q, lambda T, D: R(T) * np.where(D < 0, 1 - .16 * D * D, 1) * rug(T, D), lambda T, D: me(chiaro, tinta(T, D), smooth(-.55, -.15, D)), L, s.l(32, 7), kind=RETE if chi == 'polpo' else MOLLE, t=t)
         m = s.l(ventose * 2, max(6, ventose // 3)); u = .08 + .88 * (np.arange(m) / m) ** .9
-        if A:
+        if A or FITTO > 1:  # la versione da vicino ha le ventose negli stessi posti: le immagini cotte devono combaciare
             u = [.07]
             while u[-1] < .97: u.append(u[-1] + max(.004, 1.9 * float(R(u[-1])) * .43 / lungo))
             u = np.array(u)
         j = u * n; g = lambda X: np.stack([np.interp(j, np.arange(n + 1), X[:, k]) for k in range(3)], 1); q0, l0, d0 = g(Q), unit(g(LL)), unit(g(D)); r = R(u); PP, NN, RR = [], [], []
-        for k in LATI: nn = unit(l0 * .52 * k - d0 * .85); PP.append(q0 + (l0 * .52 * k - d0 * .85) * (r * .88)[:, None]); NN.append(nn); RR.append(r * (.43 if A else .46))
+        for k in LATI: nn = unit(l0 * .52 * k - d0 * .85); PP.append(q0 + (l0 * .52 * k - d0 * .85) * (r * .88)[:, None]); NN.append(nn); RR.append(r * (.43 if A or FITTO > 1 else .46))
         PP, NN, RR = map(np.concatenate, (PP, NN, RR)); s.ventosa(PP, NN, RR, np.tile(chiaro * 1.05, (len(PP), 1)), None)
 def cirripedi(s, posti):
     """Balani attaccati alla pelle: conetti a placche con la bocca buia."""

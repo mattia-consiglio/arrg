@@ -438,11 +438,11 @@ def miniera(A, seme=1, oro=False):
     s.sassi([(e * (m + .5 + r.rand() * 2.6), .12, GALL['da'] + .2 + r.rand() * 1.7, .12 + r.rand() ** 2 * .3) for e in (-1, 1) for _ in range(16 if A else 8)])
     s.lanterna((m - .42, h - .95, GALL['da'] + .10)); s.trave((m - .42, h - .45, GALL['da'] + .1), (m - .42, h + .12, GALL['da'] + .1), .03, .03, FERRAIO, FERRO); s.lume((0, 2.2, -.8), 1.4)
     z = GALL['a'] + .6
-    while z < 8.4: s.box((s.r.normal(0, .03), sale(z) - .06, z), (1.7, .12, .24), s.tono(ASSE2, .12) * (1 if z > .5 else .25)); z += .72
+    while z < 8.4: s.box((s.r.normal(0, .03), sale(z) - .06, z + .002), (1.7, .12, .24), s.tono(ASSE2, .12) * (1 if z > .5 else .25)); z += .72
     for e in (-1, 1): s.trave((e * .52, .12, 2.3), (e * .52, .12, 8.3), .07, .11, 0x8b8f94, FERRO); s.trave((e * .52, .12 + sale(GALL['a']), GALL['a']), (e * .52, .12, 2.3), .07, .11, 0x55585e, FERRO); s.trave((e * .52, 0, 8.75) if A else (e * .52, -.55, 8.98), (e * .52, .72, 8.45), .15, .15)
     s.trave((-.75, .62, 8.42), (.75, .62, 8.42), .2, .22)
-    for x, z, g in ((6.4, 7, 1.), (-7, 6.8, .85)):
-        for i in range(34 if A else 12): a = i * 2.4; q = math.sqrt(i) * (.24 if A else .40) * g; s.sassi([(x + math.sin(a) * q, max(.05, (.55 - q * .32) * g), z + math.cos(a) * q, r.uniform(.16, .30) * g * .8 if A else .40 if i % 3 == 0 and i < 9 else r.uniform(.20, .36) * g)], (0xe6b840 if i % 3 == 0 else 0x8a7a5a) if oro else (0xb07a4e if i % 3 == 0 else 0x6f7a84))
+    for x, z, g in ((6.4, 7, 1.), (-7, 6.8, .85)):  # l'orlo dei mucchi non si sposta: l'ingombro decide dove stanno le cose sulle isole già nate
+        for i in range(34 if A else 12): a = i * 2.4; q = math.sqrt(i) * (.24 if A else .40) * g; s.sassi([(x + math.sin(a) * q, max(.05, (.55 - q * .32) * g), z + math.cos(a) * q, r.uniform(.16, .30) * g * (.8 if A else 1.15))], (0xe6b840 if i % 3 == 0 else 0x8a7a5a) if oro else (0xb07a4e if i % 3 == 0 else 0x6f7a84))
     return s
 def miniera_oro(A, seme=1): return miniera(A, seme, True)
 
