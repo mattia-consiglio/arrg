@@ -185,7 +185,7 @@ namespace Arrg.Regole.Isole
             hidden = true;
         }
 
-        internal string Why => $"[{trade} {act?.kind} {gesture} fermo {stuck:0.0} turno {turn} mancano {(course == null ? 0 : course.length - gone):0} in casa {backs} smette {quit:0} strada {distant:0} pazienza {patience:0}{(Jammed > 5 && course != null ? " verso " + string.Join(" ", new List<Pt>(course.From(gone, Math.Min(course.length, gone + 8))).ConvertAll(q => q.x.ToString("0.0") + "/" + q.z.ToString("0.0"))) : "")}]";
+        internal string Why => $"[{trade} {act?.kind} {gesture} fermo {stuck:0.0} turno {turn} incastro {Jammed:0.0} ansa {asideX:0.00} {asideZ:0.00} fatti {gone:0.00} mancano {(course == null ? 0 : course.length - gone):0} in casa {backs} smette {quit:0} strada {distant:0} pazienza {patience:0}{(Jammed > 5 && course != null ? " verso " + string.Join(" ", new List<Pt>(course.From(gone, Math.Min(course.length, gone + 8))).ConvertAll(q => q.x.ToString("0.0") + "/" + q.z.ToString("0.0"))) : "")}]";
         public bool Busy => gesture != Gesture.None && gesture != Gesture.Talk && gesture != Gesture.Wait && gesture != Gesture.Lift && gesture != Gesture.Drop && gesture != Gesture.Fill;
 
         /// <summary>Quanto posto prende adesso.</summary>
@@ -395,6 +395,8 @@ namespace Arrg.Regole.Isole
             var walking = now.kind == Act.Kind.To;
             // Chi cammina ma da parecchio è sempre lì gira in tondo: prima si stringe un po' di più, poi lascia perdere.
             if ((walking || now.gesture == Gesture.Push) && M.Distance(anchor, At) < 1.5) Jammed += dt; else { anchor = At; Jammed = 0; }
+            // A due passi dal posto in fila, con qualcuno in mezzo, si aspetta lì.
+            if (now.near > 0 && Jammed > 3 && M.Distance(now.to, At) < 1.9) { Jammed = 0; Stop(); return aim; }
             if (walking && Jammed > 4 && spare <= 0 && act == now && crowd.Refuge(this, ground) is Pt refuge)
             {
                 // Un carretto non va all'indietro: ci si fa da parte, lo si lascia passare e poi si riprende.
@@ -433,7 +435,8 @@ namespace Arrg.Regole.Isole
             var (at, way) = course.At(gone + step);
             // Sui sentieri ognuno tiene la sua destra; ai capi si arriva giusti.
             double ax = 0, az = 0;
-            if (foresee && planned > 0)
+            // Dopo essere finiti contro qualcosa, per un po' si segue la strada e basta: scansandosi si tornerebbe lì.
+            if (foresee && planned > 0 && gone > tight)
             {
                 { var wide = Offset(gone + 0.7); ax = -Math.Cos(way) * wide; az = Math.Sin(way) * wide; }
             }
@@ -456,6 +459,8 @@ namespace Arrg.Regole.Isole
                 Stop();
                 retry.Clear(); retry.Add(now);
                 tight = 5;
+                // Si riparte da dove si è davvero, non dalla linea da cui ci si era scostati.
+                lineX = x; lineZ = z; asideX = asideZ = 0;
             }
             else if (clear && crowd.Free(this, discs[0], next))
             {
@@ -487,7 +492,17 @@ namespace Arrg.Regole.Isole
                 Stop();
                 retry.Clear(); retry.Add(now);
             }
-            else if (!walking && now.gesture == Gesture.None && stuck > (now.file ? 3 : 6) && M.Distance(now.along[0], At) > 0.9)
+            else if (now.file && now.near >= 0 && stuck > 4 + luck * 4 && gone > 0.5)
+            {
+                // Due di fronte sulla stessa soglia: il meno paziente torna sui suoi passi, lascia uscire l'altro e riprova.
+                var way2 = new List<Pt>(course.From(0, gone));
+                way2.Reverse();
+                Stop();
+                retry.Clear(); var back2 = Act.File(0, way2.ToArray()); back2.near = -1; retry.Add(back2); retry.Add(Act.Do(Gesture.Wait, 2.5)); retry.Add(now);
+            }
+            else if (!walking && now.gesture == Gesture.None && stuck > (now.file ? 3 : 6) && M.Distance(now.along[0], At) > 0.9
+                // Chi è sulla soglia di una porta aspetta lì: girando attorno passerebbe dagli stipiti.
+                && (!now.file || M.Distance(course.At(gone).at, At) > 0.8 && ground.Gap(At) > 0.4))
             {
                 // Spinto lontano dal percorso, o bloccato a metà: ci torna girando attorno alle cose, e poi riprende.
                 Stop();
@@ -504,7 +519,8 @@ namespace Arrg.Regole.Isole
             {
                 // Nel vano della porta c'è qualcuno che non può uscire: si fa un passo indietro e poi si riprova.
                 Stop();
-                retry.Clear(); retry.Add(Act.To(back)); retry.Add(Act.Do(Gesture.Wait, 2.5)); retry.Add(Act.To(now.along[0])); retry.Add(now);
+                var out2 = Act.File(0, At, back); out2.near = -1;
+                retry.Clear(); retry.Add(out2); retry.Add(Act.Do(Gesture.Wait, 2.5)); retry.Add(Act.To(now.along[0])); retry.Add(now);
             }
             else if (!walking && now.gesture != Gesture.None && now.gesture != Gesture.Push && stuck > 4)
                 // Qualcuno non si toglie da dove si deve lavorare: si smette, e si ricomincia altrove.

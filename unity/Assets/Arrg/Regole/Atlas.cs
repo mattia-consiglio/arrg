@@ -191,7 +191,7 @@ namespace Arrg.Regole
         }
 
         /// <summary>Come è venuta un'isola: giusta subito, con i moli girati, o disegnata da capo.</summary>
-        public enum Mend { None, Turned, Redrawn }
+        public enum Mend { None, Turned, Redrawn, Larger }
         /// <summary>Le isole che si sono dovute correggere da sole.</summary>
         public readonly Dictionary<int, Mend> mends = new Dictionary<int, Mend>();
         const int Shapes = 6;

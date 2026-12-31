@@ -20,6 +20,7 @@ namespace Prove
         static void Segui(Land land, double fino)
         {
             var crowd = new Crowd();
+            if (Environment.GetEnvironmentVariable("POSTI") != null) foreach (var q in land.quarters) Console.WriteLine($"{q.port.name} {q.work} bottega {q.site.x:0.0} {q.site.z:0.0} verso {q.yaw:0.00}; accanto {q.annex?.good} {q.annex?.spot.x:0.0} {q.annex?.spot.z:0.0}; magazzino {q.depot?.spot.x:0.0} {q.depot?.spot.z:0.0}");
             var folks = land.quarters.Select(q => new Townsfolk(q, land, crowd)).ToList();
             var wagons = Wagon.Of(land, crowd);
             if (Environment.GetEnvironmentVariable("STALLE") != null) foreach (var w in wagons) Console.WriteLine($"giro {w.Round:0} stalle {string.Join(" ", w.Nests)}");
@@ -34,9 +35,12 @@ namespace Prove
                 }
             }
             // STORIA="x,z": che cosa ha fatto negli ultimi 240 secondi chi alla fine si trova lì.
+            // STRETTE=1: quanta gente passa tra due cose vicine, su cento passi fatti.
+            var strette = Environment.GetEnvironmentVariable("STRETTE") != null; int passi = 0, stretti = 0;
             var storia = new Dictionary<Person, List<string>>();
             for (var i = 0; i * 0.1 < fino; i++)
             {
+                if (strette && i % 5 == 0) foreach (var p in folks.SelectMany(f => f.people)) if (!p.hidden) { passi++; if (land.Narrow(p.x, p.z)) stretti++; }
                 if (Environment.GetEnvironmentVariable("FILE") != null && i % 100 == 0) Console.WriteLine($"{i * 0.1:0} " + string.Join(" | ", land.quarters.Where(q => q.depot != null).Select(q => crowd.At(q.depot)).Select(q => $"fila {q.line.Count} dentro {q.busy.Count} passati {q.passed}")));
                 if (Environment.GetEnvironmentVariable("STORIA") is string fine)
                 {
@@ -53,7 +57,7 @@ namespace Prove
                 if (Environment.GetEnvironmentVariable("STALLE") != null && i % 10 == 0) foreach (var w in wagons) if (w.Stage != "") Console.WriteLine($"{i * 0.1:0} {w.Stage}");
                 foreach (var w in wagons) w.Update(i * 0.1, 0.1, night, wagons, Monsters.UntilNight(i * 0.1 + Inspector.Morning));
                 // DOVE="x,z": chi c'è lì attorno e che cosa fa, ogni due secondi negli ultimi quaranta.
-                if (Environment.GetEnvironmentVariable("DOVE") is string dove && i * 0.1 > fino - (Environment.GetEnvironmentVariable("SOLO") != null ? 200 : 40) && i % (Environment.GetEnvironmentVariable("FITTO") != null ? 5 : 20) == 0)
+                if (Environment.GetEnvironmentVariable("DOVE") is string dove && i * 0.1 > fino - (Environment.GetEnvironmentVariable("SOLO") != null ? 200 : 40) && i % (Environment.GetEnvironmentVariable("FITTO") is string ogni ? (ogni == "2" ? 1 : 5) : 20) == 0)
                 {
                     var c = dove.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
                     foreach (var p in folks.SelectMany(f => f.people)) if (Environment.GetEnvironmentVariable("SOLO") is string solo ? p.trade.ToString() == solo : !p.hidden && M.Hypot(p.x - c[0], p.z - c[1]) < 6) Console.WriteLine($"{i * 0.1:0.#} ({p.x:0.0} {p.z:0.0}) dentro {land.obstacles.Gap(p.x, p.z, 1, out _):0.00} {(p.load.Any ? "con " + p.load.good : "")} {p.Why}");
@@ -79,6 +83,7 @@ namespace Prove
                     foreach (var w in wagons) if (w.stuck > 2 || w.Waiting > 2 || i * 0.1 > fino - (Environment.GetEnvironmentVariable("SOLO") != null ? 200 : 6))
                         Console.WriteLine($"{i * 0.1:0.0} {w.Why} " + string.Join("", folks.SelectMany(f => f.people).Where(p => !p.hidden && w.discs.Any(d => M.Hypot(d.x - p.x, d.z - p.z) < d.r + 0.6)).Select(p => $"| {p.trade} ({p.x:0.00} {p.z:0.00}) muro {(land.obstacles.Hit(p.x, p.z, 0.25) ? "si" : "no")} terra {land.Ground(p.At):0.0} da ruota {M.Hypot(w.discs[4].x - p.x, w.discs[4].z - p.z):0.00}, avanti {Math.Sin(w.Heading(4)) * (p.x - w.discs[4].x) + Math.Cos(w.Heading(4)) * (p.z - w.discs[4].z):0.00}")));
             }
+            if (strette) Console.WriteLine($"stretti {stretti} di {passi}");
         }
 
         static string Una(string codice, int giorni)

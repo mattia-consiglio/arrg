@@ -20,7 +20,7 @@ namespace Arrg.Regole.Isole
             public List<Flaw> flaws = new List<Flaw>();
         }
 
-        public static string Born(Atlas.Mend m) => m == Atlas.Mend.Turned ? "moli girati" : m == Atlas.Mend.Redrawn ? "ridisegnata" : "giusta subito";
+        public static string Born(Atlas.Mend m) => m == Atlas.Mend.Turned ? "moli girati" : m == Atlas.Mend.Redrawn ? "ridisegnata" : m == Atlas.Mend.Larger ? "un po' più grande" : "giusta subito";
 
         // --- Una riga sola, per l'archivio ---
 

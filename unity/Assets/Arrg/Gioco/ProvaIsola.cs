@@ -59,11 +59,11 @@ namespace Arrg.Gioco
                     {
                         // La sera e il mattino davanti a un magazzino con la porta carraia, un'istantanea ogni due secondi.
                         var quando = Opzioni.Testo("stalla").Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-                        var d = partita.mari.mari[0].isole.First(x => x.isola.id == 1).terra.quarters.Select(q => q.depot).Where(x => x != null && x.wide).Distinct().ElementAt((int)quando[0]);
+                        var d = partita.mari.mari[0].isole.First(x => x.isola.id == 1).terra.quarters.Select(q => q.depot).Where(x => x != null && x.wide).Distinct().OrderBy(x => M.Hypot(x.spot.x - quando[0], x.spot.z - quando[1])).First();
                         partita.vista.Fissa(d.At(1, 4), 20);
                         partita.banco.linee = 0;
                         Scrivi($"magazzino {d.spot.x:0} {d.spot.z:0}");
-                        foreach (var ora in quando.Skip(1))
+                        foreach (var ora in quando.Skip(2))
                         {
                             partita.gente.Rivivi(Banco.isola, ora);
                             for (var i = 0; i < 400 && partita.gente.Rivista != ora; i++) yield return new WaitForSecondsRealtime(.1f);

@@ -90,10 +90,12 @@ namespace Arrg.Regole
         {
             // Un codice vecchio rifà la sua isola, difetti compresi.
             if (rules < 3) return Draw(ports, -1);
+            // Prima di togliere un porto si cambia forma all'isola, poi la si fa un po' più grande.
+            if (rules >= 5 && Fit() is Atlas whole) return whole;
             Atlas best = null;
             var (least, left, how) = (int.MaxValue, 0, Atlas.Mend.None);
             for (var shape = 0; shape <= Shapes && least > 0; shape++)
-                for (var wanted = shape == 0 ? ports : best == null ? ports : ports - left; wanted > 0; wanted--)
+                for (var wanted = shape == 0 ? (rules >= 5 && ports > 1 ? ports - 1 : ports) : best == null ? ports : ports - left; wanted > 0; wanted--)
                 {
                     for (var attempt = 0; attempt < Turns; attempt++)
                     {
@@ -111,11 +113,27 @@ namespace Arrg.Regole
             return best;
         }
         const int Turns = 6, Shapes = 6;
+        static readonly double[] growths = { 1, 1, 1, 1.08, 1.17, 1.28 };
 
-        Atlas Draw(int wanted, int attempt, int redo = 0)
+        /// <summary>Tutti i porti chiesti, ognuno al suo posto e senza niente di sbagliato. Null se non c'è modo.</summary>
+        Atlas Fit()
+        {
+            for (var g = 0; g < growths.Length; g++)
+                for (var attempt = 0; attempt < (g == 0 ? Turns : Turns / 2); attempt++)
+                {
+                    var atlas = Draw(ports, attempt, g, growths[g]);
+                    if (atlas == null || Atlas.Wrong(atlas.islands[0], atlas.ports) > 0) continue;
+                    Left = 0;
+                    if (g + attempt > 0) atlas.mends[1] = growths[g] > 1 ? Atlas.Mend.Larger : g > 0 ? Atlas.Mend.Redrawn : Atlas.Mend.Turned;
+                    return atlas;
+                }
+            return null;
+        }
+
+        Atlas Draw(int wanted, int attempt, int redo = 0, double grow = 1)
         {
             var dice = new Atlas.Dice(seed * 104_729 + 71 + redo * 7_368_787L);
-            var isle = Data.MakeIsland(1, biome, new Pt(0, 0), Outline(dice));
+            var isle = Data.MakeIsland(1, biome, new Pt(0, 0), Outline(dice, grow));
             isle.relief = reliefs[relief];
             isle.woods = woods[wood];
             isle.rocks = coast - 1;
@@ -188,9 +206,9 @@ namespace Arrg.Regole
             return new Atlas { islands = islands, ports = list, spawns = new List<EnemySpawn>() };
         }
 
-        List<Circle> Outline(Atlas.Dice dice)
+        List<Circle> Outline(Atlas.Dice dice, double grow)
         {
-            var full = Sizes[size] * dice.Between(0.94, 1.04);
+            var full = Sizes[size] * dice.Between(0.94, 1.04) * grow;
             // Frastagliata è la forma delle isole vere.
             if (shape == 1) return Atlas.ShapeFor(full, dice);
             var list = new List<Circle>();

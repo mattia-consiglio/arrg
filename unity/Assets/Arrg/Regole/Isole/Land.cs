@@ -234,7 +234,7 @@ namespace Arrg.Regole.Isole
         internal bool OnTrack(Pt p, double room)
         {
             if (quarters.Exists(q => q.depot != null && q.depot.Apron(p, room - 1))) return true;
-            foreach (var t in carted) for (var s = 0.0; s < t.course.length; s += 0.7) if (M.Distance(t.course.At(s).at, p) < room) return true;
+            if (carted != null) foreach (var t in carted) for (var s = 0.0; s < t.course.length; s += 0.7) if (M.Distance(t.course.At(s).at, p) < room) return true;
             return false;
         }
         /// <summary>Le strade tra i paesi.</summary>
@@ -514,7 +514,7 @@ namespace Arrg.Regole.Isole
         /// <summary>Un edificio sta bene qui: tutto all'asciutto, staccato di `gap` dagli altri, fuori da vie, campi e cortili, e con il suo cortile libero.</summary>
         bool Fits(Block b, Circle yard, double gap, double dry = 2)
         {
-            if (Coast(b.at.x, b.at.z).inland < dry || Coast(yard.x, yard.z).inland < (Hedged ? Swash : 1.4)) return false;
+            if (Coast(b.at.x, b.at.z).inland < dry || Coast(yard.x, yard.z).inland < (Hedged && !lowland ? Swash : 1.4)) return false;
             foreach (var o in bodies) if (o.Gap(new Pt(yard.x, yard.z)) < yard.r) return false;
             var near = bodies.Where(o => M.Distance(o.at, b.at) < o.plan.reach + b.plan.reach + gap).ToList();
             var open = yards.Where(c => M.Hypot(c.x - b.at.x, c.z - b.at.z) < c.r + b.plan.reach).ToList();
@@ -554,6 +554,8 @@ namespace Arrg.Regole.Isole
 
         /// <summary>Il posto tenuto da parte per il magazzino.</summary>
         Block berth;
+        /// <summary>Non c'è posto all'asciutto per il magazzino: ci si accontenta di uno spiazzo dove l'onda più grossa può arrivare.</summary>
+        bool lowland;
         /// <summary>Dove si porta roba a mano avanti e indietro: le strade dei carretti girano al largo.</summary>
         readonly List<Circle> carried = new List<Circle>();
         void Put(Block b, Circle yard)
@@ -606,11 +608,19 @@ namespace Arrg.Regole.Isole
                 if (q.port.step == null) continue;
                 var (model, yaw) = (CraftOf(q.port.step.to), q.port.step.to == Good.Flour ? Downwind : q.yaw);
                 (double inland, double side) best = annexes[0];
+                var second = false;
                 foreach (var spot in annexes.Concat(moreAnnexes).Concat(Around((30, 0), 60)))
                 {
                     if (spot.Item1 < 8) continue;
                     var b = new Block(model, q.At(spot.Item1, spot.Item2), yaw);
                     if (!Fits(b, Ahead(b, yaw, 2.6), 2.4)) continue;
+                    // Chi porta il grano e ritira la farina sta davanti: lì l'onda non deve arrivare. Se non c'è di meglio, il primo posto dove ci sta.
+                    if (Hedged && new[] { -1.0, 1.1, 2.5 }.Any(s => { var p = Facing(b.at, yaw, s, 6.4); return Coast(p.x, p.z).inland < Swash + 0.8; }))
+                    {
+                        if (!second) best = spot;
+                        second = true;
+                        continue;
+                    }
                     best = spot;
                     break;
                 }
@@ -623,24 +633,32 @@ namespace Arrg.Regole.Isole
             if (Hedged && quarters.Count == 1)
             {
                 var q = quarters[0];
+                // Prima dove l'onda non arriva; se l'isola è tutta bassa, dove capita.
+                foreach (var dry in new[] { true, false })
                 foreach (var (inland, side) in Around((20, 14), 60))
                 {
-                    if (inland < 9) continue;
+                    if (inland < 9 || berth != null) continue;
+                    lowland = !dry;
                     var b = new[] { 0, 0.4, -0.4, 0.8, -0.8 }.Select(more => new Block("edifici/magazzino1", q.At(inland, side), Showing(q.port.dockHeading + more)))
-                        .FirstOrDefault(o => Fits(o, new Circle(Facing(o.at, o.yaw, 0, 6.2), 1.8), 1.6));
+                        .FirstOrDefault(o => !(dry && Splashed(o.at, o.yaw)) && Fits(o, new Circle(Facing(o.at, o.yaw, 0, 6.2), 1.8), 1.6));
                     if (b == null) continue;
                     Put(b, new Circle(Facing(b.at, b.yaw, 0, 6.2), 1.8));
                     berth = b;
                     break;
                 }
+                lowland = false;
             }
             foreach (var q in quarters)
             {
                 if (q.work != Work.Lighthouse) continue;
+                // La gente del mulino sta davanti alla porta: prima si cerca dove l'onda non arriva.
+                foreach (var dry in Hedged ? new[] { true, false } : new[] { false })
                 foreach (var (inland, side) in Around((MillAt.inland, MillAt.side), 40))
                 {
+                    if (q.mill != null) break;
                     var b = new Block("edifici/mulino1", q.At(inland, side), Downwind);
                     if (inland < 8 || !Fits(b, Ahead(b, Downwind, 1.2), 2)) continue;
+                    if (dry && new[] { -1.2, 1.2 }.Any(s => { var p = Facing(b.at, Downwind, s, 4.8); return Coast(p.x, p.z).inland < Swash + 0.6; })) continue;
                     q.mill = b.at;
                     break;
                 }
@@ -960,7 +978,7 @@ namespace Arrg.Regole.Isole
             foreach (var f in fields) if (InField(f, p)) return new Footing(s.y, 45);
             return new Footing(s.y, s.soil > 0.4 ? 0.55 : 1 + s.sand * 0.4 + Math.Max(0, s.y - 9) * 0.5);
         }
-        bool Narrow(double x, double z)
+        internal bool Narrow(double x, double z)
         {
             if (!obstacles.Hit(x, z, 1.05)) return false;
             for (var k = 0; k < 4; k++)
@@ -1070,9 +1088,10 @@ namespace Arrg.Regole.Isole
                 // E se nemmeno così, il primo posto dell'isola dove l'edificio ci sta davvero.
                 if (Tidier && q.depot == null)
                 {
+                    lowland = true;
                     var spots = new List<Pt>();
                     for (var i = -40; i <= 40; i++) for (var j = -40; j <= 40; j++) { var p = new Pt(gate.x + i * 1.5, gate.z + j * 1.5); if (Coast(p.x, p.z).inland > 4) spots.Add(p); }
-                    foreach (var p in spots.OrderBy(p => M.Distance(p, gate)))
+                    foreach (var p in spots.OrderBy(p => M.Distance(p, gate) + (Splashed(p, Viewer) ? 1000 : 0)))
                     {
                         for (var k = 0; k < (Facaded ? 9 : 16) && q.depot == null; k++)
                         {
@@ -1097,6 +1116,7 @@ namespace Arrg.Regole.Isole
                             }
                     }
                 }
+                lowland = false;
                 if (q.depot == null) continue;
                 var path = trails.Path(gate, q.depot.yard);
                 if (!roads.Exists(r => r.a == q || r.b == q)) Grade(path);
@@ -1106,6 +1126,8 @@ namespace Arrg.Regole.Isole
         }
 
         /// <summary>Costruisce un magazzino accanto a uno di questi punti, dove il terreno è più libero e più piano. Null se non c'è posto.</summary>
+        /// <summary>L'onda arriverebbe al magazzino o davanti alla sua porta?</summary>
+        bool Splashed(Pt spot, double yaw) => Hedged && new[] { spot, Facing(spot, yaw, -4, 3), Facing(spot, yaw, 4, 3), Facing(spot, yaw, 0, 6.2) }.Any(q => Coast(q.x, q.z).inland < Swash);
         Depot MakeDepot(List<Pt> points, bool tight = false)
         {
             Depot best = null;
@@ -1122,6 +1144,8 @@ namespace Arrg.Regole.Isole
                     if (!Tidier && fields.Exists(f => Enumerable.Range(0, 6).Any(i => InField(f, new Pt(spot.x + Math.Sin(i) * DepotRoom, spot.z + Math.Cos(i) * DepotRoom))))) continue;
                     if (!Tidier && lanes.Exists(lane => ToLane(lane, spot) < lane.wide + (tight ? 3.4 : 4))) continue;
                     var yaw = Showing(a + Math.PI);
+                    // Dove arriva l'onda non si mettono le merci.
+                    if (Splashed(spot, yaw)) continue;
                     if (Tidier && !Fits(new Block("edifici/magazzino1", spot, yaw), new Circle(Facing(spot, yaw, 0, 6.2), 1.4), tight ? 1.2 : 2)) continue;
                     // Meglio in piano, e con la porta proprio verso la strada.
                     var score = Steep(spot.x, spot.z, s.y) * 6 + Math.Abs(Wrap(yaw - a - Math.PI)) * 2 + Math.Abs(s.y - Ground(p));
@@ -1152,7 +1176,7 @@ namespace Arrg.Regole.Isole
                     foreach (var ahead in new[] { 7.0, 9.5 })
                     {
                         var p = d.At(Depot.Gate, ahead);
-                        if (Coast(p.x, p.z).inland < 1.6 || bodies.Exists(o => o.Gap(p) < 1.8)) free = false;
+                        if (Coast(p.x, p.z).inland < 1.6 || Washed(p) || bodies.Exists(o => o.Gap(p) < 1.8)) free = false;
                     }
                     if (free && Fits(b, new Circle(d.yard, 1.6), 1.4)) return d;
                 }

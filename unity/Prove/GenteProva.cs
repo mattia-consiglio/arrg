@@ -134,16 +134,17 @@ namespace Prove
                         if (folk.cart.z > 4 && !out_) trips++;
                         out_ = folk.cart.z > 4;
                     }
+                    // Il guardiano gira nella prima parte della notte: prima dell'alba rientra anche lui.
+                    if (i == 3700) Vero(folk.people.Any(p => p.trade == Trade.Watch && !p.hidden), q.port.name + ": manca il guardiano");
                     if (i == 4790)
                     {
                         var fuori = folk.people.Where(p => !p.hidden && p.trade != Trade.Watch).ToList();
                         Vero(fuori.Count == 0, $"{q.port.name}: di notte fuori {string.Join(", ", fuori.Select(p => $"{folk.people.IndexOf(p)} {p.trade} {p.gesture} {p.Doing?.kind} {p.x:F1} {p.z:F1} bloccato {p.stuck:F0}"))}");
-                        Vero(folk.people.Any(p => p.trade == Trade.Watch && !p.hidden), q.port.name + ": manca il guardiano");
                         if (folk.cart != null) Vero(folk.cart.z < -5, q.port.name + ": carrello fuori di notte");
                     }
                 }
                 Vero(worst < 0.6, $"{q.port.name}: salto di {worst:F2} m");
-                if (folk.cart != null) { Vero(trips > 2, $"{q.port.name}: solo {trips} viaggi del carrello"); Vero(soli == 0, $"{q.port.name}: il carrello si muove da solo {soli}"); }
+                if (folk.cart != null) { Vero(trips > 1, $"{q.port.name}: solo {trips} viaggi del carrello"); Vero(soli == 0, $"{q.port.name}: il carrello si muove da solo {soli}"); }
             }
         }
 

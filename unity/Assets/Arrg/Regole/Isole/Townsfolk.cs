@@ -128,6 +128,8 @@ namespace Arrg.Regole.Isole
                 for (var row = 0; row < 6; row++) crop.Started(row, 0, (3 - row / 2) * 50);
             }
             Pt Front(double side, double ahead) => Land.Facing(site, yaw, side, ahead);
+            // La porta di un mulino guarda sempre sottovento, non verso la strada.
+            double Door(Good? made) => land.Hedged && made == Good.Flour ? Land.Downwind : yaw;
             var work = quarter.work;
             if (crops.Count > 0)
             {
@@ -165,11 +167,11 @@ namespace Arrg.Regole.Isole
             {
                 Hire(me => Stand(me, Gesture.Broom, Land.Facing(site, port.dockHeading, 2, 4), site, false, false, Dust));
                 var mill = quarter.Mill;
-                if (good != null) for (var i = 0; i < 3; i++) { var k = i; Hire(me => Supply(me, Land.Facing(mill, yaw, k - 1, 4.4), mill, port.turns == null ? new Good[0] : new[] { port.turns.from }, good, false)); }
+                if (good != null) for (var i = 0; i < 3; i++) { var k = i; Hire(me => Supply(me, Land.Facing(mill, Door(Good.Flour), k - 1, 4.4), mill, port.turns == null ? new Good[0] : new[] { port.turns.from }, good, false)); }
             }
             if (quarter.annex != null && port.step != null)
             {
-                Pt By(double side, double ahead) => Land.Facing(quarter.annex.spot, yaw, side, ahead);
+                Pt By(double side, double ahead) => Land.Facing(quarter.annex.spot, Door(port.step.to), side, ahead);
                 var raw = port.step.from.Select(f => f.good).ToArray();
                 var to = port.step.to;
                 var built = port.Level(WorksId.Step) > 0;
@@ -339,7 +341,7 @@ namespace Arrg.Regole.Isole
             return true;
         }
         double IGround.Gap(Pt p) => land.obstacles.Gap(p.x, p.z, 0.5, out _);
-        bool IGround.Dry(Pt p, Person who) => (who.trade == Trade.Field || !land.Hedged || !land.InCrop(p, -0.05)) && Beside(p, who.Jammed > 12 ? 0.19 : 0.25) && Floor(p) > 0.35;
+        bool IGround.Dry(Pt p, Person who) => (who.trade == Trade.Field || !land.Hedged || !land.InCrop(p, -0.05)) && Beside(p, who.Jammed > 12 ? 0.225 : 0.25) && Floor(p) > 0.35;
         /// <summary>Chi gira in tondo passa più stretto: a filo delle cose, ma senza entrarci.</summary>
         bool Beside(Pt p, double room) => !land.obstacles.Hit(p.x, p.z, room) && land.obstacles.Gap(p.x, p.z, 0.25, out _) > room - 0.015;
 
@@ -365,6 +367,14 @@ namespace Arrg.Regole.Isole
                         var p = new Pt(shop.x + Math.Sin(turn + side * k * 0.12) * wide * far, shop.z + Math.Cos(turn + side * k * 0.12) * wide * far);
                         if (Firm(p) && land.Free(p) && !land.obstacles.Hit(p.x, p.z, 0.5) && !land.OnTrack(p, 1.9)) return p;
                     }
+            // Ancora niente: tutto il giro della bottega, anche un po' più stretti o più lontani.
+            for (var k = 0; k < 40; k++)
+                foreach (var far in new[] { 1, 1.2, 0.8, 1.45, 1.7 })
+                {
+                    var angle = turn + (k % 2 == 0 ? 1 : -1) * ((k + 1) / 2) * M.TAU / 40;
+                    var p = new Pt(shop.x + Math.Sin(angle) * wide * far, shop.z + Math.Cos(angle) * wide * far);
+                    if (Firm(p) && land.Free(p) && !land.obstacles.Hit(p.x, p.z, 0.4) && !land.InCrop(p, 0.3)) return p;
+                }
             return spot;
         }
         /// <summary>Un punto del paese all'asciutto: dove la costa rientra si va verso l'interno.</summary>
@@ -753,7 +763,7 @@ namespace Arrg.Regole.Isole
                     {
                         // Di un posto per volta si va dritti, come su un binario.
                         if (now >= 0 && now == place - 1 && M.Distance(me.At, Slot(place)) < 0.4 && M.Distance(Slot(place), Slot(now)) < 1.1) yield return Act.Along(0, me.At, Slot(now));
-                        else yield return Act.To(Slot(now));
+                        else yield return Act.Close(Slot(now), 0.3);
                     }
                     else yield return Act.Do(Gesture.Wait, 0.4, At(0, 3));
                     place = now;
@@ -806,7 +816,7 @@ namespace Arrg.Regole.Isole
             if (luck < 0.45 && home.stand is Pt stand && me.trade == Trade.None && me.woman)
             {
                 yield return Act.To(stand);
-                if (M.Distance(me.At, stand) < 0.4) yield return Act.Do(Gesture.Can, 8 + me.luck * 5, home.pot, Drops);
+                if (M.Distance(me.At, stand) < 0.4 && !Wet(me.At)) yield return Act.Do(Gesture.Can, 8 + me.luck * 5, home.pot, Drops);
                 yield break;
             }
             // Al magazzino si va a prendere da mangiare pochi alla volta: se c'è già la fila si fa un giro.
@@ -849,9 +859,17 @@ namespace Arrg.Regole.Isole
 
         int errands;
         /// <summary>Un posto dove si può stare, fuori dai campi: si riprova qualche volta, poi va bene lo spiazzo del magazzino.</summary>
+        /// <summary>All'asciutto anche un passo più in là: non sempre ci si ferma proprio sul punto.</summary>
+        bool Solid(Pt p) => Firm(p) && Firm(new Pt(p.x + 1, p.z)) && Firm(new Pt(p.x - 1, p.z)) && Firm(new Pt(p.x, p.z + 1)) && Firm(new Pt(p.x, p.z - 1));
         Pt Meadow(Func<Pt> any)
         {
-            for (var k = 0; k < 25; k++) { var p = any(); if (land.Free(p) && Firm(p)) return p; }
+            for (var k = 0; k < 25; k++) { var p = any(); if (land.Free(p) && Solid(p)) return p; }
+            // Nessun posto asciutto da quella parte: davanti a casa di qualcuno.
+            foreach (var h in houses) { var p = Land.Facing(h.door, h.yaw, 1.6, 1.4); if (!Solid(Yard) && land.Free(p) && Solid(p)) return p; }
+            // O il primo posto asciutto attorno allo spiazzo.
+            if (!Solid(Yard))
+                for (var r = 2.0; r < 26; r += 1.5)
+                    for (var k = 0; k < 16; k++) { var p = new Pt(Yard.x + Math.Sin(k * M.TAU / 16) * r, Yard.z + Math.Cos(k * M.TAU / 16) * r); if (land.Free(p) && Solid(p) && !land.InCrop(p, 0.4)) return p; }
             return Yard;
         }
         /// <summary>Un punto qualunque del paese dove ci si può fermare senza dare fastidio.</summary>
@@ -1258,7 +1276,7 @@ namespace Arrg.Regole.Isole
             // Meglio le porte girate verso chi guarda: dietro alle case il suo lavoro non si vedrebbe.
             const double from = -2.6, to = 1.8;
             // E solo dove lo spazzino può camminare dritto senza trovarsi un albero o un muro davanti.
-            bool Room(House h) => !Wet(h.door) && !Wet(Land.Facing(h.door, h.yaw, from, 0.5)) && !Wet(Land.Facing(h.door, h.yaw, to, 0.5)) && !Wet(Land.Facing(h.door, h.yaw, to + 1, 0.5)) && land.obstacles.Clear(Land.Facing(h.door, h.yaw, from, 0.5), Land.Facing(h.door, h.yaw, to + 0.2, 0.5), 0.3) && !land.obstacles.Hit(Land.Facing(h.door, h.yaw, to, 0.5).x, Land.Facing(h.door, h.yaw, to, 0.5).z, 0.5);
+            bool Room(House h) => !Wet(h.door) && !land.InCrop(Land.Facing(h.door, h.yaw, from, 0.5), 0.2) && !land.InCrop(Land.Facing(h.door, h.yaw, to, 0.5), 0.2) && !Wet(Land.Facing(h.door, h.yaw, from, 0.5)) && !Wet(Land.Facing(h.door, h.yaw, to, 0.5)) && !Wet(Land.Facing(h.door, h.yaw, to + 1, 0.5)) && land.obstacles.Clear(Land.Facing(h.door, h.yaw, from, 0.5), Land.Facing(h.door, h.yaw, to + 0.2, 0.5), 0.3) && !land.obstacles.Hit(Land.Facing(h.door, h.yaw, to, 0.5).x, Land.Facing(h.door, h.yaw, to, 0.5).z, 0.5);
             var open = houses.Where(h => Math.Cos(h.yaw - Math.PI / 4) > 0.3 && Room(h)).ToList();
             if (open.Count == 0) open = houses.Where(Room).ToList();
             if (open.Count == 0) { foreach (var a in Idle(me)) yield return a; yield break; }
