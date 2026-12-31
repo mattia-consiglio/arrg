@@ -116,6 +116,8 @@ namespace Arrg.Regole.Isole
         /// <summary>Dove sta chi guida quando è a terra, dietro al carro.</summary>
         /// <summary>Fermo per la notte: non si muove più fino al mattino, e gli si può passare accanto stretti.</summary>
         internal bool Parked => closed && halted >= 0;
+        /// <summary>Fermo a caricare: chi resta stretto tra il carro e un muro può sfiorarlo per uscire.</summary>
+        internal bool Still => halted >= 0 && phase == Phase.Road;
         internal Pt Seat => Spot(Behind * size);
         internal void Unman() { Manned = false; heaving = 0; orphan = 0; Trace(); }
         internal void Man() { Manned = true; Trace(); }

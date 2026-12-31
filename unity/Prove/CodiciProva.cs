@@ -71,6 +71,8 @@ namespace Prove
                     foreach (var p in folks.SelectMany(f => f.people)) if (Environment.GetEnvironmentVariable("SOLO") is string solo ? p.trade.ToString() == solo : !p.hidden && M.Hypot(p.x - c[0], p.z - c[1]) < 6) Console.WriteLine($"{i * 0.1:0.#} ({p.x:0.0} {p.z:0.0}) dentro {land.obstacles.Gap(p.x, p.z, 1, out _):0.00} {(p.load.Any ? "con " + p.load.good : "")} {p.Why}");
                 }
                 // QUI="x,z": la pianta dei dintorni un secondo prima della fine. P gente, O carretti, # cose, + troppo vicino, : strada, ~ fonte, c campi.
+                // MINIERA=1: dove si aspetta, dove si entra e che cosa c'è attorno.
+                if (i == 1000 && Environment.GetEnvironmentVariable("MINIERA") != null) foreach (var q in land.quarters.Where(q => q.work == Work.Mine)) { Pt A(double x, double z) => Land.Facing(q.site, q.yaw, x, z); foreach (var (x, z) in new[] { (3.4, 6.4), (1.12, 6.0), (1.12, 3.0), (1.12, -3.0), (0.0, 6.0), (3.4, 7.5), (6.0, 3.1) }) Console.WriteLine($"MINIERA {q.port.name} {x} {z}: {A(x, z).x:0.0} {A(x, z).z:0.0} spazio {land.obstacles.Gap(A(x, z).x, A(x, z).z, 2, out var che):0.00} {che?.model}"); }
                 if (Environment.GetEnvironmentVariable("QUI") is string qui && Math.Abs(i * 0.1 - fino + 1) < 0.01)
                 {
                     var c = qui.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();

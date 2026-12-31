@@ -185,7 +185,7 @@ namespace Arrg.Regole.Isole
             hidden = true;
         }
 
-        internal string Why => $"[{trade} {act?.kind} {gesture} fermo {stuck:0.0} turno {turn} incastro {Jammed:0.0} ansa {asideX:0.00} {asideZ:0.00} fatti {gone:0.00} mancano {(course == null ? 0 : course.length - gone):0} in casa {backs} smette {quit:0} strada {distant:0} pazienza {patience:0}{(Jammed > 5 && course != null ? " verso " + string.Join(" ", new List<Pt>(course.From(gone, Math.Min(course.length, gone + 8))).ConvertAll(q => q.x.ToString("0.0") + "/" + q.z.ToString("0.0"))) : "")}]";
+        internal string Why => $"[{trade} {act?.kind} a {act?.to.x:0.0} {act?.to.z:0.0} poi {string.Join(",", retry.ConvertAll(a => a.kind + (a.along == null ? "" : $" {a.along[0].x:0.0} {a.along[0].z:0.0} > {a.along[a.along.Count - 1].x:0.0} {a.along[a.along.Count - 1].z:0.0}")))} {gesture} fermo {stuck:0.0} turno {turn} incastro {Jammed:0.0} ansa {asideX:0.00} {asideZ:0.00} fatti {gone:0.00} mancano {(course == null ? 0 : course.length - gone):0} in casa {backs} smette {quit:0} strada {distant:0} pazienza {patience:0}{(Jammed > 5 && course != null ? " verso " + string.Join(" ", new List<Pt>(course.From(gone, Math.Min(course.length, gone + 8))).ConvertAll(q => q.x.ToString("0.0") + "/" + q.z.ToString("0.0"))) : "")}]";
         public bool Busy => gesture != Gesture.None && gesture != Gesture.Talk && gesture != Gesture.Wait && gesture != Gesture.Lift && gesture != Gesture.Drop && gesture != Gesture.Fill;
 
         /// <summary>Quanto posto prende adesso.</summary>
@@ -729,6 +729,8 @@ namespace Arrg.Regole.Isole
         {
             crowded = false;
             var back = act == null || act.kind == Act.Kind.Do ? At : act.kind == Act.Kind.To ? act.to : act.along[0];
+            // Usciva da una galleria: da fuori non può riprendere da lì dentro, va dove sarebbe arrivato.
+            if (act != null && act.kind == Act.Kind.Along && act.each == null && ground.Gap(back) < 0 && ground.Gap(act.along[act.along.Count - 1]) > 0) { back = act.along[act.along.Count - 1]; act = null; }
             retry.Clear();
             retry.Add(Act.File(1.3, inner, door));
             if (act == null || act.kind != Act.Kind.To) retry.Add(Act.To(back));
