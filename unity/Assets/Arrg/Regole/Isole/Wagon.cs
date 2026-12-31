@@ -606,7 +606,12 @@ namespace Arrg.Regole.Isole
                         // Dentro il carretto si gira verso l'uscita: si aspetta che chi posa la merce lì accanto si sia tolto.
                         // Ma non per sempre.
                         if (barred < 90 && Shuts(others)) { barred += dt; beat = Swing - 0.001; return 0; }
-                        if ((turning += dt) < 25 && Beside(nest.outof, nest.ready)) { beat = Swing - 0.001; return 0; }
+                        if ((turning += dt) < 120 && Beside(nest.outof, nest.ready, turning < 25 ? 0.6 : 0))
+                        {
+                            beat = Swing - 0.001;
+                            if (turning > 10) foreach (var (tail, core) in train) crowd.Usher(this, land, nest.outof.At(Math.Max(0, nest.ready - tail * size)).at, core * size + 0.6, dt * 0.6);
+                            return 0;
+                        }
                         turning = barred = 0;
                         (way, along) = (nest.outof, nest.ready);
                     }
@@ -728,13 +733,13 @@ namespace Arrg.Regole.Isole
             return false;
         }
         /// <summary>C'è qualcuno dove starebbe il convoglio, con la testa a `s` metri su quella strada?</summary>
-        bool Beside(Course line, double s)
+        bool Beside(Course line, double s, double spare = 0.6)
         {
             crowd.Near(this, line.At(s).at, 12, near);
             foreach (var (tail, core) in train)
             {
                 var p = line.At(Math.Max(0, s - tail * size)).at;
-                foreach (var b in near) foreach (var d in b.discs) if (M.Hypot(p.x - d.x, p.z - d.z) < core * size + d.r + 0.6) return true; // anche chi sta arrivando
+                foreach (var b in near) foreach (var d in b.discs) if (M.Hypot(p.x - d.x, p.z - d.z) < core * size + d.r + spare) return true; // anche chi sta arrivando
             }
             return false;
         }
@@ -761,7 +766,7 @@ namespace Arrg.Regole.Isole
                 // Fermo finché tutto è sceso e tutto è salito; se qualcosa va storto non resta lì per sempre.
                 heaving = (hand -= dt) > 0 ? handing : 0;
                 heave = heaving == 0 ? 0 : Heave - hand;
-                done = settled && (count >= Most || hasty) && leaving + coming == 0 || waited > 300 && !closed ? done + dt : 0;
+                done = settled && (count >= Most || hasty || waited > 80 && count > 0 || waited > 130) && leaving + coming == 0 || waited > 300 && !closed ? done + dt : 0;
                 if (!closed) waited += dt;
                 if (done > Rest && !closed && !Late && (done > Rest + 8 || Free())) { Left?.Invoke(waited, settled && count >= Most); halted = -1; heaving = 0; Place = null; }
                 return;

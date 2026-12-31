@@ -191,6 +191,7 @@ namespace Arrg.Gioco
             mari.Avanza(vista.centro, Time.timeSinceLevelLoad < 20 ? 12 : 4);
             nebbia.Avanza(dt);
             folla.visuale = vista.Campo;
+            folla.Assesta(dt, vista.Centro);
             folla.da = camera_.transform.position;
             folla.campoA = vista.libera ? vista.CampoA : null;
             folla.occhio = camera_.projectionMatrix * camera_.worldToCameraMatrix;
@@ -258,13 +259,16 @@ namespace Arrg.Gioco
                     {
                         if (!GeometryUtility.TestPlanesAABB(piani, c.spazio)) continue;
                         if (vista.libera) campo = vista.CampoA(Vector3.Distance(occhio, c.spazio.ClosestPoint(occhio)));
-                        var dettagli = campo < 200 * folla.dettaglio;
+                        // Erba e sassolini si diradano a poco a poco: sparendo tutti insieme si noterebbe.
+                        var fitte = Mathf.Clamp01((225 * folla.dettaglio - campo) / (70 * folla.dettaglio));
                         var maglia = campo < 150 ? c.magliaVicina : c.magliaLontana;
                         if (maglia && !Giro.SenzaTerra) Graphics.RenderMesh(new RenderParams(Catalogo.Unico.terreno) { receiveShadows = true, shadowCastingMode = campo < 190 ? ShadowCastingMode.On : ShadowCastingMode.Off }, maglia, 0, Matrix4x4.identity);
                         // Un riquadro conta per il suo punto più vicino al centro: si alleggerisce solo se sta tutto verso il bordo.
                         var resta = folla.Resta(c.spazio.ClosestPoint(vista.libera ? occhio : mezzo));
                         foreach (var (modello, dove) in c.cose) if (!folla.Sparito(modello, 1, resta)) folla.Aggiungi(modello, folla.Livello(modello, 1, resta), dove);
-                        if (dettagli) foreach (var (modello, dove) in c.minute) if (!folla.Sparito(modello, 1, resta)) folla.Aggiungi(modello, folla.Livello(modello, 1, resta), dove);
+                        if (fitte > 0) foreach (var (modello, dove) in c.minute) if (!folla.Sparito(modello, 1, resta)) folla.Aggiungi(modello, folla.Livello(modello, 1, resta), dove, Mathf.CeilToInt(dove.Length * fitte));
+                        // I campi invece restano finché si distinguono: un contadino che miete un prato vuoto non ha senso.
+                        if (campo < 420) foreach (var (modello, dove) in c.campi) folla.Aggiungi(modello, folla.Livello(modello, 1, resta), dove);
                     }
         }
 

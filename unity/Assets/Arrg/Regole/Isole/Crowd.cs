@@ -248,6 +248,24 @@ namespace Arrg.Regole.Isole
             }
         }
 
+        /// <summary>Dove il carretto deve girarsi c'è qualcuno fermo: si toglie da lì, un passo per volta, dove c'è posto.</summary>
+        internal void Usher(Wagon cart, Land land, Pt from, double room, double step)
+        {
+            foreach (var body in bodies)
+            {
+                if (!(body is Person p) || !Other(body, cart) || M.Distance(p.At, from) > room + p.discs[0].r) continue;
+                var away = Math.Atan2(p.x - from.x, p.z - from.z);
+                for (var k = 0; k < 7; k++)
+                {
+                    var a = away + (k + 1) / 2 * (k % 2 == 0 ? 1 : -1) * 0.5;
+                    var to = new Pt(p.x + Math.Sin(a) * step, p.z + Math.Cos(a) * step);
+                    if (land.obstacles.Hit(to.x, to.z, 0.25) && !land.obstacles.Hit(p.x, p.z, 0.25) || !Free(p, p.discs[0], to)) continue;
+                    p.Shift(to);
+                    break;
+                }
+            }
+        }
+
         /// <summary>Un carretto di questo paese che per oggi ha finito, se c'è.</summary>
         internal Wagon Retiring(Quarter q) { foreach (var b in bodies) if (b is Wagon w && w.Retiring && w.Inn == q) return w; return null; }
         /// <summary>Un carretto fermo in questo paese con ancora qualcosa da portare giù o su, se c'è.</summary>
@@ -402,7 +420,7 @@ namespace Arrg.Regole.Isole
                     var dx = to.x - d.x;
                     var dz = to.z - d.z;
                     // Chi ha cominciato a passare di stretta misura finisce: fermarsi a ogni passo lascerebbe l'altro stretto per minuti.
-                    var sum = me is Wagon slow && (me.stuck > 1.5 || slow.Idle > 6) && body is Person || me is Person q && (q.Jammed > 3 || q.Pent > 12) && body is Wagon w && (w.Parked || (w.Still || w.stuck > 5) && (q.Jammed > 8 || q.Pent > 16)) ? from.core + d.core + (me is Wagon c && c.Idle > 8 ? -0.1 : me is Person stretto && (stretto.Jammed > 20 || stretto.Pent > 28) ? -0.3 /* chiuso da tempo tra il carro e un muro: meglio che si strusci fuori piuttosto che restarci per giorni */ : 0.06) : from.r + d.r;
+                    var sum = me is Wagon slow && (me.stuck > 1.5 || slow.Idle > 6) && body is Person || me is Person q && (q.Jammed > 3 || q.Pent > 12) && body is Wagon w && (w.Parked || (w.Still || w.stuck > 5) && (q.Jammed > 8 || q.Pent > 16)) ? from.core + d.core + (me is Wagon c && c.Idle > 8 ? -0.1 : me is Person stretto && (stretto.Jammed > 20 || stretto.Pent > 28) ? -0.2 /* chiuso da tempo tra il carro e un muro: meglio che si strusci fuori piuttosto che restarci per giorni */ : 0.06) : from.r + d.r;
                     if (dx >= sum || dx <= -sum || dz >= sum || dz <= -sum) continue;
                     var far = M.Hypot(dx, dz);
                     if (far >= sum) continue;

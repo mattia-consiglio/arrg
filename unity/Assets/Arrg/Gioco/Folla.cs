@@ -42,9 +42,24 @@ namespace Arrg.Gioco
         /// <summary>Sotto questa altezza sullo schermo (0-1) una cosa non fa più ombra.</summary>
         public float ombraMinima = 0.006f;
         /// <summary>Quanto si anticipa il passaggio ai modelli più semplici: 1 come consigliato da Blender.</summary>
-        public float dettaglio = 1;
+        public float dettaglio { get; private set; } = 1;
+        /// <summary>Il dettaglio scelto. Ci si arriva piano: con la vista ferma un gradino intero farebbe cambiare tutti i tetti nello stesso momento, mentre la vista si muove non si nota.</summary>
+        public float Dettaglio { set { dettaglioScelto = value; if (!deciso) (dettaglio, deciso) = (value, true); } }
+        float dettaglioScelto = 1, ultimaVisuale;
+        bool deciso;
+        Regole.Pt ultimoCentro;
+        public void Assesta(float dt, Regole.Pt centro)
+        {
+            var mossa = Mathf.Abs(visuale - ultimaVisuale) > visuale * .002f || Regole.M.Distance(centro, ultimoCentro) > visuale * .001f;
+            (ultimaVisuale, ultimoCentro) = (visuale, centro);
+            var passo = dt * (mossa ? .35f : .012f);
+            dettaglio = Mathf.MoveTowards(dettaglio, dettaglioScelto, passo);
+            alleggerito = Mathf.MoveTowards(alleggerito, alleggeritoScelto, passo);
+        }
         /// <summary>Quanto si toglie ai modelli quando il gioco rallenta, da 0 a 1: prima ai bordi dello schermo, poi via via fino al centro.</summary>
-        public float alleggerito;
+        public float alleggerito { get; private set; }
+        public float Alleggerito { set => alleggeritoScelto = value; }
+        float alleggeritoScelto;
         /// <summary>Per le misure: non si disegna nessun modello.</summary>
         public bool nascosta;
         /// <summary>Per le prove: se c'è, vi si scrive che cosa si disegna.</summary>
@@ -128,12 +143,13 @@ namespace Arrg.Gioco
         }
 
         /// <summary>Tante copie ferme dello stesso modello.</summary>
-        public void Aggiungi(Modello m, int livello, Matrix4x4[] molte)
+        public void Aggiungi(Modello m, int livello, Matrix4x4[] molte, int quante = int.MaxValue)
         {
+            quante = Mathf.Min(quante, molte.Length);
             var g = Prendi(m, livello, false);
-            Allarga(g, molte.Length);
+            Allarga(g, quante);
             var raggio = Raggio(m);
-            for (var i = 0; i < molte.Length; i++) if (Vede(molte[i], raggio)) g.dove[g.quante++] = molte[i];
+            for (var i = 0; i < quante; i++) if (Vede(molte[i], raggio)) g.dove[g.quante++] = molte[i];
         }
 
         public void Aggiungi(Modello m, in Matrix4x4 dove, float scala = 1)

@@ -38,7 +38,7 @@ Shader "Arrg/Scie" {
                 #endif
                 } else if (i.scia.w > .5) {
                     float via = u + mosso * .7, cresta = exp(-via * via * 5), rotta = .62 + .38 * cos(giro * 1.7 * i.corso.y + u * 2.4 + mosso * 2);
-                    c = Versante(Pendenza(cresta * .34 * i.corso.w, p)); c.a *= forza * (1 - smoothstep(.25, 1, eta)) * (1 - smoothstep(.7, 1, abs(u)));
+                    c = Versante(-3.4 * via * cresta * i.corso.w * Pendenza(u, p)); c.a *= forza * (1 - smoothstep(.25, 1, eta)) * (1 - smoothstep(.7, 1, abs(u)));
                     
                     half quanta = forza * cresta * (1.05 - eta * 2.6) * lerp(1, rotta, smoothstep(.02, .25, eta));
                 #if defined(_MARE_RICCO)

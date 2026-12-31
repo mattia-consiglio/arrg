@@ -255,7 +255,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .verticale .messaggio { max-width: 88%; }
 .verticale .assedio { top: 290px; }
 .verticale .bottino { right: 8px; top: 88px; }
-.verticale .catena { flex-wrap: nowrap; }
+.verticale .catena.ricetta { flex-wrap: nowrap; }
 .verticale .anello { flex-shrink: 1; min-width: 0; }
 .verticale .anello Label { white-space: normal; }
 .verticale .freccia { flex-shrink: 0; max-width: 74px; }

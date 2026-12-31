@@ -28,6 +28,12 @@ namespace Arrg.Regole.Isole
             double dx = p.x - spot.x, dz = p.z - spot.z, sin = Math.Sin(yaw), cos = Math.Cos(yaw), side = dx * cos - dz * sin, ahead = dx * sin + dz * cos;
             return Math.Abs(side) > 5.3 || ahead < -4 ? 0 : 0.27 * Math.Max(0, Math.Min(1, (5.51 - ahead) / 1.75));
         }
+        /// <summary>Sotto l'edificio, rampa compresa: lì non spunta erba.</summary>
+        public bool Covers(Pt p)
+        {
+            double dx = p.x - spot.x, dz = p.z - spot.z, sin = Math.Sin(yaw), cos = Math.Cos(yaw), side = dx * cos - dz * sin, ahead = dx * sin + dz * cos;
+            return Math.Abs(side) < 5.9 && ahead > -4.4 && ahead < (wide ? 5.8 : 4.8);
+        }
         /// <summary>Dentro le mura.</summary>
         public bool Within(Pt p)
         {
@@ -1298,7 +1304,7 @@ namespace Arrg.Regole.Isole
             var shore = Geo.ShoreDistance(only, p);
             if (shore > 6) return new Surface { y = -2, sand = 1, inland = -9 };
             var (inland, cliff) = Coast(x, z, shore);
-            if (inland < 0) return new Surface { y = Math.Max(-2, inland * Mix(0.42, 1.5, cliff)), sand = 1 - cliff, cliff = cliff, inland = inland };
+            if (inland < 0) return new Surface { y = Bank(x, z, Math.Max(-2, inland * Mix(0.42, 1.5, cliff))), sand = 1 - cliff, cliff = cliff, inland = inland };
 
             var wide = Beach * Mix(0.75 + Noise.At(x * 0.05, z * 0.05 + 30) * 0.8, 0.25, cliff);
             // La sabbia sale piano, poi un gradino di duna dove comincia l'erba.
@@ -1358,6 +1364,7 @@ namespace Arrg.Regole.Isole
                 if (back < 5 && aside < 3) y = Math.Min(y, Deck - 0.5 + 0.42 * Smooth(-0.9, 0.7, back) + Math.Max(0, back - 0.7) * 0.2 + aside * 0.45);
             }
 
+            y = Bank(x, z, y);
             var soil = 0.0;
             if (laneMap.TryGetValue(((int)Math.Floor(x / Patch), (int)Math.Floor(z / Patch)), out var near))
                 foreach (var lane in near)
@@ -1366,6 +1373,20 @@ namespace Arrg.Regole.Isole
                     if (d < lane.wide + 1.5) soil = Math.Max(soil, 1 - Smooth(lane.wide * 0.55, lane.wide + 0.9, d + (Noise.At(x * 0.8, z * 0.8) - 0.5) * 1.4));
                 }
             return new Surface { y = y, sand = (1 - Smooth(wide - 0.7, wide + 1, inland)) * (1 - cliff), soil = soil, cliff = cliff * (1 - Smooth(5, 9, inland)), inland = inland };
+        }
+        /// <summary>Dove la spiaggia è più bassa del pontile la sabbia ci sale contro, invece di lasciarne il capo per aria, anche se cade sul bagnasciuga. Vale a isola finita: non sposta niente di ciò che ci sta sopra.</summary>
+        double Bank(double x, double z, double y)
+        {
+            if (!built) return y;
+            foreach (var q in quarters)
+            {
+                double dx = q.port.dock.x - x, dz = q.port.dock.z - z;
+                if (Math.Abs(dx) > 24 || Math.Abs(dz) > 24) continue;
+                var back = dx * q.sin + dz * q.cos - 9 - Landing;
+                var aside = Math.Max(0, Math.Abs(dx * q.cos - dz * q.sin) - PierHalf - 0.3);
+                if (back > -3 && back < 5 && aside < 3) y = Math.Max(y, Deck - 0.1 - Math.Max(0, -0.2 - back) * 0.5 - Math.Max(0, back - 1) * 0.3 - aside * 0.5);
+            }
+            return y;
         }
         static readonly List<Quarter> none = new List<Quarter>();
 

@@ -36,7 +36,7 @@ namespace Arrg.Gioco
             internal Tela vicino, lontano;
             public Mesh magliaVicina, magliaLontana;
             public Bounds spazio;
-            public (Modello modello, Matrix4x4[] dove)[] cose, minute;
+            public (Modello modello, Matrix4x4[] dove)[] cose, minute, campi;
         }
 
         public readonly Island isola;
@@ -206,15 +206,16 @@ namespace Arrg.Gioco
 
         void Ordina(Casella c, List<(string nome, Matrix4x4 dove, bool minuta, int pianta)> lista)
         {
-            (Modello, Matrix4x4[])[] Di(bool minute)
+            (Modello, Matrix4x4[])[] Di(bool minute, bool campo = false)
             {
                 var file = new List<(Modello, Matrix4x4[])>();
                 if (lista == null) return file.ToArray();
-                foreach (var g in lista.Where(l => l.minuta == minute).GroupBy(l => l.nome))
+                foreach (var g in lista.Where(l => l.minuta == minute && l.pianta >= 0 == campo).GroupBy(l => l.nome))
                 {
                     var m = catalogo.Cerca(g.Key);
                     if (m == null) continue;
-                    var tutte = g.ToArray();
+                    // Mescolate: allontanandosi se ne disegnano sempre meno, un po' dappertutto e non da un lato.
+                    var tutte = minute && !campo ? g.OrderBy(l => Noise.Hash(l.dove.m03 * 7.3, l.dove.m23 * 5.1)).ToArray() : g.ToArray();
                     var fila = tutte.Select(l => l.dove).ToArray();
                     for (var i = 0; i < tutte.Length; i++) if (tutte[i].pianta >= 0) piante[tutte[i].pianta] = (fila, i, tutte[i].dove);
                     file.Add((m, fila));
@@ -223,6 +224,7 @@ namespace Arrg.Gioco
             }
             c.cose = Di(false);
             c.minute = Di(true);
+            c.campi = Di(true, true);
         }
 
         // Quanto deve salire il mare in più, rispetto alla sabbia di quel punto, per arrivarci: zero su una spiaggia, l'altezza del dosso in una conca riparata.
@@ -337,7 +339,7 @@ namespace Arrg.Gioco
             double px = x + (Noise.Hash(x * 10, z * 10, 1) - 0.5) * passo, pz = z + (Noise.Hash(x * 10, z * 10, 2) - 0.5) * passo, giro = Noise.Hash(x * 10, z * 10, 3) * M.TAU, quale = Noise.Hash(x * 10, z * 10, 4), taglia = Noise.Hash(x * 10, z * 10, 5);
             if (s.y > 0.6 && s.y < 12 && s.sand < 0.3 && s.soil < 0.3 && roccia < 0.3)
             {
-                if (sorte < 0.26 && terra.obstacles != null && !terra.obstacles.Hit(px, pz, 0.15) && Regge(s, px, pz)) metti("natura/ciuffo" + (1 + (int)(quale * 5)), px, terra.At(px, pz).y - 0.02, pz, giro, 0.8 + taglia * 0.7, 1, true);
+                if (sorte < 0.26 && terra.obstacles != null && !terra.obstacles.Hit(px, pz, 0.15) && !terra.quarters.Exists(q => q.depot != null && q.depot.Covers(new Pt(px, pz))) && Regge(s, px, pz)) metti("natura/ciuffo" + (1 + (int)(quale * 5)), px, terra.At(px, pz).y - 0.02, pz, giro, 0.8 + taglia * 0.7, 1, true);
             }
             else if (s.sand > 0.8 && s.y > 0.35 && sorte < 0.045) metti("natura/riva" + (1 + (int)(quale * 4)), px, terra.At(px, pz).y, pz, giro, 0.7 + taglia * 0.5, 1, true);
             else if (s.cliff > 0.45 && Math.Abs(s.inland) < 1.6 && sorte < 0.16)

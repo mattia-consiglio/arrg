@@ -113,10 +113,10 @@ namespace Arrg.Gioco
             var materia = prima != null && prima.from.Length == 0;
             return D("colonna",
                 p.pace < 1 ? Notte() : null,
-                prima == null ? null : D("catena", Tutti(Entrano(prima, null)), materia ? null : Freccia(Ricetta(prima), Ferma(prima) == null),
+                prima == null ? null : D("catena ricetta", Tutti(Entrano(prima, null)), materia ? null : Freccia(Ricetta(prima), Ferma(prima) == null),
                     Anello(p, prima.good, (Data.Of(prima.good).workshop ?? "Lavorazione") + (mio ? $" · Liv {p.Level(WorksId.Work)}" : ""), Ferma(prima) is Good m ? $"ferma, manca {Piccolo(m)}" : pieno && materia ? "ferma, magazzino pieno" : Fa(prima), Ferma(prima) != null || pieno && materia, apre),
                     unita ? Seconda() : null),
-                poi != null && !unita ? D("catena", Seconda()) : null,
+                poi != null && !unita ? D("catena ricetta", Seconda()) : null,
                 Tutti(conto.Where(b => mio && b.used > 0 && b.made > 0).Select(b => T($"{Pezzi.Nome(b.good)}: {Decimale(b.made)} al minuto, {Decimale(b.used)} si lavorano qui, {(b.left > .05 ? $"{Decimale(b.left)} restano da spedire" : "non ne avanza")}.", "nota"))));
         }
 

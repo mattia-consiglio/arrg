@@ -75,7 +75,7 @@ namespace Arrg.Gioco
         /// <summary>Le scelte sono cambiate, o la partita comincia: si rimette tutto in opera.</summary>
         public void Prepara(Scelte s, Partita p)
         {
-            if (s.tutto != Insieme.Automatica) { (tuner, fatta) = (null, null); p.folla.alleggerito = 0; s.Metti(p, 0, s.Ritmo); return; }
+            if (s.tutto != Insieme.Automatica) { (tuner, fatta) = (null, null); p.folla.Alleggerito = 0; s.Metti(p, 0, s.Ritmo); return; }
             var questa = $"{s.risparmio} {s.Ritmo} {s.minimo} {s.puntiMinimi}";
             // Cambiare il volume non deve far ricominciare la ricerca.
             if (questa != fatta)
@@ -95,7 +95,7 @@ namespace Arrg.Gioco
             var v = g.voci.Copia();
             // Il resto delle impostazioni è quello di adesso, non di quando la scala è stata costruita.
             (v.musica, v.suoni, v.musicaAccesa, v.suoniAccesi, v.centra) = (s.musica, s.suoni, s.musicaAccesa, s.suoniAccesi, s.centra);
-            p.folla.alleggerito = g.modelli;
+            p.folla.Alleggerito = g.modelli;
             v.Metti(p, g.punti, s.Ritmo);
         }
 
@@ -103,7 +103,7 @@ namespace Arrg.Gioco
         {
             if ((guarda -= dt) <= 0) { guarda = 10; Calore = Caldo(); }
             Carica(dt, s);
-            if (Opzioni.Ha("alleggerito")) { p.folla.alleggerito = Opzioni.Numero("alleggerito", 0) / 100f; return; }
+            if (Opzioni.Ha("alleggerito")) { p.folla.Alleggerito = Opzioni.Numero("alleggerito", 0) / 100f; return; }
             // Il risparmio resta sul gradino più leggero: risalire consumerebbe.
             if (tuner == null || s.risparmio || p.ferma || Opzioni.Ha("foto")) return;
             FrameTimingManager.CaptureFrameTimings();
