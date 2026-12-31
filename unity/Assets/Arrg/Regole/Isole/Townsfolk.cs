@@ -161,16 +161,17 @@ namespace Arrg.Regole.Isole
                 if (good == Good.Ingot) Smelt(site, raw, false);
                 else
                 {
+                    for (var i = 0; i < 3; i++) served.Add(Front(0.55 - i * 0.95, 6.4));
                     AddBench(Front(3.4, 6), good, false);
                     AddBench(Front(-5, 6.4), good, false);
-                    for (var i = 0; i < 3; i++) { var k = i; Hire(me => Supply(me, Front(0.6 + k * 0.95, 6.4), Front(0.6, 0), raw, good, false)); }
+                    for (var i = 0; i < 3; i++) { var k = i; Hire(me => Supply(me, Front(0.55 - k * 0.95, 6.4), Front(0.6, 0), raw, good, false), Trade.None, false); }
                 }
             }
             else if (work == Work.Lighthouse)
             {
                 Hire(me => Stand(me, Gesture.Broom, Ashore(Land.Facing(site, port.dockHeading, 2, 4), site), site, false, false, Dust));
                 var mill = quarter.Mill;
-                if (good != null) for (var i = 0; i < 3; i++) { var k = i; Hire(me => Supply(me, Land.Facing(mill, Door(Good.Flour), k - 1, 4.4), mill, port.turns == null ? new Good[0] : new[] { port.turns.from }, good, false)); }
+                if (good != null) for (var i = 0; i < 3; i++) { var k = i; Hire(me => Supply(me, Land.Facing(mill, Door(Good.Flour), k - 1, 4.4), mill, port.turns == null ? new Good[0] : new[] { port.turns.from }, good, false), Trade.None, false); }
             }
             if (quarter.annex != null && port.step != null)
             {
@@ -181,7 +182,8 @@ namespace Arrg.Regole.Isole
                 if (to == Good.Ingot && built) Smelt(quarter.annex.spot, raw, true);
                 else
                 {
-                    for (var i = 0; i < 2; i++) { var k = i; Hire(me => Supply(me, By(0.6 + k * 1.0, 6), quarter.annex.spot, raw, to, true)); }
+                    for (var i = 0; i < 2; i++) { var k = i; Hire(me => Supply(me, By(0.6 + k * 1.0, 6), quarter.annex.spot, raw, to, true), Trade.None, false); }
+                    served.Add(By(0.6, 6)); served.Add(By(1.6, 6));
                     if (built) AddBench(By(-2.8, 6), to, true);
                 }
             }
@@ -557,6 +559,8 @@ namespace Arrg.Regole.Isole
             return !Threshold(spot) && !Threshold(work) && land.Free(spot) && !land.OnRoad(spot, 3) && !land.OnRoad(work, 3) && !land.obstacles.Hit(work.x, work.z, room) && Firm(work) && Firm(spot) && Math.Abs(land.Ground(work) - land.Ground(spot)) < 0.3;
         }
 
+        /// <summary>Dove si posano i carichi davanti a una bottega: chi sega sta più in là, o chi arriva gli finisce addosso.</summary>
+        readonly List<Pt> served = new List<Pt>();
         /// <summary>Un artigiano al suo banco, di fianco alla bottega: chi lavora il legno sega, gli altri battono sull'incudine.</summary>
         void AddBench(Pt spot, Good? makes, bool step)
         {
@@ -594,6 +598,7 @@ namespace Arrg.Regole.Isole
                     {
                         var spot = new Pt(near.x + Math.Sin(k * 0.628) * r, near.z + Math.Cos(k * 0.628) * r);
                         var turn = yaw + t * Math.PI / 2;
+                        if (served.Exists(p => M.Distance(p, spot) < 1.9 || M.Distance(p, Land.Facing(spot, turn, 0, 1.3)) < 2.2)) continue;
                         if (!Solid(spot) || Narrow(spot) || Narrow(Land.Facing(spot, turn, 0, 1.3)) || !Fits(spot, turn, 1.3, 0.95) || land.Ground(spot) < dry || land.Ground(Land.Facing(spot, turn, 0, 1.3)) < dry) continue;
                         Hire(me => Stand(me, Gesture.Saw, spot, Land.Facing(spot, turn, 0, 2), step, job, Splinters), Trade.Rough);
                         return;
@@ -1367,7 +1372,9 @@ namespace Arrg.Regole.Isole
             // Se il posto è occupato si aspetta invece di lavorare storti.
             if (M.Distance(me.At, spot) > 0.35) { yield return Act.Do(Gesture.Wait, 2, face); yield break; }
             yield return Act.Do(gesture, 8 + me.luck * 9, face, chips);
-            yield return Act.Do(Gesture.Wait, 2 + me.luck * 2, face);
+            // Se qualcuno non riesce a passare si mette via l'attrezzo e gli si fa posto.
+            var blocked = people.Exists(p => p != me && !p.hidden && (p.Pent > 10 || p.Jammed > 10) && M.Distance(p.At, me.At) < 5);
+            yield return blocked ? Act.Do(Gesture.Wait, 4, face) : Act.Breath(gesture, 2 + me.luck * 2, face);
         }
 
         /// <summary>Toglie dalle forme i lingotti freddi e li accatasta sotto la tettoia.</summary>

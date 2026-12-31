@@ -134,7 +134,15 @@ namespace Arrg.Gioco
                 var svolta = dt > 0 ? Mathf.Sin((float)nave.heading - m.rotta) / dt : 0;
                 m.rotta = (float)nave.heading;
                 var (lungo, largo) = Ingombro(nave, modello, scala);
-                acqua.Scafo(nave.At, nave.heading, lungo, largo, (float)nave.speed / 8, m.fase % 20, m.visibile * sulMare, nave.IsBeast ? 0 : Mathf.Max(0, (float)nave.speed));
+                // Un mostro che attacca si sposta dal suo punto e smuove molta più acqua: la schiuma sta attorno al corpo.
+                if (nave.IsBeast)
+                {
+                    var lotta = m.secondi > 0;
+                    double gira = nave.heading + m.volge;
+                    var (lunga, mezza, dietro) = Pelo(nave, scala, lungo, largo, lotta);
+                    acqua.Scafo(new Pt(nave.x + Math.Sin(gira) * (m.avanti - dietro), nave.z + Math.Cos(gira) * (m.avanti - dietro)), gira, lunga, mezza, Mathf.Max((float)nave.speed / 8, lotta ? .32f : .2f), m.fase % 20, m.visibile * sulMare);
+                }
+                else acqua.Scafo(nave.At, nave.heading, lungo, largo, (float)nave.speed / 8, m.fase % 20, m.visibile * sulMare, Mathf.Max(0, (float)nave.speed));
                 acqua.Segui(nave.id, nave.At, nave.heading, Mathf.Max(0, (float)nave.speed), lungo, largo, m.visibile);
                 var vicino = vista.Mappa < .5f && vista.Inquadra(nave.At);
                 if (nave.IsBeast) { Nuota(nave, modello, m, scala, dt, svolta, folla, acqua, cielo, vicino); continue; }
@@ -160,7 +168,9 @@ namespace Arrg.Gioco
         static bool Corre(Style s) => s == Style.Ram || s == Style.Bite;
 
         /// <summary>Quanto sta sott'acqua un mostro che nuota: dello squalo si vedono le pinne, il dorso e la testa. Per mordere viene su.</summary>
-        public static float Sotto(Modello m) => m.nome == "mostri/squalo1" ? 1.7f : m.nome == "mostri/squalo_colpo" ? 1.45f : 0;
+        public static float Sotto(Modello m) => m.nome == "mostri/squalo1" ? 1.7f : m.nome == "mostri/squalo_colpo" ? 2.3f : m.nome.StartsWith("mostri/pescatrice") ? 3.6f : 0;
+        /// <summary>Quanto è lungo e largo un corpo a pelo d'acqua, e quanto sta indietro rispetto al suo punto. I tentacoli non contano.</summary>
+        static (float lungo, float mezzo, float dietro) Pelo(Ship nave, float scala, float lungo, float largo, bool lotta) => nave.category == Category.Shark ? (scala * (lotta ? 12 : 16), scala * 2.1f, scala * (lotta ? 5 : 2.5f)) : nave.category == Category.Angler ? (scala * 17, scala * 4.7f, scala * 1.5f) : (lungo * 1.15f, largo * 1.2f, 0);
         void Nuota(Ship nave, Modello modello, Moto m, float scala, float dt, float svolta, Folla folla, Acqua acqua, Cielo cielo, bool vicino)
         {
             var t = ora + m.fase;

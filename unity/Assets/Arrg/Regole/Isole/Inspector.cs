@@ -147,6 +147,11 @@ namespace Arrg.Regole.Isole
                     Say(Flaw.Kind.Buried, hits[(from + to) / 2].at, $"un sentiero passa per {(to - from) * 0.2:0.0} metri sotto {Called(p)}" + (System.Environment.GetEnvironmentVariable("DOVE") == null ? "" : $" [largo {wide}, {path.Count} punti, lungo {hits.Count * .2:0.0}, da {from * .2:0.0} a {to * .2:0.0}, lontano dal centro {hits.Skip(from).Take(to - from + 1).Min(h => M.Distance(h.at, p.At)):0.0}, capi {M.Distance(path[0], p.At):0.0} {M.Distance(path[path.Count - 1], p.At):0.0} {p.model}]"));
                 }
             foreach (var p in built) Entrance(p, built, Say);
+            // Solo sulle isole nuove: su quelle di prima farebbe scegliere un'altra disposizione, e le partite cominciate cambierebbero.
+            foreach (var p in built)
+                if (land.Stowed && p.model.Contains("mulino"))
+                    foreach (var o in built)
+                        if (o != p && Mill.Sweeps(new Block(p.model, p.At, p.yaw), new Block(o.model, o.At, o.yaw), 0.1)) Say(Flaw.Kind.Overlap, p.At, $"le pale del mulino toccano {Called(o)}");
             Passable(land, Say);
             // Senza una strada si è uniti solo se si passa per un altro paese.
             var joined = new HashSet<Quarter>(land.quarters.Take(1));

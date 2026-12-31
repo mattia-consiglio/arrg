@@ -153,8 +153,8 @@ namespace Arrg.Gioco
         }
 
         void Compiuta(string id) { feste.Add(id); esci = schedaAperta(); }
-        /// <summary>Si annuncia quando non copre un combattimento o un'altra festa.</summary>
-        bool PuoFesteggiare => livelloNuovo == null && vittoria == null && lontano == null && gioco.Player != null && !gioco.InBattle;
+        /// <summary>Si annuncia quando non copre un combattimento, una scheda, la mappa o un'altra festa: finché aspetta, il suo tempo non passa.</summary>
+        bool PuoFesteggiare => livelloNuovo == null && vittoria == null && lontano == null && gioco.Player != null && !gioco.InBattle && !schedaAperta() && InModifica == null && !vista.mappa;
         public Mission Festa => festaResta > 0 && PuoFesteggiare && feste.Count > 0 && !gioco.missions.log.claimed.Contains(feste[0]) ? Missions.By(feste[0]) : null;
         /// <summary>Per le foto: annuncia una missione anche se non è compiuta.</summary>
         public void ProvaFesta(string id) { ChiudiFesta(); feste.Insert(0, id); festaResta = SecondiFesta; }

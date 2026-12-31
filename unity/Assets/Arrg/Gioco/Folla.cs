@@ -122,6 +122,8 @@ namespace Arrg.Gioco
             var bordo = Mathf.Clamp01(Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.y)));
             return Mathf.Lerp(1, .4f, 2 * alleggerito - (1 - bordo));
         }
+        /// <summary>Quanto è vicino quel punto, senza contare ciò che si toglie per alleggerire: decide se una cosa si vede. Ciuffi e cespugli diventano più semplici, ma non spariscono sotto gli occhi.</summary>
+        public float Vicino(Vector3 qui) => campoA != null ? visuale / campoA(Vector3.Distance(qui, da)) : 1;
 
         Gruppo Prendi(Modello m, int livello, bool speciale)
         {

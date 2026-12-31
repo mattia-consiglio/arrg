@@ -83,6 +83,25 @@ namespace Arrg.Regole.Isole
     }
 
     /// <summary>Un edificio al suo posto.</summary>
+    /// <summary>Le pale di un mulino girano davanti alla facciata, più larghe della torre: di fianco non ci sta un tetto.</summary>
+    public static class Mill
+    {
+        /// <summary>Quanto sono lunghe, e a che distanza dal centro del mulino girano.</summary>
+        const double Blade = 4.7, Ahead = 2.35;
+        public static bool Sweeps(Block mill, Block other, double room = 0.5)
+        {
+            if (!mill.model.Contains("mulino") || Sight.Tall(other.model) <= 1 || M.Distance(mill.at, other.at) > other.plan.reach + Blade + Ahead + room) return false;
+            double sin = Math.Sin(mill.yaw), cos = Math.Cos(mill.yaw);
+            foreach (var cell in other.plan.cells)
+            {
+                var p = other.World(cell);
+                double dx = p.x - mill.at.x, dz = p.z - mill.at.z;
+                if (Math.Abs(dx * cos - dz * sin) < Blade + room && Math.Abs(dx * sin + dz * cos - Ahead) < 0.35 + room) return true;
+            }
+            return false;
+        }
+    }
+
     public sealed class Block
     {
         public readonly Plan plan;

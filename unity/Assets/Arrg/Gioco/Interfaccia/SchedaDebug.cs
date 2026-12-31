@@ -63,7 +63,7 @@ namespace Arrg.Gioco
             if (qui) yield return D("piegato", dentro()).Chiave("piegato " + id);
         }
 
-        static Nodo Tasti(params Nodo[] tasti) => D("pulsanti", tasti);
+        static Nodo Tasti(params Nodo[] tasti) => D(tasti.Length > 4 ? "pulsanti tanti" : "pulsanti", tasti);
         static Nodo Tasto(string nome, Action act, bool acceso = false) => B(acceso ? "acceso" : "", act, T(nome));
 
         void Aiuta(Func<Trials, Trials> cambia) => gioco.SetTrials(cambia(gioco.Trials));

@@ -47,6 +47,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .acceso Label { color: #fff1c9; }
 .quadro { width: 44px; height: 44px; padding: 0; }
 .quadro > .icona { margin: 0; }
+.quadro.posto { margin: 2px; }
 .segno { width: 38px; min-height: 38px; height: 38px; }
 .chiudi { margin-left: 6px; }
 .testata > .chiudi { margin-left: auto; }
@@ -215,7 +216,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .vita > * { height: 100%; background-color: #61c15b; }
 .nemica .vita > * { background-color: #e2553f; }
 .nemica .cartello-nome { color: #ffb9a6; }
-.arrabbiata .cartello-nome { color: #ff7a5c; }
+.arrabbiata .cartello-nome { color: #ffc4b0; font-size: 14px; }
 .mia .cartello-nome { color: #a8f0c0; }
 .in-mappa .vita { display: none; }
 .cartello.in-mappa { top: 0; justify-content: flex-start; padding-top: 0; }
@@ -373,6 +374,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .numeri-isole > .pulsante { margin: 2px 1px; min-height: 38px; padding: 2px 5px; }
 .pulsanti { flex-direction: row; flex-wrap: wrap; }
 .voce > .pulsanti { flex-shrink: 0; flex-wrap: nowrap; }
+.voce > .pulsanti.tanti { flex-shrink: 1; flex-wrap: wrap; }
 .pulsanti > .pulsante { margin: 2px; min-height: 38px; padding: 2px 10px; }
 .scheda.isola .a-capo > .nome { min-width: 170px; }
 .alla-rovescia { position: absolute; left: 0; right: 0; top: 18%; align-items: center; }

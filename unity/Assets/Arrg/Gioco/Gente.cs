@@ -273,8 +273,9 @@ namespace Arrg.Gioco
             switch (p.load.hold)
             {
                 case Hold.Head: return (p.woman ? "portatrice" : "cassa", p.phase);
-                case Hold.Shoulder: return ("sacco", p.phase);
-                case Hold.Yoke: return ("giogo", p.phase);
+                // Il sacco e il giogo li hanno solo i modelli degli uomini: una donna che li prendesse cambierebbe persona.
+                case Hold.Shoulder: return (p.woman ? "portatrice" : "sacco", p.phase);
+                case Hold.Yoke: return (p.woman ? "portatrice" : "giogo", p.phase);
                 case Hold.Arms: return ("cassa", p.phase);
             }
             return (p.Child ? "bambino" : lanterna ? "lanternaio" : p.woman ? "donna" : "lavoratore", p.phase);

@@ -169,8 +169,7 @@ namespace Arrg.Gioco
             if (aperto == Pannello.Porto && (luogo == null || mondo.PortBy(luogo)?.owner != Owner.Player) || (aperto == Pannello.Nave || aperto == Pannello.Munizioni) && io == null) Chiudi();
             var libero = aperto == Pannello.Niente && s.InModifica == null;
             var scelta = mondo.ShipBy(partita.scelta);
-            // La festa aspetta che si chiuda la scheda aperta: sopra coprirebbe testi e pulsanti.
-            var festa = aperto == Pannello.Niente && s.InModifica == null ? s.Festa : null;
+            var festa = s.Festa;
             return new[]
             {
                 Stato(),
@@ -370,7 +369,7 @@ namespace Arrg.Gioco
                 Quadro("port", () => { if (gioco.OwnPorts.Count > 1) { strade = gioco.Harbours(); Apri(Pannello.Porti); } else s.ACasa(); }, aperto == Pannello.Porti),
                 Quadro("settings", () => Apri(Pannello.Impostazioni), aperto == Pannello.Impostazioni),
                 partita.scelte.debug || Banco.inProva ? Quadro("bench", () => Apri(Pannello.Debug), aperto == Pannello.Debug).Guida("strumento debug") : null,
-                !s.vista.segue || s.vista.guardata != null || s.vista.mappa ? Quadro("center", s.Centra) : null);
+                !s.vista.segue || s.vista.guardata != null || s.vista.mappa ? Quadro("center", s.Centra) : D("quadro posto")); // il posto resta: comparendo sposterebbe gli altri sotto le dita
         }
 
         Nodo[] Messaggi() => new[]

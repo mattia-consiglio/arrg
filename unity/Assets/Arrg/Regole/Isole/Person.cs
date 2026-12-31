@@ -47,6 +47,8 @@ namespace Arrg.Regole.Isole
         public bool firm;
         /// <summary>Calata la sera si lascia a metà: camminare verso il lavoro, aspettare, lavorare all'aperto. Non chi è dentro una porta, una galleria o su un molo.</summary>
         internal bool loose, sought;
+        /// <summary>Riprende fiato con l'attrezzo in mano: finisce il colpo e resta così, invece di cambiare posa.</summary>
+        internal bool pause;
         /// <summary>A quanti metri dal punto si è già arrivati: chi si mette in fila non deve sgomitare per il posto esatto.</summary>
         internal double near;
         /// <summary>Quanti metri si sono fatti lungo una linea.</summary>
@@ -62,6 +64,7 @@ namespace Arrg.Regole.Isole
         public static Act Along(double pace, params Pt[] line) => new Act { kind = Kind.Along, along = new List<Pt>(line), pace = pace };
         public static Act File(double pace, params Pt[] line) => new Act { kind = Kind.Along, along = new List<Pt>(line), pace = pace, file = true };
         public static Act Do(Gesture gesture, double secs, Pt? face = null, int chips = -1, bool firm = false) => new Act { kind = Kind.Do, gesture = gesture, secs = secs, face = face, chips = chips, firm = firm };
+        internal static Act Breath(Gesture gesture, double secs, Pt? face) => new Act { kind = Kind.Do, gesture = gesture, secs = secs, face = face, pause = true };
         public static Act Inside(double secs, Func<bool> until = null) => new Act { kind = Kind.Inside, secs = secs, until = until };
     }
 
@@ -231,7 +234,8 @@ namespace Arrg.Regole.Isole
             var crowd = ground.Crowd;
             // Con qualcuno sotto l'attrezzo ci si ferma, e si riprende quando è passato.
             var held = now.kind == Act.Kind.Do && sweep.r > 0 && crowd.Crossed(this);
-            if (gesture != Gesture.None && !held) beat += dt * ((gesture == Gesture.Lift || gesture == Gesture.Drop) && now.secs > 0 ? 0.5 / now.secs : Beats(gesture));
+            if (now.pause && gesture == now.gesture) beat = Math.Min(Math.Max(beat, Math.Ceiling(beat - Blow - 1e-6) + Blow), beat + dt * Beats(gesture));
+            else if (gesture != Gesture.None && !held) beat += dt * ((gesture == Gesture.Lift || gesture == Gesture.Drop) && now.secs > 0 ? 0.5 / now.secs : Beats(gesture));
             // Le schegge saltano quando l'attrezzo arriva giù; la polvere e l'acqua di continuo.
             if (chip != null && !held && now.chips >= 0)
             {

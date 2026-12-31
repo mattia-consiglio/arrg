@@ -265,9 +265,10 @@ namespace Arrg.Gioco
                         var maglia = campo < 150 ? c.magliaVicina : c.magliaLontana;
                         if (maglia && !Giro.SenzaTerra) Graphics.RenderMesh(new RenderParams(Catalogo.Unico.terreno) { receiveShadows = true, shadowCastingMode = campo < 190 ? ShadowCastingMode.On : ShadowCastingMode.Off }, maglia, 0, Matrix4x4.identity);
                         // Un riquadro conta per il suo punto più vicino al centro: si alleggerisce solo se sta tutto verso il bordo.
-                        var resta = folla.Resta(c.spazio.ClosestPoint(vista.libera ? occhio : mezzo));
-                        foreach (var (modello, dove) in c.cose) if (!folla.Sparito(modello, 1, resta)) folla.Aggiungi(modello, folla.Livello(modello, 1, resta), dove);
-                        if (fitte > 0) foreach (var (modello, dove) in c.minute) if (!folla.Sparito(modello, 1, resta)) folla.Aggiungi(modello, folla.Livello(modello, 1, resta), dove, Mathf.CeilToInt(dove.Length * fitte));
+                        var punto = c.spazio.ClosestPoint(vista.libera ? occhio : mezzo);
+                        float resta = folla.Resta(punto), vicino = folla.Vicino(punto);
+                        foreach (var (modello, dove) in c.cose) if (!folla.Sparito(modello, 1, vicino)) folla.Aggiungi(modello, folla.Livello(modello, 1, resta), dove);
+                        if (fitte > 0) foreach (var (modello, dove) in c.minute) if (!folla.Sparito(modello, 1, vicino)) folla.Aggiungi(modello, folla.Livello(modello, 1, resta), dove, Mathf.CeilToInt(dove.Length * fitte));
                         // I campi invece restano finché si distinguono: un contadino che miete un prato vuoto non ha senso.
                         if (campo < 420) foreach (var (modello, dove) in c.campi) folla.Aggiungi(modello, folla.Livello(modello, 1, resta), dove);
                     }

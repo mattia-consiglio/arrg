@@ -571,6 +571,7 @@ namespace Arrg.Regole.Isole
             var open = yards.Where(c => M.Hypot(c.x - b.at.x, c.z - b.at.z) < c.r + b.plan.reach).ToList();
             var paths = lanes.Concat(quarters.SelectMany(StreetOf)).Where(l => ToLane(l, b.at) < b.plan.reach + l.wide + 1).ToList();
             var sown = fields.Where(f => M.Distance(f.middle, b.at) < b.plan.reach + 11).ToList();
+            if (Stowed && bodies.Exists(o => Mill.Sweeps(o, b) || Mill.Sweeps(b, o))) return false;
             foreach (var cell in b.plan.cells)
             {
                 var p = b.World(cell);
@@ -1471,7 +1472,7 @@ namespace Arrg.Regole.Isole
                     {
                         var seed = Hash(n++, 8);
                         var stump = Add("natura/ceppo1", p, seed * 97, 0.7, 0.3, PropKind.Stump);
-                        if (stump != null) { stump.small = true; stump.trunk = 0.5; stump.scale = 0.9 + Hash(seed * 1e5, 12) * 0.4; }
+                        if (stump != null) { stump.small = true; stump.trunk = 0.5; stump.scale = 0.9 + Hash(seed * 1e5, 12) * 0.4; stump.y = Rooted(p, stump.y, stump.scale * 0.8); }
                     }
                     break;
                 case Work.Spring: Add("edifici/fonte1", q.site, q.yaw, 6, 0.12, PropKind.Work, q.port); break;
@@ -1527,13 +1528,16 @@ namespace Arrg.Regole.Isole
                     var seed = Hash(cx, cz, 3);
                     if (luck < tree && slope < 0.75)
                     {
+                        // Sul ciglio di una scarpata le radici resterebbero per aria.
+                        var root = Rooted(p, s.y, 1.1);
+                        if (Stowed && root < s.y - 0.7) continue;
                         var kind = s.inland < 9 || (island.biome == Biome.Farm && seed < 0.35) || (island.biome == Biome.Rock && seed < 0.6) ? "palma"
                             : island.biome == Biome.Mountain || (island.biome == Biome.Forest && Noise.At(cx * 0.07, cz * 0.07) > 0.5) ? (Hash(cx, cz, 4) < 0.55 ? "abete" : "pino") : "latifoglia";
                         var palm = kind == "palma";
                         var kinds = kind == "pino" ? 2 : 3;
                         props.Add(new Prop
                         {
-                            model = "natura/" + kind + (1 + (int)(Hash(seed * 1e4, 2) * kinds)), x = p.x, y = s.y, z = p.z, yaw = seed * M.TAU, scale = 0.82 + Hash(seed * 1e4, 1) * 0.42,
+                            model = "natura/" + kind + (1 + (int)(Hash(seed * 1e4, 2) * kinds)), x = p.x, y = Math.Max(root, s.y - 0.35), z = p.z, yaw = seed * M.TAU, scale = 0.82 + Hash(seed * 1e4, 1) * 0.42,
                             shadeR = palm ? 1.5 : 2.3, shadeK = palm ? 0.3 : 0.5, trunk = kind == "abete" ? 0.8 : 0.34, tall = 0.86 + Hash(seed * 1e4, 3) * 0.28,
                         });
                         planted.Add(p);
