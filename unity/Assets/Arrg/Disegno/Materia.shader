@@ -56,6 +56,9 @@ Shader "Arrg/Materia" {
             #endif
             #if defined(_COTTA) || defined(_COTTAVELO)
                 { // un mostro con le sue immagini: colore, rilievo e finitura sono già lì, restano i riflessi e la trasparenza
+                    if (i.k.y > 5.5) { // l'occhio e l'esca splendono da soli: più pieni di fronte, più scuri sull'orlo
+                        half dritto = saturate(dot(normalize(i.n), normalize(GetWorldSpaceViewDir(i.ws)))); return half4(Vela(i.c.rgb * (.35 + .65 * dritto) * lerp(1.1, 1.9, _Buio), i.ws), 1);
+                    }
                     SurfaceData s = (SurfaceData)0; s.normalTS = half3(0, 0, 1);
                     half4 tinta = SAMPLE_TEXTURE2D_BIAS(_CottaColore, sampler_CottaColore, i.uv.xy, GRANA), orm = SAMPLE_TEXTURE2D_BIAS(_CottaOrm, sampler_CottaColore, i.uv.xy, GRANA);
                     s.albedo = tinta.rgb; s.occlusion = orm.r; s.smoothness = 1 - orm.g; s.alpha = 1;
@@ -65,6 +68,8 @@ Shader "Arrg/Materia" {
                     #endif
                     InputData d = Punto(i.ws, i.cs, nw); Light sole = GetMainLight(d.shadowCoord);
                     s.emission = s.albedo * sole.color * saturate(dot(-nw, sole.direction)) * orm.b * .65 * sole.shadowAttenuation + tinta.rgb * orm.a * 2; // la luce che lo attraversa, e quella che manda
+                    half lume = -1 - i.uv.z; // la medusa di notte brilla dalle strisce chiare
+                    if (lume > .001) s.emission += lerp(half3(.008, .1, .6), half3(.11, .56, 1), lume) * (.022 + 1.35 * lume) * _Buio;
                     #if defined(_COTTAVELO)
                     s.alpha = tinta.a;
                     #endif

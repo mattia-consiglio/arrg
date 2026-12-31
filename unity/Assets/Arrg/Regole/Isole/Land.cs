@@ -28,6 +28,12 @@ namespace Arrg.Regole.Isole
             double dx = p.x - spot.x, dz = p.z - spot.z, sin = Math.Sin(yaw), cos = Math.Cos(yaw), side = dx * cos - dz * sin, ahead = dx * sin + dz * cos;
             return Math.Abs(side) > 5.3 || ahead < -4 ? 0 : 0.27 * Math.Max(0, Math.Min(1, (5.51 - ahead) / 1.75));
         }
+        /// <summary>Dentro le mura.</summary>
+        public bool Within(Pt p)
+        {
+            double dx = p.x - spot.x, dz = p.z - spot.z, sin = Math.Sin(yaw), cos = Math.Cos(yaw), side = dx * cos - dz * sin, ahead = dx * sin + dz * cos;
+            return wide ? Math.Abs(side) < 5.6 && Math.Abs(ahead) < 4.4 : Math.Abs(side) < 3 && Math.Abs(ahead) < 3;
+        }
         /// <summary>Davanti alla porta carraia: lì non ci si ferma e non si fa la fila.</summary>
         public bool Apron(Pt p, double room = 0)
         {

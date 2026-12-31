@@ -18,7 +18,7 @@ namespace Arrg.Officina
     /// Legge i .glb di Blender. Ogni nodo "_LOD0/1/2" diventa una maglia con al massimo cinque pezzi: tutte le materie
     /// opache stanno in uno solo, perché il numero della materia è scritto in ogni punto. X e V si capovolgono.
     /// </summary>
-    [ScriptedImporter(18, "glb")]
+    [ScriptedImporter(19, "glb")]
     public sealed class GlbImporter : ScriptedImporter
     {
         const float Casella = 0.25f, Basso = 0.35f, Alto = 1.7f;
@@ -148,6 +148,8 @@ namespace Arrg.Officina
                 else if (nomeMateria == "Osso") { strato = 29; pelle = 5; }
                 else throw new Exception("materia sconosciuta " + nomeMateria);
                 if (cotta && materia == Materia.Solido) materia = Materia.Cotta;
+                // Occhi ed esche dei mostri splendono da soli, di giorno e di notte, con il colore dei loro punti: non sono finestre che si accendono la sera.
+                if (cotta && materia == Materia.Luce) (materia, pelle) = (Materia.Cotta, 6);
                 if (cotta && materia == Materia.Velo) materia = Materia.CottaVelo;
 
                 var campi = pezzo["attributes"];

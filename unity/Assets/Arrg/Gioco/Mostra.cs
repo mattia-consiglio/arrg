@@ -126,7 +126,7 @@ namespace Arrg.Gioco
             // Un gesto che finisce si rifà dopo una piccola pausa.
             var momento = modello.gira ? ora / Mathf.Max(.1f, modello.secondi) % 1 : modello.Momento(Mathf.Max(0, ora % (modello.secondi + 1) - .5f));
             luci.Clear();
-            foreach (var l in modello.luci) if (gruppo != "persone" || modello.nome == "persone/lanternaio") luci.Add((qui.MultiplyPoint3x4(gruppo == "persone" ? modello.LuceA(momento) : l.posto), Mathf.Max(l.area, gruppo == "persone" ? .35f : 0)));
+            foreach (var l in modello.luci) if (gruppo != "mostri" && (gruppo != "persone" || modello.nome == "persone/lanternaio")) luci.Add((qui.MultiplyPoint3x4(gruppo == "persone" ? modello.LuceA(momento) : l.posto), Mathf.Max(l.area, gruppo == "persone" ? .35f : 0)));
             if (gruppo == "navi")
             {
                 var i = Array.IndexOf(Classi, new string(modello.nome.Substring(5).TakeWhile(char.IsLetter).ToArray()));

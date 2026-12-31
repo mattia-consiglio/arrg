@@ -437,7 +437,8 @@ namespace Arrg.Regole.Isole
                 // Si lavora di fianco al ceppo, mai con il tronco sopra.
                 var turn = a + Math.PI / 2;
                 // Un metro d'asciutto tutto attorno: chi arriva o si scansa non deve finire dove passa l'onda.
-                if (Solid(spot) && Fits(spot, turn, LogAhead, 0.6)) return (spot, Land.Facing(spot, turn, 0, 2));
+                // Il pavimento di un magazzino sembra uno spiazzo libero: lì dentro non si taglia la legna.
+                if (Solid(spot) && Fits(spot, turn, LogAhead, 0.6) && !Threshold(spot)) return (spot, Land.Facing(spot, turn, 0, 2));
             }
             return null;
         }
@@ -450,6 +451,7 @@ namespace Arrg.Regole.Isole
             foreach (var q in land.quarters)
             {
                 if (q.depot == null) continue;
+                if (q.depot.Within(p)) return true;
                 double dx = p.x - q.depot.Face.x, dz = p.z - q.depot.Face.z, sin = Math.Sin(q.depot.yaw), cos = Math.Cos(q.depot.yaw), ahead = dx * sin + dz * cos;
                 if (ahead > 0 && ahead < 8.5 && Math.Abs(dx * cos - dz * sin) < 5.5) return true;
             }

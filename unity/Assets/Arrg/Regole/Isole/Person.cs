@@ -460,7 +460,10 @@ namespace Arrg.Regole.Isole
             {
                 // Scostandosi si è finiti dietro a qualcosa: si cerca la strada da qui.
                 Stop();
-                retry.Clear(); retry.Add(now);
+                retry.Clear();
+                // Ci ha già provato: per ora da qui non si esce, di solito perché un carretto chiude il passaggio. Aspetta fermo invece di fare avanti e indietro.
+                if (Jammed > 8) retry.Add(Act.Do(Gesture.Wait, 8));
+                retry.Add(now);
                 tight = 5;
                 // Si riparte da dove si è davvero, non dalla linea da cui ci si era scostati.
                 lineX = x; lineZ = z; asideX = asideZ = 0;

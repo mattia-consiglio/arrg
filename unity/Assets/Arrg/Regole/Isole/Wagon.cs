@@ -571,7 +571,7 @@ namespace Arrg.Regole.Isole
                     {
                         // Dentro il carretto si gira verso l'uscita: si aspetta che chi posa la merce lì accanto si sia tolto.
                         // Ma non per sempre.
-                        if ((turning += dt) < 25 && Beside(nest.outof, nest.ready)) { beat = Swing; return 0; }
+                        if ((turning += dt) < 25 && Beside(nest.outof, nest.ready)) { beat = Swing - 0.001; return 0; }
                         turning = 0;
                         (way, along) = (nest.outof, nest.ready);
                     }
@@ -667,7 +667,7 @@ namespace Arrg.Regole.Isole
             foreach (var (tail, core) in train)
             {
                 var p = line.At(Math.Max(0, s - tail * size)).at;
-                foreach (var b in near) foreach (var d in b.discs) if (M.Hypot(p.x - d.x, p.z - d.z) < core * size + d.r) return true;
+                foreach (var b in near) foreach (var d in b.discs) if (M.Hypot(p.x - d.x, p.z - d.z) < core * size + d.r + 0.6) return true; // anche chi sta arrivando
             }
             return false;
         }
