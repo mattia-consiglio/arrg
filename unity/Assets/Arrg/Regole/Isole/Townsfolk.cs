@@ -480,6 +480,8 @@ namespace Arrg.Regole.Isole
         /// <summary>`dry`: quanto dev'essere alto il terreno. Sulla spiaggia l'onda sale più su del mare calmo.</summary>
         void AddSaw(Pt near, double yaw, bool job, bool step, double dry = DryLand)
         {
+            // Chi lavora si ferma a qualche centimetro dal punto: un margine, o i piedi finiscono comunque nell'onda.
+            if (dry > DryLand && land.Hedged) dry += 0.12;
             for (var r = 0.0; r < (dry > DryLand ? 13 : land.Hedged ? 10 : 5); r += 0.8)
                 for (var k = 0; k < (r == 0 ? 1 : 10); k++)
                     for (var t = 0; t < 4; t++)
@@ -1203,6 +1205,8 @@ namespace Arrg.Regole.Isole
         {
             if (f.pile == 0) { foreach (var a in Idle(me)) yield return a; yield break; }
             Pt street = f.Place(5.4 + i * 0.95, 5.4), inside = f.Place(Forge.Pile.x + 0.7 + i * 0.95, Forge.Pile.z + 1.8);
+            // Un masso o un cespuglio può stare proprio lì: si prende la corsia un po' più vicino alla tettoia.
+            for (var t = 0; t < 8 && land.obstacles.Hit(street.x, street.z, 0.35); t++) street = new Pt(street.x + (inside.x - street.x) * 0.1, street.z + (inside.z - street.z) * 0.1);
             yield return Act.To(street);
             yield return Act.Along(0, street, inside);
             yield return Act.Do(Gesture.Lift, 1.3, f.Place(Forge.Pile.x, Forge.Pile.z), -1, true);
