@@ -20,7 +20,7 @@ half4 Versante(float2 pende) { half l = -dot(pende, float2(.42, .9)), su = clamp
 half4 Sopra(half4 sotto, half4 cima) { half a = cima.a + sotto.a * (1 - cima.a); return half4((cima.rgb * cima.a + sotto.rgb * sotto.a * (1 - cima.a)) / max(a, .0001), a); }
 /// Acqua e schiuma di notte sono scure, tranne vicino a una luce.
 half3 Rischiara(half3 c, float2 p, float4 cs) {
-    float3 ws = NelMondo(p); Light s = GetMainLight(TransformWorldToShadowCoord(ws)); half ombra = s.shadowAttenuation;
+    float3 ws = NelMondo(p); Light s = SoleVicino(TransformWorldToShadowCoord(ws), ws); half ombra = s.shadowAttenuation;
 #if defined(_MARE_RICCO)
     ombra = lerp(.3, 1, ombra); // la schiuma è piena d'aria: la luce ci passa dentro anche dove cade l'ombra della nave
 #endif

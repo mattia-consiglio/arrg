@@ -18,7 +18,7 @@ namespace Arrg.Officina
     /// Legge i .glb di Blender. Ogni nodo "_LOD0/1/2" diventa una maglia con al massimo cinque pezzi: tutte le materie
     /// opache stanno in uno solo, perché il numero della materia è scritto in ogni punto. X e V si capovolgono.
     /// </summary>
-    [ScriptedImporter(19, "glb")]
+    [ScriptedImporter(21, "glb")]
     public sealed class GlbImporter : ScriptedImporter
     {
         const float Casella = 0.25f, Basso = 0.35f, Alto = 1.7f;
@@ -111,6 +111,12 @@ namespace Arrg.Officina
                 ctx.AddObjectToAsset("maglia" + livelli.Count, livello.maglia);
                 livelli.Add(livello);
             }
+            // Da molto lontano rocce e mura pesavano più di tutto il resto insieme: una versione con un quarto dei triangoli. Navi, case e boe no: perderebbero vele e strisce di colore.
+            if (pose == 0 && !cotta && nodi.Count == 3 && new[] { "scogli", "muro", "varco" }.Any(m.name.StartsWith))
+            {
+                var ultimo = Maglia(glb["meshes"].Items[nodi[2]["mesh"].Int()], m.name + "_3", sposta, volge, null, .25f);
+                if (ultimo.maglia) { ctx.AddObjectToAsset("maglia3", ultimo.maglia); livelli.Add(ultimo); }
+            }
             m.livelli = livelli.ToArray();
             m.misura = livelli[0].maglia.bounds;
             if (pose > 0) Pose(ctx, m, sposta, volge, voce);
@@ -131,7 +137,7 @@ namespace Arrg.Officina
             ctx.SetMainObject(m);
         }
 
-        Livello Maglia(Json maglia, string nome, List<Vector3>[] sposta, List<Vector3>[] volge, Modello impronta)
+        Livello Maglia(Json maglia, string nome, List<Vector3>[] sposta, List<Vector3>[] volge, Modello impronta, float resta = 1)
         {
             var P = new List<Vector3>(); var N = new List<Vector3>(); var U = new List<Vector2>(); var altri = new List<Punto>();
             var pezzi = new SortedDictionary<int, List<int>>();
@@ -189,6 +195,21 @@ namespace Arrg.Officina
             // Le scogliere hanno il retro che finisce a filo del mare: il piede si allunga sotto, così da nessun lato sembrano sospese sull'acqua.
             if (nome.StartsWith("scogliera")) for (var i = 0; i < P.Count; i++) if (P[i].y < .02f) P[i] += Vector3.down * 1.6f;
             if (nome.StartsWith("scogliera")) Arrotonda(P, pezzi.Values.SelectMany(l => l).ToList());
+
+            if (resta < 1)
+            {
+                // Le foglie, i vetri e i fuochi restano come sono: si alleggerisce solo ciò che è pieno.
+                if (!pezzi.TryGetValue((int)Materia.Solido, out var pieni) || pieni.Count / 3 < 350) return default;
+                // Le materie diverse non si mescolano: ognuna sta a mille di distanza dalle altre.
+                var separati = U.Select((u, i) => u + Vector2.right * 1000 * (Mathf.HalfToFloat(altri[i].strato) + 40 * Mathf.HalfToFloat(altri[i].padrone))).ToArray();
+                var leggeri = Semplifica.Fai(pieni.ToArray(), P.Count, new[] { P.ToArray() }, separati, (int)(pieni.Count / 3 * resta))[0];
+                if (leggeri.Length > pieni.Count * .7f) return default;
+                pezzi[(int)Materia.Solido] = leggeri.ToList();
+                // Si tengono solo i punti che servono ancora.
+                var nuovo = new Dictionary<int, int>(); var tenuti = new List<int>();
+                foreach (var lista in pezzi.Values) for (var i = 0; i < lista.Count; i++) { if (!nuovo.TryGetValue(lista[i], out var n)) { nuovo[lista[i]] = n = tenuti.Count; tenuti.Add(lista[i]); } lista[i] = n; }
+                (P, N, U, altri) = (tenuti.ConvertAll(i => P[i]), tenuti.ConvertAll(i => N[i]), tenuti.ConvertAll(i => U[i]), tenuti.ConvertAll(i => altri[i]));
+            }
 
             // Le rocce hanno facce mancanti, soprattutto nelle versioni leggere: con le facce doppie da un buco si vede la roccia dietro e non il mare.
             if (nome.StartsWith("scogli")) foreach (var lista in pezzi.Values) for (int i = 0, fine = lista.Count; i < fine; i += 3) { lista.Add(lista[i]); lista.Add(lista[i + 2]); lista.Add(lista[i + 1]); }

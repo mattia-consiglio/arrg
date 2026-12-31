@@ -31,11 +31,14 @@ half3 ColoreNuvole() { return lerp(half3(.55, .66, .74), half3(.035, .055, .095)
 /// Il mondo sbiadisce verso le nuvole.
 half3 Vela(half3 c, float3 ws) { half f = Foschia(NelGioco(ws)); return lerp(c, ColoreNuvole(), f * f * .85); }
 
+/// Il sole con la sua ombra. Oltre l'ombra calcolata si leggerebbe il bordo dell'immagine, e una torre lontana farebbe una striscia scura lunga chilometri: lì l'ombra sfuma via.
+Light SoleVicino(float4 dove, float3 ws) { Light l = GetMainLight(dove); l.shadowAttenuation = lerp(l.shadowAttenuation, 1, GetMainLightShadowFade(ws)); return l; }
+
 /// La luce su una superficie, con i riflessi. Sul telefono, con i dettagli alti, brilla solo il sole o la luna e non sui modelli lontani; le lampade danno luce diffusa.
 half3 Illumina(InputData inputData, SurfaceData s) {
 #if defined(SHADER_API_MOBILE)
     half3 nw = inputData.normalWS; half3 lu = inputData.bakedGI * s.occlusion;
-    Light lm = GetMainLight(inputData.shadowCoord); lu += lm.color * (saturate(dot(nw, lm.direction)) * lm.shadowAttenuation);
+    Light lm = SoleVicino(inputData.shadowCoord, inputData.positionWS); lu += lm.color * (saturate(dot(nw, lm.direction)) * lm.shadowAttenuation);
     half3 brilla = 0;
     #if defined(_LUCIDO) && !defined(_LONTANO)
     half ruvido = max(1 - s.smoothness, .09); ruvido *= ruvido; half ruvido2 = ruvido * ruvido;

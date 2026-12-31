@@ -35,6 +35,28 @@ namespace Arrg.Gioco
             yield return new WaitForSecondsRealtime(6);
             var mio = GetComponent<Schermo>();
             var g = partita.gioco;
+            if (Opzioni.Ha("conquista"))
+            {
+                // Un porto cambia padrone sotto gli occhi: le case devono cambiare senza riaprire la partita.
+                while (!partita.mari.mari[0].pronto) yield return null;
+                mio.PremiPerProva("salpa");
+                var isola = partita.mari.mari[0].isole.First(i => i.terra.quarters.Any(q => q.port.owner == Owner.Player));
+                var posto = partita.mari.mari[0].isole.IndexOf(isola);
+                var porto = isola.terra.quarters.First(q => q.port.owner == Owner.Player).port;
+                partita.vista.Fissa(isola.terra.quarters.First(q => q.port == porto).site, 40);
+                yield return new WaitForSecondsRealtime(2);
+                yield return Foto("prima");
+                var quante = isola.terra.props.Count;
+                porto.owner = Owner.Enemy;
+                var da = Time.realtimeSinceStartup;
+                while (partita.mari.mari[0].isole[posto] == isola && Time.realtimeSinceStartup < da + 60) yield return null;
+                var nuova = partita.mari.mari[0].isole[posto];
+                Scrivi($"rifatta in {Time.realtimeSinceStartup - da:0.0} s: {Bene(nuova != isola)}, cose {quante} e {nuova.terra.props.Count}, stessi posti {Bene(quante == nuova.terra.props.Count && nuova.terra.props.Zip(isola.terra.props, (x, y) => M.Hypot(x.x - y.x, x.z - y.z) < .01).All(x => x))}, modelli cambiati {nuova.terra.props.Zip(isola.terra.props, (x, y) => x.model != y.model).Count(x => x)}");
+                yield return new WaitForSecondsRealtime(2);
+                yield return Foto("dopo");
+                Application.Quit();
+                yield break;
+            }
             switch (passo++)
             {
                 case 0:

@@ -69,10 +69,10 @@ namespace Arrg.Gioco
         {
             if (forza >= 0) return Mathf.Min(m.livelli.Length - 1, forza);
             var parte = Mathf.Max(m.misura.size.y, Mathf.Max(m.misura.size.x, m.misura.size.z) * 0.7f) * scala * dettaglio * resta / visuale;
-            return Mathf.Min(m.livelli.Length - 1, parte > Soglia(m, 1) ? 0 : parte > Soglia(m, 2) ? 1 : 2);
+            return Mathf.Min(m.livelli.Length - 1, parte > Soglia(m, 1) ? 0 : parte > Soglia(m, 2) ? 1 : parte > Soglia(m, 3) ? 2 : 3);
         }
         /// <summary>Sotto quale parte dello schermo comincia un livello. Un viso o una mano si guardano più di un tetto: le persone restano più a lungo con quello di mezzo.</summary>
-        public static float Soglia(Modello m, int livello) => livello == 1 ? .35f : m.pose != null ? .06f : .12f;
+        public static float Soglia(Modello m, int livello) => livello == 1 ? .35f : livello == 3 ? .07f : m.pose != null ? .06f : .12f;
         /// <summary>Troppo piccolo per vedersi. Anche con la qualità più bassa non sparisce mai ciò che è alto un centesimo dello schermo: una casa che va e viene si nota.</summary>
         public bool Sparito(Modello m, float scala = 1, float resta = 1) => Mathf.Max(m.misura.size.x, m.misura.size.y, m.misura.size.z) * scala / visuale < Mathf.Min(0.008f, 0.004f / (Mathf.Max(0.5f, dettaglio) * resta));
         /// <summary>I bordi di ciò che si vede, e quanto si allunga l'ombra di una cosa rispetto alla sua altezza.</summary>
@@ -236,7 +236,7 @@ namespace Arrg.Gioco
                 {
                     var materia = l.materie[k];
                     if (materia == Materia.Brace && !brace) continue;
-                    var rp = new RenderParams(Di(materia, g.a != null, g.modello.pose, g.livello == 2 && Leggere))
+                    var rp = new RenderParams(Di(materia, g.a != null, g.modello.pose, g.livello >= 2 && Leggere))
                     {
                         worldBounds = dove, receiveShadows = true, matProps = g.blocco,
                         shadowCastingMode = ombre && grande && materia != Materia.Luce && materia != Materia.Brace ? ShadowCastingMode.On : ShadowCastingMode.Off,

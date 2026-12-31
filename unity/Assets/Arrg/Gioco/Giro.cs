@@ -101,6 +101,7 @@ namespace Arrg.Gioco
                 return;
             }
             Misura(vero);
+            Conta();
             viaggio.Advance(Causa ? vero / 4 : vero, succede);
             if (viaggio.Done) { Finisci(null); return; }
             Segui();
@@ -144,6 +145,26 @@ namespace Arrg.Gioco
             else if (regolazioni.Count > 0) { partita.scelte = regolazioni[tocca].scelte; partita.scelte.Applica(partita); }
             if (stacco || regolazioni.Count > 0) assesta = Assesta + (stacco ? (float)s.lead : 0);
             cambiaTratto(ora);
+        }
+
+        /// <summary>"-conto": a metà di ogni scena, quali modelli fanno più triangoli. Solo per le misure.</summary>
+        public static readonly StringBuilder contati = new StringBuilder();
+        int contata = -1;
+        void Conta()
+        {
+            if (!Opzioni.Ha("conto")) return;
+            var s = viaggio.scenes[viaggio.scene];
+            if (partita.folla.conto != null)
+            {
+                contati.AppendLine($"{s.name}: {partita.folla.Triangoli / 1000} mila triangoli, {partita.folla.Copie} cose");
+                foreach (var c in partita.folla.conto.OrderByDescending(c => c.copie * (long)c.triangoli).Take(16)) contati.AppendLine($"   {c.nome} livello {c.livello}: {c.copie} x {c.triangoli} = {c.copie * (long)c.triangoli / 1000} mila{(c.ombra ? ", ombra" : "")}");
+                partita.folla.conto = null;
+            }
+            else if (contata != viaggio.scene && viaggio.Into > s.seconds * .25)
+            {
+                contata = viaggio.scene;
+                partita.folla.conto = new List<(string nome, int livello, int copie, int triangoli, bool ombra)>();
+            }
         }
 
         /// <summary>"-causa": in ogni scena si toglie una cosa alla volta, per sapere che cosa pesa sulla scheda video. Solo per le misure.</summary>
@@ -383,6 +404,7 @@ namespace Arrg.Gioco
             foreach (var p in pesi) t.AppendLine($"{p.voce}: al minimo {p.senza:+0.00;-0.00} ms, al massimo {p.alto:+0.00;-0.00} ms");
             if (haProposta) t.AppendLine($"Proposta: {proposta.InBreve()}, circa {regge:0} fps nel posto peggiore");
             foreach (var r in righe) t.AppendLine($"{r.nome}{(prova == Voyage.Plan.Tour ? r.notte ? ", notte" : ", giorno" : "")}: {r.fps:0.0} fps, regge {r.regge:0.0}; di solito {r.lavoro:0.0} ms (scheda {r.scheda:0.0}, processore {r.processore:0.0}), {r.cose:0} cose, {r.triangoli:0} mila triangoli");
+            t.Append(Giro.contati);
             return t.ToString();
         }
 

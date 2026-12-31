@@ -61,8 +61,13 @@ namespace Arrg.Gioco
         readonly Vector3 bassoPrato, altoPrato;
         readonly Dictionary<(int, int), List<Prop>> ombre = new Dictionary<(int, int), List<Prop>>();
 
+        /// <summary>Di chi erano i porti e che cosa si lavorava quando è stata costruita: se cambia, le case e le botteghe non sono più quelle giuste.</summary>
+        public readonly string firma;
+        public static string Firma(Island isola, IEnumerable<Port> porti) => string.Join(";", porti.Select(p => p.owner + (isola.rules >= 6 ? "," + p.step?.to : "")));
+
         public Isola(Island isola, IEnumerable<Port> porti, Catalogo catalogo)
         {
+            firma = Firma(isola, porti);
             this.isola = isola;
             this.catalogo = catalogo;
             terra = new Land(isola, porti);
@@ -357,6 +362,9 @@ namespace Arrg.Gioco
             m.UploadMeshData(true);
             return m;
         }
+
+        /// <summary>Libera la memoria delle maglie quando un'altra ha preso il suo posto.</summary>
+        public void Butta() { foreach (var c in caselle) { if (c.magliaVicina) UnityEngine.Object.Destroy(c.magliaVicina); if (c.magliaLontana) UnityEngine.Object.Destroy(c.magliaLontana); } }
 
         /// <summary>Manda alla scheda video il prossimo riquadro. Falso quando sono finiti.</summary>
         public bool Carica()

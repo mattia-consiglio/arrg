@@ -27,6 +27,7 @@ namespace Arrg.Gioco
             internal Vector4[] orlo;
             public bool pronto;
             internal Vector4[] porti;
+            internal (Task<Isola> lavoro, int quale)? rifa;
         }
 
         const int Lato = 1136, Salto = 8;
@@ -158,7 +159,8 @@ namespace Arrg.Gioco
             var fine = Time.realtimeSinceStartup + millisecondi / 1000;
             foreach (var m in mari)
             {
-                if (m.lavori == null || m.pronto) continue;
+                if (m.pronto && m.lavori != null) { Rifai(m, fine); continue; }
+                if (m.lavori == null) continue;
                 foreach (var l in m.lavori)
                 {
                     if (l.IsFaulted) { Debug.LogException(l.Exception); m.pronto = true; return; }
@@ -181,6 +183,37 @@ namespace Arrg.Gioco
                 Avvia(qui);
                 return;
             }
+        }
+
+        /// <summary>Le isole appena sostituite: chi teneva la loro gente la lascia andare.</summary>
+        public readonly List<Isola> tolte = new List<Isola>();
+        float guardata;
+
+        /// <summary>Un porto conquistato o una lavorazione nuova cambiano case e botteghe: l'isola si rifà in sottofondo e prende il posto di quella di prima, senza aspettare che la partita venga riaperta.</summary>
+        void Rifai(Mare m, float fine)
+        {
+            if (Banco.isola != null) return;
+            if (m.rifa == null)
+            {
+                if (Time.realtimeSinceStartup < guardata) return;
+                for (var k = 0; k < m.isole.Count && m.rifa == null; k++)
+                {
+                    var isola = m.isole[k].isola;
+                    var porti = m.costa.ports.Where(p => p.islandId == isola.id).ToList();
+                    if (Isola.Firma(isola, porti) != m.isole[k].firma) m.rifa = (Task.Run(() => new Isola(isola, porti, catalogo)), k);
+                }
+                if (m == mari[mari.Count - 1]) guardata = Time.realtimeSinceStartup + .5f;
+                return;
+            }
+            var (lavoro, quale) = m.rifa.Value;
+            if (!lavoro.IsCompleted) return;
+            if (lavoro.IsFaulted) { Debug.LogException(lavoro.Exception); guardata = float.PositiveInfinity; m.rifa = null; return; }
+            while (lavoro.Result.Carica()) if (Time.realtimeSinceStartup > fine) return;
+            var prima = m.isole[quale];
+            m.isole[quale] = lavoro.Result;
+            m.rifa = null;
+            tolte.Add(prima);
+            prima.Butta();
         }
 
         /// <summary>

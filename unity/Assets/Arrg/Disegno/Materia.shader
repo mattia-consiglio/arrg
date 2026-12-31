@@ -66,7 +66,7 @@ Shader "Arrg/Materia" {
                     #if !defined(_LONTANO)
                     nw = Rilievo(i.ws, i.uv.xy, nw, UnpackNormal(SAMPLE_TEXTURE2D(_CottaRilievo, sampler_CottaColore, i.uv.xy)));
                     #endif
-                    InputData d = Punto(i.ws, i.cs, nw); Light sole = GetMainLight(d.shadowCoord);
+                    InputData d = Punto(i.ws, i.cs, nw); Light sole = SoleVicino(d.shadowCoord, i.ws);
                     s.emission = s.albedo * sole.color * saturate(dot(-nw, sole.direction)) * orm.b * .65 * sole.shadowAttenuation + tinta.rgb * orm.a * 2; // la luce che lo attraversa, e quella che manda
                     half lume = -1 - i.uv.z; // la medusa di notte brilla dalle strisce chiare
                     if (lume > .001) s.emission += lerp(half3(.008, .1, .6), half3(.11, .56, 1), lume) * (.022 + 1.35 * lume) * _Buio;
@@ -118,10 +118,10 @@ Shader "Arrg/Materia" {
                 InputData d = Punto(i.ws, i.cs, nw); d.tangentToWorld = half3x3(t, b, n);
             #if defined(_FOGLIA)
                 d.shadowCoord = TransformWorldToShadowCoord(i.calma);
-                { Light sole = GetMainLight(d.shadowCoord); s.emission = s.albedo * sole.color * saturate(dot(-nw, sole.direction) + .35) * .3 * sole.shadowAttenuation; }
+                { Light sole = SoleVicino(d.shadowCoord, i.ws); s.emission = s.albedo * sole.color * saturate(dot(-nw, sole.direction) + .35) * .3 * sole.shadowAttenuation; }
             #endif
             #if defined(_VELO) // una membrana sottile e bagnata: più trasparente verso l'orlo, che è più chiaro, e più piena sulle venature. La luce la attraversa
-                Light sole = GetMainLight(d.shadowCoord); s.smoothness = .58;
+                Light sole = SoleVicino(d.shadowCoord, i.ws); s.smoothness = .58;
                 s.emission = half3(.3, .65, .8) * sole.color * saturate(dot(-nw, sole.direction)) * .65 * sole.shadowAttenuation;
                 s.alpha = lerp(lerp(.35, .2, smoothstep(.22, .6, i.c.g)), .55, smoothstep(.36, .28, a.g));
             #endif

@@ -92,10 +92,12 @@ namespace Arrg.Officina
             }
 
             var sostituto = new Dictionary<int, int>();
+            var vietato = false;
             /// Per ogni vertice di u, quale vertice di v prende il suo posto; falso se il colore non troverebbe un compagno sullo stesso lembo.
             bool Compagni(int u, int v)
             {
                 sostituto.Clear();
+                vietato = false;
                 foreach (var f in suoi[u])
                 {
                     int da = -1, a = -1;
@@ -112,6 +114,8 @@ namespace Arrg.Officina
                         var meglio = -1; var quanto = 1e9f;
                         foreach (var a in sostituto.Values) { var d = (uv[a] - uv[i]).sqrMagnitude; if (d < quanto) (meglio, quanto) = (a, d); }
                         foreach (var g in suoi[v]) for (var e = 0; e < 3; e++) { var a = t[g * 3 + e]; if (gruppo[a] != v) continue; var d = (uv[a] - uv[i]).sqrMagnitude; if (d < quanto) (meglio, quanto) = (a, d); }
+                        // Chi chiama separa le materie diverse mettendole a mille di distanza: quelle non si mescolano mai.
+                        if (quanto > 90000) vietato = true;
                         if (quanto > .0001f) tutti = false;
                         if (meglio >= 0) nuovi.Add((i, meglio));
                     }
@@ -149,7 +153,9 @@ namespace Arrg.Officina
             void Metti(int u, int v)
             {
                 var costo = Errore(u, v) + 1e-9 * (P[0][u] - P[0][v]).sqrMagnitude;
-                if (!Compagni(u, v)) costo = costo * 10 + 1e-6;
+                var tutti = Compagni(u, v);
+                if (vietato) return;
+                if (!tutti) costo = costo * 10 + 1e-6;
                 coda.Metti(costo, u, v, versione[u], versione[v]);
             }
             foreach (var l in orli.Keys) { Metti(l.Item1, l.Item2); Metti(l.Item2, l.Item1); }
@@ -162,6 +168,7 @@ namespace Arrg.Officina
                 {
                     if (vu != versione[u] || vv != versione[v] || !Regge(u, v)) continue;
                     Compagni(u, v);
+                    if (vietato) continue;
                     foreach (var f in suoi[u])
                     {
                         var suo = false;

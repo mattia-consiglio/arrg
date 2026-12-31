@@ -80,6 +80,8 @@ namespace Arrg.Gioco
             if (vista.Campo > CampoMassimo || vista.Mappa > .6f) return;
             var fine = Time.realtimeSinceStartup + pazienza;
             var qui = vista.Centro;
+            foreach (var via in mari.tolte) terre.Remove(via);
+            mari.tolte.Clear();
             foreach (var mare in mari.mari)
             {
                 var buio = Seas.NightIn(gioco.world.time, mare.costa.sea.Rule);
