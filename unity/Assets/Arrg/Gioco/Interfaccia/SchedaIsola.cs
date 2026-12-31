@@ -275,9 +275,11 @@ namespace Arrg.Gioco
         /// <summary>Torna a poco prima di un difetto, in pausa e da vicino. Un difetto di ciò che sta fermo si guarda e basta.</summary>
         void Rivedi(Flaw d, bool sicuro = false)
         {
+            var stavo = (s.vista.Centro, s.vista.altezza);
             Porta(d.at);
             // Si rifà dal codice: ciò che è successo dopo aver cambiato l'ora a mano non si ripeterebbe.
             if (!(d.after is double quando) || !sicuro && !(cerca.IsCompletedSuccessfully && cerca.Result.Contains(d))) return;
+            if (partita.gente.Rivista == null && !partita.gente.Cerca) guardavo = stavo;
             s.vista.Fissa(d.at, 20);
             banco.linee |= Linee.Ingombri;
             rivisto = d;
@@ -285,6 +287,8 @@ namespace Arrg.Gioco
             partita.gente.Rivivi(Banco.isola, quando);
         }
         Flaw rivisto;
+        /// <summary>Che cosa si guardava prima di andare a vedere un difetto, e da che altezza.</summary>
+        (Pt centro, float altezza) guardavo;
         /// <summary>Il difetto da rivedere appena l'isola scelta dall'elenco della serie è pronta.</summary>
         static (string codice, Flaw difetto) attesa;
 
@@ -303,7 +307,7 @@ namespace Arrg.Gioco
             return D("isola-rivedi blocca", T(g.Cerca ? "Torno a quel momento…" : Grande(rivisto.text), "grassetto"),
                 T(g.Cerca ? "" : g.Vigile.Seconds is var x && banco.fermo ? "In pausa, tre secondi prima. Premi Riprendi, o vai avanti un passo alla volta" : "", "piccolo"),
                 D("riga", B("", () => { banco.fermo = true; g.Rivivi(Banco.isola, rivisto.after.Value); }, T("Rivedi")).Spento(g.Cerca).Guida("rivedi difetto"),
-                    B("", () => { g.Lascia(gioco); banco.fermo = false; rivisto = null; }, T("Torna a dove ero")).Guida("torna dal difetto")),
+                    B("", () => { g.Lascia(gioco); banco.fermo = false; rivisto = null; s.vista.Fissa(guardavo.centro, guardavo.altezza); }, T("Torna a dove ero")).Guida("torna dal difetto")),
                 Giudica(rivisto));
         }
 
