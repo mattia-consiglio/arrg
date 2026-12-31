@@ -181,7 +181,7 @@ namespace Arrg.Regole.Isole
             hidden = true;
         }
 
-        internal string Why => $"[{trade} {act?.kind} {gesture} fermo {stuck:0.0} turno {turn} mancano {(course == null ? 0 : course.length - gone):0} in casa {backs} pazienza {patience:0}]";
+        internal string Why => $"[{trade} {act?.kind} {gesture} fermo {stuck:0.0} turno {turn} mancano {(course == null ? 0 : course.length - gone):0} in casa {backs} pazienza {patience:0}{(Jammed > 5 && course != null ? " verso " + string.Join(" ", new List<Pt>(course.From(gone, Math.Min(course.length, gone + 8))).ConvertAll(q => q.x.ToString("0.0") + "/" + q.z.ToString("0.0"))) : "")}]";
         public bool Busy => gesture != Gesture.None && gesture != Gesture.Talk && gesture != Gesture.Wait && gesture != Gesture.Lift && gesture != Gesture.Drop && gesture != Gesture.Fill;
 
         /// <summary>Quanto posto prende adesso.</summary>
@@ -658,7 +658,22 @@ namespace Arrg.Regole.Isole
             if (hidden) return;
             // Due nello stesso punto non ci possono stare: chi arriva dopo è un po' più indietro sulla sua strada, o di fianco.
             bool Alone(Pt p) { hidden = true; var yes = ground.Crowd.Vacant(p, core + 0.08); hidden = false; return yes; }
-            if (Alone(At) || act.file) return;
+            if (Alone(At)) return;
+            if (act.file)
+            {
+                // In un vano si sta in fila: si parte da più indietro.
+                for (var back = gone - 0.2; back > -0.2; back -= 0.2)
+                {
+                    var (at, way) = course.At(Math.Max(0, back));
+                    if (!Alone(at)) continue;
+                    gone = Math.Max(0, back); heading = way;
+                    Settle(at, at);
+                    y = ground.Floor(At);
+                    Room();
+                    return;
+                }
+                return;
+            }
             if (Busy) { crowded = true; return; }
             if (act.kind != Act.Kind.Do)
                 for (var back = gone - 0.4; back > 0; back -= 0.4)

@@ -237,8 +237,8 @@ namespace Arrg.Regole.Isole
             }
         }
 
-        /// <summary>Il carretto fermo in questo paese con ancora qualcosa da portare giù o su, se c'è.</summary>
-        internal Wagon Retiring(Quarter q) { foreach (var b in bodies) if (b is Wagon w && w.Place == q && w.Retiring) return w; return null; }
+        /// <summary>Un carretto di questo paese che per oggi ha finito, se c'è.</summary>
+        internal Wagon Retiring(Quarter q) { foreach (var b in bodies) if (b is Wagon w && w.Retiring && w.Inn == q) return w; return null; }
         /// <summary>Un carretto fermo in questo paese con ancora qualcosa da portare giù o su, se c'è.</summary>
         internal Wagon Docked(Quarter q) { foreach (var b in bodies) if (b is Wagon w && w.Place == q && w.Served && w.Wanting) return w; return null; }
 

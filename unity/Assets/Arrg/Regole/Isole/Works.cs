@@ -124,6 +124,8 @@ namespace Arrg.Regole.Isole
         public double tipping = -1;
         /// <summary>Chi lo sta spingendo: il carrello allora sta davanti a lui.</summary>
         public Person pusher;
+        /// <summary>È in giro sui binari: accanto, nella galleria, non si passa finché non è rientrato.</summary>
+        internal bool abroad;
         public bool Room => heap < Most;
 
         public void Tip() { if (tipping < 0) tipping = 0; }

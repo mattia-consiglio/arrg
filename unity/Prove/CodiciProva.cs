@@ -28,10 +28,10 @@ namespace Prove
                 foreach (var f in folks) f.Update(i * 0.1, 0.1, new Hour { rest = night, left = Monsters.UntilNight(i * 0.1 + Inspector.Morning), work = !night, step = !night, ship = i % 900 > 300 });
                 foreach (var w in wagons) w.Update(i * 0.1, 0.1, night, wagons, Monsters.UntilNight(i * 0.1 + Inspector.Morning));
                 // DOVE="x,z": chi c'è lì attorno e che cosa fa, ogni due secondi negli ultimi quaranta.
-                if (Environment.GetEnvironmentVariable("DOVE") is string dove && i * 0.1 > fino - (Environment.GetEnvironmentVariable("SOLO") != null ? 200 : 40) && i % 20 == 0)
+                if (Environment.GetEnvironmentVariable("DOVE") is string dove && i * 0.1 > fino - (Environment.GetEnvironmentVariable("SOLO") != null ? 200 : 40) && i % (Environment.GetEnvironmentVariable("FITTO") != null ? 5 : 20) == 0)
                 {
                     var c = dove.Split(',').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-                    foreach (var p in folks.SelectMany(f => f.people)) if (Environment.GetEnvironmentVariable("SOLO") is string solo ? p.trade.ToString() == solo : !p.hidden && M.Hypot(p.x - c[0], p.z - c[1]) < 6) Console.WriteLine($"{i * 0.1:0} ({p.x:0.0} {p.z:0.0}) dentro {land.obstacles.Gap(p.x, p.z, 1, out _):0.00} {(p.load.Any ? "con " + p.load.good : "")} {p.Why}");
+                    foreach (var p in folks.SelectMany(f => f.people)) if (Environment.GetEnvironmentVariable("SOLO") is string solo ? p.trade.ToString() == solo : !p.hidden && M.Hypot(p.x - c[0], p.z - c[1]) < 6) Console.WriteLine($"{i * 0.1:0.#} ({p.x:0.0} {p.z:0.0}) dentro {land.obstacles.Gap(p.x, p.z, 1, out _):0.00} {(p.load.Any ? "con " + p.load.good : "")} {p.Why}");
                 }
                 // QUI="x,z": la pianta dei dintorni un secondo prima della fine. P gente, O carretti, # cose, + troppo vicino, : strada, ~ fonte, c campi.
                 if (Environment.GetEnvironmentVariable("QUI") is string qui && Math.Abs(i * 0.1 - fino + 1) < 0.01)

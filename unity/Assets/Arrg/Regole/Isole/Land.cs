@@ -203,7 +203,13 @@ namespace Arrg.Regole.Isole
         public readonly List<Road> roads = new List<Road>();
         public readonly List<Depot> depots = new List<Depot>();
         /// <summary>Tra quali paesi va un carretto.</summary>
-        internal List<(Quarter a, Quarter b)> carted;
+        internal List<(Quarter a, Quarter b, Course course)> carted;
+        /// <summary>Qui passa un carretto? Chi aspetta fermo non ci si mette.</summary>
+        internal bool OnTrack(Pt p, double room)
+        {
+            foreach (var t in carted) for (var s = 0.0; s < t.course.length; s += 0.7) if (M.Distance(t.course.At(s).at, p) < room) return true;
+            return false;
+        }
         /// <summary>Le strade tra i paesi.</summary>
         public readonly Trails trails;
         /// <summary>Le vie di chi va a piedi: girano attorno a ogni tronco e a ogni cassa.</summary>
@@ -950,6 +956,8 @@ namespace Arrg.Regole.Isole
             var p = new Pt(x, z);
             // Tra le piante non si passa; nella striscia libera tra due campi sì, se serve.
             if (Hedged && built && InCrop(p, 0.25)) return new Footing(s.y, 120);
+            // Rasente alle piante solo se non c'è altro: agli angoli ci si finirebbe dentro.
+            if (Hedged && built && InCrop(p, 0.6)) return new Footing(s.y, 5);
             foreach (var f in fields) if (InField(f, p)) return new Footing(s.y, Hedged && built ? 4 : 60);
             foreach (var o in pools) if (M.Distance(o.at, p) < 6.3) return new Footing(s.y, 60);
             // Tra due muri vicini non ci si incrocia: chi può fa il giro largo.

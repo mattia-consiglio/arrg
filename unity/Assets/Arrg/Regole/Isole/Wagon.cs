@@ -93,7 +93,7 @@ namespace Arrg.Regole.Isole
         double pinned, creep;
         /// <summary>Quanto va adesso, in metri al secondo: riparte piano.</summary>
         double run;
-        bool closed, dark;
+        bool closed, dark, queued;
         /// <summary>Quanti secondi mancano al buio, zero se non si sa; e da quanto è giorno senza che chi guida sia tornato.</summary>
         double daylight, orphan;
         /// <summary>C'è chi guida? La sera va a casa, e il carretto resta alla fermata fino al mattino.</summary>
@@ -101,7 +101,9 @@ namespace Arrg.Regole.Isole
         /// <summary>Prima del buio non arriverebbe alla prossima fermata: resta qui.</summary>
         bool Late => daylight > 0 && daylight < ToStop / Speed * 1.3 + 70;
         /// <summary>Per oggi ha finito: chi guida può andare a casa.</summary>
-        internal bool Retiring => Manned && halted > Rest && (dark || Late && (hand <= 0 && (!Wanting && leaving + coming == 0 || daylight < 50)));
+        internal bool Retiring => Manned && (halted < 0 ? run == 0 && (dark || Late && (Waiting > 0 || queued)) : halted > Rest && (dark || Late && (hand <= 0 && (!Wanting && leaving + coming == 0 || daylight < 50))));
+        /// <summary>In che paese dorme chi guida: quello della fermata, o il più vicino se la notte l'ha colto in coda per strada.</summary>
+        internal Quarter Inn => Place ?? (M.Distance(a.site, Spot(0)) < M.Distance(b.site, Spot(0)) ? a : b);
         /// <summary>Dove sta chi guida quando è a terra, dietro al carro.</summary>
         internal Pt Seat => Spot(Behind * size);
         internal void Unman() { Manned = false; heaving = 0; orphan = 0; Trace(); }
@@ -134,7 +136,7 @@ namespace Arrg.Regole.Isole
         public IEnumerable<Pt> Way => course.From(at, 40);
         public void Leave() { crowd.Leave(this); turns.Drop(this); }
         /// <summary>Fermo a caricare, per la notte, o perché davanti c'è qualcuno: chi cammina gli gira attorno.</summary>
-        internal bool Standing => halted >= 0 || stuck > 1;
+        internal bool Standing => halted >= 0 || run == 0;
         /// <summary>Da quanti secondi è in viaggio e non riesce ad andare avanti: né carico, né scarico, né notte.</summary>
         public double Idle { get; private set; }
         /// <summary>Quanti metri di giro ha davanti in tutto, e se la strada è di due porti nemici.</summary>
@@ -266,20 +268,21 @@ namespace Arrg.Regole.Isole
             double speed = 0, length = course.length;
             crowd.Mark(time, this);
             var here = at;
-            var behind = false;
+            var behind = queued = false;
             if (halted < 0)
             {
                 var ahead = false;
-                foreach (var o in others) if (o != this && o.course == course && (o.at - at + length) % length < Gap) { ahead = true; behind |= o.halted >= 0; }
+                foreach (var o in others) if (o != this && o.course == course && (o.at - at + length) % length < Gap) { ahead = true; behind = queued |= o.halted >= 0 || !o.Manned; }
                 double To(double s) { var g = (s - at + length) % length; return g > 0 ? g : length; }
                 var next = To(stops[0]) < To(stops[1]) ? 0 : 1;
                 var stop = To(stops[next]);
-                if (!ahead) speed = Speed * Math.Min(1, 0.25 + stop / 3) * (land.Tidier && stuck < 3 ? Caution() : 1);
+                if (!ahead && Manned) speed = Speed * Math.Min(1, 0.25 + stop / 3) * (land.Tidier && stuck < 3 ? Caution() : 1);
                 // Dove non ci si passa in due si entra uno alla volta: se il tratto è di un altro ci si ferma prima dell'imbocco.
                 var clear = turns.Clear(this, course, at + Tail, at + Nose, 7);
                 if (clear < 7) speed = Math.Min(speed, Speed * Math.Max(0, (clear - 0.4) / 3));
                 // Di notte chi ha davanti è fermo fino al mattino: quell'attesa non conta.
-                Waiting = clear >= 0.8 ? 0 : closed ? Math.Max(Waiting, dt) : Waiting + dt;
+                // Nemmeno la sera, quando chi è alla fermata non riparte più, e la mattina si ricomincia a contare.
+                Waiting = clear >= 0.8 ? 0 : closed || daylight > 0 && daylight < 170 ? dt : Waiting + dt;
                 // Si riparte piano: chi sta già passando davanti fa in tempo a finire.
                 run = speed = Math.Min(speed, Math.Max(run, 0.35) + dt * 0.9);
                 if (speed < 0.02) speed = 0;
@@ -319,7 +322,7 @@ namespace Arrg.Regole.Isole
             last = (at - here + length) % length;
             Trace();
             // Dietro a un altro che carica si aspetta il proprio turno.
-            if (halted >= 0 || behind || Waiting > 0) Idle = 0; else if (at == here) Idle += dt; else Idle = Math.Max(0, Idle - dt * 3);
+            if (halted >= 0 || behind || Waiting > 0 || !Manned) Idle = 0; else if (at == here) Idle += dt; else Idle = Math.Max(0, Idle - dt * 3);
             walked += dt * speed;
             gait += (speed / Speed - gait) * Math.Min(1, dt * 5);
         }
@@ -400,8 +403,8 @@ namespace Arrg.Regole.Isole
         {
             if (land.carted == null)
             {
-                land.carted = new List<(Quarter, Quarter)>();
-                foreach (var w in Of(land, new Crowd(), false, true)) land.carted.Add((w.a, w.b));
+                land.carted = new List<(Quarter, Quarter, Course)>();
+                foreach (var w in Of(land, new Crowd(), false, true)) land.carted.Add((w.a, w.b, w.course));
             }
             return land.carted.Exists(t => (t.a == q || t.b == q) && t.a.port.owner == t.b.port.owner);
         }

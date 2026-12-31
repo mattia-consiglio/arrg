@@ -270,7 +270,7 @@ namespace Arrg.Regole.Isole
                 for (var i = 0; i < near.Count - 4 && !near[i].Busy; i++) near[i].crowded = true;
             }
             // Chi stava già passando dalla porta la tiene occupata: esce per primo, senza aspettare chi vuole entrare.
-            for (var i = 0; i < people.Count; i++) if (people[i].crowded && houses.Count > 0) { var home = houses[i % houses.Count]; var passing = people[i].Passing; people[i].Home(home.inner, home.door, this, () => passing ? Crowd.Vacant(home.inner, 0.45) && Crowd.Vacant(home.door, 0.45) : Vacant(home)); }
+            for (var i = 0; i < people.Count; i++) if (people[i].crowded && houses.Count > 0) { var home = houses[i % houses.Count]; var passing = people[i].Passing; people[i].Home(home.inner, home.door, this, () => Vacant(home, passing)); }
         }
 
         void Tick(double dt, bool live)
@@ -305,6 +305,8 @@ namespace Arrg.Regole.Isole
             // Un carretto fermo non si scansa: se sta sulla strada se ne cerca una che gli giri attorno.
             // Lo stesso con la gente ferma, che però si scansa: si gira al largo solo se non è molto più lungo.
             var standing = Crowd.Standing(path, Land.Elbows + 0.05);
+            // Chi gira in tondo ha davanti qualcuno che lavora e non si scosta: è come un muro.
+            if (who.Jammed > 6) foreach (var p in people) if (p != who && !p.hidden && p.Busy && M.Distance(p.At, a) is var far && far < 5 && far > 0.8) (standing = standing ?? new List<(Pt, double)>()).Add((p.At, Math.Min(0.35 + Land.Elbows, far - 0.1)));
             var queued = Crowd.Queued(who, path);
             if (standing != null || queued != null) path = land.walks.Path(from, to, who.Taste, standing, queued);
             if (from.x != a.x || from.z != a.z) path.Insert(0, a);
@@ -572,11 +574,11 @@ namespace Arrg.Regole.Isole
         }
 
         /// <summary>Si può uscire: davanti non c'è nessuno, e nessuno sta per entrare.</summary>
-        bool Vacant(House home)
+        bool Vacant(House home, bool passing = false)
         {
             // Se un altro ha appena avuto il permesso di uscire, si aspetta che sia fuori.
             if (clock - home.left < 2 || !Crowd.Vacant(home.inner, 0.45) || !Crowd.Vacant(home.door, 0.45)) return false;
-            foreach (var o in home.bound) if (!o.hidden && M.Distance(o.At, home.door) < 4) return false;
+            if (!passing) foreach (var o in home.bound) if (!o.hidden && M.Distance(o.At, home.door) < 4) return false;
             home.left = clock;
             return true;
         }
@@ -959,7 +961,7 @@ namespace Arrg.Regole.Isole
             if (!hour.work) { foreach (var a in Idle(me)) yield return a; yield break; }
             Pt At(double x, double z) => Land.Facing(quarter.site, quarter.yaw, x, z);
             foreach (var a in Enter(me, At(1.12, 6), At(1.12, -3))) yield return a;
-            yield return Act.Inside(35 + me.luck * 20, () => (cart.pusher == null || !hour.work) && Pass(me));
+            yield return Act.Inside(35 + me.luck * 20, () => (!cart.abroad || !hour.work) && Pass(me));
             yield return Act.Along(1.4, At(1.12, -3), At(1.12, 6));
             passage = null;
             yield return Act.To(At(3.4, 7.5));
@@ -979,7 +981,7 @@ namespace Arrg.Regole.Isole
         {
             var wait = Land.Facing(quarter.site, quarter.yaw, 3.4, 6.4);
             yield return Act.To(wait);
-            while (!Pass(me)) yield return Act.Do(Gesture.Wait, 0.5, quarter.site);
+            while (cart.abroad && hour.work || !Pass(me)) yield return Act.Do(Gesture.Wait, 0.5, quarter.site);
             try { yield return Act.To(line[0]); yield return Act.Along(1.4, line); }
             finally { passage = null; }
         }
@@ -994,27 +996,33 @@ namespace Arrg.Regole.Isole
             foreach (var a in Enter(me, At(1.12, 6), At(1.12, -3), At(0, Minecart.In - back))) yield return a;
             for (var trip = 0; trip < 4; trip++)
             {
-                yield return Act.Inside(7 + me.luck * 3);
+                // Se qualcuno sta passando accanto ai binari lo si lascia finire.
+                yield return Act.Inside(7 + me.luck * 3, () => passage == null || passage == me || !hour.work || !cart.Room);
                 if (!hour.work || !cart.Room) { yield return Act.Inside(0, () => Pass(me)); break; }
-                cart.full = 1;
-                cart.pusher = me;
-                var push = Act.Along(1.0, At(0, Minecart.In - back), At(0, Minecart.Halt - back));
-                push.gesture = Gesture.Push;
-                push.each = gone => cart.z = Math.Max(cart.z, Math.Min(Minecart.Halt, Minecart.In + gone));
-                yield return push;
-                cart.z = Minecart.Halt;
-                cart.pusher = null;
-                cart.Tip();
-                yield return Act.Do(Gesture.Wait, Minecart.Tipping, At(0, Minecart.Halt), -1, true);
-                // Un giro attorno al carrello, e lo si riporta dentro spingendo dall'altra parte.
-                yield return Act.Along(0, At(0, Minecart.Halt - back), At(1.35, Minecart.Halt - 1.2), At(1.35, Minecart.Halt + 1.1), At(0, Minecart.Halt + back));
-                cart.pusher = me;
-                push = Act.Along(1.1, At(0, Minecart.Halt + back), At(0, Minecart.In + back));
-                push.gesture = Gesture.Push;
-                push.each = gone => cart.z = Math.Min(cart.z, Math.Max(Minecart.In, Minecart.Halt - gone));
-                yield return push;
-                cart.z = Minecart.In;
-                cart.pusher = null;
+                cart.abroad = true;
+                try
+                {
+                    cart.full = 1;
+                    cart.pusher = me;
+                    var push = Act.Along(1.0, At(0, Minecart.In - back), At(0, Minecart.Halt - back));
+                    push.gesture = Gesture.Push;
+                    push.each = gone => cart.z = Math.Max(cart.z, Math.Min(Minecart.Halt, Minecart.In + gone));
+                    yield return push;
+                    cart.z = Minecart.Halt;
+                    cart.pusher = null;
+                    cart.Tip();
+                    yield return Act.Do(Gesture.Wait, Minecart.Tipping, At(0, Minecart.Halt), -1, true);
+                    // Un giro attorno al carrello, e lo si riporta dentro spingendo dall'altra parte.
+                    yield return Act.Along(0, At(0, Minecart.Halt - back), At(1.35, Minecart.Halt - 1.2), At(1.35, Minecart.Halt + 1.1), At(0, Minecart.Halt + back));
+                    cart.pusher = me;
+                    push = Act.Along(1.1, At(0, Minecart.Halt + back), At(0, Minecart.In + back));
+                    push.gesture = Gesture.Push;
+                    push.each = gone => cart.z = Math.Min(cart.z, Math.Max(Minecart.In, Minecart.Halt - gone));
+                    yield return push;
+                    cart.z = Minecart.In;
+                    cart.pusher = null;
+                }
+                finally { cart.abroad = false; }
             }
             Pass(me);
             yield return Act.Along(1.4, At(1.12, -3), At(1.12, 6));
@@ -1160,7 +1168,7 @@ namespace Arrg.Regole.Isole
                     var a = (1.6 - i / 2 * 0.2) * ((i + k) % 2 == 0 ? 1 : -1);
                     var p = Land.Facing(quarter.depot.yard, quarter.depot.yaw, Math.Sin(a) * r, Math.Cos(a) * r - 0.5);
                     if (Math.Abs(Math.Sin(a) * r) < 3) continue;
-                    if (!land.Free(p) || land.Ground(p) < DryLand || land.InCrop(p, 0.5) || land.OnRoad(p, 2.2) || land.obstacles.Hit(p.x, p.z, 0.6)) continue;
+                    if (!land.Free(p) || land.Ground(p) < DryLand || land.InCrop(p, 0.5) || land.OnRoad(p, 2.2) || land.OnTrack(p, 1.9) || land.obstacles.Hit(p.x, p.z, 0.6)) continue;
                     if (Crowd.At(quarter.depot).row is List<Pt> row && row.Exists(o => M.Distance(o, p) < 1.1) || Enumerable.Range(0, k).Any(o => M.Distance(Post(o), p) < 1.6) || houses.Exists(h => M.Distance(h.door, p) < 1.8)) continue;
                     return (posts[k] = p).Value;
                 }
