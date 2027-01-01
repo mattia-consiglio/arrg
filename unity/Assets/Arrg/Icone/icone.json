@@ -974,6 +974,36 @@
 			"yBottom": 12,
 			"w": 192,
 			"h": 192
+		},
+		{
+			"name": "yard",
+			"group": "luoghi",
+			"label": "Cantiere navale: qui si costruiscono navi",
+			"x": 1436,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "barrels",
+			"group": "luoghi",
+			"label": "Barili in mare",
+			"x": 1640,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "shield",
+			"group": "luoghi",
+			"label": "Porto protetto",
+			"x": 1844,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
 		}
 	]
 }
