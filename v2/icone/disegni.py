@@ -1424,8 +1424,8 @@ def yard(i):
     # Le ordinate ancora scoperte, poi il fasciame.
     for x in (17, 38, 59):
         i.add(i.rect(x, 34, 12, 30, 1), wood(PALE, 90), 'round', 3, line=1.1)
-    i.add(i.line(6, (84, 50), (108, 28)), wood(OAK, 0), 'round', 3)
-    side = i.path('M0 42 L16 44 L20 57 H74 L86 51 L104 43 C98 64 88 80 76 87 H20 C8 78 1 62 0 42 Z')
+    i.add(i.line(6, (82, 50), (97, 32)), wood(OAK, 0), 'round', 3)
+    side = i.path('M0 42 L16 44 L20 57 H74 L85 51 L100 43 C95 64 87 80 76 87 H20 C8 78 1 62 0 42 Z')
     i.add(side, wood(0x8a5228, 0), 'round', 9, carve=[(i.path(f'M0 {y} H100', 1.5) * i.grow(side, -1), 0.7) for y in (67, 77)])
     with i.at(0, -14, rot=40, scale=0.74):
         i.add(i.path('M44 30 H56 L58 98 Q50 103 42 98 Z'), wood(0xc98a45, 90), 'round', 6, line=2)
