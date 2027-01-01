@@ -288,7 +288,7 @@ namespace Arrg.Regole
             if (quarry != null || player.chasing) player.path = new List<Pt>();
             quarry = null;
             var left = player.chasing ? world.ShipBy(player.targetId) : null;
-            if (left != null) truce = left.id;
+            if (left != null) (truce, retreats) = (left.id, 6);
             player.targetId = null;
             player.chasing = false;
             // Chi era affiancato va sganciato prima: altrimenti al passo dopo la rotta per allontanarsi verrebbe cancellata.

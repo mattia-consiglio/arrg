@@ -140,6 +140,18 @@ static class DuelloProva
             s.Passa(240, () => !s.g.world.ships.Contains(s.lui) || s.eventi.Exists(e => e.StartsWith("Escaped")) || s.g.Player == null);
             Dice($"scontro intero {seme}", s.g.Player != null && s.eventi.Count > 0, $"{s.tempo:0} s, vita rimasta {s.io.hp / Data.StatsFor(s.io).maxHp:P0} {string.Join(" ", s.eventi)}");
         }
+        // 7. "Lascia" sotto tiro: ci si allontana davvero e non si ricomincia da soli.
+        if (Fai(7)) for (var seme = 1; seme <= 12; seme++)
+        {
+            var s = Prepara(seme, 2 + seme, 2 + seme);
+            s.g.Attack(s.lui.id);
+            s.Passa(40, () => s.lui.duel != null && s.io.latched); s.Passa(4);
+            s.lui.hp = Data.StatsFor(s.lui).maxHp;
+            s.g.Disengage(); s.suoi = 0;
+            var ripreso = false; double vicino = 0;
+            for (var i = 0; i < 40; i++) { s.lui.hp = Data.StatsFor(s.lui).maxHp; s.Passa(1); ripreso |= s.io.chasing; if (s.Via < Data.StatsFor(s.lui).range) vicino++; if (Environment.GetEnvironmentVariable("VEDI") != null && seme < 3) Console.WriteLine($"   {i} via {s.Via:0} rotta {s.io.path.Count} insegue {s.io.chasing} vel {s.io.speed:0.0} lui {s.lui.targetId} {s.lui.speed:0.0} {s.lui.duel?.stance}"); }
+            Dice($"lascia {seme}", !ripreso && s.Via > Data.StatsFor(s.lui).range, $"ripreso {ripreso}, alla fine a {s.Via:0} m (tiro {Data.StatsFor(s.lui).range:0}), a tiro per {vicino} s, colpi presi {s.suoi}");
+        }
         // 6. Due nemici e la risposta da soli.
         if (Fai(6))
         {

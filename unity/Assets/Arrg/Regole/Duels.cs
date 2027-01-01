@@ -40,6 +40,8 @@ namespace Arrg.Regole
 
         /// <summary>Il nemico a cui si è detto "Lascia": non gli si risponde da soli finché ci si allontana.</summary>
         int? truce;
+        /// <summary>Quante volte ci si può allontanare ancora, se quel nemico viene dietro.</summary>
+        int retreats;
         double answering;
 
         static double RoomOf(Ship a, Ship b) => Data.RadiusOf(a) + Data.RadiusOf(b) + Elbowroom;
@@ -258,8 +260,13 @@ namespace Arrg.Regole
         /// <summary>Una nave ferma attaccata da qualcuno risponde da sola, dopo un momento.</summary>
         void Answer(Ship ship, ShipStats stats, double dt)
         {
-            // Arrivati, o senza un posto dove andare, si torna a difendersi.
-            if (ship.path.Count == 0) truce = null;
+            // Arrivati con quel nemico ancora addosso ci si allontana di nuovo: "Lascia" vuol dire andarsene. Senza un posto dove andare si torna a difendersi.
+            if (ship.path.Count == 0 && truce != null)
+            {
+                var left = world.ShipBy(truce);
+                if (left != null && retreats > 0 && !ship.docked && !IsSafe(ship) && M.Distance(left, ship) < Data.StatsFor(left).range * 1.3) { retreats--; Withdraw(ship, left); }
+                if (ship.path.Count == 0 && (left == null || left.targetId != ship.id || M.Distance(left, ship) < Data.StatsFor(left).range * 1.3)) truce = null;
+            }
             if (ship.path.Count > 0 || ship.docked || ship.chasing || quarry != null || escorting != null || IsSafe(ship)) { answering = 0; return; }
             var foe = Attacker(ship, LatchAt * stats.range);
             if (foe == null) { answering = 0; return; }
