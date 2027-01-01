@@ -233,6 +233,9 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .freccia-nave { position: absolute; left: -7px; top: -9px; width: 14px; height: 18px; color: #ff9c84; }
 .freccia-nave.mercante { color: #a8f0c0; }
 .freccia-nave.mia-nave { left: -10px; top: -12px; width: 20px; height: 25px; color: #ffc94a; }
+.relitto .cartello-nome { color: #ffe08a; }
+.relitto .cartello-sotto { font-size: 14px; color: #fff6dc; background-color: rgba(24, 16, 8, 0.55); border-radius: 7px; padding: 0 6px; margin-top: 1px; }
+.relitto.scade .cartello-sotto { color: #ffffff; background-color: rgba(176, 38, 24, 0.9); }
 .trovato .cartello-nome { min-width: 28px; height: 28px; border-radius: 14px; background-color: var(--rosso); border-width: 2px; border-color: #fff1c9; }
 .trovato.preso .cartello-nome { background-color: var(--oro); color: var(--inchiostro); -unity-text-outline-width: 0; }
 .danno { position: absolute; left: 0; top: 0; font-size: 18px; -unity-font-style: bold; -unity-text-outline-width: 1px; -unity-text-outline-color: rgba(20, 12, 6, 0.9); color: #ffd45a; }

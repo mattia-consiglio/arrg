@@ -144,7 +144,7 @@ namespace Arrg.Gioco
                     if (e.flag) lezione = true;
                     else Dici("Una nave di livello 6! È troppo forte per te: scopri che cosa succede se affondi", 7);
                     break;
-                case EventType.Respawn: Dici(mondo.barrels.Exists(b => b.own) ? "Riparti dal porto: le tue cose sono ancora in mare, dove sei affondato" : $"Riparti da {gioco.NearestPort().name}, livello {gioco.Player?.level}", 5); break;
+                case EventType.Respawn: Dici(mondo.barrels.Exists(b => b.own) ? "Riparti dal porto: le tue cose sono ancora in mare, dove sei affondato. Le trovi sulla mappa" : $"Riparti da {gioco.NearestPort().name}, livello {gioco.Player?.level}", 5); break;
             }
         }
 

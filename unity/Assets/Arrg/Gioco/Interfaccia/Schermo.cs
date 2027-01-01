@@ -475,7 +475,7 @@ namespace Arrg.Gioco
             var nuove = Data.Abilities.Where(a => a.level == livello);
             return D("nuovo-livello", D("blocca foglio colonna centro", T("Sei salito al livello"), T(livello.ToString(), "titolone"),
                 Tutti(nuove.Select(a => T($"Nuova abilità, {a.name}: {a.effect.ToLower()}", "piccolo"))),
-                livello == Data.LearningLevel + 1 ? T("Da ora chi affonda perde metà del livello, e nella stiva entra solo quello che ci sta", "piccolo") : null,
+                livello == Data.LearningLevel + 1 ? T("Da ora quando ripeschi le tue cose entra nella stiva solo quello che ci sta", "piccolo") : null,
                 Bottone("star", Progress.FreePoints(Nave) == 1 ? "Hai 1 punto da assegnare" : $"Hai {Progress.FreePoints(Nave)} punti da assegnare", () => { s.livelloNuovo = null; Apri(Pannello.Nave); }, true).Guida("punti nuovi")));
         }
 
@@ -498,7 +498,7 @@ namespace Arrg.Gioco
         Nodo Lezione() => Avviso(T("Affondato, ma va bene così", "titolone"),
             T("Contro una nave di livello 6 non potevi vincere. Riparti dal tuo porto con la nave riparata."),
             T("Metà di ciò che portavi è rimasta in mare: torna là e riprenditela. Per 45 secondi nessuno può colpirti."),
-            T($"Di solito chi affonda perde anche metà del livello. Fino al livello {Data.LearningLevel} no: stai ancora imparando.", "nota"),
+            T("Livello e potenziamenti non si perdono mai. Le altre volte però i barili vanno a fondo dopo 15 minuti: il tempo che manca è scritto lì sopra e sulla mappa.", "nota"),
             Bottone(null, "Ho capito", () => s.lezione = false, true).Guida("capito"));
 
         Nodo Lontano()

@@ -188,9 +188,17 @@ namespace Arrg.Gioco
                 ("mare", gioco.Player.At, 30, 12, false), ("tramonto", mio.dock, 60, 20, false), ("notte", mio.dock, 46, 23, false), ("faro", faro?.At ?? mio.dock, 60, 23, false), ("mappa", mio.dock, 700, 12, true),
                 ("varco", varco, 110, 10, false), ("varconotte", varco, 110, 23, false), ("pranzo", mio.dock, 34, 12, false), ("varcochiuso", chiuso, 110, 10, false),
                 // Solo a richiesta: la mappa con i nomi dei porti e quella con tutti i mari.
-                ("mappavicina", mio.dock, 420, 12, true), ("mappalontana", mio.dock, 2600, 12, true),
+                ("marenotte", gioco.Player.At, 30, 23, false), ("marelontano", gioco.Player.At, 110, 23, false), ("mappavicina", mio.dock, 420, 12, true), ("mappalontana", mio.dock, 2600, 12, true),
             };
             var solo = Opzioni.Testo("viste")?.Split(',');
+            // "-relitti 1": vicino alla nave le cose perse affondando, e più in là il bottino di un nemico.
+            if (Opzioni.Ha("relitti"))
+            {
+                var io = gioco.Player.At;
+                for (var i = 0; i < 5; i++) gioco.world.barrels.Add(new Barrel { id = gioco.world.nextId++, x = io.x + 13 + System.Math.Sin(i * 2.1) * (i < 3 ? 3 : 7), z = io.z + 3 + System.Math.Cos(i * 2.1) * (i < 3 ? 3 : 7), life = 754, own = true, gold = 30 });
+                for (var i = 0; i < 2; i++) gioco.world.barrels.Add(new Barrel { id = gioco.world.nextId++, x = io.x - 14 + i * 4, z = io.z + 2 + i, life = 68, gold = 12 });
+                for (var i = 0; i < 2; i++) gioco.world.barrels.Add(new Barrel { id = gioco.world.nextId++, x = io.x + 70 + i * 4, z = io.z + 50 + i, life = 76, own = true, gold = 12 });
+            }
             var testo = new StringBuilder($"{SystemInfo.graphicsDeviceName} {SystemInfo.graphicsDeviceType} {Screen.width}x{Screen.height}\n");
             // Per le foto si vede tutto, senza nebbia.
             for (var i = 0; i < gioco.vision.explored.Length; i++) gioco.vision.explored[i] = 1;

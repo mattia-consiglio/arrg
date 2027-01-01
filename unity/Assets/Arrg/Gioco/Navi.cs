@@ -31,7 +31,10 @@ namespace Arrg.Gioco
         readonly ConditionalWeakTable<Shot, object> bocche = new ConditionalWeakTable<Shot, object>();
         /// <summary>I livelli di nave che Blender ha già fatto, per ogni tipo.</summary>
         readonly Dictionary<Category, (int livello, Modello modello)[]> scafi = new Dictionary<Category, (int, Modello)[]>();
-        readonly Modello fortino, barile;
+        readonly Modello fortino, barile, lanterna;
+        const float CimaBarile = .5f;
+        static readonly Vector4 Fiammella = Forte(Posto.Lineare(0xffb54a), 14);
+        static Vector4 Forte(Vector4 c, float quanto) => new Vector4(c.x * quanto, c.y * quanto, c.z * quanto, 1);
         readonly Effetti effetti;
         float ora;
 
@@ -44,6 +47,7 @@ namespace Arrg.Gioco
                 scafi[tipo] = Enumerable.Range(1, 12).Select(l => (l, catalogo.Cerca($"navi/{nome}{l}"))).Where(s => s.Item2 != null).ToArray();
             fortino = catalogo.Cerca("edifici/fortino1");
             barile = catalogo.Cerca("mare/barile1");
+            lanterna = catalogo.Cerca("attrezzi/lanterna");
         }
 
         /// <summary>La telecamera libera non entra negli scafi: arrivando di lato si ferma fuori dal fasciame, scendendo dall'alto si ferma sopra la murata.</summary>
@@ -158,7 +162,7 @@ namespace Arrg.Gioco
                 Lanterne(nave, modello, m, cielo);
             }
             foreach (var id in moti.Keys.Where(id => !vivi.Contains(id)).ToList()) moti.Remove(id);
-            Barili(vista, folla, acqua);
+            Barili(vista, folla, segni, acqua, cielo);
             Colpi(segni, dt, vista.Mappa < .5f, vista.Campo);
             DisegnaAcidi();
             Affondano(dt, folla, acqua, cielo, vista.Mappa < .5f);
@@ -454,17 +458,40 @@ namespace Arrg.Gioco
             return (r * 1.5f, r * .5f);
         }
 
-        void Barili(Vista vista, Folla folla, Acqua acqua)
+        static readonly Vector4 Mio = Posto.Lineare(0xffd45e), Altrui = Posto.Lineare(0xfff6dc);
+        /// <summary>I gruppi di barili di questo momento: li usano anche le scritte e i tocchi.</summary>
+        public readonly List<Relitto> relitti = new List<Relitto>();
+
+        void Barili(Vista vista, Folla folla, Segni segni, Acqua acqua, Cielo cielo)
         {
             if (barile == null) return;
+            Relitto.Trova(gioco.world.barrels, relitti);
+            foreach (var r in relitti)
+            {
+                if (!vista.Inquadra(r.dove) || !r.mio && (vista.Mappa > .5f || !gioco.vision.Sees(r.dove))) continue;
+                // Un cerchio che respira sull'acqua: si nota con la coda dell'occhio, di giorno e di notte.
+                var respiro = .5f + .5f * Mathf.Sin(ora * 2.6f + r.id);
+                var tinta = r.mio ? Mio : Altrui;
+                tinta.w = (r.mio ? .6f : .4f) + .3f * respiro;
+                segni.Cerchio(r.dove, Mathf.Max(r.raggio, vista.SullaMappa(1 / 55f)) * (1 + .07f * respiro), tinta, .22f);
+                if (vista.Mappa > .3f || cielo.Buio < .25f) continue;
+                cielo.vive.Add(new Viva { posto = Posto.Di(r.dove, 3.4f), colore = new Color(1, .68f, .32f), forza = (7 + respiro) * cielo.Buio, raggio = r.raggio * 1.3f + 9 });
+            }
             foreach (var b in gioco.world.barrels)
             {
                 if (vista.Mappa < .5f && !vista.Inquadra(b.At)) continue;
                 // Negli ultimi secondi il barile va lentamente a fondo.
                 var giu = Mathf.Max(0, 1 - (float)b.life / 8) * 1.8f;
-                var scala = Mathf.Min(3, vista.SullaMappa(1 / 150f));
-                folla.Aggiungi(barile, Matrix4x4.TRS(Posto.Di(b.At, Mathf.Sin(ora * 2 + b.id) * .12f - giu), Posto.Giro(b.id, Mathf.Sin(ora * 1.4f + b.id) * .2f), Vector3.one * scala), scala);
-                acqua.Scafo(b.At, 0, 1.2f, .6f, 0, b.id % 20, (1 - giu / 1.8f) * (1 - vista.Mappa));
+                var scala = Mathf.Max(1.7f, Mathf.Min(6, vista.SullaMappa(1 / 75f)));
+                var posa = Matrix4x4.TRS(Posto.Di(b.At, Mathf.Sin(ora * 2 + b.id) * .12f - giu * scala), Posto.Giro(b.id, Mathf.Sin(ora * 1.4f + b.id) * .2f), Vector3.one * scala);
+                folla.Aggiungi(barile, posa, scala);
+                // Col buio ogni barile ha la sua lanterna accesa.
+                if (cielo.Buio > .25f && vista.Mappa < .3f && lanterna != null)
+                {
+                    folla.Aggiungi(lanterna, posa * Matrix4x4.Translate(new Vector3(0, CimaBarile, 0)), scala);
+                    segni.Palla(posa.MultiplyPoint3x4(new Vector3(0, CimaBarile + .16f, 0)), .17f * scala, Fiammella);
+                }
+                acqua.Scafo(b.At, 0, 1.2f * scala, .6f * scala, 0, b.id % 20, (1 - giu / 1.8f) * (1 - vista.Mappa));
             }
         }
 

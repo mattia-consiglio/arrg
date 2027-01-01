@@ -388,6 +388,12 @@ namespace Arrg.Gioco
                 return;
             }
             var p = vista.SulMare(dove);
+            // Toccando i barili, o il loro conto alla rovescia, si va proprio lì sopra.
+            if (navi.relitti.Where(r => (r.mio || vista.Mappa < .5f) && Vector2.Distance(vista.SulloSchermo(r.dove), dove) < Comodo * 1.4f).OrderBy(r => Vector2.Distance(vista.SulloSchermo(r.dove), dove)).Select(r => (Relitto?)r).FirstOrDefault() is Relitto mucchio)
+            {
+                var barile = gioco.world.barrels.Where(b => b.own == mucchio.mio && M.Distance(b.At, mucchio.dove) <= mucchio.raggio).OrderBy(b => M.Distance(b.At, p)).FirstOrDefault();
+                if (barile != null) { gioco.SailTo(barile.At); return; }
+            }
             var porto = PortoSotto(p) ?? gioco.BerthNear(p);
             if (porto != null) gioco.DockAt(porto.id);
             else { gioco.SailTo(p); sessione.AvvisaMura(p); }

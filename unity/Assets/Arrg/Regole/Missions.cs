@@ -240,7 +240,7 @@ namespace Arrg.Regole
             new Mission
             {
                 id = Defeat, chapter = 0, title = "Impara a ripartire", reward = new Reward(80),
-                text = g => Beaten(g) ? "Torna dove sei affondato e passa sopra i tuoi barili" : g.Sheltered ? "Prendi il largo: là fuori c'è una nave più forte di te" : "Una nave di livello 6 ti dà la caccia: è troppo forte, ma qui non perdi niente",
+                text = g => Beaten(g) ? "Torna dove sei affondato e passa sopra i tuoi barili" : g.Sheltered ? "Prendi il largo: là fuori c'è una nave più forte di te" : "Una nave di livello 6 ti dà la caccia: è troppo forte, ma affondare non ti toglie il livello",
                 met = g => LevelOf(g) > Data.LearningLevel || g.Player != null && (Beaten(g) && Wreck(g) == null || Tally(g, "sunk-6") > 0),
                 aim = g => Beaten(g) ? Wreck(g) is Barrel b ? new Aim(b.At) : null : g.Sheltered ? OpenSea(g) : null,
             },

@@ -97,7 +97,7 @@ namespace Arrg.Gioco
             foreach (var c in cartelli.Values) c.usato = false;
             scritti.Clear();
             var mappa = vista.Mappa > .5f;
-            if (vista.Mappa < .02f || vista.Mappa > .98f || mappa) { if (mappa) DallAlto(); else { Insegne(); Varchi(false); } Navi(mappa); Covi(mappa); }
+            if (vista.Mappa < .02f || vista.Mappa > .98f || mappa) { if (mappa) DallAlto(); else { Insegne(); Varchi(false); } Navi(mappa); Covi(mappa); Relitti(mappa); }
             List<string> via = null;
             foreach (var (k, c) in cartelli) if (!c.usato) (via ??= new List<string>()).Add(k);
             Frecce();
@@ -339,6 +339,27 @@ namespace Arrg.Gioco
                 Scrivi(c.nome, chi != null ? $"{Data.Of(chi.category).name} Liv {chi.level}" : $"Mostro Liv {l.next?.level ?? l.level}");
                 Scrivi(c.sotto, vuoto ? Pezzi.Orologio(l.left) : "");
                 Metti(c, dove);
+            }
+        }
+
+        /// <summary>Quanto manca prima che i barili vadano a fondo. Sulla mappa solo quelli persi dal giocatore.</summary>
+        void Relitti(bool mappa)
+        {
+            foreach (var r in partita.navi.relitti)
+            {
+                if (!r.mio && (mappa || !gioco.vision.Sees(r.dove))) continue;
+                var dove = Sul(r.dove);
+                if (!Vicino(dove)) continue;
+                // In mare la scritta sta sull'orlo alto del cerchio, così non copre i barili.
+                if (!mappa) for (var i = 0; i < 12; i++) dove.y = Mathf.Min(dove.y, Sul(new Pt(r.dove.x + Math.Sin(i * .5236) * r.raggio, r.dove.z + Math.Cos(i * .5236) * r.raggio)).y);
+                // Mentre si impara a ripartire i propri barili aspettano, e non c'è niente da contare.
+                var aspetta = r.mio && gioco.missions.Teaching;
+                var c = Prendi("r" + r.id, "relitto" + (r.mio ? " mio" : "") + (!aspetta && r.resta < (r.mio ? 60 : 15) ? " scade" : ""));
+                if (mappa) Icona(c, "hold");
+                else Icona(c, null);
+                Scrivi(c.nome, r.mio ? "Le tue cose" : "");
+                Scrivi(c.sotto, aspetta ? "" : Pezzi.Orologio(r.resta));
+                Metti(c, dove - new Vector2(0, mappa ? 6 : 4));
             }
         }
 

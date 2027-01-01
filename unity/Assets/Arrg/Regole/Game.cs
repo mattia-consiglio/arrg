@@ -1290,8 +1290,9 @@ namespace Arrg.Regole
             world.events.Add(new GameEvent(EventType.Sunk) { ship = ship });
             if (ship.owner == Owner.Player) yard.Mourn(ship);
             var isPlayer = ship.id == world.playerId;
-            var learning = isPlayer && Data.Learning(ship);
-            var life = learning ? WreckLife : BarrelLife;
+            // Chi affonda tiene livello, punti e miglioramenti: perde solo ciò che non torna a riprendersi. Nel browser non è così.
+            var gentle = isPlayer && Data.Gentle;
+            var life = gentle ? WreckLife : BarrelLife;
             var lost = isPlayer ? Math.Ceiling(ship.gold / 2) : ship.gold;
             var count = lost > 0 ? Math.Min(3, 1 + ship.level / 2) : 0;
             for (var i = 0; i < count; i++)
@@ -1299,10 +1300,10 @@ namespace Arrg.Regole
                 var angle = Random() * M.TAU;
                 var at = new Pt(ship.x + M.Sin(angle) * 3, ship.z + M.Cos(angle) * 3);
                 Float(Geo.ShoreDistance(world.islands, at) > 3 ? at : navigator.NearestSea(at), life, drawn, Math.Floor(lost / count) + (i < lost % count ? 1 : 0));
-                world.barrels[world.barrels.Count - 1].own = learning;
+                world.barrels[world.barrels.Count - 1].own = gentle;
             }
-            // Finché si impara, metà di tutto il carico resta a galla e l'altra metà a bordo.
-            if (learning)
+            // Metà di tutto il carico resta a galla e l'altra metà a bordo.
+            if (gentle)
                 foreach (var id in Data.AllGoods)
                 {
                     var half = Math.Floor(ship.cargo[id] / 2);
@@ -1343,7 +1344,7 @@ namespace Arrg.Regole
             {
                 world.tally.lost++;
                 ship.gold -= lost;
-                if (learning) Refit(ship); else SetBack(ship);
+                if (gentle) Refit(ship); else SetBack(ship);
                 if (Data.Gentle && missions.AwaitsDefeat)
                 {
                     missions.Count(Missions.Defeat);
@@ -1366,7 +1367,7 @@ namespace Arrg.Regole
                 });
         }
 
-        /// <summary>Dopo una sconfitta nei primi livelli: resta tutto com'è, con almeno le scorte iniziali per ripartire.</summary>
+        /// <summary>Dopo una sconfitta: resta tutto com'è, con almeno le scorte iniziali per ripartire.</summary>
         static void Refit(Ship ship)
         {
             var least = Data.StartingGoods();
@@ -1376,7 +1377,7 @@ namespace Arrg.Regole
             ship.mood = Math.Max(ship.mood, Data.StartingMood);
         }
 
-        /// <summary>Dopo una sconfitta: metà livello, punti da ridistribuire gratis, scorte iniziali.</summary>
+        /// <summary>La sconfitta del gioco nel browser: metà livello, punti da ridistribuire gratis, scorte iniziali.</summary>
         static void SetBack(Ship ship)
         {
             ship.level = (ship.level + 1) / 2;
