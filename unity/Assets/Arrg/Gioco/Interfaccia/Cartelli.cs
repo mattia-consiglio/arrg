@@ -370,7 +370,7 @@ namespace Arrg.Gioco
                 return p.Buys(g) && !Itinerary.MakesHere(p).Contains(g) ? (true, Itinerary.MadeWith(p, g) is Good m ? $"ne fa {Pezzi.Piccolo(m)}" : $"paga {Pezzi.Decimale(Progress.SellPrice(g, p))}") : (false, "");
             }
             if (sessione.ricerca?.merce is Good c)
-                return Itinerary.LoadsAt(p).Contains(c) ? (true, "la produce") : p.Buys(c) && !Data.Supplies.Contains(c) ? (true, Itinerary.MadeWith(p, c) is Good m ? $"ne fa {Pezzi.Piccolo(m)}" : $"paga {Pezzi.Decimale(Progress.SellPrice(c, p))}") : (false, "");
+                return Itinerary.LoadsAt(p).Contains(c) ? (true, "la produce") : p.Buys(c) && !Data.Supplies.Contains(c) ? (true, Itinerary.MadeWith(p, c) is Good m ? $"ne fa {Pezzi.Piccolo(m)}" : $"paga {Pezzi.Decimale(Market.PriceAt(p, c))}") : (false, "");
             return null;
         }
 
@@ -497,8 +497,10 @@ namespace Arrg.Gioco
         static readonly List<Vector2> Scarti = new[] { 0f, 30, 50, 75, 100, 130, 170, 220, 280, 350 }.SelectMany(r => Enumerable.Range(0, r > 0 ? 16 : 1).Select(k => new Vector2(Mathf.Sin(k * Mathf.PI / 8), Mathf.Cos(k * Mathf.PI / 8)) * r)).ToList();
 
         /// <summary>Quanto manca prima che i barili vadano a fondo. Sulla mappa solo quelli persi dal giocatore.</summary>
+        readonly List<Rect> relittiScritti = new List<Rect>();
         void Relitti(bool mappa)
         {
+            relittiScritti.Clear();
             foreach (var r in partita.navi.relitti)
             {
                 if (!r.mio && (mappa || !gioco.vision.Sees(r.dove))) continue;
@@ -533,7 +535,14 @@ namespace Arrg.Gioco
                     if (!intero) Scrivi(c.nome, "");
                     scritti.Add(Segno(dove, intero));
                 }
-                else dove.y -= 4;
+                else
+                {
+                    dove.y -= 4;
+                    // Carichi vicini: le scritte si impilano invece di coprirsi.
+                    Rect Scritta() => new Rect(dove.x - 80, dove.y - 40, 160, 40);
+                    for (var i = 0; i < 4 && relittiScritti.Find(o => o.Overlaps(Scritta())) is var sopra && sopra.width > 0; i++) dove.y = sopra.yMin - 1;
+                    relittiScritti.Add(Scritta());
+                }
                 Metti(c, dove);
             }
         }

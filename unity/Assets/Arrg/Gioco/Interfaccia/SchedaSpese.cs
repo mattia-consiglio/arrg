@@ -49,7 +49,7 @@ namespace Arrg.Gioco
                     e.ship.points = Data.PointsFor(e.ship.category, e.ship.level);
                     ShipStats poi;
                     try { poi = Data.StatsFor(e.ship); } finally { e.ship.level--; e.ship.points = punti; }
-                    return (Ic(e.ship.category), $"{Tipo(e.ship)} al livello {e.ship.level + 1}", e.ship.category == Category.Cargo ? (poi.hold > ora.hold ? $"Stiva {Cresce(ora.hold, poi.hold, 0)}, vita " : "Vita ") + Cresce(ora.maxHp, poi.maxHp, 0) : $"Attacco {Cresce(Data.AttackOf(ora), Data.AttackOf(poi), 0)}, vita {Cresce(ora.maxHp, poi.maxHp, 0)}");
+                    return (Ic(e.ship.category), $"{Tipo(e.ship)} al livello {e.ship.level + 1}", e.ship.category == Category.Cargo ? Giro(e.ship) + (poi.hold > ora.hold ? $"Stiva {Cresce(ora.hold, poi.hold, 0)}, vita " : "Vita ") + Cresce(ora.maxHp, poi.maxHp, 0) : $"Attacco {Cresce(Data.AttackOf(ora), Data.AttackOf(poi), 0)}, vita {Cresce(ora.maxHp, poi.maxHp, 0)}");
                 case ExpenseKind.Gear: return (Ic(e.gear), $"{Data.Gear[(int)e.gear].name} al livello {Nave.gear[(int)e.gear] + 1}", Montato(e.gear));
             }
             var p = e.port;
@@ -65,6 +65,8 @@ namespace Arrg.Gioco
                 default: return ("tower", $"Torre di {p.name}", $"Dal livello {p.Level(WorksId.Tower)} al {p.Level(WorksId.Tower) + 1}");
             }
         }
+        /// <summary>Le tappe di un mercantile: senza, due dello stesso livello sembrano la stessa voce.</summary>
+        string Giro(Ship n) => mondo.routes.Find(r => r.shipId == n.id) is Route r && r.stops.Count > 0 ? string.Join(" ► ", r.stops.Select(t => s.NomePorto(t.portId)).Distinct()) + "\n" : "";
         static string Tipo(Ship n) => n.category == Category.Cargo ? "Mercantile" : Data.Of(n.category).name;
         static string PerdeScudoCorto(Expense e) => Production.DropsShield(e.works, e.port) ? ". Il porto perde lo scudo" : "";
 
@@ -84,12 +86,23 @@ namespace Arrg.Gioco
                 ApriPorto(e.port.id, e.kind == ExpenseKind.Gear || e.works == WorksId.Tower ? Sezione.Cantiere : Sezione.Porto);
                 // La riga da pagare può stare molto più sotto: si porta in vista.
                 var nome = "offerta " + (e.kind == ExpenseKind.Gear ? Ic(e.gear) : e.works == WorksId.Store ? "store" : e.works == WorksId.Tower ? "tower" : Ic(e.works == WorksId.Step ? e.port.step.to : Production.OutputOf(e.port).good));
-                radice.schedule.Execute(() => { var riga = Trova(nome); riga?.GetFirstAncestorOfType<UnityEngine.UIElements.ScrollView>()?.ScrollTo(riga.parent); }).StartingIn(120);
+                InVista(nome);
                 return;
             }
             Chiudi();
             (aperto, reparto) = (Pannello.Flotta, e.ship.category == Category.Cargo ? Reparto.Mercantili : Reparto.Guerra);
+            filtro = 0;
+            InVista("nave" + e.ship.id);
         }
+        /// <summary>Scorre la scheda fino alla voce che contiene quel pezzo.</summary>
+        void InVista(string nome) => radice.schedule.Execute(() =>
+        {
+            var riga = Trova(nome);
+            var elenco = riga?.GetFirstAncestorOfType<UnityEngine.UIElements.ScrollView>();
+            if (elenco == null) return;
+            while (riga.parent != elenco.contentContainer && !riga.ClassListContains("voce") && !riga.ClassListContains("riquadro")) riga = riga.parent;
+            elenco.ScrollTo(riga);
+        }).StartingIn(120);
         /// <summary>Arrivati dove si doveva spendere si apre la scheda. Chi cambia rotta, o intanto apre altro, non viene disturbato.</summary>
         void SeguiSpesa()
         {

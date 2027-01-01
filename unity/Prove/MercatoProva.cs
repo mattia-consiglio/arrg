@@ -70,13 +70,25 @@ static class MercatoProva
             Dice("   e lo ricorda riaprendo", Riapri(g).world.PortBy(q.id).stall.anger > 230);
             g.Player.docked = false; g.Player.At = g.OwnPorts[0].dock;
             Passa(g, 245);
-            foreach (var s in g.world.ships) if (s.owner == Owner.Enemy) { s.targetId = null; s.chasing = false; }
             Ormeggia(g, q);
             Dice("   dopo quattro minuti si rientra", g.Den == q, $"rabbia {q.stall.anger:0}, in battaglia {g.InBattle}, accolgono {g.Welcomes(q)}");
             q.stall.bought = 9; q.owner = Owner.Enemy;
             g.world.ships.RemoveAll(s => s.guards == q.id);
             Dice("   senza difese si può solo conquistare", g.Den == null && g.IsPrize(q));
             Dice("   conquistato: i conti ripartono da zero", g.Conquer() && q.owner == Owner.Player && q.stall.Quiet);
+        }
+        // Chi aspetta al molo dopo aver abbattuto un difensore.
+        {
+            var g = Nuova();
+            var q = g.world.ports.First(p => p.owner == Owner.Enemy && g.GuardsOf(p.id).Count > 1);
+            Ormeggia(g, q);
+            var caduto = g.GuardsOf(q.id).OrderBy(s => s.category == Category.Tower).First();
+            g.Damage(caduto, 1e6, g.world.playerId, caduto.At, default);
+            var chiusa = g.Den == null;
+            var quanto = Math.Max(q.stall.anger, g.WholeIn(q));
+            var passati = 0;
+            for (; passati < 1200 && g.Den == null; passati++) { Passa(g, 1); g.Player.hp = Data.StatsFor(g.Player).maxHp; Ormeggia(g, q); }
+            Dice("Abbattuto un difensore, chi resta al molo li rivede e rientra", chiusa && g.Den == q && passati < 1200, $"attesa scritta {quanto:0} s, vera {passati}, rabbia {q.stall.anger:0}, difensori {g.GuardsOf(q.id).Count}, aspettano {g.WholeIn(q):0}, in battaglia {g.InBattle}, chi {string.Join(" ", g.world.ships.Where(s => s.owner == Owner.Enemy && (s.targetId == g.world.playerId || s.id == g.Player.targetId)).Select(s => $"{s.category} di {s.guards} mira {s.targetId} distanza {M.Distance(s, g.Player):0}"))} porto {q.id} mio bersaglio {g.Player.targetId}");
         }
         // I propri porti.
         {

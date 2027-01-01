@@ -260,12 +260,14 @@ namespace Arrg.Gioco
             var massimo = Progress.MostOf(g, io, t, p, magazzino);
             var q = Qualita(p.quality?[(int)g] ?? 1);
             var spazio = stiva < Data.EndlessHold ? stiva : Math.Max(1, ha + massimo);
+            // Un porto nemico che non compra altro spegne i pulsanti per vendere, non quelli per ripensarci.
+            var basta = Market.Hostile(p) && Market.RoomToSell(p) - Market.Loads(t, p).sold < Math.Max(1, Data.Of(g).size);
             return D("voce merci", I(Ic(g), 34),
                 Nome(Pezzi.Nome(g), Prezzi(p, g, t, q)),
-                D("riga stretta", Passo("−", ora <= 0 || t[g] <= 0 && !Progress.BuysHere(p, g), n => Metti(g, (t[g]) - n)).Guida("vendi", troppa),
+                D("riga stretta", Passo("−", ora <= 0 || t[g] <= 0 && (basta || !Progress.BuysHere(p, g)), n => Metti(g, (t[g]) - n)).Guida("vendi", troppa),
                     D("quantita", T($"{ora:0}", "forte"), D("tacche", D("piena").Stile(x => { x.width = UnityEngine.UIElements.Length.Percent((float)Math.Min(100, ora / spazio * 100)); x.backgroundColor = Tinte.Di(g); })), T(t[g] != 0 ? $"{(t[g] > 0 ? "+" : "−")}{Math.Abs(t[g]):0}" : $"fino a {ha + massimo:0}", "piccolo")),
                     Passo("+", t[g] >= massimo, n => Metti(g, (t[g]) + n)),
-                    Bottone(null, "Max", () => Metti(g, massimo), false, t[g] >= massimo), Progress.BuysHere(p, g) ? Bottone(null, Market.Hostile(p) ? "Vendi" : "Vendi tutto", () => Metti(g, -ha), false, ora <= 0 || Market.RoomToSell(p) - Market.Loads(t, p).sold < Data.Of(g).size) : null)).Chiave("n" + g);
+                    Bottone(null, "Max", () => Metti(g, massimo), false, t[g] >= massimo), Progress.BuysHere(p, g) ? Bottone(null, Market.Hostile(p) ? "Vendi" : "Vendi tutto", () => Metti(g, -ha), false, ora <= 0 || basta) : null)).Chiave("n" + g);
         }
 
         /// <summary>A quanto si compra e si vende, e di quanto si allontana dal prezzo normale.</summary>
@@ -316,7 +318,7 @@ namespace Arrg.Gioco
             var quale = Market.LotAt(p, usati);
             var restano = Math.Max(0, (quale + 1) * lotto - usati);
             var fra = p.stall.bought > 0 ? $" Tra {Orologio(p.stall.bought / lotto * Smuggling.Renewal)} torna al prezzo più basso." : "";
-            return T($"{(Market.Hostile(p) ? "" : "Questa merce la vendono altri mercanti: il tuo magazzino non cambia. ")}{(usati >= lotto * Market.Lots - .01 ? "Per ora è finita." : $"A questo prezzo puoi riempire ancora {(restano < 1.5 ? "1 posto" : $"{Math.Floor(restano):0} posti")}{(quale < Market.Lots - 1 ? ", poi i prezzi salgono" : ", gli ultimi")}.")}{fra}", "nota");
+            return T($"{(Market.Hostile(p) ? "" : "Questa merce la vendono altri mercanti: il tuo magazzino non cambia. ")}{(usati >= lotto * Market.Lots - .01 ? "Per ora è finita." : $"{string.Join(", ", Data.AllGoods.Where(g => Market.ByLot(p, g)).Select(Pezzi.Nome))}: a questo prezzo puoi riempire ancora {(restano < 1.5 ? "1 posto" : $"{Math.Floor(restano):0} posti")}{(quale < Market.Lots - 1 ? ", poi i prezzi salgono" : ", gli ultimi")}.")}{fra}", "nota");
         }
 
         // --- Porti nemici ---

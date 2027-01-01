@@ -85,7 +85,7 @@ namespace Arrg.Gioco
             var merci = nave == null ? new List<Good>() : Data.AllGoods.Where(g => Progress.UnitsOf(nave.cargo, g) > 0).ToList();
             var sospesa = r.renew && r.losses >= Yard.Setbacks;
             return D("riquadro",
-                D("riga a-capo", I("trader", 36), Nome(nave == null && guasta == null ? "Mercantile" : $"Mercantile Liv {(nave ?? guasta).level}", StatoRotta(r)),
+                D("riga a-capo", I("trader", 36).Guida("nave" + r.shipId), Nome(nave == null && guasta == null ? "Mercantile" : $"Mercantile Liv {(nave ?? guasta).level}", StatoRotta(r)),
                     nave == null ? null : Dato("life", $"{Math.Ceiling(nave.hp):0}/{st.maxHp:0}"), gira ? Rischio(piano, Contrabbando(r)) : null, Dato("gold", $"{Segno(r.earned)} finora")),
                 gira ? D("riga viaggio", D("cresce", T(string.Join(" ► ", r.stops.Select(t => s.NomePorto(t.portId))), "forte"), Racconto(r.stops)), Mappina(r, piano)) : null,
                 nave == null ? null : D("riga a-capo", Dato("hold", $"{Progress.CargoUsed(nave.cargo):0}/{Capienza(st.hold)}"), Tutti(merci.Select(g => Dato(Ic(g), $"{Progress.UnitsOf(nave.cargo, g):0} {Piccolo(g)}"))),
@@ -250,7 +250,7 @@ namespace Arrg.Gioco
             {
                 var st = Data.StatsFor(n);
                 yield return D("riquadro",
-                    D("riga a-capo", I(Ic(n.category), 36), Nome($"{Data.Of(n.category).name} Liv {n.level}", n.targetId != null ? "In combattimento" : Data.WarshipUse(n.category)), Dato("life", $"{Math.Ceiling(n.hp):0}/{st.maxHp:0}"), Dato("attack", $"{Data.AttackOf(st):0}"), Dato("ball", Bordate(BordateDi(n)), BordateDi(n) <= Poche ? "male" : "")),
+                    D("riga a-capo", I(Ic(n.category), 36).Guida("nave" + n.id), Nome($"{Data.Of(n.category).name} Liv {n.level}", n.targetId != null ? "In combattimento" : Data.WarshipUse(n.category)), Dato("life", $"{Math.Ceiling(n.hp):0}/{st.maxHp:0}"), Dato("attack", $"{Data.AttackOf(st):0}"), Dato("ball", Bordate(BordateDi(n)), BordateDi(n) <= Poche ? "male" : "")),
                     D("riga a-capo", Ordini(n), Bottone("center", "Mostra", () => { s.Guarda(n.id); Chiudi(); }), MiglioraNave(n, () => s.MiglioraGuerra(n.id))),
                     Affari(n)).Chiave("g" + n.id);
             }
@@ -373,7 +373,7 @@ namespace Arrg.Gioco
             var scorta = Ammo.Is(g) && p.owner == Owner.Player;
             if (g == Good.Ball && scorta) parti.Add($"ne vende {Intero(p.shelf)}");
             if (scorta && Materials.LackingOf(p, g) > 0) parti.Add($"ne mancano {Materials.LackingOf(p, g):0} alla sua scorta");
-            if (d.buys && ne == null && !d.makes && !scorta) parti.Add($"compra a {Decimale(Progress.SellPrice(g, p))} oro");
+            if (d.buys && ne == null && !d.makes && !scorta) parti.Add($"compra a {Decimale(Market.PriceAt(p, g))} oro");
             if (Market.ByLot(p, g)) parti.Add($"si compra a {Decimale(Market.CostAt(p, g, p.stall.bought))} oro, ne {(Math.Floor(Market.RoomToBuy(p) / Data.Of(g).size) is var quanti && quanti == 1 ? "resta 1" : $"restano {quanti:0}")}{(p.owner == Owner.Enemy && !gioco.Welcomes(p) ? ", ma adesso non ti fanno entrare" : "")}");
             if (d.stock > 0) parti.Add($"{d.stock:0} in magazzino");
             return string.Join(", ", parti);

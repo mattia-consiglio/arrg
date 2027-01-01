@@ -631,6 +631,8 @@ namespace Arrg.Regole
             for (var i = 0; i < awake.Count; i++)
             {
                 var ship = awake[i];
+                // Passata la rabbia, torre e difensori lasciano in pace chi è rimasto al molo: il porto può riaprirgli.
+                if (ship.guards != null && ship.owner == Owner.Enemy && ship.targetId == world.playerId && Player is Ship guest && ship.guards == guest.dockPort && Lodged(guest)) { ship.targetId = null; ship.chasing = false; }
                 if (ship.category == Category.Tower) Watch(ship);
                 else
                 {
@@ -1568,7 +1570,9 @@ namespace Arrg.Regole
             var spawn = r.spawn;
             if (spawn.guards != null)
             {
-                if (player != null && M.Distance(player, spawn.home) < RespawnDistance) return true;
+                // Chi aspetta al molo per commerciare li vede tornare: altrimenti il porto non si riaprirebbe mai.
+                var calm = player != null && Lodged(player) && player.dockPort == spawn.guards && !IsPrize(world.PortBy(spawn.guards));
+                if (player != null && !calm && M.Distance(player, spawn.home) < RespawnDistance) return true;
                 AddShip(Owner.Enemy, spawn);
                 return false;
             }
