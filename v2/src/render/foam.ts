@@ -9,8 +9,16 @@ export const FOAM_SPAN = 11
  * verde quella fitta, blu un rumore morbido. Si ripete senza giunte.
  */
 function foamTexture() {
+	// Sempre lo stesso caso: con un rumore diverso a ogni apertura, le vele strappate a volte restavano quasi nude.
+	let seed = 11
+	const chance = () => {
+		seed = (seed + 0x6d2b79f5) | 0
+		let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+	}
 	const cells = (n: number) => {
-		const dots = Array.from({ length: n * n }, () => [Math.random(), Math.random()])
+		const dots = Array.from({ length: n * n }, () => [chance(), chance()])
 		const fold = (v: number) => ((v % n) + n) % n
 		return (u: number, v: number) => {
 			const [i, j] = [Math.floor(u * n), Math.floor(v * n)]
@@ -27,7 +35,7 @@ function foamTexture() {
 		}
 	}
 	const soft = (n: number) => {
-		const values = Array.from({ length: n * n }, Math.random)
+		const values = Array.from({ length: n * n }, chance)
 		return (u: number, v: number) => {
 			const [x, y] = [u * n, v * n]
 			const [i, j] = [Math.floor(x), Math.floor(y)]

@@ -19,15 +19,22 @@ const stage = new Stage(canvas)
 const all = groups.flatMap(g => g.models)
 const ratio = Math.min(2, devicePixelRatio)
 
-// Giorno e notte valgono per tutto il catalogo: la scelta si ricorda tornando alle schede.
+// Giorno, notte e primissima mattina valgono per tutto il catalogo: la scelta si ricorda tornando alle schede.
 const switches: HTMLButtonElement[] = []
-function daylight(night: boolean) {
-	stage.dark = night ? 1 : 0
-	document.body.classList.toggle('night', night)
-	for (const button of switches) {
-		button.textContent = night ? 'Vedi di giorno' : 'Vedi di notte'
-		button.setAttribute('aria-pressed', String(night))
-	}
+type Hour = 'day' | 'night' | 'dawn'
+const HOURS: Record<Hour, { dark: number; next: Hour; label: string }> = {
+	day: { dark: 0, next: 'night', label: 'Vedi di notte' },
+	night: { dark: 1, next: 'dawn', label: 'Vedi all’alba' },
+	dawn: { dark: 0.6, next: 'day', label: 'Vedi di giorno' },
+}
+let hour: Hour = 'day'
+function pass() {
+	hour = HOURS[hour].next
+	const { dark, label } = HOURS[hour]
+	stage.dark = dark
+	stage.dawn = hour === 'dawn'
+	document.body.classList.toggle('night', hour !== 'day')
+	for (const button of switches) button.textContent = label
 	// Le schede già disegnate si rifanno, quando tornano in vista.
 	for (const card of cards.keys()) {
 		seen.unobserve(card)
@@ -35,7 +42,7 @@ function daylight(night: boolean) {
 	}
 }
 const lantern = () => {
-	const button = make('button', { type: 'button', className: 'light', onclick: () => daylight(!stage.dark) }, 'Vedi di notte')
+	const button = make('button', { type: 'button', className: 'light', onclick: pass }, HOURS.day.label)
 	switches.push(button)
 	return button
 }
@@ -131,7 +138,7 @@ function seek(to: number) {
 	stage.tick(((to - spot()) / STEPS) * stage.loop)
 }
 const step = (by: number) => seek(Math.round(spot()) + by)
-addEventListener('keydown', ({ key, target }) => open && (key === ' ' ? !(target instanceof HTMLButtonElement) && run(!moving) : key === ',' ? step(-1) : key === '.' ? step(1) : key === 'n' ? daylight(!stage.dark) : key === 'Escape' ? close.click() : key === 'ArrowLeft' ? go(-1) : key === 'ArrowRight' && go(1)))
+addEventListener('keydown', ({ key, target }) => open && (key === ' ' ? !(target instanceof HTMLButtonElement) && run(!moving) : key === ',' ? step(-1) : key === '.' ? step(1) : key === 'n' ? pass() : key === 'Escape' ? close.click() : key === 'ArrowLeft' ? go(-1) : key === 'ArrowRight' && go(1)))
 prev.onclick = () => go(-1)
 next.onclick = () => go(1)
 back.onclick = home
@@ -221,16 +228,18 @@ requestAnimationFrame(loop)
 follow()
 
 /** Per fare le tavole di confronto senza aprire la pagina a mano: si può cambiare angolo, ingrandimento e momento del gesto. */
-async function shoot(id: string, size: number, { yaw = Math.PI / 4, pitch = Math.asin(GAME_VIEW.y), zoom = 1, pan = { x: 0, y: 0 }, secs = 0, night = false } = {}) {
+async function shoot(id: string, size: number, { yaw = Math.PI / 4, pitch = Math.asin(GAME_VIEW.y), zoom = 1, pan = { x: 0, y: 0 }, secs = 0, night = false, dawn = false } = {}) {
 	const model = all.find(m => m.id === id)!
 	await fetched(model)
-	const was = stage.dark
-	stage.dark = night ? 1 : 0
+	const [was, early] = [stage.dark, stage.dawn]
+	stage.dark = HOURS[dawn ? 'dawn' : night ? 'night' : 'day'].dark
+	stage.dawn = dawn
 	portrait(model, size)
 	for (let t = 0; t < secs; t += 1 / 30) stage.tick(1 / 30)
 	stage.look(from.setFromSphericalCoords(1, Math.PI / 2 - pitch, yaw), zoom, pan)
 	stage.render()
 	stage.dark = was
+	stage.dawn = early
 	return canvas.toDataURL('image/png')
 }
 Object.assign(window, { catalogue: { groups: groups.map(g => ({ title: g.title, models: g.models.map(({ id, name, note }) => ({ id, name, note })) })), shoot } })

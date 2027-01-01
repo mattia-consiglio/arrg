@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { isBeast } from '../sim/data'
+import { isBeast, shipLength } from '../sim/data'
 import { Game } from '../sim/game'
 import type { BeastId, Ship } from '../sim/types'
 import { createBeastMaterials } from '../render/beastMaterial'
@@ -19,8 +19,10 @@ import { beamShape, beamMaterial } from '../render/islandLife'
 import { lantern } from '../render/buildings'
 import { hash } from '../render/voxel'
 import { createShipMaterials } from '../render/shipMaterial'
-import { COLORS, shipGeometry, shipLights, type ShipCategory } from '../render/shipModel'
+import { castleHeight, COLORS, deckHeight, shipBeam, shipGeometry, shipLights, type ShipCategory } from '../render/shipModel'
 import { fineModel, painted } from '../render/fine'
+import { FIRE_LOOP, fireMesh, type Fire } from '../render/fireSheet'
+import { Puffs } from '../render/puffs'
 import { createGlowMaterial, createLandMaterials } from '../render/fineLand'
 import { stowed } from '../render/wagons'
 import { walkers } from './loaded'
@@ -77,6 +79,8 @@ export class Stage {
 	private readonly lights = new Lights()
 	private readonly veil = new Night(this.lights.map.texture)
 	private readonly lamp = lampMaterial()
+	/** I vetri fatti con Blender: ogni punto ha il suo chiarore, più forte davanti al lume che sta dentro. */
+	private readonly inner = Object.assign(lampMaterial(), { vertexColors: true, color: new THREE.Color(0xffffff) })
 	/** Le luci di ogni modello, e chi ne ferma il chiarore. */
 	private panes: { mesh: THREE.Object3D; sources: Source[] }[] = []
 	/** Ciò che splende sui mostri, e il chiarore che mandano attorno. */
@@ -85,7 +89,10 @@ export class Stage {
 	private buoys: Buoys[] = []
 	/** Quanto è notte, da 0 a 1. */
 	dark = 0
-	private readonly sky = { day: heaven(['#4f93c4', '#9cc8dc', '#e4eede']), night: heaven(['#1d2740', '#33425c', '#55667c']) }
+	/** Di notte le botteghe lasciano spegnere forni e camini, e li riaccendono di primissima mattina. */
+	dawn = false
+	private hearths: { always: boolean; lit: THREE.Object3D[]; cold: THREE.Object3D; glow: { mesh: THREE.Object3D; sources: Source[] } }[] = []
+	private readonly sky = { day: heaven(['#4f93c4', '#9cc8dc', '#e4eede']), night: heaven(['#1d2740', '#33425c', '#55667c']), dawn: heaven(['#34466b', '#8a7288', '#e0a07a']) }
 	/** La lanterna posata accanto a chi non ha luci sue: rischiara tutto il modello. */
 	private helper: { x: number; z: number; reach: number } | null = null
 	land: Land = { top: 'grass' }
@@ -130,6 +137,7 @@ export class Stage {
 		for (const old of this.trash.splice(0)) old.dispose()
 		this.frames = []
 		this.panes = []
+		this.hearths = []
 		this.glares = []
 		this.people = []
 		this.helper = null
@@ -300,10 +308,16 @@ export class Stage {
 
 	render() {
 		const { dark, lights } = this
-		this.lamp.opacity = dark
-		this.scene.background = dark ? this.sky.night : this.sky.day
+		this.lamp.opacity = this.inner.opacity = dark
+		this.scene.background = this.dawn ? this.sky.dawn : dark ? this.sky.night : this.sky.day
 		this.veil.update(dark)
 		lights.begin()
+		for (const { always, lit, cold, glow } of this.hearths) {
+			const burns = always || !dark || this.dawn
+			for (const part of lit) part.visible = burns
+			cold.visible = !burns
+			if (dark && burns) lights.addSources(glow.sources, glow.mesh.matrixWorld, 0, dark, this.time)
+		}
 		for (const { material, share } of this.glares) material.opacity = dark * share
 		if (dark) {
 			for (const { at, color, share } of this.glares) if (at && color) lights.add({ x: at.position.x, y: at.position.y, z: at.position.z, floor: 0, reach: 14, color, power: dark * share * 1.3 })
@@ -352,12 +366,12 @@ export class Stage {
 		return mesh
 	}
 
-	/** I vetri di un modello, che di notte si accendono e fanno luce attorno. */
-	private glow(mesh: THREE.Mesh, panes: THREE.BufferGeometry) {
-		const lit = new THREE.Mesh(panes, this.lamp)
+	/** I vetri di un modello, che di notte si accendono e fanno luce attorno. Con `casts` falso si vedono soltanto: è una stanza rischiarata da dentro. */
+	private glow(mesh: THREE.Mesh, panes: THREE.BufferGeometry, material = this.lamp, casts = true) {
+		const lit = new THREE.Mesh(panes, material)
 		lit.renderOrder = GLOW_ORDER
 		mesh.add(lit)
-		this.panes.push({ mesh: lit, sources: sourcesOf(panes) })
+		if (casts) this.panes.push({ mesh: lit, sources: sourcesOf(panes) })
 	}
 
 	/** Lo specchio d'acqua della fonte, lo stesso del gioco. */
@@ -395,7 +409,7 @@ export class Stage {
 	}
 
 	/** Una persona fatta con Blender, che cammina sul posto. */
-	walker(name: string) {
+	walker(name: string, yaw = Math.PI / 4, y = 0, z = 0) {
 		const walker = walkers.get(name)
 		if (!walker) return
 		this.people.push({ x: 0, z: 0, size: 0.95 })
@@ -403,11 +417,11 @@ export class Stage {
 		const burning = (this.burning = { x: 0, y: 1.5, z: 0, power: flame ? 3.2 : 5, carried: !!flame })
 		this.glowing = walker.night
 		this.loop = walker.lasts
-		this.add(walker.mesh(), 0, 0, Math.PI / 4)
+		this.add(walker.mesh(), 0, z, yaw, y)
 		const at = new THREE.Vector3()
 		this.frames.push(time => {
 			walker.step(time / walker.lasts)
-			if (flame) Object.assign(burning, { x: flame(time / walker.lasts, at).applyAxisAngle(THREE.Object3D.DEFAULT_UP, Math.PI / 4).x, y: at.y + 0.05, z: at.z })
+			if (flame) Object.assign(burning, { x: flame(time / walker.lasts, at).applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw).x, y: at.y + 0.05, z: at.z })
 		})
 	}
 
@@ -486,6 +500,60 @@ export class Stage {
 		const mesh = this.add(new THREE.Mesh(geometry, hulls[wear].solid), 0, 0, 0.35)
 		if (model.parts.luci) this.glow(mesh, model.parts.luci)
 		mesh.customDepthMaterial = hulls[wear].shadow
+		if (wear) this.ablaze(mesh, category, level, wear)
+	}
+
+	/** Le fiamme simulate, appoggiate a un modello. */
+	private fires(on: THREE.Object3D, fires: Fire[]) {
+		const time = { value: 0 }
+		const mesh = fireMesh(fires, time)
+		this.trash.push(mesh.geometry, mesh.material)
+		on.add(mesh)
+		this.loop ??= FIRE_LOOP
+		this.frames.push(now => void (time.value = now))
+		return mesh
+	}
+
+	/** Una nave colpita: fumo grigio se è danneggiata, fuoco e fumo nero se è messa molto male. */
+	private ablaze(ship: THREE.Mesh, category: ShipCategory, level: number, wear: number) {
+		const [length, beam] = [shipLength(level), shipBeam(category, level)]
+		const size = Math.max(0.6, Math.min(1.25, length / 14))
+		// Gli stessi focolai del gioco.
+		const spots = [[0.06, 0.3], [-0.26, -0.2], [0.27, -0.2]].slice(0, wear === 2 ? 3 : 1)
+			.map(([along, across]) => new THREE.Vector3(across * beam, deckHeight(level) + (along < -0.16 ? castleHeight(level) : 0) + 0.02, along * length))
+		if (wear === 2) {
+			this.fires(ship, spots.map(({ x, y, z }) => ({ x, y, z, wide: 1.7 * size, tall: 1.5 * size, kind: 'blaze' as const })))
+			for (const spot of spots) {
+				const halo = glowMesh(0xff7a2a, 2.2 * size, false)
+				halo.mesh.position.copy(spot).y += 0.05
+				ship.add(halo.mesh)
+				this.trash.push(halo.material)
+				const at = new THREE.Object3D()
+				at.position.copy(spot).applyAxisAngle(new THREE.Vector3(0, 1, 0), ship.rotation.y)
+				at.position.y += 0.6 * size
+				this.glares.push({ material: halo.material, share: 0.2, at, color: new THREE.Color(0xff9a4a) })
+				this.glares.push({ material: halo.material, share: 0.35 })
+			}
+		}
+		const puffs = new Puffs()
+		ship.updateMatrixWorld()
+		const sources = spots.map(spot => spot.clone().applyMatrix4(ship.matrixWorld))
+		for (const mesh of puffs.meshes) {
+			this.scene.add(mesh)
+			this.trash.push({ dispose: () => (this.scene.remove(mesh), mesh.geometry.dispose(), (mesh.material as THREE.Material).dispose()) })
+		}
+		let owed = 0
+		const breathe = (dt: number) => {
+			for (owed += dt * (wear === 2 ? 4 : 2.4); owed > 1; owed--)
+				for (const { x, y, z } of sources) {
+					const r = () => Math.random() * 2 - 1
+					puffs.add({ x: x + r() * 0.3, y: y + (wear === 2 ? 1.3 : 0.2) * size, z: z + r() * 0.3, vx: r() * 0.3, vy: 0.6, vz: r() * 0.3, drag: 1, rise: wear === 2 ? 1.5 : 1, from: 0.3 * size, to: (wear === 2 ? 1.5 : 0.9) * size, life: (wear === 2 ? 3 : 2.2) + Math.random(), color: wear === 2 ? [0x2b2826, 0x3a3634, 0x54504d][Math.floor(Math.random() * 3)] : 0x8f8a84, thick: wear === 2 ? 0.72 : 0.36 })
+				}
+			puffs.update(dt)
+		}
+		// Il fumo si trova già alto quando si apre la scheda.
+		for (let i = 0; i < 40; i++) breathe(0.1)
+		this.frames.push((_, dt) => breathe(Math.max(0, dt)))
 	}
 
 	/** Una cosa delle isole ricavata dal modello in alta definizione fatto con Blender. */
@@ -495,7 +563,27 @@ export class Stage {
 		const skins = (this.fineSkins ??= createLandMaterials(this.atmosphere))
 		const mesh = this.add(new THREE.Mesh(model.parts.corpo, skins.solid), x, z, yaw)
 		mesh.scale.setScalar(size)
-		if (model.parts.luci) this.glow(mesh, model.parts.luci)
+		if (model.parts.luci) this.glow(mesh, model.parts.luci, this.inner)
+		if (model.parts.dentro) this.glow(mesh, model.parts.dentro, this.inner, false)
+		const { brace } = model.parts
+		if (brace) {
+			const embers = new THREE.Mesh(brace, skins.solid)
+			const glow = new THREE.Mesh(brace, this.inner)
+			glow.renderOrder = GLOW_ORDER
+			// Le stesse braci da spente: cenere, più chiara dove il fuoco era più vivo.
+			const ash = brace.clone()
+			const tint = ash.getAttribute('color') as THREE.BufferAttribute
+			for (let i = 0; i < tint.count; i++) {
+				const gray = 0.03 + 0.16 * tint.getY(i)
+				tint.setXYZ(i, gray, gray * 0.95, gray * 0.9)
+			}
+			const cold = new THREE.Mesh(ash, skins.solid)
+			this.trash.push(ash)
+			mesh.add(embers, glow, cold)
+			const flames = model.head.fuochi && this.fires(mesh, model.head.fuochi.map(([px, py, pz, , wide, , tall]) => ({ x: px, y: py, z: pz, wide, tall, kind: 'hearth' as const })))
+			// Le botteghe di notte spengono; il braciere del varco invece guida le navi.
+			this.hearths.push({ always: name.startsWith('mare/'), lit: flames ? [embers, glow, flames] : [embers, glow], cold, glow: { mesh: glow, sources: sourcesOf(brace) } })
+		}
 		mesh.customDepthMaterial = skins.shadow
 		return mesh
 	}
@@ -577,6 +665,25 @@ export class Stage {
 			mesh.add(lit)
 			this.trash.push(material)
 			this.glares.push({ material, share: 1 })
+		}
+		if (kind === 'jelly') {
+			// Di notte la medusa fa luce con i suoi tessuti: le strisce lilla molto, i tentacoli chiari meno, il resto quasi niente (gli stessi pesi di `brilla` in unity.py).
+			const tint = model.parts.corpo.getAttribute('color')
+			const light = new Float32Array(tint.count * 3)
+			for (let i = 0; i < tint.count; i++) {
+				const g = tint.getY(i) ** 2
+				const weight = THREE.MathUtils.clamp((g - 0.02) / 0.09, 0.05, 1) * THREE.MathUtils.mapLinear(THREE.MathUtils.clamp(g, 0.15, 0.25), 0.15, 0.25, 1, 0.34)
+				light.set([0.1 * weight, 0.5 * weight, weight], i * 3)
+			}
+			const veil = model.parts.corpo.clone().setAttribute('color', new THREE.BufferAttribute(light, 3))
+			const material = createGlowMaterial({ moves: model.moves.corpo, step })
+			material.blending = THREE.AdditiveBlending
+			const lit = new THREE.Mesh(veil, material)
+			lit.renderOrder = GLOW_ORDER
+			lit.frustumCulled = false
+			mesh.add(lit)
+			this.trash.push(material, veil)
+			this.glares.push({ material, share: 0.65 })
 		}
 		const color = GLOWS[kind]
 		if (color) {

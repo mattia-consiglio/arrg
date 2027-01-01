@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import tones from './fine/materie.webp'
 import reliefs from './fine/rilievi.webp'
+import { loadFlames } from './fireSheet'
 import type { Shader } from './materials'
 
 /**
@@ -19,7 +20,8 @@ interface Part {
 	pose?: { quadri: number; lo: [number, number, number]; hi: [number, number, number] }
 }
 interface Muzzle { side: number; x: number; y: number; z: number }
-interface Head { parti: Record<string, Part>; bocche?: Muzzle[] }
+/** `fuochi`: dove bruciano le fiamme simulate. Posto, giro, larghezza, profondità, altezza. */
+interface Head { parti: Record<string, Part>; bocche?: Muzzle[]; fuochi?: [number, number, number, number, number, number, number][] }
 export interface FineModel { parts: Record<string, THREE.BufferGeometry>; moves: Record<string, THREE.DataTexture>; head: Head }
 
 const files = import.meta.glob<string>('./fine/**/*.bin', { query: '?url', import: 'default', eager: true })
@@ -92,8 +94,9 @@ export const fineModel = (name: string) => loaded.get(name)
 export function loadFine(name: string) {
 	let model = pending.get(name)
 	if (!model) {
-		model = Promise.all([fetch(files[`./fine/${name}.bin`]).then(r => r.arrayBuffer()), materials]).then(([data]) => {
+		model = Promise.all([fetch(files[`./fine/${name}.bin`]).then(r => r.arrayBuffer()), materials]).then(async ([data]) => {
 			const model = read(data)
+			if (model.head.fuochi || name.startsWith('navi/')) await loadFlames()
 			loaded.set(name, model)
 			return model
 		})
