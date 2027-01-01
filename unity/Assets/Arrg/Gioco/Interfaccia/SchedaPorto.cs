@@ -335,8 +335,9 @@ namespace Arrg.Gioco
             foreach (GearId id in Enum.GetValues(typeof(GearId)))
             {
                 var ora = Nave.gear[(int)id];
-                yield return Offerta(Ic(id), Data.Gear[(int)id].name + (ora > 0 ? $" {ora}" : ""), ora >= Nave.level ? $"Serve la nave al livello {ora + 1}" : $"{Data.Gear[(int)id].effect} +{Math.Round((Data.GearBonus(id, ora + 1) - 1) * 100):0}% in tutto",
-                    gioco.GearQuote(id), ora >= Nave.level, () => s.Attrezza(id));
+                var chiusa = gioco.GearLocked(id);
+                yield return Offerta(Ic(id), Data.Gear[(int)id].name + (ora > 0 ? $" {ora}" : ""), chiusa ? "Le scaglie le lasciano i serpenti marini, oltre il primo mare" : ora >= Nave.level ? $"Serve la nave al livello {ora + 1}" : $"{Data.Gear[(int)id].effect} +{Math.Round((Data.GearBonus(id, ora + 1) - 1) * 100):0}% in tutto",
+                    gioco.GearQuote(id), chiusa || ora >= Nave.level, () => s.Attrezza(id));
             }
         }
     }

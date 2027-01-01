@@ -747,10 +747,13 @@ namespace Arrg.Regole
         }
 
         /// <summary>Il livello dell'equipaggiamento non supera quello della nave.</summary>
+        /// <summary>Le scaglie si trovano solo oltre il primo mare: fino ad allora la corazza aspetta. Chi l'ha già, o ha già le scaglie, la migliora.</summary>
+        public bool GearLocked(GearId id) => Data.Gentle && id == GearId.Armour && Captain.gear[(int)id] == 0 && !world.seas.Exists(s => s.open && s.Number > 1) &&
+            GearQuote(id).materials.Exists(m => m.good == Good.Scale && m.have < m.need);
         public bool BuyGear(GearId id)
         {
             var player = Player;
-            if (player == null || player.gear[(int)id] >= player.level || !SettleHere(GearQuote(id))) return false;
+            if (player == null || GearLocked(id) || player.gear[(int)id] >= player.level || !SettleHere(GearQuote(id))) return false;
             FitGear(id);
             return true;
         }

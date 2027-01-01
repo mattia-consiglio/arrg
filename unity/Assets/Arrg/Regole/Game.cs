@@ -250,6 +250,7 @@ namespace Arrg.Regole
                 saved.seas.Add(new SavedSea
                 {
                     number = sea.Number, map = sea.map, generated = sea.generated, beaten = sea.beaten, isles = sea.rules, plan = sea.plan,
+                    dens = Data.Gentle && sea.Number == 1 ? world.lairs.Where(l => l.sea == 1).SelectMany(l => new[] { l.x, l.z, l.r, (double)l.level }).ToArray() : new double[0],
                     lairs = world.lairs.Where(l => l.sea == sea.Number).Select(l => l.shipId == null ? Math.Max(0, l.left) : 0).ToArray(),
                     explored = vision.Tile(Chart.BoundsOf(sea.Number, sea.Number).From, SeaCells),
                 });
@@ -1287,6 +1288,7 @@ namespace Arrg.Regole
             var winner = own ? Player : null;
             Sink(ship, winner != null && Data.KnowsHow(winner, AbilityId.Salvage));
             if (winner == null) return;
+            if (ship.category == Category.Serpent) missions.Count(Missions.Serpent);
             if (ship.IsBeast) world.tally.beasts++; else world.tally.sunk++;
             if (!ship.IsBeast && ship.category != Category.Tower) missions.Count("sunk-" + ship.level);
             GainXp(winner, ship.IsBeast ? Progress.XpForBeast(ship.level) : Progress.XpForSinking(ship.level));

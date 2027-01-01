@@ -19,6 +19,8 @@ namespace Arrg.Regole
         public string plan;
         /// <summary>Secondi di attesa di ogni covo.</summary>
         public double[] lairs = new double[0];
+        /// <summary>Dove stanno i covi del primo mare: x, z, raggio e livello di ognuno. Trovarli vuol dire provare tutte le rotte, e si fa una volta sola.</summary>
+        public double[] dens = new double[0];
         /// <summary>Il mare già esplorato: un quadrato di caselle da un muro all'altro.</summary>
         public byte[] explored;
         /// <summary>Secondi di produzione ancora da recuperare, per i mari lasciati quando ognuno era una mappa a sé.</summary>
@@ -75,7 +77,7 @@ namespace Arrg.Regole
                 dwellers = () =>
                 {
                     // La posa dei covi si calcola attorno al centro, com'è sempre stata: così non si spostano nelle partite già cominciate.
-                    var lairs = Monsters.PlaceLairs(map, atlas, info.rise, info.rule);
+                    var lairs = Data.Gentle && number == 1 ? Monsters.HomeLairs(atlas, saved?.dens) : Monsters.PlaceLairs(map, atlas, info.rise, info.rule);
                     for (var i = 0; i < lairs.Count; i++)
                     {
                         var lair = lairs[i];

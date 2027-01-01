@@ -384,6 +384,19 @@ namespace Arrg.Regole
             return Straighten(from, path, rocks?.Where(c => M.Distance(c, from) > c.r).ToList());
         }
 
+        /// <summary>I punti in cui una nave passa da questo mare a quello oltre, da ogni varco, e quelli da cui torna: ognuna tiene la sua mano.</summary>
+        internal static IEnumerable<(Pt leaving, Pt entering)> Mouths(int sea, int beyond)
+        {
+            var o = Chart.OriginOf(sea);
+            const double far = Chart.Pitch / 2 - Chart.Wall - OffWallRoom;
+            foreach (var side in Chart.SidesOf(sea))
+                foreach (var gate in side.beyond == beyond ? Chart.Gates : new double[0])
+                {
+                    Pt At(double lane) => new Pt(o.x + side.dx * far + Math.Abs(side.dz) * gate - side.dz * lane, o.z + side.dz * far + Math.Abs(side.dx) * gate + side.dx * lane);
+                    yield return (At(Lane), At(-Lane));
+                }
+        }
+
         /// <summary>Da quali varchi passare per fare meno strada, con dove si entra e dove si esce da ognuno.</summary>
         static List<Passage> Passages(Pt from, Pt to, List<int> tour)
         {

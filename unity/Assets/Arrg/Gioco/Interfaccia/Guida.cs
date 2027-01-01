@@ -91,7 +91,7 @@ namespace Arrg.Gioco
             ["affonda-2"] = Affonda(2), ["cinque-1"] = Affonda(1), ["dieci-2"] = Affonda(2),
             ["dieci-barili"] = new Passi { icona = "hold", la = Qui("Passa sopra i barili", "Le merci che raccogli si vendono in porto, finché hai posto nella stiva.") },
             ["tre-porti"] = Assalto("Più porti hai, più oro incassi e più mercantili puoi avere."),
-            ["cinque-mostri"] = Mostro, ["mostro"] = Mostro,
+            ["cinque-mostri"] = Mostro, [Missions.Serpent] = Mostro, ["mostro"] = Mostro,
             ["conquista"] = Assalto("Un porto tuo produce oro e merci anche quando non giochi."),
             ["migliora"] = InPorto("plus", "Un porto migliorato produce di più e si difende meglio.", 0, C("offerta store", "Migliora il magazzino", "Ci stanno più merci: quando è pieno, il porto smette di produrre."), C("Sezione.Porto", "Apri la scheda Porto", "Qui vedi cosa produce il porto e cosa puoi migliorare.")),
             ["cantiere"] = Assalto("Ha un cantiere navale: solo lì si costruiscono navi nuove.", "repair"),

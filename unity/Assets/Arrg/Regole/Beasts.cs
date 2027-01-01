@@ -96,6 +96,74 @@ namespace Arrg.Regole
             return lairs;
         }
 
+        /// <summary>Nel primo mare i covi sono pochi e deboli, e nessuna rotta diretta tra i porti ci passa vicino.</summary>
+        const int HomeCount = 2;
+        /// <summary>Metri tra l'orlo di un covo del primo mare e la rotta più vicina: quanto un mostro può inseguire fuori dal covo.</summary>
+        public const double OffRoute = Lairs.Leash + 2;
+
+        /// <summary>I tratti di tutte le rotte dirette del primo mare: tra ogni coppia di porti, nei due versi, e da ogni porto ai varchi del secondo mare.</summary>
+        static List<(Pt from, Pt to)> HomeRoutes(Atlas atlas)
+        {
+            // Il lato libero del molo si era scelto mentre l'isola nasceva: la partita lo sceglie a isola finita.
+            foreach (var port in atlas.ports) port.openSide = 0;
+            var lands = atlas.islands.Concat(atlas.ports.Select(Quay.PierLand)).ToList();
+            // Ogni mercantile ha un posto suo accanto al molo, e da un posto all'altro la strada può cambiare lato di un'isola: si provano tutti, insieme.
+            var found = new List<(Pt, Pt)>[Chart.PortsEach];
+            System.Threading.Tasks.Parallel.For(0, found.Length, place =>
+            {
+                // Lo stesso navigatore della partita, così le strade sono proprio quelle che faranno le navi. Uno per posto: non si divide tra più lavori.
+                var waters = new Navigator();
+                waters.Open(1, lands);
+                var routes = found[place] = new List<(Pt, Pt)>();
+                void Trace(Pt from, Pt to)
+                {
+                    foreach (var p in waters.Find(from, to)) { routes.Add((from, p)); from = p; }
+                }
+                var berths = atlas.ports.Select(p => waters.NearestSea(Quay.TraderBerth(atlas.islands, p, place))).ToList();
+                foreach (var from in berths)
+                {
+                    foreach (var to in berths) if (M.Distance(from, to) > 1) Trace(from, to);
+                    foreach (var (leaving, entering) in Navigator.Mouths(1, 2)) { Trace(from, leaving); Trace(entering, from); }
+                }
+            });
+            return found.SelectMany(r => r).ToList();
+        }
+
+        /// <summary>I covi del primo mare come sono stati salvati, o da trovare se la partita è nuova o di prima.</summary>
+        internal static List<Lair> HomeLairs(Atlas atlas, double[] saved)
+        {
+            if (saved == null || saved.Length == 0 || saved.Length % 4 != 0) return PlaceHomeLairs(atlas);
+            return Enumerable.Range(0, saved.Length / 4).Select(i => new Lair { x = saved[i * 4], z = saved[i * 4 + 1], r = saved[i * 4 + 2], level = (int)saved[i * 4 + 3], id = i + 1, rest = LairRest }).ToList();
+        }
+        /// <summary>I covi del primo mare: di livello 1 e 2, i più vicini al porto di partenza tra i posti lontani da ogni rotta. Se lo spazio non c'è, si stringono.</summary>
+        public static List<Lair> PlaceHomeLairs(Atlas atlas)
+        {
+            var routes = HomeRoutes(atlas);
+            var start = atlas.ports[0].dock;
+            var lairs = new List<Lair>();
+            for (var r = LairRadius; r >= 22 && lairs.Count < HomeCount; r -= 4)
+            {
+                var most = Data.WorldSize / 2 - r - 10;
+                var free = new List<(Pt at, double far)>();
+                for (var x = -most; x <= most; x += 8)
+                    for (var z = -most; z <= most; z += 8)
+                    {
+                        var at = new Pt(x, z);
+                        var far = M.Distance(start, at);
+                        if (far < QuietStart || atlas.ports.Any(p => M.Distance(p.dock, at) < p.safeRadius + r + 20) ||
+                            routes.Exists(l => Geo.FromLine(at, l.from, l.to) < r + OffRoute) || Geo.ShoreDistance(atlas.islands, at) < r + 12) continue;
+                        free.Add((at, far));
+                    }
+                foreach (var (at, _) in free.OrderBy(f => f.far))
+                {
+                    if (lairs.Count == HomeCount) break;
+                    if (lairs.Exists(l => M.Distance(l.At, at) < 160)) continue;
+                    lairs.Add(new Lair { x = at.x, z = at.z, id = lairs.Count + 1, r = r, level = lairs.Count + 1, rest = LairRest });
+                }
+            }
+            return lairs;
+        }
+
         /// <summary>Probabilità al secondo di essere avvistati: conta il livello di entrambi.</summary>
         public static double HuntRate(double hunter, double prey) => 0.05 * hunter / (hunter + prey);
     }
@@ -108,7 +176,7 @@ namespace Arrg.Regole
         /// <summary>Al tramonto e all'alba un mostro si immerge e poco dopo ne emerge un altro.</summary>
         const double ChangeOver = 6;
         /// <summary>Quanto un mostro si allontana dal suo covo per inseguire.</summary>
-        const double Leash = 28;
+        internal const double Leash = 28;
         /// <summary>Di notte escono quelli più forti.</summary>
         const int NightLevels = 2;
         const double KrakenChance = 1e-6;
@@ -129,12 +197,14 @@ namespace Arrg.Regole
 
         Resident Pick(Lair lair, bool night)
         {
-            if (game.Random() < KrakenChance)
+            // Nel primo mare di notte non escono mostri più forti, e il Kraken non arriva.
+            var calm = Data.Gentle && lair.sea == 1;
+            if (!calm && game.Random() < KrakenChance)
             {
                 var kraken = Data.Of(Category.Kraken).beast;
                 return new Resident(Category.Kraken, kraken.low + (int)Math.Floor(game.Random() * (kraken.high - kraken.low + 1)));
             }
-            var level = lair.level + (night ? NightLevels : 0);
+            var level = lair.level + (night && !calm ? NightLevels : 0);
             var able = Data.Beasts.Where(id =>
             {
                 var beast = Data.Of(id).beast;
@@ -233,6 +303,7 @@ namespace Arrg.Regole
             foreach (var prey in world.ships)
             {
                 if (prey.owner != Owner.Player || M.Distance(prey, lair.At) > lair.r || game.IsSafe(prey) || game.Ignored(prey)) continue;
+                if (Data.Gentle && lair.sea == 1 && world.RouteOf(prey.id) != null) continue;
                 // La nave del giocatore è un'intrusa, un mercantile può passare inosservato.
                 if (prey.id != world.playerId && !(game.Random() < Monsters.HuntRate(beast.level, prey.level) * dt)) continue;
                 game.Provoke(beast, prey.id);

@@ -148,6 +148,18 @@ namespace Arrg.Regole
             return beast != null && game.Sees(beast) ? AtSea(game, beast) : new Aim(best.At);
         }
 
+        /// <summary>Un serpente già emerso, o il covo più vicino oltre il primo mare in cui può arrivarne uno.</summary>
+        static Aim AtSerpent(Game game)
+        {
+            var from = Here(game);
+            var low = Data.Of(Category.Serpent).beast.low;
+            var best = game.world.lairs.Where(l => l.sea > 1 && (game.lairs.ResidentOf(l)?.category == Category.Serpent || l.level >= low))
+                .OrderBy(l => game.lairs.ResidentOf(l)?.category == Category.Serpent ? 0 : 1).ThenBy(l => M.Distance(l.At, from)).FirstOrDefault();
+            if (best == null) return null;
+            var beast = game.world.ShipBy(best.shipId);
+            return beast != null && beast.category == Category.Serpent && game.Sees(beast) ? AtSea(game, beast) : new Aim(best.At);
+        }
+
         static Aim AtBarrel(Game game)
         {
             var from = Here(game);
@@ -208,6 +220,7 @@ namespace Arrg.Regole
 
         /// <summary>La missione che insegna a ripartire dopo una sconfitta, e il conto di quando la sconfitta è arrivata.</summary>
         public const string Defeat = "sconfitta";
+        public const string Serpent = "serpente";
         static bool Beaten(Game game) => Tally(game, Defeat) > 0;
         /// <summary>Una propria perdita ancora in mare, la più vicina.</summary>
         static Barrel Wreck(Game game) => game.world.barrels.Where(b => b.own).OrderBy(b => M.Distance(b.At, Here(game))).FirstOrDefault();
@@ -215,7 +228,7 @@ namespace Arrg.Regole
         public bool AwaitsDefeat => Teaching && !Beaten(game);
         public bool Teaching => Current?.id == Defeat && (game.Player?.level ?? 0) <= Data.LearningLevel;
 
-        public static readonly Mission[] All = Listed.Where(m => Data.Gentle || m.id != Defeat).ToArray();
+        public static readonly Mission[] All = Listed.Where(m => Data.Gentle || m.id != Defeat && m.id != Serpent).ToArray();
         static Mission[] Listed => new[]
         {
             new Mission
@@ -355,10 +368,10 @@ namespace Arrg.Regole
             },
             Amount(new Mission
             {
-                id = "cinque-mostri", chapter = 2, after = new[] { "mostro" }, level = 6, title = "Batti 5 mostri", reward = new Reward(500, (Good.Cannon, 1)),
+                id = "cinque-mostri", chapter = 2, after = new[] { "mostro" }, level = 6, title = Data.Gentle ? "Batti 3 mostri" : "Batti 5 mostri", reward = new Reward(500, (Good.Cannon, 1)),
                 text = g => "Ognuno lascia un trofeo che si vende bene",
                 aim = AtLair,
-            }, 5, g => g.world.tally.beasts),
+            }, Data.Gentle ? 3 : 5, g => g.world.tally.beasts),
             Reach(new Mission { id = "livello-8", chapter = 3, reward = new Reward(400, (Good.Cannon, 2)), text = g => "Le navi più lontane da casa valgono di più" }, 8),
             new Mission
             {
@@ -386,6 +399,13 @@ namespace Arrg.Regole
                     var landing = g.OwnPorts.Find(p => p.far);
                     return landing == null ? null : new Aim(landing.dock);
                 },
+            },
+            new Mission
+            {
+                id = Serpent, chapter = 4, after = new[] { "altro-mare" }, level = 8, title = "Batti un serpente marino", reward = new Reward(600, (Good.Ingot, 6)),
+                text = g => "Vive oltre il primo mare. Le sue scaglie servono per la corazza",
+                met = g => Tally(g, Serpent) > 0,
+                aim = AtSerpent,
             },
             new Mission
             {

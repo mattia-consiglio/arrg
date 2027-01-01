@@ -103,7 +103,8 @@ namespace Arrg.Regole
         public void Learn(List<EnemySpawn> spawns, List<Lair> lairs)
         {
             foreach (var s in spawns) if (Data.IsHunter(s.category, s.fierce, s.guards)) dangers.Add(new Danger { zone = new Circle(s.home, s.roam + Data.HuntMargin), level = s.level });
-            foreach (var l in lairs) dangers.Add(new Danger { zone = new Circle(l.x, l.z, l.r), level = l.level, lair = true });
+            // I mostri del primo mare lasciano passare i mercantili.
+            foreach (var l in lairs) if (!Data.Gentle || l.sea != 1) dangers.Add(new Danger { zone = new Circle(l.x, l.z, l.r), level = l.level, lair = true });
         }
 
         public Ship ShipOf(Route route) => game.world.ShipBy(route.shipId);
