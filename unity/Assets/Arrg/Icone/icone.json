@@ -884,6 +884,16 @@
 			"yBottom": 216,
 			"w": 192,
 			"h": 192
+		},
+		{
+			"name": "yard",
+			"group": "luoghi",
+			"label": "Cantiere navale: qui si costruiscono navi",
+			"x": 1640,
+			"y": 1640,
+			"yBottom": 216,
+			"w": 192,
+			"h": 192
 		}
 	]
 }

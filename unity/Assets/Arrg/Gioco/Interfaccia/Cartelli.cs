@@ -88,8 +88,14 @@ namespace Arrg.Gioco
             }
         }
 
-        /// <summary>Tutto ciò che un porto produce adesso.</summary>
-        static string[] Prodotti(Port p) => Itinerary.MakesHere(p).Select(g => Pezzi.Ic(g)).Distinct().ToArray();
+        /// <summary>Tutto ciò che un porto produce adesso, e per ultimo il cantiere se lì si costruiscono navi.</summary>
+        static string[] Insegna(Port p)
+        {
+            var fa = Itinerary.MakesHere(p).Select(g => Pezzi.Ic(g)).Distinct().ToList();
+            if (fa.Count == 0) fa.Add(Itinerary.ProductOf(p) is Good g ? Pezzi.Ic(g) : "port");
+            if (p.shipyard) fa.Add("yard");
+            return fa.ToArray();
+        }
 
         Vector2 Sul(Pt p, float y = 0) { var v = vista.SulloSchermo(p, y); return new Vector2(v.x * punto, (Screen.height - v.y) * punto); }
 
@@ -318,14 +324,14 @@ namespace Arrg.Gioco
                     var posto = tappe?.FindIndex(t => t.portId == p.id) ?? -1;
                     var titolo = !noto ? "Porto ignoto" : posto >= 0 ? $"{posto + 1}. {p.name}" : p.owner == Owner.Player ? $"{p.name} · Liv {Production.PortLevel(p)}" : p.name;
                     var sotto = !noto ? "da esplorare" : parte is var (adatto, testo) && adatto ? testo + (p.owner == Owner.Player ? "" : ", nemico") : p.owner == Owner.Player ? p.specialty : $"{p.specialty} · nemico, difesa {p.defence.level}";
+                    var segni = noto ? Insegna(p) : new[] { "port" };
                     var mezzo = 8 + Mathf.Max(titolo.Length * 4, sotto.Length * 3.2f);
                     var spazio = new Rect(dove.x - mezzo, dove.y - 56, mezzo * 2, 56);
                     // Se manca posto resta solo l'icona.
                     var stretto = scritti.Exists(r => r.Overlaps(spazio));
-                    scritti.Add(stretto ? new Rect(dove.x - 14, dove.y - 26, 28, 26) : spazio);
+                    scritti.Add(stretto ? new Rect(dove.x - 14 * segni.Length, dove.y - 26, 28 * segni.Length, 26) : spazio);
                     var c = Prendi("p" + p.id, $"porto {(p.owner == Owner.Player ? "mio" : "nemico")}{(posto >= 0 ? " tappa" : "")}{(parte is var (si, _) ? si ? " adatto" : " fioco" : "")}");
-                    var fa = noto ? Prodotti(p) : new string[0];
-                    Icona(c, fa.Length > 0 ? fa : new[] { noto && Itinerary.ProductOf(p) is Good g ? Pezzi.Ic(g) : "port" });
+                    Icona(c, segni);
                     Scrivi(c.nome, stretto ? "" : titolo);
                     Scrivi(c.sotto, stretto ? "" : sotto);
                     Metti(c, dove);
@@ -397,7 +403,7 @@ namespace Arrg.Gioco
                     if (Mathf.Abs(sua.x - dove.x) < 130 && Mathf.Abs(sua.y - dove.y) < 46) dove.y = sua.y - 46;
                 }
                 var c = Prendi("p" + p.id, p.owner == Owner.Player ? "porto mio insegna" : "porto nemico insegna");
-                Icona(c, Prodotti(p));
+                Icona(c, Insegna(p));
                 Scrivi(c.nome, p.name);
                 Scrivi(c.sotto, p.owner == Owner.Player ? $"Liv {Production.PortLevel(p)}" : $"nemico, difesa {p.defence.level}");
                 Metti(c, dove);

@@ -33,7 +33,7 @@ namespace Arrg.Gioco
             var difesa = gioco.squadron.Mates(new Post(PostKind.Guard, p.id)).Count;
             yield return D("riga a-capo", T($"Livello {Production.PortLevel(p)}", "forte"), Tutti(Enumerable.Range(0, Production.WorksPerLevel).Select(i => D(i < fatti ? "tacca fatta" : "tacca"))),
                 T($"{(mancano == 1 ? "manca 1 miglioramento" : $"mancano {mancano} miglioramenti")} al {Production.PortLevel(p) + 1}", "piccolo"));
-            yield return D("riga a-capo", Dato("store", $"{Math.Floor(Production.StockUsed(p)):0}/{Production.StoreSize(p):0} magazzino"), Dato("gold", $"{Intero(p.chest)} in cassa, +{Decimale(p.income)} al minuto"),
+            yield return D("riga a-capo", Dato("store", $"{Math.Floor(Production.StockUsed(p)):0}/{Production.StoreSize(p):0} magazzino"), Dato("gold", $"{Soldi(p.chest)} in cassa, +{Decimale(p.income)} al minuto"),
                 Dato("tower", $"{torri} {(torri == 1 ? "torre" : "torri")}"), Dato("ward", $"{difesa} {(difesa == 1 ? "nave" : "navi")} a difesa"));
             yield return T("Cosa si lavora qui", "capo");
             yield return Lavorazioni(p, true);
@@ -76,17 +76,15 @@ namespace Arrg.Gioco
 
         // --- La catena di lavorazione ---
 
-        Nodo Anello(Port p, Good g, string chi, string stato, bool male, bool apre)
+        /// <summary>Una merce della ricetta: l'icona intera, e sotto il nome, quanta al minuto e quanta ce n'è.</summary>
+        Nodo Anello(Port p, Good g, string stato, bool male, bool apre)
         {
-            var dentro = new[] { I(Ic(g), 40), D("nome", T(chi, "piccolo"), T(Pezzi.Nome(g), "forte"), T(stato, male ? "piccolo male" : "piccolo"), p.owner == Owner.Player ? T($"{Intero(p.stock[g])} in magazzino", "piccolo") : null) };
-            return apre ? B("anello", () => ApriMerce(g), dentro) : D("anello", dentro);
+            var dentro = new[] { I(Ic(g), 40), T(Pezzi.Nome(g), "forte"), T(stato, male ? "piccolo male" : "piccolo"), p.owner == Owner.Player ? T($"{Intero(p.stock[g])} in magazzino", "piccolo") : null };
+            return apre ? B("dose", () => ApriMerce(g), dentro) : D("dose", dentro);
         }
         static Nodo Freccia(string testo, bool va) => D(va ? "freccia" : "freccia ferma", T(testo, "piccolo"), T("►"));
         static Nodo Notte() => D("riga", I("moon", 22), T($"Di notte la gente riposa: si lavora a metà ritmo. Alle {Monsters.DawnHour:0} torna quello pieno.", "nota cresce"));
-        /// <summary>Quanto serve per un pezzo, sulla freccia. Da un lingotto escono tante palle: si conta al contrario.</summary>
-        static string Ricetta(Output o) => o.from.Length == 1 && o.from[0].ratio < 1 ? $"1 ne fa {Math.Round(1 / o.from[0].ratio):0}" : string.Join(" + ", o.from.Select(f => $"{f.ratio:0.##} {Piccolo(f.good)}"));
-
-        /// <summary>Ogni riga va da ciò che entra a ciò che esce, con il nome dell'edificio che lo fa.</summary>
+        /// <summary>Una lavorazione per riquadro, una sotto l'altra: in testa l'edificio che la fa e come va, sotto gli ingredienti, la freccia e il prodotto.</summary>
         Nodo Lavorazioni(Port p, bool apre)
         {
             var prima = Production.OutputOf(p);
@@ -99,24 +97,27 @@ namespace Arrg.Gioco
             var pieno = mio && Production.StockUsed(p) >= Production.StoreSize(p) - .01;
             Good? Ferma(Output o) => mio ? Production.MissingFor(p, o) : null;
             string Fa(Output o) { var b = conto.Find(x => x.good == o.good); return $"{Decimale(b != null && b.made > 0 ? b.made : o.perMinute)} al minuto{(p.pace < 1 ? ", è notte" : "")}"; }
-            IEnumerable<Nodo> Entrano(Output o, Good? salta) => o.from.Where(f => f.good != salta).Select(f =>
+            Nodo Ricetta(Output o, string dove, string ferma)
             {
-                var sulPosto = prima?.good == f.good;
-                var manca = mio && !sulPosto && p.stock[f.good] < .05;
-                return Anello(p, f.good, sulPosto ? "Fatto qui" : "Arriva con una nave", manca ? "manca, va portato" : $"ne servono {Decimale(f.ratio * o.perMinute)} al minuto", manca, apre);
-            });
-            var unita = prima != null && poi != null && poi.Uses(prima.good);
-            Nodo Seconda() => Tutti(Tutti(Entrano(poi, unita ? prima.good : (Good?)null)), Freccia(Ricetta(poi), fatta && Ferma(poi) == null && poi.perMinute > 0),
-                Anello(p, poi.good, (Data.Of(poi.good).workshop ?? "Lavorazione") + (fatta ? $" · Liv {p.Level(WorksId.Step)}" : ""),
-                    !fatta ? serve > Nave.level ? $"si sblocca con la nave al livello {serve}" : mio ? "sbloccata, da costruire" : "da costruire" : p.refit > 0 ? "in allestimento" : poi.perMinute <= 0 ? "ferma per tua scelta" : Ferma(poi) is Good q ? $"ferma, manca {Piccolo(q)}" : Fa(poi),
-                    mio && fatta && Ferma(poi) != null, apre));
-            var materia = prima != null && prima.from.Length == 0;
+                var fila = new List<Nodo>();
+                foreach (var (serve, quanto) in o.from)
+                {
+                    var sulPosto = prima?.good == serve && o != prima;
+                    var manca = mio && !sulPosto && p.stock[serve] < .05;
+                    if (fila.Count > 0) fila.Add(T("+", "verso"));
+                    fila.Add(Anello(p, serve, manca ? "manca, va portato" : $"ne {(quanto * o.perMinute == 1 ? "serve" : "servono")} {Decimale(quanto * o.perMinute)} al minuto", manca, apre));
+                }
+                if (fila.Count > 0) fila.Add(T("►", ferma == null ? "verso" : "verso ferma"));
+                fila.Add(Anello(p, o.good, o.perMinute > 0 ? Fa(o) : "ferma", false, apre));
+                return D("ricetta", D("ricetta-testa", T(dove, "forte"), ferma == null ? null : T(ferma, "piccolo male")), D("ricetta-fila", fila.ToArray()));
+            }
+            static string Bottega(Output o) => Data.Of(o.good).workshop ?? "Lavorazione";
+            string Blocco(Output o) => Ferma(o) is Good q ? $"ferma, manca {Piccolo(q)}" : null;
             return D("colonna",
                 p.pace < 1 ? Notte() : null,
-                prima == null ? null : D("catena ricetta", Tutti(Entrano(prima, null)), materia ? null : Freccia(Ricetta(prima), Ferma(prima) == null),
-                    Anello(p, prima.good, (Data.Of(prima.good).workshop ?? "Lavorazione") + (mio ? $" · Liv {p.Level(WorksId.Work)}" : ""), Ferma(prima) is Good m ? $"ferma, manca {Piccolo(m)}" : pieno && materia ? "ferma, magazzino pieno" : Fa(prima), Ferma(prima) != null || pieno && materia, apre),
-                    unita ? Seconda() : null),
-                poi != null && !unita ? D("catena ricetta", Seconda()) : null,
+                prima == null ? null : Ricetta(prima, Bottega(prima) + (mio ? $" · Liv {p.Level(WorksId.Work)}" : ""), Blocco(prima) ?? (pieno && prima.from.Length == 0 ? "ferma, magazzino pieno" : null)),
+                poi == null ? null : Ricetta(poi, Bottega(poi) + (fatta ? $" · Liv {p.Level(WorksId.Step)}" : ""),
+                    !fatta ? serve > Nave.level ? $"si sblocca con la nave al livello {serve}" : mio ? "sbloccata, da costruire" : "da costruire" : p.refit > 0 ? "in allestimento" : poi.perMinute <= 0 ? "ferma per tua scelta" : Blocco(poi)),
                 Tutti(conto.Where(b => mio && b.used > 0 && b.made > 0).Select(b => T($"{Pezzi.Nome(b.good)}: {Decimale(b.made)} al minuto, {Decimale(b.used)} si lavorano qui, {(b.left > .05 ? $"{Decimale(b.left)} restano da spedire" : "non ne avanza")}.", "nota"))));
         }
 
@@ -240,7 +241,7 @@ namespace Arrg.Gioco
             yield return D("riga a-capo azioni", I("clock", 26), Tutti(new[] { 10, 20, 30 }.Select(m => Bottone(null, m + " min", () => scambio = Progress.ProvisionsFor(m, io, p)))),
                 altre.Count > 0 ? Bottone(null, "Vendi tutto il carico", () => { foreach (var g in altre) Metti(g, -Progress.UnitsOf(io.cargo, g)); }) : null,
                 Quadro("undo", () => scambio = null, spento: !toccato),
-                B("fuoco", () => { if (s.Scambia(t)) scambio = null; }, I("check"), T("Conferma"), toccato ? Oro(costo > 0 ? $"−{costo:0}" : $"+{-costo:0}") : null).Spento(!toccato || !Progress.CanTrade(io, t, p)).Guida("vendi conferma", PostoPerIlPremio != null && troppa == null && toccato));
+                B("fuoco", () => { if (s.Scambia(t)) scambio = null; }, I("check"), T("Conferma"), toccato ? Oro(costo > 0 ? $"−{Prezzo(costo)}" : $"+{Soldi(-costo)}") : null).Spento(!toccato || !Progress.CanTrade(io, t, p)).Guida("vendi conferma", PostoPerIlPremio != null && troppa == null && toccato));
             yield return T("I minuti caricano le provviste per quel tempo di mare.", "nota");
         }
 

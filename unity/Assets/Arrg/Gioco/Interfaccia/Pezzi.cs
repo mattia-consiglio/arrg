@@ -15,6 +15,16 @@ namespace Arrg.Gioco
         /// <summary>Sempre con un decimale: un numero che cambia di continuo non balla.</summary>
         public static string Fisso(double n) => n.ToString("#,0.0", Italiano);
         public static string Intero(double n) => Math.Floor(n).ToString("0", Italiano);
+        /// <summary>L'oro che si ha o si riceve: da mille in su in migliaia, 1327 è 1,3K. Per difetto, così non sembra mai di averne di più. I conti usano sempre il numero esatto.</summary>
+        public static string Soldi(double n) => Breve(Math.Floor(n + 1e-6), Math.Floor);
+        /// <summary>L'oro che si paga: arrotondato per eccesso, così non sembra mai di potersi permettere ciò che non si può.</summary>
+        public static string Prezzo(double n) => Breve(Math.Ceiling(n - 1e-6), Math.Ceiling);
+        static string Breve(double n, Func<double, double> taglia)
+        {
+            if (n < 1000) return n.ToString("0", Italiano);
+            var migliaia = taglia(n / 100) / 10;
+            return migliaia < 1000 ? migliaia.ToString("0.#", Italiano) + "K" : (taglia(n / 100000) / 10).ToString("#,0.#", Italiano) + "M";
+        }
         /// <summary>Quanto sta in una stiva, che nelle prove può non finire mai.</summary>
         public static string Capienza(double stiva) => stiva >= Data.EndlessHold ? "∞" : Intero(stiva);
         public static string Orologio(double secondi) { var s = (int)Math.Round(secondi); return $"{s / 60}:{s % 60:00}"; }
@@ -26,7 +36,8 @@ namespace Arrg.Gioco
         public static string Ic(GearId id) => id.ToString().ToLowerInvariant();
         public static string Ic(Category id) => id == Category.Cargo ? "trader" : id == Category.Boss ? "crown" : id >= Category.Crab ? "beast_" + id.ToString().ToLowerInvariant() : id == Category.Flagship ? "ship" : id.ToString().ToLowerInvariant();
 
-        public static Nodo Oro(double quanto) => Oro(Intero(quanto));
+        public static Nodo Oro(double quanto) => Oro(Soldi(quanto));
+        public static Nodo Costa(double quanto) => Oro(Prezzo(quanto));
         public static Nodo Oro(string quanto) => D("riga stretta", I("gold", 20), T(quanto));
         /// <summary>Un'icona con accanto un valore.</summary>
         public static Nodo Dato(string icona, string valore, string classi = "", float grande = 20) => D("riga stretta " + classi, I(icona, grande), T(valore));

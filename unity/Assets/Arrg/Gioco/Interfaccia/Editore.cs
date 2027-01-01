@@ -89,7 +89,7 @@ namespace Arrg.Gioco
             return Tutti(T("Rotte suggerite", "capo"),
                 Tutti(consigli.rotte.Select(c => D("voce", D("nome", T($"{s.NomePorto(c.from)} ► {s.NomePorto(c.to)}", "forte"), c.caught > 0 ? T($"Contrabbando: {Cento(c.caught)} di essere scoperto", "piccolo male") : null, Tutti(c.reasons.Select(x => T(Perche(x, g), "piccolo"))),
                         c.back is Good b ? Dato(Ic(b), "Al ritorno porta " + Piccolo(b), "piccolo") : null, c.served > 0 ? T(c.served == 1 ? "La porta già una nave" : $"La portano già {c.served} navi", "piccolo") : null,
-                        D("riga a-capo", Dato("clock", Orologio(c.seconds), "piccolo"), Dato("danger", $"{(1 - c.chance) * 100:0}% di rischio", c.chance < .7 ? "piccolo male" : "piccolo"), c.gold == 0 ? null : Dato("gold", $"{(c.gold < 0 ? $"costa circa {-c.gold:0}" : $"circa {c.gold:0}")} a giro{(c.later ? ", dopo la lavorazione" : "")}", "piccolo"))),
+                        D("riga a-capo", Dato("clock", Orologio(c.seconds), "piccolo"), Dato("danger", $"{(1 - c.chance) * 100:0}% di rischio", c.chance < .7 ? "piccolo male" : "piccolo"), c.gold == 0 ? null : Dato("gold", $"{(c.gold < 0 ? $"costa circa {Prezzo(-c.gold)}" : $"circa {Soldi(c.gold)}")} a giro{(c.later ? ", dopo la lavorazione" : "")}", "piccolo"))),
                     Bottone(null, c.caught > 0 ? "Valuta" : "Imposta", () => s.Porta(g, c.from, c.to), true)))),
                 T("Oppure scegli tu", "capo"));
         }
@@ -181,7 +181,7 @@ namespace Arrg.Gioco
             yield return Racconto(tappe);
             var conto = Contrabbando(r);
             yield return D("riga a-capo", Rischio(gioco.fleet.Plan(r), conto));
-            if (nave != null && nave.gold > 0) yield return Dato("gold", $"A bordo adesso: {Intero(nave.gold)} oro, tuo all'arrivo a {A(0).name}");
+            if (nave != null && nave.gold > 0) yield return Dato("gold", $"A bordo adesso: {Soldi(nave.gold)} oro, tuo all'arrivo a {A(0).name}");
             for (var k = 0; k < tappe.Count; k++)
             {
                 var i = k;

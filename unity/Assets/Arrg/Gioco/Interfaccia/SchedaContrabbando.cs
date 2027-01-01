@@ -11,7 +11,7 @@ namespace Arrg.Gioco
     public sealed partial class Schermo
     {
         static string Cento(double parte) => $"{Math.Round(parte * 100)}%";
-        static string Segno(double oro) => oro < 0 ? $"−{Math.Floor(-oro):0}" : $"+{Math.Floor(oro):0}";
+        static string Segno(double oro) => oro < 0 ? $"−{Prezzo(-oro)}" : $"+{Soldi(oro)}";
 
         /// <summary>Quanto si fida un porto nemico, e cosa cambia al gradino dopo.</summary>
         static Nodo Fiducia(Port p)
@@ -33,9 +33,9 @@ namespace Arrg.Gioco
 
         /// <summary>I numeri di uno scambio: costo, ricavo e rischio.</summary>
         static Nodo Scambio(Deal d, bool buio) => D("fatti",
-            d.buys is var (g, quante, prezzo) ? D("riga fatto", I(Ic(g), 24), T($"Compri {Decimale(quante)} {Piccolo(g)} a {Decimale(prezzo)}", "cresce"), T($"−{Math.Ceiling(quante * prezzo):0} oro", "male")) : null,
-            Tutti(d.sells.Where(x => x.units >= 1).Select(x => D("riga fatto", I(Ic(x.good), 24), T($"Vendi {Decimale(Math.Floor(x.units))} {Piccolo(x.good)} a {Decimale(x.price)}", "cresce"), T($"+{Math.Floor(Math.Floor(x.units) * x.price):0} oro", "bene")))),
-            D("riga fatto", I("danger", 24), Nome("Rischio di essere scoperto", $"se succede perde circa {Math.Round(d.AtRisk):0} oro"), T(buio ? $"{Cento(d.night)}, di notte" : $"{Cento(d.day)} di giorno,\n{Cento(d.night)} di notte", buio ? "forte" : "male")));
+            d.buys is var (g, quante, prezzo) ? D("riga fatto", I(Ic(g), 24), T($"Compri {Decimale(quante)} {Piccolo(g)} a {Decimale(prezzo)}", "cresce"), T($"−{Prezzo(quante * prezzo)} oro", "male")) : null,
+            Tutti(d.sells.Where(x => x.units >= 1).Select(x => D("riga fatto", I(Ic(x.good), 24), T($"Vendi {Decimale(Math.Floor(x.units))} {Piccolo(x.good)} a {Decimale(x.price)}", "cresce"), T($"+{Soldi(Math.Floor(x.units) * x.price)} oro", "bene")))),
+            D("riga fatto", I("danger", 24), Nome("Rischio di essere scoperto", $"se succede perde circa {Prezzo(d.AtRisk)} oro"), T(buio ? $"{Cento(d.night)}, di notte" : $"{Cento(d.day)} di giorno,\n{Cento(d.night)} di notte", buio ? "forte" : "male")));
 
         /// <summary>Prima di far partire il contrabbando: tutto ciò che costa, rende e può andare storto.</summary>
         IEnumerable<Nodo> FoglioAffare()
@@ -49,10 +49,10 @@ namespace Arrg.Gioco
             foreach (var d in c.deals) yield return Scambio(d, d.portId == o.porto.id && buio);
             if (c.deals.Count == 0) yield return T("Con le altre tappe di questa rotta lo scambio non avviene.", "nota male");
             yield return D("riga", I("gold", 26), D("nome", D("riga stretta", T("A ogni giro circa"), T(Segno(c.earned - c.paid) + " oro", c.earned < c.paid ? "male" : "bene")),
-                c.later > 0 ? T($"più circa {c.later:0} quando il tuo porto avrà lavorato la merce", "piccolo") : null, c.earned + c.later < c.paid ? T("Spendi più di quanto incassi: conviene per avere la merce, non per l'oro", "piccolo") : null));
+                c.later > 0 ? T($"più circa {Soldi(c.later)} quando il tuo porto avrà lavorato la merce", "piccolo") : null, c.earned + c.later < c.paid ? T("Spendi più di quanto incassi: conviene per avere la merce, non per l'oro", "piccolo") : null));
             yield return Dato("clock", $"{Orologio(o.piano.seconds)} a giro, {Cento(o.piano.chance)} senza attacchi in mare");
             yield return Cautela(o.tappa, o.aspetta, s.Cautela);
-            yield return T($"<b>Se lo scoprono</b> perde il carico e l'oro speso: fino a circa {c.stake:0} oro. La fiducia cala{(o.insegue ? " e le navi di guardia lo inseguono: di solito scappa, ma può prendere colpi" : "")}.", "riquadro");
+            yield return T($"<b>Se lo scoprono</b> perde il carico e l'oro speso: fino a circa {Prezzo(c.stake)} oro. La fiducia cala{(o.insegue ? " e le navi di guardia lo inseguono: di solito scappa, ma può prendere colpi" : "")}.", "riquadro");
             yield return D("riga azioni", Bottone("close", "Annulla", () => s.Prendi(null)), Bottone("check", "Conferma", s.Conferma, true, c.deals.Count == 0));
             yield return Fiducia(o.porto);
             yield return T($"Dopo ogni scambio il mercantile lascia al porto il tempo di rifornirsi, prima di tornare. Carichi piccoli e di notte (dalle {Monsters.DuskHour:0} alle {Monsters.DawnHour:0}) si notano meno. Se attacchi il porto la fiducia si azzera. A gioco chiuso il contrabbando si ferma.", "nota");

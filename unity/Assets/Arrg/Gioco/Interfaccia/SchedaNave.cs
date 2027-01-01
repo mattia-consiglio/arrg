@@ -43,7 +43,7 @@ namespace Arrg.Gioco
             }
             var nota = problema == PointsProblem.Port ? "Per spostare punti già assegnati devi essere nel tuo porto" : problema == PointsProblem.Gold ? "Non hai abbastanza oro per spostare i punti"
                 : problema == PointsProblem.Hold ? "La stiva sarebbe troppo piccola per il carico a bordo" : problema == PointsProblem.Invalid ? "Distribuzione non valida"
-                : io.freeRespec ? "Dopo la sconfitta puoi ridistribuire tutti i punti gratis, una volta." : costo > 0 ? $"Spostare punti già assegnati costa {costo:0} oro." : $"Al massimo {limite} punti nella stessa voce.";
+                : io.freeRespec ? "Dopo la sconfitta puoi ridistribuire tutti i punti gratis, una volta." : costo > 0 ? $"Spostare punti già assegnati costa {Prezzo(costo)} oro." : $"Al massimo {limite} punti nella stessa voce.";
             return Scheda($"La tua nave  <size=80%>Liv {io.level}</size>", Chiudi, Oro(io.gold), null, D("colonne",
                 D("colonna",
                     T((restano > 0 ? restano == 1 ? "<b>1 punto da assegnare.</b>" : $"<b>{restano} punti da assegnare.</b>" : "Punti tutti assegnati.") + $" Ancora {Progress.XpToNext(io.level) - Math.Floor(io.xp):0} XP al livello {io.level + 1}.", "nota"),
@@ -51,7 +51,7 @@ namespace Arrg.Gioco
                         Passo("−", prova[i] == 0, n => Muovi(i, -n)), T(prova[i].ToString(), "quanti"), Passo("+", restano == 0 || prova[i] >= limite, n => Muovi(i, n))))),
                     T(nota, "nota"),
                     D("riga azioni", Bottone("auto", "Automatico", () => bozza = Progress.AutoAssign(io.category, io.level, prova), false, restano == 0).Guida("punti dividi"), Quadro("undo", () => bozza = null, spento: !cambiato),
-                        B("fuoco", () => { s.Punti(prova); bozza = null; }, I("check"), T("Conferma"), costo > 0 ? Oro(costo) : null).Spento(!cambiato || problema != PointsProblem.None).Guida("punti conferma"))),
+                        B("fuoco", () => { s.Punti(prova); bozza = null; }, I("check"), T("Conferma"), costo > 0 ? Costa(costo) : null).Spento(!cambiato || problema != PointsProblem.None).Guida("punti conferma"))),
                 D("colonna",
                     D("fatti", Fatto_("life", "Vita", $"{Math.Ceiling(io.hp):0}/{ora.maxHp:0}"), Fatto_("attack", $"Attacco, {ora.cannons} cannoni per lato", $"{Data.AttackOf(ora):0}"),
                         Fatto_("sails", "Velocità", Decimale(ora.speed) + (lenta > 0 ? $" (carico −{lenta:0}%)" : "")), Fatto_("range", "Raggio di tiro", $"{ora.range:0}"), Fatto_("mood", "Umore", $"{Math.Round(io.mood):0}%"),

@@ -94,13 +94,13 @@ namespace Arrg.Gioco
                 case EventType.Xp: Dici($"+{e.amount:0} XP"); break;
                 case EventType.LevelUp: livelloNuovo = e.level; livelloResta = 8; break;
                 case EventType.SafeWater: Dici(e.flag ? "Zona sicura: qui nessuno ti attacca" : "Lasci la zona sicura"); break;
-                case EventType.Collected: Dici($"+{e.gold:0} oro dalla cassa del porto"); break;
+                case EventType.Collected: Dici($"+{Pezzi.Soldi(e.gold)} oro dalla cassa del porto"); break;
                 case EventType.Conquered: Dici($"{e.port.name} è tua!", 5); break;
-                case EventType.Sold: Dici(e.flag ? $"Raccolta arrivata a {NomePorto(e.portId)}: +{e.gold:0} oro, ora è tuo" : $"+{e.gold:0} oro da una rotta", e.flag ? 4 : 2.6f); break;
+                case EventType.Sold: Dici(e.flag ? $"Raccolta arrivata a {NomePorto(e.portId)}: +{Pezzi.Soldi(e.gold)} oro, ora è tuo" : $"+{Pezzi.Soldi(e.gold)} oro da una rotta", e.flag ? 4 : 2.6f); break;
                 case EventType.Built: Dici($"Il cantiere ha varato {(e.category == Category.Cargo ? "un mercantile" : NomeDi(e.category).ToLower())} per {NomePorto(e.portId)}", 4); break;
                 case EventType.SuspendedRoute: Dici("Due navi perse di fila: ordine del cantiere sospeso per una rotta", 7); break;
                 case EventType.SuspendedGarrison: Dici($"Due navi perse di fila: ordine del cantiere sospeso per {NomePorto(e.portId)}", 7); break;
-                case EventType.ShipSold: Dici($"Nave venduta a {NomePorto(e.portId)}: +{e.gold:0} oro", 5); break;
+                case EventType.ShipSold: Dici($"Nave venduta a {NomePorto(e.portId)}: +{Pezzi.Soldi(e.gold)} oro", 5); break;
                 case EventType.Raided: Dici("Un tuo mercantile è sotto attacco!", 4); break;
                 case EventType.Sunk when e.ship.owner == Owner.Player && e.ship.id != mondo.playerId:
                     Dici(e.ship.category == Category.Tower ? "Una tua torre è distrutta" : e.ship.category == Category.Cargo ? "Un tuo mercantile è affondato" : $"{NomeDi(e.ship.category)} della tua flotta: affondata", 5);
@@ -108,10 +108,10 @@ namespace Arrg.Gioco
                 case EventType.Smuggled:
                     var dove = NomePorto(e.portId);
                     if (e.text != null) Dici($"{dove} si fida di più: ora sei {e.text}. Prezzi migliori", 5);
-                    else if (e.amount > 0) Dici($"Contrabbando a {dove}: {e.amount:0} {Pezzi.Piccolo(e.good)} per {e.paid:0} oro{(e.gold > 0 ? $", venduta merce per {e.gold:0}" : "")}");
-                    else Dici($"Contrabbando a {dove}: +{e.gold:0} oro");
+                    else if (e.amount > 0) Dici($"Contrabbando a {dove}: {e.amount:0} {Pezzi.Piccolo(e.good)} per {Pezzi.Prezzo(e.paid)} oro{(e.gold > 0 ? $", venduta merce per {Pezzi.Soldi(e.gold)}" : "")}");
+                    else Dici($"Contrabbando a {dove}: +{Pezzi.Soldi(e.gold)} oro");
                     break;
-                case EventType.Caught: Dici($"Contrabbando scoperto a {NomePorto(e.portId)}! Carico perduto{(e.paid > 0 ? $" con {e.paid:0} oro" : "")}, la fiducia cala{(e.flag ? ". Lo inseguono!" : "")}", 7); break;
+                case EventType.Caught: Dici($"Contrabbando scoperto a {NomePorto(e.portId)}! Carico perduto{(e.paid > 0 ? $" con {Pezzi.Prezzo(e.paid)} oro" : "")}, la fiducia cala{(e.flag ? ". Lo inseguono!" : "")}", 7); break;
                 case EventType.Dry: Dici("Palle finite! Tocca il pulsante delle palle per farne altre", 6); break;
                 case EventType.Restocked: Dici($"+{e.amount:0} palle dal magazzino di {NomePorto(e.portId)}", 3); break;
                 case EventType.Mission: Compiuta(e.text); break;

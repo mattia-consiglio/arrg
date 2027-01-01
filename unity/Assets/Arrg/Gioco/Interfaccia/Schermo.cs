@@ -133,6 +133,8 @@ namespace Arrg.Gioco
             var scala = Application.isMobilePlatform ? Mathf.Max(1, Screen.dpi / 160) : Mathf.Max(.8f, Screen.height / 1080f * 1.15f);
             var corto = Mathf.Min(Screen.width, Screen.height) / scala;
             if (corto < 360) scala *= corto / 360;
+            // Nelle prove sul computer: quanti punti ha il lato corto, come su un telefono.
+            if (Opzioni.Ha("punti")) scala = Mathf.Min(Screen.width, Screen.height) / (float)Opzioni.Numero("punti", 437);
             var tavola = documento.panelSettings;
             if (Mathf.Abs(tavola.scale - scala) > .001f) tavola.scale = scala;
             var libero = Screen.safeArea;
@@ -179,7 +181,7 @@ namespace Arrg.Gioco
                 libero && s.ricerca == null && io != null ? CartaMissione() : null,
                 D("ora", Cielo_(), Banco.inProva ? T("Prova", "di-prova") : null),
                 Attrezzi(),
-                s.bottino.Count > 0 && aperto == Pannello.Niente ? D("bottino", s.bottino.Select(r => D("riga stretta", T($"+{r.quanto:0} {r.nome}"), I(r.icona, 26), r.piena ? T("stiva piena", "piccolo male") : null).Chiave("b" + r.id)).ToArray()) : null,
+                s.bottino.Count > 0 && aperto == Pannello.Niente ? D("bottino", s.bottino.Select(r => D("riga stretta", T($"+{(r.icona == "gold" ? Soldi(r.quanto) : $"{r.quanto:0}")} {r.nome}"), I(r.icona, 26), r.piena ? T("stiva piena", "piccolo male") : null).Chiave("b" + r.id)).ToArray()) : null,
                 libero && !s.vista.mappa && io != null && gioco.Prize != null ? D("conquista", B("fuoco", s.Conquista, I("land", 40), Nome("Conquista", gioco.Prize.name)).Guida("conquista")) : null,
                 InSospeso ? Suggerisci() : null,
                 libero ? D("fondo", s.ricerca == null && s.vista.mappa && scelta == null ? Bottone("search", "Cerca", () => s.Cerca(new Ricerca())).Guida("cerca") : null, InBasso(scelta)) : null,
@@ -222,7 +224,7 @@ namespace Arrg.Gioco
             if (s.Viaggia) viaggio = D("riga", Dato("clock", "Arrivo tra " + Orologio(gioco.Arrival)), Dato("sails", Fisso(gioco.Player.speed)));
             return D("stato", B("blocca foglio", () => Apri(Pannello.Nave),
                 D("riga", T("Liv " + n.level, "livello"), D("cresce", Barra(vita / st.maxHp, $"{vita:0}/{st.maxHp:0}", "", "life"), Barra(n.xp / Progress.XpToNext(n.level), $"XP {Math.Floor(n.xp):0}/{Progress.XpToNext(n.level):0}", "esperienza"))),
-                D("riga numeri", Dato("gold", Intero(n.gold)).Guida("conto oro"), Dato("attack", $"{Data.AttackOf(st):0}").Guida("conto attacco"), Dato("mood", $"{Math.Round(n.mood):0}%", n.mood < 50 ? "male" : "")),
+                D("riga numeri", Dato("gold", Soldi(n.gold)).Guida("conto oro"), Dato("attack", $"{Data.AttackOf(st):0}").Guida("conto attacco"), Dato("mood", $"{Math.Round(n.mood):0}%", n.mood < 50 ? "male" : "")),
                 D("riga numeri", Tutti(Data.Supplies.Select(id => Dato(Ic(id), $"{Progress.UnitsOf(n.cargo, id):0}", n.cargo[id] <= 2 ? "male" : ""))), Dato("hold", $"{carico:0}/{Capienza(st.hold)}").Guida("conto stiva")),
                 Stiva(n.cargo, st.hold), viaggio),
                 D("riga presto", Presto()));
@@ -235,7 +237,7 @@ namespace Arrg.Gioco
             var costo = Progress.RepairCost(n, gioco.RepairPrice);
             var punti = Progress.FreePoints(n);
             return Tutti(
-                !Affondata && gioco.Port == null && costo > 0 ? B("", s.Ripara, I("repair"), Oro(costo)).Spento(n.gold < costo) : null,
+                !Affondata && gioco.Port == null && costo > 0 ? B("", s.Ripara, I("repair"), Costa(costo)).Spento(n.gold < costo) : null,
                 punti > 0 ? Bottone("star", $"+{punti}", () => Apri(Pannello.Nave), true).Guida("punti presto") : null);
         }
 
@@ -408,7 +410,7 @@ namespace Arrg.Gioco
             return D("carta blocca",
                 D("cresce", Nome($"{NomeNemico(n)}  <size=80%>{Bandiera(n.faction)}Liv {n.level}</size>"), Barra(n.hp / st.maxHp, $"{Math.Ceiling(n.hp):0}/{st.maxHp:0}{come}", "nemica"),
                     Data.KnowsHow(Nave, AbilityId.Arms) ? D("riga numeri", Dato("attack", $"{Data.AttackOf(st):0}"), Dato("life", "+" + n.points.life), Dato("attack", "+" + n.points.attack), Dato("hold", "+" + n.points.hold)) : null,
-                    carico ? D("riga numeri", Dato("gold", Intero(n.gold)), Tutti(Data.AllGoods.Where(id => n.cargo[id] > 0).Select(id => Dato(Ic(id), $"{Math.Ceiling(n.cargo[id]):0}")))) : null),
+                    carico ? D("riga numeri", Dato("gold", Soldi(n.gold)), Tutti(Data.AllGoods.Where(id => n.cargo[id] > 0).Select(id => Dato(Ic(id), $"{Math.Ceiling(n.cargo[id]):0}")))) : null),
                 preso ? null : Bottone("attack", "Attacca", s.Attacca, true).Guida("attacca"),
                 Quadro(preso ? "retreat" : "close", s.Lascia));
         }
@@ -438,7 +440,7 @@ namespace Arrg.Gioco
                 D("cresce", Nome($"{p.name}  <size=80%>{(mio ? $"Liv {Production.PortLevel(p)} · " : "")}{isola}</size>",
                         mio ? costo > 0 ? "Riparazione in corso" : "Equipaggio a terra, provviste ferme" : difesa > 0 ? $"Porto nemico, difensori: {difesa}" : "Senza difensori: puoi conquistarlo"),
                     fatte.Count > 0 ? D("riga numeri", fatte.Select(b => Dato(Ic(b.good), $"{Data.Of(b.good).name} {Decimale(b.made)} al min")).ToArray()) : null),
-                mio && costo > 0 ? B("", s.Ripara, I("repair"), Oro(costo)).Spento(Nave.gold < costo) : null,
+                mio && costo > 0 ? B("", s.Ripara, I("repair"), Costa(costo)).Spento(Nave.gold < costo) : null,
                 mio ? Bottone("shop", "Entra", () => ApriPorto(p.id), true).Guida("entra") : null);
         }
 
@@ -509,8 +511,8 @@ namespace Arrg.Gioco
             var quale = via.battle ? " Chi ti stava attaccando è rimasto fermo: si riparte da dove eri." : via.reached is int p ? $" La tua nave è arrivata a {s.NomePorto(p)}." : via.sailed ? " La tua nave è andata avanti sulla sua rotta." : "";
             return Avviso(T(via.battle ? "La battaglia riprende" : "Mentre eri via", "titolone"),
                 T($"{passati}{(via.seconds > via.worked ? $", e i porti hanno lavorato per {Math.Round(via.worked / 86400):0} giorni" : "")}.{quale}"),
-                D("fatti", Fatto_("route", "Portato dalle rotte, già tuo", "+" + Intero(via.sold)), Fatto_("port", "Nelle casse dei porti, da ritirare", Intero(casse)),
-                    via.lost > 0 ? Fatto_("sails", via.rebuilt > 0 ? $"Mercantili affondati, e {via.rebuilt} navi rifatte per {Intero(via.spent)} d'oro" : "Mercantili affondati", Intero(via.lost)) : null),
+                D("fatti", Fatto_("route", "Portato dalle rotte, già tuo", "+" + Soldi(via.sold)), Fatto_("port", "Nelle casse dei porti, da ritirare", Soldi(casse)),
+                    via.lost > 0 ? Fatto_("sails", via.rebuilt > 0 ? $"Mercantili affondati, e {via.rebuilt} navi rifatte per {Prezzo(via.spent)} d'oro" : "Mercantili affondati", Intero(via.lost)) : null),
                 Bottone(null, via.battle ? "Riprendi la battaglia" : "Continua", Tornato, true).Guida("tornato"));
         }
 
@@ -538,9 +540,9 @@ namespace Arrg.Gioco
         /// <summary>Un prezzo, una riga per ogni cosa che serve: in cima ciò che manca.</summary>
         Nodo Conto(Bill conto)
         {
-            var righe = conto.materials.Select(m => (icona: Ic(m.good), m.need, m.have)).ToList();
-            if (conto.cost > 0) righe.Add(("gold", conto.cost, Math.Floor(Nave.gold)));
-            return D("conto", righe.OrderBy(r => r.have < r.need ? 0 : 1).Select(r => Dato(r.icona, r.have < r.need ? $"{r.have:0} di {r.need:0}" : $"{r.need:0}", r.have < r.need ? "male" : "bene", 22)).ToArray());
+            var righe = conto.materials.Select(m => (icona: Ic(m.good), m.need, m.have, serve: $"{m.need:0}", ho: $"{m.have:0}")).ToList();
+            if (conto.cost > 0) righe.Add(("gold", conto.cost, Math.Floor(Nave.gold), Prezzo(conto.cost), Soldi(Nave.gold)));
+            return D("conto", righe.OrderBy(r => r.have < r.need ? 0 : 1).Select(r => Dato(r.icona, r.have < r.need ? $"{r.ho} di {r.serve}" : r.serve, r.have < r.need ? "male" : "bene", 22)).ToArray());
         }
 
         Nodo Offerta(string icona, string nome, string dettaglio, Bill conto, bool bloccata, Action act, string verbo = "Migliora") =>
@@ -570,7 +572,7 @@ namespace Arrg.Gioco
                     return D("voce", I(Ic(m.good), 40), Nome($"{Data.Of(m.good).name}  <color=#a02c1c>{m.have:0} di {m.need:0}</color>", testo + "." + (livello > Nave.level ? $" La lavorazione si costruisce dal livello {livello}." : "")),
                         ricerca == null ? null : Bottone("search", "Trova", () => { s.manca = null; Chiudi(); s.Cerca(ricerca); }, true).Guida("manca trova"));
                 })),
-                Nave.gold < conto.cost ? D("voce", I("gold", 40), Nome($"Oro  <color=#a02c1c>{Intero(Nave.gold)} di {conto.cost:0}</color>", "Lo portano le rotte, le merci vendute e le navi affondate.")) : null));
+                Nave.gold < conto.cost ? D("voce", I("gold", 40), Nome($"Oro  <color=#a02c1c>{Soldi(Nave.gold)} di {Prezzo(conto.cost)}</color>", "Lo portano le rotte, le merci vendute e le navi affondate.")) : null));
         }
 
         (string testo, Ricerca ricerca) Dove(Good g)

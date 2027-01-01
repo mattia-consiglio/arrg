@@ -19,7 +19,7 @@ namespace Arrg.Gioco
             if (r.gear is GearId id) yield return (Ic(id), Data.Gear[(int)id].name.ToLower(), 1);
         }
         static Nodo InPremio(Reward r, float grande = 22, bool nomi = false) =>
-            D("riga a-capo premi", Premi(r).Select(p => D("riga stretta", I(p.icona, grande), T($"{(p.icona == "gold" ? "" : "+")}{p.quanto:0}{(nomi && p.icona != "gold" ? " " + p.nome : "")}", "forte"))).ToArray());
+            D("riga a-capo premi", Premi(r).Select(p => D("riga stretta", I(p.icona, grande), T($"{(p.icona == "gold" ? "" : "+")}{(p.icona == "gold" ? Soldi(p.quanto) : $"{p.quanto:0}")}{(nomi && p.icona != "gold" ? " " + p.nome : "")}", "forte"))).ToArray());
 
         static string A(Mission m, Arrg.Regole.Game gioco, string tra) => m.progress == null ? null : $"{m.progress(gioco).now:0}{tra}{m.progress(gioco).goal:0}";
         /// <summary>La nave sta già andando dal nemico, o lo combatte.</summary>

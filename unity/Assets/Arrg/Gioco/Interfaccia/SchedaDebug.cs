@@ -154,7 +154,7 @@ namespace Arrg.Gioco
                 Casella("Oro e merci fermi", "Ciò che spendi o consegni torna subito", t.goods, x => Aiuta(a => { a.goods = x; return a; })),
                 Casella("Provviste e palle ferme", "L'equipaggio non consuma e i cannoni non finiscono", t.supplies, x => Aiuta(a => { a.supplies = x; return a; })),
                 Casella("Stiva infinita", "Entra tutto", t.hold, x => Aiuta(a => { a.hold = x; return a; })),
-                D("voce a-capo", Nome("Oro", $"{Intero(Nave.gold)} a bordo"), Tasti(Tasto("+1000", () => gioco.Grant(1000)), Tasto("+50 000", () => gioco.Grant(50000)))),
+                D("voce a-capo", Nome("Oro", $"{Soldi(Nave.gold)} a bordo"), Tasti(Tasto("+1000", () => gioco.Grant(1000)), Tasto("+50 000", () => gioco.Grant(50000)))),
                 D("voce a-capo", Nome("Provviste e palle", "Fin dove entrano nella stiva"), Tasti(Tasto("Riempi", gioco.FillSupplies))),
             };
         }

@@ -33,8 +33,8 @@ namespace Arrg.Gioco
             var c = gioco.yard.State;
             if (c == null) return null;
             var manca = c.missing.Select(m => $"{m.amount:0} {Piccolo(m.good)}").ToList();
-            if (c.shortBy > 0) manca.Add($"{c.shortBy:0} oro");
-            return D("riga", I(Ic(c.category), 26), T($"Il cantiere {(c.left == null ? "aspetta" : "prepara")} {Data.Of(c.category).name.ToLower()} Liv {c.level} per {c.port}: {(c.left == null ? "mancano " + Elencati(manca) : $"{c.cost:0} oro, tra {c.left:0} s")}", "nota cresce"));
+            if (c.shortBy > 0) manca.Add($"{Prezzo(c.shortBy)} oro");
+            return D("riga", I(Ic(c.category), 26), T($"Il cantiere {(c.left == null ? "aspetta" : "prepara")} {Data.Of(c.category).name.ToLower()} Liv {c.level} per {c.port}: {(c.left == null ? "mancano " + Elencati(manca) : $"{Prezzo(c.cost)} oro, tra {c.left:0} s")}", "nota cresce"));
         }
 
         IEnumerable<Nodo> Mercantili()
@@ -86,7 +86,7 @@ namespace Arrg.Gioco
                     nave == null ? null : Dato("life", $"{Math.Ceiling(nave.hp):0}/{st.maxHp:0}"), gira ? Rischio(piano, Contrabbando(r)) : null, Dato("gold", $"{Segno(r.earned)} finora")),
                 gira ? D("riga viaggio", D("cresce", T(string.Join(" ► ", r.stops.Select(t => s.NomePorto(t.portId))), "forte"), Racconto(r.stops)), Mappina(r, piano)) : null,
                 nave == null ? null : D("riga a-capo", Dato("hold", $"{Progress.CargoUsed(nave.cargo):0}/{Capienza(st.hold)}"), Tutti(merci.Select(g => Dato(Ic(g), $"{Progress.UnitsOf(nave.cargo, g):0} {Piccolo(g)}"))),
-                    nave.gold > 0 ? Dato("gold", $"{Intero(nave.gold)}, tuo all'arrivo a {s.NomePorto(r.stops[0].portId)}") : null, merci.Count == 0 && nave.gold <= 0 ? T("Stiva vuota", "piccolo") : null),
+                    nave.gold > 0 ? Dato("gold", $"{Soldi(nave.gold)}, tuo all'arrivo a {s.NomePorto(r.stops[0].portId)}") : null, merci.Count == 0 && nave.gold <= 0 ? T("Stiva vuota", "piccolo") : null),
                 D("riga a-capo azioni", r.selling ? null : Bottone("map", gira ? "Modifica rotta" : "Scegli la rotta", () => ApriRotta(r.id), !gira),
                     nave == null ? Bottone("close", "Elimina rotta", () => { gioco.DropRoute(r.id); partita.Salva(); }) : Bottone("center", "Mostra", () => { s.Guarda(nave.id); Chiudi(); }),
                     nave == null || r.selling ? null : MiglioraNave(nave, () => s.MiglioraMercantile(r.id))),
@@ -107,7 +107,7 @@ namespace Arrg.Gioco
         Nodo Affari(Ship n)
         {
             var r = mondo.RouteOf(n.id);
-            var vale = $"+{Intero(Progress.ShipWorth(n.category, n.level) + n.gold + Progress.CargoWorth(n.cargo))}";
+            var vale = $"+{Soldi(Progress.ShipWorth(n.category, n.level) + n.gold + Progress.CargoWorth(n.cargo))}";
             if (r?.selling == true) return D("riga a-capo", Nome("In vendita", "Appena attracca ricevi l'oro"), Oro(vale), Bottone(null, "Non venderla più", () => s.Libera(r.id)));
             var ormeggiata = gioco.MooredAt(n);
             if (sceltaNave is var (id, diventa) && id == n.id)
@@ -116,7 +116,7 @@ namespace Arrg.Gioco
                 var nota = no == RefitProblem.Busy ? "La nave sta combattendo: aspetta che sia al sicuro" : no == RefitProblem.Full ? "Hai già il massimo di navi di quel tipo" : no == RefitProblem.Gold ? "Non hai abbastanza oro"
                     : diventa == null ? (ormeggiata == null ? "Prima va nel porto più vicino: si vende appena attracca. " : "") + "Prezzo d'acquisto più metà dei miglioramenti" : $"Resta al livello {n.level}" + (r != null && r.stops.Count > 1 ? ". Lascia la sua rotta" : "");
                 return D("riga a-capo", Nome(diventa == null ? "Vendere questa nave?" : $"Trasformarla in {NomeTipo(diventa.Value).ToLower()}?", nota),
-                    B("fuoco", () => { sceltaNave = null; if (diventa is Category d) s.Trasforma(n.id, d); else s.Vendi(n.id); }, T("Conferma"), Oro(diventa is Category e ? $"−{Progress.RefitCost(e, n.level):0}" : vale)).Spento(no != RefitProblem.None),
+                    B("fuoco", () => { sceltaNave = null; if (diventa is Category d) s.Trasforma(n.id, d); else s.Vendi(n.id); }, T("Conferma"), Oro(diventa is Category e ? $"−{Prezzo(Progress.RefitCost(e, n.level))}" : vale)).Spento(no != RefitProblem.None),
                     Bottone(null, "Annulla", () => sceltaNave = null));
             }
             return D("riga a-capo",
@@ -252,7 +252,7 @@ namespace Arrg.Gioco
                 var pronte = Data.AllGoods.Where(x => p.stock[x] >= 1).ToList();
                 yield return D("riquadro",
                     D("riga a-capo", NomePorto(p), Bottone("port", "Apri", () => ApriPorto(p.id), true), Bottone("sails", "Vai", () => { s.Difendi(p.id); Chiudi(); })),
-                    D("riga a-capo", Dato("store", $"{Math.Floor(Production.StockUsed(p)):0}/{Production.StoreSize(p):0}"), Dato("gold", Intero(p.chest)), Dato("tower", torri.ToString()), Dato("ward", difesa.ToString())),
+                    D("riga a-capo", Dato("store", $"{Math.Floor(Production.StockUsed(p)):0}/{Production.StoreSize(p):0}"), Dato("gold", Soldi(p.chest)), Dato("tower", torri.ToString()), Dato("ward", difesa.ToString())),
                     pronte.Count > 0 ? D("riga a-capo", pronte.Select(x => Dato(Ic(x), $"{Intero(p.stock[x])} {Piccolo(x)}", "piccolo")).ToArray()) : null,
                     Presidio(p), Tutti(avvisi.Select(a => T("! " + a, "nota male")))).Chiave("p" + p.id);
             }

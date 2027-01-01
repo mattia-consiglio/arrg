@@ -78,6 +78,44 @@ namespace Arrg.Gioco
                     Scrivi($"   {porti.Count} porti, {g.world.routes.Count} rotte, salvataggi in ms: {string.Join(", ", partita.costo.ConvertAll(c => $"{c.copia:0.00}+{c.testo:0.00}"))}");
                     break;
                 }
+                if (p[0] == "impagina") // apre ogni pannello e scrive le scritte coperte o tagliate; "impagina tutto" con ogni porto e ogni lavorazione del giocatore, "foto" per le immagini di quelli sbagliati
+                {
+                    var g = partita.gioco;
+                    if (riga.Contains("tutto"))
+                    {
+                        g.SetLevel(12); g.Discover(); g.Grant(123456);
+                        var n = 0;
+                        foreach (var q in g.world.ports)
+                        {
+                            q.owner = Arrg.Regole.Owner.Player;
+                            for (var w = 0; w < q.levels.Length; w++) q.levels[w] = (n + w) % 4;
+                            if (q.crafts.Length > 0 && q.step == null) q.step = q.crafts[n % q.crafts.Length];
+                            if (n++ % 2 == 0) foreach (var merce in Arrg.Regole.Data.AllGoods) q.stock[merce] = 7 * n % 130;
+                        }
+                    }
+                    int visti = 0, male = 0;
+                    foreach (var (nome, apri) in mio.DaImpaginare())
+                    {
+                        apri();
+                        yield return new WaitForSecondsRealtime(.3f);
+                        if (riga.Contains("rotto")) { if (!nome.StartsWith("porto")) continue; mio.Rovina(); yield return null; yield return null; }
+                        var rotti = mio.Difetti();
+                        visti++;
+                        if (rotti.Count == 0 && !riga.Contains("foto tutti")) continue;
+                        if (rotti.Count > 0) male++;
+                        foreach (var r in rotti) Scrivi($"   {nome}: {r}");
+                        if (riga.Contains("foto"))
+                        {
+                            yield return new WaitForEndOfFrame();
+                            var t = ScreenCapture.CaptureScreenshotAsTexture();
+                            File.WriteAllBytes(Path.Combine(dove, "pannello " + string.Join("", nome.Split(Path.GetInvalidFileNameChars())) + ".jpg"), t.EncodeToJPG(85));
+                            Destroy(t);
+                        }
+                    }
+                    mio.Richiudi();
+                    Scrivi($"   {visti} pannelli a {Screen.width}x{Screen.height}, {male} con difetti");
+                    continue;
+                }
                 if (p[0] == "indietro") // il tasto Esc vero, che sul telefono è Indietro
                 {
                     var tasti = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();

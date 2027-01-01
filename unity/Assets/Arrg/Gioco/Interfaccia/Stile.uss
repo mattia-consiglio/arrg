@@ -176,6 +176,16 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .anello > .icona { margin-right: 6px; }
 .anello.acceso { background-color: #6b3416; }
 .fioco { opacity: 0.6; }
+/* Una lavorazione del porto: ingredienti, freccia, prodotto. Ogni merce ha la stessa larghezza, e le scritte vanno a capo sotto l'icona. */
+.ricetta { padding: 7px 8px; margin: 4px 0; background-color: #fbf0d4; border-width: 1px; border-color: #d3b57c; border-radius: 10px; flex-shrink: 0; max-width: 560px; }
+.ricetta-testa { flex-direction: row; flex-wrap: wrap; align-items: center; margin-bottom: 4px; }
+.ricetta-testa > .forte { margin-right: 10px; }
+.ricetta-fila { flex-direction: row; align-items: stretch; flex-shrink: 0; }
+.dose { flex-direction: column; align-items: center; justify-content: flex-start; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; max-width: 190px; padding: 6px 4px; border-radius: 10px; background-color: rgba(107, 63, 29, 0.09); }
+.dose > .icona { margin: 0 0 3px 0; }
+.dose > Label { white-space: normal; -unity-text-align: upper-center; align-self: stretch; margin: 0; }
+.pulsante.dose { margin: 0; background-color: #fff4d6; border-width: 1.5px; border-bottom-width: 3px; border-color: #8a5a2c; }
+.verso { flex-shrink: 0; align-self: center; -unity-text-align: middle-center; min-width: 20px; margin: 0 2px; color: #6b3416; font-size: 16px; -unity-font-style: bold; }
 .freccia { align-items: center; padding: 0 5px; max-width: 96px; }
 .freccia > .piccolo { -unity-text-align: middle-center; }
 .ferma { opacity: 0.45; }
@@ -266,7 +276,6 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .verticale .messaggio { max-width: 88%; }
 .verticale .assedio { top: 290px; }
 .verticale .bottino { right: 8px; top: 88px; }
-.verticale .catena.ricetta { flex-wrap: nowrap; }
 .verticale .anello { flex-shrink: 1; min-width: 0; }
 .verticale .anello Label { white-space: normal; }
 .verticale .freccia { flex-shrink: 0; max-width: 74px; }
@@ -276,12 +285,13 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .verticale .testata > .chiudi { position: absolute; right: 4px; top: 4px; }
 .verticale .testata > .titolo { min-height: 44px; -unity-text-align: middle-left; }
 .verticale .lato { margin-right: 50px; }
-.verticale .linguette > .pulsante { flex-direction: column; flex-grow: 1; flex-shrink: 1; flex-basis: 0; padding: 2px 0; margin: 1px; }
+.verticale .linguette > .pulsante { flex-direction: column; flex-grow: 1; flex-shrink: 1; flex-basis: auto; padding: 2px 0; margin: 1px; }
 .verticale .linguette > .pulsante > Label { font-size: 11px; }
 .verticale .colonne { flex-direction: column; }
 .verticale .colonne > .colonna { flex-basis: auto; margin-right: 0; }
 .verticale .merci { flex-wrap: wrap; }
-.verticale .merci > .stretta { width: 100%; justify-content: flex-end; }
+.verticale .merci > .stretta { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+.verticale .merci > .nome > .stretta { flex-wrap: wrap; }
 .verticale .fianco { left: 0; right: 0; width: auto; top: 50%; bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 
 /* Telefono in orizzontale: poca altezza, quindi tutto più stretto. */
