@@ -215,7 +215,7 @@ namespace Arrg.Gioco
                 libero ? D("fondo", s.ricerca == null && s.vista.mappa && scelta == null ? Bottone("search", "Cerca", () => s.Cerca(new Ricerca())).Guida("cerca") : null, InBasso(scelta)) : null,
                 libero && !s.vista.mappa && io != null ? D("scatto", Data.KnowsHow(io, AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
                 mondo.siege != null && libero ? Assedio() : libero ? DaRiportare() : null,
-                festa == null ? D("messaggi", Messaggi()) : null,
+                festa == null ? D(libero && (mondo.siege != null || DaRiportare() != null) ? "messaggi sotto" : "messaggi", Messaggi()) : null,
                 s.InModifica != null ? Editore() : s.ricerca != null ? Cerca() : null,
                 aperto == Pannello.Nave ? SchedaNave() : null,
                 aperto == Pannello.Porto ? SchedaPorto(mondo.PortBy(luogo)) : null,

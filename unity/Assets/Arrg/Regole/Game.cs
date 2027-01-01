@@ -738,7 +738,7 @@ namespace Arrg.Regole
                 ship.targetId = null;
                 ship.chasing = false;
                 ship.path = ship.raids != null && world.siege != null ? new List<Pt>() : navigator.Find(ship, ship.home);
-                world.events.Add(new GameEvent(EventType.LostInterest) { shipId = ship.id });
+                if (!(Data.Gentle && (ship.raids != null || Player == null))) world.events.Add(new GameEvent(EventType.LostInterest) { shipId = ship.id });
                 return;
             }
             if (ship.path.Count > 0) return;

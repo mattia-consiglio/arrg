@@ -150,7 +150,10 @@ namespace Arrg.Regole
         void Mend(Port port, double dt)
         {
             if (port.owner != Owner.Player || port.Level(WorksId.Tower) == 0 || game.world.siege?.portId == port.id) return;
-            if (TowersOf(port).Count >= port.defence.towers) return;
+            var standing = TowersOf(port);
+            // Chi ha respinto un assalto ritrova le torri intere, nel tempo che ci vuole a rifarne una.
+            if (Data.Gentle) foreach (var tower in standing) { var full = Data.StatsFor(tower).maxHp; tower.hp = Math.Min(full, tower.hp + full * dt / Rebuild); }
+            if (standing.Count >= port.defence.towers) return;
             var left = (rebuild.TryGetValue(port.id, out var known) ? known : Rebuild) - dt;
             rebuild[port.id] = left;
             if (left <= 0) Raise(port);
@@ -163,7 +166,8 @@ namespace Arrg.Regole
             var port = world.PortBy(ship.raids);
             if (world.siege == null || ship.targetId != null) return;
             var near = M.Least(world.ships.Where(s => s.owner == Owner.Player && s.category != Category.Cargo && !game.Ignored(s) &&
-                (s.guards == port.id || M.Distance(s, port.dock) < Guarded)), s => M.Distance(s, ship));
+                // Chi è al riparo nel porto non si può ancora colpire: inseguirlo e lasciarlo di continuo terrebbe ferme le navi al largo.
+                !(Data.Gentle && game.InSafeWater(s)) && (s.guards == port.id || M.Distance(s, port.dock) < Guarded)), s => M.Distance(s, ship));
             if (near != null && M.Distance(near, ship) < Data.StatsFor(ship).range * 2) game.Provoke(ship, near.id);
             else if (ship.path.Count == 0 && M.Distance(ship, port.dock) > 14) ship.path = game.navigator.Find(ship, port.dock);
         }

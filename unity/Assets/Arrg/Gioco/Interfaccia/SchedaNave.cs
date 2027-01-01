@@ -91,7 +91,7 @@ namespace Arrg.Gioco
             var p = mondo.PortBy(d.id);
             if (p == null || p.owner != Owner.Player) return null;
             return D("voce", NomePorto(p), Nome(d.length > 0 ? $"{d.length:0} m" : "Sei qui", d.length > 0 ? $"Viaggio: {Orologio(d.seconds)}" : null).Classe("stretto"),
-                Bottone(null, "Vai", () => { s.VaiAlPorto(p.id); Chiudi(); }, true, d.length <= 0));
+                Bottone(null, "Vai", () => { s.VaiAlPorto(p.id); Chiudi(); }, true, d.length <= 0).Guida("vai " + p.id));
         })));
 
         bool avanzate;

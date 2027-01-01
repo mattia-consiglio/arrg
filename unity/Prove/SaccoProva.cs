@@ -56,11 +56,42 @@ static class SaccoProva
             var q = via.world.PortBy(port.id);
             Dice("   un'ora a gioco chiuso: fermo solo per i primi cinque minuti", q.halted == 0 && q.stock[q.makes.good] > 0, $"{q.stock[q.makes.good]:0}");
         }
+        Ormeggiato();
         Scudo();
         Console.WriteLine(male == 0 ? "TUTTO BENE" : $"{male} COSE DA GUARDARE");
     }
 
     /// <summary>Fino al livello 3 un porto non si assalta; per il 4 serve prima la torre al 3.</summary>
+    /// <summary>Il giocatore fermo nel proprio porto, con una torre forte: l'assalto deve arrivare e finire, non restare al largo.</summary>
+    static void Ormeggiato()
+    {
+        foreach (var livello in new[] { 4, 9, 14, 20 })
+            for (var seme = 1; seme <= 6; seme++)
+            {
+                double adesso = 1e12;
+                var g = new Game(seme, null, () => adesso);
+                g.SetLevel(livello);
+                var port = g.world.ports.First(p => p.owner != Owner.Player && p.sea == 1 && p.makes != null);
+                g.world.Remove(s => s.guards == port.id);
+                port.owner = Owner.Player;
+                port.levels[(int)WorksId.Tower] = livello;
+                port.levels[(int)WorksId.Work] = 12;
+                g.sieges.Raise(port);
+                g.Player.At = port.dock;
+                foreach (var altra in g.world.ships.Where(s => s.owner == Owner.Enemy && s.raids == null).ToList()) g.world.Remove(s => s == altra);
+                g.sieges.Launch(port);
+                double arrivo = -1, t = 0; var esito = ""; var lasciati = 0;
+                for (; t < 400 && esito == ""; t += 1 / 30.0)
+                {
+                    g.Step(1 / 30.0);
+                    if (arrivo < 0 && g.world.siege?.arrived == true) arrivo = t;
+                    foreach (var e in g.world.events) { if (e.type == EventType.LostInterest) lasciati++; if (e.portId == port.id && (e.type == EventType.Plundered || e.type == EventType.Repelled)) esito = e.type.ToString(); }
+                    g.world.events.Clear();
+                }
+                Dice($"ormeggiato, nave e torre {livello}, mare {seme}", arrivo >= 0 && arrivo < 120 && esito != "" && lasciati == 0, $"arrivo {arrivo:0} s, {esito} dopo {t:0} s, inseguimenti lasciati {lasciati}");
+            }
+    }
+
     static void Scudo()
     {
         var g = new Game(4, null, () => 1e12);

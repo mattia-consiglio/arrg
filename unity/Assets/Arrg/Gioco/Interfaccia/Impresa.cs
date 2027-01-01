@@ -88,9 +88,14 @@ namespace Arrg.Gioco
         /// <summary>Con l'ingrediente a bordo: il pulsante che riporta la nave al porto che lo aspetta.</summary>
         Nodo DaRiportare()
         {
-            if (!(s.impresa is Impresa i) || !i.riporta || Nave == null || s.vista.mappa) return null;
-            var p = mondo.PortBy(i.dopo.porto);
+            if (!(s.impresa is Impresa i) || Nave == null || s.vista.mappa) return null;
+            // Lavorazione pagata, ma ferma: chi è ripartito senza scegliere dove prendere l'ingrediente lo ritrova qui.
+            if (i.dopo == null) return i.arrivata && i.serve is Good q && gioco.Port?.id != i.porto && !s.Diretta(i.porto)
+                ? D("assedio", B("", () => ApriMerce(q), I(Ic(q), 26), Nome($"Serve: {Piccolo(q)}", $"Per fare {Piccolo(i.merce)}. Tocca per vedere dove")).Guida("riprendi")) : null;
+            var p = mondo.PortBy(i.riporta ? i.dopo.porto : i.porto);
             if (gioco.Port == p || s.Diretta(p.id)) return null;
+            // Prima di avere l'ingrediente il pulsante porta dove si fa.
+            if (!i.riporta) return D("assedio", B("", () => s.VaiAlPorto(p.id), I("sails", 26), Nome($"Vai a {p.name}", $"Là si fa: {Piccolo(i.merce)}. Serve per {Piccolo(i.dopo.merce)}")).Guida("riprendi"));
             return D("assedio", B("", () => s.VaiAlPorto(p.id), I("sails", 26), Nome($"Torna a {p.name}", $"Là serve: {Piccolo(i.merce)}. A bordo: {Progress.UnitsOf(Nave.cargo, i.merce):0}")).Guida("riporta"));
         }
 
@@ -106,7 +111,8 @@ namespace Arrg.Gioco
             if (!qui && gioco.Port != mondo.PortBy(i.porto) && !s.Diretta(p.id)) return false;
             var tasti = new List<Consiglio>();
             Consiglio C(string dove, string fai, string perche) => new Consiglio(dove, fai, perche);
-            if (!qui)
+            if (!qui && aperto == Pannello.Porti) tasti.Add(C("vai " + p.id, $"Torna a {p.name}", $"Lì si aspetta: {nome}."));
+            else if (!qui)
             {
                 tasti.Add(C("riporta", $"Torna a {p.name}", $"Lì si aspetta: {nome}."));
                 if (!s.Diretta(p.id)) tasti.Add(C("chiudi", "Chiudi questa scheda", $"Carica quanto ti serve, poi si torna a {p.name}."));
@@ -184,20 +190,29 @@ namespace Arrg.Gioco
             var p = mondo.PortBy(i.porto);
             var qui = gioco.Port == p;
             // Chi cambia strada, o riparte dal porto, ha deciso altro.
-            if (p.owner != Owner.Player || io.cargo[i.merce] > i.aBordo + .5 || !qui && (i.arrivata || !s.Diretta(p.id))) { s.impresa = null; return false; }
+            var altrove = !qui && !s.Diretta(p.id);
+            // Chi è andato a vedere dove si trova l'ingrediente che manca trova indicato anche quello.
+            if (i.serve is Good ingrediente && merce == ingrediente && aperto == Pannello.Flotta)
+            {
+                var passi = new List<Consiglio>();
+                passi.Add(new Consiglio("avvia", "Acquista la lavorazione", $"Questo porto è tuo e può produrre: {Piccolo(ingrediente)}."));
+                passi.Add(new Consiglio("prendi", $"Vai a prendere: {Piccolo(ingrediente)}", $"Poi portane dove serve, oppure affida la rotta a un mercantile."));
+                dito.Aggiorna(dt, passi, null, null);
+                return true;
+            }
+            // Chi cerca un ingrediente per un lavoro già pagato ritrova il pulsante, senza il dito.
+            if (altrove && (i.dopo != null || i.arrivata && i.serve != null) && p.owner == Owner.Player) return false;
+            if (qui && i.serve is Good portato && io.cargo[portato] >= 1 && !Data.Supplies.Contains(portato) && p.stock[portato] < 1)
+            {
+                s.impresa = new Impresa { porto = p.id, merce = portato, riporta = true, aBordo = io.cargo[portato], dopo = i };
+                return GuidaRitorno(dt, io, s.impresa);
+            }
+            if (p.owner != Owner.Player || io.cargo[i.merce] > i.aBordo + .5 || altrove || !qui && i.arrivata && i.dopo == null && i.serve == null) { s.impresa = null; return false; }
             i.arrivata |= qui;
             var tasti = new List<Consiglio>();
             Consiglio C(string dove, string fai, string perche) => new Consiglio(dove, fai, perche);
             var nome = Piccolo(i.merce);
             var pronta = !DaCostruire(p, i.merce);
-            // Chi è andato a vedere dove si trova l'ingrediente che manca trova indicato anche quello.
-            if (qui && i.serve is Good ingrediente && merce == ingrediente && aperto == Pannello.Flotta)
-            {
-                tasti.Add(C("avvia", "Acquista la lavorazione", $"Questo porto è tuo e può produrre: {Piccolo(ingrediente)}."));
-                tasti.Add(C("prendi", $"Vai a prendere: {Piccolo(ingrediente)}", $"Poi portane qui, oppure affida la rotta a un mercantile."));
-                dito.Aggiorna(dt, tasti, null, null);
-                return true;
-            }
             if (qui && s.manca == null && !(aperto == Pannello.Porto && luogo != p.id))
             {
                 if (!pronta)

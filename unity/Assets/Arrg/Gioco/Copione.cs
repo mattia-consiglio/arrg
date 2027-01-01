@@ -184,7 +184,7 @@ namespace Arrg.Gioco
                         var c = mio.Consigliato();
                         via = mio.InImpresa ? 0 : via + 1;
                         if (c == null) continue;
-                        if (p.Length > 3 && c.Value.cosa == p[3]) break;
+                        if (p.Length > 3 && c.Value.cosa.StartsWith(p[3])) break;
                         if (c.Value.cosa != prima)
                         {
                             Scrivi($"   {t:0} s, passo {++n}: {c.Value.cosa} ({mio.Detto}){(c.Value.trascina ? " fuori vista" : "")}");
