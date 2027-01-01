@@ -32,6 +32,8 @@ namespace Arrg.Gioco
         public Cielo cielo;
         public Folla folla;
         public int? scelta;
+        /// <summary>Chi attacca, se il giocatore ha chiuso la sua scheda: non si riapre da sola.</summary>
+        public int? zitto;
         /// <summary>Ferma le regole ma non il disegno: serve alle foto.</summary>
         public bool ferma;
         public Gente gente;
@@ -183,11 +185,13 @@ namespace Arrg.Gioco
             var dt = passoFisso > 0 ? passoFisso : Mathf.Min(Fotogramma, Time.unscaledDeltaTime);
             ora += dt;
             if (!ProvaSfarfallii.senzaVento) Shader.SetGlobalFloat("_Ora", ora);
-            if (giro == null && !Carica.Copre) comandi.Ascolta();
+            if (gioco.ambush != null) comandi.Ignora();
+            else if (giro == null && !Carica.Copre) comandi.Ascolta();
+            Regia(dt);
             banco.Avanza(this, dt);
             // Sulle isole di prova niente nemici né mostri: si guarda solo la terra.
             if (Banco.isola != null) { gioco.world.lairs.Clear(); gioco.world.ships.RemoveAll(n => n.owner == Owner.Enemy); }
-            var passa = ferma || Carica.Copre ? 0 : banco.Passa(dt);
+            var passa = ferma || Carica.Copre || sessione?.dialogo != null ? 0 : banco.Passa(dt);
             if (giro != null) { giro.Avanza(Time.unscaledDeltaTime, Succede); if (!giro.Pronto) passa = 0; giro.viaggio.Between(); }
             else if (!ferma)
                 for (var resta = passa; resta > 0; resta -= Passo)
@@ -249,6 +253,26 @@ namespace Arrg.Gioco
             if (salva <= 0) Salva();
         }
 
+        bool inScena;
+        /// <summary>Durante una scena la visuale inquadra da sola tutte e due le navi, poi torna come prima.</summary>
+        void Regia(float dt)
+        {
+            // La direzione più lunga dello schermo, come la vede il mondo.
+            Pt a = vista.SulMare(new Vector2(Screen.width, Screen.height) / 2), b = vista.SulMare(Screen.height > Screen.width ? new Vector2(Screen.width / 2f, Screen.height) : new Vector2(Screen.width, Screen.height / 2f));
+            if (vista.Mappa <= 0) gioco.stageAxis = M.HeadingTo(a, b);
+            gioco.stageSpread = Screen.height > Screen.width ? 1.35 : 1;
+            var scena = gioco.ambush;
+            if (scena == null) { if (inScena) { inScena = false; vista.Libera(); } return; }
+            if (!inScena && scena.part == Ambush.Part.Sight) PlayerPrefs.SetInt("incontro", 1);
+            inScena = true;
+            var io = gioco.Player;
+            var lui = gioco.world.ShipBy(scena.foe);
+            if (io == null && lui == null) return;
+            // Quando si affonda lo sguardo resta lì; in porto si guarda la nave riparata.
+            var insieme = io != null && lui != null && scena.part < Ambush.Part.Sinking;
+            vista.Riprendi(insieme ? io.At : scena.part == Ambush.Part.Sinking ? (Pt?)null : io?.At, insieme ? lui.At : (Pt?)null, scena.Talks || sessione.dialogo != null, scena.Shade > .98, dt);
+        }
+
         /// <summary>Le nuvole stanno su un piano solo, largo quanto si vede.</summary>
         void Stendi()
         {
@@ -302,12 +326,20 @@ namespace Arrg.Gioco
         {
             var io = gioco.Player;
             var altra = gioco.world.ShipBy(scelta);
-            if (altra == null) scelta = gioco.Opponent?.id;
+            // La propria nave è affondata: lo scontro è finito, e la scheda del nemico non serve più.
+            if (io == null && altra?.owner == Owner.Enemy) (scelta, altra) = (null, null);
+            if (altra == null)
+            {
+                var chi = gioco.Opponent ?? gioco.Assailant;
+                scelta = chi?.id == zitto && gioco.Opponent == null ? null : chi?.id;
+                if (chi == null) zitto = null;
+            }
             else
             {
                 var r = Data.ShipLength(altra.level) * (.78 + Math.Sin(ora * 5) * .03) * Mathf.Max(vista.ScalaNavi, vista.SullaMappa(1 / 420f));
                 segni.Cerchio(altra.At, (float)r, altra.owner == Owner.Player ? Verde : io?.targetId == altra.id ? Rosso : Oro, .25f);
             }
+            vista.anche = altra?.owner == Owner.Enemy ? scelta : null;
             RotteSulMare();
             foreach (var c in gioco.world.lairs)
             {
@@ -427,7 +459,7 @@ namespace Arrg.Gioco
             var porto = PortoSotto(p) ?? gioco.BerthNear(p);
             if (porto != null) gioco.DockAt(porto.id);
             // Vicino al nemico che si sta attaccando il tocco sposta la nave, e l'attacco continua.
-            else if (!gioco.Shift(p)) { gioco.SailTo(p); sessione.AvvisaMura(p); }
+            else if (!gioco.Shift(p)) { if (gioco.Opponent != null) sessione.Dici("Lasci lo scontro"); gioco.SailTo(p); sessione.AvvisaMura(p); }
             sessione.SpiegaPunti();
         }
 

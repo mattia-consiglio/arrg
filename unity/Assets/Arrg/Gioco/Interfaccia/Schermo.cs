@@ -58,8 +58,13 @@ namespace Arrg.Gioco
             strato.AddToClassList("strato");
             sotto = new VisualElement { pickingMode = PickingMode.Ignore };
             sotto.AddToClassList("strato");
+            radice.Add(cornice);
             radice.Add(strato);
             radice.Add(sotto);
+            sipario.AddToClassList("strato");
+            sipario.style.backgroundColor = new Color(.02f, .05f, .08f);
+            sipario.pickingMode = PickingMode.Ignore;
+            radice.Add(sipario);
             cartelli = new Cartelli(partita, strato);
             dito = new Dito(this, radice);
             s.schedaAperta = () => aperto != Pannello.Niente;
@@ -111,7 +116,7 @@ namespace Arrg.Gioco
             }
             if (p[0] == "modelli") { ApriModelli(); if (p.Length > 1) { if (p.Length > 2) partita.mostra.Scegli(Catalogo.Unico.Cerca(p[1] + "/" + p[2])); else partita.mostra.Gruppo(p[1]); } elenco = p.Length > 3 && p[3] == "elenco"; if (p.Length > 3 && int.TryParse(p[3].TrimEnd('i'), out var fino)) { if (partita.mostra.fisso != fino) partita.mostra.Dettaglio(fino); if (p[3].EndsWith("i")) partita.mostra.Ingrandisci(); } if (p.Length > 4) partita.cielo.finta = int.Parse(p[4]); if (p.Length > 6) (s.vista.volo.giro, s.vista.volo.alza) = (int.Parse(p[5]), -int.Parse(p[6])); }
             if (p[0] == "foto") { ApriFoto(true); if (p.Length > 1) s.vista.volo.Ascolta(); }
-            if (p[0] == "lezione") s.lezione = true;
+            if (p[0] == "lezione") s.dialogo = new Dialogo(Lezione);
             if (p[0] == "premio") gioco.missions.log.met.Add(Missions.All[0].id);
             if (p[0] == "cerca") s.Cerca(new Ricerca { cosa = p.Length > 1 ? Ricerca.Cosa.Navi : Ricerca.Cosa.Merci });
         }
@@ -147,12 +152,18 @@ namespace Arrg.Gioco
             sotto.style.bottom = libero.yMin / scala;
             radice.EnableInClassList("verticale", Screen.height > Screen.width);
             radice.EnableInClassList("basso", Screen.height / scala < 480);
-            stratoCartelli.style.display = s.vista.libera || partita.giro != null || Banco.isola != null ? DisplayStyle.None : DisplayStyle.Flex;
+            stratoCartelli.style.display = s.vista.libera || partita.giro != null || Banco.isola != null || gioco.ambush != null && gioco.ambush.part != Ambush.Part.Battle && gioco.ambush.part != Ambush.Part.Last ? DisplayStyle.None : DisplayStyle.Flex;
             cartelli.segnalatore = sotto.Q(className: "arco")?.worldBound ?? default;
             if (!s.vista.libera) cartelli.Disponi(1 / scala);
             Indica(Time.unscaledDeltaTime);
             FaiVolare(Time.unscaledDeltaTime);
             Ui.Anima();
+            Racconta(Time.unscaledDeltaTime);
+            var scuro = (float)(gioco.ambush?.Shade ?? 0);
+            sipario.style.opacity = scuro;
+            sipario.style.display = scuro > .002f ? DisplayStyle.Flex : DisplayStyle.None;
+            if (gioco.ambush != null && aperto != Pannello.Niente) Chiudi();
+            cornice.Aggiorna(gioco, s.vista.libera || partita.giro != null || Banco.isola != null || Carica.Copre || gioco.ambush != null, Time.unscaledDeltaTime);
             resta -= Time.unscaledDeltaTime;
             if (resta > 0) return;
             resta = Ogni;
@@ -194,12 +205,20 @@ namespace Arrg.Gioco
         void ApriRotta(int id) { Chiudi(); s.Modifica(id); }
 
         VisualElement stratoCartelli;
+        /// <summary>Su questo dispositivo l'incontro al largo è già cominciato una volta, prima di aprire il gioco adesso o in un'altra partita.</summary>
+        bool giaVista = PlayerPrefs.GetInt("incontro", 0) > 0;
+        readonly Bordi cornice = new Bordi();
+        /// <summary>Scurisce tutto lo schermo quando la scena cambia posto.</summary>
+        readonly VisualElement sipario = new VisualElement();
 
         Nodo[] Tutto()
         {
             if (partita.giro != null) return PannelloGiro();
             if (s.vista.libera) return PannelloFoto();
             if (Banco.isola != null) return pausa ? PannelloIsola().Append(MenuPausa()).ToArray() : PannelloIsola();
+            // Durante una scena si guarda soltanto: restano le battute e, per chi l'ha già vista, il modo di saltarla.
+            if (gioco.ambush != null)
+                return new[] { s.dialogo != null ? Conversazione() : null, gioco.ambush.CanSkip && giaVista ? D("salta", Bottone("sails", "Salta", () => { s.dialogo = null; gioco.SkipAmbush(); })) : null, pausa ? MenuPausa() : null };
             var io = gioco.Player;
             var mio = gioco.Port;
             if (aperto == Pannello.Porto && (luogo == null || mondo.PortBy(luogo)?.owner != Owner.Player) || (aperto == Pannello.Nave || aperto == Pannello.Munizioni) && io == null) Chiudi();
@@ -216,6 +235,8 @@ namespace Arrg.Gioco
                 libero && !s.vista.mappa && io != null && gioco.Prize != null ? D("conquista", B("fuoco", s.Conquista, I("land", 40), Nome("Conquista", gioco.Prize.name)).Guida("conquista")) : null,
                 InSospeso ? Suggerisci() : null,
                 libero ? D("fondo", s.ricerca == null && s.vista.mappa && scelta == null ? Bottone("search", "Cerca", () => s.Cerca(new Ricerca())).Guida("cerca") : null, InBasso(scelta)) : null,
+                // In verticale "torna alla nave" sta sopra le palle di cannone, sotto il pollice; in mappa resta da solo allo stesso posto.
+                InPiedi && libero && Lontana ? D("torna", Quadro("menu_center", s.Centra, grande: 47)) : null,
                 libero && !s.vista.mappa && io != null ? D("scatto", Data.KnowsHow(io, AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
                 mondo.siege != null && libero ? Assedio() : libero ? DaRiportare() : null,
                 festa == null ? D(libero && (mondo.siege != null || DaRiportare() != null) ? "messaggi sotto" : "messaggi", Messaggi()) : null,
@@ -237,7 +258,7 @@ namespace Arrg.Gioco
                 s.vittoria != null ? Vittoria() : null,
                 s.lontano != null ? Lontano() : null,
                 Conto(),
-                s.lezione ? Lezione() : null,
+                s.dialogo != null ? Conversazione() : null,
                 aiuto ? Aiuto() : null,
                 pausa ? MenuPausa() : null,
             };
@@ -395,18 +416,29 @@ namespace Arrg.Gioco
             Lancetta(Tinta(0xfff6df), 0);
         }
 
+        static Nodo Attrezzo(string icona, Action act, bool acceso = false, bool avviso = false) => Quadro(icona, act, acceso, avviso, false, InPiedi ? 55 : 36);
         Nodo Attrezzi()
         {
             var allarme = mondo.routes.Any(r => gioco.fleet.ShipOf(r) == null || r.fleeing || Inutile(r)) || gioco.OwnPorts.Any(p => Pieno(p) || Fermo(p) != null);
             return D("attrezzi blocca", // un dito tra due pulsanti non deve far salpare la nave
-                Quadro("map", () => { if (!s.vista.mappa) Chiudi(); s.ApriMappa(); }, s.vista.mappa).Guida("strumento map", !s.vista.mappa),
-                Quadro("ship", () => Apri(Pannello.Nave), aperto == Pannello.Nave, Progress.FreePoints(Nave) > 0).Guida("strumento ship", aperto != Pannello.Nave),
-                Quadro("route", () => Apri(Pannello.Flotta), aperto == Pannello.Flotta, allarme),
-                Quadro("port", () => { if (gioco.OwnPorts.Count > 1) { strade = gioco.Harbours(); Apri(Pannello.Porti); } else s.ACasa(); }, aperto == Pannello.Porti),
-                Quadro("settings", () => Apri(Pannello.Impostazioni), aperto == Pannello.Impostazioni),
-                partita.scelte.debug || Banco.inProva ? Quadro("bench", () => Apri(Pannello.Debug), aperto == Pannello.Debug).Guida("strumento debug") : null,
-                !s.vista.segue || s.vista.guardata != null || s.vista.mappa ? Quadro("center", s.Centra) : D("quadro posto")); // il posto resta: comparendo sposterebbe gli altri sotto le dita
+                Attrezzo("menu_map", () => { if (!s.vista.mappa) Chiudi(); s.ApriMappa(); }, s.vista.mappa).Guida("strumento map", !s.vista.mappa),
+                Attrezzo("menu_ship", () => Apri(Pannello.Nave), aperto == Pannello.Nave, Progress.FreePoints(Nave) > 0).Guida("strumento ship", aperto != Pannello.Nave),
+                Attrezzo("menu_route", () => Apri(Pannello.Flotta), aperto == Pannello.Flotta, allarme),
+                Attrezzo("menu_port", () => { if (gioco.OwnPorts.Count > 1) { strade = gioco.Harbours(); Apri(Pannello.Porti); } else s.ACasa(); }, aperto == Pannello.Porti),
+                Attrezzo("menu_settings", () => Apri(Pannello.Impostazioni), aperto == Pannello.Impostazioni),
+                partita.scelte.debug || Banco.inProva ? Attrezzo("bench", () => Apri(Pannello.Debug), aperto == Pannello.Debug).Guida("strumento debug") : null,
+                InPiedi ? null : Lontana ? Attrezzo("menu_center", s.Centra) : D("quadro posto")).Stile(e => // il posto resta: comparendo sposterebbe gli altri sotto le dita
+            {
+                // In verticale la barra arriva fino al bordo vero dello schermo, ma le icone restano sopra la striscia dei gesti.
+                if (InPiedi) { e.bottom = -bordi.w; e.paddingBottom = bordi.w; e.height = 67 + bordi.w; }
+                else { e.bottom = StyleKeyword.Null; e.paddingBottom = StyleKeyword.Null; e.height = StyleKeyword.Null; }
+            });
         }
+
+        static bool InPiedi => Screen.height > Screen.width;
+
+        /// <summary>La vista non è più sulla propria nave: serve il pulsante per tornarci.</summary>
+        bool Lontana => !s.vista.segue || s.vista.guardata != null || s.vista.mappa;
 
         Nodo[] Messaggi() => new[]
         {
@@ -431,6 +463,9 @@ namespace Arrg.Gioco
         static string Bandiera(Faction? f) => f is Faction q ? Factions.NameOf(q) + " · " : "";
         string NomeNemico(Ship n) => n.category == Category.Boss ? Grande(Seas.In(mondo, n.home).info.admiral) : Data.Of(n.category).name;
 
+        /// <summary>I punti messi in una caratteristica: se non ce ne sono non si scrive niente.</summary>
+        static Nodo InPiu(string icona, double punti) => punti > 0 ? Dato(icona, $"+{punti:0}") : null;
+
         Nodo Bersaglio(Ship n)
         {
             var io = gioco.Player;
@@ -438,11 +473,11 @@ namespace Arrg.Gioco
             var preso = io?.targetId == n.id && (io.chasing || !Data.Gentle);
             var scappa = gioco.IsFleeing(n);
             var rincorre = preso && io.pursuit;
-            var come = scappa ? rincorre ? " · Lo insegui" : " · Scappa" : !preso ? "" : " · " + (gioco.Sheltered ? "Sei in zona sicura" : gioco.Dry ? "Palle finite" : M.Distance(io.At, n.At) > Data.StatsFor(io).range ? "Fuori tiro" : gioco.Bears(io, n.At) ? "A tiro" : "Mostra il fianco");
+            var come = scappa ? rincorre ? " · Lo insegui" : " · Scappa" : !preso ? "" : " · " + (gioco.Sheltered ? "Sei in zona sicura" : gioco.Dry ? "Palle finite" : M.Distance(io.At, n.At) > Data.StatsFor(io).range ? "Fuori tiro" : gioco.Bears(io, n.At) ? "A tiro" : "Si mette di fianco");
             var carico = Data.KnowsHow(Nave, AbilityId.Freight) && !n.IsBeast && n.category != Category.Tower && (n.gold > 0 || Data.AllGoods.Any(id => n.cargo[id] > 0));
             return D("carta blocca",
                 D("cresce", Nome($"{NomeNemico(n)}  <size=80%>{Bandiera(n.faction)}Liv {n.level}</size>"), Barra(n.hp / st.maxHp, $"{Math.Ceiling(n.hp):0}/{st.maxHp:0}{come}", "nemica"),
-                    Data.KnowsHow(Nave, AbilityId.Arms) ? D("riga numeri", Dato("attack", $"{Data.AttackOf(st):0}"), Dato("life", "+" + n.points.life), Dato("attack", "+" + n.points.attack), Dato("hold", "+" + n.points.hold)) : null,
+                    Data.KnowsHow(Nave, AbilityId.Arms) ? D("riga numeri", Dato("attack", $"{Data.AttackOf(st):0}"), InPiu("life", n.points.life), InPiu("attack", n.points.attack), InPiu("hold", n.points.hold)) : null,
                     carico ? D("riga numeri", Dato("gold", Soldi(n.gold)), Tutti(Data.AllGoods.Where(id => n.cargo[id] > 0).Select(id => Dato(Ic(id), $"{Math.Ceiling(n.cargo[id]):0}")))) : null),
                 scappa ? rincorre ? null : Bottone("attack", "Rincorri", () => gioco.RunDown(n.id), true).Guida("rincorri") : preso ? null : Bottone("attack", n.targetId == io?.id ? "Rispondi" : "Attacca", s.Attacca, true).Guida("attacca"),
                 Quadro(preso ? "retreat" : "close", s.Lascia));
@@ -537,13 +572,6 @@ namespace Arrg.Gioco
                     Fatto_("danger", "Mostri battuti", conto.beasts.ToString()), Fatto_("port", "Porti conquistati", conto.conquered.ToString()), Fatto_("ship", "Volte che ti hanno affondato", conto.lost.ToString())) : null,
                 Bottone(null, "Continua", () => s.vittoria = null, true));
         }
-
-        /// <summary>La prima sconfitta è voluta: qui si dice che cosa succede di solito.</summary>
-        Nodo Lezione() => Avviso(T("Affondato, ma va bene così", "titolone"),
-            T("Contro una nave di livello 6 non potevi vincere. Riparti dal tuo porto con la nave riparata."),
-            T("Metà di ciò che portavi è rimasta in mare: torna là e riprenditela. Per 45 secondi nessuno può colpirti."),
-            T("Livello e potenziamenti non si perdono mai. Le altre volte però i barili vanno a fondo dopo 15 minuti: il tempo che manca è scritto lì sopra e sulla mappa.", "nota"),
-            Bottone(null, "Ho capito", () => s.lezione = false, true).Guida("capito"));
 
         Nodo Lontano()
         {

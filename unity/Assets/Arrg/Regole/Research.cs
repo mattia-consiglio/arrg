@@ -22,7 +22,7 @@ namespace Arrg.Regole
         public double drawback;
 
         /// <summary>Il livello della nave da cui si può studiare.</summary>
-        public const int OpensAt = 2;
+        public const int OpensAt = 3;
         // Alla prima domanda: l'elenco sta in un altro file, e l'ordine in cui nascono non è detto.
         static Dictionary<string, Research> known;
         public static Research Of(string id) => id != null && (known ?? (known = All.ToDictionary(r => r.id))).TryGetValue(id, out var r) ? r : null;
@@ -72,6 +72,8 @@ namespace Arrg.Regole
         /// <summary>La nave è a questo livello: dà le Scoperte dei livelli non ancora premiati, e dice quante.</summary>
         public double Reach(int level)
         {
+            // Fino all'apertura non arriva niente: le Scoperte del livello 2 si danno insieme a quelle del 3.
+            if (level < Research.OpensAt) return 0;
             var gained = 0.0;
             for (; reached < level; reached++) gained += Reward(reached + 1);
             points += gained;
@@ -86,7 +88,8 @@ namespace Arrg.Regole
         {
             var r = Research.Of(id);
             if (r == null) return ResearchProblem.Unknown;
-            if (shipLevel < Research.OpensAt) return ResearchProblem.Closed;
+            // Chi ha studiato quando si apriva al livello 2 continua.
+            if (shipLevel < Research.OpensAt && levels.Count == 0) return ResearchProblem.Closed;
             var next = Level(id) + 1;
             if (!r.Endless && next > r.most) return ResearchProblem.Done;
             if (!r.needs.All(Has)) return ResearchProblem.Needs;

@@ -14,14 +14,39 @@ namespace Arrg.Gioco
         public static bool Copre { get; private set; }
 
         const float FinoAlCatalogo = .35f, FinoAllaPartita = .45f, FinoAlleIsole = .95f, Sfuma = .35f, Pazienza = 60;
-        static readonly Color Fondo = Di(0x0c2733), Carta = Di(0xf6e6c2), Rosso = Di(0xd8452f), Spento = new Color(.96f, .9f, .76f, .22f);
+        static readonly Color Fondo = Di(0xdcc69a), Inchiostro = Di(0x4a2c17);
         static Color Di(int c) => new Color((c >> 16) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f);
 
         Copertina copertina;
         Partita partita;
         float vero, mostrato, velo = 1;
         string passo = "Apro la stiva";
-        GUIStyle nome, scritta;
+        GUIStyle scritta;
+        Texture2D illustrazione;
+        RottaAPenna rotta;
+        bool era;
+        Galleggia[] livelli = new Galleggia[0];
+        float da0, moto, cambia;
+        int frase = -1;
+
+        /// <summary>Si leggono sotto la rotta mentre si aspetta. Ce n'è abbastanza per una ventina di secondi, poi si ricomincia.</summary>
+        static readonly string[] Frasi =
+        {
+            "Conto i dobloni. Ne manca sempre uno",
+            "Il pappagallo ripassa le parolacce",
+            "Lucido i cannoni uno per uno",
+            "Cerco il nord. Era qui un attimo fa",
+            "Assaggio il rum, per sicurezza",
+            "Convinco il mostro ad aspettare al largo",
+            "Il nostromo ha perso di nuovo la mappa",
+            "Gonfio le vele a pieni polmoni",
+            "Tolgo la sabbia dagli stivali",
+            "Chiedo ai gabbiani che tempo farà",
+            "Metto le gallette al riparo dai topi",
+            "Stringo i nodi. Quasi tutti",
+            "Il cuoco giura che è davvero pollo",
+            "Dipingo le onde, una alla volta",
+        };
 
         IEnumerator Start()
         {
@@ -58,6 +83,8 @@ namespace Arrg.Gioco
             for (var i = 0; i < 4; i++) yield return null;
             Avvio.Segna(Scalda.Stato);
             Avvio.Finito("pronto");
+            // La penna finisce la riga e riempie la croce: circa un secondo.
+            for (var fino = Time.realtimeSinceStartup + 1.4f; rotta != null && !rotta.Finita && Time.realtimeSinceStartup < fino;) yield return null;
             Copre = false;
             if (Opzioni.Ha("traccia")) { yield return new WaitForSecondsRealtime(Opzioni.Numero("traccia", 20)); Scalda.Scrivi(); }
             for (; velo > 0; velo -= Mathf.Min(.05f, Time.unscaledDeltaTime) / Sfuma) yield return null;
@@ -75,55 +102,53 @@ namespace Arrg.Gioco
             }
         }
 
-        void OnDestroy() => Copre = false;
+        void OnDestroy() { Copre = false; rotta?.Butta(); }
 
         void OnGUI()
         {
             if (Event.current.type != EventType.Repaint) return;
             GUI.depth = -100;
             // La linea insegue il lavoro fatto senza scatti, e non torna mai indietro.
-            mostrato = Mathf.Max(mostrato, Mathf.MoveTowards(mostrato, vero, Time.unscaledDeltaTime * Mathf.Max(.5f, (vero - mostrato) * 5)));
+            mostrato = Mathf.Max(mostrato, Mathf.MoveTowards(mostrato, vero, Mathf.Min(.05f, Time.unscaledDeltaTime) * Mathf.Max(vero >= 1 ? 1.2f : .5f, (vero - mostrato) * 5)));
             float w = Screen.width, h = Screen.height, lato = Mathf.Min(w, h), chiaro = Mathf.Clamp01(velo);
             // Sul telefono questi disegni passano ancora dalla conversione dello schermo: senza questo il blu scuro diventa celeste.
             Color Con(Color c) { if (Application.platform == RuntimePlatform.Android) { var a = c.a; c = c.linear; c.a = a; } c.a *= chiaro; return c; }
             void Rettangolo(Rect r, Color c, float tondo = 0) => GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, Con(c), 0, tondo);
             Rettangolo(new Rect(0, 0, w, h), Fondo);
-            if (nome == null)
+            var verticale = h > w;
+            if (!illustrazione || verticale != era) { rotta?.Butta(); (illustrazione, era, livelli, rotta) = (Copertina.Illustrazione(verticale), verticale, Galleggia.Leggi(verticale), RottaAPenna.Leggi(verticale)); }
+            if (illustrazione) GUI.DrawTexture(new Rect(0, 0, w, h), illustrazione, ScaleMode.ScaleAndCrop, true, 0, Con(Color.white), 0, 0);
+            // Figure e frasi partono ferme: si muovono solo se l'attesa si allunga, e un fotogramma lento non le fa saltare.
+            var dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
+            da0 += dt;
+            float grande = illustrazione ? Mathf.Max(w / illustrazione.width, h / illustrazione.height) : 1, lw = illustrazione ? illustrazione.width * grande : w, lh = illustrazione ? illustrazione.height * grande : h;
+            if (livelli.Length > 0)
             {
-                nome = new GUIStyle { alignment = TextAnchor.MiddleCenter, font = copertina ? copertina.carattere : null };
-                scritta = new GUIStyle(nome);
+                if (da0 > .8f) moto += dt;
+                foreach (var l in livelli) l.Disegna(new Rect((w - lw) / 2, (h - lh) / 2, lw, lh), moto, Mathf.SmoothStep(0, 1, moto / 2.5f), Con(Color.white));
             }
-            (nome.fontSize, scritta.fontSize) = ((int)(lato * .1f), (int)(lato * .034f));
-            float figura = lato * .42f, alto = figura + lato * .34f, y = (h - alto) / 2, mezzo = w / 2;
-            if (copertina && copertina.figura) GUI.DrawTexture(new Rect(mezzo - figura / 2, y, figura, figura), copertina.figura, ScaleMode.ScaleAndCrop, true, 0, Con(Color.white), 0, figura * .12f);
-            y += figura + lato * .02f;
-            nome.normal.textColor = Con(Carta);
-            GUI.Label(new Rect(0, y, w, lato * .13f), "Arrg", nome);
-            y += lato * .18f;
-            // La rotta della mappa: i tratti già percorsi sono rossi, la croce è l'arrivo.
-            const int Tratti = 18;
-            float lungo = Mathf.Min(w * .72f, lato * .8f), da = mezzo - lungo / 2, uno = lungo / (Tratti + 1.5f), grosso = Mathf.Max(3, lato * .011f);
-            for (var i = 0; i < Tratti; i++)
-            {
-                var r = new Rect(da + i * uno, y - grosso / 2, uno * .62f, grosso);
-                Rettangolo(r, Spento, grosso / 2);
-                var pieno = Mathf.Clamp01(mostrato * Tratti - i);
-                if (pieno > 0) { r.width *= pieno; Rettangolo(r, Rosso, grosso / 2); }
-            }
-            var croce = new Vector2(da + lungo - uno * .5f, y);
-            var prima = GUI.matrix;
-            foreach (var giro in new[] { 45f, -45f })
-            {
-                GUIUtility.RotateAroundPivot(giro, croce);
-                Rettangolo(new Rect(croce.x - grosso * 2.4f, croce.y - grosso * .6f, grosso * 4.8f, grosso * 1.2f), mostrato > .995f ? Rosso : Color.Lerp(Spento, Rosso, .35f), grosso * .4f);
-                GUI.matrix = prima;
-            }
-            y += lato * .035f;
-            scritta.normal.textColor = Con(new Color(Carta.r, Carta.g, Carta.b, .85f));
-            GUI.Label(new Rect(0, y, w, lato * .07f), $"{passo}  {Mathf.RoundToInt(mostrato * 100)}%", scritta);
+            if (frase < 0) frase = System.Environment.TickCount & 1023;
+            var dice = Frasi[frase % Frasi.Length];
+            cambia += dt;
+            if (cambia > Mathf.Max(1.5f, .5f + dice.Length * .04f)) (cambia, dice) = (0, Frasi[++frase % Frasi.Length]);
+            scritta ??= new GUIStyle { alignment = TextAnchor.MiddleCenter, font = copertina ? copertina.carattere : null };
+            scritta.fontSize = (int)(lato * .036f);
+            if (rotta != null) rotta.Disegna(new Rect((w - lw) / 2, (h - lh) / 2, lw, lh), w, h, mostrato, da0, dt, Con);
+            // Le scritte stanno sotto la rotta, in una fascia che nelle illustrazioni è sola carta.
+            var riga = lato * .058f;
+            // In orizzontale c'è posto per una riga sola: a sinistra il lavoro, in mezzo la frase, a destra la versione.
+            var su = verticale ? h * .9f : h - Screen.safeArea.yMin - riga * 1.05f;
+            scritta.normal.textColor = Con(Inchiostro);
+            if (!verticale) scritta.alignment = TextAnchor.MiddleLeft;
+            GUI.Label(new Rect(verticale ? 0 : Screen.safeArea.xMin + lato * .03f, su, w, riga), $"{passo}  {Mathf.RoundToInt(mostrato * 100)}%", scritta);
+            scritta.normal.textColor = Con(new Color(Inchiostro.r, Inchiostro.g, Inchiostro.b, .8f * Mathf.Clamp01(cambia / .2f)));
+            scritta.alignment = TextAnchor.MiddleCenter;
+            GUI.Label(new Rect(0, su + (verticale ? riga : 0), w, riga), dice, scritta);
             // La versione sta in basso, sopra la striscia che sul telefono serve ai gesti del sistema.
-            scritta.normal.textColor = Con(new Color(Carta.r, Carta.g, Carta.b, .55f));
-            GUI.Label(new Rect(0, h - Screen.safeArea.yMin - lato * .135f, w, lato * .07f), "Versione " + Application.version, scritta);
+            scritta.normal.textColor = Con(new Color(Inchiostro.r, Inchiostro.g, Inchiostro.b, .7f));
+            scritta.alignment = verticale ? TextAnchor.MiddleCenter : TextAnchor.MiddleRight;
+            GUI.Label(new Rect(Screen.safeArea.xMin, h - Screen.safeArea.yMin - riga * (verticale ? 1.3f : 1.05f), Screen.safeArea.width - (verticale ? 0 : lato * .03f), riga), "Versione " + Application.version, scritta);
+            scritta.alignment = TextAnchor.MiddleCenter;
         }
     }
 }

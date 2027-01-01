@@ -68,15 +68,26 @@ namespace Arrg.Gioco
         }
 
         /// <summary>Si sta spiegando la prima sconfitta.</summary>
-        public bool lezione;
+        public Dialogo dialogo;
 
         public void Avanza(float dt)
         {
             if (messaggio != null && (messaggioResta -= dt) <= 0) messaggio = null;
+            if (gioco.ambush != null)
+            {
+                Riponi();
+                (messaggio, partita.scelta) = (null, null);
+                if (gioco.ambush.Talks && dialogo == null)
+                {
+                    var detto = Trama.Scena(Missions.Defeat, gioco.ambush.Talk);
+                    if (detto == null) gioco.GoOn(); else dialogo = new Dialogo(detto, gioco.GoOn);
+                }
+            }
             if (livelloNuovo != null && (livelloResta -= dt) <= 0) livelloNuovo = null;
             foreach (var r in bottino) r.resta -= dt;
             bottino.RemoveAll(r => r.resta <= 0);
-            Festeggia(dt);
+            SeguiTrama();
+            if (dialogo == null) Festeggia(dt);
             // Avvicinando la mappa durante la ricerca si torna al gioco: il pannello si chiude, la caccia in corso continua.
             if ((ricerca != null || rotta != null) && !vista.mappa) Riponi();
         }
@@ -133,6 +144,7 @@ namespace Arrg.Gioco
                     if (io != null) Dici($"Cannonate a {Bussola[((int)Math.Round(Math.Atan2(e.at.x - io.x, io.z - e.at.z) / (Math.PI / 4)) + 8) % 8]}: Marina e Bucanieri si danno battaglia", 6);
                     break;
                 case EventType.United: Dici("Marina e Bucanieri si alleano contro di te!", 5); break;
+                case EventType.Boss when e.sea == 1 && Trama.Scena("ammiraglio", 1) != null: Racconta("ammiraglio", 1); break;
                 case EventType.Boss: Dici($"{Pezzi.Grande(Seas.Of(e.sea).admiral)} è in mare! Cerca la corona sulla mappa", 9); break;
                 case EventType.BossBeaten: vittoria = (e.sea, e.sea == Seas.Campaign, mondo.tally.Copy()); break;
                 case EventType.Spotted:
@@ -140,13 +152,13 @@ namespace Arrg.Gioco
                     Dici(e.flag ? $"{NomeDi(mondo.ShipBy(e.shipId).category)} in vista" : "Nemico in vista: si attacca!", 4);
                     break;
                 case EventType.Vanished: Dici("Non c'è più: qualcun altro l'ha affondata", 4); break;
-                case EventType.Flees: if (gioco.Player?.targetId == e.shipId) { partita.scelta = e.shipId; Dici("Il nemico scappa: rincorrilo"); } break;
+                case EventType.Flees: if (gioco.Player?.targetId == e.shipId) { partita.scelta = e.shipId; Dici("Il nemico scappa"); } break;
                 case EventType.Escaped: Dici("Il nemico si è salvato"); break;
                 case EventType.LostInterest: Dici("Ha smesso di inseguirti"); break;
                 case EventType.Lesson:
-                    if (e.flag) lezione = true;
-                    else Dici("Una nave di livello 6! È troppo forte per te: scopri che cosa succede se affondi", 7);
+                    if (e.flag) dialogo = new Dialogo(Trama.Scena(Missions.Defeat, 4) ?? Schermo.Lezione);
                     break;
+                case EventType.Respawn when gioco.ambush != null: break;
                 case EventType.Respawn: Dici(mondo.barrels.Exists(b => b.own) ? "Riparti dal porto. Metà del tuo carico è in mare dove sei affondato: lo trovi sulla mappa" : $"Riparti da {gioco.NearestPort().name}, livello {gioco.Player?.level}", 5); break;
             }
         }
@@ -433,7 +445,11 @@ namespace Arrg.Gioco
         public void Lascia()
         {
             // Chiudere la scheda di un mercantile non interrompe un combattimento.
-            if (mondo.ShipBy(partita.scelta)?.owner != Owner.Player) gioco.Disengage();
+            if (mondo.ShipBy(partita.scelta)?.owner != Owner.Player)
+            {
+                if (gioco.Player?.chasing != true) partita.zitto = partita.scelta;
+                gioco.Disengage();
+            }
             partita.scelta = null;
         }
         /// <summary>Salpa verso un proprio porto, anche sotto assalto.</summary>

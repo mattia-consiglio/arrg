@@ -226,6 +226,8 @@ namespace Arrg.Regole
         public bool drawn;
         /// <summary>L'ha perso il giocatore affondando: aspetta molto più degli altri, e resta salvato.</summary>
         public bool own;
+        /// <summary>Perso nella sconfitta voluta: non scade, e la missione chiede di riprenderlo.</summary>
+        public bool lesson;
         /// <summary>La stiva era piena quando il giocatore ci è passato.</summary>
         public bool refused;
         public Pt At { get => new Pt(x, z); set { x = value.x; z = value.z; } }

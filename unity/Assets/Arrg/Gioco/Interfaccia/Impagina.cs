@@ -25,7 +25,7 @@ namespace Arrg.Gioco
         }
         /// <summary>Stringe apposta una ricetta: il controllo deve accorgersene, altrimenti non controlla niente.</summary>
         public void Rovina() { foreach (var fila in sotto.Query(className: "ricetta-fila").ToList()) foreach (var dose in fila.Children()) { dose.style.flexBasis = 44; dose.style.flexGrow = 0; dose.style.flexShrink = 0; } }
-        public void Richiudi() { Chiudi(); s.Riponi(); s.lezione = false; s.lontano = null; }
+        public void Richiudi() { Chiudi(); s.Riponi(); s.dialogo = null; s.lontano = null; }
 
         static bool SiVede(VisualElement e)
         {

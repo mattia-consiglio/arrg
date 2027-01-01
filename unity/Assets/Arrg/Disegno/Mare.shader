@@ -129,7 +129,12 @@ Shader "Arrg/Mare" {
                 LIGHT_LOOP_END
                 #endif
                 for (int j = 0; j < _QuanteMeduse; j++) { // l'acqua attorno a una medusa brilla
-                    float2 da = (p - _Meduse[j].xy) / _Meduse[j].z; half resta = saturate(1 - dot(da, da)); brilla += half3(.012, .2, .62) * (.3 * resta * resta * _Meduse[j].w);
+                    float2 da = (p - _Meduse[j].xy) / _Meduse[j].z; half resta = saturate(1 - dot(da, da));
+                    if (_Meduse[j].w >= 0) { brilla += half3(.012, .2, .62) * (.3 * resta * resta * _Meduse[j].w); continue; }
+                    // Attorno ai barili si accende il plancton: un velo azzurro che si muove con l'acqua, venature più chiare e qualche scintilla.
+                    half nube = RumoreV(p * .32 + float2(t * .16, -t * .11)), vena = 1 - abs(RumoreV(p * .9 + float2(-t * .2, t * .17) + nube * 2) * 2 - 1), grana = RumoreV(p * 5 + float2(t * .5, t * .3));
+                    half orlo = smoothstep(0, .75, resta + (nube - .5) * .5) * smoothstep(0, .12, resta);
+                    brilla -= (half3(.015, .2, .4) * (orlo * (.35 + .65 * nube)) + half3(.05, .5, .72) * (orlo * pow(vena, 5) * .55) + half3(.25, .9, 1) * (orlo * smoothstep(.8, .95, grana) * .5)) * _Meduse[j].w;
                 }
                 return half4(Vela(mare * luce + brilla * lucido, i.ws), 1);
             }

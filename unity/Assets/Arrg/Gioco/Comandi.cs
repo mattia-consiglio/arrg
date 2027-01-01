@@ -23,6 +23,9 @@ namespace Arrg.Gioco
         /// <summary>Vero se quel punto è coperto da un pannello.</summary>
         public System.Func<Vector2, bool> occupato = _ => false;
 
+        /// <summary>Per un po' i tocchi non contano: un dito già appoggiato non deve diventare un trascinamento quando si ricomincia.</summary>
+        public void Ignora() => giu = trascina = pizzica = partita.vista.trascina = false;
+
         public void Ascolta()
         {
             if (partita.vista.libera) { giu = trascina = pizzica = false; partita.vista.trascina = false; partita.vista.volo.Ascolta(); return; }

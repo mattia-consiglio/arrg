@@ -17,6 +17,7 @@ namespace Prove
             {
                 if (basta()) return true;
                 ogni?.Invoke();
+                if (g.ambush?.Talks == true) { Console.WriteLine($"   {g.world.time:0} s: conversazione {g.ambush.Talk}, vita {100 * g.Player.hp / Data.StatsFor(g.Player).maxHp:0}%, distanza {M.Distance(g.Player, g.world.ShipBy(g.ambush.foe)):0.0}"); g.GoOn(); }
                 g.Step(1 / 30.0);
                 foreach (var e in g.world.events) if (e.type == EventType.Lesson) Console.WriteLine($"   {g.world.time:0} s: {(e.flag ? "affondato" : "arriva la nave di livello 6")}");
                 g.world.events.Clear();
@@ -46,7 +47,23 @@ namespace Prove
             g.Player.gold = 101; g.Player.cargo[Good.Plank] = 5;
             var (oro, livello, prima) = (g.Player.gold, g.Player.level, g.Player.cargo.Copy());
             var inizio = g.world.time;
+            var primaDellaScena = SaveText.Write(g.Save(), 0);
             Vero(Fino(g, 120, () => g.Player == null, () => { if (g.Sheltered) Verso(m.Current.aim(g).at); }), "affonda");
+            // Ogni passo della scena, chiudendo e riaprendo lì: mai perdite doppie, mai un nemico rimasto in giro.
+            foreach (var quando in Enum.GetValues(typeof(Ambush.Part)).Cast<Ambush.Part>())
+                foreach (var salta in new[] { false, true })
+                {
+                    var q = new Game(seme, SaveText.Read(primaDellaScena, out _).game);
+                    if (!Fino(q, 60, () => q.ambush?.part == quando && q.ambush.time > .05, () => { if (q.ambush == null && q.Sheltered && q.Player.path.Count == 0) q.SailTo(q.missions.Current.aim(q).at); })) continue;
+                    Console.WriteLine($"   -- {quando} {(salta ? "salta" : "riapre")}, oro {q.Player?.gold}");
+                    if (salta) { if (!q.ambush.CanSkip) continue; q.SkipAmbush(); }
+                    else q = new Game(seme, SaveText.Read(SaveText.Write(q.Save(), 0), out _).game);
+                    Vero(Fino(q, 90, () => q.missions.Teaching && !q.missions.AwaitsDefeat && q.Player != null && q.ambush == null), $"{quando} {(salta ? "saltando" : "riaprendo")}: la scena finisce: {q.ambush?.part} {q.missions.Current?.id} {q.Player?.hp} riparo {q.shelter} al sicuro {q.Sheltered}");
+                    if (q.Player == null) continue;
+                    Vero(q.Player.gold == 50 && q.world.barrels.Where(b => b.lesson).Sum(b => b.gold) == 51, $"{quando} {(salta ? "saltando" : "riaprendo")}: oro {q.Player.gold}, in mare {q.world.barrels.Where(b => b.lesson).Sum(b => b.gold)}");
+                    Vero(q.InSafeWater(q.Player) && !q.world.ships.Exists(x => x.level == 6 && x.owner == Owner.Enemy && x.brawler), $"{quando}: in porto, senza avversario");
+                    Vero(q.world.barrels.Where(b => b.lesson).All(b => M.Distance(b.At, q.NearestPort().dock) < q.NearestPort().safeRadius + 75), $"{quando}: barili vicini al porto");
+                }
             Console.WriteLine($"   dal molo alla sconfitta {g.world.time - inizio:0} s");
             var persi = g.world.barrels.FindAll(b => b.own);
             Vero(persi.Sum(b => b.gold) == 51, "oro in mare " + persi.Sum(b => b.gold));

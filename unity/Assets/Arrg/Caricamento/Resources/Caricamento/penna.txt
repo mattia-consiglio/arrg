@@ -1,0 +1,4 @@
+punta_penna 0.0890 0.8412
+punta_ombra 0.0469 0.8412
+larga_penna 0.1604
+larga_ombra 0.3041

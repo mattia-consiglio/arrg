@@ -179,6 +179,9 @@ namespace Arrg.Regole
             if (saved?.escorting is int lead && lead >= 0 && lead < world.routes.Count) Escort(world.routes[lead].shipId);
             Resume(saved?.battle);
             if (saved != null) foreach (var b in saved.wreck) { b.id = world.nextId++; world.barrels.Add(b); }
+            story = saved == null ? Data.Gentle : saved.story;
+            // Chi era già a riprendersi il carico con la versione di prima: i barili sono quelli.
+            if (missions.Teaching && !missions.AwaitsDefeat && !world.barrels.Exists(b => b.lesson)) foreach (var b in world.barrels) b.lesson = b.own;
             if (!missions.log.met.Contains("affonda")) PlaceFirstPrey();
         }
 
@@ -249,8 +252,8 @@ namespace Arrg.Regole
         public SavedGame Save()
         {
             var ship = Captain;
-            var saved = new SavedGame { wreck = world.barrels.FindAll(b => b.own), map = map, isles = isles, time = world.time, tally = world.tally.Copy(), seas = new List<SavedSea>(), missions = missions.log.Copy(), study = study.Copy(), armed = true };
-            saved.battle = BattleNow();
+            var saved = new SavedGame { wreck = world.barrels.FindAll(b => b.own), map = map, isles = isles, time = world.time, tally = world.tally.Copy(), seas = new List<SavedSea>(), missions = missions.log.Copy(), study = study.Copy(), armed = true, story = story };
+            saved.battle = ambush != null ? null : BattleNow();
             if (escorting != null) saved.escorting = world.routes.FindIndex(r => r.shipId == escorting);
             foreach (var sea in world.seas)
                 saved.seas.Add(new SavedSea
@@ -270,6 +273,8 @@ namespace Arrg.Regole
                 goal = ship.docked || ship.chasing || ship.path.Count == 0 ? (Pt?)null : ship.path[ship.path.Count - 1],
                 via = Waypoints,
             };
+            // Nel mezzo della scena i danni non contano: riaprendo ricomincia da capo.
+            if (ambush != null && fallen == null) saved.player.hp = Data.StatsFor(ship).maxHp;
             // Affondata: riaprendo riparte dal porto, con la nave riparata.
             if (fallen != null)
             {
@@ -594,6 +599,7 @@ namespace Arrg.Regole
 
         public void Step(double dt)
         {
+            if (ambush != null) { Perform(dt); return; }
             if (!trials.clock) world.time += dt;
             Help(dt);
             if (suspended && !InBattle) suspended = false;
@@ -643,47 +649,19 @@ namespace Arrg.Regole
 
         // --- La lezione della sconfitta ---
 
-        /// <summary>Livello della nave che insegna a ripartire, a che distanza compare e dopo quanti secondi in mare aperto.</summary>
+        /// <summary>Livello della nave che insegna a ripartire, e dopo quanti secondi in mare aperto compare.</summary>
         const int TeacherLevel = 6;
-        const double TeacherFar = 62, TeacherWait = 2.5, TeacherLost = 170;
-        int? teacherId;
-        double teacherWait, teacherLeaves;
+        const double TeacherWait = 2.5;
+        double teacherWait;
 
-        /// <summary>Durante la missione della sconfitta arriva una nave troppo forte. Appena il giocatore riparte se ne va: non deve impedirgli di riprendersi le sue cose.</summary>
+        /// <summary>Quando è il momento della sconfitta voluta, appena si è al largo comincia la scena.</summary>
         void Teach(double dt)
         {
             var player = Player;
-            var teacher = world.ShipBy(teacherId);
-            if (!missions.AwaitsDefeat)
-            {
-                if (teacher == null) return;
-                (teacher.targetId, teacher.chasing, teacher.fierce) = (null, false, false);
-                if (player == null || (teacherLeaves += dt) < 1.5) return;
-                world.Remove(s => s == teacher);
-                teacherId = null;
-                return;
-            }
-            if (player == null || shelter > 0 || InSafeWater(player)) { teacherWait = 0; return; }
-            if (teacher != null)
-            {
-                if (M.Distance(teacher, player) > TeacherLost) { world.Remove(s => s == teacher); teacherId = null; }
-                else Provoke(teacher, player.id);
-                return;
-            }
+            if (!missions.AwaitsDefeat || player == null || shelter > 0 || InSafeWater(player)) { teacherWait = 0; return; }
             if ((teacherWait += dt) < TeacherWait) return;
-            for (var i = 0; i < 12; i++)
-            {
-                // Da prua, poi via via di lato: la si deve vedere arrivare.
-                var angle = player.heading + (i % 2 != 0 ? 1 : -1) * ((i + 1) / 2) * (M.TAU / 12);
-                var at = new Pt(player.x + M.Sin(angle) * TeacherFar, player.z + M.Cos(angle) * TeacherFar);
-                if (IsSafe(at) || Chart.SeaAt(at) != Chart.SeaAt(player) || M.Distance(navigator.NearestSea(at), at) > 1) continue;
-                teacher = AddShip(Owner.Enemy, new EnemySpawn(Category.Flagship, TeacherLevel, at.x, at.z, 8));
-                teacher.heading = M.HeadingTo(teacher, player);
-                (teacherId, teacherWait, teacherLeaves) = (teacher.id, 0, 0);
-                Provoke(teacher, player.id);
-                world.events.Add(new GameEvent(EventType.Lesson) { shipId = teacher.id });
-                return;
-            }
+            teacherWait = 0;
+            Stage(player);
         }
 
         /// <summary>Navi lontane da tutto ciò che è del giocatore: non si muovono, così un mondo di tanti mari pesa come uno solo. I mercantili invece viaggiano sempre.</summary>
@@ -1211,7 +1189,7 @@ namespace Arrg.Regole
             // Una torre difende anche dalle acque sicure.
             if (ship.category != Category.Tower && InSafeWater(ship) || InSafeWater(target)) return;
             var stats = Data.StatsFor(ship);
-            if (M.Distance(ship, target) > stats.range || !Bears(ship, target)) return;
+            if (M.Distance(ship, target) > stats.range || !Bears(ship, target) || HoldsFire(ship, target)) return;
             var own = ship.owner == Owner.Player ? SupplyOf(ship) : null;
             if (ship.owner == Owner.Player && own == null)
             {
@@ -1281,6 +1259,8 @@ namespace Arrg.Regole
             shot.time += dt;
             if (shot.time < shot.flight) return true;
             var target = world.ShipBy(shot.targetId);
+            // Battuto l'ultimo nemico, le sue palle ancora in volo non affondano chi ha vinto.
+            if (Data.Gentle && target != null && target.id == world.playerId && world.ShipBy(shot.fromId) == null) target = null;
             if (target != null && !InSafeWater(target) && M.Distance(target, shot.end) < Data.RadiusOf(target) * 1.05) Damage(target, shot.damage, shot.fromId, shot.end, shot.look);
             else world.events.Add(new GameEvent(EventType.Splash) { at = shot.end });
             return false;
@@ -1318,6 +1298,8 @@ namespace Arrg.Regole
                 var attacked = world.PortBy(ship.guards);
                 if (attacked != null) attacked.contact.trust = 0;
             }
+            // Chi sta per vivere la sconfitta voluta non affonda prima, per mano di altri.
+            if (Data.Gentle && ambush == null && ship.id == world.playerId && missions.AwaitsDefeat) ship.hp = Math.Max(ship.hp, Data.StatsFor(ship).maxHp * SparedLife);
             if (trials.still && ship.id == world.playerId) ship.hp = Math.Max(1, stillHp);
             if (trials.heal && ship.id == world.playerId) ship.hp = Math.Max(1, ship.hp);
             if (trials.least > 0 && ship.id == world.playerId) ship.hp = Math.Max(Data.StatsFor(ship).maxHp * trials.least, ship.hp);
@@ -1400,18 +1382,20 @@ namespace Arrg.Regole
                 if (Data.Gentle && missions.AwaitsDefeat)
                 {
                     missions.Count(Missions.Defeat);
-                    world.events.Add(new GameEvent(EventType.Lesson) { flag = true });
+                    // Questi barili aspettano, e sono quelli che la missione chiede di riprendere. Ce n'è sempre almeno uno.
+                    if (!world.barrels.Exists(b => b.own)) { Float(navigator.NearestSea(new Pt(ship.x + 3, ship.z)), life, false, 10); world.barrels[world.barrels.Count - 1].own = true; }
+                    foreach (var b in world.barrels) if (b.own) b.lesson = true;
                 }
                 fallen = ship;
                 // Chi seguiva il giocatore affonda con lui. Le navi con altri ordini restano.
-                foreach (var mate in squadron.Mates(new Post(PostKind.Follow, 0)))
+                foreach (var mate in ambush != null ? new List<Ship>() : squadron.Mates(new Post(PostKind.Follow, 0)).ToList())
                 {
                     world.Remove(s => s == mate);
                     world.events.Add(new GameEvent(EventType.Sunk) { ship = mate });
                 }
                 world.playerRespawn = PlayerRespawn;
             }
-            else if (ship.owner == Owner.Enemy && ship.raids == null && !ship.brawler && ship.id != teacherId)
+            else if (ship.owner == Owner.Enemy && ship.raids == null && !ship.brawler)
                 world.respawns.Add(new Respawn
                 {
                     spawn = new EnemySpawn(ship.category, ship.baseLevel, ship.home.x, ship.home.z, ship.roam) { guards = ship.guards, fierce = ship.fierce },
@@ -1462,7 +1446,7 @@ namespace Arrg.Regole
         /// <summary>Falso quando un barile è stato preso o è affondato.</summary>
         bool Drift(Barrel barrel, Ship player, double dt)
         {
-            if (!barrel.own || !missions.Teaching) barrel.life -= dt;
+            if (!barrel.lesson || !missions.Teaching) barrel.life -= dt;
             if (barrel.life <= 0) return false;
             if (player == null) return true;
             var away = M.Distance(player, barrel.At);

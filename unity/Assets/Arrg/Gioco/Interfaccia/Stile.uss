@@ -50,6 +50,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .quadro { width: 44px; height: 44px; padding: 0; }
 .quadro > .icona { margin: 0; }
 .quadro.posto { margin: 2px; }
+.attrezzi > .quadro > .icona { width: 36px; height: 36px; }
 .segno { width: 38px; min-height: 38px; height: 38px; }
 .chiudi { margin-left: 6px; }
 .testata > .chiudi { margin-left: auto; }
@@ -93,8 +94,8 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .fondo { position: absolute; left: 0; right: 0; bottom: 8px; align-items: center; }
 .carta { flex-direction: row; align-items: center; width: 460px; max-width: 78%; background-color: rgba(243, 228, 193, 0.96); }
 .colonnina { flex-direction: column; margin-left: 6px; }
-.messaggi { position: absolute; left: 0; right: 0; top: 66px; align-items: center; }
-.messaggio { max-width: 60%; background-color: rgba(42, 26, 16, 0.82); color: #fff1c9; border-radius: 14px; padding: 6px 14px; margin-bottom: 4px; -unity-text-align: middle-center; font-size: 15px; }
+.messaggi { position: absolute; left: 242px; right: 62px; top: 66px; align-items: center; }
+.messaggio { max-width: 100%; background-color: rgba(42, 26, 16, 0.82); color: #fff1c9; border-radius: 14px; padding: 6px 14px; margin-bottom: 4px; -unity-text-align: middle-center; font-size: 15px; }
 .messaggio.riparo { background-color: rgba(16, 74, 104, 0.85); }
 .messaggio.perso { background-color: rgba(150, 36, 22, 0.9); font-size: 18px; }
 
@@ -198,6 +199,24 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .mappina { width: 160px; height: 104px; border-radius: 8px; border-width: 1.5px; border-color: #8a5a2c; background-color: #2f7f9c; flex-shrink: 0; overflow: hidden; }
 .fianco { position: absolute; right: 60px; top: 8px; bottom: 8px; width: 350px; padding: 0; }
 .velo { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-color: rgba(8, 20, 30, 0.6); align-items: center; justify-content: center; }
+/* La conversazione: il riquadro in basso sta sopra a tutto, chi parla è pieno e chi ascolta più tenue. */
+.dialogo { position: absolute; left: 0; right: 0; top: 0; bottom: 0; margin: 0; padding: 0; border-width: 0; border-radius: 0; background-color: rgba(8, 20, 30, 0.45); align-items: center; justify-content: flex-end; flex-direction: column; }
+.pulsante.dialogo, .pulsante.dialogo:active { scale: 1 1; border-width: 0; border-radius: 0; background-color: rgba(8, 20, 30, 0.45); padding: 0; margin: 0; }
+.dialogo > .parole { width: 640px; max-width: 96%; min-height: 128px; margin: 0 0 10px 0; padding: 14px 18px 8px 18px; align-items: stretch; flex-shrink: 0; }
+.parole > .battuta { font-size: 18px; min-height: 76px; -unity-text-align: upper-left; white-space: normal; }
+.parole > .chi-parla { font-size: 16px; -unity-font-style: bold; color: #b93a26; margin-bottom: 4px; }
+.parole > .chi-parla.a-destra { -unity-text-align: upper-right; }
+.parole > .avanti { font-size: 12px; color: #5a4430; -unity-text-align: lower-right; }
+.ritratto { position: absolute; bottom: 130px; width: 200px; height: 250px; -unity-background-scale-mode: scale-to-fit; -unity-background-image-tint-color: rgb(128, 128, 128); transition-property: -unity-background-image-tint-color; transition-duration: 200ms; margin: 0; }
+.ritratto.parla { -unity-background-image-tint-color: rgb(255, 255, 255); }
+.ritratto.a-sinistra { left: 50%; translate: -310px 0; }
+.ritratto.a-destra { left: 50%; translate: 110px 0; }
+.verticale .ritratto { width: 136px; height: 170px; bottom: 150px; }
+.dialogo.scena, .pulsante.dialogo.scena, .pulsante.dialogo.scena:active { background-color: rgba(8, 20, 30, 0); }
+.salta { position: absolute; right: 8px; top: 8px; }
+.verticale .ritratto.a-sinistra { left: 8px; translate: 0 0; }
+.verticale .ritratto.a-destra { left: auto; right: 8px; translate: 0 0; }
+.verticale .parole { min-height: 150px; }
 .avviso-grande { width: 440px; max-width: 92%; padding: 18px; align-items: stretch; }
 .avviso-grande > * { margin-bottom: 9px; }
 .nuovo-livello { position: absolute; left: 0; right: 0; top: 90px; align-items: center; }
@@ -265,17 +284,25 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .maniglia.nuova Label { display: flex; color: var(--inchiostro); font-size: 17px; -unity-font-style: bold; margin: 0; padding: 0; -unity-text-align: middle-center; }
 
 /* Telefono in verticale: comandi in basso, sotto il pollice, e schede che salgono dal fondo. */
-.verticale .attrezzi { left: 0; right: 0; top: auto; bottom: 0; flex-direction: row; justify-content: space-around; background-color: rgba(107, 63, 29, 0.92); padding: 4px 2px; }
+/* Una barra sola, color carta: ogni icona ha tutta la sua fetta da toccare. */
+.verticale .attrezzi { left: 0; right: 0; top: auto; bottom: 0; height: 67px; flex-direction: row; justify-content: space-around; background-color: #f3e4c1; border-width: 0; padding: 0; }
+.verticale .attrezzi > .quadro, .verticale .attrezzi > .quadro:active { flex-grow: 1; flex-basis: 0; width: auto; height: 100%; margin: 0; border-width: 0; border-radius: 0; background-color: rgba(0, 0, 0, 0); scale: 1 1; }
+.verticale .attrezzi > .quadro > .icona { width: 55px; height: 55px; }
+.verticale .attrezzi > .quadro.acceso { background-color: #f2c14e; }
+.verticale .attrezzi > .quadro > .avviso { right: 12%; top: -6px; background-color: #b3261e; }
+.torna { position: absolute; right: 8px; bottom: 289px; }
+.torna > .quadro { width: 60px; height: 56px; }
+.torna > .quadro > .icona { width: 47px; height: 47px; }
 .verticale .ora { left: auto; right: 12px; top: 8px; }
 .verticale .stato { top: 8px; width: 212px; }
-.verticale .cerca { bottom: 68px; }
-.verticale .fondo { bottom: 66px; }
+.verticale .cerca { bottom: 75px; }
+.verticale .fondo { bottom: 73px; }
 .verticale .carta { width: 96%; max-width: 96%; }
 .verticale .missione { left: 8px; right: 8px; top: 160px; }
 .verticale .festa.semplice { padding-top: 240px; }
-.verticale .scatto { bottom: 170px; }
-.verticale .conquista { bottom: 210px; }
-.verticale .messaggi { top: 240px; }
+.verticale .scatto { bottom: 191px; }
+.verticale .conquista { bottom: 231px; }
+.verticale .messaggi { left: 0; right: 0; top: 262px; }
 .messaggi.sotto { top: 172px; }
 .verticale .messaggi.sotto { top: 344px; }
 .verticale .messaggio { max-width: 88%; }

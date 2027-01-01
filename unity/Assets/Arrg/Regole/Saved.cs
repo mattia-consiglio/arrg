@@ -32,6 +32,8 @@ namespace Arrg.Regole
         public List<SavedContact> contacts = new List<SavedContact>();
         /// <summary>Falso nelle partite di prima delle munizioni: allora le palle non finivano mai, e si parte con una scorta.</summary>
         public bool armed;
+        /// <summary>Cominciata da quando l'incontro al largo è una scena: lì succede sempre, a qualunque livello.</summary>
+        public bool story;
         /// <summary>La battaglia in corso, null se non si stava combattendo.</summary>
         public SavedBattle battle;
         /// <summary>Il posto, nell'elenco delle rotte, del mercantile a cui la nave faceva da scorta.</summary>

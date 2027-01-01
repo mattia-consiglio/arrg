@@ -50,7 +50,11 @@ namespace Arrg.Gioco
         public float Mappa => Posto.Liscio(mescola);
         public float Tutto { get { var b = gioco.world.bounds; return Mathf.Max((float)b.depth, (float)b.width * Alta / Larga) * 1.04f; } }
         /// <summary>Metri di mare visibili in altezza.</summary>
-        public float Campo => libera ? campoLibero : Mathf.Lerp(altezza * Stira, Mathf.Min(Tutto, mappaAltezza), Mappa);
+        public float Campo => libera ? campoLibero : Mathf.Lerp(altezza * Stira * allarga, Mathf.Min(Tutto, mappaAltezza), Mappa);
+        /// <summary>Quanto si allontana la visuale perché nello scontro si veda anche il nemico.</summary>
+        float allarga = 1;
+        /// <summary>Il nemico scelto: se è vicino si inquadra anche lui.</summary>
+        public int? anche;
         /// <summary>Navi, mostri e torri sulla mappa crescono, ma restano in proporzione con le isole.</summary>
         public float ScalaNavi => Mathf.Min(1.5f, SullaMappa(1 / 180f));
         public float SullaMappa(float parte) => Mathf.Lerp(1, mappaAltezza * parte, Mappa);
@@ -121,6 +125,41 @@ namespace Arrg.Gioco
 
         /// <summary>Mette la visuale su un punto e ce la lascia.</summary>
         public void Fissa(Pt dove, float quanto) { mappa = segue = centra = false; visita = null; centro = dove; altezza = quanto; }
+
+        float primaAltezza;
+        /// <summary>Per una scena: inquadra uno o due punti, lasciando posto al riquadro del dialogo. Senza punti resta dov'è.</summary>
+        public void Riprendi(Pt? uno, Pt? due, bool parla, bool subito, float dt)
+        {
+            if (primaAltezza == 0) primaAltezza = altezza;
+            mappa = segue = centra = false;
+            (visita, guardata) = (null, null);
+            if (!(uno is Pt p)) return;
+            var q = due ?? p;
+            // Quanto sono lontani sullo schermo, in metri di mare, di lato e in altezza.
+            Vector3 d = Posto.Di(q) - Posto.Di(p);
+            float lato = Mathf.Abs(Vector3.Dot(d, camera.transform.right)), alto = Mathf.Abs(Vector3.Dot(d, camera.transform.up));
+            // Il riquadro copre la parte bassa: le navi stanno in quella libera.
+            float coperta = parla ? (Alta > Larga ? .34f : .42f) : .06f, libera = 1 - coperta - .08f;
+            var campo = Mathf.Max((alto + 16) / libera, (lato + 20) * Alta / Larga);
+            campo = Mathf.Max(campo, primaAltezza * Stira * .6f);
+            // In orizzontale le vele arrivano in alto: serve un po' di cielo sopra.
+            if (Alta < Larga) campo *= 1.15f;
+            var giu = camera.transform.up * (campo * (coperta - (Alta < Larga ? .1f : 0)) * .5f);
+            // Sul mare uno spostamento in giù sullo schermo è più lungo: la visuale è inclinata.
+            var su = new Vector3(camera.transform.up.x, 0, camera.transform.up.z);
+            var mezzo = (Posto.Di(p) + Posto.Di(q)) / 2 - su.normalized * (giu.magnitude / Mathf.Max(.2f, su.magnitude));
+            var meta = Posto.DaUnity(mezzo);
+            var k = subito ? 1 : Posto.Passo(dt, 2.2f);
+            centro = new Pt(centro.x + (meta.x - centro.x) * k, centro.z + (meta.z - centro.z) * k);
+            altezza = Mathf.Lerp(altezza, campo / Stira, k);
+        }
+
+        /// <summary>Finita la scena si torna sulla propria nave, con lo zoom di prima.</summary>
+        public void Libera()
+        {
+            (altezza, primaAltezza, centra) = (primaAltezza > 0 ? primaAltezza : altezza, 0, true);
+            Torna();
+        }
 
         public void Porta(Pt dove, float quanto)
         {
@@ -263,8 +302,17 @@ namespace Arrg.Gioco
             {
                 var k = Posto.Passo(dt, 5);
                 // In combattimento si inquadra anche il bersaglio, che altrimenti finirebbe fuori dallo schermo.
-                var nemico = vista != null ? null : gioco.world.ShipBy(chi.targetId);
-                var parte = nemico != null && M.Distance(nemico.At, chi.At) < altezza ? .4 : 0;
+                var nemico = vista != null ? null : gioco.world.ShipBy(chi.targetId) ?? gioco.Assailant ?? gioco.world.ShipBy(anche);
+                if (nemico != null && M.Distance(nemico.At, chi.At) > Mathf.Max(altezza, 60)) nemico = null;
+                var parte = nemico != null ? .5 : 0;
+                var serve = 1f;
+                if (nemico != null && gioco.ambush == null)
+                {
+                    Vector3 d = Posto.Di(nemico.At) - Posto.Di(chi.At);
+                    float lato = Mathf.Abs(Vector3.Dot(d, camera.transform.right)), alto = Mathf.Abs(Vector3.Dot(d, camera.transform.up)), lunga = (float)Data.ShipLength(Math.Max(nemico.level, chi.level));
+                    serve = Mathf.Clamp(Mathf.Max((lato + lunga) * Alta / Larga, (alto + lunga) / .6f) / (altezza * Stira), 1, 1.6f);
+                }
+                allarga = Mathf.Lerp(allarga, serve, Posto.Passo(dt, 2));
                 double x = chi.x + ((nemico?.x ?? chi.x) - chi.x) * parte, z = chi.z + ((nemico?.z ?? chi.z) - chi.z) * parte;
                 centro = new Pt(centro.x + (x - centro.x) * k, centro.z + (z - centro.z) * k);
             }

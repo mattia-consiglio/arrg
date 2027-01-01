@@ -28,9 +28,11 @@ namespace Arrg.Regole
         public List<string> taken = new List<string>();
         /// <summary>Quelle a scelta già viste nell'elenco: le altre si segnalano come nuove.</summary>
         public List<string> seen = new List<string>();
+        /// <summary>Le scene della storia già viste: ognuna si racconta una volta sola.</summary>
+        public List<string> told = new List<string>();
         public MissionLog Copy() => new MissionLog
         {
-            met = met.ToList(), claimed = claimed.ToList(), counts = new Dictionary<string, int>(counts), known = known.ToList(), taken = taken?.ToList(), seen = seen.ToList(),
+            met = met.ToList(), claimed = claimed.ToList(), counts = new Dictionary<string, int>(counts), known = known.ToList(), taken = taken?.ToList(), seen = seen.ToList(), told = told.ToList(),
         };
     }
 
@@ -223,10 +225,10 @@ namespace Arrg.Regole
         public const string Serpent = "serpente";
         static bool Beaten(Game game) => Tally(game, Defeat) > 0;
         /// <summary>Una propria perdita ancora in mare, la più vicina.</summary>
-        static Barrel Wreck(Game game) => game.world.barrels.Where(b => b.own).OrderBy(b => M.Distance(b.At, Here(game))).FirstOrDefault();
+        static Barrel Wreck(Game game) => game.world.barrels.Where(b => b.lesson).OrderBy(b => M.Distance(b.At, Here(game))).FirstOrDefault();
         /// <summary>È il momento della sconfitta: la missione è in corso e non si è ancora affondati.</summary>
         public bool AwaitsDefeat => Teaching && !Beaten(game);
-        public bool Teaching => Current?.id == Defeat && (game.Player?.level ?? 0) <= Data.LearningLevel;
+        public bool Teaching => Current?.id == Defeat && (game.story || (game.Player?.level ?? 0) <= Data.LearningLevel);
 
         public static readonly Mission[] All = Listed.Where(m => Data.Gentle || m.id != Defeat && m.id != Serpent).ToArray();
         static Mission[] Listed => new[]
@@ -263,7 +265,7 @@ namespace Arrg.Regole
             {
                 id = Defeat, chapter = 0, title = "Impara a ripartire", reward = new Reward(80),
                 text = g => Beaten(g) ? "Torna dove sei affondato e passa sopra i tuoi barili" : g.Sheltered ? "Prendi il largo: là fuori c'è una nave più forte di te" : "Una nave di livello 6 ti dà la caccia: è troppo forte, ma affondare non ti toglie il livello",
-                met = g => LevelOf(g) > Data.LearningLevel || g.Player != null && (Beaten(g) && Wreck(g) == null || Tally(g, "sunk-6") > 0),
+                met = g => !g.story && LevelOf(g) > Data.LearningLevel || g.Player != null && Beaten(g) && Wreck(g) == null,
                 aim = g => Beaten(g) ? Wreck(g) is Barrel b ? new Aim(b.At) : null : g.Sheltered ? OpenSea(g) : null,
             },
             new Mission

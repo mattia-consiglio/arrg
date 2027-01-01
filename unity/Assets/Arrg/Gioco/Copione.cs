@@ -167,7 +167,7 @@ namespace Arrg.Gioco
                 else if (p[0] == "assalta")
                 {
                     var q = partita.gioco.OwnPorts[(int)N(p[1])];
-                    var si = partita.gioco.sieges.Exposed(q) && partita.gioco.world.siege == null;
+                    var si = (p.Length > 2 || partita.gioco.sieges.Exposed(q)) && partita.gioco.world.siege == null;
                     if (si) partita.gioco.sieges.Launch(q);
                     Scrivi($"   {q.name}, livello {Arrg.Regole.Production.PortLevel(q)}, torre {q.Level(Arrg.Regole.WorksId.Tower)}: {(si ? "assalto partito" : "protetto, nessun assalto")}");
                 }
@@ -182,6 +182,19 @@ namespace Arrg.Gioco
                     g.missions.log.met.Add("affonda");
                     partita.scelta = n.id;
                 }
+                else if (p[0] == "dialogo") // una conversazione da un file: ogni riga "sinistra|nome|testo"
+                    partita.sessione.dialogo = new Dialogo(System.Array.ConvertAll(File.ReadAllLines(p[1]), r => { var c = r.Split('|'); return new Battuta(c[2], c[1], c[1].ToLower(), c[0] == "destra"); }));
+                else if (p[0] == "ora") partita.gioco.SetHour(N(p[1]));
+                else if (p[0] == "agguato") // si arriva alla sconfitta voluta: tutto ciò che viene prima è fatto
+                {
+                    var g = partita.gioco;
+                    var log = g.missions.log;
+                    log.met.Clear(); log.claimed.Clear(); log.told.Clear();
+                    foreach (var m in Arrg.Regole.Missions.All) { if (m.id == Arrg.Regole.Missions.Defeat) continue; log.met.Add(m.id); log.claimed.Add(m.id); }
+                    g.story = true;
+                }
+                // "vita .2": quanta vita resta alla nave.
+                else if (p[0] == "vita") partita.gioco.Player.hp = Arrg.Regole.Data.StatsFor(partita.gioco.Player).maxHp * N(p[1]);
                 else if (p[0] == "livello") partita.gioco.SetLevel((int)N(p[1]));
                 else if (p[0] == "vascello") { var w = partita.gioco.BuyWarship(Arrg.Regole.Category.Ward); Scrivi(w == null ? "   niente vascello" : "   vascello"); }
                 else if (p[0] == "dai") { partita.gioco.Grant(N(p[1])); foreach (var g in Arrg.Regole.Data.AllGoods) foreach (var q in partita.gioco.OwnPorts) q.stock[g] = System.Math.Max(q.stock[g], p.Length > 2 ? N(p[2]) : 0); }

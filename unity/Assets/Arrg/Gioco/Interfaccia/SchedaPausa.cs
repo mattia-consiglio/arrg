@@ -42,7 +42,7 @@ namespace Arrg.Gioco
             else if (s.vista.libera) { if (elenco) elenco = false; else ChiudiFoto(); }
             else if (Banco.isola != null) { if (foglio != Foglio.Niente) foglio = Foglio.Niente; else ApriPausa(); }
             else if (s.manca != null) s.manca = null;
-            else if (s.lezione) s.lezione = false;
+            else if (s.dialogo != null) ToccaDialogo();
             else if (s.lontano != null) Tornato();
             else if (s.vittoria != null) s.vittoria = null;
             else if (tendina != null) tendina = null;

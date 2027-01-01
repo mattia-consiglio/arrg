@@ -38,7 +38,7 @@ namespace Arrg.Regole
         public const double FleeLasts = 15, Remembers = 60;
         const double DeafFor = 8, Mending = 0.03, AnswerAfter = 1;
 
-        /// <summary>Il nemico a cui si è detto "Lascia": non gli si risponde da soli.</summary>
+        /// <summary>Il nemico a cui si è detto "Lascia": non gli si risponde da soli finché ci si allontana.</summary>
         int? truce;
         double answering;
 
@@ -130,7 +130,51 @@ namespace Arrg.Regole
             if (!Data.Gentle || ship.IsBeast || ship.category == Category.Tower) return false;
             var moved = !ship.docked && (ship.id == world.playerId ? Mine(ship, dt) : ship.owner == Owner.Enemy ? Foe(ship, dt) : Mate(ship, dt));
             if (!moved) ship.latched = false;
+            else Shove(ship, dt);
             return moved;
+        }
+
+        /// <summary>Due navi che combattono non si attraversano: chi si muove viene scostato piano.</summary>
+        void Shove(Ship ship, double dt)
+        {
+            foreach (var o in awake)
+            {
+                if (o == ship || o.category == Category.Tower || o.IsBeast || o.docked) continue;
+                var inside = Data.RadiusOf(ship) + Data.RadiusOf(o) - M.Distance(ship, o);
+                if (inside <= 0) continue;
+                var p = Off(ship, M.Distance(ship, o) < 0.1 ? ship.heading + M.PI / 2 : M.HeadingTo(o, ship), Math.Min(inside, 4 * dt));
+                if (FreeFor(p)) ship.At = p;
+            }
+        }
+
+        /// <summary>
+        /// A chi scappa si spara solo inseguendolo, e anche lui spara solo se è inseguito: altrimenti la bordata dopo
+        /// lo affonderebbe comunque, e "Rincorri" non servirebbe a niente.
+        /// </summary>
+        bool HoldsFire(Ship ship, Ship target)
+        {
+            if (!Data.Gentle) return false;
+            var runner = IsFleeing(ship) ? ship : IsFleeing(target) && ship.owner == Owner.Player && ship.category != Category.Tower ? target : null;
+            return runner != null && !(Player is Ship p && p.pursuit && p.targetId == runner.id);
+        }
+
+        /// <summary>Chi sta sparando alla nave del giocatore senza che lei risponda.</summary>
+        public Ship Assailant => Data.Gentle && Player is Ship p && !p.chasing && !p.docked && !IsSafe(p) ? Attacker(p, Data.StatsFor(p).range * UnlatchAt, true) : null;
+
+        /// <summary>"Lascia": se il nemico sta ancora attaccando ci si allontana da lui, fuori dalla sua portata.</summary>
+        void Withdraw(Ship ship, Ship from)
+        {
+            if (from == null || from.targetId != ship.id || IsFleeing(from)) return;
+            var far = Data.StatsFor(from).range * 1.2 + Leash;
+            var away = M.HeadingTo(from, ship);
+            foreach (var part in new[] { 1, 0.6 })
+                for (var i = 0; i < 16; i++)
+                {
+                    var p = Off(from, away + (i % 2 != 0 ? 1 : -1) * ((i + 1) / 2) * (M.TAU / 24), far * part);
+                    if (!FreeFor(p)) continue;
+                    ship.path = Course(ship, p);
+                    if (ship.path.Count > 0) return;
+                }
         }
 
         ShipStats Trim(Ship ship)
@@ -186,6 +230,8 @@ namespace Arrg.Regole
                 if (gone) ship.chasing = false;
                 return gone;
             }
+            // Chi scappa non spara più: se c'è qualcun altro che attacca si pensa a lui.
+            if (fleeing && Attacker(ship, LatchAt * stats.range) is Ship other) { Attack(other.id); return false; }
             var room = RoomOf(ship, target);
             if (ship.spot == null) ship.spot = Within(ship, target, d > StandAt * stats.range ? Off(target, M.HeadingTo(target, ship), StandAt * stats.range) : ship.At, stats.range);
             else if (!fleeing)
@@ -199,17 +245,19 @@ namespace Arrg.Regole
         }
 
         /// <summary>Chi sta attaccando il giocatore ed è più vicino.</summary>
-        Ship Attacker(Ship ship, double within)
+        Ship Attacker(Ship ship, double within, bool all = false)
         {
             Ship best = null;
             foreach (var o in awake)
-                if (o.owner == Owner.Enemy && o.targetId == ship.id && o.id != truce && M.Distance(o, ship) <= (best == null ? within : M.Distance(best, ship))) best = o;
+                if (o.owner == Owner.Enemy && o.targetId == ship.id && (all || o.id != truce) && !IsFleeing(o) && M.Distance(o, ship) <= (best == null ? within : M.Distance(best, ship))) best = o;
             return best;
         }
 
         /// <summary>Una nave ferma attaccata da qualcuno risponde da sola, dopo un momento.</summary>
         void Answer(Ship ship, ShipStats stats, double dt)
         {
+            // Arrivati, o senza un posto dove andare, si torna a difendersi.
+            if (ship.path.Count == 0) truce = null;
             if (ship.path.Count > 0 || ship.docked || ship.chasing || quarry != null || escorting != null || IsSafe(ship)) { answering = 0; return; }
             var foe = Attacker(ship, LatchAt * stats.range);
             if (foe == null) { answering = 0; return; }
@@ -356,7 +404,10 @@ namespace Arrg.Regole
         {
             ship.duel.stance = Stance.Spared;
             (ship.targetId, ship.chasing) = (null, false);
-            ship.path = navigator.Find(ship, ship.home);
+            // Prosegue per la sua strada e resta al largo un po': tornare subito indietro lo porterebbe addosso a chi lo ha lasciato andare.
+            var on = Off(ship, M.HeadingTo(target, ship), 45);
+            ship.path = FreeFor(on) ? navigator.Find(ship, on) : new List<Pt>();
+            ship.wait = 30;
             if (target.targetId == ship.id) (target.targetId, target.chasing) = (null, false);
             world.events.Add(new GameEvent(EventType.Escaped) { shipId = ship.id });
         }
@@ -384,6 +435,8 @@ namespace Arrg.Regole
             }
             var pace = Math.Min(stats.speed, Data.StatsFor(from).speed) * FleePace;
             var (heading, clear) = Steer(ship, ship.spot.Value, stats);
+            // Finché ha la prua verso chi lo attacca gira sul posto, così non gli passa addosso.
+            if (M.Distance(ship, from) < RoomOf(ship, from) + 6 && Math.Abs(M.AngleDelta(ship.heading, M.HeadingTo(ship, from))) < 1.3) pace *= 0.1;
             Sail(ship, heading, clear ? pace : pace * 0.3, FleeSpin, 1, dt);
         }
 

@@ -39,7 +39,7 @@ namespace Arrg.Gioco
         static readonly Consiglio Entra = C("entra", "Entra nel porto", "Dentro spendi l'oro: potenzi la nave, migliori il porto e vendi le merci.");
         static readonly Consiglio Cantiere = C("Sezione.Cantiere", "Apri il Cantiere", "Qui si potenzia la tua nave. Nei porti con cantiere navale se ne costruiscono altre.");
         static readonly Consiglio MancaTrova = C("manca trova", "Trova ciò che manca", "Per costruire non basta l'oro, servono anche i materiali. Qui vedi quali porti li hanno."), MancaChiudi = C("manca chiudi", "Chiudi", "Ti manca ancora qualcosa. Affondando navi trovi oro e merci, poi torna qui.");
-        static readonly Consiglio Attacca = C("attacca", "Attacca", "La nave si avvicina e spara da sola, ma solo dai fianchi. Affondando un nemico guadagni esperienza e oro.");
+        static readonly Consiglio Attacca = C("attacca", "Attacca", "La nave si avvicina, si mette di fianco e spara da sola. Per spostarla tocca il mare vicino al nemico.");
         const string Battaglia = "I cannoni sparano dai fianchi. Se la vita scende troppo, scappa in porto", TuoPorto = "Tocca il tuo porto", TuaNave = "Hai punti da assegnare: finché non li usi, la nave non diventa più forte.";
         public static readonly Consiglio Esci = C("chiudi", "Chiudi questa scheda", "Qui hai finito: il prossimo passo è fuori da qui.");
         /// <summary>Con poca vita non si manda nessuno a combattere: prima si torna in porto.</summary>
@@ -164,7 +164,7 @@ namespace Arrg.Gioco
         {
             Vector2 Schermata(Vector2 p) { var g = radice.worldBound.size; return new Vector2(p.x / g.x * Screen.width, (1 - p.y / g.y) * Screen.height); }
             // Prima ciò che copre tutto: la festa, il livello nuovo, chi è stato via.
-            foreach (var nome in new[] { "salpa", "capito", "riscuoti", "punti nuovi" }) if ((nome == "salpa" ? aiuto : nome == "capito" ? s.lezione : nome == "riscuoti" ? s.Festa != null : s.livelloNuovo != null) && Trova(nome) is VisualElement e) return (nome, Schermata(e.worldBound.center), false);
+            foreach (var nome in new[] { "salpa", "capito", "riscuoti", "punti nuovi" }) if ((nome == "salpa" ? aiuto : nome == "capito" ? s.dialogo != null : nome == "riscuoti" ? s.Festa != null : s.livelloNuovo != null) && Trova(nome) is VisualElement e) return (nome, Schermata(e.worldBound.center), false);
             var c = dito.Adesso;
             return c == null ? null : (c.Value.cosa, c.Value.tasto ? Schermata(c.Value.dove) : c.Value.dove, c.Value.trascina);
         }
@@ -174,7 +174,7 @@ namespace Arrg.Gioco
         {
             var m = s.Seguita;
             var io = gioco.Player;
-            if (io == null || s.vista.libera || partita.giro != null || InSospeso || Opzioni.Ha("zitta") || Banco.isola != null || Banco.inProva || aiuto || aperto == Pannello.Impostazioni || s.InModifica != null || s.Festa != null || s.vittoria != null || s.lontano != null || s.lezione) { dito.Aggiorna(dt, null, null, null); return; }
+            if (io == null || s.vista.libera || partita.giro != null || InSospeso || Opzioni.Ha("zitta") || Banco.isola != null || Banco.inProva || aiuto || aperto == Pannello.Impostazioni || s.InModifica != null || s.Festa != null || s.vittoria != null || s.lontano != null || s.dialogo != null || gioco.ambush != null) { dito.Aggiorna(dt, null, null, null); return; }
             if (GuidaImpresa(dt, io)) return;
             // Chi cerca ciò che gli manca per costruire trova subito il porto che può farlo.
             if (s.ricerca?.merce == null) s.mancante = null;

@@ -287,9 +287,11 @@ namespace Arrg.Regole
             if (player == null) return;
             if (quarry != null || player.chasing) player.path = new List<Pt>();
             quarry = null;
-            truce = player.targetId;
+            var left = player.chasing ? world.ShipBy(player.targetId) : null;
+            if (left != null) truce = left.id;
             player.targetId = null;
             player.chasing = false;
+            if (Data.Gentle && left != null && !IsSafe(player)) Withdraw(player, left);
         }
 
         /// <summary>Difensori ancora in piedi.</summary>

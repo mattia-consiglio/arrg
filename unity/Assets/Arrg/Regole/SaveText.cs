@@ -71,7 +71,7 @@ namespace Arrg.Regole
         static Json Names(IEnumerable<string> names) => Json.List(names.Select(Json.Of));
         static Json LogOf(MissionLog log)
         {
-            var json = Json.Map(("met", Names(log.met)), ("claimed", Names(log.claimed)), ("counts", Json.Map(log.counts.Select(c => (c.Key, Json.Of(c.Value))).ToArray())), ("known", Names(log.known)), ("seen", Names(log.seen)));
+            var json = Json.Map(("met", Names(log.met)), ("claimed", Names(log.claimed)), ("counts", Json.Map(log.counts.Select(c => (c.Key, Json.Of(c.Value))).ToArray())), ("known", Names(log.known)), ("seen", Names(log.seen)), ("told", Names(log.told)));
             if (log.taken != null) json.fields["taken"] = Names(log.taken);
             return json;
         }
@@ -149,7 +149,7 @@ namespace Arrg.Regole
                 ("tally", Json.Map(("seconds", Json.Of(t.seconds)), ("sunk", Json.Of(t.sunk)), ("beasts", Json.Of(t.beasts)), ("conquered", Json.Of(t.conquered)), ("lost", Json.Of(t.lost)))),
                 ("seas", Json.List(g.seas.Select(s => Json.Map(("number", Json.Of(s.number)), ("map", Json.Of((double)s.map)), ("generated", Json.Of(s.generated)), ("beaten", Json.Of(s.beaten)), ("isles", Json.Of(s.isles)), ("plan", s.plan == null ? Json.Null : Json.Of(s.plan)),
                     ("lairs", Json.List(s.lairs.Select(v => Json.Of(v)))), ("dens", Json.List(s.dens.Select(v => Json.Of(v)))), ("explored", Json.Null))))),
-                ("armed", Json.Of(g.armed)), ("player", PlayerOf(p)), ("ports", Json.List(g.ports.Select(PortOf))),
+                ("armed", Json.Of(g.armed)), ("story", Json.Of(g.story)), ("player", PlayerOf(p)), ("ports", Json.List(g.ports.Select(PortOf))),
                 ("missions", g.missions == null ? Json.Null : LogOf(g.missions)),
                 ("contacts", Json.List(g.contacts.Select(c => Json.Map(("id", Json.Of(c.id)), ("trust", Json.Of(c.contact.trust)), ("bought", Json.Of(c.contact.bought)), ("sold", Json.Of(c.contact.sold)), ("friend", Json.Of(c.contact.friend)), ("welcome", Json.Of(c.welcome)))))),
                 ("guards", Json.List(g.guards.Select(s =>
@@ -168,7 +168,7 @@ namespace Arrg.Regole
             if (g.study != null)
                 json.fields["study"] = Json.Map(("points", Json.Of(g.study.points)), ("reached", Json.Of(g.study.reached)), ("levels", Json.Map(g.study.levels.Select(l => (l.Key, Json.Of(l.Value))).ToArray())));
             if (g.wreck.Count > 0)
-                json.fields["wreck"] = Json.List(g.wreck.Select(b => Json.Map(("x", Json.Of(b.x)), ("z", Json.Of(b.z)), ("life", Json.Of(b.life)), ("gold", Json.Of(b.gold)), ("good", Id(b.good)), ("amount", Json.Of(b.amount)))));
+                json.fields["wreck"] = Json.List(g.wreck.Select(b => Json.Map(("x", Json.Of(b.x)), ("z", Json.Of(b.z)), ("life", Json.Of(b.life)), ("gold", Json.Of(b.gold)), ("good", Id(b.good)), ("amount", Json.Of(b.amount)), ("lesson", Json.Of(b.lesson)))));
             return json;
         }
 
@@ -206,7 +206,7 @@ namespace Arrg.Regole
         static MissionLog LogOf(Json json)
         {
             if (json.IsNull) return null;
-            var log = new MissionLog { met = Texts(json["met"]), claimed = Texts(json["claimed"]), known = Texts(json["known"]), taken = json["taken"].IsNull ? null : Texts(json["taken"]), seen = Texts(json["seen"]) };
+            var log = new MissionLog { met = Texts(json["met"]), claimed = Texts(json["claimed"]), known = Texts(json["known"]), taken = json["taken"].IsNull ? null : Texts(json["taken"]), seen = Texts(json["seen"]), told = Texts(json["told"]) };
             foreach (var pair in json["counts"].fields ?? new Dictionary<string, Json>()) log.counts[pair.Key] = pair.Value.Int();
             return log;
         }
@@ -277,6 +277,7 @@ namespace Arrg.Regole
                     },
                 });
             }
+            game.story = save["story"].Flag;
             game.battle = BattleOf(save["battle"]);
             game.escorting = save["escorting"].number == null ? (int?)null : save["escorting"].Int();
             foreach (var s in save["fleet"].Items)
@@ -290,7 +291,7 @@ namespace Arrg.Regole
                 });
             }
             foreach (var b in save["wreck"].Items)
-                game.wreck.Add(new Barrel { own = true, x = b["x"].Number(), z = b["z"].Number(), life = b["life"].Number(), gold = b["gold"].Number(), good = GoodOf(b["good"]), amount = b["amount"].Number() });
+                game.wreck.Add(new Barrel { own = true, x = b["x"].Number(), z = b["z"].Number(), life = b["life"].Number(), gold = b["gold"].Number(), good = GoodOf(b["good"]), amount = b["amount"].Number(), lesson = b["lesson"].Flag });
             foreach (var s in save["guards"].Items) game.guards.Add(new SavedGuard { x = s["x"].Number(), z = s["z"].Number(), port = s["port"].Int(), hp = s["hp"].number, left = s["left"].number });
             return game.ports.Exists(q => q.owner == Owner.Player) && game.seas.Count > 0 ? game : null;
         }

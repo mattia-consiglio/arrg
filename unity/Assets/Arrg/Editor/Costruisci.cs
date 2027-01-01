@@ -363,8 +363,18 @@ namespace Arrg.Officina
     /// <summary>Come entrano le immagini: i fogli delle materie diventano 35 strati, compressi come vuole ogni scheda.</summary>
     sealed class Immagini : AssetPostprocessor
     {
+        /// <summary>Le figure del caricamento si vedono alla loro misura e si devono leggere in un attimo: niente copie più piccole, e compresse.</summary>
+        static void Caricamento(TextureImporter t)
+        {
+            var percorso = t.assetPath.Contains("percorso");
+            (t.mipmapEnabled, t.npotScale, t.wrapMode, t.sRGBTexture, t.alphaIsTransparency) = (false, TextureImporterNPOTScale.None, TextureWrapMode.Clamp, !percorso, !percorso);
+            foreach (var (dove, come) in new[] { ("Standalone", percorso ? TextureImporterFormat.R8 : TextureImporterFormat.BC7), ("Android", percorso ? TextureImporterFormat.R8 : TextureImporterFormat.ASTC_5x5) })
+                t.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = dove, overridden = true, maxTextureSize = 4096, format = come });
+        }
+
         void OnPreprocessTexture()
         {
+            if (assetPath.Contains("/Caricamento/")) { Caricamento((TextureImporter)assetImporter); return; }
             if (!assetPath.StartsWith("Assets/Immagini/")) return;
             var t = (TextureImporter)assetImporter;
             var nome = Path.GetFileNameWithoutExtension(assetPath);

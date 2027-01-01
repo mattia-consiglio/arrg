@@ -61,8 +61,8 @@ namespace Arrg.Gioco
         public static Nodo Dato(string icona, string valore, string classi = "", float grande = 20) => D("riga stretta " + classi, I(icona, grande), T(valore));
         public static Nodo Bottone(string icona, string scritta, Action act, bool fuoco = false, bool spento = false, bool acceso = false) =>
             B(fuoco ? "fuoco" : acceso ? "acceso" : "", act, icona == null ? null : I(icona), scritta == null ? null : T(scritta)).Spento(spento);
-        public static Nodo Quadro(string icona, Action act, bool acceso = false, bool avviso = false, bool spento = false) =>
-            B(acceso ? "quadro acceso" : "quadro", act, I(icona, 30), avviso ? T("!", "avviso") : null).Spento(spento);
+        public static Nodo Quadro(string icona, Action act, bool acceso = false, bool avviso = false, bool spento = false, int grande = 30) =>
+            B(acceso ? "quadro acceso" : "quadro", act, I(icona, grande), avviso ? T("!", "avviso") : null).Spento(spento);
 
         public static Nodo Barra(double parte, string testo, string classi = "", string icona = null) =>
             D("barra " + classi, D("piena").Stile(s => s.width = UnityEngine.UIElements.Length.Percent((float)Math.Max(0, Math.Min(1, parte)) * 100)), D("sopra riga stretta", icona == null ? null : I(icona, 16), T(testo)));

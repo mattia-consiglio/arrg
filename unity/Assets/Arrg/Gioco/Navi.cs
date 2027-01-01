@@ -475,7 +475,9 @@ namespace Arrg.Gioco
                 tinta.w = (r.mio ? .6f : .4f) + .3f * respiro;
                 segni.Cerchio(r.dove, Mathf.Max(r.raggio, vista.SullaMappa(1 / 55f)) * (1 + .07f * respiro), tinta, .22f);
                 if (vista.Mappa > .3f || cielo.Buio < .25f) continue;
-                cielo.vive.Add(new Viva { posto = Posto.Di(r.dove, 3.4f), colore = new Color(1, .68f, .32f), forza = (7 + respiro) * cielo.Buio, raggio = r.raggio * 1.3f + 9 });
+                cielo.vive.Add(new Viva { posto = Posto.Di(r.dove, 3.4f), colore = new Color(1, .68f, .32f), forza = (2.4f + respiro * .4f) * cielo.Buio, raggio = r.raggio * 1.1f + 6 });
+                // Il segno meno dice al mare che qui la luce viene dal plancton, non da una medusa.
+                cielo.meduse.Add(new Vector4((float)r.dove.x, (float)r.dove.z, r.raggio * 1.25f + 5, -(.8f + .2f * respiro) * cielo.Buio));
             }
             foreach (var b in gioco.world.barrels)
             {

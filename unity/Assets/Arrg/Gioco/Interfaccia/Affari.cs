@@ -152,9 +152,9 @@ namespace Arrg.Gioco
             return che == ClaimProblem.None ? null : che == ClaimProblem.Hold ? $"Servono {Pezzi.Decimale(serve)} posti in stiva, liberi {Math.Floor(libero):0}" : che == ClaimProblem.Gear ? $"Serve la nave al livello {serve:0}" : "La tua nave è affondata";
         }
 
-        void Compiuta(string id) { feste.Add(id); esci = schedaAperta(); }
+        void Compiuta(string id) { if (AllaFine(id, gioco.story) is int fine) Racconta(id, fine, true); feste.Add(id); esci = schedaAperta(); }
         /// <summary>Si annuncia quando non copre un combattimento, una scheda, la mappa o un'altra festa: finché aspetta, il suo tempo non passa.</summary>
-        bool PuoFesteggiare => livelloNuovo == null && vittoria == null && lontano == null && gioco.Player != null && !gioco.InBattle && !schedaAperta() && InModifica == null && !vista.mappa;
+        bool PuoFesteggiare => dialogo == null && gioco.ambush == null && livelloNuovo == null && vittoria == null && lontano == null && gioco.Player != null && !gioco.InBattle && !schedaAperta() && InModifica == null && !vista.mappa;
         public Mission Festa => festaResta > 0 && PuoFesteggiare && feste.Count > 0 && !gioco.missions.log.claimed.Contains(feste[0]) ? Missions.By(feste[0]) : null;
         /// <summary>Per le foto: annuncia una missione anche se non è compiuta.</summary>
         /// <summary>Una missione è compiuta, ma il suo avviso aspetta che si chiuda ciò che è aperto.</summary>
