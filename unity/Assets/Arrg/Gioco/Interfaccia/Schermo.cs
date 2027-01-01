@@ -257,7 +257,7 @@ namespace Arrg.Gioco
                 InSospeso ? Suggerisci() : null,
                 libero ? D("fondo", InBasso(scelta), s.ricerca == null && s.vista.mappa ? Bottone("search", "Cerca", () => s.Cerca(new Ricerca())).Classe("vetro").Guida("cerca") : null) : null,
                 // In verticale "torna alla nave" sta sopra le palle di cannone, sotto il pollice; in mappa resta da solo allo stesso posto.
-                InPiedi && libero && Lontana ? D("torna", Quadro("menu_center", s.Centra, grande: 47)) : null,
+                InPiedi && libero && Lontana ? D("torna", Quadro("menu_center", s.Centra, grande: 36)).Vivo(SopraLaScheda) : null,
                 libero && !s.vista.mappa && io != null ? D("scatto", Data.KnowsHow(io, AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
                 mondo.siege != null && libero ? Assedio() : libero ? DaRiportare() : null,
                 // Durante un dialogo un avviso finirebbe dietro i ritratti. Con un menu aperto sta in fondo, davanti al foglio.
@@ -487,6 +487,16 @@ namespace Arrg.Gioco
             if (scelta != null && scelta.IsWarship) return CartaGuerra(scelta);
             if (gioco.quarry != null) return Caccia();
             return Qui != null ? CartaPorto(Qui) : null;
+        }
+
+        /// <summary>Il pulsante per tornare alla nave non copre mai ciò che è aperto in basso: se serve sale, fino a stare sopra il foglio o la carta.</summary>
+        void SopraLaScheda(VisualElement e)
+        {
+            var su = 0f;
+            foreach (var nome in new[] { "fianco", "fondo" })
+                sotto.Query<VisualElement>(null, nome).ForEach(q => { if (q.worldBound.height > 1) su = Mathf.Max(su, radice.worldBound.yMax - q.worldBound.yMin + 8); });
+            var basso = su > 289 ? new StyleLength(su) : new StyleLength(StyleKeyword.Null);
+            if (!float.IsNaN(su) && e.style.bottom != basso) e.style.bottom = basso;
         }
 
         static string Bandiera(Faction? f) => f is Faction q ? Factions.NameOf(q) + " · " : "";

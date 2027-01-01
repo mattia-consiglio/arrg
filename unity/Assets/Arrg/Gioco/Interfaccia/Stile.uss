@@ -283,8 +283,8 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .verticale .attrezzi > .quadro.acceso { background-color: #f2c14e; }
 .verticale .attrezzi > .quadro > .avviso { right: 16%; top: -2px; background-color: #b3261e; }
 .torna { position: absolute; right: 8px; bottom: 289px; }
-.torna > .quadro { width: 60px; height: 56px; }
-.torna > .quadro > .icona { width: 47px; height: 47px; }
+.torna > .quadro { width: 48px; height: 46px; }
+.torna > .quadro > .icona { width: 36px; height: 36px; }
 .verticale .ora { left: auto; right: 12px; top: 8px; }
 .verticale .stato { top: 8px; width: 212px; }
 .verticale .cerca { bottom: 75px; }
