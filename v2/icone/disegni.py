@@ -1422,11 +1422,12 @@ def yard(i):
     for x in (17, 70):
         i.add(i.poly((x + 2, 84), (x + 15, 84), (x + 20, 98), (x - 3, 98), r=0.6), wood(OAK, 0), 'round', 3)
     # Le ordinate ancora scoperte, poi il fasciame.
-    for x in (15, 30, 45, 60, 75):
-        i.add(i.rect(x, 33, 9, 30, 1), wood(PALE, 90), 'round', 3, line=1.1)
-    side = i.path('M1 46 L13 44 L18 56 H82 L87 42 L99 38 C98 60 92 76 80 87 H20 C8 78 2 64 1 46 Z')
+    for x in (17, 38, 59):
+        i.add(i.rect(x, 34, 12, 30, 1), wood(PALE, 90), 'round', 3, line=1.1)
+    i.add(i.line(6, (84, 50), (108, 28)), wood(OAK, 0), 'round', 3)
+    side = i.path('M0 42 L16 44 L20 57 H74 L86 51 L104 43 C98 64 88 80 76 87 H20 C8 78 1 62 0 42 Z')
     i.add(side, wood(0x8a5228, 0), 'round', 9, carve=[(i.path(f'M0 {y} H100', 1.5) * i.grow(side, -1), 0.7) for y in (67, 77)])
-    with i.at(7, -13, rot=40, scale=0.74):
+    with i.at(0, -14, rot=40, scale=0.74):
         i.add(i.path('M44 30 H56 L58 98 Q50 103 42 98 Z'), wood(0xc98a45, 90), 'round', 6, line=2)
         i.add(i.path('M22 10 L30 6 H66 C78 6 88 14 93 27 C84 22 76 23 68 29 L64 33 H30 L22 29 Z'), steel(4), 'round', 7, line=2)
         i.add(i.rect(13, 6, 12, 27, 3), steel(5), 'round', 4, line=2)
