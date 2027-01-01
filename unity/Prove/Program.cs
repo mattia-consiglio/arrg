@@ -29,6 +29,8 @@ namespace Prove
             else if (args.Length >= 1 && args[0] == "assenza") AssenzaProva.Run();
             else if (args.Length >= 1 && args[0] == "affonda") AffondaProva.Run();
             else if (args.Length >= 1 && args[0] == "ripara") RiparaProva.Run();
+            else if (args.Length >= 1 && args[0] == "spese") SpeseProva.Run();
+            else if (args.Length >= 1 && args[0] == "mercato") MercatoProva.Run();
             else if (args.Length >= 1 && args[0] == "sacco") SaccoProva.Run();
             else if (args.Length >= 1 && args[0] == "duello") DuelloProva.Run(args.Length > 1 ? args[1] : null);
             else if (args.Length >= 1 && args[0] == "ricerca") RicercaProva.Run();

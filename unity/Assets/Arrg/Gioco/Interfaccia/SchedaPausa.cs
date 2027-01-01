@@ -24,6 +24,7 @@ namespace Arrg.Gioco
 
         void SeguiPausa()
         {
+            SeguiSpesa();
             if (riparte > 0 && Time.unscaledTime >= riparte) (riparte, partita.ferma) = (0, false);
             // Le impostazioni aperte dal menu, chiudendosi, tornano al menu: il gioco non riparte di nascosto.
             if (daPausa && aperto != Pannello.Impostazioni) { daPausa = false; if (!s.vista.libera) ApriPausa(); }
@@ -42,6 +43,7 @@ namespace Arrg.Gioco
             else if (s.vista.libera) { if (elenco) elenco = false; else ChiudiFoto(); }
             else if (Banco.isola != null) { if (foglio != Foglio.Niente) foglio = Foglio.Niente; else ApriPausa(); }
             else if (s.manca != null) s.manca = null;
+            else if (spese) spese = false;
             else if (s.dialogo != null) ToccaDialogo();
             else if (s.lontano != null) Tornato();
             else if (s.vittoria != null) s.vittoria = null;

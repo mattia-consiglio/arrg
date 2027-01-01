@@ -143,7 +143,7 @@ namespace Arrg.Gioco
             {
                 var no = diventa is Category c ? gioco.CanRefit(n.id, c) : RefitProblem.None;
                 var nota = no == RefitProblem.Busy ? "La nave sta combattendo: aspetta che sia al sicuro" : no == RefitProblem.Full ? "Hai già il massimo di navi di quel tipo" : no == RefitProblem.Gold ? "Non hai abbastanza oro"
-                    : diventa == null ? (ormeggiata == null ? "Prima va nel porto più vicino: si vende appena attracca. " : "") + "Prezzo d'acquisto più metà dei miglioramenti" : $"Resta al livello {n.level}" + (r != null && r.stops.Count > 1 ? ". Lascia la sua rotta" : "");
+                    : diventa == null ? (ormeggiata == null ? "Prima va nel porto più vicino: si vende appena attracca. " : "") + "Riprendi l'oro speso per comprarla e metà dei miglioramenti" : $"Resta al livello {n.level}" + (r != null && r.stops.Count > 1 ? ". Lascia la sua rotta" : "");
                 return D("riga a-capo", Nome(diventa == null ? "Vendere questa nave?" : $"Trasformarla in {NomeTipo(diventa.Value).ToLower()}?", nota),
                     B("fuoco", () => { sceltaNave = null; if (diventa is Category d) s.Trasforma(n.id, d); else s.Vendi(n.id); }, T("Conferma"), Oro(diventa is Category e ? $"−{Prezzo(Progress.RefitCost(e, n.level))}" : vale)).Spento(no != RefitProblem.None),
                     Bottone(null, "Annulla", () => sceltaNave = null));
@@ -355,7 +355,7 @@ namespace Arrg.Gioco
         }
 
         /// <summary>Cosa fa un porto con una merce, a parole.</summary>
-        static string Traffico(Dealer d, Good g)
+        string Traffico(Dealer d, Good g)
         {
             var p = d.port;
             var ne = Itinerary.MadeWith(p, g);
@@ -371,6 +371,7 @@ namespace Arrg.Gioco
             if (g == Good.Ball && scorta) parti.Add($"ne vende {Intero(p.shelf)}");
             if (scorta && Materials.LackingOf(p, g) > 0) parti.Add($"ne mancano {Materials.LackingOf(p, g):0} alla sua scorta");
             if (d.buys && ne == null && !d.makes && !scorta) parti.Add($"compra a {Decimale(Progress.SellPrice(g, p))} oro");
+            if (Market.ByLot(p, g)) parti.Add($"si compra a {Decimale(Market.CostAt(p, g, p.stall.bought))} oro, ne {(Math.Floor(Market.RoomToBuy(p) / Data.Of(g).size) is var quanti && quanti == 1 ? "resta 1" : $"restano {quanti:0}")}{(p.owner == Owner.Enemy && !gioco.Welcomes(p) ? ", ma adesso non ti fanno entrare" : "")}");
             if (d.stock > 0) parti.Add($"{d.stock:0} in magazzino");
             return string.Join(", ", parti);
         }
@@ -407,9 +408,9 @@ namespace Arrg.Gioco
                 primo = false;
                 return Bottone("sails", "Vai lì", () => { if (chiude) Chiudi(); s.Avvia(d.port, g); }).Guida("prendi", uno);
             }
-            foreach (var (titolo, chi) in new[] { ("Chi produce", tutti.Where(d => d.makes && d.port.owner == Owner.Player && !DaCostruire(d.port, g))), ("Da conquistare", tutti.Where(d => d.makes && d.port.owner == Owner.Enemy)), ("Già in magazzino", tutti.Where(d => (!d.makes || DaCostruire(d.port, g)) && d.stock > 0)), ("Chi lavora questa merce", tutti.Where(d => !d.makes && d.stock <= 0 && d.works)), (Ammo.Is(g) ? "Gli altri porti" : "Chi compra questa merce", tutti.Where(d => !d.makes && d.stock <= 0 && !d.works && d.buys)) })
+            foreach (var (titolo, chi) in new[] { ("Chi produce", tutti.Where(d => d.makes && d.port.owner == Owner.Player && !DaCostruire(d.port, g))), ("Porti nemici che la producono", tutti.Where(d => d.makes && d.port.owner == Owner.Enemy)), ("Già in magazzino", tutti.Where(d => (!d.makes || DaCostruire(d.port, g)) && d.stock > 0)), ("Chi lavora questa merce", tutti.Where(d => !d.makes && d.stock <= 0 && d.works)), (Ammo.Is(g) ? "Gli altri porti" : "Chi compra questa merce", tutti.Where(d => !d.makes && d.stock <= 0 && !d.works && d.buys)) })
             {
-                if (titolo == "Da conquistare") foreach (var n in DaAcquistare()) yield return n;
+                if (titolo == "Porti nemici che la producono") foreach (var n in DaAcquistare()) yield return n;
                 var lista = chi.ToList();
                 if (lista.Count == 0) continue;
                 yield return T(titolo, "capo");

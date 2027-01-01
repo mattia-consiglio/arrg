@@ -359,12 +359,14 @@ namespace Arrg.Regole
             // Dove il giocatore era Socio la gente lavora più volentieri.
             port.welcome = port.contact.friend ? Smuggling.Welcome : 1;
             port.contact = new Contact();
+            port.stall = new Stall();
             GradeGoods();
             port.truceUntil = Sieges.TruceFrom(Now());
             // La cassa del nemico è il bottino, si ritira subito.
             var gold = Math.Floor(port.chestSize / 2);
             port.chest = 0;
             player.gold += gold;
+            Book("conquiste", gold);
             world.respawns = world.respawns.FindAll(r => r.spawn.guards != port.id);
             world.events.Add(new GameEvent(EventType.Conquered) { port = port, portId = port.id });
             world.events.Add(new GameEvent(EventType.Collected) { gold = gold });
@@ -390,23 +392,36 @@ namespace Arrg.Regole
             }
         }
 
-        bool Pay(double cost, bool atSea = false)
+        bool Pay(double cost, string what, bool atSea = false)
         {
             var player = Player;
             if (player == null || !(atSea || Port != null) || player.gold < cost) return false;
             player.gold -= cost;
+            Book(what, -cost);
             return true;
         }
 
         /// <summary>Compra e vende in un colpo solo, oppure non fa nulla.</summary>
-        public bool Trade(Goods trade)
+        /// <param name="store">Ciò che si compra va nel magazzino del proprio porto invece che a bordo.</param>
+        public bool Trade(Goods trade, bool store = false)
         {
             var player = Player;
-            var port = Port;
-            if (player == null || port == null || !Progress.CanTrade(player, trade, port)) return false;
+            var port = Counter;
+            store &= Port != null;
+            if (player == null || port == null || !Progress.CanTrade(player, trade, port, store)) return false;
             player.gold -= Progress.TradeCost(trade, port);
-            foreach (var id in Data.AllGoods) player.cargo[id] = Math.Max(0, player.cargo[id] + trade[id]);
-            port.shelf -= Math.Max(0, trade[Good.Ball]);
+            var sold = new Goods();
+            foreach (var id in Data.AllGoods) sold[id] = Math.Min(0, trade[id]);
+            var income = -Progress.TradeCost(sold, port);
+            Book("vendite", income);
+            Book("merci", -Progress.TradeCost(trade, port) - income);
+            foreach (var id in Data.AllGoods)
+                if (store && trade[id] > 0) port.stock[id] += trade[id];
+                else player.cargo[id] = Math.Max(0, player.cargo[id] + trade[id]);
+            if (!Market.Hostile(port)) port.shelf -= Math.Max(0, trade[Good.Ball]);
+            var standing = Smuggling.StandingOf(port);
+            Market.Note(trade, port);
+            if (Market.Hostile(port) && Smuggling.StandingOf(port) != standing) world.events.Add(new GameEvent(EventType.Smuggled) { portId = port.id, text = Smuggling.StandingOf(port).name });
             return true;
         }
 
@@ -472,14 +487,14 @@ namespace Arrg.Regole
         }
 
         /// <summary>Paga e consuma i materiali, prima quelli dei magazzini.</summary>
-        bool Settle(Bill bill, List<Port> stores, bool atSea = false)
+        bool Settle(Bill bill, List<Port> stores, string what, bool atSea = false)
         {
-            if (!bill.Ready || !Pay(bill.cost, atSea)) return false;
+            if (!bill.Ready || !Pay(bill.cost, what, atSea)) return false;
             var cargo = Player.cargo;
             foreach (var (good, need, _) in bill.materials) cargo[good] = Math.Max(0, cargo[good] - Materials.TakeFrom(stores, good, need));
             return true;
         }
-        bool SettleHere(Bill bill) => Port != null && Settle(bill, new List<Port> { Port });
+        bool SettleHere(Bill bill, string what) => Port != null && Settle(bill, new List<Port> { Port }, what);
 
         /// <summary>Il prezzo per passare a un'altra lavorazione. Finché non se ne è costruita una si sceglie gratis.</summary>
         public double CraftCost(Port port) => port.Level(WorksId.Step) > 0 ? M.Round(Production.WorksCost(WorksId.Step, port.Level(WorksId.Step)) / 2) : 0;
@@ -489,7 +504,7 @@ namespace Arrg.Regole
         {
             var port = Port;
             var step = port == null ? null : Array.Find(port.crafts, c => c.to == good);
-            if (step == null || port.step?.to == good || Data.Of(good).level > Player.level || !Pay(CraftCost(port))) return false;
+            if (step == null || port.step?.to == good || Data.Of(good).level > Player.level || !Pay(CraftCost(port), "porti")) return false;
             Seas.Learn(port, step);
             if (port.Level(WorksId.Step) > 0) port.refit = CraftRefit;
             GradeGoods();
@@ -517,7 +532,7 @@ namespace Arrg.Regole
         {
             var port = Port;
             if (port == null || id == WorksId.Step && port.step == null || Production.WorksLevel(id, port) > Player.level || Production.NeedsTower(id, port)) return false;
-            if (!SettleHere(WorksQuote(id, port))) return false;
+            if (!SettleHere(WorksQuote(id, port), "porti")) return false;
             port.levels[(int)id]++;
             GradeGoods();
             if (id != WorksId.Tower) return true;
@@ -542,7 +557,7 @@ namespace Arrg.Regole
         {
             var port = Port;
             var route = world.routes.Find(r => fleet.ShipOf(r) == null && LaidBy(r.shipId) == null);
-            if (port == null || !port.shipyard || FleetLimit < 2 || Traders >= FleetLimit || !SettleHere(NewShipQuote(Category.Cargo))) return null;
+            if (port == null || !port.shipyard || FleetLimit < 2 || Traders >= FleetLimit || !SettleHere(NewShipQuote(Category.Cargo), "flotta")) return null;
             var ship = AddHelper(Category.Cargo, 1, port.dock);
             if (route == null) world.routes.Add(route = new Route { id = world.nextId++, stops = new List<Stop> { new Stop(port.id) } });
             route.shipId = ship.id;
@@ -557,7 +572,7 @@ namespace Arrg.Regole
         public Ship BuyWarship(Category category)
         {
             var port = Port;
-            if (port == null || !port.shipyard || Warships >= WarshipLimit || !SettleHere(NewShipQuote(category))) return null;
+            if (port == null || !port.shipyard || Warships >= WarshipLimit || !SettleHere(NewShipQuote(category), "flotta")) return null;
             var ship = AddHelper(category, 1, OffDock(port, 14, 14));
             if (!squadron.Assign(ship, new Post(PostKind.Follow, 0)) && !squadron.Assign(ship, new Post(PostKind.Guard, port.id))) squadron.Reassign(ship);
             return ship;
@@ -573,7 +588,7 @@ namespace Arrg.Regole
         /// <summary>Un livello alla volta, ovunque si trovi la nave, e mai oltre il livello del giocatore.</summary>
         bool RaiseShip(Ship ship)
         {
-            if (ship == null || Player == null || ship.level >= Player.level || !Settle(ShipQuote(ship), OwnPorts, true)) return false;
+            if (ship == null || Player == null || ship.level >= Player.level || !Settle(ShipQuote(ship), OwnPorts, "flotta", true)) return false;
             ChangeHull(ship, () =>
             {
                 ship.level++;
@@ -608,9 +623,10 @@ namespace Arrg.Regole
         }
 
         /// <summary>Ciò che è a bordo diventa oro del giocatore.</summary>
-        static void CashIn(Ship ship, Ship captain)
+        void CashIn(Ship ship, Ship captain)
         {
             captain.gold += ship.gold + Progress.CargoWorth(ship.cargo);
+            Book("navi vendute", ship.gold + Progress.CargoWorth(ship.cargo));
             ship.gold = 0;
             ship.cargo = new Goods();
         }
@@ -669,6 +685,7 @@ namespace Arrg.Regole
             var before = player.gold;
             CashIn(ship, player);
             player.gold += Progress.ShipWorth(ship.category, ship.level);
+            Book("navi vendute", Progress.ShipWorth(ship.category, ship.level));
             world.events.Add(new GameEvent(EventType.ShipSold) { gold = player.gold - before, portId = port.id });
             var route = world.RouteOf(shipId);
             if (escorting == shipId) Escort(null);
@@ -694,6 +711,7 @@ namespace Arrg.Regole
             var ship = world.ShipBy(shipId);
             var player = Player;
             player.gold -= Progress.RefitCost(category, ship.level);
+            Book("flotta", -Progress.RefitCost(category, ship.level));
             var share = ship.hp / Data.StatsFor(ship).maxHp;
             CashIn(ship, player);
             var route = world.RouteOf(shipId);
@@ -762,7 +780,7 @@ namespace Arrg.Regole
         public bool BuyGear(GearId id)
         {
             var player = Player;
-            if (player == null || GearLocked(id) || player.gear[(int)id] >= player.level || !SettleHere(GearQuote(id))) return false;
+            if (player == null || GearLocked(id) || player.gear[(int)id] >= player.level || !SettleHere(GearQuote(id), "nave")) return false;
             FitGear(id);
             return true;
         }
@@ -791,7 +809,7 @@ namespace Arrg.Regole
         public bool RepairNow()
         {
             var player = Player;
-            if (player == null || !Pay(Progress.RepairCost(player, RepairPrice), true)) return false;
+            if (player == null || !Pay(Progress.RepairCost(player, RepairPrice), "riparazioni", true)) return false;
             player.hp = Data.StatsFor(player).maxHp;
             return true;
         }
@@ -825,7 +843,7 @@ namespace Arrg.Regole
             if (MovesPoints(points))
             {
                 if (player.freeRespec) player.freeRespec = false;
-                else Pay(Progress.RespecCost(player.level));
+                else Pay(Progress.RespecCost(player.level), "nave");
             }
             ChangeHull(player, () => player.points = points);
             return true;

@@ -144,6 +144,7 @@ namespace Arrg.Regole
                     var port = world.PortBy(old.id);
                     if (port == null) continue;
                     port.contact = old.contact.Copy();
+                    port.stall = old.stall.Copy();
                     port.welcome = port.owner == Owner.Player ? old.welcome : 1;
                 }
             GradeGoods();
@@ -165,6 +166,7 @@ namespace Arrg.Regole
                 foreach (var old in saved.routes) world.routes.Add(Restored(old));
                 foreach (var old in saved.fleet) Restore(old, player);
                 foreach (var old in saved.laid) Restore(old);
+                world.ledger = saved.ledger?.Copy() ?? new Ledger { since = saved.time };
             }
             yard = new Yard(this);
             sieges = new Sieges(this);
@@ -292,11 +294,12 @@ namespace Arrg.Regole
                         craft = p.step?.to, refit = p.refit, halted = p.halted, shelf = p.shelf, goal = p.goal, workshop = p.workshop,
                     });
             foreach (var p in world.ports)
-                if (p.welcome != 1 || p.contact.friend || p.contact.trust != 0 || p.contact.bought != 0 || p.contact.sold != 0) saved.contacts.Add(new SavedContact { id = p.id, contact = p.contact.Copy(), welcome = p.welcome });
+                if (!p.stall.Quiet || p.welcome != 1 || p.contact.friend || p.contact.trust != 0 || p.contact.bought != 0 || p.contact.sold != 0) saved.contacts.Add(new SavedContact { id = p.id, contact = p.contact.Copy(), stall = p.stall.Copy(), welcome = p.welcome });
             foreach (var s in world.ships)
                 if (s.owner == Owner.Enemy && s.guards != null && s.hp < Data.StatsFor(s).maxHp) saved.guards.Add(new SavedGuard { port = s.guards.Value, x = s.home.x, z = s.home.z, hp = s.hp });
             foreach (var r in world.respawns) if (r.spawn.guards != null) saved.guards.Add(new SavedGuard { port = r.spawn.guards.Value, x = r.spawn.home.x, z = r.spawn.home.z, left = r.left });
             saved.laid = LaidNow();
+            saved.ledger = world.ledger.Copy();
             foreach (var s in squadron.Ships)
                 saved.fleet.Add(new SavedWarship
                 {
@@ -469,14 +472,18 @@ namespace Arrg.Regole
         void UpdatePorts(double dt)
         {
             foreach (var p in world.ports)
+            {
                 if (p.owner == Owner.Player) RunPort(p, dt);
                 else Smuggling.Calm(p, dt);
+                Market.Calm(p, dt);
+            }
             // In porto si ritira l'oro intero, gli spiccioli restano in cassa.
             var port = Port;
             if (port == null || port.chest < 5) return;
             var gold = Math.Floor(port.chest);
             port.chest -= gold;
             Player.gold += gold;
+            Book("casse", gold);
             world.events.Add(new GameEvent(EventType.Collected) { gold = gold });
         }
 
@@ -703,7 +710,7 @@ namespace Arrg.Regole
         void Think(Ship ship, double dt)
         {
             var player = Player;
-            if (player != null && !InSafeWater(player) && ship.fierce && ship.targetId == null && M.Distance(player, ship.home) < ship.roam + Data.StatsFor(ship).range)
+            if (player != null && !InSafeWater(player) && !Lodged(player) && ship.fierce && ship.targetId == null && M.Distance(player, ship.home) < ship.roam + Data.StatsFor(ship).range)
                 Provoke(ship, player.id);
             if (ship.targetId == null && Data.IsHunter(ship.category, ship.fierce, ship.guards))
                 foreach (var route in world.routes)
@@ -1300,7 +1307,7 @@ namespace Arrg.Regole
             if (ship.guards != null && from?.owner == Owner.Player && from.post?.kind != PostKind.Escort)
             {
                 var attacked = world.PortBy(ship.guards);
-                if (attacked != null) attacked.contact.trust = 0;
+                if (attacked != null) (attacked.contact.trust, attacked.stall.spill, attacked.stall.anger) = (0, 0, Market.Grudge);
             }
             // Chi sta per vivere la sconfitta voluta non affonda prima, per mano di altri.
             if (Data.Gentle && ambush == null && ship.id == world.playerId && missions.AwaitsDefeat) ship.hp = Math.Max(ship.hp, Data.StatsFor(ship).maxHp * SparedLife);
@@ -1385,6 +1392,7 @@ namespace Arrg.Regole
             {
                 world.tally.lost++;
                 ship.gold -= lost;
+                Book("perso affondando", -lost);
                 if (gentle) Refit(ship); else SetBack(ship);
                 if (Data.Gentle && missions.AwaitsDefeat)
                 {
@@ -1484,6 +1492,7 @@ namespace Arrg.Regole
             }
             if (barrel.good != null) return TakeLoot(player, barrel);
             player.gold += barrel.gold;
+            Book("barili", barrel.gold);
             missions.Count("barrels");
             world.events.Add(new GameEvent(EventType.Pickup) { at = barrel.At, gold = barrel.gold });
             return false;

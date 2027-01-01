@@ -197,7 +197,7 @@ namespace Arrg.Gioco
                 return;
             }
             if (m == null || m.met(gioco) || s.Tace(m)) { dito.Aggiorna(dt, null, null, null); return; }
-            var scoperto = aperto == Pannello.Niente && s.ricerca == null && s.livelloNuovo == null && s.manca == null;
+            var scoperto = aperto == Pannello.Niente && s.ricerca == null && s.livelloNuovo == null && s.manca == null && !spese;
             var passi = Passi.Ora(m, gioco);
             var arrivo = io.path.Count > 0 ? io.path[io.path.Count - 1] : (Pt?)null;
             if (Passi.Di(m.id).intanto != null && io.hp < Data.StatsFor(io).maxHp * Debole && !InCaccia && s.ricerca == null)

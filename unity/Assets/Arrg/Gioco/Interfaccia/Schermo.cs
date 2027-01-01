@@ -109,6 +109,7 @@ namespace Arrg.Gioco
             if (p[0] == "manca") s.manca = new Bill { cost = 1e7, materials = { (Good.Plank, 12, 3), (Good.Ingot, 8, 0), (Good.Rum, 2, 0), (Good.Cannon, 4, 1) } };
             if (p[0] == "via") s.lontano = (new Absence { seconds = 187500, worked = 187500, sold = 12480, lost = 2, rebuilt = 1, spent = 900, reached = gioco.NearestPort().id }, 640);
             if (p[0] == "pausa") pausa = true;
+            spese = p[0] == "spese";
             if (p[0] == "festa") s.ProvaFesta(Missions.All[p.Length > 1 ? int.Parse(p[1]) : 0].id);
             if (p[0] == "impostazioni") avanzate = p.Length > 1;
             if (p[0] == "debug") { partita.scelte.debug = Banco.inProva = true; sezioneDebug = p.Length > 1 ? p[1] : null; }
@@ -242,7 +243,7 @@ namespace Arrg.Gioco
             }
             var io = gioco.Player;
             var mio = gioco.Port;
-            if (aperto == Pannello.Porto && (luogo == null || mondo.PortBy(luogo)?.owner != Owner.Player) || (aperto == Pannello.Nave || aperto == Pannello.Munizioni) && io == null) Chiudi();
+            if (aperto == Pannello.Porto && (luogo == null || mondo.PortBy(luogo)?.owner != Owner.Player && gioco.Den?.id != luogo) || (aperto == Pannello.Nave || aperto == Pannello.Munizioni) && io == null) Chiudi();
             var libero = aperto == Pannello.Niente && s.InModifica == null;
             var scelta = mondo.ShipBy(partita.scelta);
             var festa = s.Festa;
@@ -276,7 +277,7 @@ namespace Arrg.Gioco
                 aperto == Pannello.Missioni ? SchedaMissioni() : null,
                 aperto == Pannello.Munizioni ? SchedaMunizioni() : null,
                 festa == null && s.dialogo == null && aperto != Pannello.Niente && s.messaggio != null ? D("messaggi sul-menu", T(s.messaggio, "messaggio")) : null,
-                s.manca != null ? Manca() : null,
+                s.manca != null ? Manca() : spese ? Spese() : null,
                 s.livelloNuovo != null && aperto == Pannello.Niente ? NuovoLivello(s.livelloNuovo.Value) : null,
                 festa != null ? Festa(festa) : null,
                 s.vittoria != null ? Vittoria() : null,
@@ -300,7 +301,7 @@ namespace Arrg.Gioco
             if (s.Viaggia) viaggio = D("riga", Dato("clock", "Arrivo tra " + Orologio(gioco.Arrival)), Dato("sails", Fisso(gioco.Player.speed)));
             return D("stato", B("blocca foglio", () => Apri(Pannello.Nave),
                 D("riga", T("Liv " + n.level, "livello"), D("cresce", Barra(vita / st.maxHp, $"{vita:0}/{st.maxHp:0}", "", "life"), Barra(n.xp / Progress.XpToNext(n.level), $"XP {Math.Floor(n.xp):0}/{Progress.XpToNext(n.level):0}", "esperienza"))),
-                D("riga numeri", Dato("gold", Soldi(n.gold)).Guida("conto oro"), Dato("attack", $"{Data.AttackOf(st):0}").Guida("conto attacco"), Dato("mood", $"{Math.Round(n.mood):0}%", n.mood < 50 ? "male" : "")),
+                D("riga numeri", B("tocca-oro", () => spese = true, I("gold", 20), T(Soldi(n.gold))).Guida("conto oro"), Dato("attack", $"{Data.AttackOf(st):0}").Guida("conto attacco"), Dato("mood", $"{Math.Round(n.mood):0}%", n.mood < 50 ? "male" : "")),
                 D("riga numeri", Tutti(Data.Supplies.Select(id => Dato(Ic(id), $"{Progress.UnitsOf(n.cargo, id):0}", n.cargo[id] <= 2 ? "male" : ""))), Dato("hold", $"{carico:0}/{Capienza(st.hold)}").Guida("conto stiva")),
                 Stiva(n.cargo, st.hold), viaggio),
                 aperto == Pannello.Niente ? D("riga presto", Presto()) : null);
@@ -546,10 +547,10 @@ namespace Arrg.Gioco
             var fatte = mio ? Production.BalanceOf(p).Where(b => b.made > 0).ToList() : new List<Balance>();
             return D("carta pergamena blocca", Pergamena.Foglietto(),
                 D("cresce", Pergamena.Insegna(p.name, $"{(mio ? $"Liv {Production.PortLevel(p)} · " : "")}{isola}"), T(
-                        mio ? costo > 0 ? "Riparazione in corso" : "Equipaggio a terra, provviste ferme" : difesa > 0 ? $"Porto nemico, difensori: {difesa}" : "Senza difensori: puoi conquistarlo"),
-                    fatte.Count > 0 ? D("riga numeri", fatte.Select(b => Dato(Ic(b.good), $"{Data.Of(b.good).name}{(p.owner == Owner.Player && Ferma_(p, b.good) ? p.halted > 0 ? $": saccheggiato, riprende tra {Orologio(p.halted)}" : ": produzione ferma" : $" {Decimale(b.made)} al min")}")).ToArray()) : null),
+                        mio ? costo > 0 ? "Riparazione in corso" : "Equipaggio a terra, provviste ferme" : difesa > 0 ? gioco.Welcomes(p) ? $"Porto nemico, difensori: {difesa}. Ti fanno entrare di nascosto" : p.stall.anger > 0 ? $"Porto nemico, difensori: {difesa}. Hai attaccato: per commerciare aspetta {Orologio(p.stall.anger)}" : $"Porto nemico, difensori: {difesa}. Per commerciare aspetta che tornino tutti" : "Senza difensori: puoi conquistarlo"),
+                    fatte.Count > 0 ? D("fatte", fatte.Select(b => Dato(Ic(b.good), $"{Data.Of(b.good).name}{(p.owner == Owner.Player && Ferma_(p, b.good) ? p.halted > 0 ? $": saccheggiato, riprende tra {Orologio(p.halted)}" : ": produzione ferma" : $" {Decimale(b.made)} al min")}")).ToArray()) : null),
                 mio && costo > 0 ? B("", s.Ripara, I("repair"), Costa(costo)).Spento(Nave.gold < costo) : null,
-                mio ? Bottone("shop", "Entra", () => ApriPorto(p.id, Sezione.Negozio), true).Guida("entra") : null);
+                mio ? Bottone("shop", "Entra", () => ApriPorto(p.id, Sezione.Negozio), true).Guida("entra") : gioco.Den == p ? Bottone("shop", "Entra", () => ApriPorto(p.id), true) : null);
         }
 
         Nodo Scatto(Ship io)
@@ -688,15 +689,19 @@ namespace Arrg.Gioco
         {
             var conto = s.manca;
             var mancano = conto.materials.Where(m => m.have < m.need).ToList();
-            return Bruma("manca", new[] { T(mancano.Count > 0 ? "Ti mancano dei materiali" : "Non hai abbastanza oro", "bruma-titolo"), Filo() }, mancano.Select(m =>
-                {
-                    var (testo, ricerca) = Dove(m.good);
-                    var livello = Data.Of(m.good).level;
-                    return D("bruma-voce", I(Ic(m.good), 40), Nome($"{Data.Of(m.good).name}  <color=#ffb08f>{m.have:0} di {m.need:0}</color>", testo + "." + (livello > Nave.level ? $" La lavorazione si costruisce dal livello {livello}." : "")),
-                        ricerca == null ? null : B("bruma-piano", () => { s.manca = null; Chiudi(); s.Cerca(ricerca); s.mancante = m.good; }, T("Trova")).Guida("manca trova")).Chiave("manca" + m.good);
-                }).Append(Nave.gold < conto.cost ? D("bruma-voce", I("gold", 40), Nome($"Oro  <color=#ffb08f>{Soldi(Nave.gold)} di {Prezzo(conto.cost)}</color>", "Lo portano le rotte, le merci vendute e le navi affondate.")) : null).ToArray(),
+            return Bruma("manca", new[] { T(mancano.Count > 0 ? "Ti mancano dei materiali" : "Non hai abbastanza oro", "bruma-titolo"), Filo() },
+                mancano.Select(m => MancaMerce(m.good, m.have, m.need, () => s.manca = null)).Append(Nave.gold < conto.cost ? MancaOro(conto.cost) : null).ToArray(),
                 Tasto("Ho capito", () => s.manca = null).Guida("chiudi"));
         }
+
+        Nodo MancaMerce(Good g, double ho, double serve, Action via)
+        {
+            var (testo, ricerca) = Dove(g);
+            var livello = Data.Of(g).level;
+            return D("bruma-voce", I(Ic(g), 40), Nome($"{Data.Of(g).name}  <color=#ffb08f>{ho:0} di {serve:0}</color>", testo + "." + (livello > Nave.level ? $" La lavorazione si costruisce dal livello {livello}." : "")),
+                ricerca == null ? null : B("bruma-piano", () => { via(); Chiudi(); s.Cerca(ricerca); s.mancante = g; }, T("Trova")).Guida("manca trova")).Chiave("manca" + g);
+        }
+        Nodo MancaOro(double serve) => D("bruma-voce", I("gold", 40), Nome($"Oro  <color=#ffb08f>{Soldi(Nave.gold)} di {Prezzo(serve)}</color>", "Lo portano le rotte, le merci vendute e le navi affondate."));
 
         (string testo, Ricerca ricerca) Dove(Good g)
         {
@@ -706,6 +711,9 @@ namespace Arrg.Gioco
             var cerca = new Ricerca { merce = g };
             var pronti = tutti.Where(d => d.stock > 0 && d.port.id != gioco.Port?.id).ToList();
             if (pronti.Count > 0) return ("In magazzino: " + Elencati(pronti.Select(d => $"{d.stock:0} a {d.port.name}").ToList()), cerca);
+            var vende = tutti.Where(d => d.port.id != gioco.Counter?.id && Market.ByLot(d.port, g) && Market.RoomToBuy(d.port) >= Data.Of(g).size).Select(d => d.port).OrderBy(p => Market.CostAt(p, g, p.stall.bought)).Take(3).ToList();
+            if (vende.Count > 0) return ("Si compra a: " + Elencati(vende.Select(p => $"{p.name}{(p.owner == Owner.Enemy ? ", nemico," : "")} per {Decimale(Market.CostAt(p, g, p.stall.bought))} oro l'una").ToList()), cerca);
+            if (gioco.Counter is Port banco && Market.ByLot(banco, g)) return ($"La vendono anche qui, nel Negozio, per {Decimale(Market.CostAt(banco, g, banco.stall.bought))} oro l'una", cerca);
             var chi = tutti.Where(d => d.makes).Select(d => d.port).ToList();
             var miei = chi.Where(p => p.owner == Owner.Player).ToList();
             if (miei.Count > 0) return ($"Porti tuoi che ne fanno o possono farne: {Elencati(miei.Select(p => p.name).ToList())}{(miei.Any(p => !DaCostruire(p, g)) ? "" : ". La lavorazione va ancora acquistata: tocca Trova e ti ci porto")}", cerca);

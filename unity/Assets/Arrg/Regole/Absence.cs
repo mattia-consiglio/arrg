@@ -101,8 +101,11 @@ namespace Arrg.Regole
                 world.time += step;
                 foreach (var port in world.ports)
                     if (sea != 0 && port.sea != sea) continue;
-                    else if (port.owner == Owner.Player) RunPort(port, step);
-                    else Smuggling.Calm(port, step);
+                    else
+                    {
+                        if (port.owner == Owner.Player) RunPort(port, step); else Smuggling.Calm(port, step);
+                        Market.Calm(port, step);
+                    }
                 fleet.AwayStep(step, trips, routes, sea == 0, report);
                 if (sea != 0) continue;
                 if (captain != null)

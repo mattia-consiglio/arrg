@@ -64,6 +64,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .stato > .foglio { flex-direction: column; align-items: stretch; padding: 6px 8px; margin: 0; background-color: rgba(243, 228, 193, 0.94); border-color: #6b3f1d; border-bottom-width: 2px; }
 .stato > .foglio > * { margin-bottom: 3px; }
 .stato > .foglio Label { -unity-font-style: normal; font-size: 13px; }
+.stato > .foglio .tocca-oro, .stato > .foglio .tocca-oro:hover { flex-direction: row; align-items: center; min-height: 24px; padding: 1px 8px 1px 4px; margin: 0 7px 0 0; border-width: 1.5px; border-bottom-width: 2px; border-color: #b8862b; border-radius: 12px; background-color: #fff3cc; }
 .livello { background-color: var(--rosso); border-radius: 7px; padding: 5px 7px; margin-right: 6px; }
 .stato > .foglio .livello { color: #fff1c9; -unity-font-style: bold; }
 .numeri { flex-wrap: wrap; }
@@ -447,6 +448,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .bruma-oro > Label { margin-left: 10px; }
 .bruma-testi .bruma-oro > Label { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); font-size: 42px; color: #ffc766; }
 .in-piedi .bruma-testi .bruma-oro > Label, .computer .bruma-testi .bruma-oro > Label { font-size: 56px; }
+.bruma-testi .bruma-oro.piccola > Label, .in-piedi .bruma-testi .bruma-oro.piccola > Label, .computer .bruma-testi .bruma-oro.piccola > Label { font-size: 28px; }
 .bruma-merci { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; }
 .bruma-merci > * { margin: 3px 12px; }
 .bruma-merce { flex-direction: row; align-items: center; }

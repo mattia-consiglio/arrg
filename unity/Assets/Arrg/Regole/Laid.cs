@@ -106,7 +106,7 @@ namespace Arrg.Regole
         public bool Mend(int shipId)
         {
             var laid = LaidBy(shipId);
-            if (laid == null || CanMend(laid.ship) != MendProblem.None || !Settle(MendQuote(laid.ship), OwnPorts)) return false;
+            if (laid == null || CanMend(laid.ship) != MendProblem.None || !Settle(MendQuote(laid.ship), OwnPorts, "riparazioni")) return false;
             var route = world.RouteOf(shipId);
             if (route != null) route.losses = 0;
             else if (laid.ship.post?.kind == PostKind.Guard && world.PortBy(laid.ship.post.id) is Port guarded) guarded.garrison.losses = 0;
@@ -156,6 +156,7 @@ namespace Arrg.Regole
             var player = Player;
             if (laid == null || player == null) return false;
             player.gold += LaidWorth(laid.ship);
+            Book("navi vendute", LaidWorth(laid.ship));
             world.events.Add(new GameEvent(EventType.ShipSold) { gold = LaidWorth(laid.ship), portId = laid.portId });
             world.laid.Remove(laid);
             var route = world.RouteOf(shipId);

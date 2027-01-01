@@ -397,7 +397,7 @@ namespace Arrg.Regole
             if (gold == 0) return;
             route.earned += gold;
             var captain = game.Captain;
-            if (captain != null) captain.gold += gold;
+            if (captain != null) { captain.gold += gold; game.Book("casse", Math.Min(chests, gold)); game.Book("rotte", Math.Max(0, gold - chests)); }
             game.world.events.Add(new GameEvent(EventType.Sold) { gold = gold, flag = chests > gold / 2, portId = port.id, at = ship });
         }
 
@@ -440,7 +440,7 @@ namespace Arrg.Regole
             }
             // Una nave che non ha trattato niente è solo di passaggio.
             if (bought == 0 && earned == 0) return;
-            if (captain != null) captain.gold -= paid;
+            if (captain != null) { captain.gold -= paid; game.Book("merci delle rotte", -paid); }
             if (game.Random() < Smuggling.RiskOf(Smuggling.NoticeOf(port), Seas.NightIn(world.time, Seas.In(world, port.dock).Rule)))
             {
                 var lost = Progress.CargoUsed(ship.cargo);
@@ -452,7 +452,7 @@ namespace Arrg.Regole
                 Depart(route, ship);
                 return;
             }
-            if (captain != null) captain.gold += earned;
+            if (captain != null) { captain.gold += earned; game.Book("rotte", earned); }
             route.earned += earned - paid;
             var before = Smuggling.StandingOf(port);
             Smuggling.Reward(contact);

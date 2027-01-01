@@ -421,6 +421,11 @@ namespace Arrg.Regole
         public static double TradeCost(Goods trade, Port port)
         {
             var sum = 0.0;
+            if (Data.Gentle && port != null)
+            {
+                foreach (var id in Data.AllGoods) if (trade[id] < 0) sum += trade[id] * Market.PriceAt(port, id);
+                return Math.Ceiling(sum + Market.Cost(trade, port) - 1e-9);
+            }
             foreach (var id in Data.AllGoods) sum += trade[id] * (trade[id] < 0 ? SellPrice(id, port) : PriceOf(id, port));
             return Math.Ceiling(sum);
         }
@@ -433,7 +438,8 @@ namespace Arrg.Regole
             return sum;
         }
 
-        public static bool CanTrade(Ship ship, Goods trade, Port port)
+        /// <param name="store">Ciò che si compra va nel magazzino del porto invece che a bordo.</param>
+        public static bool CanTrade(Ship ship, Goods trade, Port port, bool store = false)
         {
             foreach (var id in Data.AllGoods)
             {
@@ -442,27 +448,34 @@ namespace Arrg.Regole
                 if (!(n > 0 ? SellsHere(port, id) : BuysHere(port, id)) || n != Math.Floor(n) || n < -UnitsOf(ship.cargo, id)) return false;
             }
             // Le palle in vendita sono poche.
-            if (port != null && trade[Good.Ball] > Math.Floor(port.shelf)) return false;
+            if (port != null && !Market.Hostile(port) && trade[Good.Ball] > Math.Floor(port.shelf)) return false;
+            if (Data.Gentle && port != null && !Market.Fits(trade, port)) return false;
+            if (store)
+            {
+                var need = 0.0;
+                foreach (var id in Data.AllGoods) need += Math.Max(0, trade[id]) * Data.Of(id).size;
+                return need <= Production.StoreSpace(port) + 1e-6 && TradeCost(trade, port) <= ship.gold;
+            }
             var used = UsedAfter(ship.cargo, trade);
             // Una stiva già troppo piena si può sempre alleggerire.
             return (used <= CargoUsed(ship.cargo) || used <= Data.StatsFor(ship).hold) && TradeCost(trade, port) <= ship.gold;
         }
 
         /// <summary>Vero se il porto ha quella merce da vendere, o la vuole comprare.</summary>
-        public static bool SellsHere(Port port, Good id) => port?.sells?[(int)id] ?? Data.IsSold(id);
-        public static bool BuysHere(Port port, Good id) => port?.buys?[(int)id] ?? true;
+        public static bool SellsHere(Port port, Good id) => Data.Gentle && port?.sells != null ? Market.Sells(port, id) : port?.sells?[(int)id] ?? Data.IsSold(id);
+        public static bool BuysHere(Port port, Good id) => Data.Gentle && port?.buys != null ? Market.Buys(port, id) : port?.buys?[(int)id] ?? true;
 
         /// <summary>Il massimo che si può comprare di una merce senza toccare il resto dello scambio.</summary>
-        public static double MostOf(Good id, Ship ship, Goods trade, Port port)
+        public static double MostOf(Good id, Ship ship, Goods trade, Port port, bool store = false)
         {
             var low = trade[id];
-            var high = Math.Max(low, Math.Ceiling(Data.StatsFor(ship).hold / Data.Of(id).size));
+            var high = Math.Max(low, Math.Ceiling((store ? Production.StoreSize(port) : Data.StatsFor(ship).hold) / Data.Of(id).size));
             var trial = trade.Copy();
             while (low < high)
             {
                 var middle = Math.Ceiling((low + high) / 2);
                 trial[id] = middle;
-                if (CanTrade(ship, trial, port)) low = middle;
+                if (CanTrade(ship, trial, port, store)) low = middle;
                 else high = middle - 1;
             }
             return low;
@@ -483,7 +496,7 @@ namespace Arrg.Regole
             for (var m = minutes; m > 0; m--)
             {
                 var trade = new Goods();
-                foreach (var id in Data.Supplies) trade[id] = Math.Max(0, Math.Ceiling(SupplyUse(ship.level, id) * m - SupplyLeft(ship.cargo, id)));
+                foreach (var id in Data.Supplies) if (SellsHere(port, id)) trade[id] = Math.Max(0, Math.Ceiling(SupplyUse(ship.level, id) * m - SupplyLeft(ship.cargo, id)));
                 if (CanTrade(ship, trade, port)) return trade;
             }
             return new Goods();
@@ -506,7 +519,8 @@ namespace Arrg.Regole
         public static double ShipWorth(Category kind, int level)
         {
             var price = PaidFor(kind, 1);
-            return M.Round(price + (PaidFor(kind, level) - price) * Data.SellShare);
+            // Solo l'oro davvero speso: il resto erano assi, che ora si comprano, e rivendere non deve dare un guadagno.
+            return M.Round((Data.Gentle ? M.Round(price * Data.Labour) : price) + (PaidFor(kind, level) - price) * Data.SellShare);
         }
         /// <summary>Cambiare tipo tiene il livello e costa un terzo della nave nuova.</summary>
         public static double RefitCost(Category kind, int level) => M.Round(PaidFor(kind, level) / 3);

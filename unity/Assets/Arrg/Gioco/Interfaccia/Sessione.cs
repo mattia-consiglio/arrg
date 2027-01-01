@@ -389,7 +389,7 @@ namespace Arrg.Gioco
             if (conto.Ready && (gioco.Player?.gold ?? 0) >= conto.cost) act();
             else manca = conto;
         }
-        public bool Scambia(Goods g) => Fatto(gioco.Trade(g));
+        public bool Scambia(Goods g, bool magazzino = false) => Fatto(gioco.Trade(g, magazzino));
         public void Sacrifica(Good g, double quante) => Fatto(gioco.Scrap(g, quante));
         public void Strappa(bool si) => Fatto(gioco.Strip(si));
         public void Preferisci(Good? palle) { gioco.Prefer(palle); Salva(); }

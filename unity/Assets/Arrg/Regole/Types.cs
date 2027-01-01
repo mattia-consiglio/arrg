@@ -390,6 +390,8 @@ namespace Arrg.Regole
         public Garrison garrison = new Garrison();
         /// <summary>I rapporti di contrabbando, finché il porto è nemico.</summary>
         public Contact contact = new Contact();
+        /// <summary>Ciò che il giocatore ha trattato qui di persona.</summary>
+        public Stall stall = new Stall();
         /// <summary>Quanto rende in più un porto conquistato dove il giocatore era già conosciuto: 1 è normale.</summary>
         public double welcome = 1;
 
@@ -405,6 +407,7 @@ namespace Arrg.Regole
             next.garrison = garrison.Copy();
             next.prices = prices.Copy();
             next.contact = contact.Copy();
+            next.stall = stall.Copy();
             return next;
         }
     }
@@ -589,6 +592,7 @@ namespace Arrg.Regole
         public List<Ship> ships = new List<Ship>();
         /// <summary>Le navi della flotta abbattute, da riparare.</summary>
         public List<Laid> laid = new List<Laid>();
+        public Ledger ledger = new Ledger();
         public List<Shot> shots = new List<Shot>();
         public List<Barrel> barrels = new List<Barrel>();
         public List<Route> routes = new List<Route>();

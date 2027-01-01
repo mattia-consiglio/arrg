@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Arrg.Regole;
+using UnityEngine;
 using static Arrg.Gioco.Ui;
 using static Arrg.Gioco.Pezzi;
 
@@ -12,9 +13,12 @@ namespace Arrg.Gioco
     {
         /// <summary>Lo scambio che si sta preparando al negozio.</summary>
         Goods scambio;
+        /// <summary>Ciò che si compra va nel magazzino del porto, non a bordo.</summary>
+        bool inMagazzino;
 
         Nodo SchedaPorto(Port p)
         {
+            if (p.owner == Owner.Enemy) return PortoNemico(p);
             var qui = gioco.Port == p;
             var mostra = qui || sezione <= Sezione.Navi ? sezione : Sezione.Porto;
             var voci = new List<(Sezione, string, string)> { (Sezione.Porto, "Porto", "port"), (Sezione.Navi, "Navi", "ship") };
@@ -212,11 +216,12 @@ namespace Arrg.Gioco
             void Metti(Good g, double quanto)
             {
                 var ora = scambio ??= new Goods();
-                ora[g] = Math.Max(-Progress.UnitsOf(io.cargo, g), Math.Min(Progress.MostOf(g, io, ora, p), quanto));
+                ora[g] = Math.Max(-Progress.UnitsOf(io.cargo, g), Math.Min(Progress.MostOf(g, io, ora, p, inMagazzino), quanto));
             }
             var troppa = DaVendere(io, t);
             yield return D("riga", I("hold", 26), Stiva(io.cargo, stiva, t), T($"{Progress.UsedAfter(io.cargo, t):0}/{Capienza(stiva)}"));
             yield return T("Con + compri, con − vendi quello che hai a bordo. Poi conferma.", "nota");
+            yield return D("riga", T("Gli acquisti vanno", "cresce"), Scelta(inMagazzino, x => { inMagazzino = x; scambio = null; }, (false, "A bordo"), (true, "In magazzino")));
             var rifiutate = Data.AllGoods.Where(g => io.cargo[g] >= 1 && !Progress.BuysHere(p, g)).ToList();
             if (rifiutate.Count > 0)
                 yield return T("Questo porto non compra: " + string.Join(", ", rifiutate.Select(g =>
@@ -228,23 +233,120 @@ namespace Arrg.Gioco
             yield return D("riga", T("Palle di cannone", "capo cresce"), Bottone(null, "Scegli quali usare", () => Apri(Pannello.Munizioni)));
             var merci = Data.AllGoods.Where(g => Progress.SellsHere(p, g) || io.cargo[g] > 0 && Progress.BuysHere(p, g)).OrderByDescending(Ammo.Is).ToList();
             if (!merci.Any(Ammo.Is)) yield return T("Questo porto non ne vende.", "nota");
+            var partite = Partite(p, t);
             foreach (var g in merci)
             {
-                var ha = Progress.UnitsOf(io.cargo, g);
-                var ora = ha + t[g];
-                var massimo = Progress.MostOf(g, io, t, p);
-                var q = Qualita(p.quality?[(int)g] ?? 1);
                 if (!Ammo.Is(g) && g == merci.FirstOrDefault(x => !Ammo.Is(x))) yield return T("Provviste e merci", "capo");
-                var spazio = stiva < Data.EndlessHold ? stiva : Math.Max(1, ha + massimo);
-                yield return D("voce merci", I(Ic(g), 34),
-                    Nome(Pezzi.Nome(g), (Progress.SellsHere(p, g) ? $"compri a {Decimale(Progress.PriceOf(g, p))}{(g == Good.Ball ? $", ne restano {Intero(p.shelf)}" : "")}, " : "") + $"vendi a {Decimale(Progress.SellPrice(g, p))}{(q != null ? $", qualità {q}" : "")}{(Data.Of(g).size > 1 ? $", occupa {Decimale(Data.Of(g).size)}" : "")}"),
-                    D("riga stretta", Passo("−", ora <= 0, n => Metti(g, (scambio?[g] ?? 0) - n)).Guida("vendi", g == troppa),
-                        D("quantita", T($"{ora:0}", "forte"), D("tacche", D("piena").Stile(x => { x.width = UnityEngine.UIElements.Length.Percent((float)Math.Min(100, ora / spazio * 100)); x.backgroundColor = Tinte.Di(g); })), T(t[g] != 0 ? $"{(t[g] > 0 ? "+" : "−")}{Math.Abs(t[g]):0}" : $"fino a {ha + massimo:0}", "piccolo")),
-                        Passo("+", t[g] >= massimo, n => Metti(g, (scambio?[g] ?? 0) + n)),
-                        Bottone(null, "Max", () => Metti(g, massimo), false, t[g] >= massimo), Bottone(null, "Vendi tutto", () => Metti(g, -ha), false, ora <= 0))).Chiave("n" + g);
+                if (partite != null && g == merci.FirstOrDefault(x => Market.ByLot(p, x))) yield return partite;
+                yield return VoceMerce(p, g, io, t, g == troppa, inMagazzino, Metti);
             }
             var altre = Data.AllGoods.Where(g => io.cargo[g] > 0 && !Data.Supplies.Contains(g) && Progress.BuysHere(p, g)).ToList();
             if (altre.Count > 0) yield return D("riga azioni", Bottone(null, "Vendi tutto il carico", () => { foreach (var g in altre) Metti(g, -Progress.UnitsOf(io.cargo, g)); }));
+        }
+
+        /// <summary>Una merce del negozio: quanta se ne ha, e i pulsanti per comprarla e venderla.</summary>
+        Nodo VoceMerce(Port p, Good g, Ship io, Goods t, bool troppa, bool magazzino, Action<Good, double> Metti)
+        {
+            var stiva = Data.StatsFor(io).hold;
+            var ha = Progress.UnitsOf(io.cargo, g);
+            var ora = ha + t[g];
+            var massimo = Progress.MostOf(g, io, t, p, magazzino);
+            var q = Qualita(p.quality?[(int)g] ?? 1);
+            var spazio = stiva < Data.EndlessHold ? stiva : Math.Max(1, ha + massimo);
+            return D("voce merci", I(Ic(g), 34),
+                Nome(Pezzi.Nome(g), Prezzi(p, g, t, q)),
+                D("riga stretta", Passo("−", ora <= 0 || t[g] <= 0 && !Progress.BuysHere(p, g), n => Metti(g, (t[g]) - n)).Guida("vendi", troppa),
+                    D("quantita", T($"{ora:0}", "forte"), D("tacche", D("piena").Stile(x => { x.width = UnityEngine.UIElements.Length.Percent((float)Math.Min(100, ora / spazio * 100)); x.backgroundColor = Tinte.Di(g); })), T(t[g] != 0 ? $"{(t[g] > 0 ? "+" : "−")}{Math.Abs(t[g]):0}" : $"fino a {ha + massimo:0}", "piccolo")),
+                    Passo("+", t[g] >= massimo, n => Metti(g, (t[g]) + n)),
+                    Bottone(null, "Max", () => Metti(g, massimo), false, t[g] >= massimo), Progress.BuysHere(p, g) ? Bottone(null, "Vendi tutto", () => Metti(g, -ha), false, ora <= 0) : null)).Chiave("n" + g);
+        }
+
+        /// <summary>A quanto si compra e si vende, e di quanto si allontana dal prezzo normale.</summary>
+        string Prezzi(Port p, Good g, Goods t, string qualita)
+        {
+            var nemico = Market.Hostile(p);
+            string Scarto(double prezzo, double normale) => nemico || Math.Abs(prezzo / normale - 1) > .005 ? $" ({(prezzo < normale ? "−" : "+")}{Cento(Math.Abs(prezzo / normale - 1))})" : "";
+            var parti = new List<string>();
+            if (Progress.SellsHere(p, g))
+            {
+                var costo = Market.CostAt(p, g, p.stall.bought + Market.Loads(t, p).bought);
+                parti.Add($"compri a {Decimale(costo)}{Scarto(costo, Progress.PriceOf(g, p))}{(g == Good.Ball && !nemico ? $", ne restano {Intero(p.shelf)}" : "")}");
+            }
+            if (Progress.BuysHere(p, g)) parti.Add($"vendi a {Decimale(Market.PriceAt(p, g))}{(nemico ? Scarto(Market.PriceAt(p, g), Progress.SellPrice(g, p)) : "")}{(qualita != null ? $", qualità {qualita}" : "")}");
+            if (Data.Of(g).size > 1) parti.Add($"occupa {Decimale(Data.Of(g).size)}");
+            if (Servono.Contains(g) && Progress.SellsHere(p, g)) parti.Add("<color=#2c6b2f>ti serve per un miglioramento</color>");
+            return string.Join(", ", parti);
+        }
+
+        /// <summary>Le merci che mancano per un miglioramento già permesso dal livello.</summary>
+        HashSet<Good> Servono
+        {
+            get
+            {
+                if (Time.frameCount == servonoDi) return servono;
+                servonoDi = Time.frameCount;
+                servono.Clear();
+                var miei = gioco.OwnPorts;
+                void Conta(Bill b) { foreach (var m in b.materials) if (m.need > Materials.StoredIn(miei, m.good) + Progress.UnitsOf(Nave.cargo, m.good)) servono.Add(m.good); }
+                foreach (var p in miei)
+                    foreach (var id in new[] { WorksId.Store, WorksId.Work, WorksId.Step, WorksId.Tower })
+                        if (!(id == WorksId.Work && Production.OutputOf(p) == null || id == WorksId.Step && p.step == null || Production.WorksLevel(id, p) > Nave.level || Production.NeedsTower(id, p))) Conta(gioco.WorksQuote(id, p));
+                foreach (GearId id in Enum.GetValues(typeof(GearId))) if (!gioco.GearLocked(id) && Nave.gear[(int)id] < Nave.level) Conta(gioco.GearQuote(id));
+                foreach (var n in mondo.ships) if (n.owner == Owner.Player && n.id != mondo.playerId && n.category != Category.Tower && n.level < Nave.level) Conta(gioco.ShipQuote(n));
+                foreach (var l in mondo.laid) Conta(gioco.MendQuote(l.ship));
+                return servono;
+            }
+        }
+        readonly HashSet<Good> servono = new HashSet<Good>();
+        int servonoDi = -1;
+
+        /// <summary>Quanta merce resta a questo prezzo, e quando il porto si rifornisce.</summary>
+        Nodo Partite(Port p, Goods t)
+        {
+            if (!Data.AllGoods.Any(g => Market.ByLot(p, g))) return null;
+            var usati = p.stall.bought + Market.Loads(t, p).bought;
+            var lotto = Market.LotOf(p);
+            var quale = Market.LotAt(p, usati);
+            var restano = Math.Max(0, (quale + 1) * lotto - usati);
+            var fra = p.stall.bought > 0 ? $" Tra {Orologio(p.stall.bought / lotto * Smuggling.Renewal)} torna al prezzo più basso." : "";
+            return T($"{(Market.Hostile(p) ? "" : "Ciò che si produce qui lo vendono anche altri mercanti: non si toglie dal tuo magazzino. ")}{(usati >= lotto * Market.Lots - .01 ? "Per ora non ne hanno più." : $"A questo prezzo {(restano < 1.5 ? "resta 1 posto" : $"restano {Math.Floor(restano):0} posti")} di stiva{(quale < Market.Lots - 1 ? ", poi costa il 25% in più" : ", gli ultimi")}.")}{fra}", "nota");
+        }
+
+        // --- Porti nemici ---
+
+        /// <summary>Il mercato nascosto di un porto nemico: si compra ciò che produce, si vende ciò che gli serve.</summary>
+        Nodo PortoNemico(Port p) => Scheda(p.name, Chiudi, Oro(Nave.gold), null, Tutti(Sottobanco(p))).Piede(PiedeNegozio(p)).Chiave("nemico" + p.id);
+
+        IEnumerable<Nodo> Sottobanco(Port p)
+        {
+            var io = gioco.Player;
+            var t = scambio ?? new Goods();
+            var stiva = Data.StatsFor(io).hold;
+            void Metti(Good g, double quanto)
+            {
+                var ora = scambio ??= new Goods();
+                var posto = Math.Floor((Market.RoomToSell(p) - Market.Loads(ora, p).sold) / Data.Of(g).size + 1e-6) - Math.Min(0, ora[g]);
+                var bordo = Progress.BuysHere(p, g) ? Math.Min(Progress.UnitsOf(io.cargo, g), Math.Max(0, posto)) : 0;
+                ora[g] = Math.Max(-bordo, Math.Min(Progress.MostOf(g, io, ora, p), quanto));
+            }
+            yield return D("riga", I("hold", 26), Stiva(io.cargo, stiva, t), T($"{Progress.UsedAfter(io.cargo, t):0}/{Capienza(stiva)}"));
+            yield return T("Contrabbando: il porto è nemico, compri e vendi di nascosto a prezzi peggiori che nei tuoi. Nessuno ti scopre.", "nota");
+            yield return T("Vendono", "capo");
+            yield return Partite(p, t);
+            foreach (var g in Data.AllGoods.Where(g => Progress.SellsHere(p, g)).OrderByDescending(g => Market.ByLot(p, g))) yield return VoceMerce(p, g, io, t, false, false, Metti);
+            yield return T("Comprano", "capo");
+            var posti = Math.Max(0, Market.RoomToSell(p) - Market.Loads(t, p).sold);
+            yield return T($"Possono comprarti ancora {Math.Floor(posti + 1e-6):0} posti di merce.{(p.stall.sold > 0 ? $" Tra {Orologio(p.stall.sold / Market.LotOf(p) * Smuggling.Renewal)} di nuovo tutti." : "")}", "nota");
+            var vuole = Data.AllGoods.Where(g => Progress.BuysHere(p, g)).ToList();
+            var ho = vuole.Where(g => io.cargo[g] > 0).ToList();
+            foreach (var g in ho) yield return VoceMerce(p, g, io, t, false, false, Metti);
+            var altre = Note(vuole.Where(g => !ho.Contains(g) && !Data.Of(g).rare && !Ammo.Is(g)));
+            if (altre.Count > 0) yield return T($"{(ho.Count == 0 ? "A bordo non hai niente che interessi. " : "")}Cercano anche {Elencati(altre.Select(g => $"{Piccolo(g)} a {Decimale(Market.PriceAt(p, g))}").ToList())}.", "nota");
+            var ora_ = Smuggling.StandingOf(p);
+            var poi = Smuggling.NextStanding(p);
+            var manca = poi == null ? 0 : poi.from - p.contact.trust - p.stall.spill;
+            yield return D("riquadro", T("Fiducia: " + ora_.name, "forte"), T(poi == null ? "È il massimo. Se conquisti il porto, produrrà il 10% in più." : $"Per diventare {poi.name} tratta ancora {Math.Ceiling(manca * Market.LotOf(p) - 1e-6):0} posti di merce, oppure manda i mercantili. Poi compri a +{Cento(poi.markup)} e vendi a −{Cento(poi.discount)}.", "piccolo"),
+                T("Se attacchi questo porto la fiducia si azzera.", "piccolo"));
         }
 
         /// <summary>Il dito che insegna indica cosa vendere solo finché serve posto per un premio.</summary>
@@ -259,9 +361,9 @@ namespace Arrg.Gioco
             var costo = Progress.TradeCost(t, p);
             var toccato = Data.AllGoods.Any(g => t[g] != 0);
             return Tutti(
-                D("piede-fila", I("clock", 26), T("Viveri per"), Tutti(new[] { 10, 20, 30 }.Select(m => Bottone(null, m + " min", () => scambio = Progress.ProvisionsFor(m, io, p)).Classe("tempo")))),
+                D("piede-fila", I("clock", 26), T("Viveri per"), Tutti(new[] { 10, 20, 30 }.Select(m => Bottone(null, m + " min", () => { inMagazzino = false; scambio = Progress.ProvisionsFor(m, io, p); }).Classe("tempo")))),
                 D("piede-fila", Quadro("undo", () => scambio = null, spento: !toccato),
-                    B("conferma", () => { if (s.Scambia(t)) scambio = null; }, T("Conferma"), toccato ? I("gold", 24) : null, toccato ? T(costo > 0 ? $"−{Prezzo(costo)}" : $"+{Soldi(-costo)}") : null).Spento(!toccato || !Progress.CanTrade(io, t, p))
+                    B("conferma", () => { if (s.Scambia(t, inMagazzino && gioco.Port != null)) scambio = null; }, T("Conferma"), toccato ? I("gold", 24) : null, toccato ? T(costo > 0 ? $"−{Prezzo(costo)}" : $"+{Soldi(-costo)}") : null).Spento(!toccato || !Progress.CanTrade(io, t, p, inMagazzino && gioco.Port != null))
                         .Guida("vendi conferma", PostoPerIlPremio != null && DaVendere(io, t) == null && toccato)));
         }
 

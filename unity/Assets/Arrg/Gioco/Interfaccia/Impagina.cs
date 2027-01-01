@@ -15,7 +15,7 @@ namespace Arrg.Gioco
         /// <summary>I pannelli da guardare con la partita di adesso.</summary>
         public IEnumerable<(string nome, Action apri)> DaImpaginare()
         {
-            foreach (var n in new[] { "nave", "flotta.mercantili", "flotta.guerra", "flotta.porti", "flotta.mari", "porti", "missioni", "munizioni", "impostazioni", "impostazioni.avanzate", "rotta", "rotta.legno", "affare", "cerca", "cerca.navi", "lezione" })
+            foreach (var n in new[] { "nave", "flotta.mercantili", "flotta.guerra", "flotta.porti", "flotta.mari", "porti", "missioni", "munizioni", "spese", "impostazioni", "impostazioni.avanzate", "rotta", "rotta.legno", "affare", "cerca", "cerca.navi", "lezione" })
                 yield return (n, () => { Richiudi(); Prova(n); });
             foreach (var g in Data.AllGoods) yield return ("risorse " + g, () => { Richiudi(); Prova("flotta.risorse"); merce = g; });
             foreach (var p in mondo.ports.Where(p => p.owner == Owner.Player).ToList())
@@ -31,7 +31,7 @@ namespace Arrg.Gioco
         }
         /// <summary>Stringe apposta una ricetta: il controllo deve accorgersene, altrimenti non controlla niente.</summary>
         public void Rovina() { foreach (var fila in sotto.Query(className: "ricetta-fila").ToList()) foreach (var dose in fila.Children()) { dose.style.flexBasis = 44; dose.style.flexGrow = 0; dose.style.flexShrink = 0; } }
-        public void Richiudi() { Chiudi(); s.Riponi(); s.dialogo = null; s.lontano = null; }
+        public void Richiudi() { Chiudi(); spese = false; s.Riponi(); s.dialogo = null; s.lontano = null; }
 
         static bool SiVede(VisualElement e)
         {

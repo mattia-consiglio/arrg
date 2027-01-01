@@ -560,6 +560,7 @@ namespace Arrg.Regole
             var (cost, materials, missing, stores) = BillFor(job);
             if (captain == null || captain.gold < cost || missing.Count > 0) return;
             captain.gold -= cost;
+            game.Book(job.laid != null ? "riparazioni" : "flotta", -cost);
             foreach (var m in materials) Materials.TakeFrom(stores, m.good, m.amount);
             left = BuildSeconds;
             if (job.laid != null)

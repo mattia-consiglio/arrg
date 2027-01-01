@@ -594,6 +594,7 @@ namespace Arrg.Regole
             if (mission == null || player == null || Problem(mission).kind != ClaimProblem.None) return null;
             log.claimed.Add(id);
             player.gold += mission.reward.gold;
+            game.Book("missioni", mission.reward.gold);
             foreach (var (good, amount) in mission.reward.goods) player.cargo[good] += amount;
             if (mission.reward.gear != null) game.FitGear(mission.reward.gear.Value);
             return mission.reward;

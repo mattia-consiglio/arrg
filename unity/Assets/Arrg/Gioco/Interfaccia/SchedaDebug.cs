@@ -146,6 +146,15 @@ namespace Arrg.Gioco
 
         void Spara(int lato) { if (gioco.Broadside(lato)) Chiudi(); }
 
+        /// <summary>Da dove è arrivato l'oro e dove è andato, e quanto in un'ora di partita.</summary>
+        Nodo ContoOro()
+        {
+            var l = mondo.ledger;
+            var ore = Math.Max(1 / 60.0, (mondo.time - l.since) / 3600);
+            string Voci(System.Collections.Generic.SortedDictionary<string, double> v) => v.Count == 0 ? "niente" : string.Join(", ", v.OrderByDescending(x => x.Value).Select(x => $"{x.Key} {Soldi(x.Value)}"));
+            return D("voce", Nome($"Conto dell'oro in {Decimale(ore)} ore di partita", $"Arrivato {Soldi(l.got.Values.Sum())}, {Soldi(l.got.Values.Sum() / ore)} l'ora: {Voci(l.got)}.\nSpeso {Soldi(l.spent.Values.Sum())}: {Voci(l.spent)}."));
+        }
+
         Nodo[] Risorse_()
         {
             var t = gioco.Trials;
@@ -154,6 +163,7 @@ namespace Arrg.Gioco
                 Casella("Oro e merci fermi", "Ciò che spendi o consegni torna subito", t.goods, x => Aiuta(a => { a.goods = x; return a; })),
                 Casella("Provviste e palle ferme", "L'equipaggio non consuma e i cannoni non finiscono", t.supplies, x => Aiuta(a => { a.supplies = x; return a; })),
                 Casella("Stiva infinita", "Entra tutto", t.hold, x => Aiuta(a => { a.hold = x; return a; })),
+                ContoOro(),
                 D("voce a-capo", Nome("Oro", $"{Soldi(Nave.gold)} a bordo"), Tasti(Tasto("+1000", () => gioco.Grant(1000)), Tasto("+50 000", () => gioco.Grant(50000)))),
                 D("voce a-capo", Nome("Provviste e palle", "Fin dove entrano nella stiva"), Tasti(Tasto("Riempi", gioco.FillSupplies))),
             };

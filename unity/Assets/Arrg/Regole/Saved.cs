@@ -37,10 +37,11 @@ namespace Arrg.Regole
         /// <summary>La battaglia in corso, null se non si stava combattendo.</summary>
         public SavedBattle battle;
         public List<SavedLaid> laid = new List<SavedLaid>();
+        public Ledger ledger;
         /// <summary>Il posto, nell'elenco delle rotte, del mercantile a cui la nave faceva da scorta.</summary>
         public int? escorting;
     }
-    public sealed class SavedContact { public int id; public Contact contact; public double welcome = 1; }
+    public sealed class SavedContact { public int id; public Contact contact; public Stall stall = new Stall(); public double welcome = 1; }
     public sealed class SavedPlayer
     {
         public double x, z, heading, hp, gold, xp, mood;
