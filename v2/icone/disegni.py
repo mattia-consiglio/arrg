@@ -783,15 +783,21 @@ def glint(i, x, y, r):
 
 @icon('merci', 'Cannoni')
 def cannon(i):
-    # Due canne appena fuse, senza affusto, legate per il viaggio.
-    for a, seed in ((-45, 4), (45, 6)):
-        with i.at(rot=a):
-            i.add(i.circle(50, 97, 6), iron(seed), 'round', 6)
-            i.add(i.path('M41 0 H59 L62 60 V92 H38 V60 Z'), iron(seed, 0.15), ('lathe', 'y', 50), tall=0.9)
-            for y, w, h in ((-3, 24, 8), (56, 28, 6), (87, 29, 7)):
-                i.add(i.rect(50 - w / 2, y, w, h, 2), iron(seed + 1), ('lathe', 'y', 50), line=0.8)
-    for q in (-6, 1, 8):
-        rope(i, [(33, 50 + q), (50, 52 + q), (67, 50 + q)], 7)
+    # Di bronzo e con la ruota a raggi: la batteria navale è di ferro, sul suo carretto basso.
+    i.add(i.path('M50 54 L60 66 L20 95 Q8 101 3 93 Q0 86 10 82 Z'), wood(0x8a4a26, -35), 'round', 5, line=1.6)
+    with i.at(rot=-27, about=(44, 46)):
+        i.add(i.circle(-3, 46, 6.5), brass(5), 'round', 6, line=1.6)
+        i.add(i.path('M4 31 H40 L90 35 V57 L40 61 H4 Q0 46 4 31 Z'), brass(4), ('lathe', 'x', 46), tall=0.85, line=1.8)
+        for x, h, w in ((2, 35, 8), (37, 33, 7)):
+            i.add(i.rect(x, 46 - h / 2, w, h, 2.5), brass(6), ('lathe', 'x', 46), tall=0.85, line=1.2)
+        i.add(i.path('M84 31 Q92 28 97 29 V63 Q92 64 84 61 Z'), brass(6), ('lathe', 'x', 46), tall=0.85, line=1.5)
+        i.add(i.circle(97, 46, 8, 17), brass(7), 'round', 3, line=1.5)
+        i.add(i.circle(97.5, 46, 5, 11.5), plain(0x17120f, 0), 'flat', line=0)
+    for k in range(3):
+        with i.at(rot=k * 60 + 5, about=(44, 71)):
+            i.add(i.rect(41.5, 48, 5, 46), wood(OAK, 90), 'round', 2.5, line=1.1)
+    i.add(i.ring(44, 71, 23.5, 7.5), wood(0xa9642e, 0), 'round', 3.7, line=1.7)
+    i.add(i.circle(44, 71, 7), iron(3), 'round', 5, line=1.4)
 
 
 @icon('merci', 'Razioni da viaggio')
@@ -1072,14 +1078,21 @@ def ball(i):
 
 @icon('munizioni', 'Palla di legno e ferro')
 def bound(i):
-    i.add(i.circle(50, 50, 44), wood(0x9a6233, 20), 'round', 44, 0.85)
-    disc_ = i.circle(50, 50, 44)
-    for d in ('M10 30 Q50 44 90 30 V16 Q50 28 10 16 Z', 'M10 70 Q50 84 90 70 V84 Q50 98 10 84 Z'):
-        i.add(i.path(d) * disc_, iron(4, 0.25), 'round', 4)
-    rope(i, [(50, 4), (57, 50), (50, 96)], 9, disc_)
-    rope(i, [(4, 50), (50, 58), (96, 50)], 9, disc_)
-    i.add(i.circle(56, 57, 9), cloth(0xd9bd80), 'round', 6)
-    i.shade(i.ring(56, 57, 5, 1.2), 0.5, 0x5a3a18)
+    # Con una palla di ferro accanto: così si legge come munizione e non come un barile.
+    with i.at(-21, 1):
+        bound_ball(i)
+    cannonball(i, 77, 75, 21, 7)
+
+
+def bound_ball(i):
+    ball = i.circle(60, 40, 37)
+    i.add(ball, wood(0x8f5a30, -40), 'round', 37, 0.95, line=1.9, carve=[(sum(i.path(d, 1.4) for d in ('M28 22 Q52 40 62 76', 'M52 4 Q80 22 92 56')) * i.grow(ball, -2), 0.7)])
+    for d in ('M20 52 Q62 54 86 10', 'M36 8 Q74 24 78 74'):
+        i.add(i.path(d, 15, cap='butt') * i.grow(ball, 0.3), iron(4, 0), 'round', 5, line=1.3, hatch=False)
+    for x, y in ((34, 51), (82, 21), (46, 14), (78, 62)):
+        i.add(i.circle(x, y, 3) * ball, steel(5), 'round', 3, line=0.7)
+    i.add(i.circle(67, 36, 8), iron(6, 0), 'round', 6, line=1.3)
+    i.shine(i.circle(45, 26, 5), 0.6, spread=4)
 
 
 def rope(i, pts, w, clip=1):
@@ -1122,11 +1135,13 @@ def scrap_iron(i):
 
 @icon('munizioni', 'Schegge, legno e ferro')
 def scrap(i):
-    for x, y, r in ((50, 19, 19), (24, 72, 19), (76, 72, 19), (50, 76, 19)):
-        cannonball(i, x, y, r, x)
-    splinter(i, 34, 48, 50, 86, 16, 3)
-    splinter(i, 66, 50, -46, 86, 16, 5)
-    nail(i, 50, 64, 88, 84, 1.9)
+    # Schegge e chiodi a ventaglio dietro le palle: incrociati davanti sembravano un omino con l'elmo.
+    splinter(i, 20, 36, -24, 74, 17, 3)
+    splinter(i, 80, 36, 24, 74, 17, 5)
+    nail(i, 50, 34, 0, 66, 1.9)
+    for x, y in ((24, 77), (76, 77), (50, 74)):
+        cannonball(i, x, y, 21, x)
+
 
 # --- Mostri: di fronte e cattivi. Colori come nei modelli nuovi ---
 
