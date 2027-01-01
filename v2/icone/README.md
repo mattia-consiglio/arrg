@@ -1,6 +1,6 @@
 # Icone del gioco
 
-97 icone disegnate a mano, come su una vecchia mappa: contorno di penna, acquerello un po' fuori dalle righe, qualche tratteggio. Le usa la versione Unity; la versione browser continua a usare le sue.
+100 icone disegnate a mano, come su una vecchia mappa: contorno di penna, acquerello un po' fuori dalle righe, qualche tratteggio. Le usa la versione Unity; la versione browser continua a usare le sue.
 
 ![Prima e dopo](atlante/confronto.jpg)
 
@@ -21,6 +21,7 @@ I nomi sono quelli di `v2/src/ui/iconModels.ts`. I ritratti dei mostri sono `bea
 
 - `minus`, `follow` (segui con la vista), `trader` (mercantile, finora uguale a `ship`), `night` (la notte, finora mostrata con la perla `moon`), `camera` (modalità foto).
 - `scrap_wood` e `scrap_iron`: due munizioni che finora avevano la stessa icona. `scrap` resta quella generica.
+- `yard` (cantiere navale), `barrels` (barili in mare) e `shield` (porto protetto): nate nella versione Unity, stanno in fondo all'atlante.
 - `hand` e `pointer`: la mano e la freccia della guida, finora disegnate a parte. `pointer` punta in alto e si gira.
 
 ## Menu in basso
@@ -52,7 +53,7 @@ python prova.py prova.png center port      # solo alcune, grandi e piccole, sugl
 python atlante.py --singole 512 cartella   # un PNG per icona, alla misura voluta
 ```
 
-Su Linux skia chiede `libegl1` e `libgl1`. Una nuova icona è una funzione in fondo a `disegni.py`: così le altre non cambiano posto nell'atlante, che ne tiene 100.
+Su Linux skia chiede `libegl1` e `libgl1`. Una nuova icona è una funzione in fondo a `disegni.py`: così le altre non cambiano posto. L'atlante ne tiene 100 ed è pieno: per una in più va ingrandito.
 
 ## Regole dello stile
 

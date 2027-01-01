@@ -1413,3 +1413,39 @@ def camera(i):
     i.shade(i.circle(50, 57, 6), 0.6, 0x05101c)
     i.shine(i.path('M40.5 55 C41 50 45 47 49 46.5', 4), 0.85, spread=0.6)
     i.shine(i.circle(57, 63, 2.4), 0.5, 0x9fdcff, 0.6)
+
+
+# --- Aggiunte dalla versione Unity: nell'atlante stanno dopo quelle del menu (LAST in atlante.py) ---
+
+@icon('luoghi', 'Cantiere navale: qui si costruiscono navi')
+def yard(i):
+    for x in (17, 70):
+        i.add(i.poly((x + 2, 84), (x + 15, 84), (x + 20, 98), (x - 3, 98), r=0.6), wood(OAK, 0), 'round', 3)
+    # Le ordinate ancora scoperte, poi il fasciame.
+    for x in (15, 30, 45, 60, 75):
+        i.add(i.rect(x, 33, 9, 30, 1), wood(PALE, 90), 'round', 3, line=1.1)
+    side = i.path('M1 46 L13 44 L18 56 H82 L87 42 L99 38 C98 60 92 76 80 87 H20 C8 78 2 64 1 46 Z')
+    i.add(side, wood(0x8a5228, 0), 'round', 9, carve=[(i.path(f'M0 {y} H100', 1.5) * i.grow(side, -1), 0.7) for y in (67, 77)])
+    with i.at(7, -13, rot=40, scale=0.74):
+        i.add(i.path('M44 30 H56 L58 98 Q50 103 42 98 Z'), wood(0xc98a45, 90), 'round', 6, line=2)
+        i.add(i.path('M22 10 L30 6 H66 C78 6 88 14 93 27 C84 22 76 23 68 29 L64 33 H30 L22 29 Z'), steel(4), 'round', 7, line=2)
+        i.add(i.rect(13, 6, 12, 27, 3), steel(5), 'round', 4, line=2)
+
+
+@icon('luoghi', 'Barili in mare')
+def barrels(i):
+    body = i.path('M24 11 C14 32 12 70 24 91 Q50 102 76 91 C88 70 86 32 76 11 Z')
+    staves = sum(i.path(d, 1.5) for d in ('M37 20 C31 42 31 66 37 96', 'M50 21 V98', 'M63 20 C69 42 69 66 63 96'))
+    i.add(body, wood(0x9a5a2c, 90), 'round', 20, carve=[(staves * i.grow(body, -1), 0.7)])
+    for d in ('M19 27 Q50 39 81 27 L84 39 Q50 51 16 39 Z', 'M16 65 Q50 77 84 65 L81 77 Q50 89 19 77 Z'):
+        i.add(i.path(d) * i.grow(body, 0.6), iron(4, 0), 'round', 4, hatch=False)
+    i.add(i.circle(50, 11, 26.5, 8.5), wood(PALE, 0), 'round', 3)
+
+
+@icon('luoghi', 'Porto protetto')
+def shield(i):
+    whole = i.path(SHIELD)
+    i.add(whole, steel(5), 'round', 5)
+    i.add(i.grow(whole, -10), plain(0x2f6f9f, 0.3, vary=0), 'round', 6)
+    with i.at(0, -2, scale=0.56):
+        i.add(i.path('M8 54 L22 40 L40 58 L80 12 L94 25 L42 86 Z'), plain(CREAM, 0.3), 'round', 8, line=2.4, hatch=False)

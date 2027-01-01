@@ -21,13 +21,17 @@ SIZE = 192
 COLS = 10
 # Gli stessi soggetti del menu in basso: un disegno solo per tutti e due.
 SAME = {'center': 'menu_center', 'port': 'menu_port', 'map': 'menu_map', 'settings': 'menu_settings', 'route': 'menu_route', 'ship': 'menu_ship'}
+# In coda a tutte, nell'ordine in cui Unity le ha aggiunte.
+LAST = ('yard', 'barrels', 'shield')
 
 
 def listing():
     """Tutte le icone in ordine di posto: quelle del menu, disegnate a mano, stanno in coda."""
     from disegni import ICONS
     from menu import MENU
-    return [(n, g, l) for n, (_, g, l) in ICONS.items()] + [(n, 'menu', l) for n, (_, _, _, l) in MENU.items()]
+    drawn = [(n, g, l) for n, (_, g, l) in ICONS.items()]
+    return ([q for q in drawn if q[0] not in LAST] + [(n, 'menu', l) for n, (_, _, _, l) in MENU.items()]
+            + [q for q in drawn if q[0] in LAST])
 
 
 def draw(job):
