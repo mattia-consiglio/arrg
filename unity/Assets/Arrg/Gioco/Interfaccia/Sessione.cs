@@ -109,13 +109,15 @@ namespace Arrg.Gioco
                 case EventType.Collected: Dici($"+{Pezzi.Soldi(e.gold)} oro dalla cassa del porto"); break;
                 case EventType.Conquered: Dici($"Hai conquistato {e.port.name}!", 5); break;
                 case EventType.Sold: Dici(e.flag ? $"Raccolta arrivata a {NomePorto(e.portId)}: +{Pezzi.Soldi(e.gold)} oro, ora è tuo" : $"+{Pezzi.Soldi(e.gold)} oro da una rotta", e.flag ? 4 : 2.6f); break;
+                case EventType.Built when e.flag: Dici($"Riparata da sola: {(e.category == Category.Cargo ? "mercantile" : NomeDi(e.category).ToLower())}, a {NomePorto(e.portId)}", 4); break;
                 case EventType.Built: Dici($"Il cantiere ha varato {(e.category == Category.Cargo ? "un mercantile" : NomeDi(e.category).ToLower())} per {NomePorto(e.portId)}", 4); break;
-                case EventType.SuspendedRoute: Dici("Due navi perse di fila: ordine del cantiere sospeso per una rotta", 7); break;
-                case EventType.SuspendedGarrison: Dici($"Due navi perse di fila: ordine del cantiere sospeso per {NomePorto(e.portId)}", 7); break;
+                case EventType.SuspendedRoute: Dici("Mercantile abbattuto due volte di fila: la riparazione automatica è sospesa", 7); break;
+                case EventType.SuspendedGarrison: Dici($"Due navi abbattute di fila: la difesa fissa di {NomePorto(e.portId)} è sospesa", 7); break;
                 case EventType.ShipSold: Dici($"Nave venduta a {NomePorto(e.portId)}: +{Pezzi.Soldi(e.gold)} oro", 5); break;
                 case EventType.Raided: Dici("Un tuo mercantile è sotto attacco!", 4); break;
                 case EventType.Sunk when e.ship.owner == Owner.Player && e.ship.id != mondo.playerId:
-                    Dici(e.ship.category == Category.Tower ? "Una tua torre è distrutta" : e.ship.category == Category.Cargo ? "Un tuo mercantile è affondato" : $"{NomeDi(e.ship.category)} della tua flotta {(e.ship.category == Category.Ward ? "affondato" : "affondata")}", 5);
+                    if (gioco.LaidBy(e.ship.id) is Laid guasta) Dici($"{(e.ship.category == Category.Cargo ? "Un tuo mercantile è stato abbattuto" : $"{NomeDi(e.ship.category)} {(e.ship.category == Category.Ward ? "abbattuto" : "abbattuta")}")}: aspetta le riparazioni a {NomePorto(guasta.portId)}", 6);
+                    else Dici(e.ship.category == Category.Tower ? "Una tua torre è distrutta" : e.ship.category == Category.Cargo ? "Un tuo mercantile è affondato" : $"{NomeDi(e.ship.category)} della tua flotta {(e.ship.category == Category.Ward ? "affondato" : "affondata")}", 5);
                     break;
                 case EventType.Smuggled:
                     var dove = NomePorto(e.portId);
@@ -410,6 +412,9 @@ namespace Arrg.Gioco
         public void Scatta() => Fatto(gioco.Dash());
         public void Conquista() => Fatto(gioco.Conquer());
         public void Ripara() => Fatto(gioco.RepairNow());
+        public void Aggiusta(int id) { var n = gioco.LaidBy(id)?.ship; if (Fatto(gioco.Mend(id))) Dici(n.category == Category.Cargo ? "Mercantile riparato" : $"{NomeDi(n.category)}: di nuovo in mare", 4); }
+        public void AggiustaTutte() { var n = Fatto(gioco.MendAll()); if (n > 0) Dici(n == 1 ? "Una nave riparata" : $"{n} navi riparate", 4); }
+        public void VendiRotta(int id) => Fatto(gioco.SellLaid(id));
         public void Punti(StatPoints p) => Fatto(gioco.AssignPoints(p));
         public void Livello(int l) { if (Fatto(gioco.SetLevel(l))) Dici($"Ora sei al livello {l}"); }
         public void CompraGuerra(Category c)

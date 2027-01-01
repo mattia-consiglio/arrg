@@ -38,7 +38,9 @@ namespace Arrg.Gioco
                 foreach (var (n, v) in valori) testo = testo.Replace("{" + n + "}", v);
                 var chi = p["chi"].text;
                 // A chi gioca il personaggio parla guardandolo, se c'è il ritratto apposta.
+                // Il ritratto ha il nome, o solo la prima parola: la Vedova Scarlatta è "vedova".
                 var figura = chi.ToLowerInvariant();
+                if (!Personaggio.Esiste(figura)) figura = figura.Split(' ')[0];
                 if (p["verso"].text == "giocatore" && Personaggio.Esiste(figura + "fronte")) figura += "fronte";
                 return new Battuta(testo, chi, figura, p["lato"].text == "destra");
             }).ToArray();

@@ -161,11 +161,35 @@ namespace Arrg.Gioco
                 if (!acqua.Ricca) Prua(nave, m, lungo, largo * 2, dt); // con il mare ricco gli spruzzi li fa la scheda grafica
                 Lanterne(nave, modello, m, cielo);
             }
+            Guaste(dt, vista, folla, acqua, cielo, vivi);
             foreach (var id in moti.Keys.Where(id => !vivi.Contains(id)).ToList()) moti.Remove(id);
             Barili(vista, folla, segni, acqua, cielo);
             Colpi(segni, dt, vista.Mappa < .5f, vista.Campo);
             DisegnaAcidi();
             Affondano(dt, folla, acqua, cielo, vista.Mappa < .5f);
+        }
+
+        /// <summary>Le navi da riparare: ferme al porto, piegate su un fianco, con le vele sporche e un filo di fumo.</summary>
+        void Guaste(float dt, Vista vista, Folla folla, Acqua acqua, Cielo cielo, HashSet<int> vivi)
+        {
+            foreach (var l in gioco.world.laid)
+            {
+                var nave = l.ship;
+                vivi.Add(nave.id);
+                if (!moti.TryGetValue(nave.id, out var m)) moti[nave.id] = m = new Moto { fase = nave.id * 1.7f, rotta = (float)nave.heading, visibile = 1 };
+                var (modello, scala) = Scafo(nave);
+                if (modello == null) continue;
+                m.scala = scala *= vista.ScalaNavi;
+                var (lungo, largo) = Ingombro(nave, modello, scala);
+                acqua.Scafo(nave.At, nave.heading, lungo, largo, 0, m.fase % 20, 1 - vista.Mappa, 0);
+                var onda = ora * .9f + m.fase;
+                m.dove = Matrix4x4.TRS(Posto.Di(nave.At, Mathf.Sin(onda) * .08f - .15f), Posto.Giro(nave.heading, .05f + Mathf.Sin(onda * .8f) * .015f, .13f + Mathf.Sin(onda * .9f) * .02f), Vector3.one * scala);
+                var colori = ColoriDi(nave);
+                colori.vele = Posto.Lineare(0x6f6250);
+                folla.Aggiungi(modello, m.dove, scala, colori);
+                if (vista.Mappa > .5f || !vista.Inquadra(nave.At) || UnityEngine.Random.value >= dt * 2) continue;
+                effetti.Fumiga(m.dove.MultiplyPoint3x4(new Vector3(0, modello.ponte + .3f, 0)), .8f, false);
+            }
         }
 
         /// <summary>Chi si lancia contro la nave invece di restarle accanto.</summary>

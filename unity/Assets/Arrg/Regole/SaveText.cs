@@ -164,6 +164,13 @@ namespace Arrg.Regole
                     ("selling", Json.Of(r.selling)), ("level", Json.Of(r.level)), ("ship", r.ship == null ? Json.Null : Json.Map(("x", Json.Of(r.ship.x)), ("z", Json.Of(r.ship.z)), ("heading", Json.Of(r.ship.heading)), ("hp", Json.Of(r.ship.hp)),
                         ("level", Json.Of(r.ship.level)), ("points", Points(Data.PointsFor(Category.Cargo, r.ship.level))), ("gear", Numbers(gears, i => r.ship.gear[i])), ("cargo", Cargo(r.ship.cargo)), ("gold", Json.Of(r.ship.gold)))))))));
             if (g.escorting is int lead && lead >= 0) json.fields["escorting"] = Json.Of(lead);
+            if (g.laid.Count > 0)
+                json.fields["laid"] = Json.List(g.laid.Select(l =>
+                {
+                    var one = Json.Map(("category", Json.Of(categories[(int)l.category])), ("level", Json.Of(l.level)), ("port", Json.Of(l.portId)), ("route", Json.Of(l.route)), ("gear", Numbers(gears, i => l.gear[i])));
+                    if (l.post != null) one.fields["post"] = Place(l.post);
+                    return one;
+                }));
             if (g.battle != null) json.fields["battle"] = BattleOf(g.battle);
             if (g.study != null)
                 json.fields["study"] = Json.Map(("points", Json.Of(g.study.points)), ("reached", Json.Of(g.study.reached)), ("levels", Json.Map(g.study.levels.Select(l => (l.Key, Json.Of(l.Value))).ToArray())));
@@ -290,6 +297,12 @@ namespace Arrg.Regole
                     post = new Post((PostKind)Index(posts, s["post"]["kind"].text, 0), s["post"]["id"].Int()),
                 });
             }
+            foreach (var l in save["laid"].Items)
+                game.laid.Add(new SavedLaid
+                {
+                    category = (Category)Index(categories, l["category"].text, (int)Category.Ward), level = Math.Max(1, l["level"].Int(1)), portId = l["port"].Int(), route = l["route"].Int(-1), gear = Levels(gears, l["gear"], new int[4]),
+                    post = l["post"].IsNull ? null : new Post((PostKind)Index(posts, l["post"]["kind"].text, 0), l["post"]["id"].Int()),
+                });
             foreach (var b in save["wreck"].Items)
                 game.wreck.Add(new Barrel { own = true, x = b["x"].Number(), z = b["z"].Number(), life = b["life"].Number(), gold = b["gold"].Number(), good = GoodOf(b["good"]), amount = b["amount"].Number(), lesson = b["lesson"].Flag });
             foreach (var s in save["guards"].Items) game.guards.Add(new SavedGuard { x = s["x"].Number(), z = s["z"].Number(), port = s["port"].Int(), hp = s["hp"].number, left = s["left"].number });

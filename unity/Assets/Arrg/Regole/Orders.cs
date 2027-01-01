@@ -533,7 +533,7 @@ namespace Arrg.Regole
 
         /// <summary>Una nave da trasporto per ogni porto conquistato.</summary>
         public int FleetLimit => world.ports.Count(p => p.owner == Owner.Player);
-        public int Traders => world.routes.Count(r => fleet.ShipOf(r) != null);
+        public int Traders => world.routes.Count(r => fleet.ShipOf(r) != null) + world.laid.Count(l => l.ship.category == Category.Cargo);
         /// <summary>Chi può seguire il giocatore, più due navi per ogni porto.</summary>
         public int WarshipLimit => Data.FollowLimit(Player?.level ?? 1) + FleetLimit * 2;
 
@@ -541,7 +541,7 @@ namespace Arrg.Regole
         public Route BuyTrader()
         {
             var port = Port;
-            var route = world.routes.Find(r => fleet.ShipOf(r) == null);
+            var route = world.routes.Find(r => fleet.ShipOf(r) == null && LaidBy(r.shipId) == null);
             if (port == null || !port.shipyard || FleetLimit < 2 || Traders >= FleetLimit || !SettleHere(NewShipQuote(Category.Cargo))) return null;
             var ship = AddHelper(Category.Cargo, 1, port.dock);
             if (route == null) world.routes.Add(route = new Route { id = world.nextId++, stops = new List<Stop> { new Stop(port.id) } });
@@ -557,7 +557,7 @@ namespace Arrg.Regole
         public Ship BuyWarship(Category category)
         {
             var port = Port;
-            if (port == null || !port.shipyard || squadron.Ships.Count >= WarshipLimit || !SettleHere(NewShipQuote(category))) return null;
+            if (port == null || !port.shipyard || Warships >= WarshipLimit || !SettleHere(NewShipQuote(category))) return null;
             var ship = AddHelper(category, 1, OffDock(port, 14, 14));
             if (!squadron.Assign(ship, new Post(PostKind.Follow, 0)) && !squadron.Assign(ship, new Post(PostKind.Guard, port.id))) squadron.Reassign(ship);
             return ship;
@@ -683,7 +683,7 @@ namespace Arrg.Regole
             var ship = IdleShip(shipId);
             if (ship == null || Player == null || ship.category == category) return RefitProblem.Busy;
             if (category == Category.Cargo && Traders >= FleetLimit) return RefitProblem.Full;
-            if (ship.category == Category.Cargo && squadron.Ships.Count >= WarshipLimit) return RefitProblem.Full;
+            if (ship.category == Category.Cargo && Warships >= WarshipLimit) return RefitProblem.Full;
             return Player.gold < Progress.RefitCost(category, ship.level) ? RefitProblem.Gold : RefitProblem.None;
         }
 

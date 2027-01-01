@@ -552,6 +552,7 @@ namespace Arrg.Regole
                         trips.Remove(route);
                         game.world.Remove(s => s == ship);
                         game.yard.Mourn(ship);
+                        if (Data.Gentle) game.LayUp(ship);
                         report.lost++;
                         continue;
                     }

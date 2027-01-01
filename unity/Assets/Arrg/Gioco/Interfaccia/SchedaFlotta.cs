@@ -34,12 +34,13 @@ namespace Arrg.Gioco
             if (c == null) return null;
             var manca = c.missing.Select(m => $"{m.amount:0} {Piccolo(m.good)}").ToList();
             if (c.shortBy > 0) manca.Add($"{Prezzo(c.shortBy)} oro");
-            return D("riga", I(Ic(c.category), 26), T($"Il cantiere {(c.left == null ? "aspetta" : "prepara")} {Data.Of(c.category).name.ToLower()} Liv {c.level} per {c.port}: {(c.left == null ? "mancano " + Elencati(manca) : $"{Prezzo(c.cost)} oro, tra {c.left:0} s")}", "nota cresce"));
+            return D("riga", I(Ic(c.category), 26), T($"{(c.mends ? "Riparazione automatica:" : c.left == null ? "Il cantiere aspetta" : "Il cantiere prepara")} {NomeTipo(c.category).ToLower()} Liv {c.level} {(c.mends ? "a" : "per")} {c.port}: {(c.left == null ? "mancano " + Elencati(manca) : $"{Prezzo(c.cost)} oro, tra {c.left:0} s")}", "nota cresce"));
         }
 
         IEnumerable<Nodo> Mercantili()
         {
             yield return Lavori();
+            yield return AggiustaTutte();
             var miei = gioco.OwnPorts;
             if (mondo.routes.Count == 0)
             {
@@ -60,7 +61,8 @@ namespace Arrg.Gioco
             if (r.selling) return $"Va a {qui}, dove sarà venduto";
             if (gioco.fleet.Awaited(r) is var (g, bordo, serve)) return $"A {qui}, aspetta il carico: {bordo:0} di {serve:0} {Piccolo(g)}";
             if (gioco.fleet.Lingers(r) is var attesa && attesa > 0) return $"A {qui}, aspetta il momento buono per il contrabbando: salpa tra {Orologio(attesa)}";
-            return gioco.fleet.ShipOf(r) == null ? "Nave affondata: comprane un'altra al cantiere" : r.fleeing ? "In fuga da un nemico" : r.waiting == null ? $"Verso {qui}" : r.stops.Count < 2 ? $"Fermo a {qui}, senza rotta" : $"In porto: {qui}";
+            if (gioco.LaidBy(r.shipId) is Laid guasta) return $"Abbattuto: è a {s.NomePorto(guasta.portId)}, da riparare";
+            return gioco.fleet.ShipOf(r) == null ? "Senza nave: comprane una al cantiere" : r.fleeing ? "In fuga da un nemico" : r.waiting == null ? $"Verso {qui}" : r.stops.Count < 2 ? $"Fermo a {qui}, senza rotta" : $"In porto: {qui}";
         }
 
         /// <summary>I conti di un giro, null se non passa da porti nemici.</summary>
@@ -76,22 +78,24 @@ namespace Arrg.Gioco
         Nodo CartaRotta(Route r)
         {
             var nave = gioco.fleet.ShipOf(r);
+            var guasta = nave == null ? gioco.LaidBy(r.shipId)?.ship : null;
             var gira = r.stops.Count > 1;
             var piano = gira ? gioco.fleet.Plan(r) : null;
             var st = nave == null ? default : Data.StatsFor(nave);
             var merci = nave == null ? new List<Good>() : Data.AllGoods.Where(g => Progress.UnitsOf(nave.cargo, g) > 0).ToList();
             var sospesa = r.renew && r.losses >= Yard.Setbacks;
             return D("riquadro",
-                D("riga a-capo", I("trader", 36), Nome(nave == null ? "Mercantile" : $"Mercantile Liv {nave.level}", StatoRotta(r)),
+                D("riga a-capo", I("trader", 36), Nome(nave == null && guasta == null ? "Mercantile" : $"Mercantile Liv {(nave ?? guasta).level}", StatoRotta(r)),
                     nave == null ? null : Dato("life", $"{Math.Ceiling(nave.hp):0}/{st.maxHp:0}"), gira ? Rischio(piano, Contrabbando(r)) : null, Dato("gold", $"{Segno(r.earned)} finora")),
                 gira ? D("riga viaggio", D("cresce", T(string.Join(" ► ", r.stops.Select(t => s.NomePorto(t.portId))), "forte"), Racconto(r.stops)), Mappina(r, piano)) : null,
                 nave == null ? null : D("riga a-capo", Dato("hold", $"{Progress.CargoUsed(nave.cargo):0}/{Capienza(st.hold)}"), Tutti(merci.Select(g => Dato(Ic(g), $"{Progress.UnitsOf(nave.cargo, g):0} {Piccolo(g)}"))),
                     nave.gold > 0 ? Dato("gold", $"{Soldi(nave.gold)}, tuo all'arrivo a {s.NomePorto(r.stops[0].portId)}") : null, merci.Count == 0 && nave.gold <= 0 ? T("Stiva vuota", "piccolo") : null),
                 D("riga a-capo azioni", r.selling ? null : Bottone("map", gira ? "Modifica rotta" : "Scegli la rotta", () => ApriRotta(r.id), !gira),
-                    nave == null ? Bottone("close", "Elimina rotta", () => { gioco.DropRoute(r.id); partita.Salva(); }) : Bottone("center", "Mostra", () => { s.Guarda(nave.id); Chiudi(); }),
+                    guasta != null ? null : nave == null ? Bottone("close", "Elimina rotta", () => { gioco.DropRoute(r.id); partita.Salva(); }) : Bottone("center", "Mostra", () => { s.Guarda(nave.id); Chiudi(); }),
                     nave == null || r.selling ? null : MiglioraNave(nave, () => s.MiglioraMercantile(r.id))),
+                guasta == null ? null : Aggiusta(guasta),
                 nave == null ? null : Affari(nave),
-                gira ? Casella("Rimpiazza se affonda", sospesa ? "Sospeso: due navi perse di fila. Spegni e riaccendi per riprovare" : "Il cantiere ne costruisce un'altra dello stesso livello, a tue spese, e la manda sulla rotta", r.renew, x => s.Rinnova(r.id, x)) : null).Chiave("r" + r.id);
+                gira ? Casella("Ripara da sola", sospesa ? "Sospesa: abbattuto due volte di fila. Spegni e riaccendi per riprovare" : "Se viene abbattuto si ripara in 40 secondi, a tue spese, e riprende la rotta", r.renew, x => s.Rinnova(r.id, x)) : null).Chiave("r" + r.id);
         }
 
         Nodo MiglioraNave(Ship n, Action act)
@@ -103,6 +107,27 @@ namespace Arrg.Gioco
             return Tutti(Bottone(Ic(n.category), $"Migliora al livello {n.level + 1}", () => s.Paga(conto, act)), Conto(conto),
                 D("riga a-capo intera", ora.maxHp == poi.maxHp ? null : Dato("life", "Vita " + Cresce(ora.maxHp, poi.maxHp, 0)), mercantile ? null : Dato("attack", "Attacco " + Cresce(Data.AttackOf(ora), Data.AttackOf(poi), 0)),
                     ora.hold >= Data.EndlessHold ? null : Dato("hold", "Stiva " + Cresce(ora.hold, poi.hold, 0)), Dato("sails", "Velocità " + Cresce(ora.speed, poi.speed))));
+        }
+
+        /// <summary>Una nave abbattuta: quanto costa rimetterla in mare, o quanto si prende vendendola.</summary>
+        Nodo Aggiusta(Ship n)
+        {
+            var conto = gioco.MendQuote(n);
+            var no = gioco.CanMend(n);
+            var vale = $"+{Soldi(Arrg.Regole.Game.LaidWorth(n))}";
+            if (sceltaNave is var (id, _) && id == n.id)
+                return D("riga a-capo", Nome("Vendere questa nave?", "Da riparare vale metà del suo prezzo" + (n.category == Category.Cargo ? ". Perdi anche la sua rotta" : "")),
+                    B("fuoco", () => { sceltaNave = null; s.VendiRotta(n.id); }, T("Conferma"), Oro(vale)), Bottone(null, "Annulla", () => sceltaNave = null));
+            return Tutti(D("riga a-capo", Bottone("repair", "Ripara", () => s.Paga(conto, () => s.Aggiusta(n.id)), true, no != MendProblem.None).Guida("aggiusta"), Conto(conto), B("", () => sceltaNave = (n.id, null), T("Vendi"), Oro(vale))),
+                no == MendProblem.None ? null : T(no == MendProblem.Far ? "Per ripararla attracca a un tuo porto, uno qualsiasi." : no == MendProblem.Battle ? "Non si può riparare durante una battaglia." : "Le navi da guerra si riparano quando finisce l'assalto al porto.", "nota"));
+        }
+
+        /// <summary>Le navi da riparare di un reparto, tutte insieme, quando sono più di una.</summary>
+        Nodo AggiustaTutte()
+        {
+            if (mondo.laid.Count < 2) return null;
+            var oro = mondo.laid.Sum(l => gioco.MendQuote(l.ship).cost);
+            return D("riga a-capo", I("repair", 30), Nome($"Navi da riparare: {mondo.laid.Count}", gioco.Port == null ? "Attracca a un tuo porto per ripararle" : "Comincia da quelle che costano meno"), Oro(Prezzo(oro)), Bottone(null, "Ripara tutte", s.AggiustaTutte, true, mondo.laid.TrueForAll(l => gioco.CanMend(l.ship) != MendProblem.None || !gioco.MendQuote(l.ship).Ready || Nave.gold < gioco.MendQuote(l.ship).cost)));
         }
 
         static string NomeTipo(Category c) => c == Category.Cargo ? "Mercantile" : Data.Of(c).name;
@@ -213,8 +238,11 @@ namespace Arrg.Gioco
         IEnumerable<Nodo> Guerra()
         {
             var navi = gioco.squadron.Ships;
-            yield return T(navi.Count > 0 ? $"Navi da guerra: {navi.Count} su {gioco.WarshipLimit}. Al tuo livello possono seguirti in {Data.FollowLimit(Nave.level)}. Se la tua nave affonda, chi ti segue torna in porto con te."
+            yield return AggiustaTutte();
+            yield return T(gioco.Warships > 0 ? $"Navi da guerra: {gioco.Warships} su {gioco.WarshipLimit}. Al tuo livello possono seguirti in {Data.FollowLimit(Nave.level)}. Una nave abbattuta non si perde: si ripara in un tuo porto."
                 : $"Vascelli e bombarde si comprano al cantiere: ce l'hanno {Elencati(Cantieri)}. Ti seguono, difendono un porto o scortano un mercantile.", "nota");
+            foreach (var l in mondo.laid.Where(l => l.ship.IsWarship))
+                yield return D("riquadro", D("riga a-capo", I(Ic(l.ship.category), 36), Nome($"{Data.Of(l.ship.category).name} Liv {l.ship.level}", $"{(l.ship.category == Category.Ward ? "Abbattuto" : "Abbattuta")}: è a {s.NomePorto(l.portId)}, da riparare")), Aggiusta(l.ship)).Chiave("g" + l.ship.id);
             foreach (var n in navi)
             {
                 var st = Data.StatsFor(n);
@@ -269,7 +297,7 @@ namespace Arrg.Gioco
             var g = p.garrison;
             var vuole = g.ward + g.bomb;
             Nodo Conta(string icona, string quanto, bool meno, bool piu, Action<int> cambia) => D("riga stretta", Passo("−", !meno, _ => cambia(-1)), icona == null ? null : I(icona, 26), T(quanto, "quanti"), Passo("+", !piu, _ => cambia(1)));
-            return D("riga a-capo", Nome("Difesa fissa", g.losses >= Yard.Setbacks && vuole > 0 ? "Sospesa: due navi perse di fila. Cambia un numero per riprovare" : vuole > 0 ? "Il cantiere costruisce le navi che mancano" : "Scegli quante navi deve avere sempre"),
+            return D("riga a-capo", Nome("Difesa fissa", g.losses >= Yard.Setbacks && vuole > 0 ? "Sospesa: due navi abbattute di fila. Cambia un numero per riprovare" : vuole > 0 ? "Il cantiere costruisce le navi che mancano e ripara quelle abbattute" : "Scegli quante navi deve avere sempre"),
                 Conta("ward", g.ward.ToString(), g.ward > 0, vuole < Squadron.GuardLimit, n => s.Presidio(p.id, q => q.ward += n)),
                 Conta("bomb", g.bomb.ToString(), g.bomb > 0, vuole < Squadron.GuardLimit, n => s.Presidio(p.id, q => q.bomb += n)),
                 vuole > 0 ? Conta(null, $"Liv {g.level}", g.level > 1, g.level < Nave.level, n => s.Presidio(p.id, q => q.level += n)) : null);

@@ -144,9 +144,9 @@ namespace Arrg.Gioco
             {
                 // Il carico perso sceglie il posto per primo: è ciò che si cerca aprendo la mappa.
                 scritti.AddRange(occupati);
-                Relitti(true); DallAlto(); Navi(true); Covi(true);
+                Relitti(true); DallAlto(); Navi(true); Guaste(true); Covi(true);
             }
-            else if (vista.Mappa < .02f) { Insegne(); Varchi(false); Navi(false); Covi(false); Relitti(false); }
+            else if (vista.Mappa < .02f) { Insegne(); Varchi(false); Navi(false); Guaste(false); Covi(false); Relitti(false); }
             List<string> via = null;
             foreach (var (k, c) in cartelli) if (!c.usato) (via ??= new List<string>()).Add(k);
             Frecce();
@@ -233,6 +233,20 @@ namespace Arrg.Gioco
                     if (c.giu) dove = piede + new Vector2(0, (piede.y - dove.y) * .3f + 42);
                 }
                 if (mappa) Accanto(c, dove, Punta(n, dove)); else Metti(c, dove);
+            }
+        }
+
+        /// <summary>Le navi abbattute, ferme in un porto.</summary>
+        void Guaste(bool mappa)
+        {
+            foreach (var l in gioco.world.laid)
+            {
+                var dove = Sul(l.ship.At, mappa ? 0 : (float)Data.ShipLength(l.ship.level) * .95f);
+                if (!Vicino(dove)) continue;
+                var c = Prendi("g" + l.ship.id, "nave mia" + (mappa ? " in-mappa" : ""));
+                Scrivi(c.nome, "Da riparare");
+                Scrivi(c.sotto, mappa ? "" : $"{(l.ship.category == Category.Cargo ? "Mercantile" : Data.Of(l.ship.category).name)} Liv {l.ship.level}");
+                if (mappa) Accanto(c, dove, Punta(l.ship, dove)); else Metti(c, dove);
             }
         }
 

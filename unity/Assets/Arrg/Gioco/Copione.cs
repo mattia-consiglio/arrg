@@ -162,6 +162,9 @@ namespace Arrg.Gioco
                 else if (p[0] == "quanti") Scrivi($"   {partita.gioco.world.barrels.FindAll(b => b.own).Count} barili miei, {partita.gioco.world.ships.Count} navi, scudo {partita.gioco.shelter:0.0}");
                 // "sposta dx dz": la nave altrove, subito.
                 else if (p[0] == "sposta") { var io = partita.gioco.Player; io.At = new Arrg.Regole.Pt(io.x + N(p[1]), io.z + N(p[2])); io.path.Clear(); }
+                // "flotta ward 4": una nave che ti segue. "abbatti": tutta la flotta con la vita a zero.
+                else if (p[0] == "flotta") { var g = partita.gioco; var c = p[1] == "ward" ? Arrg.Regole.Category.Ward : p[1] == "bomb" ? Arrg.Regole.Category.Bomb : Arrg.Regole.Category.Cargo; g.Enlist(c, (int)N(p[2])); }
+                else if (p[0] == "abbatti") partita.gioco.Wreck();
                 else if (p[0] == "saccheggia") partita.gioco.Plundered(partita.gioco.OwnPorts[(int)N(p[1])].id);
                 // "assalta N": i nemici partono verso quel porto, ma solo se il gioco lo permetterebbe davvero.
                 else if (p[0] == "assalta")

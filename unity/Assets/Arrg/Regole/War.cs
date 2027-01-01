@@ -448,6 +448,8 @@ namespace Arrg.Regole
         public int level;
         public string port;
         public double cost;
+        /// <summary>Ripara una nave abbattuta, invece di costruirne una.</summary>
+        public bool mends;
         /// <summary>Secondi alla consegna, null se manca qualcosa.</summary>
         public double? left;
         /// <summary>Oro e materiali che mancano.</summary>
@@ -470,6 +472,8 @@ namespace Arrg.Regole
             /// <summary>Porto a cui serve la nave.</summary>
             public Port port;
             public Route route;
+            /// <summary>La nave da riparare, null se ne va costruita una.</summary>
+            public Laid laid;
         }
 
         readonly Game game;
@@ -480,30 +484,51 @@ namespace Arrg.Regole
         Job Wanted()
         {
             var world = game.world;
+            // Prima le navi da riparare: la prima per cui c'è tutto. I limiti non contano, sono già del giocatore.
+            Job waiting = null;
+            foreach (var laid in world.laid)
+            {
+                var ship = laid.ship;
+                var route = world.RouteOf(ship.id);
+                var place = ship.post?.kind == PostKind.Guard ? world.PortBy(ship.post.id) : null;
+                if (route != null ? !route.renew || route.losses >= Setbacks : place == null || place.owner != Owner.Player || place.garrison.losses >= Setbacks || place.garrison.Of(ship.category) == 0) continue;
+                if (ship.IsWarship && (world.siege != null || !game.away && game.InBattle)) continue;
+                var job = new Job { category = ship.category, level = ship.level, port = world.PortBy(laid.portId), route = route, laid = laid };
+                var (gold, _, missing, _) = BillFor(job);
+                if (missing.Count == 0 && (game.Captain?.gold ?? 0) >= gold) return job;
+                waiting ??= job;
+            }
+            return NewShip() ?? waiting;
+        }
+
+        /// <summary>La prima nave da costruire da zero.</summary>
+        Job NewShip()
+        {
+            var world = game.world;
             if (game.Traders < game.FleetLimit)
                 foreach (var route in world.routes)
-                    if (route.renew && route.losses < Setbacks && world.ShipBy(route.shipId) == null)
+                    if (route.renew && route.losses < Setbacks && world.ShipBy(route.shipId) == null && game.LaidBy(route.shipId) == null)
                         return new Job { category = Category.Cargo, level = route.level, port = world.PortBy(route.stops[0].portId), route = route };
-            if (game.squadron.Ships.Count >= game.WarshipLimit) return null;
+            if (game.Warships >= game.WarshipLimit) return null;
             foreach (var place in world.ports)
             {
                 if (place.owner != Owner.Player || place.garrison.losses >= Setbacks || place.garrison.ward + place.garrison.bomb == 0) continue;
                 var mates = game.squadron.Mates(new Post(PostKind.Guard, place.id));
                 if (mates.Count >= Squadron.GuardLimit) continue;
                 foreach (var category in Data.Warships)
-                    if (mates.Count(s => s.category == category) < place.garrison.Of(category)) return new Job { category = category, level = place.garrison.level, port = place };
+                    if (mates.Count(s => s.category == category) + game.LaidGuards(place, category) < place.garrison.Of(category)) return new Job { category = category, level = place.garrison.level, port = place };
             }
             return null;
         }
 
         /// <summary>Il cantiere più vicino a dove serve la nave.</summary>
-        Port YardFor(Job job) => job == null ? null : M.Least(game.world.ports.Where(p => p.owner == Owner.Player && p.shipyard), p => M.Distance(p.dock, job.port.dock));
+        Port YardFor(Job job) => job == null ? null : job.laid != null ? job.port : M.Least(game.world.ports.Where(p => p.owner == Owner.Player && p.shipyard), p => M.Distance(p.dock, job.port.dock));
 
         /// <summary>Una nave persa si rifà con oro e materiali, presi da tutti i porti del giocatore.</summary>
         (double cost, List<Material> materials, List<Material> missing, List<Port> stores) BillFor(Job job)
         {
             var stores = game.OwnPorts;
-            var (gold, materials) = Materials.RebuildBill(job.category, job.level, Materials.FarGoods(stores));
+            var (gold, materials) = job.laid != null ? game.MendCost(job.laid.ship) : Materials.RebuildBill(job.category, job.level, Materials.FarGoods(stores));
             var missing = materials.Select(m => new Material(m.good, m.amount - Materials.StoredIn(stores, m.good))).Where(m => m.amount > 0).ToList();
             return (gold, materials, missing, stores);
         }
@@ -518,7 +543,7 @@ namespace Arrg.Regole
                 var lacking = Math.Max(0, cost - (game.Captain?.gold ?? 0));
                 return new YardState
                 {
-                    category = job.category, level = job.level, port = job.port.name, cost = cost, shortBy = lacking, missing = missing,
+                    mends = job.laid != null, category = job.category, level = job.level, port = job.port.name, cost = cost, shortBy = lacking, missing = missing,
                     left = lacking > 0 || missing.Count > 0 ? (double?)null : Math.Ceiling(Math.Max(0, left)),
                 };
             }
@@ -537,6 +562,12 @@ namespace Arrg.Regole
             captain.gold -= cost;
             foreach (var m in materials) Materials.TakeFrom(stores, m.good, m.amount);
             left = BuildSeconds;
+            if (job.laid != null)
+            {
+                game.Relaunch(job.laid);
+                game.world.events.Add(new GameEvent(EventType.Built) { category = job.category, portId = job.port.id, flag = true });
+                return;
+            }
             var ship = game.AddHelper(job.category, job.level, game.OffDock(yard, 14, 14));
             if (job.route != null)
             {

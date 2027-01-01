@@ -587,6 +587,8 @@ namespace Arrg.Regole
         public List<Island> islands = new List<Island>();
         public List<Port> ports = new List<Port>();
         public List<Ship> ships = new List<Ship>();
+        /// <summary>Le navi della flotta abbattute, da riparare.</summary>
+        public List<Laid> laid = new List<Laid>();
         public List<Shot> shots = new List<Shot>();
         public List<Barrel> barrels = new List<Barrel>();
         public List<Route> routes = new List<Route>();

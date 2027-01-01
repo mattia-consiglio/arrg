@@ -361,9 +361,9 @@ namespace Arrg.Gioco
             {
                 int limite = gioco.FleetLimit, ho = gioco.Traders;
                 var no = limite < 2 ? "Prima conquista un secondo porto" : ho >= limite ? $"Ne hai già {ho}, uno per porto. Conquistane altri per averne di più" : null;
-                yield return Offerta("trader", "Mercantile, livello 1", no ?? (mondo.routes.Any(r => gioco.fleet.ShipOf(r) == null) ? $"Riprende la rotta di quello affondato. Ne hai {ho} su {limite}" : $"{(ho > 0 ? "" : "Il primo si può comprare anche solo con l'oro. ")}Resta fermo in questo porto finché non gli dai una rotta. Ne hai {ho} su {limite}"),
+                yield return Offerta("trader", "Mercantile, livello 1", no ?? (mondo.routes.Any(r => gioco.fleet.ShipOf(r) == null && gioco.LaidBy(r.shipId) == null) ? $"Riprende la rotta di quello affondato. Ne hai {ho} su {limite}" : $"{(ho > 0 ? "" : "Il primo si può comprare anche solo con l'oro. ")}Resta fermo in questo porto finché non gli dai una rotta. Ne hai {ho} su {limite}"),
                     gioco.NewShipQuote(Category.Cargo), no != null, s.CompraMercantile, "Costruisci");
-                var guerra = gioco.squadron.Ships.Count;
+                var guerra = gioco.Warships;
                 foreach (var c in Data.Warships)
                     yield return Offerta(Ic(c), $"{Data.Of(c).name}, livello 1", guerra >= gioco.WarshipLimit ? $"Hai già {guerra} navi da guerra, il massimo per ora" : Data.WarshipUse(c), gioco.NewShipQuote(c), guerra >= gioco.WarshipLimit, () => s.CompraGuerra(c), "Costruisci");
             }

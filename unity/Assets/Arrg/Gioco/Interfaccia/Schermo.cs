@@ -634,7 +634,7 @@ namespace Arrg.Gioco
                 casse >= 1 ? D("bruma-merci", D("bruma-merce", I("port", 32), T($"<b>{Prezzo(Math.Floor(casse))}</b> d'oro da ritirare nei porti"))) : null,
                 via.seconds > via.worked ? T($"I porti hanno lavorato per {Math.Round(via.worked / 86400):0} giorni.", "centrato") : null,
                 via.battle ? T("Chi ti stava attaccando è rimasto fermo: si riparte da dove eri.", "centrato") : via.reached is int p ? T($"La tua nave è arrivata a {s.NomePorto(p)}.", "centrato") : via.sailed ? T("La tua nave è andata avanti sulla sua rotta.", "centrato") : null,
-                via.lost > 0 ? Notizia("sails", (via.lost == 1 ? "Un mercantile è affondato" : $"{via.lost:0} mercantili affondati") + (via.rebuilt > 0 ? $". Navi rifatte: {via.rebuilt}, per {Prezzo(via.spent)} d'oro." : ".")) : null },
+                via.lost > 0 ? Notizia("sails", (via.lost == 1 ? "Un mercantile è stato abbattuto" : $"Mercantili abbattuti: {via.lost:0}") + (via.rebuilt > 0 ? $". Navi riparate o costruite: {via.rebuilt}, per {Prezzo(via.spent)} d'oro." : ".") + (mondo.laid.Count > 0 ? $" Ancora da riparare: {mondo.laid.Count}." : "")) : null },
                 Tasto(via.battle ? "Riprendi la battaglia" : "Continua", Tornato).Guida("tornato"));
         }
 

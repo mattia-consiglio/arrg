@@ -496,7 +496,7 @@ namespace Arrg.Regole
         public static double UpgradeCost(Category kind, int level) => kind == Category.Cargo ? 60 + 40 * level : 80 + 50 * level;
 
         /// <summary>Ciò che è costata una nave, livelli compresi.</summary>
-        static double PaidFor(Category kind, int level)
+        internal static double PaidFor(Category kind, int level)
         {
             var paid = ShipPrice(kind);
             for (var l = 1; l < level; l++) paid += UpgradeCost(kind, l);

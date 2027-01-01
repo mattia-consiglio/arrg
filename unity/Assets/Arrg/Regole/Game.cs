@@ -164,6 +164,7 @@ namespace Arrg.Regole
             {
                 foreach (var old in saved.routes) world.routes.Add(Restored(old));
                 foreach (var old in saved.fleet) Restore(old, player);
+                foreach (var old in saved.laid) Restore(old);
             }
             yard = new Yard(this);
             sieges = new Sieges(this);
@@ -295,6 +296,7 @@ namespace Arrg.Regole
             foreach (var s in world.ships)
                 if (s.owner == Owner.Enemy && s.guards != null && s.hp < Data.StatsFor(s).maxHp) saved.guards.Add(new SavedGuard { port = s.guards.Value, x = s.home.x, z = s.home.z, hp = s.hp });
             foreach (var r in world.respawns) if (r.spawn.guards != null) saved.guards.Add(new SavedGuard { port = r.spawn.guards.Value, x = r.spawn.home.x, z = r.spawn.home.z, left = r.left });
+            saved.laid = LaidNow();
             foreach (var s in squadron.Ships)
                 saved.fleet.Add(new SavedWarship
                 {
@@ -501,6 +503,7 @@ namespace Arrg.Regole
                 SetStops(route.id, stops.Exists(s => Owns(s.portId)) ? stops : new List<Stop> { new Stop(NearestPort().id) });
             }
             foreach (var ship in squadron.Mates(new Post(PostKind.Guard, port.id))) squadron.Reassign(ship);
+            ClearLaid(port);
             world.events.Add(new GameEvent(EventType.Lost) { portId = port.id });
         }
 
@@ -1327,7 +1330,9 @@ namespace Arrg.Regole
             var isPlayer = ship.id == world.playerId;
             // Chi affonda tiene livello, punti e miglioramenti: perde solo ciò che non torna a riprendersi. Nel browser non è così.
             var gentle = isPlayer && Data.Gentle;
-            var life = gentle ? WreckLife : BarrelLife;
+            // Le altre navi del giocatore non si perdono: aspettano le riparazioni in porto. Ciò che portavano resta in mare come il suo.
+            var fleetShip = !isPlayer && Data.Gentle && ship.owner == Owner.Player && (ship.category == Category.Cargo || ship.IsWarship);
+            var life = gentle || fleetShip ? WreckLife : BarrelLife;
             var lost = isPlayer ? Math.Ceiling(ship.gold / 2) : ship.gold;
             var count = lost > 0 ? Math.Min(3, 1 + ship.level / 2) : 0;
             for (var i = 0; i < count; i++)
@@ -1335,10 +1340,10 @@ namespace Arrg.Regole
                 var angle = Random() * M.TAU;
                 var at = new Pt(ship.x + M.Sin(angle) * 3, ship.z + M.Cos(angle) * 3);
                 Float(Geo.ShoreDistance(world.islands, at) > 3 ? at : navigator.NearestSea(at), life, drawn, Math.Floor(lost / count) + (i < lost % count ? 1 : 0));
-                world.barrels[world.barrels.Count - 1].own = gentle;
+                world.barrels[world.barrels.Count - 1].own = gentle || fleetShip;
             }
             // Metà di tutto il carico resta a galla e l'altra metà a bordo.
-            if (gentle)
+            if (gentle || fleetShip)
                 foreach (var id in Data.AllGoods)
                 {
                     var half = Math.Floor(ship.cargo[id] / 2);
@@ -1348,6 +1353,7 @@ namespace Arrg.Regole
                     world.barrels[world.barrels.Count - 1].own = true;
                     ship.cargo[id] -= half;
                 }
+            if (fleetShip) { LayUp(ship); return; }
             // Metà della merce di un nemico resta a galla.
             if (ship.owner == Owner.Enemy)
                 foreach (var id in Data.AllGoods)

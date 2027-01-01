@@ -36,6 +36,7 @@ namespace Arrg.Regole
         public bool story;
         /// <summary>La battaglia in corso, null se non si stava combattendo.</summary>
         public SavedBattle battle;
+        public List<SavedLaid> laid = new List<SavedLaid>();
         /// <summary>Il posto, nell'elenco delle rotte, del mercantile a cui la nave faceva da scorta.</summary>
         public int? escorting;
     }
