@@ -7,6 +7,7 @@ namespace Arrg.Regole
     {
         public double life = 1, speed = 1, damage = 1, rate = 1, range = 1, hold = 1;
         public double dashBoost = Data.DashBoost, dashRest = Data.DashRest;
+        public bool ghost;
         public static readonly Boon None = new Boon();
     }
 
@@ -30,6 +31,14 @@ namespace Arrg.Regole
         /// <summary>Quanti livelli speciali, uno ogni cinque.</summary>
         int Fives(string id) => Level(id) / 5;
 
+        /// <summary>L'albero si apre a un certo livello della nave, o a chi ci ha già studiato qualcosa.</summary>
+        public bool OpenFor(int ship)
+        {
+            if (ship >= Research.OpensAt) return true;
+            foreach (var l in levels) if (l.Key != "carpentiere" && l.Value > 0) return true;
+            return false;
+        }
+
         /// <summary>Chi giocava prima dell'albero tiene ciò che la sua nave sapeva già fare.</summary>
         public void Grant(int ship)
         {
@@ -45,6 +54,7 @@ namespace Arrg.Regole
 
         public Boon Captain() => new Boon
         {
+            ghost = Level("fantasma") > 0,
             life = 1 + Share("vita"), speed = 1 + Fives("vita") * .01, damage = 1 + Share("danno"), range = 1 + Fives("danno") * .01, rate = 1 + Share("ricarica"),
             dashBoost = Level("scatto") > 0 ? 1 + Share("scatto") : Data.DashBoost, dashRest = Level("scatto") >= Research.Of("scatto").most ? 50 : Data.DashRest,
         };
@@ -119,7 +129,7 @@ namespace Arrg.Regole
         }
 
         /// <summary>Una palla che attraversa la nave fantasma: solo durante lo Scatto.</summary>
-        bool Through(Ship target) => Data.Gentle && target.id == world.playerId && Dashing(target) && study.Level("fantasma") > 0 && Random() < study.Share("fantasma");
+        bool Through(Ship target) => Data.Gentle && target.id == world.playerId && target.ghost && Dashing(target) && Random() < study.Share("fantasma");
 
         /// <summary>Le palle del giocatore e della sua squadra curvano in volo verso il bersaglio, fino ai metri della ricerca.</summary>
         void Bend(Shot shot, double dt)

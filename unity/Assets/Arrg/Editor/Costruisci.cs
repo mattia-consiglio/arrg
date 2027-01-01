@@ -96,6 +96,8 @@ namespace Arrg.Officina
             c.effetti = Effetti();
             c.icone = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Arrg/Icone/icone.png");
             c.iconeDove = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Arrg/Icone/icone.json");
+            c.ricerche = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Arrg/Icone/ricerche.png");
+            c.ricercheDove = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Arrg/Icone/ricerche.json");
             c.suoni = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Suoni" }).Select(AssetDatabase.GUIDToAssetPath).Select(AssetDatabase.LoadAssetAtPath<AudioClip>).OrderBy(s => s.name).ToArray();
             c.suoniDati = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Suoni/suoni.json");
             Carattere();

@@ -242,7 +242,7 @@ namespace Arrg.Gioco
         {
             var navi = gioco.squadron.Ships;
             yield return AggiustaTutte();
-            yield return T(gioco.Warships > 0 ? $"Navi da guerra: {gioco.Warships} su {gioco.WarshipLimit}. Al tuo livello possono seguirti in {Data.FollowLimit(Nave.level)}. Una nave abbattuta non si perde: si ripara in un tuo porto."
+            yield return T(gioco.Warships > 0 ? $"Navi da guerra: {gioco.Warships} su {gioco.WarshipLimit}. Possono seguirti in {gioco.FollowLimit}{(gioco.FollowLimit < 6 ? ", di più con la Ricerca" : "")}. Una nave abbattuta non si perde: si ripara in un tuo porto."
                 : $"Vascelli e bombarde si comprano al cantiere: ce l'hanno {Elencati(Cantieri)}. Ti seguono, difendono un porto o scortano un mercantile.", "nota");
             foreach (var l in mondo.laid.Where(l => l.ship.IsWarship))
                 yield return D("riquadro", D("riga a-capo", I(Ic(l.ship.category), 36), Nome($"{Data.Of(l.ship.category).name} Liv {l.ship.level}", $"{(l.ship.category == Category.Ward ? "Abbattuto" : "Abbattuta")}: è a {s.NomePorto(l.portId)}, da riparare")), Aggiusta(l.ship)).Chiave("g" + l.ship.id);
@@ -301,8 +301,8 @@ namespace Arrg.Gioco
             var vuole = g.ward + g.bomb;
             Nodo Conta(string icona, string quanto, bool meno, bool piu, Action<int> cambia) => D("riga stretta", Passo("−", !meno, _ => cambia(-1)), icona == null ? null : I(icona, 26), T(quanto, "quanti"), Passo("+", !piu, _ => cambia(1)));
             return D("riga a-capo", Nome("Difesa fissa", g.losses >= Yard.Setbacks && vuole > 0 ? "Sospesa: due navi abbattute di fila. Cambia un numero per riprovare" : vuole > 0 ? "Il cantiere costruisce le navi che mancano e ripara quelle abbattute" : "Scegli quante navi deve avere sempre"),
-                Conta("ward", g.ward.ToString(), g.ward > 0, vuole < Squadron.GuardLimit, n => s.Presidio(p.id, q => q.ward += n)),
-                Conta("bomb", g.bomb.ToString(), g.bomb > 0, vuole < Squadron.GuardLimit, n => s.Presidio(p.id, q => q.bomb += n)),
+                Conta("ward", g.ward.ToString(), g.ward > 0, vuole < gioco.GuardLimit, n => s.Presidio(p.id, q => q.ward += n)),
+                Conta("bomb", g.bomb.ToString(), g.bomb > 0, vuole < gioco.GuardLimit, n => s.Presidio(p.id, q => q.bomb += n)),
                 vuole > 0 ? Conta(null, $"Liv {g.level}", g.level > 1, g.level < Nave.level, n => s.Presidio(p.id, q => q.level += n)) : null);
         }
 

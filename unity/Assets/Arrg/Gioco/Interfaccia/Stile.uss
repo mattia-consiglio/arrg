@@ -660,3 +660,42 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .messaggi.sul-menu > .messaggio { background-color: #2a1a10; }
 /* In verticale, mentre si combatte, gli avvisi stanno sopra la carta del nemico: in alto coprirebbero le navi. */
 .verticale .messaggi.in-basso, .verticale .messaggi.sotto.in-basso { left: 8px; right: 124px; top: auto; bottom: 182px; }
+
+/* --- La Ricerca --- */
+.scoperte > Label { -unity-font-style: bold; }
+.pagina .pulsante.ricerca, .pagina .pulsante.ricerca:hover, .pagina .pulsante.ricerca:active {
+    padding: 8px 12px; margin: 0; min-height: 70px; background-image: resource("Pergamena/pulsante"); -unity-background-scale-mode: stretch-to-fill; background-size: 100% 100%; background-position: center;
+    -unity-slice-left: 28; -unity-slice-right: 28; -unity-slice-top: 28; -unity-slice-bottom: 28; -unity-slice-scale: 0.5px;
+}
+.pagina .pulsante.ricerca.aperta, .pagina .pulsante.ricerca.aperta:hover, .pagina .pulsante.ricerca.aperta:active { background-color: rgba(0, 0, 0, 0); background-image: resource("Pergamena/pulsante-oro"); -unity-slice-left: 27; -unity-slice-right: 27; -unity-slice-top: 27; -unity-slice-bottom: 27; }
+.pagina .pulsante.ricerca.legata { background-color: rgba(242, 193, 78, 0.28); }
+.ricerca > .icona { width: 42px; height: 42px; }
+.ricerca > .icona.spenta { opacity: 0.45; }
+.ricerca .livelli { margin-top: 3px; }
+.ricerca .livelli > Label { -unity-font-style: normal; flex-shrink: 1; }
+.ricerca .livelli > .bene { -unity-font-style: bold; }
+.ricerca .livelli > .puntini { margin: 0 7px 0 0; height: 10px; align-items: center; flex-shrink: 0; }
+.ricerca .livelli .puntino { width: 8px; height: 8px; border-radius: 4px; }
+.legame-ricerca { font-size: 13px; color: #8a2014; }
+.filo-ricerca { width: 3px; height: 14px; margin: -1px 0 -1px 32px; background-color: rgba(107, 63, 29, 0.35); flex-shrink: 0; }
+.filo-ricerca.acceso-filo { background-color: #c98f1e; width: 5px; margin-left: 31px; }
+.filo-ricerca.vuoto { background-color: rgba(0, 0, 0, 0); }
+.affianco { flex-direction: row; flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
+.dettaglio { width: 50%; margin: 8px 7px 0 0; flex-shrink: 0; }
+.basso .dettaglio { margin-top: 4px; }
+.verticale .affianco { flex-direction: column; }
+.verticale .dettaglio { width: auto; margin: 4px 7px 0 7px; height: 56%; }
+.dettaglio > .pagina > .riga > .nome > Label { flex-grow: 0; flex-shrink: 0; }
+.linguette .avviso { top: 0; right: 5px; }
+.dettaglio > .pagina > .riga { flex-shrink: 0; margin-bottom: 4px; }
+.dettaglio > .pagina > .riga > .quadro { margin-right: 0; }
+.corpo.dettaglio-testo { margin: 0 -8px; }
+.dettaglio-testo .unity-scroll-view__content-container, .basso .dettaglio-testo .unity-scroll-view__content-container { padding: 0 8px; }
+.corpo.dettaglio-testo .unity-scroll-view__vertical-scroller { right: 0; }
+.ricerca .livelli > .senza-fine { margin-right: 9px; flex-shrink: 0; }
+.capoverso-ricerca { font-size: 16px; margin-bottom: 4px; }
+.dettaglio .fatto > .piccolo { margin-bottom: 1px; }
+.dettaglio .studia, .dettaglio .studia:hover, .dettaglio .studia:active { flex-shrink: 0; min-height: 52px; margin: 6px 0 0 0; justify-content: space-between; padding: 4px 18px; }
+.dettaglio .studia > Label { font-size: 17px; }
+.dettaglio > .pagina { margin: 0; padding: 16px 18px 14px 18px; }
+.basso .dettaglio > .pagina { padding: 11px 16px 10px 16px; }

@@ -89,7 +89,7 @@ namespace Arrg.Regole
             var r = Research.Of(id);
             if (r == null) return ResearchProblem.Unknown;
             // Chi ha studiato quando si apriva al livello 2 continua.
-            if (shipLevel < Research.OpensAt && !levels.Keys.Any(k => k != "carpentiere")) return ResearchProblem.Closed;
+            if (!OpenFor(shipLevel)) return ResearchProblem.Closed;
             var next = Level(id) + 1;
             if (!r.Endless && next > r.most) return ResearchProblem.Done;
             if (!Works(id)) return ResearchProblem.Soon;

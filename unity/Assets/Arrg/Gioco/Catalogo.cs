@@ -12,8 +12,8 @@ namespace Arrg.Gioco
         public Material terreno, mare, nuvole, aria, fascio, fuoco, tratto, scie, scafi, schizzi, granelli, schegge, acido, spruzzi, colonna;
         public Texture2DArray tinte, normali, orm, personaColore, personaRilievo;
         public UnityEngine.Rendering.VolumeProfile effetti;
-        public Texture2D icone;
-        public TextAsset iconeDove, suoniDati;
+        public Texture2D icone, ricerche;
+        public TextAsset iconeDove, ricercheDove, suoniDati;
         public AudioClip[] suoni;
         public UnityEngine.UIElements.PanelSettings pannelli;
 

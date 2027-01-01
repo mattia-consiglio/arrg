@@ -211,6 +211,7 @@ namespace Arrg.Gioco
                 // "vita .2": quanta vita resta alla nave.
                 else if (p[0] == "vita") partita.gioco.Player.hp = Arrg.Regole.Data.StatsFor(partita.gioco.Player).maxHp * N(p[1]);
                 else if (p[0] == "livello") partita.gioco.SetLevel((int)N(p[1]));
+                else if (p[0] == "esperienza") partita.gioco.GainXp(partita.gioco.Player, N(p[1]));
                 else if (p[0] == "vascello") { var w = partita.gioco.BuyWarship(Arrg.Regole.Category.Ward); Scrivi(w == null ? "   niente vascello" : "   vascello"); }
                 else if (p[0] == "dai") { partita.gioco.Grant(N(p[1])); foreach (var g in Arrg.Regole.Data.AllGoods) foreach (var q in partita.gioco.OwnPorts) q.stock[g] = System.Math.Max(q.stock[g], p.Length > 2 ? N(p[2]) : 0); }
                 // "accompagna 120 nome": tocca solo ciò che il dito indica, con una foto a ogni passo, finché la guida non finisce. "accompagna 120 nome riporta" si ferma quando indica "riporta", senza toccarlo.

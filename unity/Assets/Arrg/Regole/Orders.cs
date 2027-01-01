@@ -866,7 +866,7 @@ namespace Arrg.Regole
             ship.hp = Math.Max(1, Math.Min(after, ship.hp + after - before));
         }
 
-        void GainXp(Ship ship, double amount)
+        public void GainXp(Ship ship, double amount)
         {
             ship.xp += amount;
             world.events.Add(new GameEvent(EventType.Xp) { amount = amount });

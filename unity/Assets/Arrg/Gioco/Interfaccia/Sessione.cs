@@ -104,7 +104,8 @@ namespace Arrg.Gioco
             {
                 case EventType.Pickup: Carica("gold", "oro", e.gold); break;
                 case EventType.Xp: Dici($"+{e.amount:0} XP"); break;
-                case EventType.LevelUp: livelloNuovo = e.level; livelloResta = 8; if (e.level == Data.LearningLevel + 1) Racconta("finestra-livello-4", 0, true); break;
+                case EventType.LevelUp: livelloNuovo = e.level; livelloResta = 8; if (e.level == Data.LearningLevel + 1) Racconta("finestra-livello-4", 0, true); if (e.level == Research.OpensAt) Racconta("finestra-livello-3", 0, true); break;
+                case EventType.Resurfaced: Dici($"{NomeDi(e.ship.category)} {(e.ship.category == Category.Ward ? "riemerso" : "riemersa")}: torna con te", 4); break;
                 case EventType.SafeWater: if (e.flag || gioco.Player?.path.Count > 0) Dici(e.flag ? "Zona sicura: qui nessuno ti attacca" : "Lasci la zona sicura"); break;
                 case EventType.Collected: Dici($"+{Pezzi.Soldi(e.gold)} oro dalla cassa del porto"); break;
                 case EventType.Conquered: Dici($"Hai conquistato {e.port.name}!", 5); break;

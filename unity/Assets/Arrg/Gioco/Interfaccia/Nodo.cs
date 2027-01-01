@@ -196,7 +196,8 @@ namespace Arrg.Gioco
                 case Nodo.Tipo.Testo: var l = (Label)e; if (l.text != n.testo) l.text = n.testo; break;
                 case Nodo.Tipo.Icona:
                     var i = (Image)e;
-                    if (i.image != Icone.Foglio) i.image = Icone.Foglio;
+                    var foglio = Icone.Foglio(n.icona);
+                    if (i.image != foglio) { i.image = foglio; i.uv = default; }
                     var dove = Icone.Dove(n.icona);
                     if (i.uv != dove) { i.uv = dove; i.MarkDirtyRepaint(); }
                     if (n.grande > 0 && e.style.width != n.grande) { e.style.width = n.grande; e.style.height = n.grande; }
@@ -221,14 +222,24 @@ namespace Arrg.Gioco
         [Serializable] sealed class Elenco { public int width, height; public Voce[] icons; }
         [Serializable] sealed class Voce { public string name; public int x, yBottom, w, h; }
         static Dictionary<string, Rect> dove;
-        public static Texture2D Foglio => Catalogo.Unico.icone;
+        static readonly HashSet<string> ricerche = new HashSet<string>();
+        /// <summary>L'immagine in cui sta un'icona: le ricerche ne hanno una loro.</summary>
+        public static Texture2D Foglio(string nome) { Dove(nome); return ricerche.Contains(nome) ? Catalogo.Unico.ricerche : Catalogo.Unico.icone; }
 
         public static Rect Dove(string nome)
         {
             if (dove == null)
             {
-                var e = JsonUtility.FromJson<Elenco>(Catalogo.Unico.iconeDove.text);
-                dove = e.icons.ToDictionary(i => i.name, i => new Rect((float)i.x / e.width, (float)i.yBottom / e.height, (float)i.w / e.width, (float)i.h / e.height));
+                dove = new Dictionary<string, Rect>();
+                foreach (var testo in new[] { Catalogo.Unico.iconeDove, Catalogo.Unico.ricercheDove })
+                {
+                    var e = JsonUtility.FromJson<Elenco>(testo.text);
+                    foreach (var i in e.icons)
+                    {
+                        dove.Add(i.name, new Rect((float)i.x / e.width, (float)i.yBottom / e.height, (float)i.w / e.width, (float)i.h / e.height));
+                        if (testo == Catalogo.Unico.ricercheDove) ricerche.Add(i.name);
+                    }
+                }
             }
             if (dove.TryGetValue(nome, out var r)) return r;
             Debug.LogWarning("Manca l'icona " + nome);

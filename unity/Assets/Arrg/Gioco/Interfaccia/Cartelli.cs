@@ -94,7 +94,7 @@ namespace Arrg.Gioco
             if (c.icone.parent != casa) { if (casa == c.testa) casa.Insert(0, c.icone); else casa.Add(c.icone); }
             while (c.icone.childCount < nomi.Length)
             {
-                var nuova = new Image { pickingMode = PickingMode.Ignore, image = Icone.Foglio, scaleMode = ScaleMode.ScaleToFit };
+                var nuova = new Image { pickingMode = PickingMode.Ignore, image = Icone.Foglio("gold"), scaleMode = ScaleMode.ScaleToFit };
                 nuova.AddToClassList("cartello-icona");
                 c.icone.Add(nuova);
             }

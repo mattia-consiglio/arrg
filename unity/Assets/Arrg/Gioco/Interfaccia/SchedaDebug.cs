@@ -136,6 +136,7 @@ namespace Arrg.Gioco
             {
                 Livello("Livello", "I punti si ridistribuiscono gratis", io.level, 60, x => gioco.SetLevel(x)),
                 Tasti(new[] { 1, 5, 10, 15, 20, 30 }.Select(n => Tasto($"{n}", () => gioco.SetLevel(n), io.level == n)).ToArray()),
+                D("voce a-capo", Nome("Scoperte", $"{gioco.study.points:0} da spendere"), Tasti(Tasto("+100", () => gioco.study.points += 100), Tasto("+5000", () => gioco.study.points += 5000))),
                 D("voce a-capo", Nome("Vita", $"{Math.Ceiling(io.hp):0} su {massima:0}: più è bassa, più la nave è rovinata"), Cursore(parte, x => gioco.SetHealth(x))),
                 Tasti(new[] { 100, 75, 50, 25, 5 }.Select(n => Tasto($"{n}%", () => gioco.SetHealth(n / 100.0), Mathf.Abs(parte * 100 - n) < .6f)).ToArray()),
                 Casella("Vita ferma", "Resta al valore scelto, qualunque colpo prenda", t.still, x => Aiuta(a => { a.still = x; return a; })),

@@ -105,7 +105,9 @@ namespace Arrg.Gioco
             if (nave.faction == Faction.Navy) return C(0xe8eef4, nave.category == Category.Bomb ? 0x46505e : nave.category == Category.Ward ? 0xd9a63f : 0x2f5fa8, 0x2f5fa8);
             if (nave.faction == Faction.Bucs) return C(0x8a3a5a, nave.category == Category.Bomb ? 0xd06a2c : nave.category == Category.Ward ? 0x4d7f5c : 0xe2c48b, 0x1c1d22);
             if (nave.category == Category.Tower) return nave.owner == Owner.Player ? Mie[Category.Flagship] : Loro[Category.Flagship];
-            return (nave.owner == Owner.Player ? Mie : Loro)[nave.category];
+            var suoi = (nave.owner == Owner.Player ? Mie : Loro)[nave.category];
+            suoi.spettro = nave.owner == Owner.Player && nave.ghost && Arrg.Regole.Game.Dashing(nave);
+            return suoi;
         }
 
         public void Disegna(float dt, Vista vista, Folla folla, Segni segni, Acqua acqua, Cielo cielo)

@@ -15,8 +15,9 @@ namespace Arrg.Gioco
         /// <summary>I pannelli da guardare con la partita di adesso.</summary>
         public IEnumerable<(string nome, Action apri)> DaImpaginare()
         {
-            foreach (var n in new[] { "nave", "flotta.mercantili", "flotta.guerra", "flotta.porti", "flotta.mari", "porti", "missioni", "munizioni", "spese", "impostazioni", "impostazioni.avanzate", "rotta", "rotta.legno", "affare", "cerca", "cerca.navi", "lezione" })
+            foreach (var n in new[] { "nave", "flotta.mercantili", "flotta.guerra", "flotta.porti", "flotta.mari", "porti", "missioni", "munizioni", "spese", "impostazioni", "impostazioni.avanzate", "rotta", "rotta.legno", "affare", "cerca", "cerca.navi", "ricerca.capitano", "ricerca.squadra", "ricerca.commercio", "ricerca.mestieri", "ricerca.artiglieria", "ricerca.palle", "ricerca.fusioni", "lezione" })
                 yield return (n, () => { Richiudi(); Prova(n); });
+            foreach (var r in Research.All) yield return ("ricerca " + r.id, () => { Richiudi(); Prova("ricerca." + r.id); });
             foreach (var g in Data.AllGoods) yield return ("risorse " + g, () => { Richiudi(); Prova("flotta.risorse"); merce = g; });
             foreach (var p in mondo.ports.Where(p => p.owner == Owner.Player).ToList())
                 foreach (Sezione parte in Enum.GetValues(typeof(Sezione)))
@@ -79,6 +80,8 @@ namespace Arrg.Gioco
                 for (var p = e.parent; p != null && p != sotto && p != bruma; p = p.parent)
                 {
                     var scorre = p.ClassListContains("unity-scroll-view__content-viewport");
+                    // Le linguette che non ci stanno tutte scorrono di lato: quelle fuori vista non sono un difetto.
+                    if (p is ScrollView && p.ClassListContains("linguette")) break;
                     var riquadro = p.ClassListContains("pulsante") || p.ClassListContains("voce") || p.ClassListContains("riquadro") || p.ClassListContains("ricetta") || p.ClassListContains("dose") || p.ClassListContains("scheda") || p.ClassListContains("testata");
                     if (!scorre && !riquadro) continue;
                     var b = p.worldBound;

@@ -53,7 +53,7 @@ namespace Arrg.Gioco
             }
             // Chi è abbastanza esperto indovina la rotta del nemico che ha toccato.
             var spiato = gioco.world.ShipBy(scelta);
-            if (spiato?.owner == Owner.Enemy && gioco.Player != null && Data.KnowsHow(gioco.Player, AbilityId.Course)) Fila(spiato.At, spiato.path, Spiata);
+            if (spiato?.owner == Owner.Enemy && gioco.Player != null && gioco.Knows(AbilityId.Course)) Fila(spiato.At, spiato.path, Spiata);
         }
     }
 }

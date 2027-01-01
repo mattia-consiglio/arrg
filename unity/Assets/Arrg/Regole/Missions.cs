@@ -384,7 +384,7 @@ namespace Arrg.Regole
                 met = g => g.Traders > 0,
                 aim = AtYard,
             },
-            Reach(new Mission { id = "livello-4", chapter = 2, reward = new Reward(150, (Good.Ingot, 3)), text = g => "Sblocchi lo Scatto, per inseguire e per scappare" }, 4),
+            Reach(new Mission { id = "livello-4", chapter = 2, reward = new Reward(150, (Good.Ingot, 3)), text = g => "Potrai ricercare lo Scatto, per inseguire e per scappare" }, 4),
             new Mission
             {
                 id = "isola", chapter = 2, title = "Prendi un'isola intera", reward = new Reward(250, (Good.Plank, 10), (Good.Ingot, 3)),

@@ -416,10 +416,10 @@ namespace Arrg.Gioco
                 cornice.EnableInClassList("tonda", tasto == null);
                 (cornice.style.left, cornice.style.top, cornice.style.width, cornice.style.height) = (r.x, r.y, r.width, r.height);
                 cornice.style.opacity = .6f + .4f * batte;
-                mano.image = Icone.Foglio;
+                mano.image = Icone.Foglio("hand");
                 // Cambiando solo il ritaglio, l'immagine a volte restava quella di prima: la freccia al posto del dito.
                 var quale = Icone.Dove(lontano ? "pointer" : "hand");
-                if (mano.uv != quale) { mano.image = null; mano.image = Icone.Foglio; mano.uv = quale; mano.MarkDirtyRepaint(); }
+                if (mano.uv != quale) { mano.image = null; mano.image = Icone.Foglio("hand"); mano.uv = quale; mano.MarkDirtyRepaint(); }
                 // La punta del dito, o della freccia, sta sul punto indicato e tutto gira attorno a lei.
                 var punta = new Vector2(lontano ? .5f : .375f, 0) * Mano;
                 var via = new Vector2(-Mathf.Sin(gira), Mathf.Cos(gira)) * (4 + 7 * batte);

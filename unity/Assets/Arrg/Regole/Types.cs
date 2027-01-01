@@ -136,6 +136,8 @@ namespace Arrg.Regole
         public double dash;
         /// <summary>Ciò che le ricerche danno a questa nave: null per i nemici.</summary>
         public Boon boon;
+        /// <summary>Durante lo Scatto diventa trasparente.</summary>
+        public bool ghost => boon?.ghost == true;
         /// <summary>Livello più basso con cui può tornare in mare.</summary>
         public int baseLevel;
         /// <summary>Attacca per primo chi entra nella sua zona.</summary>

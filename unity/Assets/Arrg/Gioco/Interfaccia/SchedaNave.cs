@@ -68,8 +68,7 @@ namespace Arrg.Gioco
                         Fatto_("clock", "Durata delle provviste", scorte < 1 ? "meno di 1 minuto" : $"{Math.Floor(scorte):0} minut{(Math.Floor(scorte) == 1 ? "o" : "i")}")),
                     T("Stiva", "capo"), D("riga", Stiva(io.cargo, ora.hold), T($"{carico:0}/{Capienza(ora.hold)}")),
                     D("fatti", Data.AllGoods.Where(id => Data.Supplies.Contains(id) || io.cargo[id] > 0).Select(id => Fatto_(Ic(id), Pezzi.Nome(id), $"{Progress.UnitsOf(io.cargo, id):0}")).ToArray()),
-                    T("Abilità", "capo"),
-                    D("fatti", Data.Abilities.Select(a => D("riga fatto", I("star", 24), Nome(a.name, a.effect), T(io.level < a.level ? $"dal livello {a.level}" : "attiva", io.level < a.level ? "piccolo" : "bene"))).ToArray()))));
+                    T("Ricerche fatte", "capo"), Tutti(Studiate()))));
         }
 
         List<(int id, double length, double seconds)> strade = new List<(int, double, double)>();

@@ -172,7 +172,7 @@ namespace Arrg.Gioco
             foreach (var (icona, _, quanto) in Premi(r))
                 for (var i = 0; i < Math.Min(8, icona == "gold" ? 8 : quanto); i++)
                 {
-                    var cosa = new Image { image = Icone.Foglio, uv = Icone.Dove(icona), pickingMode = PickingMode.Ignore };
+                    var cosa = new Image { image = Icone.Foglio(icona), uv = Icone.Dove(icona), pickingMode = PickingMode.Ignore };
                     cosa.AddToClassList("volante");
                     radice.Add(cosa);
                     volanti.Add(new Volante { cosa = cosa, da = da, via = new Vector2(UnityEngine.Random.Range(-65f, 65), -30 - UnityEngine.Random.Range(0f, 50)), conto = icona == "gold" ? "conto oro" : r.gear != null && icona == Ic(r.gear.Value) ? "conto attacco" : "conto stiva", eta = -i * .045f });

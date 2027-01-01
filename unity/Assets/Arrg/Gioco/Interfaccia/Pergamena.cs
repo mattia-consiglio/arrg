@@ -42,7 +42,7 @@ namespace Arrg.Gioco
         static void Fermo(VisualElement e) { }
 
         /// <summary>La barra di scorrimento si vede solo mentre si scorre.</summary>
-        static void Barra(VisualElement e)
+        internal static void Barra(VisualElement e)
         {
             if (!(e is ScrollView l)) return;
             var b = l.verticalScroller;

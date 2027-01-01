@@ -91,7 +91,7 @@ namespace Arrg.Gioco
             return apre ? B("dose", () => ApriMerce(g), dentro).Guida("dose " + g, true) : D("dose", dentro);
         }
         static Nodo Freccia(string testo, bool va) => D(va ? "freccia" : "freccia ferma", T(testo, "piccolo"), T("►"));
-        static Nodo Notte() => D("riga", I("moon", 22), T($"Di notte la gente riposa: si lavora a metà ritmo. Alle {Monsters.DawnHour:0} torna quello pieno.", "nota cresce"));
+        Nodo Notte() => D("riga", I("moon", 22), T(gioco.study.Level("turno") > 0 ? $"Di notte lavorano gli spiriti: {gioco.study.Share("turno"):0%} del ritmo di giorno." : $"Di notte la gente riposa: si lavora a metà ritmo. Alle {Monsters.DawnHour:0} torna quello pieno.", "nota cresce"));
         /// <summary>Una lavorazione per riquadro, una sotto l'altra: in testa l'edificio che la fa e come va, sotto gli ingredienti, la freccia e il prodotto.</summary>
         Nodo Lavorazioni(Port p, bool apre)
         {

@@ -21,13 +21,15 @@ namespace Arrg.Gioco
             public Matrix4x4[] dove = new Matrix4x4[16];
             public int quante;
             public bool attivo;
+            /// <summary>La nave fantasma: ci si vede attraverso.</summary>
+            public bool spettro;
             /// <summary>Colori del padrone e posa, solo per i gruppi che ne hanno.</summary>
             public List<Vector4> a, b, c, istante;
             public MaterialPropertyBlock blocco;
         }
 
         readonly Catalogo catalogo;
-        readonly Dictionary<(Modello, int, bool), Gruppo> gruppi = new Dictionary<(Modello, int, bool), Gruppo>();
+        readonly Dictionary<(Modello, int, bool, bool), Gruppo> gruppi = new Dictionary<(Modello, int, bool, bool), Gruppo>();
         readonly List<Gruppo> attivi = new List<Gruppo>();
         readonly Dictionary<(Materia, bool, bool, bool), Material> materiali = new Dictionary<(Materia, bool, bool, bool), Material>();
         readonly Vector4[] pezzo = new Vector4[Blocco];
@@ -125,12 +127,12 @@ namespace Arrg.Gioco
         /// <summary>Quanto è vicino quel punto, senza contare ciò che si toglie per alleggerire: decide se una cosa si vede. Ciuffi e cespugli diventano più semplici, ma non spariscono sotto gli occhi.</summary>
         public float Vicino(Vector3 qui) => campoA != null ? visuale / campoA(Vector3.Distance(qui, da)) : 1;
 
-        Gruppo Prendi(Modello m, int livello, bool speciale)
+        Gruppo Prendi(Modello m, int livello, bool speciale, bool spettro = false)
         {
-            var chiave = (m, livello, speciale);
+            var chiave = (m, livello, speciale, spettro);
             if (!gruppi.TryGetValue(chiave, out var g))
             {
-                gruppi[chiave] = g = new Gruppo { modello = m, livello = livello };
+                gruppi[chiave] = g = new Gruppo { modello = m, livello = livello, spettro = spettro };
                 if (speciale) { g.a = new List<Vector4>(); g.b = new List<Vector4>(); g.c = new List<Vector4>(); }
                 if (m.pose) g.istante = new List<Vector4>();
                 if (speciale || m.pose) g.blocco = new MaterialPropertyBlock();
@@ -168,7 +170,7 @@ namespace Arrg.Gioco
         public void Aggiungi(Modello m, in Matrix4x4 dove, float scala, in Colori colori, float momento = 0)
         {
             if (!Vede(dove, Raggio(m))) return;
-            var g = Prendi(m, Livello(m, scala, campoA == null ? 1 : Resta(dove.GetColumn(3))), true);
+            var g = Prendi(m, Livello(m, scala, campoA == null ? 1 : Resta(dove.GetColumn(3))), true, colori.spettro);
             Allarga(g, 1);
             g.a.Add(colori.vele); g.b.Add(colori.fascia); g.c.Add(colori.bandiera);
             if (g.istante != null) g.istante.Add(Istante(m, momento));
@@ -209,6 +211,18 @@ namespace Arrg.Gioco
             if (pose) m.EnableKeyword("_POSE");
             if (lontano) m.EnableKeyword("_LONTANO");
             return materiali[chiave] = m;
+        }
+
+        readonly Dictionary<Material, Material> spettri = new Dictionary<Material, Material>();
+        /// <summary>Lo stesso materiale in trasparenza: le parti chiare restano, attraverso quelle scure si vede il mare.</summary>
+        Material Spettro(Material pieno)
+        {
+            if (!spettri.TryGetValue(pieno, out var m)) spettri[pieno] = m = new Material(pieno);
+            m.CopyPropertiesFromMaterial(pieno);
+            m.SetFloat("_DaMescola", (float)BlendMode.One); m.SetFloat("_AMescola", (float)BlendMode.OneMinusSrcColor);
+            m.SetFloat("_Scrive", 1); m.SetFloat("_Copre", 0);
+            m.renderQueue = 3050;
+            return m;
         }
 
         public void Tinta(Materia materia, int proprieta, Color colore)
@@ -255,10 +269,11 @@ namespace Arrg.Gioco
                 {
                     var materia = l.materie[k];
                     if (materia == Materia.Brace && !brace) continue;
-                    var rp = new RenderParams(Di(materia, g.a != null, g.modello.pose, g.livello >= 3 && Leggere))
+                    var materiale = Di(materia, g.a != null, g.modello.pose, g.livello >= 3 && Leggere);
+                    var rp = new RenderParams(g.spettro ? Spettro(materiale) : materiale)
                     {
                         worldBounds = dove, receiveShadows = true, matProps = g.blocco,
-                        shadowCastingMode = ombre && grande && materia != Materia.Luce && materia != Materia.Brace ? ShadowCastingMode.On : ShadowCastingMode.Off,
+                        shadowCastingMode = ombre && grande && !g.spettro && materia != Materia.Luce && materia != Materia.Brace ? ShadowCastingMode.On : ShadowCastingMode.Off,
                     };
                     for (var da = 0; da < g.quante; da += Blocco)
                     {
@@ -290,5 +305,5 @@ namespace Arrg.Gioco
         }
     }
 
-    public struct Colori { public Vector4 vele, fascia, bandiera; }
+    public struct Colori { public Vector4 vele, fascia, bandiera; public bool spettro; }
 }

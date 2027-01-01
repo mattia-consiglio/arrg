@@ -14,7 +14,7 @@ namespace Arrg.Gioco
     {
         /// <summary>Ogni quanti secondi si aggiorna ciò che è scritto.</summary>
         const float Ogni = .12f;
-        enum Pannello { Niente, Nave, Porto, Flotta, Impostazioni, Porti, Missioni, Munizioni, Debug, Risultati }
+        enum Pannello { Niente, Nave, Porto, Flotta, Impostazioni, Porti, Missioni, Munizioni, Debug, Risultati, Ricerca }
         enum Sezione { Porto, Navi, Negozio, Magazzino, Cantiere }
         enum Reparto { Mercantili, Risorse, Guerra, Porti, Mari }
 
@@ -95,6 +95,7 @@ namespace Arrg.Gioco
             if (Enum.TryParse<Pannello>(p[0], true, out var quale)) aperto = quale;
             if (p.Length > 1 && Enum.TryParse<Sezione>(p[1], true, out var se) && aperto == Pannello.Porto) sezione = se;
             if (p.Length > 1 && Enum.TryParse<Reparto>(p[1], true, out var re) && aperto == Pannello.Flotta) reparto = re;
+            if (p.Length > 1 && aperto == Pannello.Ricerca) { if (Enum.TryParse<Ramo>(p[1], true, out var ra)) (ramo, studiata) = (ra, null); else if (Research.Of(p[1]) != null) MostraRicerca(p[1]); }
             if (aperto == Pannello.Porto) luogo = gioco.NearestPort().id;
             if (p[0] == "rotta" && mondo.routes.Count > 0) { ApriRotta(mondo.routes[0].id); if (p.Length > 1) s.Prendi(s.Fonti(Good.Wood).Count > 0 ? Good.Wood : Itinerary.LoadsAt(gioco.Port)[0]); }
             if (p[0] == "affare" && mondo.routes.Count > 0)
@@ -260,7 +261,7 @@ namespace Arrg.Gioco
                 libero ? D("fondo", InBasso(scelta), s.ricerca == null && s.vista.mappa ? Bottone("search", "Cerca", () => s.Cerca(new Ricerca())).Classe("vetro").Guida("cerca") : null) : null,
                 // In verticale "torna alla nave" sta sopra le palle di cannone, sotto il pollice; in mappa resta da solo allo stesso posto.
                 InPiedi && libero && Lontana && s.dialogo == null ? D("torna", Quadro("menu_center", s.Centra, grande: 36)).Vivo(SopraLaScheda) : null,
-                libero && !s.vista.mappa && io != null && s.dialogo == null ? D("scatto", Data.KnowsHow(io, AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
+                libero && !s.vista.mappa && io != null && s.dialogo == null ? D("scatto", gioco.Knows(AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
                 mondo.siege != null && libero ? Assedio() : libero ? DaRiportare() : null,
                 // Durante un dialogo un avviso finirebbe dietro i ritratti. Con un menu aperto sta in fondo, davanti al foglio.
                 festa == null && s.dialogo == null && aperto == Pannello.Niente ? D((libero && (mondo.siege != null || DaRiportare() != null) ? "messaggi sotto" : "messaggi") + (Scontro ? Basso ? " in-cima" : InPiedi && !s.vista.mappa ? " in-basso" : "" : ""), Messaggi()) : null,
@@ -274,6 +275,7 @@ namespace Arrg.Gioco
                 aperto == Pannello.Risultati && esito != null ? SchedaRisultati() : null,
                 Banco.inProva && banco.rapidi && libero ? Rapidi() : null,
                 aperto == Pannello.Flotta ? SchedaFlotta() : null,
+                aperto == Pannello.Ricerca ? SchedaRicerca() : null,
                 aperto == Pannello.Missioni ? SchedaMissioni() : null,
                 aperto == Pannello.Munizioni ? SchedaMunizioni() : null,
                 festa == null && s.dialogo == null && aperto != Pannello.Niente && s.messaggio != null ? D("messaggi sul-menu", T(s.messaggio, "messaggio")) : null,
@@ -314,7 +316,7 @@ namespace Arrg.Gioco
             var costo = Progress.RepairCost(n, gioco.RepairPrice);
             var punti = Progress.FreePoints(n);
             return Tutti(
-                !Affondata && gioco.Port == null && costo > 0 ? B("", s.Ripara, I("repair"), Costa(costo)).Spento(n.gold < costo) : null,
+                !Affondata && gioco.Port == null && gioco.RepairsHere && costo > 0 ? B("", s.Ripara, I("repair"), Costa(costo)).Spento(n.gold < costo) : null,
                 punti > 0 ? Bottone("star", $"+{punti}", () => Apri(Pannello.Nave), true).Guida("punti presto") : null);
         }
 
@@ -450,6 +452,7 @@ namespace Arrg.Gioco
                 Attrezzo("menu_ship", () => Apri(Pannello.Nave), aperto == Pannello.Nave, Progress.FreePoints(Nave) > 0).Guida("strumento ship", aperto != Pannello.Nave),
                 Attrezzo("menu_route", () => Apri(Pannello.Flotta), aperto == Pannello.Flotta, allarme),
                 Attrezzo("menu_port", () => { if (gioco.OwnPorts.Count > 1) { strade = gioco.Harbours(); Apri(Pannello.Porti); } else s.ACasa(); }, aperto == Pannello.Porti),
+                Attrezzo(RicercaAperta ? "menu_research" : "menu_research_off", ApriRicerca, aperto == Pannello.Ricerca, RicercaAperta && Research.All.Any(DaStudiare)).Guida("strumento research", aperto != Pannello.Ricerca),
                 Attrezzo("menu_settings", () => Apri(Pannello.Impostazioni), aperto == Pannello.Impostazioni),
                 partita.scelte.debug || Banco.inProva ? Attrezzo("bench", () => Apri(Pannello.Debug), aperto == Pannello.Debug).Guida("strumento debug") : null,
                 InPiedi ? null : Lontana ? Attrezzo("menu_center", s.Centra) : D("quadro posto")).Stile(e => // il posto resta: comparendo sposterebbe gli altri sotto le dita
@@ -515,10 +518,10 @@ namespace Arrg.Gioco
             var scappa = gioco.IsFleeing(n);
             var rincorre = preso && io.pursuit;
             var come = scappa ? rincorre ? " · Lo insegui" : " · Scappa" : !preso ? "" : " · " + (gioco.Sheltered ? "Sei in zona sicura" : gioco.Dry ? "Palle finite" : M.Distance(io.At, n.At) > Data.StatsFor(io).range ? "Fuori tiro" : gioco.Bears(io, n.At) ? "A tiro" : "Si mette di fianco");
-            var carico = Data.KnowsHow(Nave, AbilityId.Freight) && !n.IsBeast && n.category != Category.Tower && (n.gold > 0 || Data.AllGoods.Any(id => n.cargo[id] > 0));
+            var carico = gioco.Knows(AbilityId.Freight) && !n.IsBeast && n.category != Category.Tower && (n.gold > 0 || Data.AllGoods.Any(id => n.cargo[id] > 0));
             return D("carta pergamena blocca", Pergamena.Foglietto(),
                 D("cresce", Nome($"{NomeNemico(n)}  <size=80%>{Bandiera(n.faction)}Liv {n.level}</size>"), Barra(n.hp / st.maxHp, $"{Math.Ceiling(n.hp):0}/{st.maxHp:0}{come}", "nemica"),
-                    Data.KnowsHow(Nave, AbilityId.Arms) ? D("riga numeri", Dato("attack", $"{Data.AttackOf(st):0}"), InPiu("life", n.points.life), InPiu("attack", n.points.attack), InPiu("hold", n.points.hold)) : null,
+                    gioco.Knows(AbilityId.Arms) ? D("riga numeri", Dato("attack", $"{Data.AttackOf(st):0}"), InPiu("life", n.points.life), InPiu("attack", n.points.attack), InPiu("hold", n.points.hold)) : null,
                     carico ? D("riga numeri", Dato("gold", Soldi(n.gold)), Tutti(Data.AllGoods.Where(id => n.cargo[id] > 0).Select(id => Dato(Ic(id), $"{Math.Ceiling(n.cargo[id]):0}")))) : null),
                 scappa ? rincorre ? null : Bottone("attack", "Rincorri", () => gioco.RunDown(n.id), true).Guida("rincorri") : preso ? null : Bottone("attack", n.targetId == io?.id ? "Rispondi" : "Attacca", s.Attacca, true).Guida("attacca"),
                 preso && !scappa ? Bottone("retreat", "Lascia", s.Lascia) : Quadro(preso ? "retreat" : "close", s.Lascia));
@@ -555,7 +558,7 @@ namespace Arrg.Gioco
 
         Nodo Scatto(Ship io)
         {
-            var va = io.dash > Data.DashRest - Data.DashLasts;
+            var va = Arrg.Regole.Game.Dashing(io);
             return Bottone("sails", va ? "Via!" : io.dash > 0 ? $"{Math.Ceiling(io.dash):0} s" : "Scatto", s.Scatta, false, io.dash > 0, va);
         }
 
@@ -592,9 +595,16 @@ namespace Arrg.Gioco
 
         Nodo NuovoLivello(int livello) => Bruma("livello" + livello,
             new[] { T("Sei salito al livello", "bruma-riga"), T(livello.ToString(), "bruma-titolo enorme"), Filo() },
-            Data.Abilities.Where(a => a.level == livello).Select(a => T($"Nuova abilità, {a.name}: {a.effect.ToLower()}", "centrato"))
+            new[] { livello < Research.OpensAt ? null : T(livello == Research.OpensAt ? $"Si apre la Ricerca: hai {gioco.study.points:0} Scoperte da spendere" : $"+{Study.Reward(livello):0} Scoperte per la Ricerca", "centrato"), DaLivello(livello) }
                 .Append(livello == Data.LearningLevel + 1 && Trama.Scena("finestra-livello-4", 0) == null ? T("Da ora, quando recuperi il tuo carico, sale a bordo solo ciò che entra nella stiva", "centrato") : null).ToArray(),
             Tasto(Progress.FreePoints(Nave) == 1 ? "Assegna il punto" : $"Assegna {Progress.FreePoints(Nave)} punti", () => { s.livelloNuovo = null; Apri(Pannello.Nave); }).Guida("punti nuovi"), velo: false);
+
+        /// <summary>Le ricerche che si possono studiare da questo livello della nave.</summary>
+        static Nodo DaLivello(int livello)
+        {
+            var nuove = Research.All.Where(r => Study.Works(r.id) && r.ShipLevel(1) == livello).Select(r => r.name).ToList();
+            return nuove.Count == 0 || livello <= Research.OpensAt ? null : T($"Da studiare: {Elencati(nuove)}", "centrato");
+        }
 
         Nodo Vittoria()
         {
