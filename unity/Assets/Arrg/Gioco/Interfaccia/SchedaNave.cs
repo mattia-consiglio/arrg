@@ -116,6 +116,7 @@ namespace Arrg.Gioco
                 Casella("Danni in numeri", "A ogni colpo: in oro quelli che fai, in rosso quelli che ricevi", v.danni, x => { v.danni = x; partita.Applica(); }),
                 Casella("Festa per le missioni", "Spenta, a missione compiuta compare solo un avviso con il premio", v.feste, x => { v.feste = x; partita.Applica(); }),
                 D("voce", Nome("Modalità foto", "Ferma il tempo, gira liberamente e scatta senza pulsanti intorno"), Bottone("camera", "Apri", () => ApriFoto(true)).Guida("foto")),
+                D("voce", Nome("Comandi", "Come si naviga, si attacca e si sposta la vista"), Bottone(null, "Rileggi", () => aiuto = true)),
                 // Chi aveva messo da parte una partita, quando si poteva, la ritrova ancora qui. Nella copia di prova no: sono le partite vere.
                 partita.CeUnAltra && !Banco.inProva ? D("voce", Nome("Partita messa da parte", "Quella in corso prende il suo posto"), Bottone(null, "Riprendi", () => partita.CambiaPartita(false))) : null,
                 T("Grafica", "capo"),

@@ -1279,7 +1279,8 @@ namespace Arrg.Regole
 
         internal void Damage(Ship ship, double amount, int fromId, Pt at, HitLook look)
         {
-            if (shelter > 0 && ship.id == world.playerId)
+            // Chi segue il giocatore non si perde mentre lui è affondato: si stanno già ritirando insieme.
+            if (shelter > 0 && ship.id == world.playerId || Data.Gentle && Player == null && ambush == null && ship.post?.kind == PostKind.Follow)
             {
                 world.events.Add(new GameEvent(EventType.Splash) { at = at });
                 return;
@@ -1387,9 +1388,26 @@ namespace Arrg.Regole
                     foreach (var b in world.barrels) if (b.own) b.lesson = true;
                 }
                 fallen = ship;
-                // Chi seguiva il giocatore affonda con lui. Le navi con altri ordini restano.
+                // Chi seguiva il giocatore smette di combattere e lo ritrova al porto. Nel gioco del browser affondava con lui.
                 foreach (var mate in ambush != null ? new List<Ship>() : squadron.Mates(new Post(PostKind.Follow, 0)).ToList())
                 {
+                    if (Data.Gentle)
+                    {
+                        // Anche il loro carico si dimezza: altrimenti basterebbe spostarlo su di loro prima di affondare.
+                        foreach (var id in Data.AllGoods)
+                        {
+                            var half = Math.Floor(mate.cargo[id] / 2);
+                            if (half < 1) continue;
+                            mate.cargo[id] -= half;
+                            var mine = world.barrels.Find(b => b.own && b.good == id && b.life == life);
+                            if (mine != null) { mine.amount += half; continue; }
+                            var angle = Random() * M.TAU;
+                            Float(navigator.NearestSea(new Pt(ship.x + M.Sin(angle) * 9, ship.z + M.Cos(angle) * 9)), life, false, 0, id, half);
+                            world.barrels[world.barrels.Count - 1].own = true;
+                        }
+                        Halt(mate);
+                        continue;
+                    }
                     world.Remove(s => s == mate);
                     world.events.Add(new GameEvent(EventType.Sunk) { ship = mate });
                 }
@@ -1496,11 +1514,26 @@ namespace Arrg.Regole
             ship.speed = 0;
             Halt(ship);
             world.ships.Add(ship);
+            if (Data.Gentle) Regroup(port);
             fallen = null;
             world.playerRespawn = null;
             shelter = Shelter;
             unnoticed = true;
             world.events.Add(new GameEvent(EventType.Respawn));
+        }
+
+        /// <summary>Le navi che seguono il giocatore tornano con lui, con i danni che avevano: si fermano al largo del porto, dentro la zona sicura.</summary>
+        void Regroup(Port port)
+        {
+            var place = 0;
+            foreach (var mate in squadron.Mates(new Post(PostKind.Follow, 0)).ToList())
+            {
+                mate.At = navigator.NearestSea(OffDock(port, 16 * (place % 2 != 0 ? 1 : -1), 22 + 10 * place));
+                mate.heading = port.dockHeading;
+                mate.speed = 0;
+                Halt(mate);
+                place++;
+            }
         }
 
         static void Halt(Ship ship)

@@ -137,7 +137,7 @@ namespace Arrg.Gioco
             Guida(meta.at);
             if (meta.shipId != null) partita.scelta = meta.shipId;
         }
-        public void Accetta(string id) { gioco.missions.Accept(id); Salva(); }
+        public void Accetta(string id) { if (gioco.missions.Accept(id)) Racconta(id, 0, true); Salva(); }
         public void Abbandona(string id) { gioco.missions.Leave(id); if (mostrata == id) mostrata = null; Salva(); }
         public bool Riscuoti(string id)
         {
@@ -152,7 +152,7 @@ namespace Arrg.Gioco
             return che == ClaimProblem.None ? null : che == ClaimProblem.Hold ? $"Servono {Pezzi.Decimale(serve)} posti in stiva, liberi {Math.Floor(libero):0}" : che == ClaimProblem.Gear ? $"Serve la nave al livello {serve:0}" : "La tua nave è affondata";
         }
 
-        void Compiuta(string id) { if (AllaFine(id, gioco.story) is int fine) Racconta(id, fine, true); feste.Add(id); esci = schedaAperta(); }
+        void Compiuta(string id) { if (AllaFine(id) is int fine) Racconta(id, fine, true); feste.Add(id); esci = schedaAperta(); }
         /// <summary>Si annuncia quando non copre un combattimento, una scheda, la mappa o un'altra festa: finché aspetta, il suo tempo non passa.</summary>
         bool PuoFesteggiare => dialogo == null && gioco.ambush == null && livelloNuovo == null && vittoria == null && lontano == null && gioco.Player != null && !gioco.InBattle && !schedaAperta() && InModifica == null && !vista.mappa;
         public Mission Festa => festaResta > 0 && PuoFesteggiare && feste.Count > 0 && !gioco.missions.log.claimed.Contains(feste[0]) ? Missions.By(feste[0]) : null;

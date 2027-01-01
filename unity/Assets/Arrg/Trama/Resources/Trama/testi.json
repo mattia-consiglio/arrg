@@ -1,0 +1,1749 @@
+[
+ {
+  "id": "salpa",
+  "titolo": "Prendi il largo",
+  "capitolo": "Primi passi",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Tocca il mare fuori dalla zona sicura"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Ehi, capitano! Hai sentito del tesoro di Capitan Bonaccia?"
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Ne parlano in ogni porto. Nessuno l'ha mai visto."
+     },
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Perché ha strappato la mappa in tre pezzi, uno per mare. Il mugnaio dei Granai giura di sapere tutto."
+     },
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Ma attenzione: lì comanda Capitan Malora, l'ammiraglio di questo mare."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Allora si salpa. Se torno con il tesoro, offro da bere a tutti!"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "affonda",
+  "titolo": "Affonda la tua prima nave",
+  "capitolo": "Primi passi",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Cercane una sulla mappa e attaccala"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Là fuori girano le navi di Malora, capitano. Cominciamo da una piccola."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Cannoni pronti?"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Prontissimi. Sparano solo dai fianchi, ma a girare la nave ci penso io."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "bottino",
+  "titolo": "Raccogli il bottino",
+  "capitolo": "Primi passi",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Passa sopra i barili delle navi affondate"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Bel colpo! Che cosa sono quei barili a galla?"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Oro e provviste, di solito. Passaci sopra e li tiriamo a bordo."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "porto",
+  "titolo": "Torna in porto",
+  "capitolo": "Primi passi",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Attracca a {porto}: la nave si ripara da sola"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Con una nave malconcia non si trovano tesori. Torniamo al molo: lì si ripara gratis."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "sconfitta",
+  "titolo": "Un incontro al largo",
+  "capitolo": "Primi passi",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "In porto, prima di uscire",
+    "inBreve": [
+     "Prendi il largo"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Occhi aperti, capitano. Un tizio in giacca rossa faceva domande su di te."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Un ammiratore?"
+     },
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Non credo. È entrato in locanda e non ha bevuto niente. Brutto segno."
+     }
+    ]
+   },
+   {
+    "quando": "La nave nemica ti sbarra la strada",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Tagliacorda",
+      "lato": "destra",
+      "testo": "Ma guarda chi si vede! E voi, con quel guscio di noce, cercate il tesoro?"
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Galleggia benissimo, grazie. E tu chi saresti?"
+     },
+     {
+      "chi": "Tagliacorda",
+      "lato": "destra",
+      "testo": "Capitan Tagliacorda, braccio destro di Malora. La mappa di Bonaccia spetta a noi!"
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Qui si mette male: la sua nave è di livello 6.",
+      "verso": "giocatore"
+     },
+     {
+      "chi": "Tagliacorda",
+      "lato": "destra",
+      "testo": "Il tesoro non lo troverete mai. Uomini, ai cannoni!"
+     }
+    ]
+   },
+   {
+    "quando": "Dopo le prime due bordate",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Oh no, ci hanno spezzato il timone! Non possiamo più scappare.",
+      "verso": "giocatore"
+     },
+     {
+      "chi": "Tagliacorda",
+      "lato": "destra",
+      "testo": "Il timone? Ops. E pensare che abbiamo appena cominciato!"
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Tieniti forte!",
+      "verso": "giocatore"
+     }
+    ]
+   },
+   {
+    "quando": "Dopo la terza bordata, prima dell'ultima",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Tagliacorda",
+      "lato": "destra",
+      "testo": "Salutatemi i pesci! Il mio tesoro non lo avrete mai!"
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Il tuo? Non era di Malora?"
+     },
+     {
+      "chi": "Tagliacorda",
+      "lato": "destra",
+      "testo": "Ehm... Fuoco!"
+     }
+    ]
+   },
+   {
+    "quando": "In porto, dopo essere affondati",
+    "inBreve": [
+     "Recupera i tuoi barili"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Ehi, ci sei ancora? Niente paura: siamo tutti vivi.",
+      "verso": "giocatore"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Ci hanno ripescati. La nave è già riparata, e il timone è nuovo."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Se affondiamo, si riparte sempre dal porto. Livello e potenziamenti non si perdono mai.",
+      "verso": "giocatore"
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Metà dell'oro e delle merci, però, galleggia ancora laggiù.",
+      "verso": "giocatore"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Tagliacorda se n'è andato. Salpiamo zitti zitti: per un po' non ci noterà nessuno."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Allora andiamo a riprenderci la nostra roba!",
+      "verso": "giocatore"
+     }
+    ]
+   },
+   {
+    "quando": "Recuperati i barili",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Recuperato tutto! Meno male che i barili ci hanno aspettato.",
+      "verso": "giocatore"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Stavolta sì. Di solito, se aspettiamo troppo, i nostri vanno a fondo."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Il tempo che resta è scritto sopra i barili e sulla mappa: tienilo d'occhio.",
+      "verso": "giocatore"
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Tagliacorda ci crede in fondo al mare. Approfittiamone per diventare più forti.",
+      "verso": "giocatore"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rinforza",
+  "titolo": "Rinforza la nave",
+  "capitolo": "Primi passi",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "In porto, dal Cantiere: servono oro e assi"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "La prossima volta non ci facciamo affondare così. Da dove cominciamo?"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Dallo scafo. Al Cantiere bastano un po' d'oro e qualche asse."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "livello-2",
+  "titolo": "Arriva al livello 2",
+  "capitolo": "Primi passi",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Affonda navi per guadagnare esperienza"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Lo scafo ora è solido. La ciurma, invece, spara ancora ai gabbiani."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Le serve pratica. Ogni nave affondata ci insegna qualcosa."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "punti",
+  "titolo": "Assegna i tuoi punti",
+  "capitolo": "Primi passi",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Scegli tra vita, attacco e stiva, poi conferma"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Livello 2! Adesso i gabbiani sono al sicuro."
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Scegli tu come migliorare la nave: più vita, più attacco o più stiva."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "affonda-2",
+  "titolo": "Affonda una nave di livello 2",
+  "capitolo": "Primi passi",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Più forte, ma ora lo sei anche tu"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Qui vicino una nave di livello 2 fa la spia per Malora. Se ti vede, gli dirà che sei vivo."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "E se le capitasse un incidente?"
+     },
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Malora continuerebbe a crederti in fondo al mare."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "livello-3",
+  "titolo": "Arriva al livello 3",
+  "capitolo": "Primi passi",
+  "nuova": true,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Affonda altre navi prima di attaccare i Granai"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "È ora di far visita al mugnaio dei Granai."
+     },
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Il suo porto è in mano agli uomini di Malora, e c'è una torre."
+     },
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Ha già affondato navi come la tua. Fatti le ossa fino al livello 3, poi ne riparliamo."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cinque-1",
+  "titolo": "Affonda 5 navi di livello 1",
+  "capitolo": "Primi passi",
+  "nuova": false,
+  "aScelta": true,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Contano anche quelle affondate da chi ti segue"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Le navi piccole di Malora rubano il pesce ai pescatori. Affondane 5 e stasera offre la casa."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "dieci-barili",
+  "titolo": "Raccogli 10 barili",
+  "capitolo": "Primi passi",
+  "nuova": false,
+  "aScelta": true,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Li lasciano le navi che affondi"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Il mare è pieno di roba buona. Raccogliamo 10 barili prima che se li prendano i pesci."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "dieci-2",
+  "titolo": "Affonda 10 navi di livello 2",
+  "capitolo": "Primi passi",
+  "nuova": false,
+  "aScelta": true,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Contano anche quelle affondate da chi ti segue"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Malora cerca nuovi capitani. Affonda 10 navi di livello 2 e non si presenterà più nessuno."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "conquista",
+  "titolo": "Conquista un porto",
+  "capitolo": "Il primo porto",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Batti le difese di {porto}, poi tocca Conquista"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "La rotta è per {porto}, il porto dei Granai. Prima giù le difese, poi è nostro."
+     }
+    ]
+   },
+   {
+    "quando": "Quando i Granai sono tuoi",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Mugnaio",
+      "lato": "destra",
+      "testo": "Il tesoro di Bonaccia? So tutto! Ma senza il mio ricettario non dico una parola."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "E dove sarebbe, questo ricettario?"
+     },
+     {
+      "chi": "Mugnaio",
+      "lato": "destra",
+      "testo": "L'ho prestato al cuoco del Bacino. Da allora non ho più visto né lui né il libro."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cantiere",
+  "titolo": "Prendi un porto con cantiere",
+  "capitolo": "Il primo porto",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Solo lì si costruiscono navi: punta su {porto}"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Al Bacino c'è il ricettario. Che altro sappiamo di quel porto?"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Che si chiama {porto} e costruisce navi nuove. Da noi si rinforzano e basta."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "ricettario",
+  "titolo": "Il ricettario perduto",
+  "capitolo": "Il primo porto",
+  "nuova": true,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "Appena comincia la missione",
+    "inBreve": [
+     "Vai dal cuoco, al Bacino"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Sento profumo di pane fin da qui. Il cuoco dev'essere in cucina."
+     }
+    ]
+   },
+   {
+    "quando": "Arrivati al Bacino",
+    "inBreve": [
+     "Porta 6 sacchi di grano dai Granai al Bacino"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Cerco un ricettario. È di un mugnaio piuttosto nervoso."
+     },
+     {
+      "chi": "Cuoco",
+      "lato": "destra",
+      "testo": "È qui, ma sto ancora provando la ricetta del pane."
+     },
+     {
+      "chi": "Cuoco",
+      "lato": "destra",
+      "testo": "Portami 6 sacchi di grano dai Granai e, quando ho finito, il libro è tuo."
+     }
+    ]
+   },
+   {
+    "quando": "Consegnato il grano",
+    "inBreve": [
+     "Riporta il ricettario ai Granai"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Cuoco",
+      "lato": "destra",
+      "testo": "Pane perfetto! Ecco il libro. La macchia di sugo c'era già."
+     }
+    ]
+   },
+   {
+    "quando": "Tornati dal mugnaio, ai Granai",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Mugnaio",
+      "lato": "destra",
+      "testo": "Il mio ricettario! Ah, giusto, il tesoro. Ecco, dove sia di preciso non lo so."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Come sarebbe, non lo sai?"
+     },
+     {
+      "chi": "Mugnaio",
+      "lato": "destra",
+      "testo": "So che Bonaccia chiuse un pezzo di mappa in un cilindro e lo gettò vicino alla Sorgente."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "prime-assi",
+  "titolo": "Prendi le prime assi",
+  "capitolo": "Il primo porto",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "se la Segheria non è tua: Le fa la segheria: conquista {porto}",
+     "se è tua: A {porto} si fanno da sole: caricale dal Magazzino"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Alla Sorgente vive una palombara. Il cilindro può recuperarlo lei."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Allora andiamo da lei!"
+     },
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Passa prima dalla Segheria, a {porto}. È sulla stessa isola, e le assi servono sempre."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "mercantile",
+  "titolo": "Costruisci un mercantile",
+  "capitolo": "Il primo porto",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "come oggi, cambia con le assi che hai"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "A forza di portare sacchi avanti e indietro, la ciurma ha mal di schiena."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Costruiamo un mercantile. Le merci viaggiano da sole, e noi pensiamo al tesoro."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "tre-porti",
+  "titolo": "Conquista 3 porti",
+  "capitolo": "Il primo porto",
+  "nuova": false,
+  "aScelta": true,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Più porti hai, più mercantili puoi avere"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Un porto perso può capitare. Se Malora ne perde 3, comincia a dormire male."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "migliora",
+  "titolo": "Migliora un porto",
+  "capitolo": "Il primo porto",
+  "nuova": false,
+  "aScelta": true,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Entra in un tuo porto e migliora una risorsa, il magazzino o le torri"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Mugnaio",
+      "lato": "destra",
+      "testo": "Il magazzino è sempre pieno e il tetto perde. Un porto curato produce di più, sai?"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "livello-4",
+  "titolo": "Arriva al livello 4",
+  "capitolo": "La tua isola",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Potrai ricercare lo Scatto, per inseguire e per scappare"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Con tutti i porti che gli hai preso, Malora ha capito chi sei. Adesso ti cerca davvero."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Allora ci serve una nave che sappia scappare."
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "E inseguire! Al livello 4 possiamo studiare lo Scatto: un bel colpo di vento a comando."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "isola",
+  "titolo": "Prendi un'isola intera",
+  "capitolo": "La tua isola",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Conquista tutti i porti di {isola}"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Il cilindro è vicino alla Sorgente, ma su quell'isola ci sono ancora porti di Malora."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Prendiamoli tutti. Non voglio cannonate mentre qualcuno è sott'acqua."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "campana",
+  "titolo": "La campana sommersa",
+  "capitolo": "La tua isola",
+  "nuova": true,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "Appena comincia la missione",
+    "inBreve": [
+     "Vai dalla palombara, alla Sorgente"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "La Sorgente è nostra. Andiamo a conoscere questa palombara."
+     }
+    ]
+   },
+   {
+    "quando": "Arrivati alla Sorgente",
+    "inBreve": [
+     "Porta 4 assi alla Sorgente"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Mi hanno detto che sai scendere in fondo al mare."
+     },
+     {
+      "chi": "Palombara",
+      "lato": "destra",
+      "testo": "Io sì. La mia campana, invece, fa acqua da tutte le parti. Con 4 assi la rimetto a nuovo."
+     }
+    ]
+   },
+   {
+    "quando": "Consegnate le assi",
+    "inBreve": [
+     "Scendi al relitto vicino alla Sorgente"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Palombara",
+      "lato": "destra",
+      "testo": "Perfetta! Tu guidi la discesa, io penso al resto. Occhio all'aria."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "E se l'aria finisce?"
+     },
+     {
+      "chi": "Palombara",
+      "lato": "destra",
+      "testo": "Si risale e si riprova. Il relitto non scappa."
+     }
+    ]
+   },
+   {
+    "quando": "Trovato il cilindro",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Palombara",
+      "lato": "destra",
+      "testo": "Ecco il cilindro di Bonaccia. È sigillato con il piombo: qui non lo apre nessuno."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Ci vuole un fonditore. Ce n'è uno all'Arsenale."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "livello-5",
+  "titolo": "Arriva al livello 5",
+  "capitolo": "La tua isola",
+  "nuova": true,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Affonda navi più forti: danno più esperienza"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Tagliacorda va ancora in giro a vantarsi di averci affondati."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Saliamo al livello 5 e diamogli qualcosa di nuovo da raccontare."
+     }
+    ]
+   },
+   {
+    "quando": "Per le partite vecchie, senza l'agguato di Tagliacorda",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Là fuori le navi sono sempre più grosse."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Allora cresciamo anche noi. Si sale al livello 5!"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "guerra",
+  "titolo": "Aggiungi una nave da guerra",
+  "capitolo": "La tua isola",
+  "nuova": false,
+  "aScelta": true,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "come oggi, cambia con le assi che hai"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Combattere da soli contro tutti è da eroi."
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Sì, ma si finisce spesso in acqua. Costruiamo una nave che combatta con noi."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "mostro",
+  "titolo": "Batti un mostro",
+  "capitolo": "La tua isola",
+  "nuova": false,
+  "aScelta": true,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Cercane uno alla tua portata nel suo covo"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "I pescatori non escono più. Dicono che al largo c'è un mostro."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Un mostro? Avranno visto un'onda."
+     },
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Un'onda non mangia le reti. Vai a controllare, o qui in cucina resta solo il pane."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cinque-mostri",
+  "titolo": "Batti 3 mostri",
+  "capitolo": "La tua isola",
+  "nuova": false,
+  "aScelta": true,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Ognuno lascia un trofeo che si vende bene"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Da quando racconti del mostro, la locanda è piena. Battine altri due e racconta anche quelli!"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "livello-8",
+  "titolo": "Arriva al livello 8",
+  "capitolo": "Signore del mare",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Le navi più lontane da casa valgono di più"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Malora ha messo una taglia su di noi: cinquanta monete."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Cinquanta? Che vergogna. Arriviamo al livello 8 e vediamo se aggiunge qualche zero."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "due-isole",
+  "titolo": "Prendi tre isole intere",
+  "capitolo": "Signore del mare",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Un porto dopo l'altro, fino all'ultimo"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Due isole possono essere fortuna. Con tre, la gente comincerà a fidarsi di te."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "stampo",
+  "titolo": "Lo stampo del maestro",
+  "capitolo": "Signore del mare",
+  "nuova": true,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "Appena comincia la missione",
+    "inBreve": [
+     "Porta il cilindro al fonditore dell'Arsenale"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Andiamo dal fonditore dell'Arsenale? Dicono che sia bravissimo, ma parla poco."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Non deve fare conversazione. Deve aprire un cilindro."
+     }
+    ]
+   },
+   {
+    "quando": "Arrivati all'Arsenale",
+    "inBreve": [
+     "Porta 5 lingotti all'Arsenale"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Riesci ad aprirlo?"
+     },
+     {
+      "chi": "Fonditore",
+      "lato": "destra",
+      "testo": "Sì."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "E allora?"
+     },
+     {
+      "chi": "Fonditore",
+      "lato": "destra",
+      "testo": "Mi serve una chiave speciale, ma lo stampo è rotto. Con 5 lingotti lo rifaccio."
+     }
+    ]
+   },
+   {
+    "quando": "Consegnati i lingotti",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Fonditore",
+      "lato": "destra",
+      "testo": "Aperto! Dentro c'è un foglio. Bianco, davanti e dietro."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Nessuno sigilla un foglio bianco. Dev'esserci un trucco."
+     },
+     {
+      "chi": "Fonditore",
+      "lato": "destra",
+      "testo": "Al Faro c'è un guardiano che ne ha viste di tutti i colori. Prova da lui."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "occhio",
+  "titolo": "L'occhio del guardiano",
+  "capitolo": "Signore del mare",
+  "nuova": true,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "Appena comincia la missione",
+    "inBreve": [
+     "Porta il foglio bianco al guardiano del Faro"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Andiamo fino al Faro per mostrare un foglio bianco?"
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Un foglio bianco molto misterioso."
+     }
+    ]
+   },
+   {
+    "quando": "Arrivati al Faro",
+    "inBreve": [
+     "Vai dal vetraio, alla Grande distilleria"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Guardiano",
+      "lato": "destra",
+      "testo": "Inchiostro di lanterna! Si legge solo alla luce del faro. Ma la mia lente è rotta."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Chi può farne un'altra?"
+     },
+     {
+      "chi": "Guardiano",
+      "lato": "destra",
+      "testo": "Il vetraio della Grande distilleria. Digli che ti mando io."
+     }
+    ]
+   },
+   {
+    "quando": "Arrivati alla Grande distilleria",
+    "inBreve": [
+     "Porta 10 carichi di ferro alla Grande distilleria"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Il guardiano del Faro ha bisogno di una lente nuova."
+     },
+     {
+      "chi": "Vetraio",
+      "lato": "destra",
+      "testo": "Un'altra? Gliela faccio, ma prima devo riparare il forno: ha una crepa."
+     },
+     {
+      "chi": "Vetraio",
+      "lato": "destra",
+      "testo": "Portami 10 carichi di ferro e mi metto al lavoro."
+     }
+    ]
+   },
+   {
+    "quando": "Consegnato il ferro",
+    "inBreve": [
+     "Porta la lente al Faro"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Vetraio",
+      "lato": "destra",
+      "testo": "Ecco la lente. Non farla cadere: un'altra così non mi riesce."
+     }
+    ]
+   },
+   {
+    "quando": "Accesa la luce del faro",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Guardiano",
+      "lato": "destra",
+      "testo": "Guarda! Un pezzo di costa, un varco e una freccia."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Il primo pezzo della mappa! E la freccia punta oltre il varco."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "ammiraglio",
+  "titolo": "Affonda l'ammiraglio",
+  "capitolo": "Signore del mare",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "prima: Si fa vedere quando hai 8 porti",
+     "poi: È in mare: cerca la corona sulla mappa"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Finché comanda Malora, il varco resta chiuso. Come lo faccio uscire allo scoperto?"
+     },
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Togligli 8 porti e dovrà venire di persona."
+     }
+    ]
+   },
+   {
+    "quando": "Quando l'ammiraglio esce in mare",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "La corona sulla mappa è lui! È il momento di presentargli il conto."
+     }
+    ]
+   },
+   {
+    "quando": "Quando lo incontri, prima dei colpi",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Malora",
+      "lato": "destra",
+      "testo": "Ancora tu! Mi hai portato via un porto dopo l'altro!"
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Te ne lascio uno, se apri il varco."
+     },
+     {
+      "chi": "Malora",
+      "lato": "destra",
+      "testo": "Il varco resta chiuso, e il tesoro di Bonaccia è mio!"
+     }
+    ]
+   },
+   {
+    "quando": "Quando l'hai battuto",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "La prima volta a fondo ci siamo andati noi. Questa volta tocca a Malora."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "E Tagliacorda?"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "È saltato su una scialuppa al primo colpo. Ha tagliato la corda!"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "I varchi verso il Mare dei Corsari si stanno aprendo. Di là c'è un porto amico."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Allora si va a prendere il secondo pezzo."
+     }
+    ]
+   },
+   {
+    "quando": "Quando l'hai battuto, per le partite vecchie senza l'agguato di Tagliacorda",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Malora è in fondo al mare. E pensare che ci dava la caccia!"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "I varchi verso il Mare dei Corsari si stanno aprendo. Di là c'è un porto amico."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Allora si va a prendere il secondo pezzo."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "altro-mare",
+  "titolo": "Passa in un altro mare",
+  "capitolo": "Oltre il Mare di Casa",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Il varco nelle mura è aperto: di là ti aspetta un porto amico"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "Il varco è aperto. Di là non conosco nessuno, e non mi capita mai."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Il secondo pezzo della mappa è da quella parte. Da chi comincio?"
+     },
+     {
+      "chi": "Locandiera",
+      "lato": "destra",
+      "testo": "C'è un porto amico. Ma ci sono anche nemici più forti e merci mai viste."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "isola-lontana",
+  "titolo": "Un'isola intera, più lontano",
+  "capitolo": "Oltre il Mare di Casa",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Oltre il Mare di Casa, prendi tutti i porti di un'isola grande"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Qui ogni locanda vende una mappa del tesoro diversa."
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Le disegna la Vedova Scarlatta, che comanda questo mare. Così nessuno trova quella vera."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Allora ci serve un'isola tutta nostra, dove la gente ci dica la verità."
+     }
+    ]
+   },
+   {
+    "quando": "Quando l'isola è tua",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Vedova Scarlatta",
+      "lato": "destra",
+      "testo": "Complimenti, capitano. Di solito chi compra le mie mappe si perde."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Sono tutte diverse, e portano tutte allo stesso scoglio."
+     },
+     {
+      "chi": "Vedova Scarlatta",
+      "lato": "destra",
+      "testo": "È uno scoglio molto romantico. La mappa vera, però, la tengo io."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "ammiraglio-2",
+  "titolo": "Affonda il secondo ammiraglio",
+  "capitolo": "Oltre il Mare di Casa",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "prima: Nel secondo mare si fa vedere quando hai 8 porti",
+     "poi: È in mare: cerca la corona sulla mappa"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "La mappa vera ce l'ha la Vedova Scarlatta. Come la facciamo uscire allo scoperto?"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Come con Malora. Con 8 porti in questo mare, verrà lei da noi."
+     }
+    ]
+   },
+   {
+    "quando": "Quando la incontri, prima dei colpi",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Vedova Scarlatta",
+      "lato": "destra",
+      "testo": "Tutti questi porti solo per vedermi? Bastava scrivere una lettera."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Cerco il secondo pezzo della mappa. Quello vero."
+     },
+     {
+      "chi": "Vedova Scarlatta",
+      "lato": "destra",
+      "testo": "È cucito nel mio scialle. Vieni a prenderlo, se ci riesci."
+     }
+    ]
+   },
+   {
+    "quando": "Quando l'hai battuta",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Vedova Scarlatta",
+      "lato": "destra",
+      "testo": "Il mio scialle! Era di seta!"
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "La seta puoi tenerla. A me basta la mappa."
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Abbiamo il secondo pezzo!"
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "E porta dritto al terzo mare."
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "I varchi verso il Mare dell'Ammiraglio si stanno aprendo. Anche lì c'è un porto amico."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "serpente",
+  "titolo": "Batti un serpente marino",
+  "capitolo": "Oltre il Mare di Casa",
+  "nuova": false,
+  "aScelta": true,
+  "scene": [
+   {
+    "quando": "inizio",
+    "inBreve": [
+     "Vive oltre il primo mare. Le sue scaglie servono per la corazza"
+    ],
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Le scaglie del serpente marino fermano le cannonate."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "E lui ce le regala?"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "No. Di solito ci sputa addosso."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "finestra-vittoria-finale",
+  "titolo": "Il terzo ammiraglio",
+  "capitolo": "Altri momenti",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "Quando lo incontri, prima dei colpi",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Teschio d'Oro",
+      "lato": "destra",
+      "testo": "Tu hai due pezzi della mappa, io ho il terzo. Facciamo uno scambio."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Che cosa offri?"
+     },
+     {
+      "chi": "Teschio d'Oro",
+      "lato": "destra",
+      "testo": "Tu mi dai i tuoi due pezzi, e io ti regalo una bella nuotata."
+     }
+    ]
+   },
+   {
+    "quando": "Quando l'hai battuto",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Teschio d'Oro",
+      "lato": "destra",
+      "testo": "La nuotata doveva essere la tua!"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "La nave di Teschio d'Oro è in fondo al mare. I tre mari sono nostri!"
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "E aveva lui l'ultimo pezzo della mappa. Adesso è completa, e la croce è sul covo del Kraken!"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Oltre le mura ci sono anche i mari ignoti, ognuno con le sue regole."
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "E in ognuno c'è una merce che altrove non esiste. Di lavoro ne abbiamo."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "finestra-livello-3",
+  "titolo": "Arrivo al livello 3",
+  "capitolo": "Altri momenti",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "Dopo la finestra del nuovo livello. Apre la Ricerca",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Livello 3! Con una nave così si possono provare anche le idee strane."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Ne ho un quaderno pieno. Lo trovi nel menu, alla voce Ricerca.",
+      "verso": "giocatore"
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "Ogni idea costa Scoperte, e ne abbiamo già {scoperte}. Scegli tu la prima!",
+      "verso": "giocatore"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Io voto per i barili che ci seguono da soli. La mia schiena ringrazia."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "finestra-livello-4",
+  "titolo": "Arrivo al livello 4",
+  "capitolo": "Altri momenti",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "Dopo la finestra del nuovo livello",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Finora abbiamo stipato roba ovunque, perfino nella mia cuccetta."
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Da adesso, quando recuperiamo il nostro carico, sale a bordo solo ciò che entra nella stiva."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "finestra-scudo",
+  "titolo": "Un porto perde lo scudo",
+  "capitolo": "Altri momenti",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "Solo la prima volta",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "{porto} è cresciuto e si nota da lontano. Da ora i nemici possono assaltarlo."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "E chi lo difende?"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Le torri, e le navi che mettiamo di guardia. Più sono forti, meglio dormiamo."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "finestra-saccheggio",
+  "titolo": "Un porto saccheggiato",
+  "capitolo": "Altri momenti",
+  "nuova": false,
+  "aScelta": false,
+  "scene": [
+   {
+    "quando": "Solo la prima volta, se il magazzino non era vuoto",
+    "inBreve": null,
+    "paragrafi": [
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Hanno saccheggiato {porto}! Una parte delle merci è sparita."
+     },
+     {
+      "chi": "Capitano",
+      "lato": "sinistra",
+      "testo": "E il porto?"
+     },
+     {
+      "chi": "Nostromo",
+      "lato": "destra",
+      "testo": "Resta nostro. Il tempo di rimettere in ordine e si riparte. Forse serve una torre più forte."
+     }
+    ]
+   }
+  ]
+ }
+]

@@ -21,5 +21,6 @@
 # I suoni li registra strumenti/suoni/registra.mjs
 /Assets/Suoni/
 /Assets/Suoni.meta
-/Assets/Arrg/Trama/
-/Assets/Arrg/Trama.meta
+# I ritratti li importa strumenti/ritratti.py
+/Assets/Arrg/Trama/Resources/Ritratti/
+/Assets/Arrg/Trama/Resources/Ritratti.meta

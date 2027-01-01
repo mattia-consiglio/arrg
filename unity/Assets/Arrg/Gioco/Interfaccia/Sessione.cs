@@ -104,7 +104,7 @@ namespace Arrg.Gioco
             {
                 case EventType.Pickup: Carica("gold", "oro", e.gold); break;
                 case EventType.Xp: Dici($"+{e.amount:0} XP"); break;
-                case EventType.LevelUp: livelloNuovo = e.level; livelloResta = 8; break;
+                case EventType.LevelUp: livelloNuovo = e.level; livelloResta = 8; if (e.level == Data.LearningLevel + 1) Racconta("finestra-livello-4", 0, true); break;
                 case EventType.SafeWater: if (e.flag || gioco.Player?.path.Count > 0) Dici(e.flag ? "Zona sicura: qui nessuno ti attacca" : "Lasci la zona sicura"); break;
                 case EventType.Collected: Dici($"+{Pezzi.Soldi(e.gold)} oro dalla cassa del porto"); break;
                 case EventType.Conquered: Dici($"Hai conquistato {e.port.name}!", 5); break;
@@ -129,7 +129,7 @@ namespace Arrg.Gioco
                 case EventType.Mission: Compiuta(e.text); break;
                 case EventType.RanOut: Dici($"{Pezzi.Nome(e.good)}: scorta finita, l'umore cala", 4); break;
                 case EventType.Repelled: Dici($"{NomePorto(e.portId)} è salvo!", 5); break;
-                case EventType.Plundered: Dici($"{NomePorto(e.portId)} saccheggiato: {(e.amount >= 1 ? "perso un quarto delle merci" : "il magazzino era vuoto")}, produzione ferma per {Sieges.PlunderHalt / 60:0} minuti. Il porto resta tuo", 8); break;
+                case EventType.Plundered: if (e.amount >= 1) RaccontaDi("finestra-saccheggio", NomePorto(e.portId)); Dici($"{NomePorto(e.portId)} saccheggiato: {(e.amount >= 1 ? "perso un quarto delle merci" : "il magazzino era vuoto")}, produzione ferma per {Sieges.PlunderHalt / 60:0} minuti. Il porto resta tuo", 8); break;
                 case EventType.Lost: Dici($"Hai perso {NomePorto(e.portId)}. Puoi riconquistarlo", 7); break;
                 case EventType.Lair:
                     var covo = mondo.lairs.Find(l => l.id == e.lairId);
@@ -147,7 +147,7 @@ namespace Arrg.Gioco
                 case EventType.United: Dici("Marina e Bucanieri si alleano contro di te!", 5); break;
                 case EventType.Boss when e.sea == 1 && Trama.Scena("ammiraglio", 1) != null: Racconta("ammiraglio", 1); break;
                 case EventType.Boss: Dici($"{Pezzi.Grande(Seas.Of(e.sea).admiral)} è in mare! Cerca la corona sulla mappa", 9); break;
-                case EventType.BossBeaten: vittoria = (e.sea, e.sea == Seas.Campaign, mondo.tally.Copy()); break;
+                case EventType.BossBeaten: Battuto(e.sea); break;
                 case EventType.Spotted:
                     partita.scelta = e.shipId;
                     Dici(e.flag ? $"{NomeDi(mondo.ShipBy(e.shipId).category)} in vista" : "Nemico in vista: si attacca!", 4);

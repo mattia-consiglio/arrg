@@ -213,7 +213,7 @@ namespace Arrg.Gioco
         IEnumerable<Nodo> Guerra()
         {
             var navi = gioco.squadron.Ships;
-            yield return T(navi.Count > 0 ? $"Navi da guerra: {navi.Count} su {gioco.WarshipLimit}. Al tuo livello possono seguirti in {Data.FollowLimit(Nave.level)}. Se la tua nave affonda, chi ti segue è perduto."
+            yield return T(navi.Count > 0 ? $"Navi da guerra: {navi.Count} su {gioco.WarshipLimit}. Al tuo livello possono seguirti in {Data.FollowLimit(Nave.level)}. Se la tua nave affonda, chi ti segue torna in porto con te."
                 : $"Vascelli e bombarde si comprano al cantiere: ce l'hanno {Elencati(Cantieri)}. Ti seguono, difendono un porto o scortano un mercantile.", "nota");
             foreach (var n in navi)
             {

@@ -38,6 +38,21 @@ static class AffondaProva
             Passa(g, 60);
             Dice("   dopo 15 minuti sono a fondo", !g.world.barrels.Exists(b => b.own));
         }
+        // Le navi al seguito non si perdono: tornano al porto con chi è affondato, con i danni che avevano.
+        {
+            var g = new Game(6, null, () => 0);
+            g.missions.log.met.AddRange(new[] { "salpa", "affonda", "bottino", "porto", "sconfitta" });
+            g.SetLevel(6);
+            var aggiungi = typeof(Game).GetMethod("AddHelper", BindingFlags.NonPublic | BindingFlags.Instance);
+            var io = g.Player; io.At = new Pt(io.x + 300, io.z + 40);
+            var navi = new[] { Category.Ward, Category.Bomb }.Select((c, i) => { var n = (Ship)aggiungi.Invoke(g, new object[] { c, 4, new Pt(io.x + 12 * i + 12, io.z) }); n.post = new Post(PostKind.Follow, 0); n.hp = 50 + i; return n; }).ToList();
+            typeof(Game).GetMethod("Sink", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(g, new object[] { io, false });
+            typeof(Game).GetMethod("Damage", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(g, new object[] { navi[0], 500.0, -1, navi[0].At, HitLook.Ball });
+            for (var t = 0; t < 30 && g.Player == null; t++) Passa(g, 1);
+            Dice("le navi al seguito restano", navi.All(n => g.world.ships.Contains(n) && n.post.kind == PostKind.Follow));
+            Dice("   con i danni che avevano, o già in riparazione", navi[0].hp >= 50 && navi[1].hp >= 51, $"{navi[0].hp:0}, {navi[1].hp:0}");
+            Dice("   nella zona sicura, vicino alla nave", navi.All(n => g.InSafeWater(n) && M.Distance(n, g.Player) < 70), string.Join(", ", navi.Select(n => $"{M.Distance(n, g.Player):0} m")));
+        }
         Console.WriteLine(male == 0 ? "TUTTO BENE" : male + " COSE NON VANNO");
     }
 }

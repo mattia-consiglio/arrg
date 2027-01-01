@@ -10,6 +10,8 @@ namespace Arrg.Regole
         public (Good id, double amount)[] goods = new (Good, double)[0];
         /// <summary>Un livello di equipaggiamento già montato.</summary>
         public GearId? gear;
+        /// <summary>Un vantaggio che resta per sempre, a parole.</summary>
+        public string perk;
         public Reward(double gold, params (Good, double)[] goods) { this.gold = gold; this.goods = goods; }
     }
 
@@ -86,22 +88,24 @@ namespace Arrg.Regole
         static List<Port> PortsOf(Game game, Island island) => game.world.ports.FindAll(p => p.islandId == island.id);
         static int Held(Game game, Island island) => PortsOf(game, island).Count(p => p.owner == Owner.Player);
         static bool IsWhole(Game game, Island island) => PortsOf(game, island).TrueForAll(p => p.owner == Owner.Player);
+        /// <summary>Quante isole intere chiede la missione, contando quella di partenza.</summary>
+        static int Isles => Data.Gentle ? 3 : 2;
         /// <summary>Con un porto solo non è una conquista a pezzi.</summary>
         static bool IsLarge(Game game, Island island) => PortsOf(game, island).Count > 1;
         static bool IsFar(Game game, Island island) => PortsOf(game, island).Exists(p => p.far);
 
         /// <summary>L'isola grande più vicina a essere tutta del giocatore.</summary>
-        static Island ClosestToWhole(Game game, bool far = false) =>
-            game.world.islands.Where(i => IsLarge(game, i) && !IsWhole(game, i) && (!far || IsFar(game, i))).OrderBy(i => PortsOf(game, i).Count - Held(game, i)).ThenByDescending(i => Held(game, i)).FirstOrDefault();
+        static Island ClosestToWhole(Game game, bool far = false, bool away = false) =>
+            game.world.islands.Where(i => IsLarge(game, i) && !(away && IsHomeland(game, i)) && !IsWhole(game, i) && (!far || IsFar(game, i))).OrderBy(i => PortsOf(game, i).Count - Held(game, i)).ThenByDescending(i => Held(game, i)).FirstOrDefault();
 
         static Pt Here(Game game) => game.Player ?? game.NearestPort().dock;
 
         /// <summary>Il porto nemico più debole, e a parità il più vicino.</summary>
         static Port WeakestPort(Game game, Func<Port, bool> wanted = null) =>
             game.world.ports.Where(p => p.owner == Owner.Enemy && (wanted == null || wanted(p))).OrderBy(p => p.defence.level).ThenBy(p => M.Distance(p.dock, Here(game))).FirstOrDefault();
-        static Port PortOnClosest(Game game, bool far = false)
+        static Port PortOnClosest(Game game, bool far = false, bool away = false)
         {
-            var island = ClosestToWhole(game, far);
+            var island = ClosestToWhole(game, far, away);
             return island == null ? null : WeakestPort(game, p => p.islandId == island.id);
         }
 
@@ -214,15 +218,38 @@ namespace Arrg.Regole
             mission.aim = g => Prey(g, level);
             return Amount(mission, goal, g => Tally(g, "sunk-" + level));
         }
-        static (double, double) IslandProgress(Game game, bool far)
+        static (double, double) IslandProgress(Game game, bool far, bool away = false)
         {
-            var island = ClosestToWhole(game, far);
+            var island = ClosestToWhole(game, far, away);
             return island == null ? (0, 1) : (Held(game, island), PortsOf(game, island).Count);
         }
 
         /// <summary>La missione che insegna a ripartire dopo una sconfitta, e il conto di quando la sconfitta è arrivata.</summary>
         public const string Defeat = "sconfitta";
         public const string Serpent = "serpente";
+        /// <summary>Il ricettario del mugnaio: si va dal cuoco, gli si porta il grano, si torna dal mugnaio.</summary>
+        public const string Book = "ricettario";
+        public const double BookGrain = 6;
+        /// <summary>Chi ha riportato il ricettario mangia meglio: la ciurma consuma meno cibo.</summary>
+        public double Appetite => log.claimed.Contains(Book) && Tally(game, Book) > 2 ? 0.9 : 1;
+        static Port Mill(Game game) => game.world.ports.Find(p => p.sea == 1 && p.specialty == "Granai");
+        static Port Kitchen(Game game) => game.world.ports.Find(p => p.sea == 1 && p.specialty.StartsWith("Bacino"));
+        /// <summary>Dove bisogna essere adesso per il ricettario.</summary>
+        static Port BookPort(Game game) => Tally(game, Book) is int at && (at == 2 || at == 1 && (game.Player?.cargo[Good.Grain] ?? 0) < BookGrain) ? Mill(game) : Kitchen(game);
+        static bool IsHere(Game game, Port port) => port != null && port.owner == Owner.Player && game.Port == port;
+        /// <summary>A che punto è una missione fatta di più passaggi: ognuno ha la sua scena.</summary>
+        public int StageOf(string id) => id == Book ? Math.Min(2, Tally(game, Book)) : 0;
+        /// <summary>Un passaggio del ricettario alla volta, ormeggiati nel porto giusto.</summary>
+        void FollowBook()
+        {
+            if (Current?.id != Book || game.Player == null || game.InBattle) return;
+            var at = Tally(game, Book);
+            if (at == 0 && IsHere(game, Kitchen(game))) Count(Book);
+            else if (at == 1 && IsHere(game, Kitchen(game)) && game.Player.cargo[Good.Grain] >= BookGrain) { game.Player.cargo[Good.Grain] -= BookGrain; Count(Book); }
+            else if (at == 2 && IsHere(game, Mill(game))) Count(Book);
+        }
+        static bool IsHomeland(Game game, Island island) => PortsOf(game, island).Exists(Sieges.IsHome);
+
         static bool Beaten(Game game) => Tally(game, Defeat) > 0;
         /// <summary>Una propria perdita ancora in mare, la più vicina.</summary>
         static Barrel Wreck(Game game) => game.world.barrels.Where(b => b.lesson).OrderBy(b => M.Distance(b.At, Here(game))).FirstOrDefault();
@@ -230,7 +257,7 @@ namespace Arrg.Regole
         public bool AwaitsDefeat => Teaching && !Beaten(game);
         public bool Teaching => Current?.id == Defeat && (game.story || (game.Player?.level ?? 0) <= Data.LearningLevel);
 
-        public static readonly Mission[] All = Listed.Where(m => Data.Gentle || m.id != Defeat && m.id != Serpent).ToArray();
+        public static readonly Mission[] All = Listed.Where(m => Data.Gentle || m.id != Defeat && m.id != Serpent && m.id != Book && m.id != "livello-3" && m.id != "livello-5").ToArray();
         static Mission[] Listed => new[]
         {
             new Mission
@@ -263,8 +290,8 @@ namespace Arrg.Regole
             },
             new Mission
             {
-                id = Defeat, chapter = 0, title = "Impara a ripartire", reward = new Reward(80),
-                text = g => Beaten(g) ? "Torna dove sei affondato e passa sopra i tuoi barili" : g.Sheltered ? "Prendi il largo: là fuori c'è una nave più forte di te" : "Una nave di livello 6 ti dà la caccia: è troppo forte, ma affondare non ti toglie il livello",
+                id = Defeat, chapter = 0, title = "Un incontro al largo", reward = new Reward(80),
+                text = g => Beaten(g) ? "Recupera i tuoi barili" : g.Sheltered ? "Prendi il largo: là fuori c'è una nave più forte di te" : "Una nave di livello 6 ti dà la caccia: è troppo forte, ma affondare non ti toglie il livello",
                 met = g => !g.story && LevelOf(g) > Data.LearningLevel || g.Player != null && Beaten(g) && Wreck(g) == null,
                 aim = g => Beaten(g) ? Wreck(g) is Barrel b ? new Aim(b.At) : null : g.Sheltered ? OpenSea(g) : null,
             },
@@ -290,6 +317,7 @@ namespace Arrg.Regole
                 met = g => Tally(g, "sunk-2") > 0,
                 aim = g => Prey(g, 2),
             },
+            Reach(new Mission { id = "livello-3", chapter = 0, reward = new Reward(80), text = g => "Affonda altre navi prima di attaccare i Granai" }, 3),
             SinkOf(new Mission { id = "cinque-1", chapter = 0, after = new[] { "affonda" }, reward = new Reward(100) }, 1, 5),
             Amount(new Mission
             {
@@ -328,6 +356,19 @@ namespace Arrg.Regole
             },
             new Mission
             {
+                id = Book, chapter = 1, title = "Il ricettario perduto", reward = new Reward(0) { perk = "La ciurma mangia il 10% in meno" },
+                text = g =>
+                {
+                    var port = BookPort(g);
+                    if (port != null && port.owner != Owner.Player) return $"Prima conquista {port.name}";
+                    var at = Tally(g, Book);
+                    return at == 0 ? "Vai dal cuoco, al Bacino" : at == 1 ? $"Porta {BookGrain:0} sacchi di grano dai Granai al Bacino" : "Riporta il ricettario ai Granai";
+                },
+                met = g => Tally(g, Book) > 2 || Mill(g) == null || Kitchen(g) == null,
+                aim = g => AtPort(g, BookPort(g)),
+            },
+            new Mission
+            {
                 id = "prime-assi", chapter = 1, title = "Prendi le prime assi", reward = new Reward(120),
                 text = g => Sawmill(g) is Port saw && saw.owner == Owner.Player ? $"A {saw.name} si fanno da sole: caricale dal Magazzino" : $"Le fa la segheria: conquista {NameOf(g, Sawmill(g))}",
                 met = g => g.Port != null && Sawmill(g) == g.Port && g.Player.cargo[Good.Plank] >= 1,
@@ -347,13 +388,15 @@ namespace Arrg.Regole
                 id = "isola", chapter = 2, title = "Prendi un'isola intera", reward = new Reward(250, (Good.Plank, 10), (Good.Ingot, 3)),
                 text = g =>
                 {
-                    var island = ClosestToWhole(g);
+                    var island = ClosestToWhole(g, false, Data.Gentle);
                     return island != null && Held(g, island) > 0 ? $"Conquista tutti i porti di {island.name}" : "Conquista tutti i porti di un'isola grande";
                 },
-                met = g => g.world.islands.Exists(i => IsLarge(g, i) && IsWhole(g, i)),
-                progress = g => IslandProgress(g, false),
-                aim = g => AtPort(g, PortOnClosest(g)),
+                // Quella di partenza non conta: di solito è già tutta del giocatore.
+                met = g => g.world.islands.Exists(i => IsLarge(g, i) && IsWhole(g, i) && !(Data.Gentle && IsHomeland(g, i))),
+                progress = g => IslandProgress(g, false, Data.Gentle),
+                aim = g => AtPort(g, PortOnClosest(g, false, Data.Gentle)),
             },
+            Reach(new Mission { id = "livello-5", chapter = 2, reward = new Reward(200), text = g => "Affonda navi più forti: danno più esperienza" }, 5),
             new Mission
             {
                 id = "guerra", chapter = 2, after = new[] { "cantiere" }, level = 4, title = "Aggiungi una nave da guerra", reward = new Reward(200, (Good.Cannon, 1)),
@@ -377,10 +420,10 @@ namespace Arrg.Regole
             Reach(new Mission { id = "livello-8", chapter = 3, reward = new Reward(400, (Good.Cannon, 2)), text = g => "Le navi più lontane da casa valgono di più" }, 8),
             new Mission
             {
-                id = "due-isole", chapter = 3, title = "Prendi due isole intere", reward = new Reward(500, (Good.Ingot, 10)),
+                id = "due-isole", chapter = 3, title = Data.Gentle ? "Prendi tre isole intere" : "Prendi due isole intere", reward = new Reward(500, (Good.Ingot, 10)),
                 text = g => "Un porto dopo l'altro, fino all'ultimo",
-                met = g => AdmiralsBeaten(g) > 0 || g.world.islands.Count(i => IsWhole(g, i)) > 1,
-                progress = g => (g.world.islands.Count(i => IsWhole(g, i)), 2),
+                met = g => AdmiralsBeaten(g) > 0 || g.world.islands.Count(i => IsWhole(g, i)) >= Isles,
+                progress = g => (Math.Min(Isles, g.world.islands.Count(i => IsWhole(g, i))), Isles),
                 aim = g => AtPort(g, PortOnClosest(g)),
             },
             new Mission
@@ -517,6 +560,7 @@ namespace Arrg.Regole
             left -= dt;
             if (left > 0) return;
             left = Every;
+            FollowBook();
             foreach (var mission in All)
             {
                 if (StateOf(mission) != MissionState.Taken || !mission.met(game)) continue;

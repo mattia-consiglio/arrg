@@ -22,6 +22,12 @@ namespace Arrg.Gioco
                 foreach (Sezione parte in Enum.GetValues(typeof(Sezione)))
                     yield return ($"porto {p.name}, {parte}", () => { Richiudi(); (aperto, luogo, sezione) = (Pannello.Porto, p.id, parte); });
             for (var i = 0; i < Missions.All.Count(); i++) { var quale = i; yield return ("festa " + i, () => Prova("festa." + quale)); }
+            foreach (var (id, quale) in Trama.Tutte())
+                for (var b = 0; b < Trama.Scena(id, quale).Length; b++)
+                {
+                    var battuta = b;
+                    yield return ($"{id} {quale}, battuta {b}", () => { Richiudi(); s.ChiudiFesta(); var d = s.Scena(id, quale); for (var k = 0; k < battuta; k++) { d.Tocca(); d.Tocca(); } d.Tocca(); s.dialogo = d; });
+                }
         }
         /// <summary>Stringe apposta una ricetta: il controllo deve accorgersene, altrimenti non controlla niente.</summary>
         public void Rovina() { foreach (var fila in sotto.Query(className: "ricetta-fila").ToList()) foreach (var dose in fila.Children()) { dose.style.flexBasis = 44; dose.style.flexGrow = 0; dose.style.flexShrink = 0; } }

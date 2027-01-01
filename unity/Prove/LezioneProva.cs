@@ -102,6 +102,31 @@ namespace Prove
             var vecchia = g.Save(); vecchia.missions = log; vecchia.player.level = 2;
             var ripresa = new Game(seme, vecchia);
             Vero(ripresa.missions.log.met.Contains(Missions.Defeat) && ripresa.missions.Owed.TrueForAll(q => q.id != Missions.Defeat), "chi è avanti non la rifà");
+            // Il ricettario: cuoco, grano, mugnaio. Ogni passaggio vale solo ormeggiati nel porto giusto, e solo se è del giocatore.
+            {
+                var r = new Game(seme);
+                foreach (var q in Missions.All) { if (q.id == Missions.Book) break; r.missions.log.met.Add(q.id); r.missions.log.claimed.Add(q.id); }
+                r.SetLevel(5);
+                Vero(r.missions.Current?.id == Missions.Book, "tocca al ricettario, invece " + r.missions.Current?.id);
+                var mulino = r.world.ports.Find(p => p.sea == 1 && p.specialty == "Granai"); var cucina = r.world.ports.Find(p => p.sea == 1 && p.specialty.StartsWith("Bacino"));
+                Vero(mulino != null && cucina != null, "i due porti ci sono");
+                foreach (var p in r.world.ports) if (p.sea == 1) { p.owner = Owner.Player; r.world.ships.RemoveAll(x => x.guards == p.id); }
+                int Passo() => r.missions.log.counts.TryGetValue(Missions.Book, out var n) ? n : 0;
+                void Attracca(Port p) { r.DockAt(p.id); Vero(Fino(r, 400, () => r.Port == p && r.Player.docked), "attracca a " + p.specialty); Fino(r, 1, () => false); }
+                r.Player.cargo[Good.Grain] = 0;
+                Vero(M.Distance(r.missions.Current.aim(r).at, cucina.dock) < 1, "prima dal cuoco");
+                Attracca(mulino); Vero(Passo() == 0, "dal mugnaio non succede niente");
+                Attracca(cucina); Vero(Passo() == 1, "il cuoco chiede il grano");
+                Vero(M.Distance(r.missions.Current.aim(r).at, mulino.dock) < 1, "poi ai Granai");
+                r.Player.cargo[Good.Grain] = 8; Fino(r, 1, () => false);
+                Vero(Passo() == 2 && Math.Abs(r.Player.cargo[Good.Grain] - 2) < .01, $"consegna 6 sacchi, passo {Passo()}, restano {r.Player.cargo[Good.Grain]}");
+                var riletta = new Game(seme, SaveText.Read(SaveText.Write(r.Save(), 0), out _).game);
+                Vero(riletta.missions.StageOf(Missions.Book) == 2 && riletta.missions.Current?.id == Missions.Book, "riaprendo si riparte dallo stesso passaggio");
+                Attracca(mulino); Fino(r, 1, () => false);
+                Vero(r.missions.log.met.Contains(Missions.Book) && r.missions.Appetite == 1, "compiuta, premio ancora da prendere");
+                r.missions.Claim(Missions.Book); Vero(r.missions.Appetite == .9, "la ciurma mangia meno");
+                Vero(r.missions.Current?.id == "prime-assi", "poi le assi, invece " + r.missions.Current?.id);
+            }
             Console.WriteLine(errori == 0 ? "   tutto bene" : $"   {errori} errori");
             if (errori > 0) Environment.ExitCode = 1;
             errori = 0;

@@ -79,7 +79,8 @@ namespace Arrg.Gioco
             s.vista.volo.sullaLeva = SullaLeva;
             stratoCartelli = strato;
             partita.primaDelTocco = PrimaDelTocco;
-            aiuto = PlayerPrefs.GetInt("aiuto", 0) == 0 && !Opzioni.Ha("foto");
+            // Chi comincia trova la storia, e la guida gli insegna un gesto alla volta.
+            aiuto = PlayerPrefs.GetInt("aiuto", 0) == 0 && !Opzioni.Ha("foto") && Trama.Scena("salpa", 0) == null;
             if (partita.giro != null || Banco.isola != null) aiuto = false; else Raccogli();
             var apri = Opzioni.Testo("scheda");
             if (apri != null) Prova(apri);
@@ -578,18 +579,20 @@ namespace Arrg.Gioco
         /// <summary>Quanto manca, a sinistra, a destra, in alto e in basso, tra la parte libera e il bordo dello schermo.</summary>
         Vector4 bordi;
 
-        Nodo Aiuto() => Bruma("aiuto", new[] { T("Arrg", "bruma-titolo"), Filo() }, new[] {
+        /// <summary>Vero se la finestra apre una partita nuova, falso se la si rilegge dalle impostazioni.</summary>
+        static bool Comincia => Trama.Scena("salpa", 0) == null && PlayerPrefs.GetInt("aiuto", 0) == 0;
+        Nodo Aiuto() => Bruma("aiuto", new[] { T(Comincia ? "Arrg" : "Comandi", "bruma-titolo"), Filo() }, new[] {
             T("Tocca il mare per navigare, un porto per attraccare."),
             T("Tocca una nave per sceglierla. Doppio tocco: attacca un nemico, segue un tuo mercantile."),
             T("Affonda navi per salire di livello. Spendi l'oro nel negozio del tuo porto."),
             T("Per conquistare un porto batti torri e difensori, poi tocca Conquista."),
             T("Trascina per spostare la vista, due dita per lo zoom.") },
-            Tasto("Salpa", () => { aiuto = false; if (!Opzioni.Ha("robot")) PlayerPrefs.SetInt("aiuto", 1); }).Guida("salpa"));
+            Tasto(Comincia ? "Salpa" : "Torna al gioco", () => { aiuto = false; if (!Opzioni.Ha("robot")) PlayerPrefs.SetInt("aiuto", 1); }).Guida("salpa"));
 
         Nodo NuovoLivello(int livello) => Bruma("livello" + livello,
             new[] { T("Sei salito al livello", "bruma-riga"), T(livello.ToString(), "bruma-titolo enorme"), Filo() },
             Data.Abilities.Where(a => a.level == livello).Select(a => T($"Nuova abilità, {a.name}: {a.effect.ToLower()}", "centrato"))
-                .Append(livello == Data.LearningLevel + 1 ? T("Da ora, quando recuperi il tuo carico, sale a bordo solo ciò che entra nella stiva", "centrato") : null).ToArray(),
+                .Append(livello == Data.LearningLevel + 1 && Trama.Scena("finestra-livello-4", 0) == null ? T("Da ora, quando recuperi il tuo carico, sale a bordo solo ciò che entra nella stiva", "centrato") : null).ToArray(),
             Tasto(Progress.FreePoints(Nave) == 1 ? "Assegna il punto" : $"Assegna {Progress.FreePoints(Nave)} punti", () => { s.livelloNuovo = null; Apri(Pannello.Nave); }).Guida("punti nuovi"), velo: false);
 
         Nodo Vittoria()
@@ -598,7 +601,7 @@ namespace Arrg.Gioco
             var mare = Seas.Of(numero);
             var minuti = conto.seconds / 60;
             return Bruma("vittoria", new[] { D("riga centro", I("crown", 44)), T(finale ? "I sette mari sono tuoi" : $"{Grande(mare.name)} è tuo", "bruma-titolo"), Filo() }, new[] {
-                T($"{Grande(mare.admiral)} è in fondo al mare. " + (finale
+                finale && Trama.Scena("finestra-vittoria-finale", 1) != null ? null : T($"{Grande(mare.admiral)} è in fondo al mare. " + (finale
                     ? "La campagna finisce qui, il tuo impero no: oltre le mura ci sono i mari ignoti, ognuno con una regola diversa e una merce che altrove non esiste."
                     : $"I varchi verso il {Seas.Of(numero + 1).name} si stanno aprendo, e di là un porto amico ti aspetta.")),
                 finale ? D("fatti", Fatto_("map", "In mare per", minuti < 90 ? $"{minuti:0} minuti" : $"{Math.Floor(minuti / 60):0} ore e {minuti % 60:0} minuti"), Fatto_("attack", "Navi affondate", conto.sunk.ToString()),
