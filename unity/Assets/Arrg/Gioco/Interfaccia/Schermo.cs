@@ -570,7 +570,7 @@ namespace Arrg.Gioco
                     var (testo, ricerca) = Dove(m.good);
                     var livello = Data.Of(m.good).level;
                     return D("voce", I(Ic(m.good), 40), Nome($"{Data.Of(m.good).name}  <color=#a02c1c>{m.have:0} di {m.need:0}</color>", testo + "." + (livello > Nave.level ? $" La lavorazione si costruisce dal livello {livello}." : "")),
-                        ricerca == null ? null : Bottone("search", "Trova", () => { s.manca = null; Chiudi(); s.Cerca(ricerca); }, true).Guida("manca trova"));
+                        ricerca == null ? null : Bottone("search", "Trova", () => { s.manca = null; Chiudi(); s.Cerca(ricerca); s.mancante = m.good; }, true).Guida("manca trova"));
                 })),
                 Nave.gold < conto.cost ? D("voce", I("gold", 40), Nome($"Oro  <color=#a02c1c>{Soldi(Nave.gold)} di {Prezzo(conto.cost)}</color>", "Lo portano le rotte, le merci vendute e le navi affondate.")) : null));
         }
@@ -585,7 +585,7 @@ namespace Arrg.Gioco
             if (pronti.Count > 0) return ("In magazzino: " + Elencati(pronti.Select(d => $"{d.stock:0} a {d.port.name}").ToList()), cerca);
             var chi = tutti.Where(d => d.makes).Select(d => d.port).ToList();
             var miei = chi.Where(p => p.owner == Owner.Player).ToList();
-            if (miei.Count > 0) return ($"Porti tuoi che possono farne: {Elencati(miei.Select(p => p.name).ToList())}{(miei.Any(p => p.step?.to != g || p.Level(WorksId.Step) > 0) ? "" : ". La lavorazione è ancora da costruire")}", cerca);
+            if (miei.Count > 0) return ($"Porti tuoi che possono farne: {Elencati(miei.Select(p => p.name).ToList())}{(miei.Any(p => !DaCostruire(p, g)) ? "" : ". La lavorazione va ancora acquistata: tocca Trova e ti ci porto")}", cerca);
             if (chi.Count > 0) return ($"Porti nemici che possono farne: {Elencati(chi.Select(p => p.name).ToList())}. Vanno conquistati, oppure un mercantile la compra lì di contrabbando", cerca);
             var da = Finder.RecipeOf(gioco, g);
             return ($"Nessun porto conosciuto ce l'ha. {(da.Count > 0 ? $"Si fa lavorando {Elencati(da.Select(Piccolo).ToList())}: esplora" : "Esplora")} per trovare chi lo produce", null);

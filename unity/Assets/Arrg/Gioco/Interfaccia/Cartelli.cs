@@ -379,11 +379,13 @@ namespace Arrg.Gioco
                 // Mentre si impara a ripartire i propri barili aspettano, e non c'è niente da contare.
                 var aspetta = r.mio && gioco.missions.Teaching;
                 var c = Prendi("r" + r.id, "relitto" + (r.mio ? " mio" : "") + (!aspetta && r.resta < (r.mio ? 60 : 15) ? " scade" : ""));
-                if (mappa) Icona(c, "hold");
+                if (mappa) Icona(c, "barrels");
                 else Icona(c);
                 Scrivi(c.nome, r.mio ? "Le tue cose" : "");
-                Scrivi(c.sotto, aspetta ? "" : Pezzi.Orologio(r.resta));
-                Metti(c, dove - new Vector2(0, mappa ? 6 : 4));
+                Scrivi(c.sotto, aspetta ? "ti aspettano" : Pezzi.Orologio(r.resta));
+                // Sulla mappa, accanto a un porto il segno sta sotto, così non copre il nome e il livello.
+                var accanto = mappa && gioco.world.ports.Exists(p => gioco.vision.Knows(p.dock) && Vector2.Distance(Sul(p.dock), dove) < 74);
+                Metti(c, dove + new Vector2(0, accanto ? 84 : mappa ? -6 : -4));
             }
         }
 

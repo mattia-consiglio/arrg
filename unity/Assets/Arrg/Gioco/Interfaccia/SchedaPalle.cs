@@ -103,7 +103,7 @@ namespace Arrg.Gioco
             return D("voce a-capo", Nome("Seconda lavorazione", scelto == null ? "Ogni porto ne ha una sola, ma puoi cambiarla" : serve > Nave.level ? $"Si sblocca con la nave al livello {serve}"
                     : $"{RicettaDi(scelto.from, scelto.to)}.{(p.Level(WorksId.Step) > 0 ? $" Il livello resta, ma il lavoro si ferma per {Arrg.Regole.Game.CraftRefit / 60:0} minuti" : " Finché non costruisci, scegliere è gratis")}"),
                 Tendina("mestiere", (scelto?.to ?? ora)?.ToString() ?? "", x => mestiere = x.Length == 0 ? (Good?)null : (Good)Enum.Parse(typeof(Good), x), voci),
-                scelto == null ? null : B("fuoco", () => { s.Impara(scelto.to); mestiere = null; }, T("Cambia"), costo > 0 ? Costa(costo) : null).Spento(serve > Nave.level || Nave.gold < costo));
+                scelto == null ? null : B("fuoco", () => { s.Impara(scelto.to); mestiere = null; }, T("Cambia"), costo > 0 ? Costa(costo) : null).Spento(serve > Nave.level || Nave.gold < costo).Guida("mestiere cambia"));
         }
     }
 }

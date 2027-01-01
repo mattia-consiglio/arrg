@@ -14,6 +14,17 @@ namespace Arrg.Gioco
         public static string Decimale(double n) => Math.Round(n, 1).ToString("#,0.#", Italiano);
         /// <summary>Sempre con un decimale: un numero che cambia di continuo non balla.</summary>
         public static string Fisso(double n) => n.ToString("#,0.0", Italiano);
+        /// <summary>Un valore e, accanto, di quanto cambia col miglioramento: "6 <verde>+1,8</verde>". La somma torna sempre con le cifre che si leggono.</summary>
+        public static string Cresce(double ora, double poi, int cifre = 1)
+        {
+            // Un passo troppo piccolo per le cifre scelte ne chiede una in più, e così i valori sotto l'uno.
+            if (cifre == 1 && ora < 1 && Math.Abs(Math.Round(poi, 1) - poi) > .01 || Math.Round(ora, cifre) == Math.Round(poi, cifre) && Math.Abs(poi - ora) > 1e-6) cifre++;
+            var (a, b) = (Math.Round(ora, cifre), Math.Round(poi, cifre));
+            string Scritto(double n) => n.ToString(cifre == 0 ? "#,0" : "#,0." + new string('#', cifre), Italiano);
+            return Scritto(a) + (a == b ? "" : " " + Piu((b > a ? "+" : "−") + Scritto(Math.Abs(b - a))));
+        }
+        /// <summary>Ciò che si guadagna migliorando, in verde e in grassetto.</summary>
+        public static string Piu(string testo) => $"<color=#2a7a26><b>{testo}</b></color>";
         public static string Intero(double n) => Math.Floor(n).ToString("0", Italiano);
         /// <summary>L'oro che si ha o si riceve: da mille in su in migliaia, 1327 è 1,3K. Per difetto, così non sembra mai di averne di più. I conti usano sempre il numero esatto.</summary>
         public static string Soldi(double n) => Breve(Math.Floor(n + 1e-6), Math.Floor);

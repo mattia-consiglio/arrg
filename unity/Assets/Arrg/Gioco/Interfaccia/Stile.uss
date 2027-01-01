@@ -9,6 +9,7 @@
 Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); font-size: 14px; }
 .riga { flex-direction: row; align-items: center; }
 .riga > * { margin-right: 6px; }
+.intera { width: 100%; }
 .stretta > * { margin-right: 3px; }
 .a-capo { flex-wrap: wrap; }
 .colonna { flex-direction: column; }
@@ -249,6 +250,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .freccia-nave.mercante { color: #a8f0c0; }
 .freccia-nave.mia-nave { left: -10px; top: -12px; width: 20px; height: 25px; color: #ffc94a; }
 .relitto .cartello-nome { color: #ffe08a; }
+.relitto.mio .cartello-nome { font-size: 14px; background-color: rgba(24, 16, 8, 0.55); border-radius: 7px; padding: 0 6px; }
 .relitto .cartello-sotto { font-size: 14px; color: #fff6dc; background-color: rgba(24, 16, 8, 0.55); border-radius: 7px; padding: 0 6px; margin-top: 1px; }
 .relitto.scade .cartello-sotto { color: #ffffff; background-color: rgba(176, 38, 24, 0.9); }
 .trovato .cartello-nome { min-width: 28px; height: 28px; border-radius: 14px; background-color: var(--rosso); border-width: 2px; border-color: #fff1c9; }

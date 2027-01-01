@@ -116,6 +116,9 @@ namespace Arrg.Gioco
             y += lato * .035f;
             scritta.normal.textColor = Con(new Color(Carta.r, Carta.g, Carta.b, .85f));
             GUI.Label(new Rect(0, y, w, lato * .07f), $"{passo}  {Mathf.RoundToInt(mostrato * 100)}%", scritta);
+            // La versione sta in basso, sopra la striscia che sul telefono serve ai gesti del sistema.
+            scritta.normal.textColor = Con(new Color(Carta.r, Carta.g, Carta.b, .55f));
+            GUI.Label(new Rect(0, h - Screen.safeArea.yMin - lato * .135f, w, lato * .07f), "Versione " + Application.version, scritta);
         }
     }
 }

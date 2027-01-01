@@ -574,7 +574,8 @@ namespace Arrg.Regole
             if (!trials.clock) world.time += dt;
             Help(dt);
             if (suspended && !InBattle) suspended = false;
-            shelter = Math.Max(0, shelter - dt);
+            // Chi è appena ripartito e sta ancora leggendo, fermo nelle acque del suo porto, non consuma la protezione.
+            if (!(Data.Gentle && Player != null && Player.path.Count == 0 && InSafeWater(Player))) shelter = Math.Max(0, shelter - dt);
             if (shelter == 0) unnoticed = false;
             world.tally.seconds += dt;
             fleet.Step(dt);

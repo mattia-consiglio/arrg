@@ -72,33 +72,42 @@ def disegna(martello):
     foglio = foglio.resize((LATO, LATO), Image.LANCZOS)
     m = martello.resize((138, 138), Image.LANCZOS)
     foglio.alpha_composite(m, (LATO - 138 - 4, 3))
-    # Il filo chiaro attorno, come nelle altre.
-    fuori = foglio.getchannel('A').filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(.6))
+    return filo(foglio)
+
+
+def aggiungi(nome, gruppo, scritta, nuova):
+    """Mette un'icona nel primo posto libero, o al suo se c'è già, e riscrive atlante ed elenco."""
+    dati = json.loads((DOVE / 'icone.json').read_text(encoding='utf8'))
+    foglio = Image.open(DOVE / 'icone.png').convert('RGBA')
+    icone = dati['icons']
+    passo = LATO + dati['padding']
+    k = next((n for n, i in enumerate(icone) if i['name'] == nome), len(icone))
+    x, y = icone[0]['x'] + k % 10 * passo, icone[0]['y'] + k // 10 * passo
+    assert y + LATO <= dati['height'], 'atlante pieno'
+    # Anche i punti trasparenti hanno un colore: rimpicciolendo non nascono aloni neri.
+    casella = Image.new('RGBA', (passo, passo), (255, 246, 220, 0))
+    casella.paste(nuova, (6, 6))
+    casella.paste((255, 246, 220, 0), mask=casella.getchannel('A').point(lambda v: 255 if v == 0 else 0))
+    foglio.paste(casella, (x - 6, y - 6))
+    foglio.save(DOVE / 'icone.png', optimize=True)
+    icone[k:k + 1] = [{'name': nome, 'group': gruppo, 'label': scritta, 'x': x, 'y': y, 'yBottom': dati['height'] - y - LATO, 'w': LATO, 'h': LATO}]
+    (DOVE / 'icone.json').write_text(json.dumps(dati, ensure_ascii=False, indent='\t') + '\n', encoding='utf8', newline='\n')
+
+
+def filo(foglio):
+    """Il filo chiaro attorno, come nelle altre icone."""
     tutto = Image.new('RGBA', foglio.size, (255, 246, 220, 255))
-    tutto.putalpha(fuori)
+    tutto.putalpha(foglio.getchannel('A').filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(.6)))
     tutto.alpha_composite(foglio)
     return tutto
 
 
 def main():
     dati = json.loads((DOVE / 'icone.json').read_text(encoding='utf8'))
-    foglio = Image.open(DOVE / 'icone.png').convert('RGBA')
-    icone = [i for i in dati['icons'] if i['name'] != 'yard']
-    passo, k = LATO + dati['padding'], len(icone)
-    x, y = icone[0]['x'] + k % 10 * passo, icone[0]['y'] + k // 10 * passo
-    rip = next(i for i in icone if i['name'] == 'repair')
-    nuova = disegna(foglio.crop((rip['x'], rip['y'], rip['x'] + LATO, rip['y'] + LATO)))
-    # Anche i punti trasparenti hanno un colore: rimpicciolendo non nascono aloni neri.
-    casella = Image.new('RGBA', (passo, passo), (255, 246, 220, 0))
-    casella.paste(nuova, (6, 6))
-    r, g, b, a = casella.split()
-    vuoti = a.point(lambda v: 255 if v == 0 else 0)
-    casella.paste((255, 246, 220, 0), mask=vuoti)
-    foglio.paste(casella, (x - 6, y - 6))
-    foglio.save(DOVE / 'icone.png', optimize=True)
-    icone.append({'name': 'yard', 'group': 'luoghi', 'label': 'Cantiere navale: qui si costruiscono navi', 'x': x, 'y': y, 'yBottom': dati['height'] - y - LATO, 'w': LATO, 'h': LATO})
-    dati['icons'] = icone
-    (DOVE / 'icone.json').write_text(json.dumps(dati, ensure_ascii=False, indent='\t') + '\n', encoding='utf8', newline='\n')
+    rip = next(i for i in dati['icons'] if i['name'] == 'repair')
+    with Image.open(DOVE / 'icone.png') as foglio:
+        martello = foglio.convert('RGBA').crop((rip['x'], rip['y'], rip['x'] + LATO, rip['y'] + LATO))
+    aggiungi('yard', 'luoghi', 'Cantiere navale: qui si costruiscono navi', disegna(martello))
 
 
 if __name__ == '__main__':

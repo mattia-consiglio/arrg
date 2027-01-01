@@ -27,6 +27,15 @@ namespace Arrg.Gioco
             var ora = Data.StatsFor(io);
             var poi = Data.StatsFor(io, prova);
             var valori = new[] { poi.maxHp, Data.AttackOf(poi), poi.hold };
+            var prima = new[] { ora.maxHp, Data.AttackOf(ora), ora.hold };
+            // Accanto a ogni voce, in verde, quanto darebbero i punti che si stanno provando; finché non si prova niente, quanto darebbe il prossimo.
+            string Voce(int i)
+            {
+                if (valori[i] >= Data.EndlessHold) return Capienza(valori[i]);
+                if (prova[i] != io.points[i] || restano <= 0 || prova[i] >= limite || bozza != null) return Cresce(prima[i], valori[i], 0);
+                var uno = Data.StatsFor(io, new StatPoints(prova.life + (i == 0 ? 1 : 0), prova.attack + (i == 1 ? 1 : 0), prova.hold + (i == 2 ? 1 : 0)));
+                return Cresce(prima[i], new[] { uno.maxHp, Data.AttackOf(uno), uno.hold }[i], 0) + " <size=75%>per punto</size>";
+            }
             var cambiato = Enumerable.Range(0, 3).Any(i => prova[i] != io.points[i]);
             var problema = cambiato ? gioco.CheckPoints(prova) : PointsProblem.None;
             var costo = gioco.MovesPoints(prova) && !io.freeRespec ? Progress.RespecCost(io.level) : 0;
@@ -47,7 +56,7 @@ namespace Arrg.Gioco
             return Scheda($"La tua nave  <size=80%>Liv {io.level}</size>", Chiudi, Oro(io.gold), null, D("colonne",
                 D("colonna",
                     T((restano > 0 ? restano == 1 ? "<b>1 punto da assegnare.</b>" : $"<b>{restano} punti da assegnare.</b>" : "Punti tutti assegnati.") + $" Ancora {Progress.XpToNext(io.level) - Math.Floor(io.xp):0} XP al livello {io.level + 1}.", "nota"),
-                    Tutti(Enumerable.Range(0, 3).Select(i => D("voce", I(IconeVoci[i], 30), Nome(Capienza(valori[i]), Voci[i]),
+                    Tutti(Enumerable.Range(0, 3).Select(i => D("voce", I(IconeVoci[i], 30), Nome(Voce(i), Voci[i]),
                         Passo("−", prova[i] == 0, n => Muovi(i, -n)), T(prova[i].ToString(), "quanti"), Passo("+", restano == 0 || prova[i] >= limite, n => Muovi(i, n))))),
                     T(nota, "nota"),
                     D("riga azioni", Bottone("auto", "Automatico", () => bozza = Progress.AutoAssign(io.category, io.level, prova), false, restano == 0).Guida("punti dividi"), Quadro("undo", () => bozza = null, spento: !cambiato),

@@ -894,6 +894,16 @@
 			"yBottom": 216,
 			"w": 192,
 			"h": 192
+		},
+		{
+			"name": "barrels",
+			"group": "luoghi",
+			"label": "Barili in mare",
+			"x": 1844,
+			"y": 1640,
+			"yBottom": 216,
+			"w": 192,
+			"h": 192
 		}
 	]
 }

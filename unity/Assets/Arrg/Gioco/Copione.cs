@@ -156,6 +156,39 @@ namespace Arrg.Gioco
                     }
                     else yield return Muovi(mezzo - via, mezzo - via + passo, mezzo + via, mezzo + via + passo, N(p[2]));
                 }
+                else if (p[0] == "capaci") foreach (var x in mio.CapaciPerProva()) Scrivi("   " + x);
+                else if (p[0] == "merce") mio.MercePerProva((Arrg.Regole.Good)System.Enum.Parse(typeof(Arrg.Regole.Good), p[1]));
+                else if (p[0] == "barili") { var w = partita.gioco.world; var io = partita.gioco.Player.At; for (var i = 0; i < 5; i++) w.barrels.Add(new Arrg.Regole.Barrel { id = w.nextId++, x = io.x + N(p[1]) + System.Math.Sin(i * 2.1) * 6, z = io.z + N(p[2]) + System.Math.Cos(i * 2.1) * 6, life = N(p[3]), own = true, gold = 12 }); }
+                else if (p[0] == "quanti") Scrivi($"   {partita.gioco.world.barrels.FindAll(b => b.own).Count} barili miei, {partita.gioco.world.ships.Count} navi, scudo {partita.gioco.shelter:0.0}");
+                // "sposta dx dz": la nave altrove, subito.
+                else if (p[0] == "sposta") { var io = partita.gioco.Player; io.At = new Arrg.Regole.Pt(io.x + N(p[1]), io.z + N(p[2])); io.path.Clear(); }
+                else if (p[0] == "livello") partita.gioco.SetLevel((int)N(p[1]));
+                else if (p[0] == "vascello") { var w = partita.gioco.BuyWarship(Arrg.Regole.Category.Ward); Scrivi(w == null ? "   niente vascello" : "   vascello"); }
+                else if (p[0] == "dai") { partita.gioco.Grant(N(p[1])); foreach (var g in Arrg.Regole.Data.AllGoods) foreach (var q in partita.gioco.OwnPorts) q.stock[g] = System.Math.Max(q.stock[g], p.Length > 2 ? N(p[2]) : 0); }
+                // "accompagna 120 nome": tocca solo ciò che il dito indica, con una foto a ogni passo, finché la guida non finisce.
+                else if (p[0] == "accompagna")
+                {
+                    var n = 0; var prima = "";
+                    for (float t = 0, via = 0; t < N(p[1]) && (via < 2 || t < 6); t += 1)
+                    {
+                        yield return new WaitForSecondsRealtime(1);
+                        var c = mio.Consigliato();
+                        via = mio.InImpresa ? 0 : via + 1;
+                        if (c == null) continue;
+                        if (c.Value.cosa != prima)
+                        {
+                            Scrivi($"   {t:0} s, passo {++n}: {c.Value.cosa} ({mio.Detto}){(c.Value.trascina ? " fuori vista" : "")}");
+                            prima = c.Value.cosa;
+                            yield return new WaitForSecondsRealtime(.6f);
+                            yield return new WaitForEndOfFrame();
+                            var t2 = ScreenCapture.CaptureScreenshotAsTexture(); File.WriteAllBytes(Path.Combine(dove, $"{p[2]}-{n}.jpg"), t2.EncodeToJPG(90)); Destroy(t2);
+                            c = mio.Consigliato();
+                            if (c == null) continue;
+                        }
+                        yield return Muovi(c.Value.dove, c.Value.dove, null, null, .08f);
+                    }
+                    Scrivi(mio.InImpresa ? "   NON FINITA" : $"   guida finita dopo {n} passi: {partita.sessione.messaggio}");
+                }
                 else if (p[0] == "scuoti") partita.banco.scosso?.Invoke();
                 else if (p[0] == "aspetta") yield return new WaitForSecondsRealtime(N(p[1]));
                 else if (p[0] == "foto")

@@ -377,7 +377,10 @@ namespace Arrg.Gioco
                 if (luogo == null) sessione.VaiQui(qui);
                 return;
             }
+            var mucchio = RelittoSotto(dove);
             var nave = NaveSotto(dove);
+            // Le proprie cose vincono su una nave che passa lì accanto, se il dito è più vicino a loro.
+            if (nave != null && mucchio?.mio == true && (vista.Mappa > .5f || Vector2.Distance(vista.SulloSchermo(mucchio.Value.dove), dove) < Vector2.Distance(vista.SulloSchermo(nave.At), dove))) nave = null;
             if (nave != null)
             {
                 var gia = scelta == nave.id;
@@ -389,15 +392,52 @@ namespace Arrg.Gioco
             }
             var p = vista.SulMare(dove);
             // Toccando i barili, o il loro conto alla rovescia, si va proprio lì sopra.
-            if (navi.relitti.Where(r => (r.mio || vista.Mappa < .5f) && Vector2.Distance(vista.SulloSchermo(r.dove), dove) < Comodo * 1.4f).OrderBy(r => Vector2.Distance(vista.SulloSchermo(r.dove), dove)).Select(r => (Relitto?)r).FirstOrDefault() is Relitto mucchio)
+            if (mucchio is Relitto cose)
             {
-                var barile = gioco.world.barrels.Where(b => b.own == mucchio.mio && M.Distance(b.At, mucchio.dove) <= mucchio.raggio).OrderBy(b => M.Distance(b.At, p)).FirstOrDefault();
-                if (barile != null) { gioco.SailTo(barile.At); return; }
+                // Un tocco solo li raccoglie tutti: si passa da uno all'altro, ogni volta dal più vicino.
+                var da = gioco.Player?.At ?? p;
+                var restano = gioco.world.barrels.Where(b => b.own == cose.mio && M.Distance(b.At, cose.dove) <= cose.raggio).Select(b => b.At).ToList();
+                var giro = new List<Pt>();
+                while (restano.Count > 0)
+                {
+                    da = restano.OrderBy(b => M.Distance(b, da)).First();
+                    restano.Remove(da);
+                    giro.Add(da);
+                }
+                if (giro.Count > 0)
+                {
+                    gioco.SailTo(giro[giro.Count - 1]);
+                    giro.RemoveAt(giro.Count - 1);
+                    if (giro.Count > 0) gioco.SetWaypoints(giro);
+                    return;
+                }
             }
             var porto = PortoSotto(p) ?? gioco.BerthNear(p);
             if (porto != null) gioco.DockAt(porto.id);
             else { gioco.SailTo(p); sessione.AvvisaMura(p); }
             sessione.SpiegaPunti();
+        }
+
+        /// <summary>I barili sotto il dito: il mucchio, tutto il suo cerchio o la scritta che ci sta sopra.</summary>
+        Relitto? RelittoSotto(Vector2 dove)
+        {
+            var mappa = vista.Mappa > .5f;
+            var p = vista.SulMare(dove);
+            Relitto? meglio = null;
+            var meno = float.MaxValue;
+            foreach (var r in navi.relitti)
+            {
+                if (mappa && !r.mio) continue;
+                var centro = vista.SulloSchermo(r.dove);
+                var d = Vector2.Distance(centro, dove);
+                var orlo = centro.y;
+                if (!mappa) for (var i = 0; i < 12; i++) orlo = Mathf.Max(orlo, vista.SulloSchermo(new Pt(r.dove.x + Math.Sin(i * .5236) * r.raggio, r.dove.z + Math.Cos(i * .5236) * r.raggio)).y);
+                // La scritta sta sopra l'orlo alto del cerchio, larga più o meno come un pollice e mezzo.
+                var scritta = Mathf.Abs(dove.x - centro.x) < Comodo * 1.5f && dove.y > orlo - Comodo * .3f && dove.y < orlo + Comodo * 1.6f;
+                if (d >= Comodo * 1.4f && !scritta && (mappa || M.Distance(p, r.dove) > r.raggio) || d >= meno) continue;
+                (meglio, meno) = (r, d);
+            }
+            return meglio;
         }
 
         /// <summary>Il porto sotto il dito sulla mappa: la sua scritta è larga, quindi si tocca comodo.</summary>

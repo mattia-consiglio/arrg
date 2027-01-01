@@ -74,9 +74,9 @@ namespace Arrg.Gioco
         {
             ["salpa"] = new Passi { icona = "sails", la = Qui("Tocca il mare", "La nave ci va da sola. Dentro il cerchio chiaro nessuno ti attacca, fuori si combatte.") },
             ["affonda"] = Affonda(1, true),
-            ["bottino"] = new Passi { icona = "hold", la = Qui("Passa sopra i barili", "Dentro ci sono l'oro e le merci della nave affondata. Le merci occupano posto nella stiva.") },
+            ["bottino"] = new Passi { icona = "barrels", la = Qui("Passa sopra i barili", "Dentro ci sono l'oro e le merci della nave affondata. Le merci occupano posto nella stiva.") },
             ["porto"] = new Passi { icona = "port", la = Qui(TuoPorto, "In porto la nave si ripara, l'equipaggio si riposa e nessuno ti attacca."), intanto = "Ferma al molo la nave si ripara e l'equipaggio si riposa" },
-            [Missions.Defeat] = new Passi { icona = "hold", la = Qui("Riprendi le tue cose", "Passa sopra i barili: dentro c'è la metà di ciò che portavi. Per un po' nessuno può colpirti.") },
+            [Missions.Defeat] = new Passi { icona = "barrels", la = Qui("Riprendi le tue cose", "Passa sopra i barili: dentro c'è la metà di ciò che portavi. Questa volta ti aspettano senza fretta. Per un po' nessuno può colpirti.") },
             ["rinforza"] = InPorto("hull", "L'oro si spende in porto: serve a rendere la nave più forte.", 2, C("offerta hull", "Compra lo scafo rinforzato", "La nave ha più vita e resiste a più cannonate. Costa oro e assi, che si tengono in stiva."), Cantiere),
             ["livello-2"] = Affonda(1, false, "star"),
             ["punti"] = new Passi
@@ -89,7 +89,7 @@ namespace Arrg.Gioco
                 },
             },
             ["affonda-2"] = Affonda(2), ["cinque-1"] = Affonda(1), ["dieci-2"] = Affonda(2),
-            ["dieci-barili"] = new Passi { icona = "hold", la = Qui("Passa sopra i barili", "Le merci che raccogli si vendono in porto, finché hai posto nella stiva.") },
+            ["dieci-barili"] = new Passi { icona = "barrels", la = Qui("Passa sopra i barili", "Le merci che raccogli si vendono in porto, finché hai posto nella stiva.") },
             ["tre-porti"] = Assalto("Più porti hai, più oro incassi e più mercantili puoi avere."),
             ["cinque-mostri"] = Mostro, [Missions.Serpent] = Mostro, ["mostro"] = Mostro,
             ["conquista"] = Assalto("Un porto tuo produce oro e merci anche quando non giochi."),
@@ -174,7 +174,12 @@ namespace Arrg.Gioco
         {
             var m = s.Seguita;
             var io = gioco.Player;
-            if (m == null || io == null || s.vista.libera || partita.giro != null || InSospeso || Opzioni.Ha("zitta") || Banco.isola != null || Banco.inProva || aiuto || aperto == Pannello.Impostazioni || s.InModifica != null || s.Festa != null || s.vittoria != null || s.lontano != null || s.lezione || m.met(gioco) || s.Tace(m)) { dito.Aggiorna(dt, null, null, null); return; }
+            if (io == null || s.vista.libera || partita.giro != null || InSospeso || Opzioni.Ha("zitta") || Banco.isola != null || Banco.inProva || aiuto || aperto == Pannello.Impostazioni || s.InModifica != null || s.Festa != null || s.vittoria != null || s.lontano != null || s.lezione) { dito.Aggiorna(dt, null, null, null); return; }
+            if (GuidaImpresa(dt, io)) return;
+            // Chi cerca ciò che gli manca per costruire trova subito il porto che può farlo.
+            if (s.ricerca?.merce == null) s.mancante = null;
+            else if (s.mancante == s.ricerca.merce && Trova("avvia") != null) { dito.Aggiorna(dt, new[] { new Consiglio("avvia", "Acquista la lavorazione", "Questo porto è tuo e può farla: la nave ci va, e lì ti mostro dove toccare.") }, null, null); return; }
+            if (m == null || m.met(gioco) || s.Tace(m)) { dito.Aggiorna(dt, null, null, null); return; }
             var scoperto = aperto == Pannello.Niente && s.ricerca == null && s.livelloNuovo == null && s.manca == null;
             var passi = Passi.Ora(m, gioco);
             var arrivo = io.path.Count > 0 ? io.path[io.path.Count - 1] : (Pt?)null;
@@ -223,6 +228,11 @@ namespace Arrg.Gioco
         void Segue() => distrazioni = 0;
         void Distratto(int quanto)
         {
+            if (s.impresa != null)
+            {
+                if ((distrazioni += quanto) >= Troppe) (distrazioni, s.impresa) = (0, null);
+                return;
+            }
             var m = s.Seguita;
             if (m == null) return;
             if (distratta != m.id) (distratta, distrazioni) = (m.id, 0);
@@ -303,6 +313,7 @@ namespace Arrg.Gioco
             float visto = -1;
             public bool Letto => visto >= 0 && Time.unscaledTime - visto > 1;
             public VisualElement Tasto => tasto;
+            public string Frase => $"{fai.text}. {perche.text}";
             public Aim Meta => tasto == null ? meta : null;
 
             public (string cosa, Vector2 dove, bool tasto, bool trascina)? Adesso => strato.style.display == DisplayStyle.None ? null
@@ -332,7 +343,13 @@ namespace Arrg.Gioco
                     {
                         tasto = trovato;
                         // In una scheda lunga il pulsante può essere più in basso di ciò che si vede.
-                        trovato?.GetFirstAncestorOfType<ScrollView>()?.ScrollTo(trovato);
+                        if (trovato?.GetFirstAncestorOfType<ScrollView>() is ScrollView elenco)
+                        {
+                            // Tutta la riga, non solo il pulsante: lì c'è scritto che cosa si compra e quanto costa.
+                            var riga = trovato;
+                            while (riga.parent != null && riga != elenco && !riga.ClassListContains("voce")) riga = riga.parent;
+                            elenco.ScrollTo(riga.ClassListContains("voce") ? riga : trovato);
+                        }
                     }
                 }
                 if (tasti == null) tasto = null;
@@ -378,7 +395,9 @@ namespace Arrg.Gioco
                 (cornice.style.left, cornice.style.top, cornice.style.width, cornice.style.height) = (r.x, r.y, r.width, r.height);
                 cornice.style.opacity = .6f + .4f * batte;
                 mano.image = Icone.Foglio;
-                mano.uv = Icone.Dove(lontano ? "pointer" : "hand");
+                // Cambiando solo il ritaglio, l'immagine a volte restava quella di prima: la freccia al posto del dito.
+                var quale = Icone.Dove(lontano ? "pointer" : "hand");
+                if (mano.uv != quale) { mano.image = null; mano.image = Icone.Foglio; mano.uv = quale; mano.MarkDirtyRepaint(); }
                 // La punta del dito, o della freccia, sta sul punto indicato e tutto gira attorno a lei.
                 var punta = new Vector2(lontano ? .5f : .375f, 0) * Mano;
                 var via = new Vector2(-Mathf.Sin(gira), Mathf.Cos(gira)) * (4 + 7 * batte);
