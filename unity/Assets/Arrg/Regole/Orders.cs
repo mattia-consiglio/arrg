@@ -978,7 +978,16 @@ namespace Arrg.Regole
             return true;
         }
 
-        /// <summary>Il nemico si riprende subito un porto. Quello di partenza non si può perdere.</summary>
+        /// <summary>Per prova: un porto saccheggiato subito, senza aspettare l'assalto.</summary>
+        public bool Plundered(int portId)
+        {
+            var port = world.PortBy(portId);
+            if (port == null || port.owner != Owner.Player) return false;
+            Plunder(port);
+            return true;
+        }
+
+        /// <summary>Per prova: il nemico si riprende subito un porto. Quello di partenza non si può perdere.</summary>
         public bool Surrender(int portId)
         {
             var port = world.PortBy(portId);

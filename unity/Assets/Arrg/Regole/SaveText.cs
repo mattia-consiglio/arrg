@@ -95,6 +95,7 @@ namespace Arrg.Regole
                 ("garrison", Json.Map(("ward", Json.Of(q.garrison.ward)), ("bomb", Json.Of(q.garrison.bomb)), ("level", Json.Of(q.garrison.level)), ("losses", Json.Of(q.garrison.losses)))));
             if (q.craft != null) json.fields["craft"] = Id(q.craft);
             if (q.refit != null) json.fields["refit"] = Json.Of(q.refit.Value);
+            if (q.halted > 0) json.fields["halted"] = Json.Of(q.halted);
             if (q.shelf != null) json.fields["shelf"] = Json.Of(q.shelf.Value);
             if (q.goal != null) json.fields["goal"] = Json.Of(q.goal.Value);
             return json;
@@ -234,7 +235,7 @@ namespace Arrg.Regole
                 {
                     id = q["id"].Int(), owner = q["owner"].text == "enemy" ? Owner.Enemy : Owner.Player, chest = q["chest"].Number(), stock = Cargo(q["stock"]), levels = Levels(works, q["levels"], new[] { 1, 1, 0, 0 }),
                     share = q["share"].Number(1), truceUntil = q["truceUntil"].Number(), garrison = new Garrison { ward = g["ward"].Int(), bomb = g["bomb"].Int(), level = Math.Max(1, g["level"].Int(1)), losses = g["losses"].Int() },
-                    craft = GoodOf(q["craft"]), refit = q["refit"].number, shelf = q["shelf"].number, goal = q["goal"].number,
+                    craft = GoodOf(q["craft"]), refit = q["refit"].number, halted = q["halted"].number ?? 0, shelf = q["shelf"].number, goal = q["goal"].number,
                     workshop = Array.IndexOf(workshops, q["workshop"].text) is var w && w >= 0 ? (WorkshopId)w : (WorkshopId?)null,
                 });
             }

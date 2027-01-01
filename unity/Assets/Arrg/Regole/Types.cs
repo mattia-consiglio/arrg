@@ -346,6 +346,8 @@ namespace Arrg.Regole
         public Step[] crafts;
         /// <summary>Secondi prima che la lavorazione appena scelta cominci, 0 se è pronta.</summary>
         public double refit;
+        /// <summary>Secondi prima che il porto torni a produrre dopo un saccheggio, 0 se lavora.</summary>
+        public double halted;
         /// <summary>Palle di cannone in vendita: le portano altri mercanti, e tornano piano piano.</summary>
         public double shelf;
         /// <summary>Palle da tenere sempre in magazzino: i mercantili riempiono fin qui e caricano solo ciò che avanza.</summary>
@@ -467,7 +469,7 @@ namespace Arrg.Regole
         Spotted,
         /// <summary>Chi si andava a cercare non c'è più.</summary>
         Vanished,
-        Lair, Raid, Repelled, Lost, Emerge, Dive, Brawl, United, Boss, BossBeaten, Opened, Loot,
+        Lair, Raid, Repelled, Lost, Plundered, Emerge, Dive, Brawl, United, Boss, BossBeaten, Opened, Loot,
         /// <summary>Uno scambio di contrabbando riuscito, o scoperto.</summary>
         Smuggled, Caught,
         /// <summary>Il giocatore ha provato a sparare senza palle.</summary>

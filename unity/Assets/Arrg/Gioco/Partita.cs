@@ -494,7 +494,7 @@ namespace Arrg.Gioco
             }
             if (e.type == EventType.Respawn) vista.segue = true;
             // Ciò che conta si salva subito, il resto entro pochi secondi.
-            if (e.type == EventType.Conquered || e.type == EventType.Lost || e.type == EventType.Opened) salva = 0;
+            if (e.type == EventType.Conquered || e.type == EventType.Lost || e.type == EventType.Plundered || e.type == EventType.Opened) salva = 0;
             else if (e.type == EventType.LevelUp || e.type == EventType.Built || e.type == EventType.ShipSold || e.type == EventType.BossBeaten || e.type == EventType.Loot || e.type == EventType.Collected || e.type == EventType.Respawn) SalvaPresto();
         }
 

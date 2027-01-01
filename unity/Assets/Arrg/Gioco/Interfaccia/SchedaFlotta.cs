@@ -244,6 +244,7 @@ namespace Arrg.Gioco
                 var torri = gioco.sieges.TowersOf(p).Count;
                 var difesa = gioco.squadron.Mates(new Post(PostKind.Guard, p.id)).Count;
                 var avvisi = new List<string>();
+                if (p.halted > 0) avvisi.Add($"Saccheggiato: la produzione riprende tra {Orologio(p.halted)}");
                 if (Pieno(p)) avvisi.Add("Magazzino pieno: la produzione è ferma");
                 if (Fermo(p) is Good g) avvisi.Add($"Manca {Piccolo(g)}: la lavorazione è ferma");
                 if (gioco.sieges.Exposed(p) && torri == 0 && difesa == 0) avvisi.Add("Può essere attaccato e non ha difese");

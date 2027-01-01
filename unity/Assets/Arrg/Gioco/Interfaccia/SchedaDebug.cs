@@ -201,6 +201,8 @@ namespace Arrg.Gioco
                 })).ToArray())),
                 D("voce a-capo", Nome("Mostri", gioco.Player != null && mondo.lairs.Any(l => M.Distance(l.At, gioco.Player.At) < l.r) ? "Emerge in questo covo" : "Ti porta nel covo più vicino"),
                     Tasti(((Category[])Enum.GetValues(typeof(Category))).Where(c => Data.Of(c).beast != null).Select(c => Tasto(Data.Of(c).name, () => { gioco.SummonBeast(c, banco.livello); s.vista.Torna(); Chiudi(); })).ToArray())),
+                gioco.OwnPorts.Any() ? D("voce a-capo", Nome("Saccheggia un porto", "Come dopo un assalto riuscito"),
+                    Tasti(gioco.OwnPorts.Select(p => Tasto(p.name, () => gioco.Plundered(p.id))).ToArray())) : null,
                 miei.Count == 0 ? null : D("voce a-capo", Nome("Ridai un porto al nemico", chiede != null ? "Tocca di nuovo per confermare" : "Per riprovare la conquista"),
                     Tasti(miei.Select(p => Tasto(p.name, () => { if (chiede == "porto" + p.id) { gioco.Surrender(p.id); chiede = null; } else chiede = "porto" + p.id; }, chiede == "porto" + p.id)).ToArray())),
             };

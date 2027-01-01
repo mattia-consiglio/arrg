@@ -95,6 +95,7 @@ namespace Arrg.Gioco
             if (prima == null && poi == null) return T("Qui non si produce niente: il porto può conservare merci e comprarle.", "nota");
             var conto = Production.BalanceOf(p);
             var pieno = mio && Production.StockUsed(p) >= Production.StoreSize(p) - .01;
+            var sacco = mio && p.halted > 0 ? $"ferma dopo il saccheggio, riprende tra {Orologio(p.halted)}" : null;
             Good? Ferma(Output o) => mio ? Production.MissingFor(p, o) : null;
             string Fa(Output o) { var b = conto.Find(x => x.good == o.good); return $"{Decimale(b != null && b.made > 0 ? b.made : o.perMinute)} al minuto{(p.pace < 1 ? ", è notte" : "")}"; }
             Nodo Ricetta(Output o, string dove, string ferma)
@@ -108,11 +109,11 @@ namespace Arrg.Gioco
                     fila.Add(Anello(p, serve, manca ? "da portare qui" : $"ne {(quanto * o.perMinute == 1 ? "serve" : "servono")} {Decimale(quanto * o.perMinute)} al minuto", manca, apre));
                 }
                 if (fila.Count > 0) fila.Add(T("►", ferma == null ? "verso" : "verso ferma"));
-                fila.Add(Anello(p, o.good, o.perMinute > 0 ? Fa(o) : "ferma", false, apre));
+                fila.Add(Anello(p, o.good, sacco == null && o.perMinute > 0 ? Fa(o) : "ferma", false, apre));
                 return D("ricetta", D("ricetta-testa", T(dove, "forte"), ferma == null ? null : T(ferma, "piccolo male")), D("ricetta-fila", fila.ToArray()));
             }
             static string Bottega(Output o) => Data.Of(o.good).workshop ?? "Lavorazione";
-            string Blocco(Output o) => Ferma(o) is Good q ? pieno && p.stock[q] < 1 && Production.OutputOf(p)?.good == q ? "ferma, magazzino pieno" : $"ferma, serve: {Piccolo(q)}" : null;
+            string Blocco(Output o) => sacco ?? (Ferma(o) is Good q ? pieno && p.stock[q] < 1 && Production.OutputOf(p)?.good == q ? "ferma, magazzino pieno" : $"ferma, serve: {Piccolo(q)}" : null);
             return D("colonna",
                 p.pace < 1 ? Notte() : null,
                 prima == null ? null : Ricetta(prima, Bottega(prima) + (mio ? $" · Liv {p.Level(WorksId.Work)}" : ""), Blocco(prima) ?? (pieno && prima.from.Length == 0 ? "ferma, magazzino pieno" : null)),
@@ -338,7 +339,7 @@ namespace Arrg.Gioco
             }
             var torri = p.Level(WorksId.Tower);
             var tregua = Math.Max(0, Math.Ceiling((p.truceUntil - gioco.Now()) / 3_600_000));
-            var rischio = Sieges.IsHome(p) ? "Questo porto non può essere attaccato" : tregua > 0 ? $"Tregua: nessun attacco per {tregua:0} {(tregua == 1 ? "ora" : "ore")}" : "I nemici possono attaccare questo porto mentre giochi";
+            var rischio = Sieges.IsHome(p) ? "Questo porto non può essere attaccato" : tregua > 0 ? $"Tregua: nessun attacco per {tregua:0} {(tregua == 1 ? "ora" : "ore")}" : "I nemici possono assaltare questo porto mentre giochi: se vincono prendono un quarto delle merci e la produzione si ferma per 5 minuti, ma il porto resta tuo";
             yield return Offerta("tower", torri > 0 ? $"Torri di difesa, livello {torri}" : "Torri di difesa",
                 $"{rischio}. {(torri >= Nave.level ? $"Per il livello {torri + 1} serve la nave al livello {torri + 1}" : torri > 0 ? $"In piedi {gioco.sieges.TowersOf(p).Count} su {p.defence.towers}. {(p.defence.towers > 1 ? "Ognuna: vita" : "Vita")} {Cresce(Torre(torri).maxHp, Torre(torri + 1).maxHp, 0)}, attacco {Cresce(Data.AttackOf(Torre(torri)), Data.AttackOf(Torre(torri + 1)), 0)}" : $"{(p.defence.towers == 1 ? "Una torre spara" : $"{p.defence.towers} torri sparano")} a chi attacca. Vita {Torre(1).maxHp:0}, attacco {Data.AttackOf(Torre(1)):0}")}",
                 gioco.WorksQuote(WorksId.Tower, p), torri >= Nave.level, () => s.Migliora(WorksId.Tower), torri > 0 ? "Migliora" : "Costruisci");

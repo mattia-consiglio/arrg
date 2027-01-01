@@ -220,7 +220,7 @@ namespace Arrg.Regole
             return most;
         }
 
-        static bool IsRunning(Port port, Output output) => output.perMinute > 0 && Possible(port, output) > 0.01;
+        static bool IsRunning(Port port, Output output) => port.halted <= 0 && output.perMinute > 0 && Possible(port, output) > 0.01;
 
         /// <summary>Falso se la produzione principale è ferma: manca posto o manca la materia prima.</summary>
         public static bool IsWorking(Port port)

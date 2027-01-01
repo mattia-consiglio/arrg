@@ -67,7 +67,7 @@ namespace Arrg.Regole
         const double ShelfPace = 0.1;
 
         /// <summary>Il lavoro di un porto attorno alle palle. Vale uguale a gioco aperto e chiuso.</summary>
-        public static void Run(Port port, double seconds)
+        public static void Run(Port port, double seconds, double? working = null)
         {
             var minutes = seconds / 60;
             var most = ShelfSize(port);
@@ -75,7 +75,7 @@ namespace Arrg.Regole
             port.refit = Math.Max(0, port.refit - seconds);
             if (port.workshop == null) return;
             var (from, to, many) = Workshops[(int)port.workshop.Value];
-            var times = Math.Min(WorkshopPace * port.pace * minutes, Materials.LackingOf(port, to) / many);
+            var times = Math.Min(WorkshopPace * port.pace * (working ?? seconds) / 60, Materials.LackingOf(port, to) / many);
             foreach (var id in from) times = Math.Min(times, port.stock[id]);
             foreach (var id in from) port.stock[id] -= times;
             port.stock[to] += times * many;

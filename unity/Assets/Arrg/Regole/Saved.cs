@@ -64,6 +64,8 @@ namespace Arrg.Regole
         /// <summary>La seconda lavorazione scelta. Se manca è quella con cui il porto nasce, e così per il resto.</summary>
         public Good? craft;
         public double? refit, shelf, goal;
+        /// <summary>Secondi di lavoro ancora fermo dopo un saccheggio. Manca se il porto lavora.</summary>
+        public double halted;
         public WorkshopId? workshop;
     }
     public sealed class SavedRoute

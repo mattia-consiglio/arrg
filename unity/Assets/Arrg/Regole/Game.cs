@@ -125,6 +125,7 @@ namespace Arrg.Regole
                     port.levels = (int[])old.levels.Clone();
                     port.garrison = old.garrison.Copy();
                     port.refit = old.refit ?? port.refit;
+                    port.halted = old.halted;
                     port.shelf = old.shelf ?? port.shelf;
                     port.goal = old.goal ?? port.goal;
                     port.workshop = old.workshop;
@@ -277,7 +278,7 @@ namespace Arrg.Regole
                     saved.ports.Add(new SavedPort
                     {
                         id = p.id, owner = p.owner, chest = p.chest, share = p.share, truceUntil = p.truceUntil, stock = p.stock.Copy(), levels = (int[])p.levels.Clone(), garrison = p.garrison.Copy(),
-                        craft = p.step?.to, refit = p.refit, shelf = p.shelf, goal = p.goal, workshop = p.workshop,
+                        craft = p.step?.to, refit = p.refit, halted = p.halted, shelf = p.shelf, goal = p.goal, workshop = p.workshop,
                     });
             foreach (var p in world.ports)
                 if (p.welcome != 1 || p.contact.friend || p.contact.trust != 0 || p.contact.bought != 0 || p.contact.sold != 0) saved.contacts.Add(new SavedContact { id = p.id, contact = p.contact.Copy(), welcome = p.welcome });
@@ -416,8 +417,11 @@ namespace Arrg.Regole
         {
             port.pace = Seas.PaceIn(world.time + ahead, world.seas[port.sea - 1].Rule);
             port.chest = Math.Min(port.chestSize, port.chest + port.income * seconds / 60);
-            Production.Produce(port, seconds);
-            Ammo.Run(port, seconds);
+            // Dopo un saccheggio si lavora solo per il tempo che avanza.
+            var still = Math.Min(port.halted, seconds);
+            port.halted -= still;
+            Production.Produce(port, seconds - still);
+            Ammo.Run(port, seconds, seconds - still);
         }
 
         /// <summary>Una nave debole appena fuori dalla zona sicura, in vista dal porto: chi comincia non deve cercarla lontano.</summary>
@@ -472,7 +476,7 @@ namespace Arrg.Regole
             port.stock = new Goods();
             port.levels[(int)WorksId.Tower] = 0;
             port.welcome = 1;
-            port.refit = 0;
+            port.refit = port.halted = 0;
             GradeGoods();
             PlaceGuards(port);
             var player = Player;
@@ -488,6 +492,20 @@ namespace Arrg.Regole
             }
             foreach (var ship in squadron.Mates(new Post(PostKind.Guard, port.id))) squadron.Reassign(ship);
             world.events.Add(new GameEvent(EventType.Lost) { portId = port.id });
+        }
+
+        /// <summary>Un assalto riuscito: i nemici portano via parte delle merci e il lavoro si ferma per un po'. Il porto, le torri, la cassa e le rotte restano.</summary>
+        internal void Plunder(Port port)
+        {
+            var taken = 0.0;
+            foreach (var good in Data.AllGoods)
+            {
+                var lost = port.stock[good] * Sieges.PlunderShare;
+                port.stock[good] -= lost;
+                taken += lost;
+            }
+            port.halted = Sieges.PlunderHalt;
+            world.events.Add(new GameEvent(EventType.Plundered) { portId = port.id, amount = M.Round(taken) });
         }
 
         /// <summary>Un posto davanti al molo: di lato e verso il largo.</summary>

@@ -455,7 +455,7 @@ namespace Arrg.Gioco
             var a = mondo.siege;
             var p = mondo.PortBy(a.portId);
             return D("assedio", B(a.arrived ? "fuoco" : "", () => s.Difendi(p.id), I("danger", 26), Nome(
-                a.seizing > 0 ? $"Stanno prendendo {p.name}: {a.seizing / Sieges.SeizeSeconds * 100:0}%" : a.arrived ? $"{p.name} sotto attacco" : $"Nemici verso {p.name}",
+                a.seizing > 0 ? $"Stanno saccheggiando {p.name}: {a.seizing / Sieges.SeizeSeconds * 100:0}%" : a.arrived ? $"{p.name} sotto attacco" : $"Nemici verso {p.name}",
                 $"Navi {mondo.ships.Count(n => n.raids == p.id)}, torri {gioco.sieges.TowersOf(p).Count}. Tocca per andarci")));
         }
 
@@ -550,8 +550,8 @@ namespace Arrg.Gioco
 
         bool Inutile(Route r) => r.stops.Count > 1 && !r.stops.Any(t => t.collect) && Itinerary.TripsOf(r.stops, id => mondo.PortBy(id)).Count == 0;
         /// <summary>Una merce che questo porto sa fare ma adesso non fa: manca un ingrediente, o il magazzino è pieno.</summary>
-        static bool Ferma_(Port p, Good g) => p.step?.to == g && p.Level(WorksId.Step) > 0 ? Production.MissingFor(p, Production.StepOf(p)) != null : Production.OutputOf(p)?.good == g && !Production.IsWorking(p);
-        static bool Pieno(Port p) { var o = Production.OutputOf(p); return o != null && o.from.Length == 0 && !Production.IsWorking(p); }
+        static bool Ferma_(Port p, Good g) => p.halted > 0 || p.step?.to == g && p.Level(WorksId.Step) > 0 ? Production.MissingFor(p, Production.StepOf(p)) != null : Production.OutputOf(p)?.good == g && !Production.IsWorking(p);
+        static bool Pieno(Port p) { var o = Production.OutputOf(p); return o != null && o.from.Length == 0 && p.halted <= 0 && !Production.IsWorking(p); }
         static Good? Fermo(Port p)
         {
             var o = Production.OutputOf(p);

@@ -151,7 +151,7 @@ namespace Arrg.Regole
             var main = from.owner == Owner.Player ? Production.OutputOf(from) : null;
             if (maker != null && maker.perMinute > 0 && Production.MissingFor(to, new Output { good = maker.good, perMinute = maker.perMinute, from = maker.from.Where(f => f.good == good).ToArray() }) != null) list.Add(new Reason(ReasonKind.Stopped, to));
             if (lacking > 0) list.Add(new Reason(Ammo.Is(good) ? ReasonKind.Arms : ReasonKind.Build, to, lacking));
-            if (main?.good == good && main.from.Length == 0 && !Production.IsWorking(from)) list.Add(new Reason(ReasonKind.Full, from));
+            if (main?.good == good && main.from.Length == 0 && from.halted <= 0 && !Production.IsWorking(from)) list.Add(new Reason(ReasonKind.Full, from));
             if (made != null && !list.Exists(r => r.kind == ReasonKind.Stopped)) list.Add(new Reason(ReasonKind.Works, to));
             if (list.Count == 0) list.Add(new Reason(ReasonKind.Sell, to));
             return list;

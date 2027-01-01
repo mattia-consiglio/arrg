@@ -16,7 +16,9 @@ namespace Arrg.Regole
         const double RaidFrom = 230;
         /// <summary>Dopo questo tempo rinunciano.</summary>
         const double RaidPatience = 300;
-        /// <summary>Secondi al molo, senza difese, per prendersi il porto.</summary>
+        /// <summary>Parte di ogni merce che un assalto riuscito porta via, e secondi in cui il porto poi non produce.</summary>
+        public const double PlunderShare = 0.25, PlunderHalt = 300;
+        /// <summary>Secondi al molo, senza difese, per saccheggiare il porto.</summary>
         public const double SeizeSeconds = 25;
         /// <summary>Una torre distrutta si ricostruisce da sola dopo l'assalto.</summary>
         const double Rebuild = 90;
@@ -110,15 +112,9 @@ namespace Arrg.Regole
             siege.time += dt;
             if (raiders.Count == 0 || siege.time > RaidPatience)
             {
-                world.siege = null;
                 port.garrison.losses = 0;
                 world.events.Add(new GameEvent(EventType.Repelled) { portId = port.id });
-                foreach (var ship in raiders)
-                {
-                    ship.targetId = null;
-                    ship.chasing = false;
-                    ship.path = game.navigator.Find(ship, ship.home);
-                }
+                Withdraw(raiders);
                 return;
             }
             siege.arrived = siege.arrived || raiders.Exists(s => M.Distance(s, port.dock) < port.safeRadius + Data.StatsFor(s).range);
@@ -127,9 +123,28 @@ namespace Arrg.Regole
                 world.ships.Exists(s => s.owner == Owner.Player && s.category != Category.Cargo && !game.Ignored(s) && M.Distance(s, port.dock) < Guarded);
             siege.seizing = landing && !defended ? siege.seizing + dt : 0;
             if (siege.seizing < SeizeSeconds) return;
+            if (Data.Gentle)
+            {
+                // Un porto conquistato non si perde più: chi vince prende un quarto delle merci e se ne va.
+                game.Plunder(port);
+                Withdraw(raiders);
+                return;
+            }
             world.siege = null;
             world.Remove(s => s.raids != null);
             game.LosePort(port);
+        }
+
+        /// <summary>L'assalto è finito: chi resta torna da dove è venuto.</summary>
+        void Withdraw(List<Ship> raiders)
+        {
+            game.world.siege = null;
+            foreach (var ship in raiders)
+            {
+                ship.targetId = null;
+                ship.chasing = false;
+                ship.path = game.navigator.Find(ship, ship.home);
+            }
         }
 
         void Mend(Port port, double dt)

@@ -117,6 +117,7 @@ namespace Arrg.Gioco
                 case EventType.Mission: Compiuta(e.text); break;
                 case EventType.RanOut: Dici($"{Pezzi.Nome(e.good)}: scorta finita, l'umore cala", 4); break;
                 case EventType.Repelled: Dici($"{NomePorto(e.portId)} è salvo!", 5); break;
+                case EventType.Plundered: Dici($"{NomePorto(e.portId)} saccheggiato: {(e.amount >= 1 ? "perso un quarto delle merci" : "il magazzino era vuoto")}, produzione ferma per {Sieges.PlunderHalt / 60:0} minuti. Il porto resta tuo", 8); break;
                 case EventType.Lost: Dici($"Hai perso {NomePorto(e.portId)}. Puoi riconquistarlo", 7); break;
                 case EventType.Lair:
                     var covo = mondo.lairs.Find(l => l.id == e.lairId);
