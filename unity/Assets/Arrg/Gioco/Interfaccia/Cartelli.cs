@@ -16,7 +16,7 @@ namespace Arrg.Gioco
         /// <summary>Punti per metro sotto i quali i nomi delle isole si coprirebbero, e quanto è corta una nave che si vede meglio come freccia.</summary>
         const float Affollata = .27f, Minuscola = 30;
 
-        sealed class Cartello { public VisualElement tutto, vita; public Label nome, sotto; public Image icona; public string classi = ""; public bool usato, giu; }
+        sealed class Cartello { public VisualElement tutto, testa, icone, vita; public Label nome, sotto; public string classi = ""; public bool usato, giu; }
         sealed class Danno { public Label scritta; public int nave; public float eta, lato; }
         readonly Dictionary<string, Cartello> cartelli = new Dictionary<string, Cartello>();
         readonly List<Danno> danni = new List<Danno>();
@@ -39,7 +39,10 @@ namespace Arrg.Gioco
                 c.tutto.AddToClassList("cartello");
                 c.nome.AddToClassList("cartello-nome");
                 c.sotto.AddToClassList("cartello-sotto");
-                c.tutto.Add(c.nome);
+                c.testa = new VisualElement { pickingMode = PickingMode.Ignore };
+                c.testa.AddToClassList("cartello-testa");
+                c.testa.Add(c.nome);
+                c.tutto.Add(c.testa);
                 c.tutto.Add(c.sotto);
                 strato.Add(c.tutto);
                 cartelli[chiave] = c;
@@ -61,18 +64,32 @@ namespace Arrg.Gioco
             l.style.display = testo.Length == 0 ? DisplayStyle.None : DisplayStyle.Flex;
         }
 
-        void Icona(Cartello c, string nome)
+        /// <summary>Le icone di un cartello: sopra il nome sulla mappa, accanto nelle insegne dei porti.</summary>
+        void Icona(Cartello c, params string[] nomi)
         {
-            if (c.icona == null)
+            if (c.icone == null)
             {
-                if (nome == null) return;
-                c.icona = new Image { pickingMode = PickingMode.Ignore, image = Icone.Foglio, scaleMode = ScaleMode.ScaleToFit };
-                c.icona.AddToClassList("cartello-icona");
-                c.tutto.Insert(0, c.icona);
+                if (nomi.Length == 0) return;
+                c.icone = new VisualElement { pickingMode = PickingMode.Ignore };
+                c.icone.AddToClassList("cartello-icone");
+                c.testa.Insert(0, c.icone);
             }
-            c.icona.style.display = nome == null ? DisplayStyle.None : DisplayStyle.Flex;
-            if (nome != null) { var dove = Icone.Dove(nome); if (c.icona.uv != dove) c.icona.uv = dove; }
+            while (c.icone.childCount < nomi.Length)
+            {
+                var nuova = new Image { pickingMode = PickingMode.Ignore, image = Icone.Foglio, scaleMode = ScaleMode.ScaleToFit };
+                nuova.AddToClassList("cartello-icona");
+                c.icone.Add(nuova);
+            }
+            for (var i = 0; i < c.icone.childCount; i++)
+            {
+                var una = (Image)c.icone[i];
+                una.style.display = i < nomi.Length ? DisplayStyle.Flex : DisplayStyle.None;
+                if (i < nomi.Length) { var dove = Icone.Dove(nomi[i]); if (una.uv != dove) una.uv = dove; }
+            }
         }
+
+        /// <summary>Tutto ciò che un porto produce adesso.</summary>
+        static string[] Prodotti(Port p) => Itinerary.MakesHere(p).Select(g => Pezzi.Ic(g)).Distinct().ToArray();
 
         Vector2 Sul(Pt p, float y = 0) { var v = vista.SulloSchermo(p, y); return new Vector2(v.x * punto, (Screen.height - v.y) * punto); }
 
@@ -307,7 +324,8 @@ namespace Arrg.Gioco
                     var stretto = scritti.Exists(r => r.Overlaps(spazio));
                     scritti.Add(stretto ? new Rect(dove.x - 14, dove.y - 26, 28, 26) : spazio);
                     var c = Prendi("p" + p.id, $"porto {(p.owner == Owner.Player ? "mio" : "nemico")}{(posto >= 0 ? " tappa" : "")}{(parte is var (si, _) ? si ? " adatto" : " fioco" : "")}");
-                    Icona(c, noto ? Itinerary.ProductOf(p) is Good g ? Pezzi.Ic(g) : "port" : "port");
+                    var fa = noto ? Prodotti(p) : new string[0];
+                    Icona(c, fa.Length > 0 ? fa : new[] { noto && Itinerary.ProductOf(p) is Good g ? Pezzi.Ic(g) : "port" });
                     Scrivi(c.nome, stretto ? "" : titolo);
                     Scrivi(c.sotto, stretto ? "" : sotto);
                     Metti(c, dove);
@@ -356,7 +374,7 @@ namespace Arrg.Gioco
                 var aspetta = r.mio && gioco.missions.Teaching;
                 var c = Prendi("r" + r.id, "relitto" + (r.mio ? " mio" : "") + (!aspetta && r.resta < (r.mio ? 60 : 15) ? " scade" : ""));
                 if (mappa) Icona(c, "hold");
-                else Icona(c, null);
+                else Icona(c);
                 Scrivi(c.nome, r.mio ? "Le tue cose" : "");
                 Scrivi(c.sotto, aspetta ? "" : Pezzi.Orologio(r.resta));
                 Metti(c, dove - new Vector2(0, mappa ? 6 : 4));
@@ -379,7 +397,7 @@ namespace Arrg.Gioco
                     if (Mathf.Abs(sua.x - dove.x) < 130 && Mathf.Abs(sua.y - dove.y) < 46) dove.y = sua.y - 46;
                 }
                 var c = Prendi("p" + p.id, p.owner == Owner.Player ? "porto mio insegna" : "porto nemico insegna");
-                Icona(c, null);
+                Icona(c, Prodotti(p));
                 Scrivi(c.nome, p.name);
                 Scrivi(c.sotto, p.owner == Owner.Player ? $"Liv {Production.PortLevel(p)}" : $"nemico, difesa {p.defence.level}");
                 Metti(c, dove);
@@ -414,10 +432,15 @@ namespace Arrg.Gioco
 
         // --- Punti della rotta da trascinare ---
 
+        /// <summary>Il tratto -1 è la rotta della nave del giocatore.</summary>
         struct Maniglia { public int tratto, posto; public Pt dove; public bool nuova; }
         readonly List<VisualElement> tasti = new List<VisualElement>();
         List<Maniglia> maniglie = new List<Maniglia>();
         (int tratto, int posto, Vector2 da, bool mossa, bool nuova)? presa;
+        /// <summary>La rotta del giocatore si modifica sulla mappa mentre la nave naviga, con gli stessi gesti di quelle dei mercantili.</summary>
+        bool LaMia => sessione.InModifica == null && sessione.InMostra == null && sessione.ricerca == null && sessione.affare == null && vista.Mappa >= .5f && gioco.CanBend;
+        /// <summary>I punti ancora da raggiungere dopo quello tenuto col dito: la nave intanto va avanti e quelli prima spariscono.</summary>
+        int dopo;
 
         /// <summary>Con due tappe il ritorno ripercorre l'andata, quindi c'è una sola linea da modificare.</summary>
         static List<Stop> Devia(List<Stop> tappe, int tratto, List<Pt> per)
@@ -433,7 +456,18 @@ namespace Arrg.Gioco
             // Il percorso si devia dopo aver confermato.
             var r = sessione.affare != null ? null : sessione.InModifica;
             maniglie.Clear();
-            if (r == null || r.stops.Count < 2 || vista.Mappa < .5f) presa = null;
+            if (LaMia)
+            {
+                var via = gioco.Waypoints;
+                for (var i = 0; i < via.Count; i++) maniglie.Add(new Maniglia { tratto = -1, posto = i, dove = via[i] });
+                var punti = new List<Pt> { gioco.Player.At };
+                punti.AddRange(via);
+                punti.Add(gioco.Player.path[gioco.Player.path.Count - 1]);
+                for (var i = 0; presa == null && i < punti.Count - 1; i++)
+                    if (Vector2.Distance(Sul(punti[i]), Sul(punti[i + 1])) >= TrattoCorto)
+                        maniglie.Add(new Maniglia { tratto = -1, posto = i, nuova = true, dove = new Pt((punti[i].x + punti[i + 1].x) / 2, (punti[i].z + punti[i + 1].z) / 2) });
+            }
+            else if (r == null || r.stops.Count < 2 || vista.Mappa < .5f) presa = null;
             else
             {
                 var tratti = gioco.fleet.Plan(r).legs;
@@ -470,7 +504,9 @@ namespace Arrg.Gioco
         {
             var e = new VisualElement();
             e.AddToClassList("maniglia");
-            e.Add(new VisualElement { pickingMode = PickingMode.Ignore });
+            var tondo = new VisualElement { pickingMode = PickingMode.Ignore };
+            tondo.Add(new Label("+") { pickingMode = PickingMode.Ignore });
+            e.Add(tondo);
             strato.Add(e);
             e.RegisterCallback<PointerDownEvent>(v =>
             {
@@ -481,8 +517,22 @@ namespace Arrg.Gioco
             e.RegisterCallback<PointerMoveEvent>(v =>
             {
                 var r = sessione.InModifica;
-                if (r == null || !(presa is var (tratto, posto, da, mossa, nuova)) || !e.HasPointerCapture(v.pointerId)) return;
+                if (!(presa is var (tratto, posto, da, mossa, nuova)) || !e.HasPointerCapture(v.pointerId)) return;
                 if (!mossa && Vector2.Distance(v.position, da) < Trascina) return;
+                if (tratto < 0)
+                {
+                    if (!LaMia) return;
+                    var miei = gioco.Waypoints;
+                    if (!mossa) { dopo = miei.Count - posto - (nuova ? 0 : 1); if (nuova) miei.Insert(posto, default); }
+                    // Il punto che si sta spostando è già stato raggiunto: il gesto finisce lì.
+                    var mio = miei.Count - 1 - dopo;
+                    if (mio < 0) return;
+                    miei[mio] = vista.SulMare(new Vector2(v.position.x / punto, Screen.height - v.position.y / punto));
+                    presa = (tratto, posto, da, true, nuova);
+                    gioco.SetWaypoints(miei);
+                    return;
+                }
+                if (r == null) return;
                 var via = r.stops[tratto].via.ToList();
                 if (nuova && !mossa) via.Insert(posto, default); else if (posto >= via.Count) return;
                 via[posto] = vista.SulMare(new Vector2(v.position.x / punto, Screen.height - v.position.y / punto));
@@ -494,7 +544,13 @@ namespace Arrg.Gioco
                 var r = sessione.InModifica;
                 if (e.HasPointerCapture(id)) e.ReleasePointer(id);
                 // Un tocco senza trascinare toglie il punto.
-                if (r != null && presa is var (tratto, posto, _, mossa, nuova))
+                if (presa is var (quale, n, _, spostata, aggiunta) && quale < 0)
+                {
+                    var miei = gioco.Waypoints;
+                    if (!spostata && !aggiunta && n < miei.Count) { miei.RemoveAt(n); gioco.SetWaypoints(miei); }
+                    partita.SalvaPresto();
+                }
+                else if (r != null && presa is var (tratto, posto, _, mossa, nuova))
                 {
                     if (!mossa && !nuova && posto < r.stops[tratto].via.Count) { var via = r.stops[tratto].via.ToList(); via.RemoveAt(posto); sessione.Tappe(r.id, Devia(r.stops, tratto, via)); }
                     else if (mossa) partita.Salva();

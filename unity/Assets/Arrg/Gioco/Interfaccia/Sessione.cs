@@ -223,6 +223,15 @@ namespace Arrg.Gioco
             partita.SalvaPresto();
             Dici($"Si salpa verso {NomePorto(porto)}");
         }
+        /// <summary>Le prime volte che si salpa dalla mappa: come si fa passare la rotta da un altro punto.</summary>
+        public void SpiegaPunti()
+        {
+            if (vista.Mappa < .5f || !gioco.CanBend || Opzioni.Ha("foto") || Opzioni.Ha("robot")) return;
+            var volte = PlayerPrefs.GetInt("punti di rotta", 0);
+            if (volte >= 3) return;
+            PlayerPrefs.SetInt("punti di rotta", volte + 1);
+            Dici("Trascina un + per passare da un altro punto. Tocca un punto per toglierlo", 5);
+        }
         public void VaiQui(Pt p)
         {
             if (gioco.Player == null) return;

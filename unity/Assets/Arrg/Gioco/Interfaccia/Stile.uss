@@ -211,7 +211,12 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .cartello Label { white-space: nowrap; -unity-text-align: middle-center; color: #fff6dc; font-size: 12px; -unity-text-outline-width: 1px; -unity-text-outline-color: rgba(20, 12, 6, 0.9); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
 .cartello .cartello-nome { -unity-font-style: bold; font-size: 13px; }
 .cartello .cartello-sotto { font-size: 12px; -unity-font-style: bold; -unity-text-outline-width: 0.4px; }
+.cartello-testa { align-items: center; }
+.cartello-icone { flex-direction: row; }
 .cartello-icona { width: 28px; height: 28px; }
+.insegna .cartello-testa { flex-direction: row-reverse; }
+.insegna .cartello-icone { margin-left: 4px; }
+.insegna .cartello-icona { width: 21px; height: 21px; }
 .vita { width: 54px; height: 6px; border-radius: 3px; background-color: rgba(30, 16, 8, 0.8); overflow: hidden; border-width: 1px; border-color: rgba(20, 12, 6, 0.9); }
 .vita > * { height: 100%; background-color: #61c15b; }
 .nemica .vita > * { background-color: #e2553f; }
@@ -242,7 +247,9 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .danno.preso { color: #ff6a4d; }
 .maniglia { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; align-items: center; justify-content: center; }
 .maniglia > * { width: 20px; height: 20px; border-radius: 10px; background-color: var(--oro); border-width: 3px; border-color: var(--inchiostro); }
-.maniglia.nuova > * { width: 16px; height: 16px; background-color: rgba(255, 246, 220, 0.8); }
+.maniglia.nuova > * { width: 20px; height: 20px; background-color: rgba(255, 246, 220, 0.9); align-items: center; justify-content: center; }
+.maniglia Label { display: none; }
+.maniglia.nuova Label { display: flex; color: var(--inchiostro); font-size: 17px; -unity-font-style: bold; margin: 0; padding: 0; -unity-text-align: middle-center; }
 
 /* Telefono in verticale: comandi in basso, sotto il pollice, e schede che salgono dal fondo. */
 .verticale .attrezzi { left: 0; right: 0; top: auto; bottom: 0; flex-direction: row; justify-content: space-around; background-color: rgba(107, 63, 29, 0.92); padding: 4px 2px; }

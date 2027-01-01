@@ -169,6 +169,7 @@ namespace Arrg.Regole
             if (saved != null) missions.Resume(saved.missions);
             if (saved?.player?.goalPort is int toward && world.PortBy(toward) != null) DockAt(toward);
             else if (saved?.player?.goal is Pt goal && Player != null) SailTo(goal);
+            if (saved?.player?.via.Count > 0) SetWaypoints(saved.player.via);
             if (saved?.escorting is int lead && lead >= 0 && lead < world.routes.Count) Escort(world.routes[lead].shipId);
             Resume(saved?.battle);
             if (saved != null) foreach (var b in saved.wreck) { b.id = world.nextId++; world.barrels.Add(b); }
@@ -260,6 +261,7 @@ namespace Arrg.Regole
                 dockPort = ship.docked ? ship.dockPort : null,
                 goalPort = ship.docked ? null : ship.dockPort,
                 goal = ship.docked || ship.chasing || ship.path.Count == 0 ? (Pt?)null : ship.path[ship.path.Count - 1],
+                via = Waypoints,
             };
             // Affondata: riaprendo riparte dal porto, con la nave riparata.
             if (fallen != null)

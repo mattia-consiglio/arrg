@@ -81,6 +81,7 @@ namespace Arrg.Regole
             var json = Json.Map(("x", Json.Of(p.x)), ("z", Json.Of(p.z)), ("heading", Json.Of(p.heading)), ("hp", Json.Of(p.hp)), ("gold", Json.Of(p.gold)), ("level", Json.Of(p.level)), ("xp", Json.Of(p.xp)),
                 ("points", Points(p.points)), ("gear", Numbers(gears, i => p.gear[i])), ("cargo", Cargo(p.cargo)), ("mood", Json.Of(p.mood)), ("freeRespec", Json.Of(p.freeRespec)), ("dockPort", Json.Maybe(p.dockPort)));
             if (p.goal is Pt to) json.fields["goal"] = Json.Map(("x", Json.Of(to.x)), ("z", Json.Of(to.z)));
+            if (p.via.Count > 0) json.fields["via"] = Json.List(p.via.Select(v => Json.Map(("x", Json.Of(v.x)), ("z", Json.Of(v.z)))));
             if (p.goalPort != null) json.fields["goalPort"] = Json.Of(p.goalPort.Value);
             if (p.prefers != null) json.fields["prefers"] = Id(p.prefers);
             if (p.quota != null) json.fields["quota"] = Json.Of(p.quota.Value);
@@ -213,6 +214,7 @@ namespace Arrg.Regole
                     freeRespec = p["freeRespec"].Flag, dockPort = p["dockPort"].number == null ? (int?)null : p["dockPort"].Int(),
                     goal = p["goal"]["x"].number is double gx && p["goal"]["z"].number is double gz ? new Pt(gx, gz) : (Pt?)null,
                     goalPort = p["goalPort"].number == null ? (int?)null : p["goalPort"].Int(),
+                    via = p["via"].Items.Where(v => v["x"].number != null && v["z"].number != null).Select(v => new Pt(v["x"].Number(), v["z"].Number())).ToList(),
                     prefers = GoodOf(p["prefers"]), quota = p["quota"].number,
                 },
                 seas = save["seas"].Items.Select(s => new SavedSea

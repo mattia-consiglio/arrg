@@ -397,6 +397,7 @@ namespace Arrg.Gioco
             var porto = PortoSotto(p) ?? gioco.BerthNear(p);
             if (porto != null) gioco.DockAt(porto.id);
             else { gioco.SailTo(p); sessione.AvvisaMura(p); }
+            sessione.SpiegaPunti();
         }
 
         /// <summary>Il porto sotto il dito sulla mappa: la sua scritta è larga, quindi si tocca comodo.</summary>

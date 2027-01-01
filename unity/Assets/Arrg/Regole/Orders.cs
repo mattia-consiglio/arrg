@@ -154,12 +154,48 @@ namespace Arrg.Regole
             player.path = Course(player, to);
         }
 
+        /// <summary>La rotta con i punti scelti dal giocatore. Un ordine qualsiasi la sostituisce con un'altra, e i punti non contano più.</summary>
+        List<Pt> plotted;
+        /// <summary>I punti da cui passare, e quanti altri ne ha la rotta dopo ciascuno: così si sa quali sono già alle spalle.</summary>
+        readonly List<(Pt at, int after)> marks = new List<(Pt, int)>();
+
+        /// <summary>Vero se la rotta del giocatore si può far passare da altri punti: sta andando in un posto, non insegue e non scorta.</summary>
+        public bool CanBend => Player is Ship ship && ship.path.Count > 0 && !ship.chasing && !ship.docked && escorting == null && quarry == null;
+        /// <summary>I punti da cui il giocatore ha scelto di passare e che non ha ancora raggiunto.</summary>
+        public List<Pt> Waypoints => CanBend && ReferenceEquals(Player.path, plotted) ? marks.Where(m => plotted.Count > m.after).Select(m => m.at).ToList() : new List<Pt>();
+
+        /// <summary>Fa passare la rotta in corso da questi punti, nell'ordine. La meta resta quella, anche quando è un porto.</summary>
+        public bool SetWaypoints(List<Pt> via)
+        {
+            if (!CanBend) return false;
+            var player = Player;
+            var towers = TowersFor(player);
+            var goal = player.path[player.path.Count - 1];
+            var path = new List<Pt>();
+            var ends = new List<int>();
+            foreach (var to in via.Append(goal))
+            {
+                path.AddRange(path.Count == 0 ? Course(player, to) : navigator.Find(path[path.Count - 1], to, towers));
+                ends.Add(path.Count);
+            }
+            marks.Clear();
+            // Un punto messo sulla terra diventa il mare più vicino.
+            for (var i = 0; i < via.Count; i++) marks.Add((path[ends[i] - 1], path.Count - ends[i]));
+            player.path = plotted = path;
+            return true;
+        }
+
+        /// <summary>Le torri si aggirano, e una meta troppo vicina a una torre si sposta: altrimenti la nave le girerebbe attorno.</summary>
+        List<Circle> TowersFor(Ship ship)
+        {
+            var room = Data.RadiusOf(ship) + Passing + 0.5;
+            return world.ships.Where(s => s.category == Category.Tower).Select(s => new Circle(s, Data.RadiusOf(s) + room)).ToList();
+        }
+
         /// <summary>La rotta di una nave: se è ormeggiata esce prima dritta, senza girarsi contro il pontile.</summary>
         List<Pt> Course(Ship ship, Pt to)
         {
-            // Le torri si aggirano, e una meta troppo vicina a una torre si sposta: altrimenti la nave le girerebbe attorno.
-            var room = Data.RadiusOf(ship) + Passing + 0.5;
-            var towers = world.ships.Where(s => s.category == Category.Tower).Select(s => new Circle(s, Data.RadiusOf(s) + room)).ToList();
+            var towers = TowersFor(ship);
             var port = world.ports.Find(p => Quay.BesidePier(p, ship));
             Pt? first = null;
             if (port != null)

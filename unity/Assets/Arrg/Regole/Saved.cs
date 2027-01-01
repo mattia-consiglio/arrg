@@ -48,6 +48,8 @@ namespace Arrg.Regole
         /// <summary>Dove stava andando, e se andava a un porto: riaprendo il gioco riprende la rotta.</summary>
         public Pt? goal;
         public int? goalPort;
+        /// <summary>I punti da cui ha scelto di passare per arrivarci.</summary>
+        public List<Pt> via = new List<Pt>();
         public Good? prefers;
         public double? quota;
     }
