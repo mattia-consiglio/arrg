@@ -42,6 +42,13 @@ namespace Arrg.Gioco
         public static string Elencati(IReadOnlyList<string> p) => p.Count < 2 ? string.Concat(p) : string.Join(", ", p.Take(p.Count - 1)) + " e " + p[p.Count - 1];
         public static string Grande(string t) => char.ToUpper(t[0]) + t.Substring(1);
         public static string Piccolo(Good id) => Data.Of(id).name.ToLower();
+        /// <summary>Quanta merce, con il nome al singolare quando è una: "1 galletta", "4 lingotti".</summary>
+        public static string Quanti(double n, Good id) => $"{Decimale(n)} {(n == 1 ? Uno(id) : Piccolo(id))}";
+        static string Uno(Good id) => id switch
+        {
+            Good.Biscuit => "galletta", Good.Plank => "asse", Good.Ingot => "lingotto", Good.Cannon => "cannone", Good.Ration => "razione da viaggio",
+            _ => Piccolo(id).StartsWith("palle") ? "palla" + Piccolo(id).Substring(5).Replace("rinforzate", "rinforzata") : Piccolo(id),
+        };
         public static string Nome(Good id) => Data.Of(id).name;
         public static string Ic(Good id) => id.ToString().ToLowerInvariant();
         public static string Ic(GearId id) => id.ToString().ToLowerInvariant();

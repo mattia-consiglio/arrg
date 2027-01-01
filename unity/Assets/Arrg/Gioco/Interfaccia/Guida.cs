@@ -178,7 +178,8 @@ namespace Arrg.Gioco
             if (GuidaImpresa(dt, io)) return;
             // Chi cerca ciò che gli manca per costruire trova subito il porto che può farlo.
             if (s.ricerca?.merce == null) s.mancante = null;
-            else if (s.mancante == s.ricerca.merce && Trova("avvia") != null) { dito.Aggiorna(dt, new[] { new Consiglio("avvia", "Acquista la lavorazione", "Questo porto è tuo e può farla: la nave ci va, e lì ti mostro dove toccare.") }, null, null); return; }
+            else if (s.mancante == s.ricerca.merce && Trova("avvia") != null) { dito.Aggiorna(dt, new[] { new Consiglio("avvia", "Acquista la lavorazione", "Questo porto è tuo e può produrre ciò che cerchi: la nave ci va, e lì ti mostro dove toccare.") }, null, null); return; }
+            else if (s.mancante == s.ricerca.merce && Trova("prendi") != null) { dito.Aggiorna(dt, new[] { new Consiglio("prendi", "Vai a prenderne", "Questo porto è tuo: la nave ci va, e lì ti mostro dove caricare.") }, null, null); return; }
             if (m == null || m.met(gioco) || s.Tace(m)) { dito.Aggiorna(dt, null, null, null); return; }
             var scoperto = aperto == Pannello.Niente && s.ricerca == null && s.livelloNuovo == null && s.manca == null;
             var passi = Passi.Ora(m, gioco);

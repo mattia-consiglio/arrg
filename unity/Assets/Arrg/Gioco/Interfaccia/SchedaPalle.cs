@@ -85,8 +85,8 @@ namespace Arrg.Gioco
         }
 
         /// <summary>Una ricetta a parole. Da un lingotto escono tante palle: si conta al contrario.</summary>
-        static string RicettaDi((Good good, double ratio)[] da, Good g) => da.Length == 1 && da[0].ratio < 1 ? $"{Math.Round(1 / da[0].ratio):0} {Piccolo(g)} da 1 {Piccolo(da[0].good)}" : $"{Ingredienti(da)} per 1 {Piccolo(g)}";
-        static string Ingredienti((Good good, double ratio)[] da) => string.Join(" + ", da.Select(f => $"{Decimale(f.ratio)} {Piccolo(f.good)}"));
+        static string RicettaDi((Good good, double ratio)[] da, Good g) => da.Length == 1 && da[0].ratio < 1 ? $"{Quanti(Math.Round(1 / da[0].ratio), g)} da {Quanti(1, da[0].good)}" : $"{Ingredienti(da)} per {Quanti(1, g)}";
+        static string Ingredienti((Good good, double ratio)[] da) => string.Join(" + ", da.Select(f => Quanti(f.ratio, f.good)));
 
         Good? mestiere;
         /// <summary>La seconda lavorazione del porto: quella con cui nasce, o una imparata.</summary>

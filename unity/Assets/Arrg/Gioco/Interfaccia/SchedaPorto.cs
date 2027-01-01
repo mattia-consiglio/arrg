@@ -80,7 +80,7 @@ namespace Arrg.Gioco
         Nodo Anello(Port p, Good g, string stato, bool male, bool apre)
         {
             var dentro = new[] { I(Ic(g), 40), T(Pezzi.Nome(g), "forte"), T(stato, male ? "piccolo male" : "piccolo"), p.owner == Owner.Player ? T($"{Intero(p.stock[g])} in magazzino", "piccolo") : null };
-            return apre ? B("dose", () => ApriMerce(g), dentro) : D("dose", dentro);
+            return apre ? B("dose", () => ApriMerce(g), dentro).Guida("dose " + g, true) : D("dose", dentro);
         }
         static Nodo Freccia(string testo, bool va) => D(va ? "freccia" : "freccia ferma", T(testo, "piccolo"), T("►"));
         static Nodo Notte() => D("riga", I("moon", 22), T($"Di notte la gente riposa: si lavora a metà ritmo. Alle {Monsters.DawnHour:0} torna quello pieno.", "nota cresce"));
@@ -105,14 +105,14 @@ namespace Arrg.Gioco
                     var sulPosto = prima?.good == serve && o != prima;
                     var manca = mio && !sulPosto && p.stock[serve] < .05;
                     if (fila.Count > 0) fila.Add(T("+", "verso"));
-                    fila.Add(Anello(p, serve, manca ? "manca, va portato" : $"ne {(quanto * o.perMinute == 1 ? "serve" : "servono")} {Decimale(quanto * o.perMinute)} al minuto", manca, apre));
+                    fila.Add(Anello(p, serve, manca ? "da portare qui" : $"ne {(quanto * o.perMinute == 1 ? "serve" : "servono")} {Decimale(quanto * o.perMinute)} al minuto", manca, apre));
                 }
                 if (fila.Count > 0) fila.Add(T("►", ferma == null ? "verso" : "verso ferma"));
                 fila.Add(Anello(p, o.good, o.perMinute > 0 ? Fa(o) : "ferma", false, apre));
                 return D("ricetta", D("ricetta-testa", T(dove, "forte"), ferma == null ? null : T(ferma, "piccolo male")), D("ricetta-fila", fila.ToArray()));
             }
             static string Bottega(Output o) => Data.Of(o.good).workshop ?? "Lavorazione";
-            string Blocco(Output o) => Ferma(o) is Good q ? $"ferma, manca {Piccolo(q)}" : null;
+            string Blocco(Output o) => Ferma(o) is Good q ? pieno && p.stock[q] < 1 && Production.OutputOf(p)?.good == q ? "ferma, magazzino pieno" : $"ferma, serve: {Piccolo(q)}" : null;
             return D("colonna",
                 p.pace < 1 ? Notte() : null,
                 prima == null ? null : Ricetta(prima, Bottega(prima) + (mio ? $" · Liv {p.Level(WorksId.Work)}" : ""), Blocco(prima) ?? (pieno && prima.from.Length == 0 ? "ferma, magazzino pieno" : null)),
@@ -146,7 +146,7 @@ namespace Arrg.Gioco
                     return D("voce", D("nome", Legame(a), T(a.owner == Owner.Enemy ? $"nemico, di contrabbando la paga {Decimale(Smuggling.PriceOf(g, a))} oro" : (ne is Good m ? $"ne fa {Piccolo(m)}" : Ammo.Is(g) ? Materials.LackingOf(a, g) is var manca && manca > 0 ? $"ne mancano {manca:0} alla sua scorta" : "ha la scorta completa" : $"paga {Decimale(Progress.SellPrice(g, a))} oro l'unità") + Serviti(g, p.id, a.id, ", "), "piccolo")),
                         a.owner == Owner.Player || gioco.Smuggles(a.id) ? Bottone("route", "Rotta", () => { if (s.RottaPer(g, p.id, a.id) && chiude) Chiudi(); }) : null);
                 });
-                if (chi.Count == 0) yield return T("Nessun porto conosciuto la compra.", "piccolo");
+                if (chi.Count == 0) yield return T("Nessun porto conosciuto compra questa merce.", "piccolo");
             }
         }
 
@@ -340,7 +340,7 @@ namespace Arrg.Gioco
             var tregua = Math.Max(0, Math.Ceiling((p.truceUntil - gioco.Now()) / 3_600_000));
             var rischio = Sieges.IsHome(p) ? "Questo porto non può essere attaccato" : tregua > 0 ? $"Tregua: nessun attacco per {tregua:0} {(tregua == 1 ? "ora" : "ore")}" : "I nemici possono attaccare questo porto mentre giochi";
             yield return Offerta("tower", torri > 0 ? $"Torri di difesa, livello {torri}" : "Torri di difesa",
-                $"{rischio}. {(torri >= Nave.level ? $"Per il livello {torri + 1} serve la nave al livello {torri + 1}" : torri > 0 ? $"In piedi {gioco.sieges.TowersOf(p).Count} su {p.defence.towers}. {(p.defence.towers > 1 ? "Ognuna: vita" : "Vita")} {Cresce(Torre(torri).maxHp, Torre(torri + 1).maxHp, 0)}, attacco {Cresce(Data.AttackOf(Torre(torri)), Data.AttackOf(Torre(torri + 1)), 0)}" : $"{(p.defence.towers == 1 ? "Una torre spara" : $"{p.defence.towers} torri sparano")} a chi attacca")}",
+                $"{rischio}. {(torri >= Nave.level ? $"Per il livello {torri + 1} serve la nave al livello {torri + 1}" : torri > 0 ? $"In piedi {gioco.sieges.TowersOf(p).Count} su {p.defence.towers}. {(p.defence.towers > 1 ? "Ognuna: vita" : "Vita")} {Cresce(Torre(torri).maxHp, Torre(torri + 1).maxHp, 0)}, attacco {Cresce(Data.AttackOf(Torre(torri)), Data.AttackOf(Torre(torri + 1)), 0)}" : $"{(p.defence.towers == 1 ? "Una torre spara" : $"{p.defence.towers} torri sparano")} a chi attacca. Vita {Torre(1).maxHp:0}, attacco {Data.AttackOf(Torre(1)):0}")}",
                 gioco.WorksQuote(WorksId.Tower, p), torri >= Nave.level, () => s.Migliora(WorksId.Tower), torri > 0 ? "Migliora" : "Costruisci");
             var costo = Progress.RepairCost(Nave, gioco.RepairPrice);
             yield return Offerta("repair", "Riparazione", costo > 0 ? "Subito. Gratis, ma lenta, restando in porto" : "La nave è intatta", new Bill { cost = costo }, costo <= 0, s.Ripara, "Ripara");

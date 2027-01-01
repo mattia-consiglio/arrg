@@ -17,6 +17,8 @@ namespace Arrg.Gioco
         public bool arrivata;
         /// <summary>Si è già detto che la lavorazione è partita.</summary>
         public bool detto;
+        /// <summary>L'ingrediente che manca per cominciare.</summary>
+        public Good? serve;
     }
 
     public sealed partial class Sessione
@@ -69,7 +71,7 @@ namespace Arrg.Gioco
             if (serve > Nave.level) return (false, $"La lavorazione si sblocca con la nave al livello {serve}: ora è al {Nave.level}. Affonda navi per salire");
             if (p.step?.to == g) return (true, $"Lavorazione da acquistare. {Prezzario(gioco.WorksQuote(WorksId.Step, p))}");
             var costo = gioco.CraftCost(p);
-            return (true, p.Level(WorksId.Step) > 0 ? $"Può farla al posto di {Piccolo(p.step.to)}. Cambiare costa {Prezzo(costo)} oro" : "Può farla: si sceglie come seconda lavorazione, gratis, e poi si acquista");
+            return (true, p.Level(WorksId.Step) > 0 ? $"Può produrre al posto di {Piccolo(p.step.to)}. Cambiare costa {Prezzo(costo)} oro" : "Può produrre: si sceglie come seconda lavorazione, gratis, e poi si acquista");
         }
 
         /// <summary>Per le prove.</summary>
@@ -91,7 +93,15 @@ namespace Arrg.Gioco
             var tasti = new List<Consiglio>();
             Consiglio C(string dove, string fai, string perche) => new Consiglio(dove, fai, perche);
             var nome = Piccolo(i.merce);
-            var pronta = p.step?.to == i.merce && p.Level(WorksId.Step) > 0;
+            var pronta = !DaCostruire(p, i.merce);
+            // Chi è andato a vedere dove si trova l'ingrediente che manca trova indicato anche quello.
+            if (qui && i.serve is Good ingrediente && merce == ingrediente && aperto == Pannello.Flotta)
+            {
+                tasti.Add(C("avvia", "Acquista la lavorazione", $"Questo porto è tuo e può produrre: {Piccolo(ingrediente)}."));
+                tasti.Add(C("prendi", $"Vai a prendere: {Piccolo(ingrediente)}", $"Poi portane qui, oppure affida la rotta a un mercantile."));
+                dito.Aggiorna(dt, tasti, null, null);
+                return true;
+            }
             if (qui && s.manca == null && !(aperto == Pannello.Porto && luogo != p.id))
             {
                 if (!pronta)
@@ -111,13 +121,25 @@ namespace Arrg.Gioco
                 }
                 else if (p.refit <= 0)
                 {
-                    var passo = Production.StepOf(p);
+                    var passo = p.step?.to == i.merce ? Production.StepOf(p) : null;
                     var manca = passo == null ? null : Production.MissingFor(p, passo);
-                    if (manca == null && passo != null && passo.perMinute > 0) { if (!i.detto) { i.detto = true; s.Dici($"Lavorazione acquistata: {nome}, {Decimale(passo.perMinute)} al minuto. Tra poco si può caricare", 6); } }
-                    else { s.Dici(manca is Good q ? $"Lavorazione acquistata. Per cominciare manca {Piccolo(q)}: {(s.Fonti(q).Find(f => f != p) is Port fonte ? $"portala da {fonte.name}, o manda un mercantile" : gioco.OwnPorts.Find(x => DaCostruire(x, q)) is Port altro ? $"può farla {altro.name}, acquistando la lavorazione" : "cerca chi la produce")}" : "Lavorazione acquistata", 9); s.impresa = null; }
+                    i.serve = manca;
+                    if (manca is Good q)
+                    {
+                        // Non basta aver pagato: si dice che cosa serve per cominciare, e toccandolo si vede dove prenderlo.
+                        tasti.Add(C("dose " + q, $"Per cominciare serve: {Piccolo(q)}", "Tocca qui per sapere dove prenderne."));
+                        tasti.Add(C("Sezione.Porto", "Apri Porto", $"Qui vedi che cosa serve per fare {nome}."));
+                    }
+                    else if (passo != null && passo.perMinute <= 0) { s.Dici("Questa lavorazione è ferma per tua scelta: riattivala dalla scheda Porto", 6); s.impresa = null; }
+                    else if (!i.detto)
+                    {
+                        i.detto = true;
+                        s.Dici($"{p.name} sta producendo {nome}: tra poco si può caricare", 6);
+                    }
+                    if (manca == null) tasti.Add(C("Sezione.Magazzino", "Aspetta un momento", $"La produzione è partita: {nome} tra poco nel Magazzino."));
                 }
                 else { s.Dici($"Tra {Math.Ceiling(p.refit / 60):0} minuti {p.name} comincia a farne", 6); s.impresa = null; }
-                tasti.Add(C("entra", "Entra nel porto", $"Dentro si acquista la lavorazione che serve: {nome}."));
+                tasti.Add(C("entra", "Entra nel porto", pronta ? $"Nel Magazzino carichi gratis: {nome}." : $"Dentro si acquista la lavorazione che serve: {nome}."));
             }
             dito.Aggiorna(dt, tasti, null, null);
             return true;

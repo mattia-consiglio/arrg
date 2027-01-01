@@ -439,7 +439,7 @@ namespace Arrg.Gioco
             return D("carta blocca",
                 D("cresce", Nome($"{p.name}  <size=80%>{(mio ? $"Liv {Production.PortLevel(p)} · " : "")}{isola}</size>",
                         mio ? costo > 0 ? "Riparazione in corso" : "Equipaggio a terra, provviste ferme" : difesa > 0 ? $"Porto nemico, difensori: {difesa}" : "Senza difensori: puoi conquistarlo"),
-                    fatte.Count > 0 ? D("riga numeri", fatte.Select(b => Dato(Ic(b.good), $"{Data.Of(b.good).name} {Decimale(b.made)} al min")).ToArray()) : null),
+                    fatte.Count > 0 ? D("riga numeri", fatte.Select(b => Dato(Ic(b.good), $"{Data.Of(b.good).name}{(p.owner == Owner.Player && Ferma_(p, b.good) ? ": ferma" : $" {Decimale(b.made)} al min")}")).ToArray()) : null),
                 mio && costo > 0 ? B("", s.Ripara, I("repair"), Costa(costo)).Spento(Nave.gold < costo) : null,
                 mio ? Bottone("shop", "Entra", () => ApriPorto(p.id), true).Guida("entra") : null);
         }
@@ -549,6 +549,8 @@ namespace Arrg.Gioco
             D("voce offerta", I(icona, 36), D("cresce", Nome(nome, dettaglio), Conto(conto)), Bottone(null, verbo, () => s.Paga(conto, act), false, bloccata).Guida("offerta " + icona));
 
         bool Inutile(Route r) => r.stops.Count > 1 && !r.stops.Any(t => t.collect) && Itinerary.TripsOf(r.stops, id => mondo.PortBy(id)).Count == 0;
+        /// <summary>Una merce che questo porto sa fare ma adesso non fa: manca un ingrediente, o il magazzino è pieno.</summary>
+        static bool Ferma_(Port p, Good g) => p.step?.to == g && p.Level(WorksId.Step) > 0 ? Production.MissingFor(p, Production.StepOf(p)) != null : Production.OutputOf(p)?.good == g && !Production.IsWorking(p);
         static bool Pieno(Port p) { var o = Production.OutputOf(p); return o != null && o.from.Length == 0 && !Production.IsWorking(p); }
         static Good? Fermo(Port p)
         {
@@ -585,10 +587,10 @@ namespace Arrg.Gioco
             if (pronti.Count > 0) return ("In magazzino: " + Elencati(pronti.Select(d => $"{d.stock:0} a {d.port.name}").ToList()), cerca);
             var chi = tutti.Where(d => d.makes).Select(d => d.port).ToList();
             var miei = chi.Where(p => p.owner == Owner.Player).ToList();
-            if (miei.Count > 0) return ($"Porti tuoi che possono farne: {Elencati(miei.Select(p => p.name).ToList())}{(miei.Any(p => !DaCostruire(p, g)) ? "" : ". La lavorazione va ancora acquistata: tocca Trova e ti ci porto")}", cerca);
-            if (chi.Count > 0) return ($"Porti nemici che possono farne: {Elencati(chi.Select(p => p.name).ToList())}. Vanno conquistati, oppure un mercantile la compra lì di contrabbando", cerca);
+            if (miei.Count > 0) return ($"Porti tuoi che ne fanno o possono farne: {Elencati(miei.Select(p => p.name).ToList())}{(miei.Any(p => !DaCostruire(p, g)) ? "" : ". La lavorazione va ancora acquistata: tocca Trova e ti ci porto")}", cerca);
+            if (chi.Count > 0) return ($"Porti nemici che possono farne: {Elencati(chi.Select(p => p.name).ToList())}. Vanno conquistati, oppure un mercantile compra lì di contrabbando", cerca);
             var da = Finder.RecipeOf(gioco, g);
-            return ($"Nessun porto conosciuto ce l'ha. {(da.Count > 0 ? $"Si fa lavorando {Elencati(da.Select(Piccolo).ToList())}: esplora" : "Esplora")} per trovare chi lo produce", null);
+            return ($"Nessun porto conosciuto ne ha. {(da.Count > 0 ? $"Si fa lavorando {Elencati(da.Select(Piccolo).ToList())}: esplora" : "Esplora")} per trovare chi lo produce", null);
         }
     }
 }

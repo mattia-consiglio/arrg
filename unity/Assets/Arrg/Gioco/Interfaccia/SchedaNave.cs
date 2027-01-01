@@ -32,7 +32,8 @@ namespace Arrg.Gioco
             string Voce(int i)
             {
                 if (valori[i] >= Data.EndlessHold) return Capienza(valori[i]);
-                if (prova[i] != io.points[i] || restano <= 0 || prova[i] >= limite || bozza != null) return Cresce(prima[i], valori[i], 0);
+                // Ciò che si perde spostando un punto è in rosso: non è un miglioramento.
+                if (prova[i] != io.points[i] || restano <= 0 || prova[i] >= limite) return Cresce(prima[i], valori[i], 0).Replace(valori[i] < prima[i] ? "#2a7a26" : "-", valori[i] < prima[i] ? "#a02c1c" : "-");
                 var uno = Data.StatsFor(io, new StatPoints(prova.life + (i == 0 ? 1 : 0), prova.attack + (i == 1 ? 1 : 0), prova.hold + (i == 2 ? 1 : 0)));
                 return Cresce(prima[i], new[] { uno.maxHp, Data.AttackOf(uno), uno.hold }[i], 0) + " <size=75%>per punto</size>";
             }
@@ -89,7 +90,7 @@ namespace Arrg.Gioco
         {
             var p = mondo.PortBy(d.id);
             if (p == null || p.owner != Owner.Player) return null;
-            return D("voce", NomePorto(p), Nome(d.length > 0 ? $"{d.length:0} m" : "Sei qui", d.length > 0 ? $"{Orologio(d.seconds)} di viaggio" : null).Classe("stretto"),
+            return D("voce", NomePorto(p), Nome(d.length > 0 ? $"{d.length:0} m" : "Sei qui", d.length > 0 ? $"Viaggio: {Orologio(d.seconds)}" : null).Classe("stretto"),
                 Bottone(null, "Vai", () => { s.VaiAlPorto(p.id); Chiudi(); }, true, d.length <= 0));
         })));
 

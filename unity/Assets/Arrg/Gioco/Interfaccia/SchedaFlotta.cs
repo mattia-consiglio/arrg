@@ -317,7 +317,7 @@ namespace Arrg.Gioco
                     var scorta = miei.Sum(p => Math.Floor(p.stock[g]));
                     var chi = Finder.Dealers(gioco, g).Where(d => d.makes).ToList();
                     var dove = miei.Where(p => Itinerary.MakesHere(p).Contains(g)).Select(p => p.name).ToList();
-                    var stato = ritmo > 0 ? $"{Decimale(ritmo)} al minuto" : chi.Any(d => d.port.owner == Owner.Player) ? "da acquistare" : miei.Any(p => p.crafts.Any(c => c.to == g)) ? "un tuo porto può imparare a farla" : chi.Count > 0 ? "in mano nemica" : "da scoprire";
+                    var stato = ritmo > 0 ? $"{Decimale(ritmo)} al minuto" : chi.Any(d => d.port.owner == Owner.Player) ? "da acquistare" : miei.Any(p => p.crafts.Any(c => c.to == g)) ? "un tuo porto può produrre, dopo l'acquisto" : chi.Count > 0 ? "in mano nemica" : "da scoprire";
                     var (va, testo) = i > 0 ? Passaggio(fila[i - 1], g, miei) : default;
                     return D("tratto", i > 0 ? Freccia(testo, va) : null, B(merce == g ? "anello acceso" : ritmo > 0 ? "anello" : "anello fioco", () => merce = merce == g ? null : g, I(Ic(g), 40), D("nome", T(Pezzi.Nome(g), "forte"), T(stato, "piccolo"),
                         dove.Count > 0 ? T(dove.Count > 1 ? $"in {dove.Count} porti" : $"a {dove[0]}", "piccolo") : null, scorta > 0 ? T($"{scorta:0} da parte", "piccolo") : null)));
@@ -335,13 +335,13 @@ namespace Arrg.Gioco
             var fa = b != null && b.made > 0;
             var parti = new List<string>();
             if (ne is Good m && fa) parti.Add($"ne fa {Decimale(b.made)} al minuto e ne usa {Decimale(b.used)} per {Piccolo(m)}");
-            else if (d.makes) parti.Add(fa ? $"ne fa {Decimale(b.made)} al minuto" : poi == null && p.step?.to == g ? "può farla, acquistando la lavorazione" : "la produce");
-            if (ne is Good n && !fa) parti.Add($"la lavora e ne fa {Piccolo(n)}");
+            else if (d.makes) parti.Add(fa ? $"ne fa {Decimale(b.made)} al minuto" : poi == null && p.step?.to == g ? "può produrre, acquistando la lavorazione" : "produce questa merce");
+            if (ne is Good n && !fa) parti.Add($"ne fa {Piccolo(n)}");
             else if (d.works && poi is Good q && ne == null) parti.Add($"ne farebbe {Piccolo(q)}, acquistando la lavorazione");
             var scorta = Ammo.Is(g) && p.owner == Owner.Player;
             if (g == Good.Ball && scorta) parti.Add($"ne vende {Intero(p.shelf)}");
             if (scorta && Materials.LackingOf(p, g) > 0) parti.Add($"ne mancano {Materials.LackingOf(p, g):0} alla sua scorta");
-            if (d.buys && ne == null && !d.makes && !scorta) parti.Add($"la compra a {Decimale(Progress.SellPrice(g, p))}");
+            if (d.buys && ne == null && !d.makes && !scorta) parti.Add($"compra a {Decimale(Progress.SellPrice(g, p))} oro");
             if (d.stock > 0) parti.Add($"{d.stock:0} in magazzino");
             return string.Join(", ", parti);
         }
@@ -351,7 +351,7 @@ namespace Arrg.Gioco
         {
             var tutti = Finder.Dealers(gioco, g);
             var navi = mondo.routes.Count(r => r.stops.Any(t => t.load == g));
-            yield return D("riga a-capo", I(Ic(g), 38), Nome(Pezzi.Nome(g), navi > 0 ? $"Mercantili che la trasportano: {navi}" : "Nessun mercantile la trasporta"),
+            yield return D("riga a-capo", I(Ic(g), 38), Nome(Pezzi.Nome(g), navi > 0 ? navi == 1 ? "Su una rotta di mercantili" : $"Su {navi} rotte di mercantili" : "Su nessuna rotta di mercantili"),
                 s.Fonti(g).Count > 0 || s.Contrabbandieri(g).Count > 0 ? Bottone("route", "Nuova rotta", () => { if (s.RottaPer(g) && chiude) Chiudi(); }) : null);
             // Prima chi la fa già, poi i propri porti in cui si può acquistare la lavorazione, poi quelli da conquistare.
             var capaci = gioco.OwnPorts.Where(p => DaCostruire(p, g)).OrderBy(p => p.step?.to == g ? 0 : p.Level(WorksId.Step) == 0 ? 1 : 2).ThenBy(p => M.Distance(p.dock, Nave.At)).ToList();
@@ -359,7 +359,7 @@ namespace Arrg.Gioco
             IEnumerable<Nodo> DaAcquistare()
             {
                 if (capaci.Count == 0) yield break;
-                yield return T("Tuoi porti che possono farla", "capo");
+                yield return T("Tuoi porti che possono produrre", "capo");
                 foreach (var p in capaci.Take(4))
                 {
                     var (si, testo) = Acquisto(p, g);
@@ -367,7 +367,18 @@ namespace Arrg.Gioco
                     primo = false;
                 }
             }
-            foreach (var (titolo, chi) in new[] { ("Chi la produce", tutti.Where(d => d.makes && d.port.owner == Owner.Player && !DaCostruire(d.port, g))), ("Da conquistare", tutti.Where(d => d.makes && d.port.owner == Owner.Enemy)), ("Chi ce l'ha in magazzino", tutti.Where(d => (!d.makes || DaCostruire(d.port, g)) && d.stock > 0)), ("Chi la lavora", tutti.Where(d => !d.makes && d.stock <= 0 && d.works)), (Ammo.Is(g) ? "Gli altri porti" : "Chi la compra e basta", tutti.Where(d => !d.makes && d.stock <= 0 && !d.works && d.buys)) })
+            // Nei propri porti che ne hanno, o che ne stanno facendo, il dito accompagna fino a caricarla.
+            Nodo Prendere(Dealer d)
+            {
+                var mio = d.port.owner == Owner.Player && !DaCostruire(d.port, g) && (d.stock >= 1 || d.makes);
+                if (gioco.Port == d.port && mio) return Bottone("store", "Carica", () => { if (chiude) Chiudi(); s.Avvia(d.port, g); });
+                if (s.Diretta(d.port.id) && !mio) return null;
+                if (!mio) return Bottone("sails", "Vai lì", () => { s.VaiAlPorto(d.port.id); if (chiude) Chiudi(); });
+                var uno = primo;
+                primo = false;
+                return Bottone("sails", "Vai lì", () => { if (chiude) Chiudi(); s.Avvia(d.port, g); }).Guida("prendi", uno);
+            }
+            foreach (var (titolo, chi) in new[] { ("Chi produce", tutti.Where(d => d.makes && d.port.owner == Owner.Player && !DaCostruire(d.port, g))), ("Da conquistare", tutti.Where(d => d.makes && d.port.owner == Owner.Enemy)), ("Già in magazzino", tutti.Where(d => (!d.makes || DaCostruire(d.port, g)) && d.stock > 0)), ("Chi lavora questa merce", tutti.Where(d => !d.makes && d.stock <= 0 && d.works)), (Ammo.Is(g) ? "Gli altri porti" : "Chi compra questa merce", tutti.Where(d => !d.makes && d.stock <= 0 && !d.works && d.buys)) })
             {
                 if (titolo == "Da conquistare") foreach (var n in DaAcquistare()) yield return n;
                 var lista = chi.ToList();
@@ -375,7 +386,7 @@ namespace Arrg.Gioco
                 yield return T(titolo, "capo");
                 foreach (var d in lista)
                     yield return D("voce", D("nome", D("riga stretta", Legame(d.port), d.port.owner == Owner.Enemy ? T("nemico", "piccolo male") : null), T(Traffico(d, g), "piccolo")),
-                        s.Diretta(d.port.id) ? null : Bottone("sails", "Vai lì", () => { s.VaiAlPorto(d.port.id); if (chiude) Chiudi(); }), chiude ? null : Quadro("center", () => s.Mostra(d.port.dock)));
+                        Prendere(d), chiude ? null : Quadro("center", () => s.Mostra(d.port.dock)));
             }
             if (tutti.Count == 0 && capaci.Count == 0) yield return T(Data.Of(g).rare ? "La lasciano i mostri." : "Nessun porto conosciuto ha a che fare con questa merce. Esplora ancora.", "nota");
         }

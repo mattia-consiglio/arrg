@@ -418,6 +418,9 @@ namespace Arrg.Gioco
             sessione.SpiegaPunti();
         }
 
+        /// <summary>Se il dito tocca il segno di un mucchio di barili: lo sa chi disegna le scritte.</summary>
+        public Func<int, Vector2, bool> sulSegno;
+
         /// <summary>I barili sotto il dito: il mucchio, tutto il suo cerchio o la scritta che ci sta sopra.</summary>
         Relitto? RelittoSotto(Vector2 dove)
         {
@@ -432,6 +435,8 @@ namespace Arrg.Gioco
                 var d = Vector2.Distance(centro, dove);
                 var orlo = centro.y;
                 if (!mappa) for (var i = 0; i < 12; i++) orlo = Mathf.Max(orlo, vista.SulloSchermo(new Pt(r.dove.x + Math.Sin(i * .5236) * r.raggio, r.dove.z + Math.Cos(i * .5236) * r.raggio)).y);
+                // L'icona e il conto alla rovescia, dove sono davvero sullo schermo.
+                if (sulSegno?.Invoke(r.id, dove) == true) return r;
                 // La scritta sta sopra l'orlo alto del cerchio, larga più o meno come un pollice e mezzo.
                 var scritta = Mathf.Abs(dove.x - centro.x) < Comodo * 1.5f && dove.y > orlo - Comodo * .3f && dove.y < orlo + Comodo * 1.6f;
                 if (d >= Comodo * 1.4f && !scritta && (mappa || M.Distance(p, r.dove) > r.raggio) || d >= meno) continue;

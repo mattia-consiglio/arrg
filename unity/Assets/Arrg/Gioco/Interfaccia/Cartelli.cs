@@ -29,7 +29,17 @@ namespace Arrg.Gioco
         Vista vista => partita.vista;
         Sessione sessione => partita.sessione;
 
-        public Cartelli(Partita partita, VisualElement strato) { this.partita = partita; this.strato = strato; }
+        public Cartelli(Partita partita, VisualElement strato) { this.partita = partita; this.strato = strato; partita.sulSegno = SulSegno; }
+
+        /// <summary>Il dito è sul segno di questi barili, icona e scritta comprese.</summary>
+        bool SulSegno(int relitto, Vector2 dove)
+        {
+            if (!cartelli.TryGetValue("r" + relitto, out var c) || !c.usato || strato.panel == null) return false;
+            var tutto = strato.panel.visualTree.worldBound;
+            var p = new Vector2(dove.x / Screen.width * tutto.width, (1 - dove.y / Screen.height) * tutto.height);
+            var r = c.tutto.worldBound;
+            return new Rect(r.x - 6, r.y - 6, r.width + 12, r.height + 12).Contains(p);
+        }
 
         Cartello Prendi(string chiave, string classi)
         {
@@ -263,7 +273,7 @@ namespace Arrg.Gioco
                 if (nemico && da == null) return gioco.Smuggles(p.id) && Smuggling.OffersOf(p).Contains(g) ? (true, $"la vende a {Pezzi.Decimale(Smuggling.CostOf(g, p))}") : (false, "");
                 if (da == null) return Itinerary.LoadsAt(p).Contains(g) && p.owner == Owner.Player ? (true, $"{Math.Floor(p.stock[g]):0} pronti") : (false, "");
                 if (p.id == da) return (true, nemico ? "si compra qui" : "si carica qui");
-                if (nemico) return gioco.world.PortBy(da).owner == Owner.Player && gioco.Smuggles(p.id) && Smuggling.Wants(p, g) ? (true, $"la compra a {Pezzi.Decimale(Smuggling.PriceOf(g, p))}") : (false, "");
+                if (nemico) return gioco.world.PortBy(da).owner == Owner.Player && gioco.Smuggles(p.id) && Smuggling.Wants(p, g) ? (true, $"compra a {Pezzi.Decimale(Smuggling.PriceOf(g, p))} oro") : (false, "");
                 return p.Buys(g) && !Itinerary.MakesHere(p).Contains(g) ? (true, Itinerary.MadeWith(p, g) is Good m ? $"ne fa {Pezzi.Piccolo(m)}" : $"paga {Pezzi.Decimale(Progress.SellPrice(g, p))}") : (false, "");
             }
             if (sessione.ricerca?.merce is Good c)
