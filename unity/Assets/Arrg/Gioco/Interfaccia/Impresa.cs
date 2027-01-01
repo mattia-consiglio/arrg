@@ -151,7 +151,7 @@ namespace Arrg.Gioco
         void Riprendi(Ship io)
         {
             // Riaprendo il gioco a metà viaggio torna anche il pulsante per il porto che aspetta.
-            if (!riaperta) { riaperta = true; s.impresa ??= gioco.OwnPorts.Select(q => Attesa_(q, io)).FirstOrDefault(i => i != null); }
+            if (!riaperta) { riaperta = true; s.impresa ??= gioco.OwnPorts.Select(q => Attesa_(q, io)).FirstOrDefault(i => i != null) ?? (io.level > Principiante ? null : gioco.OwnPorts.Select(q => Vuota(q, io)).FirstOrDefault(i => i != null)); }
             var p = gioco.Port;
             if (p == null) { offerta = null; return; }
             if (s.impresa != null || offerta == p.id) return;
@@ -165,6 +165,14 @@ namespace Arrg.Gioco
             if (p.owner != Owner.Player || p.step == null || p.Level(WorksId.Step) != 1 || p.refit > 0 || p.stock[p.step.to] >= 1) return null;
             if (!(Production.MissingFor(p, Production.StepOf(p)) is Good q) || Data.Supplies.Contains(q) || Progress.UnitsOf(io.cargo, q) < 1) return null;
             return new Impresa { porto = p.id, merce = q, riporta = true, aBordo = io.cargo[q], dopo = new Impresa { porto = p.id, merce = p.step.to } };
+        }
+
+        /// <summary>Fin qui, riaprendo il gioco, si ricorda anche la lavorazione comprata e mai cominciata.</summary>
+        const int Principiante = 5;
+        static Impresa Vuota(Port p, Ship io)
+        {
+            if (p.owner != Owner.Player || p.step == null || p.Level(WorksId.Step) != 1 || p.refit > 0 || p.stock[p.step.to] >= 1) return null;
+            return Production.MissingFor(p, Production.StepOf(p)) is Good q && !Data.Supplies.Contains(q) ? new Impresa { porto = p.id, merce = p.step.to, serve = q, arrivata = true, detto = true, aBordo = io.cargo[p.step.to] } : null;
         }
 
         /// <summary>Quanta merce conviene aspettare prima di partire: quella che basta per le prime due unità del lavoro che la aspetta.</summary>
@@ -199,6 +207,12 @@ namespace Arrg.Gioco
                 passi.Add(new Consiglio("prendi", $"Vai a prendere: {Piccolo(ingrediente)}", $"Poi portane dove serve, oppure affida la rotta a un mercantile."));
                 dito.Aggiorna(dt, passi, null, null);
                 return true;
+            }
+            // Arrivati da soli nel proprio porto che può fare l'ingrediente, si riprende da lì.
+            if (!qui && i.dopo == null && i.serve is Good cercato && gioco.Port is Port la && la.owner == Owner.Player && (Production.StepOf(la, 1)?.good == cercato || la.makes?.good == cercato))
+            {
+                s.impresa = new Impresa { porto = la.id, merce = cercato, aBordo = io.cargo[cercato], dopo = i };
+                return GuidaImpresa(dt, io);
             }
             // Chi cerca un ingrediente per un lavoro già pagato ritrova il pulsante, senza il dito.
             if (altrove && (i.dopo != null || i.arrivata && i.serve != null) && p.owner == Owner.Player) return false;

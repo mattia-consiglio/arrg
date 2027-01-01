@@ -93,7 +93,7 @@ namespace Arrg.Gioco
                 case EventType.Pickup: Carica("gold", "oro", e.gold); break;
                 case EventType.Xp: Dici($"+{e.amount:0} XP"); break;
                 case EventType.LevelUp: livelloNuovo = e.level; livelloResta = 8; break;
-                case EventType.SafeWater: Dici(e.flag ? "Zona sicura: qui nessuno ti attacca" : "Lasci la zona sicura"); break;
+                case EventType.SafeWater: if (e.flag || gioco.Player?.path.Count > 0) Dici(e.flag ? "Zona sicura: qui nessuno ti attacca" : "Lasci la zona sicura"); break;
                 case EventType.Collected: Dici($"+{Pezzi.Soldi(e.gold)} oro dalla cassa del porto"); break;
                 case EventType.Conquered: Dici($"Hai conquistato {e.port.name}!", 5); break;
                 case EventType.Sold: Dici(e.flag ? $"Raccolta arrivata a {NomePorto(e.portId)}: +{Pezzi.Soldi(e.gold)} oro, ora è tuo" : $"+{Pezzi.Soldi(e.gold)} oro da una rotta", e.flag ? 4 : 2.6f); break;

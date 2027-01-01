@@ -138,6 +138,9 @@ namespace Arrg.Gioco
             var tavola = documento.panelSettings;
             if (Mathf.Abs(tavola.scale - scala) > .001f) tavola.scale = scala;
             var libero = Screen.safeArea;
+            // Nelle prove sul computer: quanti punti occupano, in alto o a sinistra, la barra di sistema e la fotocamera.
+            if (Opzioni.Ha("barra")) { var b = Opzioni.Numero("barra", 40) * scala; libero = Screen.height > Screen.width ? new Rect(0, 0, Screen.width, Screen.height - b) : new Rect(b, 0, Screen.width - b, Screen.height); }
+            bordi = new Vector4(libero.x, Screen.width - libero.xMax, Screen.height - libero.yMax, libero.yMin) / scala;
             sotto.style.left = libero.x / scala;
             sotto.style.right = (Screen.width - libero.xMax) / scala;
             sotto.style.top = (Screen.height - libero.yMax) / scala;
@@ -489,7 +492,16 @@ namespace Arrg.Gioco
 
         // --- Avvisi grandi ---
 
-        static Nodo Avviso(params Nodo[] dentro) => D("velo blocca", D("avviso-grande foglio", dentro));
+        Nodo Avviso(params Nodo[] dentro) => TuttoSchermo(D("velo blocca", D("avviso-grande foglio", dentro)));
+
+        /// <summary>Un velo copre lo schermo intero, anche sotto la barra di sistema e la fotocamera. Ciò che ci sta dentro resta dove si può toccare.</summary>
+        Nodo TuttoSchermo(Nodo n) => n.Stile(e =>
+        {
+            (e.left, e.right, e.top, e.bottom) = (-bordi.x, -bordi.y, -bordi.z, -bordi.w);
+            (e.paddingLeft, e.paddingRight, e.paddingTop, e.paddingBottom) = (bordi.x, bordi.y, bordi.z, bordi.w);
+        });
+        /// <summary>Quanto manca, a sinistra, a destra, in alto e in basso, tra la parte libera e il bordo dello schermo.</summary>
+        Vector4 bordi;
 
         Nodo Aiuto() => Avviso(
             T("Arrg", "titolone"),
@@ -594,7 +606,7 @@ namespace Arrg.Gioco
         {
             var conto = s.manca;
             var mancano = conto.materials.Where(m => m.have < m.need).ToList();
-            return D("velo blocca", Scheda(mancano.Count > 0 ? "Non hai questi materiali" : "Non hai abbastanza oro", () => s.manca = null, null, Tutti(),
+            return TuttoSchermo(D("velo blocca", Scheda(mancano.Count > 0 ? "Non hai questi materiali" : "Non hai abbastanza oro", () => s.manca = null, null, Tutti(),
                 Tutti(mancano.Select(m =>
                 {
                     var (testo, ricerca) = Dove(m.good);
@@ -602,7 +614,7 @@ namespace Arrg.Gioco
                     return D("voce", I(Ic(m.good), 40), Nome($"{Data.Of(m.good).name}  <color=#a02c1c>{m.have:0} di {m.need:0}</color>", testo + "." + (livello > Nave.level ? $" La lavorazione si costruisce dal livello {livello}." : "")),
                         ricerca == null ? null : Bottone("search", "Trova", () => { s.manca = null; Chiudi(); s.Cerca(ricerca); s.mancante = m.good; }, true).Guida("manca trova"));
                 })),
-                Nave.gold < conto.cost ? D("voce", I("gold", 40), Nome($"Oro  <color=#a02c1c>{Soldi(Nave.gold)} di {Prezzo(conto.cost)}</color>", "Lo portano le rotte, le merci vendute e le navi affondate.")) : null));
+                Nave.gold < conto.cost ? D("voce", I("gold", 40), Nome($"Oro  <color=#a02c1c>{Soldi(Nave.gold)} di {Prezzo(conto.cost)}</color>", "Lo portano le rotte, le merci vendute e le navi affondate.")) : null)));
         }
 
         (string testo, Ricerca ricerca) Dove(Good g)

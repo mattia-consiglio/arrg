@@ -305,6 +305,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .basso .stato { top: 4px; }
 .basso .attrezzi { top: 2px; }
 .basso .messaggi { top: 58px; }
+.basso .messaggi.sotto { top: 172px; }
 .basso .scheda { top: 38px; bottom: 4px; }
 .basso .conquista { bottom: 84px; }
 
