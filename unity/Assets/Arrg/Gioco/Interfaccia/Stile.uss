@@ -58,14 +58,14 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .foglio, .carta, .scheda, .fianco {
     background-color: var(--carta); border-width: 2px; border-color: #6b3f1d; border-radius: 12px; padding: 8px;
 }
-.stato { position: absolute; left: 8px; top: 8px; width: 214px; }
+.stato { position: absolute; left: 8px; top: 8px; width: 226px; }
 .stato > .foglio { flex-direction: column; align-items: stretch; padding: 6px 8px; margin: 0; background-color: rgba(243, 228, 193, 0.94); border-color: #6b3f1d; border-bottom-width: 2px; }
 .stato > .foglio > * { margin-bottom: 3px; }
 .stato > .foglio Label { -unity-font-style: normal; font-size: 13px; }
 .livello { background-color: var(--rosso); border-radius: 7px; padding: 5px 7px; margin-right: 6px; }
 .stato > .foglio .livello { color: #fff1c9; -unity-font-style: bold; }
 .numeri { flex-wrap: wrap; }
-.numeri > * { margin-right: 9px; }
+.numeri > * { margin-right: 7px; }
 .presto { margin-top: 2px; }
 .barra { height: 16px; border-radius: 8px; background-color: #5b3a22; overflow: hidden; margin-bottom: 2px; margin-top: 2px; }
 .barra .piena { position: absolute; left: 0; top: 0; bottom: 0; background-color: var(--verde); }
@@ -374,6 +374,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .numeri-isole > .pulsante { margin: 2px 1px; min-height: 38px; padding: 2px 5px; }
 .pulsanti { flex-direction: row; flex-wrap: wrap; }
 .voce > .pulsanti { flex-shrink: 0; flex-wrap: nowrap; }
+.voce.a-capo > .pulsanti { flex-shrink: 1; flex-wrap: wrap; }
 .voce > .pulsanti.tanti { flex-shrink: 1; flex-wrap: wrap; }
 .pulsanti > .pulsante { margin: 2px; min-height: 38px; padding: 2px 10px; }
 .scheda.isola .a-capo > .nome { min-width: 170px; }

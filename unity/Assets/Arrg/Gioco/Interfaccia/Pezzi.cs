@@ -80,7 +80,7 @@ namespace Arrg.Gioco
         public static Nodo Campo(string testo, Action<string> scrive) => new Nodo { tipo = Nodo.Tipo.Campo, classi = "campo", testo = testo, scrive = scrive };
 
         public static Nodo Scheda(string titolo, Action chiudi, Nodo lato, Nodo linguette, params Nodo[] dentro) =>
-            D("scheda blocca", D("testata", T(titolo, "titolo"), lato == null ? null : D("lato", lato), linguette, B("quadro chiudi", chiudi, I("close", 24)).Guida("chiudi")), Lista("corpo", dentro).Chiave("corpo"));
+            D("scheda blocca", D("testata", T(titolo, "titolo"), lato == null ? null : D("lato", lato), linguette, B("quadro chiudi", chiudi, I("close", 24)).Guida("chiudi")), Lista("corpo", dentro).Chiave("corpo " + titolo.Split(new[] { "  " }, StringSplitOptions.None)[0]));
     }
 
     /// <summary>I colori delle merci, uguali nella stiva, nel negozio e nelle rotte.</summary>

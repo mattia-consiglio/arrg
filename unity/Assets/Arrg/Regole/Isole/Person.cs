@@ -344,6 +344,13 @@ namespace Arrg.Regole.Isole
                         double dx = q.x - mid.x, dz = q.z - mid.z, near = Lanes * Lateral + 0.35 + mine.r + body.discs[d].r;
                         if (dx * dx + dz * dz < near * near) seen.Add((dx, dz, mine.r + body.discs[d].r));
                     }
+                // Anche dove arriva l'attrezzo di chi lavora non si passa.
+                foreach (var body in around)
+                    if (body.sweep.r > 0)
+                    {
+                        double dx = body.sweep.x - mid.x, dz = body.sweep.z - mid.z, near = Lanes * Lateral + 0.35 + mine.core + body.sweep.r;
+                        if (dx * dx + dz * dz < near * near) seen.Add((dx, dz, mine.core + body.sweep.r));
+                    }
                 var people = seen.Count;
                 foreach (var (at, from, to) in lanes)
                 {

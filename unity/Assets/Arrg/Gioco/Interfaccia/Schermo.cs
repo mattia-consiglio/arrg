@@ -365,8 +365,8 @@ namespace Arrg.Gioco
         Nodo Attrezzi()
         {
             var allarme = mondo.routes.Any(r => gioco.fleet.ShipOf(r) == null || r.fleeing || Inutile(r)) || gioco.OwnPorts.Any(p => Pieno(p) || Fermo(p) != null);
-            return D("attrezzi",
-                Quadro("map", s.ApriMappa, s.vista.mappa).Guida("strumento map", !s.vista.mappa),
+            return D("attrezzi blocca", // un dito tra due pulsanti non deve far salpare la nave
+                Quadro("map", () => { if (!s.vista.mappa) Chiudi(); s.ApriMappa(); }, s.vista.mappa).Guida("strumento map", !s.vista.mappa),
                 Quadro("ship", () => Apri(Pannello.Nave), aperto == Pannello.Nave, Progress.FreePoints(Nave) > 0).Guida("strumento ship", aperto != Pannello.Nave),
                 Quadro("route", () => Apri(Pannello.Flotta), aperto == Pannello.Flotta, allarme),
                 Quadro("port", () => { if (gioco.OwnPorts.Count > 1) { strade = gioco.Harbours(); Apri(Pannello.Porti); } else s.ACasa(); }, aperto == Pannello.Porti),
@@ -476,7 +476,7 @@ namespace Arrg.Gioco
             return D("nuovo-livello", D("blocca foglio colonna centro", T("Sei salito al livello"), T(livello.ToString(), "titolone"),
                 Tutti(nuove.Select(a => T($"Nuova abilità, {a.name}: {a.effect.ToLower()}", "piccolo"))),
                 livello == Data.LearningLevel + 1 ? T("Da ora chi affonda perde metà del livello, e nella stiva entra solo quello che ci sta", "piccolo") : null,
-                Bottone("star", $"Hai {Progress.FreePoints(Nave)} punti da assegnare", () => { s.livelloNuovo = null; Apri(Pannello.Nave); }, true).Guida("punti nuovi")));
+                Bottone("star", Progress.FreePoints(Nave) == 1 ? "Hai 1 punto da assegnare" : $"Hai {Progress.FreePoints(Nave)} punti da assegnare", () => { s.livelloNuovo = null; Apri(Pannello.Nave); }, true).Guida("punti nuovi")));
         }
 
         Nodo Vittoria()

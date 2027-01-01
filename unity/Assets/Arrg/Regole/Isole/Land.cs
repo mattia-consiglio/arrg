@@ -203,6 +203,22 @@ namespace Arrg.Regole.Isole
         /// <summary>Quanto è largo lo specchio d'acqua di una fonte, dal centro alla riva.</summary>
         public const double Pond = 5.2;
         /// <summary>Questo punto è nell'acqua di una fonte?</summary>
+        /// <summary>Le botteghe aperte sui lati hanno un pavimento: lì l'erba non cresce, anche se non c'è niente contro cui sbattere.</summary>
+        public bool Indoors(double x, double z)
+        {
+            foreach (var (prop, box) in floors.Value)
+            {
+                double dx = x - prop.x, dz = z - prop.z, sin = Math.Sin(prop.yaw), cos = Math.Cos(prop.yaw), side = (dx * cos - dz * sin) / prop.scale, ahead = (dx * sin + dz * cos) / prop.scale;
+                if (side > box.x0 && side < box.x1 && ahead > box.z0 && ahead < box.z1) return true;
+            }
+            return false;
+        }
+        Lazy<List<(Prop, (double x0, double x1, double z0, double z1))>> floors => floorsKept ??= new Lazy<List<(Prop, (double, double, double, double))>>(() => props.Where(p => p.kind is PropKind.Work or PropKind.Annex && p.model != null && Obstacles.Plan(p.model)?.Length > 0).Select(p =>
+        {
+            var plan = Obstacles.Plan(p.model);
+            return (p, (plan.Min(q => q.x), plan.Max(q => q.x), plan.Min(q => q.z), plan.Max(q => q.z)));
+        }).ToList());
+        Lazy<List<(Prop, (double x0, double x1, double z0, double z1))>> floorsKept;
         public bool InPond(Pt p, double room = 0) => pools.Exists(o => M.Distance(o.at, p) < Pond + room);
         /// <summary>Questo punto è sulla strada dei carri, o a meno di `room` metri dal suo mezzo?</summary>
         public bool OnRoad(Pt p, double room) => beds.TryGetValue(((int)Math.Floor(p.x / Patch), (int)Math.Floor(p.z / Patch)), out var near) && near.Exists(b => M.Distance(b.at, p) < room);

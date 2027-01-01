@@ -46,7 +46,7 @@ namespace Arrg.Gioco
                 : io.freeRespec ? "Dopo la sconfitta puoi ridistribuire tutti i punti gratis, una volta." : costo > 0 ? $"Spostare punti già assegnati costa {costo:0} oro." : $"Al massimo {limite} punti nella stessa voce.";
             return Scheda($"La tua nave  <size=80%>Liv {io.level}</size>", Chiudi, Oro(io.gold), null, D("colonne",
                 D("colonna",
-                    T((restano > 0 ? $"<b>{restano} punti da assegnare.</b>" : "Punti tutti assegnati.") + $" Ancora {Progress.XpToNext(io.level) - Math.Floor(io.xp):0} XP al livello {io.level + 1}.", "nota"),
+                    T((restano > 0 ? restano == 1 ? "<b>1 punto da assegnare.</b>" : $"<b>{restano} punti da assegnare.</b>" : "Punti tutti assegnati.") + $" Ancora {Progress.XpToNext(io.level) - Math.Floor(io.xp):0} XP al livello {io.level + 1}.", "nota"),
                     Tutti(Enumerable.Range(0, 3).Select(i => D("voce", I(IconeVoci[i], 30), Nome(Capienza(valori[i]), Voci[i]),
                         Passo("−", prova[i] == 0, n => Muovi(i, -n)), T(prova[i].ToString(), "quanti"), Passo("+", restano == 0 || prova[i] >= limite, n => Muovi(i, n))))),
                     T(nota, "nota"),

@@ -17,13 +17,14 @@ Shader "Arrg/Scafo" {
             #define ORLO 4.2
             UNITY_INSTANCING_BUFFER_START(Copie)
                 UNITY_DEFINE_INSTANCED_PROP(float4, _Dove)   // x, z, rotta, quanto si vede
-                UNITY_DEFINE_INSTANCED_PROP(float4, _Scafo)  // lunghezza, mezza larghezza, velocità 0-1, sfasamento
+                UNITY_DEFINE_INSTANCED_PROP(float4, _Scafo)  // lunghezza, mezza larghezza, velocità 0-1, sfasamento (sotto zero: un animale)
                 UNITY_DEFINE_INSTANCED_PROP(float4, _Costa)  // verso del largo, quanto dista la riva, 1 se le onde della costa la toccano
             UNITY_INSTANCING_BUFFER_END(Copie)
             struct A { float3 p : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct V { float4 cs : SV_POSITION; float2 mare : TEXCOORD0; float2 qui : TEXCOORD1; nointerpolation float4 dove : TEXCOORD2; nointerpolation float4 scafo : TEXCOORD3; nointerpolation float4 costa : TEXCOORD4; };
             /// Distanza dal bordo dello scafo. Dentro è negativa.
-            float Bordo(float2 p, float lungo, float largo) {
+            float Bordo(float2 p, float lungo, float largo, float fase) {
+                if (fase < 0) { float2 semi = float2(largo, lungo * .5), q = p / semi; float r = max(length(q), 1e-3); return r * (r - 1) / max(length(q / semi), 1e-3); } // un animale: un ovale, senza prua né poppa
                 float t = p.y / lungo + .5, k = saturate(t), prua = k > .5 ? pow(max(0, 1 - pow(max(0, (k - .5) / .5), 2.1)), .72) : 1, lato = abs(p.x) - largo * .88 * prua * lerp(.72, 1, smoothstep(0, .2, k)), fine = max(-t, t - 1) * lungo;
                 return fine > 0 ? length(float2(max(0, lato), fine)) : lato;
             }
@@ -38,11 +39,11 @@ Shader "Arrg/Scafo" {
             V Punta(A i) {
                 V o; UNITY_SETUP_INSTANCE_ID(i); o.dove = UNITY_ACCESS_INSTANCED_PROP(Copie, _Dove); o.scafo = UNITY_ACCESS_INSTANCED_PROP(Copie, _Scafo); o.costa = UNITY_ACCESS_INSTANCED_PROP(Copie, _Costa);
                 o.qui = float2(i.p.x * (o.scafo.y + ORLO), i.p.z * (o.scafo.x * .5 + ORLO)); float s = sin(o.dove.z), c = cos(o.dove.z); o.mare = o.dove.xy + float2(s, c) * o.qui.y + float2(c, -s) * o.qui.x;
-                float d = Bordo(o.qui, o.scafo.x, o.scafo.y), alto = d > -.3 ? Acqua(o.qui, d, o.scafo.x, o.scafo.y, o.scafo.z, _Ora + o.scafo.w) : 0; o.cs = SulMare(o.mare, .05 + max(0, alto) * o.dove.w); return o;
+                float d = Bordo(o.qui, o.scafo.x, o.scafo.y, o.scafo.w), alto = d > -.3 ? Acqua(o.qui, d, o.scafo.x, o.scafo.y, o.scafo.z, _Ora + o.scafo.w) : 0; o.cs = SulMare(o.mare, .05 + max(0, alto) * o.dove.w); return o;
             }
             half4 Colore(V i) : SV_Target {
                 float lungo = i.scafo.x, largo = i.scafo.y, v = i.scafo.z, t = _Ora + i.scafo.w; float2 mosso = float2(Rumore(i.mare * 1.7 + t * .7), Rumore(i.mare * 1.7 + 9 - t * .6)) - .5, p = i.qui + mosso * (.18 + v * .35);
-                float d = Bordo(p, lungo, largo), via = max(0, d), s = lungo * .5 - p.y, alto = Acqua(p, d, lungo, largo, v, t) + mosso.x * .1 * v * exp(-via * .8);
+                float d = Bordo(p, lungo, largo, i.scafo.w); bool vivo = i.scafo.w < 0; if (vivo) d += (Rumore(i.mare * .5 + t * .22) - .5) * 2.4 + (Rumore(i.mare * 1.5 - t * .3) - .5) * .9; float via = max(0, d), s = lungo * .5 - p.y, alto = Acqua(p, d, lungo, largo, v, t) + mosso.x * .1 * v * exp(-via * .8);
                 half4 c = half4(.006, .055, .11, .6 * exp(-via * 1.3)); // acqua scura a contatto con lo scafo
                 c = Sopra(c, half4(.02, .3, .35, clamp(alto * .9, 0, .6))); c = Sopra(c, Versante(Pendenza(alto, i.mare)));
                 float off = (via - Cresta(s, v)) / (.3 + max(0, s) * .05), cresta = smoothstep(.05, .45, CrestaAlta(s, lungo, largo, v)) * exp(-off * off * 1.3) * smoothstep(-.4, .3, s) * (1 - smoothstep(lungo * .45, lungo, s) * .6);
@@ -64,7 +65,8 @@ Shader "Arrg/Scafo" {
             #else
                 c = Sopra(c, half4(half3(.8, .91, .9) * (.84 + .3 * clamp(alto, 0, .7)), Pizzo(i.mare, quanta) * .94));
             #endif
-                float forma = smoothstep(-.55, -.25, d); float2 orlo = abs(i.qui) / float2(largo + ORLO, lungo * .5 + ORLO); forma *= 1 - smoothstep(.86, 1, max(orlo.x, orlo.y));
+                float forma = vivo ? smoothstep(-2.6, -.1, d) * (.55 + .45 * Rumore(i.mare * .8 + t * .15)) : smoothstep(-.55, -.25, d); // attorno a un animale l'acqua ribolle a chiazze, senza un bordo netto
+                float2 orlo = abs(i.qui) / float2(largo + ORLO, lungo * .5 + ORLO); forma *= 1 - smoothstep(.86, 1, max(orlo.x, orlo.y));
                 return half4(Rischiara(c.rgb, i.mare, i.cs), c.a * i.dove.w * forma);
             }
             ENDHLSL

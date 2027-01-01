@@ -339,7 +339,7 @@ namespace Arrg.Gioco
             double px = x + (Noise.Hash(x * 10, z * 10, 1) - 0.5) * passo, pz = z + (Noise.Hash(x * 10, z * 10, 2) - 0.5) * passo, giro = Noise.Hash(x * 10, z * 10, 3) * M.TAU, quale = Noise.Hash(x * 10, z * 10, 4), taglia = Noise.Hash(x * 10, z * 10, 5);
             if (s.y > 0.6 && s.y < 12 && s.sand < 0.3 && s.soil < 0.3 && roccia < 0.3)
             {
-                if (sorte < 0.26 && terra.obstacles != null && !terra.obstacles.Hit(px, pz, 0.15) && !terra.quarters.Exists(q => q.depot != null && q.depot.Covers(new Pt(px, pz))) && Regge(s, px, pz)) metti("natura/ciuffo" + (1 + (int)(quale * 5)), px, terra.At(px, pz).y - 0.02, pz, giro, 0.8 + taglia * 0.7, 1, true);
+                if (sorte < 0.26 && terra.obstacles != null && !terra.obstacles.Hit(px, pz, 0.15) && !terra.Indoors(px, pz) && !terra.quarters.Exists(q => q.depot != null && q.depot.Covers(new Pt(px, pz))) && Regge(s, px, pz)) metti("natura/ciuffo" + (1 + (int)(quale * 5)), px, terra.At(px, pz).y - 0.02, pz, giro, 0.8 + taglia * 0.7, 1, true);
             }
             // Conchiglie e legni sono gruppi piatti: dove la spiaggia scende ripida una parte resterebbe per aria.
             else if (s.sand > 0.8 && s.y > 0.35 && sorte < 0.045 && Math.Abs(terra.At(px + 0.5, pz).y - terra.At(px - 0.5, pz).y) + Math.Abs(terra.At(px, pz + 0.5).y - terra.At(px, pz - 0.5).y) < 0.24) metti("natura/riva" + (1 + (int)(quale * 4)), px, terra.At(px, pz).y, pz, giro, 0.7 + taglia * 0.5, 1, true);

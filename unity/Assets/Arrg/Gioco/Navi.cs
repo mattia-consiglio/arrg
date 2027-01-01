@@ -140,7 +140,7 @@ namespace Arrg.Gioco
                     var lotta = m.secondi > 0;
                     double gira = nave.heading + m.volge;
                     var (lunga, mezza, dietro) = Pelo(nave, scala, lungo, largo, lotta);
-                    acqua.Scafo(new Pt(nave.x + Math.Sin(gira) * (m.avanti - dietro), nave.z + Math.Cos(gira) * (m.avanti - dietro)), gira, lunga, mezza, Mathf.Max((float)nave.speed / 8, lotta ? .32f : .2f), m.fase % 20, m.visibile * sulMare);
+                    acqua.Scafo(new Pt(nave.x + Math.Sin(gira) * (m.avanti - dietro), nave.z + Math.Cos(gira) * (m.avanti - dietro)), gira, lunga, mezza, Mathf.Max((float)nave.speed / 8, lotta ? .32f : .2f), m.fase % 20 - 100, m.visibile * sulMare);
                 }
                 else acqua.Scafo(nave.At, nave.heading, lungo, largo, (float)nave.speed / 8, m.fase % 20, m.visibile * sulMare, Mathf.Max(0, (float)nave.speed));
                 acqua.Segui(nave.id, nave.At, nave.heading, Mathf.Max(0, (float)nave.speed), lungo, largo, m.visibile);
@@ -168,9 +168,16 @@ namespace Arrg.Gioco
         static bool Corre(Style s) => s == Style.Ram || s == Style.Bite;
 
         /// <summary>Quanto sta sott'acqua un mostro che nuota: dello squalo si vedono le pinne, il dorso e la testa. Per mordere viene su.</summary>
-        public static float Sotto(Modello m) => m.nome == "mostri/squalo1" ? 1.7f : m.nome == "mostri/squalo_colpo" ? 2.3f : m.nome.StartsWith("mostri/pescatrice") ? 3.6f : 0;
+        public static float Sotto(Modello m) => Prova.TryGetValue(m.nome, out var prova) ? prova : m.nome == "mostri/squalo1" ? 1.7f : m.nome == "mostri/squalo_colpo" ? 3f : m.nome == "mostri/pescatrice1" ? 3.6f : m.nome.StartsWith("mostri/pescatrice") ? 5f : m.nome.StartsWith("mostri/granchio") ? 1.7f : m.nome.StartsWith("mostri/medusa") ? 1.8f : m.nome.StartsWith("mostri/polpo") ? 1.5f : m.nome.StartsWith("mostri/kraken") ? 3f : 0;
+        static readonly Dictionary<string, float> Prova = Prove();
+        static Dictionary<string, float> Prove()
+        {
+            var d = new Dictionary<string, float>();
+            foreach (var v in (Opzioni.Testo("sotto") ?? "").Split(',')) if (v.Contains(":")) d["mostri/" + v.Split(':')[0]] = float.Parse(v.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture);
+            return d;
+        }
         /// <summary>Quanto è lungo e largo un corpo a pelo d'acqua, e quanto sta indietro rispetto al suo punto. I tentacoli non contano.</summary>
-        static (float lungo, float mezzo, float dietro) Pelo(Ship nave, float scala, float lungo, float largo, bool lotta) => nave.category == Category.Shark ? (scala * (lotta ? 12 : 16), scala * 2.1f, scala * (lotta ? 5 : 2.5f)) : nave.category == Category.Angler ? (scala * 17, scala * 4.7f, scala * 1.5f) : (lungo * 1.15f, largo * 1.2f, 0);
+        static (float lungo, float mezzo, float dietro) Pelo(Ship nave, float scala, float lungo, float largo, bool lotta) => nave.category == Category.Shark ? (scala * (lotta ? 11 : 15), scala * 1.9f, scala * (lotta ? 5 : 2.5f)) : nave.category == Category.Angler ? (scala * 14.5f, scala * 4.1f, scala * 1.2f) : nave.category == Category.Crab ? (scala * 8.4f, scala * 5f, 0) : nave.category == Category.Jelly ? (scala * 9.6f, scala * 4.8f, 0) : nave.category == Category.Octopus ? (scala * 17, scala * 5, scala * 3) : nave.category == Category.Kraken ? (scala * 15, scala * 7.2f, 0) : nave.category == Category.Serpent ? (scala * 24, scala * 3.2f, scala * 8) : (lungo * 1.15f, largo * 1.2f, 0);
         void Nuota(Ship nave, Modello modello, Moto m, float scala, float dt, float svolta, Folla folla, Acqua acqua, Cielo cielo, bool vicino)
         {
             var t = ora + m.fase;

@@ -385,12 +385,20 @@ namespace Arrg.Regole.Isole
             return met ? found : null;
         }
 
-        /// <summary>I carretti fermi che un percorso incontrerebbe, e quanto girare al largo.</summary>
+        /// <summary>I carretti fermi e chi lavora con un attrezzo, se un percorso li incontrerebbe, e quanto girare al largo.</summary>
         internal List<(Pt at, double r)> Standing(List<Pt> path, double elbows)
         {
             List<(Pt, double)> found = null;
             foreach (var body in bodies)
             {
+                if (body is Person o && o.sweep.r > 0 && !o.hidden && o.Doing?.kind == Act.Kind.Do)
+                {
+                    var tool = new Pt(o.sweep.x, o.sweep.z);
+                    if (!Trails.Meets(path, tool, o.sweep.r + elbows) && !Trails.Meets(path, o.At, o.discs[0].core + elbows)) continue;
+                    found = found ?? new List<(Pt, double)>();
+                    found.Add((tool, o.sweep.r + elbows)); found.Add((o.At, o.discs[0].core + elbows));
+                    continue;
+                }
                 if (!(body is Wagon w) || !w.Standing || !Array.Exists(body.discs, d => Trails.Meets(path, new Pt(d.x, d.z), d.r + elbows))) continue;
                 foreach (var d in body.discs) (found = found ?? new List<(Pt, double)>()).Add((new Pt(d.x, d.z), d.r + elbows));
             }

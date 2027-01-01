@@ -84,7 +84,7 @@ namespace Arrg.Regole.Isole
 
         static readonly Dictionary<string, Pt[]> plans = new Dictionary<string, Pt[]>();
         /// <summary>La pianta con il dentro riempito: in un edificio chiuso, come la torre del faro, non ci si può andare.</summary>
-        static Pt[] Plan(string model)
+        internal static Pt[] Plan(string model)
         {
             lock (plans)
             {
