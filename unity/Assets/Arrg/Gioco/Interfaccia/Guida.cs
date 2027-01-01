@@ -76,7 +76,7 @@ namespace Arrg.Gioco
             ["affonda"] = Affonda(1, true),
             ["bottino"] = new Passi { icona = "barrels", la = Qui("Passa sopra i barili", "Dentro ci sono l'oro e le merci della nave affondata. Le merci occupano posto nella stiva.") },
             ["porto"] = new Passi { icona = "port", la = Qui(TuoPorto, "In porto la nave si ripara, l'equipaggio si riposa e nessuno ti attacca."), intanto = "Ferma al molo la nave si ripara e l'equipaggio si riposa" },
-            [Missions.Defeat] = new Passi { icona = "barrels", la = Qui("Riprendi le tue cose", "Passa sopra i barili: dentro c'è la metà di ciò che portavi. Questa volta ti aspettano senza fretta. Per un po' nessuno può colpirti.") },
+            [Missions.Defeat] = new Passi { icona = "barrels", la = Qui("Recupera il tuo carico", "Passa sopra i barili: dentro c'è metà dell'oro e delle merci che avevi a bordo. Questa volta non affondano. Per un po' nessuno può colpirti.") },
             ["rinforza"] = InPorto("hull", "L'oro si spende in porto: serve a rendere la nave più forte.", 2, C("offerta hull", "Compra lo scafo rinforzato", "La nave ha più vita e resiste a più cannonate. Costa oro e assi, che si tengono in stiva."), Cantiere),
             ["livello-2"] = Affonda(1, false, "star"),
             ["punti"] = new Passi

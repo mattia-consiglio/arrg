@@ -34,7 +34,7 @@ namespace Arrg.Regole.Isole
         };
         public static string GradeName(int grade) => grade == 2 ? "Grave" : grade == 1 ? "Medio" : "Lieve";
         /// <summary>Il nome da mostrare: un mezzo difetto lo dice.</summary>
-        public static string NameOf(Flaw f) => f.half ? "Gente troppo vicina alle cose" : NameOf(f.kind);
+        public static string NameOf(Flaw f) => f.half ? "Gente troppo vicina agli oggetti" : NameOf(f.kind);
         public static string NameOf(Flaw.Kind kind) => kind switch
         {
             Flaw.Kind.Overlap => "Edifici uno nell'altro", Flaw.Kind.Hanging => "Edifici sospesi", Flaw.Kind.Wet => "Edifici nell'acqua", Flaw.Kind.Door => "Porte bloccate",

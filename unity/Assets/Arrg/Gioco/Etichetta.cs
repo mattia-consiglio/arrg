@@ -28,7 +28,7 @@ namespace Arrg.Gioco
             FrameTimingManager.GetLatestTimings(1, tempi);
             var tubo = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             scritta = (partita.regolatore.Stato is string g && g != "" ? g + "\n" : "") + $"Unity {Application.version}  {quanti / tempo:0} fps\nscheda {tempi[0].gpuFrameTime:0.0} ms  processore {tempi[0].cpuMainThreadFrameTime:0.0} ms  {Screen.width}x{Screen.height}" + (tubo.renderScale < 1 ? $" al {tubo.renderScale * 100:0}%" : "") + (partita.folla.alleggerito > 0 ? $"  alleggerito {partita.folla.alleggerito * 100:0}%" : "")
-                + $"\n{partita.folla.Copie} cose  {partita.folla.Triangoli / 1000} mila triangoli\ndettaglio: {partita.folla.Usati[0]} ricchi, {partita.folla.Usati[1]} medi, {partita.folla.Usati[2]} semplici";
+                + $"\n{partita.folla.Copie} oggetti  {partita.folla.Triangoli / 1000} mila triangoli\ndettaglio: {partita.folla.Usati[0]} ricchi, {partita.folla.Usati[1]} medi, {partita.folla.Usati[2]} semplici";
             (tempo, quanti) = (0, 0);
         }
 

@@ -477,7 +477,7 @@ namespace Arrg.Gioco
             var nuove = Data.Abilities.Where(a => a.level == livello);
             return D("nuovo-livello", D("blocca foglio colonna centro", T("Sei salito al livello"), T(livello.ToString(), "titolone"),
                 Tutti(nuove.Select(a => T($"Nuova abilità, {a.name}: {a.effect.ToLower()}", "piccolo"))),
-                livello == Data.LearningLevel + 1 ? T("Da ora quando ripeschi le tue cose entra nella stiva solo quello che ci sta", "piccolo") : null,
+                livello == Data.LearningLevel + 1 ? T("Da ora, quando recuperi il tuo carico, sale a bordo solo ciò che entra nella stiva", "piccolo") : null,
                 Bottone("star", Progress.FreePoints(Nave) == 1 ? "Hai 1 punto da assegnare" : $"Hai {Progress.FreePoints(Nave)} punti da assegnare", () => { s.livelloNuovo = null; Apri(Pannello.Nave); }, true).Guida("punti nuovi")));
         }
 

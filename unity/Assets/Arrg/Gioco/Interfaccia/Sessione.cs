@@ -95,7 +95,7 @@ namespace Arrg.Gioco
                 case EventType.LevelUp: livelloNuovo = e.level; livelloResta = 8; break;
                 case EventType.SafeWater: Dici(e.flag ? "Zona sicura: qui nessuno ti attacca" : "Lasci la zona sicura"); break;
                 case EventType.Collected: Dici($"+{Pezzi.Soldi(e.gold)} oro dalla cassa del porto"); break;
-                case EventType.Conquered: Dici($"{e.port.name} è tua!", 5); break;
+                case EventType.Conquered: Dici($"Hai conquistato {e.port.name}!", 5); break;
                 case EventType.Sold: Dici(e.flag ? $"Raccolta arrivata a {NomePorto(e.portId)}: +{Pezzi.Soldi(e.gold)} oro, ora è tuo" : $"+{Pezzi.Soldi(e.gold)} oro da una rotta", e.flag ? 4 : 2.6f); break;
                 case EventType.Built: Dici($"Il cantiere ha varato {(e.category == Category.Cargo ? "un mercantile" : NomeDi(e.category).ToLower())} per {NomePorto(e.portId)}", 4); break;
                 case EventType.SuspendedRoute: Dici("Due navi perse di fila: ordine del cantiere sospeso per una rotta", 7); break;
@@ -144,7 +144,7 @@ namespace Arrg.Gioco
                     if (e.flag) lezione = true;
                     else Dici("Una nave di livello 6! È troppo forte per te: scopri che cosa succede se affondi", 7);
                     break;
-                case EventType.Respawn: Dici(mondo.barrels.Exists(b => b.own) ? "Riparti dal porto: le tue cose sono ancora in mare, dove sei affondato. Le trovi sulla mappa" : $"Riparti da {gioco.NearestPort().name}, livello {gioco.Player?.level}", 5); break;
+                case EventType.Respawn: Dici(mondo.barrels.Exists(b => b.own) ? "Riparti dal porto. Metà del tuo carico è in mare dove sei affondato: lo trovi sulla mappa" : $"Riparti da {gioco.NearestPort().name}, livello {gioco.Player?.level}", 5); break;
             }
         }
 

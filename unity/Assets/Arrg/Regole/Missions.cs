@@ -313,7 +313,7 @@ namespace Arrg.Regole
             new Mission
             {
                 id = "migliora", chapter = 1, after = new[] { "conquista" }, title = "Migliora un porto", reward = new Reward(80),
-                text = g => "Entra in un tuo porto e alza il livello di qualcosa",
+                text = g => "Entra in un tuo porto e migliora una risorsa, il magazzino o le torri",
                 met = g => g.OwnPorts.Exists(p => p.Level(WorksId.Store) > 1 || p.Level(WorksId.Work) > 1 || p.Level(WorksId.Step) > (Seas.Ready(p) ? 1 : 0) || p.Level(WorksId.Tower) > 0),
                 aim = AtHome,
             },
