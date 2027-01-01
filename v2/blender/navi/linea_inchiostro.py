@@ -116,7 +116,7 @@ if imm:
     go=Image.new('RGBA',(1024,256),(*[int(v*255) for v in BAG],0)); d=ImageDraw.Draw(go); q=np.random.RandomState(4); ve=np.linspace(0,2*math.pi,60)
     for k in range(4): R=84; fo=R*(1+.10*np.sin(ve*2+q.rand()*6)+.07*np.sin(ve*3+q.rand()*6)); d.polygon([(128+256*k+math.cos(v)*u*(1+.12*k),128+math.sin(v)*u) for v,u in zip(ve,fo)],(*[int(v*255) for v in BAG],240)); d.ellipse((92+256*k,84,116+256*k,100),(190,110,95,200))
     go.resize((256,64),Image.LANCZOS).save(f'{usc}/gocce.png',optimize=True)
-    with open(f'{usc}/penna.txt','w') as f: f.write(f'punta_penna {tx/h2:.4f} {ty/p_.shape[0]:.4f}\npunta_ombra {tx/p_.shape[1]:.4f} {ty/p_.shape[0]:.4f}\nlarga_penna {h2*LP/1440:.4f}\nlarga_ombra {p_.shape[1]*LP/1440:.4f}\n')
+    with open(f'{usc}/penna.txt','w') as f: f.write(f'punta_penna {tx/h2:.4f} {ty/p_.shape[0]:.4f}\npunta_ombra {tx/p_.shape[1]:.4f} {ty/p_.shape[0]:.4f}\nlarga_penna {h2*LP*1.18/1440:.4f}\nlarga_ombra {p_.shape[1]*LP*1.18/1440:.4f}\n')
     # prova: ricompongo come farà il gioco
     ap=lambda n:np.asarray(Image.open(f'{usc}/{VE}-{n}.png')).astype(np.float32)/255; car=Image.fromarray((CARTA*255).astype(np.uint8)).crop((x0,y0,x1,y1)).resize(MI,3); pr=ap('percorso'); ri=[]
     for tipo in ('tratti',) if croce else ('tratti','piena'):
