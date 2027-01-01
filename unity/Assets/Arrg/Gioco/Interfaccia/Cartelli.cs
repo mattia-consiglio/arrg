@@ -16,7 +16,7 @@ namespace Arrg.Gioco
         /// <summary>Punti per metro sotto i quali i nomi delle isole si coprirebbero, e quanto è corta una nave che si vede meglio come freccia.</summary>
         const float Affollata = .27f, Minuscola = 30;
 
-        sealed class Cartello { public VisualElement tutto, testa, icone, vita; public Label nome, sotto; public string classi = ""; public bool usato, giu; public Vector2 scarto; public float campo; }
+        sealed class Cartello { public VisualElement tutto, targa, piede, testa, icone, vita; public Label nome, sotto; public string classi = ""; public bool usato, giu; public Vector2 scarto; public float campo; }
         sealed class Danno { public Label scritta; public int nave; public float eta, lato; }
         readonly Dictionary<string, Cartello> cartelli = new Dictionary<string, Cartello>();
         readonly List<Danno> danni = new List<Danno>();
@@ -52,8 +52,14 @@ namespace Arrg.Gioco
                 c.testa = new VisualElement { pickingMode = PickingMode.Ignore };
                 c.testa.AddToClassList("cartello-testa");
                 c.testa.Add(c.nome);
-                c.tutto.Add(c.testa);
-                c.tutto.Add(c.sotto);
+                // Nome e riga sotto stanno insieme: sulla mappa, da vicino, dietro hanno un cartellino di legno.
+                VisualElement Riquadro(string classe) { var e = new VisualElement { pickingMode = PickingMode.Ignore }; e.AddToClassList(classe); return e; }
+                c.targa = Riquadro("cartello-targa");
+                c.piede = Riquadro("cartello-piede");
+                c.piede.Add(c.sotto);
+                c.targa.Add(c.testa);
+                c.targa.Add(c.piede);
+                c.tutto.Add(c.targa);
                 strato.Add(c.tutto);
                 cartelli[chiave] = c;
             }
@@ -82,8 +88,10 @@ namespace Arrg.Gioco
                 if (nomi.Length == 0) return;
                 c.icone = new VisualElement { pickingMode = PickingMode.Ignore };
                 c.icone.AddToClassList("cartello-icone");
-                c.testa.Insert(0, c.icone);
             }
+            // Nel cartellino le icone stanno accanto alla riga piccola, altrimenti sopra o accanto al nome.
+            var casa = c.tutto.ClassListContains("targa") ? c.piede : c.testa;
+            if (c.icone.parent != casa) { if (casa == c.testa) casa.Insert(0, c.icone); else casa.Add(c.icone); }
             while (c.icone.childCount < nomi.Length)
             {
                 var nuova = new Image { pickingMode = PickingMode.Ignore, image = Icone.Foglio, scaleMode = ScaleMode.ScaleToFit };
@@ -207,7 +215,7 @@ namespace Arrg.Gioco
                     barra.AddToClassList("vita");
                     c.vita = new VisualElement { pickingMode = PickingMode.Ignore };
                     barra.Add(c.vita);
-                    c.tutto.Insert(1, barra);
+                    c.targa.Insert(1, barra);
                 }
                 c.vita.style.width = Length.Percent((float)Math.Max(0, n.hp / massima) * 100);
                 if (mappa) Accanto(c, dove, Punta(n, dove)); else Metti(c, dove);
@@ -405,12 +413,15 @@ namespace Arrg.Gioco
                     var titolo = !noto ? "Porto ignoto" : posto >= 0 ? $"{posto + 1}. {p.name}" : p.owner == Owner.Player ? $"{p.name} · Liv {Production.PortLevel(p)}" : p.name;
                     var sotto = !noto ? "da esplorare" : parte is var (adatto, testo) && adatto ? testo + (p.owner == Owner.Player ? "" : ", nemico") : p.owner == Owner.Player ? p.specialty : $"{p.specialty} · nemico, difesa {p.defence.level}";
                     var segni = noto ? Insegna(p) : new[] { "port" };
-                    var mezzo = 8 + Mathf.Max(titolo.Length * 4, sotto.Length * 3.2f);
+                    // Con la mappa lontana, o mentre si guarda una rotta, i cartellini si toccherebbero: resta la scritta semplice.
+                    var targa = vicina && tappe == null;
+                    if (targa && p.owner == Owner.Player && noto) { titolo = p.name; sotto = $"Liv {Production.PortLevel(p)} · {sotto}"; }
+                    var mezzo = targa ? 12 + Mathf.Max(titolo.Length * 4.9f, sotto.Length * 3.2f + segni.Length * 11) : 8 + Mathf.Max(titolo.Length * 4, sotto.Length * 3.2f);
                     var spazio = new Rect(dove.x - mezzo, dove.y - 56, mezzo * 2, 56);
                     // Se manca posto resta solo l'icona.
                     var stretto = scritti.Exists(r => r.Overlaps(spazio)) || tappe == null && (spazio.xMin < 0 || spazio.xMax > Largo);
                     scritti.Add(stretto ? new Rect(dove.x - 14 * segni.Length, dove.y - 26, 28 * segni.Length, 26) : spazio);
-                    var c = Prendi("p" + p.id, $"porto {(p.owner == Owner.Player ? "mio" : "nemico")}{(posto >= 0 ? " tappa" : "")}{(parte is var (si, _) ? si ? " adatto" : " fioco" : "")}");
+                    var c = Prendi("p" + p.id, $"porto {(p.owner == Owner.Player ? "mio" : "nemico")}{(posto >= 0 ? " tappa" : "")}{(parte is var (si, _) ? si ? " adatto" : " fioco" : "")}{(targa && !stretto ? " targa" : "")}");
                     Icona(c, segni);
                     Scrivi(c.nome, stretto ? "" : titolo);
                     Scrivi(c.sotto, stretto ? "" : sotto);

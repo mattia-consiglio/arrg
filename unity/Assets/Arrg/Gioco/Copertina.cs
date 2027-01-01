@@ -10,7 +10,9 @@ namespace Arrg.Gioco
     {
         public Texture2D figura;
         /// <summary>Le illustrazioni a tutto schermo: se ne legge solo una, quella che serve.</summary>
-        public static Texture2D Illustrazione(bool verticale) => Resources.Load<Texture2D>("Caricamento/" + (verticale ? "verticale" : "orizzontale"));
+        public static Texture2D Illustrazione(bool verticale, bool alta) => Resources.Load<Texture2D>("Caricamento/" + (verticale ? "verticale" : alta ? "orizzontale-alta" : "orizzontale"));
+        /// <summary>Le proporzioni dell'illustrazione orizzontale. Quella "alta" è la stessa con altra carta sopra e sotto, per gli schermi meno larghi del telefono: la fa strumenti/caricamento/carta.py.</summary>
+        public const float AltaSuLarga = 1152 / 2560f;
         public Font carattere;
     }
 

@@ -24,7 +24,7 @@ namespace Arrg.Gioco
             return Scheda($"{p.name}  <size=80%>Liv {Production.PortLevel(p)}</size>", Chiudi,
                 qui ? Protetto(p) ? D("riga stretta", I("shield", 24), Oro(Nave.gold)) : Oro(Nave.gold) : Bottone("port", "Vai", () => { s.VaiAlPorto(p.id); Chiudi(); }, true),
                 Linguette(mostra, x => { sezione = x; tendina = null; }, voci.ToArray()),
-                Tutti(mostra switch { Sezione.Navi => NaviDelPorto(p), Sezione.Negozio => Negozio(p), Sezione.Magazzino => Magazzino(p), Sezione.Cantiere => Cantiere(p), _ => Panoramica(p, qui) })).Chiave("porto" + p.id + mostra);
+                Tutti(mostra switch { Sezione.Navi => NaviDelPorto(p), Sezione.Negozio => Negozio(p), Sezione.Magazzino => Magazzino(p), Sezione.Cantiere => Cantiere(p), _ => Panoramica(p, qui) })).Piede(mostra == Sezione.Negozio ? PiedeNegozio(p) : null).Chiave("porto" + p.id + mostra);
         }
 
         IEnumerable<Nodo> Panoramica(Port p, bool qui)
@@ -209,16 +209,12 @@ namespace Arrg.Gioco
             var io = gioco.Player;
             var t = scambio ?? new Goods();
             var stiva = Data.StatsFor(io).hold;
-            var costo = Progress.TradeCost(t, p);
-            var toccato = Data.AllGoods.Any(g => t[g] != 0);
             void Metti(Good g, double quanto)
             {
                 var ora = scambio ??= new Goods();
                 ora[g] = Math.Max(-Progress.UnitsOf(io.cargo, g), Math.Min(Progress.MostOf(g, io, ora, p), quanto));
             }
-            // Il dito che insegna indica cosa vendere solo finché serve posto per un premio.
-            var libero = stiva - Progress.UsedAfter(io.cargo, t);
-            var troppa = PostoPerIlPremio is double serve && libero < serve ? Data.AllGoods.Where(g => Data.Supplies.Contains(g) && io.cargo[g] + t[g] > 0).OrderByDescending(g => io.cargo[g] + t[g]).Select(g => (Good?)g).FirstOrDefault() : null;
+            var troppa = DaVendere(io, t);
             yield return D("riga", I("hold", 26), Stiva(io.cargo, stiva, t), T($"{Progress.UsedAfter(io.cargo, t):0}/{Capienza(stiva)}"));
             yield return T("Con + compri, con − vendi quello che hai a bordo. Poi conferma.", "nota");
             var rifiutate = Data.AllGoods.Where(g => io.cargo[g] >= 1 && !Progress.BuysHere(p, g)).ToList();
@@ -248,11 +244,25 @@ namespace Arrg.Gioco
                         Bottone(null, "Max", () => Metti(g, massimo), false, t[g] >= massimo), Bottone(null, "Vendi tutto", () => Metti(g, -ha), false, ora <= 0))).Chiave("n" + g);
             }
             var altre = Data.AllGoods.Where(g => io.cargo[g] > 0 && !Data.Supplies.Contains(g) && Progress.BuysHere(p, g)).ToList();
-            yield return D("riga a-capo azioni", I("clock", 26), Tutti(new[] { 10, 20, 30 }.Select(m => Bottone(null, m + " min", () => scambio = Progress.ProvisionsFor(m, io, p)))),
-                altre.Count > 0 ? Bottone(null, "Vendi tutto il carico", () => { foreach (var g in altre) Metti(g, -Progress.UnitsOf(io.cargo, g)); }) : null,
-                Quadro("undo", () => scambio = null, spento: !toccato),
-                B("fuoco", () => { if (s.Scambia(t)) scambio = null; }, I("check"), T("Conferma"), toccato ? Oro(costo > 0 ? $"−{Prezzo(costo)}" : $"+{Soldi(-costo)}") : null).Spento(!toccato || !Progress.CanTrade(io, t, p)).Guida("vendi conferma", PostoPerIlPremio != null && troppa == null && toccato));
-            yield return T("I minuti caricano le provviste per quel tempo di mare.", "nota");
+            if (altre.Count > 0) yield return D("riga azioni", Bottone(null, "Vendi tutto il carico", () => { foreach (var g in altre) Metti(g, -Progress.UnitsOf(io.cargo, g)); }));
+        }
+
+        /// <summary>Il dito che insegna indica cosa vendere solo finché serve posto per un premio.</summary>
+        Good? DaVendere(Ship io, Goods t) => PostoPerIlPremio is double serve && Data.StatsFor(io).hold - Progress.UsedAfter(io.cargo, t) < serve
+            ? Data.AllGoods.Where(g => Data.Supplies.Contains(g) && io.cargo[g] + t[g] > 0).OrderByDescending(g => io.cargo[g] + t[g]).Select(g => (Good?)g).FirstOrDefault() : null;
+
+        /// <summary>Sotto il foglio, sempre in vista: le provviste per un tempo di mare, e la conferma dello scambio.</summary>
+        Nodo PiedeNegozio(Port p)
+        {
+            var io = gioco.Player;
+            var t = scambio ?? new Goods();
+            var costo = Progress.TradeCost(t, p);
+            var toccato = Data.AllGoods.Any(g => t[g] != 0);
+            return Tutti(
+                D("piede-fila", I("clock", 26), T("Viveri per"), Tutti(new[] { 10, 20, 30 }.Select(m => Bottone(null, m + " min", () => scambio = Progress.ProvisionsFor(m, io, p)).Classe("tempo")))),
+                D("piede-fila", Quadro("undo", () => scambio = null, spento: !toccato),
+                    B("conferma", () => { if (s.Scambia(t)) scambio = null; }, T("Conferma"), toccato ? I("gold", 24) : null, toccato ? T(costo > 0 ? $"−{Prezzo(costo)}" : $"+{Soldi(-costo)}") : null).Spento(!toccato || !Progress.CanTrade(io, t, p))
+                        .Guida("vendi conferma", PostoPerIlPremio != null && DaVendere(io, t) == null && toccato)));
         }
 
         // --- Magazzino ---

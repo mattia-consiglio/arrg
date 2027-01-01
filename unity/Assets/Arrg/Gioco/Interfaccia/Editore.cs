@@ -14,7 +14,9 @@ namespace Arrg.Gioco
         bool altraMerce;
         (string chiave, List<Suggestion> rotte) consigli;
 
-        static Nodo Fianco(string titolo, Nodo tasto, params Nodo[] dentro) => D("fianco blocca", D("testata", T(titolo, "titolo"), tasto), Lista("corpo", dentro).Chiave("corpo"));
+        static Nodo Fianco(string titolo, Nodo tasto, params Nodo[] dentro) => Fianco(titolo, tasto, null, dentro);
+        static Nodo Fianco(string titolo, Nodo tasto, Nodo linguette, Nodo[] dentro) =>
+            D("fianco pergamena blocca", D("macchia dietro"), Pergamena.Testata(titolo, tasto.Classe("chiudi"), null, linguette, true), Pergamena.Pagina("", dentro));
 
         /// <summary>Le merci come tasti con l'icona.</summary>
         static Nodo Griglia(IEnumerable<Good> merci, Action<Good> act, Func<Good, string> nota = null) =>
@@ -227,11 +229,11 @@ namespace Arrg.Gioco
             var r = s.ricerca;
             var preso = s.Toccato();
             return Fianco("Cerca", Quadro("close", () => s.Cerca(null)),
-                Linguette(r.cosa, x => s.Cerca(new Ricerca { cosa = x }), (Ricerca.Cosa.Merci, "Risorse", "store"), (Ricerca.Cosa.Navi, "Nemici", "attack"), (Ricerca.Cosa.Mostri, "Mostri", "danger")),
+                Linguette(r.cosa, x => s.Cerca(new Ricerca { cosa = x }), (Ricerca.Cosa.Merci, "Risorse", "store"), (Ricerca.Cosa.Navi, "Nemici", "attack"), (Ricerca.Cosa.Mostri, "Mostri", "danger")), new[] {
                 preso != null ? Preda(preso, true) : null,
                 s.scelto is int id ? Tutti(s.Diretta(id) ? null : Bottone("sails", "Vai lì", () => s.VaiAlPorto(id)), Tutti(FoglioPorto(mondo.PortBy(id)))) : null,
                 r.cosa != Ricerca.Cosa.Merci ? Tutti(Nemici(r)) : r.merce is Good g ? Tutti(Bottone("undo", "Altra risorsa", () => r.merce = null), Tutti(SchedaMerce(g, false)))
-                    : Tutti(T("Tocca qualsiasi punto o porto della mappa per andarci.", "nota"), Griglia(Seas.GoodsIn(mondo).Concat(Data.AllGoods.Where(x => Data.Of(x).rare && Nave.cargo[x] > 0)).Distinct(), x => r.merce = x))).Chiave("cerca");
+                    : Tutti(T("Tocca qualsiasi punto o porto della mappa per andarci.", "nota"), Griglia(Seas.GoodsIn(mondo).Concat(Data.AllGoods.Where(x => Data.Of(x).rare && Nave.cargo[x] > 0)).Distinct(), x => r.merce = x)) }).Chiave("cerca");
         }
 
         IEnumerable<Nodo> Nemici(Ricerca r)

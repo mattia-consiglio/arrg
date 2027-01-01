@@ -154,7 +154,7 @@ namespace Arrg.Gioco
                     break;
                 case EventType.Vanished: Dici("Non c'è più: qualcun altro l'ha affondata", 4); break;
                 case EventType.Flees: if (gioco.Player?.targetId == e.shipId) { partita.scelta = e.shipId; Dici("Il nemico scappa"); } break;
-                case EventType.Escaped: Dici("Il nemico si è salvato"); break;
+                case EventType.Escaped: if (partita.scelta == e.shipId) partita.scelta = null; Dici("Il nemico si è salvato"); break;
                 case EventType.LostInterest: Dici("Ha smesso di inseguirti"); break;
                 case EventType.Lesson:
                     if (e.flag) dialogo = new Dialogo(Trama.Scena(Missions.Defeat, 4) ?? Schermo.Lezione);

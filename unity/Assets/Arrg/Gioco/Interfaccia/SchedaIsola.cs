@@ -198,7 +198,7 @@ namespace Arrg.Gioco
         }
 
         Nodo FoglioIsola(string titolo, params Nodo[] dentro) =>
-            D("scheda isola blocca", D("testata", T(titolo, "titolo"), B("quadro chiudi", () => foglio = Foglio.Niente, I("close", 24)).Guida("chiudi")), Lista("corpo", dentro).Chiave("corpo " + titolo)).Chiave("foglio " + titolo);
+            D("scheda isola pergamena blocca", Pergamena.Testata(titolo, B("quadro chiudi", () => foglio = Foglio.Niente, I("close", 24)).Guida("chiudi"), null, null), Pergamena.Pagina(titolo, dentro)).Chiave("foglio " + titolo);
 
         // --- Com'è fatta ---
 

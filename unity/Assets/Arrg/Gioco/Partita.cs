@@ -457,7 +457,9 @@ namespace Arrg.Gioco
                 }
             }
             var porto = PortoSotto(p) ?? gioco.BerthNear(p);
-            if (porto != null) gioco.DockAt(porto.id);
+            // Già al molo un tocco lì vicino non sposterebbe la nave: si dice perché, invece di non rispondere.
+            if (porto != null && gioco.Player is Ship ferma && ferma.docked && ferma.dockPort == porto.id) sessione.Dici("Sei già al molo. Per salpare tocca più al largo");
+            else if (porto != null) gioco.DockAt(porto.id);
             // Vicino al nemico che si sta attaccando il tocco sposta la nave, e l'attacco continua.
             else if (!gioco.Shift(p)) { if (gioco.Opponent != null) sessione.Dici("Lasci lo scontro"); gioco.SailTo(p); sessione.AvvisaMura(p); }
             sessione.SpiegaPunti();

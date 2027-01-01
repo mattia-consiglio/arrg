@@ -60,6 +60,7 @@ namespace Arrg.Gioco
             sotto.AddToClassList("strato");
             radice.Add(cornice);
             radice.Add(strato);
+            PreparaMenu();
             radice.Add(sotto);
             PreparaBruma();
             sipario.AddToClassList("strato");
@@ -158,7 +159,8 @@ namespace Arrg.Gioco
             sotto.style.top = (Screen.height - libero.yMax) / scala;
             sotto.style.bottom = libero.yMin / scala;
             radice.EnableInClassList("verticale", Screen.height > Screen.width);
-            radice.EnableInClassList("basso", Screen.height / scala < 480);
+            Basso = Screen.height / scala < 480;
+            radice.EnableInClassList("basso", Basso);
             stratoCartelli.style.display = s.vista.libera || partita.giro != null || Banco.isola != null || gioco.ambush != null && gioco.ambush.part != Ambush.Part.Battle && gioco.ambush.part != Ambush.Part.Last ? DisplayStyle.None : DisplayStyle.Flex;
             cartelli.segnalatore = sotto.Q(className: "arco")?.worldBound ?? default;
             if (!s.vista.libera) cartelli.Disponi(1 / scala);
@@ -167,6 +169,7 @@ namespace Arrg.Gioco
             Ui.Anima();
             Racconta(Time.unscaledDeltaTime);
             MuoviBruma(scala);
+            MuoviMenu(scala);
             var scuro = (float)(gioco.ambush?.Shade ?? 0);
             sipario.style.opacity = scuro;
             sipario.style.display = scuro > .002f ? DisplayStyle.Flex : DisplayStyle.None;
@@ -178,6 +181,7 @@ namespace Arrg.Gioco
             Riquadri(scala);
             chiesta = null;
             Ui.Applica(sotto, Tutto());
+            CercaMenu();
             ScriviBruma();
         }
 
@@ -195,12 +199,13 @@ namespace Arrg.Gioco
                     if (e.resolvedStyle.display == DisplayStyle.None || e.ClassListContains("messaggi")) continue;
                     var r = e.worldBound;
                     if (!(r.width > 0) || !(r.height > 0)) continue;
-                    if (r.width > larga * .9f && r.height > alta * .9f || e.resolvedStyle.backgroundColor.a < .15f && !e.ClassListContains("arco")) { Cerca(e); continue; }
+                    if (r.width > larga * .9f && r.height > alta * .9f || e.resolvedStyle.backgroundColor.a < .15f && !e.ClassListContains("arco") && !e.ClassListContains("pergamena")) { Cerca(e); continue; }
                     cartelli.occupati.Add(r);
                     if (!e.ClassListContains("scheda")) s.vista.occupati.Add(new Rect(r.x * scala, r.y * scala, r.width * scala, r.height * scala));
                 }
             }
             Cerca(sotto);
+            if (Basso && Scontro) s.vista.occupati.Add(new Rect(344 * scala, 0, (larga - 344 - 62) * scala, 46 * scala));
             // "Cerca" compare solo quando la mappa è già aperta: il suo posto si tiene da prima.
             if (s.vista.mappa) return;
             var fondo = sotto.Q(className: "fondo")?.worldBound ?? default;
@@ -242,19 +247,21 @@ namespace Arrg.Gioco
             var festa = s.Festa;
             return new[]
             {
-                Stato(),
-                libero && s.ricerca == null && io != null ? CartaMissione() : null,
-                D("ora", Cielo_(), Banco.inProva ? T("Prova", "di-prova") : null),
-                Attrezzi(),
+                Stato().Classe("via", aperto != Pannello.Niente && Basso),
+                libero && s.ricerca == null && io != null && !(Basso && Scontro) ? CartaMissione() : null,
+                D("ora", Cielo_(), Banco.inProva ? T("Prova", "di-prova") : null).Chiave("ora").Classe("via", aperto != Pannello.Niente && Basso),
+                // Un menu grande copre la barra dei pulsanti: toglierla evita che ne spunti qualche pezzo.
+                Attrezzi().Classe("via", aperto != Pannello.Niente),
                 s.bottino.Count > 0 && aperto == Pannello.Niente ? D("bottino", s.bottino.Select(r => D("riga stretta", T($"+{(r.icona == "gold" ? Soldi(r.quanto) : $"{r.quanto:0}")} {r.nome}"), I(r.icona, 26), r.piena ? T("stiva piena", "piccolo male") : null).Chiave("b" + r.id)).ToArray()) : null,
                 libero && !s.vista.mappa && io != null && gioco.Prize != null ? D("conquista", B("fuoco", s.Conquista, I("land", 40), Nome("Conquista", gioco.Prize.name)).Guida("conquista")) : null,
                 InSospeso ? Suggerisci() : null,
-                libero ? D("fondo", s.ricerca == null && s.vista.mappa && scelta == null ? Bottone("search", "Cerca", () => s.Cerca(new Ricerca())).Guida("cerca") : null, InBasso(scelta)) : null,
+                libero ? D("fondo", InBasso(scelta), s.ricerca == null && s.vista.mappa && scelta == null ? Bottone("search", "Cerca", () => s.Cerca(new Ricerca())).Classe("vetro").Guida("cerca") : null) : null,
                 // In verticale "torna alla nave" sta sopra le palle di cannone, sotto il pollice; in mappa resta da solo allo stesso posto.
                 InPiedi && libero && Lontana ? D("torna", Quadro("menu_center", s.Centra, grande: 47)) : null,
                 libero && !s.vista.mappa && io != null ? D("scatto", Data.KnowsHow(io, AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
                 mondo.siege != null && libero ? Assedio() : libero ? DaRiportare() : null,
-                festa == null ? D(libero && (mondo.siege != null || DaRiportare() != null) ? "messaggi sotto" : "messaggi", Messaggi()) : null,
+                // Durante un dialogo un avviso finirebbe dietro i ritratti.
+                festa == null && s.dialogo == null ? D((libero && (mondo.siege != null || DaRiportare() != null) ? "messaggi sotto" : "messaggi") + (Basso && Scontro ? " in-cima" : ""), Messaggi()) : null,
                 s.InModifica != null ? Editore() : s.ricerca != null ? Cerca() : null,
                 aperto == Pannello.Nave ? SchedaNave() : null,
                 aperto == Pannello.Porto ? SchedaPorto(mondo.PortBy(luogo)) : null,
@@ -294,7 +301,7 @@ namespace Arrg.Gioco
                 D("riga numeri", Dato("gold", Soldi(n.gold)).Guida("conto oro"), Dato("attack", $"{Data.AttackOf(st):0}").Guida("conto attacco"), Dato("mood", $"{Math.Round(n.mood):0}%", n.mood < 50 ? "male" : "")),
                 D("riga numeri", Tutti(Data.Supplies.Select(id => Dato(Ic(id), $"{Progress.UnitsOf(n.cargo, id):0}", n.cargo[id] <= 2 ? "male" : ""))), Dato("hold", $"{carico:0}/{Capienza(st.hold)}").Guida("conto stiva")),
                 Stiva(n.cargo, st.hold), viaggio),
-                D("riga presto", Presto()));
+                aperto == Pannello.Niente ? D("riga presto", Presto()) : null);
         }
 
         /// <summary>Ciò che si può fare subito: riparare in mare e assegnare i punti.</summary>
@@ -451,6 +458,11 @@ namespace Arrg.Gioco
         }
 
         static bool InPiedi => Screen.height > Screen.width;
+        /// <summary>Un telefono di lato: poca altezza, e il menu prende quasi tutto.</summary>
+        internal static bool Basso { get; private set; }
+
+        /// <summary>Con il telefono di lato, mentre si combatte, la missione lascia il suo posto in cima ai messaggi: più in basso coprirebbero le navi.</summary>
+        bool Scontro => gioco.Player is Ship io && (io.chasing || mondo.ships.Exists(n => n.owner == Owner.Enemy && n.targetId == io.id && M.Distance(n, io) < 120));
 
         /// <summary>La vista non è più sulla propria nave: serve il pulsante per tornarci.</summary>
         bool Lontana => !s.vista.segue || s.vista.guardata != null || s.vista.mappa;
@@ -490,7 +502,7 @@ namespace Arrg.Gioco
             var rincorre = preso && io.pursuit;
             var come = scappa ? rincorre ? " · Lo insegui" : " · Scappa" : !preso ? "" : " · " + (gioco.Sheltered ? "Sei in zona sicura" : gioco.Dry ? "Palle finite" : M.Distance(io.At, n.At) > Data.StatsFor(io).range ? "Fuori tiro" : gioco.Bears(io, n.At) ? "A tiro" : "Si mette di fianco");
             var carico = Data.KnowsHow(Nave, AbilityId.Freight) && !n.IsBeast && n.category != Category.Tower && (n.gold > 0 || Data.AllGoods.Any(id => n.cargo[id] > 0));
-            return D("carta blocca",
+            return D("carta pergamena blocca", Pergamena.Foglietto(),
                 D("cresce", Nome($"{NomeNemico(n)}  <size=80%>{Bandiera(n.faction)}Liv {n.level}</size>"), Barra(n.hp / st.maxHp, $"{Math.Ceiling(n.hp):0}/{st.maxHp:0}{come}", "nemica"),
                     Data.KnowsHow(Nave, AbilityId.Arms) ? D("riga numeri", Dato("attack", $"{Data.AttackOf(st):0}"), InPiu("life", n.points.life), InPiu("attack", n.points.attack), InPiu("hold", n.points.hold)) : null,
                     carico ? D("riga numeri", Dato("gold", Soldi(n.gold)), Tutti(Data.AllGoods.Where(id => n.cargo[id] > 0).Select(id => Dato(Ic(id), $"{Math.Ceiling(n.cargo[id]):0}")))) : null),
@@ -506,7 +518,7 @@ namespace Arrg.Gioco
             var dove = n != null ? gioco.Whereabouts(n) : covo != null ? new Circle(covo.x, covo.z, 0) : default;
             var lontano = gioco.Player == null ? 0 : M.Distance(gioco.Player.At, dove);
             var torna = n == null && covo != null ? covo.left : 0;
-            return D("carta blocca",
+            return D("carta pergamena blocca", Pergamena.Foglietto(),
                 D("cresce", Nome(n != null ? $"{NomeNemico(n)}  <size=80%>Liv {n.level}</size>" : $"Covo  <size=80%>Liv {covo?.level}</size>",
                     torna > 0 && lontano <= 5 ? $"Torna tra {Orologio(torna)}: si aspetta qui" : $"{(n != null && gioco.Sees(n) || torna > 0 ? "Mancano" : "Nella nebbia, mancano circa")} {lontano:0} m{(q.calm ? "" : ", poi si attacca")}")),
                 Quadro("close", s.Lascia));
@@ -519,8 +531,8 @@ namespace Arrg.Gioco
             var difesa = gioco.GuardsOf(p.id).Count;
             var costo = Progress.RepairCost(Nave, gioco.RepairPrice);
             var fatte = mio ? Production.BalanceOf(p).Where(b => b.made > 0).ToList() : new List<Balance>();
-            return D("carta blocca",
-                D("cresce", Nome($"{p.name}  <size=80%>{(mio ? $"Liv {Production.PortLevel(p)} · " : "")}{isola}</size>",
+            return D("carta pergamena blocca", Pergamena.Foglietto(),
+                D("cresce", Pergamena.Insegna(p.name, $"{(mio ? $"Liv {Production.PortLevel(p)} · " : "")}{isola}"), T(
                         mio ? costo > 0 ? "Riparazione in corso" : "Equipaggio a terra, provviste ferme" : difesa > 0 ? $"Porto nemico, difensori: {difesa}" : "Senza difensori: puoi conquistarlo"),
                     fatte.Count > 0 ? D("riga numeri", fatte.Select(b => Dato(Ic(b.good), $"{Data.Of(b.good).name}{(p.owner == Owner.Player && Ferma_(p, b.good) ? p.halted > 0 ? $": saccheggiato, riprende tra {Orologio(p.halted)}" : ": produzione ferma" : $" {Decimale(b.made)} al min")}")).ToArray()) : null),
                 mio && costo > 0 ? B("", s.Ripara, I("repair"), Costa(costo)).Spento(Nave.gold < costo) : null,

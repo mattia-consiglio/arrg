@@ -64,7 +64,7 @@ namespace Arrg.Gioco
                         + (puo || io.stripping ? "" : $". {(Ammo.In(io.cargo) > 0 ? "Solo quando hai finito le palle" : gioco.Sheltered ? "Nelle acque di un tuo porto non serve" : "La nave è già troppo danneggiata")}")),
                     Bottone(null, io.stripping ? "Smetti" : "Usa lo scafo", () => s.Strappa(!io.stripping), !io.stripping, !puo && !io.stripping)),
                 T("Quando attracchi", "capo"),
-                D("voce merci", I("port", 34), Nome(dotazione > 0 ? $"Carica fino a {Bordate(dotazione)}" : "Non caricare palle",
+                D("voce", I("port", 34), Nome(dotazione > 0 ? $"Carica fino a {Bordate(dotazione)}" : "Non caricare palle",
                         (dotazione > 0 ? $"{dotazione * perVolta:0} palle, {Math.Ceiling(dotazione * perVolta * Data.Of(Good.Ball).size):0} di spazio in stiva. " : "") + "Le prende da sola dal magazzino del tuo porto, prima le migliori"),
                     D("riga stretta", Passo("−", dotazione <= 0, n => s.Dotazione(Math.Max(0, dotazione - n))), Passo("+", dotazione >= Ammo.Quota * 5, n => s.Dotazione(Math.Min(Ammo.Quota * 5, dotazione + n))))),
                 D("riga azioni", Bottone("search", "Dove trovarle", () => { Chiudi(); s.Cerca(new Ricerca { merce = Good.Ball }); }))).Chiave("munizioni");

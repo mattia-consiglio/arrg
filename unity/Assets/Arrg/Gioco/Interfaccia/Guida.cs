@@ -453,7 +453,7 @@ namespace Arrg.Gioco
                         else a.x = stato.worldBound.xMax + 8;
                     return a;
                 }
-                float sotto = Mathf.Max(posto.y, r.yMax) + Oltre, sopra = Mathf.Min(posto.y, r.yMin) - g.y - (gira != 0 ? Oltre : 12);
+                float sotto = Mathf.Max(posto.y, r.yMax) + Oltre, sopra = Mathf.Min(posto.y, r.yMin) - g.y - (gira != 0 ? Oltre : 30);
                 return new Vector2(Dentro(posto.x - g.x / 2, schermo.x - g.x), Dentro(gira == 0 && sotto + g.y <= schermo.y - 8 || sopra < 8 ? sotto : sopra, schermo.y - g.y));
             }
         }

@@ -24,7 +24,7 @@ namespace Arrg.Gioco
         GUIStyle scritta;
         Texture2D illustrazione;
         RottaAPenna rotta;
-        bool era;
+        bool era, eraAlta;
         Galleggia[] livelli = new Galleggia[0];
         float da0, moto, cambia;
         int frase = -1;
@@ -116,12 +116,15 @@ namespace Arrg.Gioco
             void Rettangolo(Rect r, Color c, float tondo = 0) => GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, Con(c), 0, tondo);
             Rettangolo(new Rect(0, 0, w, h), Fondo);
             var verticale = h > w;
-            if (!illustrazione || verticale != era) { rotta?.Butta(); (illustrazione, era, livelli, rotta) = (Copertina.Illustrazione(verticale), verticale, Galleggia.Leggi(verticale), RottaAPenna.Leggi(verticale)); }
+            var alta = !verticale && w < h * 2.1f;
+            if (!illustrazione || verticale != era || alta != eraAlta) { eraAlta = alta; rotta?.Butta(); (illustrazione, era, livelli, rotta) = (Copertina.Illustrazione(verticale, alta), verticale, Galleggia.Leggi(verticale), RottaAPenna.Leggi(verticale)); }
             if (illustrazione) GUI.DrawTexture(new Rect(0, 0, w, h), illustrazione, ScaleMode.ScaleAndCrop, true, 0, Con(Color.white), 0, 0);
             // Figure e frasi partono ferme: si muovono solo se l'attesa si allunga, e un fotogramma lento non le fa saltare.
             var dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
             da0 += dt;
             float grande = illustrazione ? Mathf.Max(w / illustrazione.width, h / illustrazione.height) : 1, lw = illustrazione ? illustrazione.width * grande : w, lh = illustrazione ? illustrazione.height * grande : h;
+            // Figure e rotta hanno le misure dell'illustrazione senza la carta in più.
+            if (alta && illustrazione) lh = lw * Copertina.AltaSuLarga;
             if (livelli.Length > 0)
             {
                 if (da0 > .8f) moto += dt;

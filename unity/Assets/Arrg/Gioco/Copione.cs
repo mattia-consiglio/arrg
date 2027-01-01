@@ -224,6 +224,8 @@ namespace Arrg.Gioco
                     }
                     Scrivi(mio.InImpresa ? "   NON FINITA" : $"   guida finita dopo {n} passi: {partita.sessione.messaggio}");
                 }
+                // "picco 1": il fotogramma più lungo nel prossimo secondo, per vedere se aprire un menu fa aspettare.
+                else if (p[0] == "picco") { float lungo = 0, fine = Time.unscaledTime + N(p[1]); var n = 0; yield return null; while (Time.unscaledTime < fine) { yield return null; n++; lungo = Mathf.Max(lungo, Time.unscaledDeltaTime); } Scrivi($"   fotogramma più lungo {lungo * 1000:0.0} ms, in media {N(p[1]) * 1000 / Mathf.Max(1, n):0.0} ms"); }
                 else if (p[0] == "scuoti") partita.banco.scosso?.Invoke();
                 else if (p[0] == "aspetta") yield return new WaitForSecondsRealtime(N(p[1]));
                 else if (p[0] == "foto")

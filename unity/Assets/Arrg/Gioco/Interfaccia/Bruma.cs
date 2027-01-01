@@ -173,7 +173,8 @@ namespace Arrg.Gioco
             e.style.opacity = resta > 1 ? Mathf.Clamp01(quanto / 8) : 0;
         });
 
-        (Color su, Color giu, Color velo) Nebbie() => (Color.Lerp(Tinte.Hex(0x0e3143), Tinte.Hex(0x0b2638), notte), Color.Lerp(Tinte.Hex(0x09202c), Tinte.Hex(0x071824), notte), Color.Lerp(Tinte.Hex(0x0e3143), Tinte.Hex(0x04101c), notte));
+        (Color su, Color giu, Color velo) Nebbie() => Nebbie(notte);
+        static (Color su, Color giu, Color velo) Nebbie(float notte) => (Color.Lerp(Tinte.Hex(0x0e3143), Tinte.Hex(0x0b2638), notte), Color.Lerp(Tinte.Hex(0x09202c), Tinte.Hex(0x071824), notte), Color.Lerp(Tinte.Hex(0x0e3143), Tinte.Hex(0x04101c), notte));
 
         /// <summary>Scrive la finestra chiesta, o comincia a far sparire quella che c'era. Si chiama ogni volta che si rifanno le schede.</summary>
         void ScriviBruma()
@@ -271,11 +272,12 @@ namespace Arrg.Gioco
             var fuori = esce ? ora - chiusaDa : 0;
             float entrata = Piano3((ora - brumaDa) / Sale), uscita = Mathf.Clamp01((fuori - .08f) / .32f), dentro = entrata * (1 - uscita * uscita);
             if (fuori > Scende) { mostrata = null; esce = false; brumaTesti.Clear(); brumaSopra.Clear(); bruma.style.display = DisplayStyle.None; return; }
-            var via = profonda * .55f * (1 - dentro);
+            // Sale da fuori schermo già quasi piena: mezza trasparente mostrerebbe le giunture e i ritratti tagliati.
+            var via = profonda * (lati ? .55f : 1.05f) * (1 - dentro);
             (foschia.style.left, foschia.style.top) = inPiedi ? (0, h - profonda) : (w - profonda, h);
             foschia.style.rotate = new Rotate(inPiedi ? 0 : -90);
             foschia.style.translate = inPiedi ? new Translate(0, via) : new Translate(via, 0);
-            foschia.style.opacity = dentro;
+            foschia.style.opacity = Mathf.Clamp01(dentro * 4);
             if (lati)
             {
                 (macchia.style.left, macchia.style.top, macchia.style.width, macchia.style.height) = (t.left.value.value - 112, h - fondo - 100, t.width.value.value + 224, fondo + 220);
@@ -285,7 +287,7 @@ namespace Arrg.Gioco
             velo.a = mostrata.velo ? Velo * Mathf.SmoothStep(0, 1, (ora - brumaDa) / .3f) * (1 - uscita) : 0;
             brumaVelo.style.backgroundColor = velo;
             (brumaSopra.style.bottom, brumaSopra.style.right) = (inPiedi && !dialogo ? profonda : 0, inPiedi || dialogo ? 0 : profonda);
-            brumaSopra.style.opacity = esce ? 1 - Mathf.Clamp01(fuori / .2f) : dialogo ? Mathf.Clamp01((ora - brumaDa) / .3f) : 1;
+            brumaSopra.style.opacity = esce ? 1 - Mathf.Clamp01(fuori / .2f) : dialogo ? Mathf.Clamp01((ora - brumaDa - (lati ? 0 : .16f)) / .25f) : 1;
             for (var i = 0; i < brumaTesti.childCount; i++)
             {
                 var e = brumaTesti[i].style;

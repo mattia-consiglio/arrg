@@ -185,7 +185,7 @@ namespace Arrg.Gioco
             var st = Data.StatsFor(n);
             var guarda = s.vista.guardata == n.id && s.vista.segue;
             var scorta = gioco.escorting == n.id;
-            return D("carta blocca",
+            return D("carta pergamena blocca", Pergamena.Foglietto(),
                 D("cresce", Nome($"Mio mercantile  <size=80%>Liv {n.level}</size>", StatoRotta(r)), Barra(n.hp / st.maxHp, $"{Math.Ceiling(n.hp):0}/{st.maxHp:0}", "", "life"),
                     D("riga numeri", Dato("attack", $"{Data.AttackOf(st):0}"), Dato("sails", Decimale(st.speed)), Dato("gold", Segno(r.earned)), Dato("hold", $"{Progress.CargoUsed(n.cargo):0}/{st.hold:0}")), Stiva(n.cargo, st.hold),
                     D("riga", T("Segui con", "piccolo"), Bottone("center", "Vista", () => s.Guarda(guarda ? null : n.id), acceso: guarda), Bottone("ship", "Nave", () => s.Scorta(scorta ? null : n.id), acceso: scorta))),
@@ -228,7 +228,7 @@ namespace Arrg.Gioco
         Nodo CartaGuerra(Ship n)
         {
             var st = Data.StatsFor(n);
-            return D("carta blocca",
+            return D("carta pergamena blocca", Pergamena.Foglietto(),
                 D("cresce", Nome($"{Data.Of(n.category).name}  <size=80%>Liv {n.level}</size>"), Barra(n.hp / st.maxHp, $"{Math.Ceiling(n.hp):0}/{st.maxHp:0}", "", "life"), D("riga", Dato("attack", $"{Data.AttackOf(st):0}"), Dato("ball", Bordate(BordateDi(n)), BordateDi(n) <= Poche ? "male" : ""), Ordini(n))),
                 D("colonnina", Quadro("close", s.Lascia), Quadro("route", () => { Chiudi(); (aperto, reparto) = (Pannello.Flotta, Reparto.Guerra); })));
         }

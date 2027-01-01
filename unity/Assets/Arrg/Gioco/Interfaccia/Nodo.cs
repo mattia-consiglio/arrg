@@ -118,7 +118,7 @@ namespace Arrg.Gioco
                     s.contentContainer.RegisterCallback<PointerCaptureOutEvent>(_ => Lasciato());
                     break;
                 case Nodo.Tipo.Cursore:
-                    var c = new Slider(.05f, 1);
+                    var c = new Slider(.05f, 1) { fill = true };
                     c.RegisterValueChangedCallback(v => m.nodo.cambia?.Invoke(v.newValue));
                     e = c;
                     break;

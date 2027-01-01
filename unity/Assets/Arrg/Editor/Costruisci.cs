@@ -114,7 +114,9 @@ namespace Arrg.Officina
         static void Carattere()
         {
             const string dove = Generati + "Carattere.asset", ultimo = Generati + "AlegreyaForte.asset";
-            if (File.Exists(dove) && File.Exists(ultimo)) return;
+            // Cambiando i caratteri della nebbia si rifanno anche i loro fogli.
+            var fresco = File.Exists(ultimo) && File.GetLastWriteTimeUtc(ultimo) >= File.GetLastWriteTimeUtc("Assets/Arrg/Bruma/Font/AlegreyaSans-Medium.ttf");
+            if (File.Exists(dove) && fresco) return;
             const string lettere = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~°·×àèéìíîòóùúÀÈÉÌÒÙ’‘“”«»–−…∞►◄▲▼\u00a0";
             FontAsset Fai(string quale, string nome, string da = null, float riga = 0)
             {
@@ -393,6 +395,17 @@ namespace Arrg.Officina
                 var b = (TextureImporter)assetImporter;
                 (b.mipmapEnabled, b.npotScale, b.textureCompression, b.alphaIsTransparency) = (false, TextureImporterNPOTScale.None, TextureImporterCompression.Uncompressed, true);
                 (b.wrapModeU, b.wrapModeV) = (assetPath.Contains("orlo") || assetPath.Contains("nuvole") ? TextureWrapMode.Repeat : TextureWrapMode.Clamp, assetPath.Contains("nuvole") ? TextureWrapMode.Repeat : TextureWrapMode.Clamp);
+                return;
+            }
+            if (assetPath.Contains("/Arrg/Pergamena/"))
+            {
+                // Il foglio e i pulsanti dei menu: la carta si ripete senza giunte, il resto è minuscolo e resta intero.
+                var g = (TextureImporter)assetImporter;
+                bool carta = assetPath.Contains("carta."), ripete = carta || assetPath.Contains("tratto");
+                (g.mipmapEnabled, g.npotScale, g.textureCompression, g.alphaIsTransparency, g.wrapMode) = (false, TextureImporterNPOTScale.None, TextureImporterCompression.Uncompressed, !carta, ripete ? TextureWrapMode.Repeat : TextureWrapMode.Clamp);
+                if (carta)
+                    foreach (var (dove, come) in new[] { ("Standalone", TextureImporterFormat.BC7), ("Android", TextureImporterFormat.ASTC_4x4) })
+                        g.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = dove, overridden = true, maxTextureSize = 1024, format = come });
                 return;
             }
             if (assetPath.Contains("/Ritratti/"))

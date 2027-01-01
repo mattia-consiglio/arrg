@@ -85,7 +85,7 @@ namespace Arrg.Gioco
 
         /// <summary>Pulsante − o +: un tocco vale 1, tenendolo premuto accelera.</summary>
         public static Nodo Passo(string segno, bool spento, Action<int> act, bool largo = false) =>
-            new Nodo { tipo = Nodo.Tipo.Pulsante, classi = largo ? "" : "quadro segno", ripete = true, spento = spento, cambia = n => act((int)n), figli = new[] { segno == "−" ? I("minus", 24) : segno == "+" ? I("plus", 24) : T(segno) } };
+            new Nodo { tipo = Nodo.Tipo.Pulsante, classi = largo ? "" : "quadro segno", ripete = true, spento = spento, cambia = n => act((int)n), figli = new[] { largo ? T(segno) : T(segno, "punta") } };
 
         public static Nodo Linguette<K>(K quale, Action<K> cambia, params (K id, string nome, string icona)[] voci) =>
             new Nodo { tipo = Nodo.Tipo.Lista, fila = true, classi = "linguette", figli = voci.Select(v => B(Equals(v.id, quale) ? "acceso" : "", () => cambia(v.id), I(v.icona), T(v.nome)).Guida($"{typeof(K).Name}.{v.id}", !Equals(v.id, quale))).ToArray() };
@@ -109,7 +109,9 @@ namespace Arrg.Gioco
         public static Nodo Campo(string testo, Action<string> scrive) => new Nodo { tipo = Nodo.Tipo.Campo, classi = "campo", testo = testo, scrive = scrive };
 
         public static Nodo Scheda(string titolo, Action chiudi, Nodo lato, Nodo linguette, params Nodo[] dentro) =>
-            D("scheda blocca", D("testata", T(titolo, "titolo"), lato == null ? null : D("lato", lato), linguette, B("quadro chiudi", chiudi, I("close", 24)).Guida("chiudi")), Lista("corpo", dentro).Chiave("corpo " + titolo.Split(new[] { "  " }, StringSplitOptions.None)[0]));
+            D("scheda pergamena blocca", Pergamena.Testata(titolo, B("quadro chiudi", chiudi, I("close", 24)).Guida("chiudi"), lato == null ? null : D("lato", lato), linguette), Pergamena.Pagina(titolo.Split(new[] { "  " }, StringSplitOptions.None)[0], dentro));
+        /// <summary>Ciò che resta fermo sotto il foglio, sulla nebbia.</summary>
+        public static Nodo Piede(this Nodo scheda, Nodo piede) { if (piede != null) scheda.figli = scheda.figli.Append(D("piede", piede)).ToArray(); return scheda; }
     }
 
     /// <summary>I colori delle merci, uguali nella stiva, nel negozio e nelle rotte.</summary>
