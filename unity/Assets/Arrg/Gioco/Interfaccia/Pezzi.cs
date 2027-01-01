@@ -88,7 +88,7 @@ namespace Arrg.Gioco
             new Nodo { tipo = Nodo.Tipo.Pulsante, classi = largo ? "" : "quadro segno", ripete = true, spento = spento, cambia = n => act((int)n), figli = new[] { segno == "−" ? I("minus", 24) : segno == "+" ? I("plus", 24) : T(segno) } };
 
         public static Nodo Linguette<K>(K quale, Action<K> cambia, params (K id, string nome, string icona)[] voci) =>
-            D("linguette", voci.Select(v => B(Equals(v.id, quale) ? "acceso" : "", () => cambia(v.id), I(v.icona), T(v.nome)).Guida($"{typeof(K).Name}.{v.id}", !Equals(v.id, quale))).ToArray());
+            new Nodo { tipo = Nodo.Tipo.Lista, fila = true, classi = "linguette", figli = voci.Select(v => B(Equals(v.id, quale) ? "acceso" : "", () => cambia(v.id), I(v.icona), T(v.nome)).Guida($"{typeof(K).Name}.{v.id}", !Equals(v.id, quale))).ToArray() };
 
         /// <summary>Una casella da spuntare, con tutta la riga da toccare.</summary>
         public static Nodo Casella(string nome, string sotto, bool si, Action<bool> cambia) =>

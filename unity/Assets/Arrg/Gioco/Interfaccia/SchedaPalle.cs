@@ -26,7 +26,15 @@ namespace Arrg.Gioco
         Nodo TastoPalle(Ship io)
         {
             var finite = gioco.Dry;
-            return B(finite || io.stripping || BordateDi(io) <= Poche ? "palle poche" : "palle", () => Apri(Pannello.Munizioni), I(Ic(Ammo.Pick(io.cargo, io.prefers) ?? Good.Scrap), 26), T(finite ? "Finite" : io.stripping ? "Scafo" : $"{Ammo.In(io.cargo):0}"));
+            return B(finite || io.stripping || BordateDi(io) <= Poche ? "palle poche" : "palle", PalleOraServono, I(Ic(Ammo.Pick(io.cargo, io.prefers) ?? Good.Scrap), 26), T(finite ? "Finite" : io.stripping ? "Scafo" : $"{Ammo.In(io.cargo):0}"));
+        }
+
+        /// <summary>In un proprio porto le palle si comprano: si va dritti al negozio. In mare si sceglie come usare quelle che restano.</summary>
+        void PalleOraServono()
+        {
+            if (!(gioco.Port is Port p) || p.owner != Owner.Player) Apri(Pannello.Munizioni);
+            else if (aperto == Pannello.Porto && sezione == Sezione.Negozio) Chiudi();
+            else ApriPorto(p.id, Sezione.Negozio);
         }
 
         Nodo SchedaMunizioni()

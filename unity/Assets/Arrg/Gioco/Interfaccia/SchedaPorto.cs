@@ -18,7 +18,9 @@ namespace Arrg.Gioco
             var qui = gioco.Port == p;
             var mostra = qui || sezione <= Sezione.Navi ? sezione : Sezione.Porto;
             var voci = new List<(Sezione, string, string)> { (Sezione.Porto, "Porto", "port"), (Sezione.Navi, "Navi", "ship") };
-            if (qui) voci.AddRange(new[] { (Sezione.Negozio, "Negozio", "shop"), (Sezione.Magazzino, "Magazzino", "store"), (Sezione.Cantiere, "Cantiere", "repair") });
+            // Quasi sempre in porto si entra per comprare o vendere: il negozio sta davanti agli altri.
+            if (qui) voci.Insert(0, (Sezione.Negozio, "Negozio", "shop"));
+            if (qui) voci.AddRange(new[] { (Sezione.Magazzino, "Magazzino", "store"), (Sezione.Cantiere, "Cantiere", "repair") });
             return Scheda($"{p.name}  <size=80%>Liv {Production.PortLevel(p)}</size>", Chiudi,
                 qui ? Protetto(p) ? D("riga stretta", I("shield", 24), Oro(Nave.gold)) : Oro(Nave.gold) : Bottone("port", "Vai", () => { s.VaiAlPorto(p.id); Chiudi(); }, true),
                 Linguette(mostra, x => { sezione = x; tendina = null; }, voci.ToArray()),
@@ -226,12 +228,17 @@ namespace Arrg.Gioco
                     var chi = gioco.OwnPorts.Where(q => q.Buys(g)).Select(q => q.name).ToList();
                     return $"{Piccolo(g)} ({(chi.Count > 0 ? $"vendila a {Elencati(chi)}" : "nessun tuo porto la vuole ancora")})";
                 })) + ". Puoi lasciarla nel magazzino.", "nota");
-            foreach (var g in Data.AllGoods.Where(g => Progress.SellsHere(p, g) || io.cargo[g] > 0 && Progress.BuysHere(p, g)))
+            // Senza palle non si combatte: stanno in cima, con il pulsante per scegliere quali usare e quante caricarne.
+            yield return D("riga", T("Palle di cannone", "capo cresce"), Bottone(null, "Scegli quali usare", () => Apri(Pannello.Munizioni)));
+            var merci = Data.AllGoods.Where(g => Progress.SellsHere(p, g) || io.cargo[g] > 0 && Progress.BuysHere(p, g)).OrderByDescending(Ammo.Is).ToList();
+            if (!merci.Any(Ammo.Is)) yield return T("Questo porto non ne vende.", "nota");
+            foreach (var g in merci)
             {
                 var ha = Progress.UnitsOf(io.cargo, g);
                 var ora = ha + t[g];
                 var massimo = Progress.MostOf(g, io, t, p);
                 var q = Qualita(p.quality?[(int)g] ?? 1);
+                if (!Ammo.Is(g) && g == merci.FirstOrDefault(x => !Ammo.Is(x))) yield return T("Provviste e merci", "capo");
                 var spazio = stiva < Data.EndlessHold ? stiva : Math.Max(1, ha + massimo);
                 yield return D("voce merci", I(Ic(g), 34),
                     Nome(Pezzi.Nome(g), (Progress.SellsHere(p, g) ? $"compri a {Decimale(Progress.PriceOf(g, p))}{(g == Good.Ball ? $", ne restano {Intero(p.shelf)}" : "")}, " : "") + $"vendi a {Decimale(Progress.SellPrice(g, p))}{(q != null ? $", qualità {q}" : "")}{(Data.Of(g).size > 1 ? $", occupa {Decimale(Data.Of(g).size)}" : "")}"),

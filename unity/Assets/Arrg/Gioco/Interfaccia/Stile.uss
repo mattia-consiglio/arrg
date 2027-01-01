@@ -137,8 +137,13 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 /* Schede grandi */
 .scheda { position: absolute; left: 50%; translate: -50% 0; top: 44px; bottom: 10px; width: 760px; max-width: 96%; padding: 0; }
 .testata { flex-direction: row; align-items: center; flex-wrap: wrap; flex-shrink: 0; padding: 6px 6px 6px 12px; background-color: var(--carta-scura); border-top-left-radius: 10px; border-top-right-radius: 10px; border-bottom-width: 2px; border-color: #6b3f1d; }
-.linguette { flex-direction: row; flex-shrink: 0; }
-.linguette > .pulsante { min-height: 38px; margin: 2px; padding: 2px 8px; }
+/* Tutte larghe uguali; quando non ci stanno la fila scorre di lato. */
+.linguette { flex-grow: 0; flex-shrink: 0; }
+.testata > .linguette { flex-grow: 1; flex-shrink: 1; flex-basis: 330px; margin: 0 6px; }
+.linguette > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container { min-width: 100%; }
+.linguette .pulsante { flex-direction: column; flex-grow: 1; flex-shrink: 0; flex-basis: 68px; height: 44px; margin: 0 1px; padding: 0; }
+.linguette .pulsante > Label { font-size: 11px; }
+.linguette .pulsante > .icona { width: 22px; height: 22px; }
 .corpo { flex-grow: 1; flex-shrink: 1; padding: 6px 10px; }
 .colonne { flex-direction: row; }
 .colonne > .colonna { flex-grow: 1; flex-basis: 0; margin-right: 12px; }
@@ -304,12 +309,12 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .verticale .freccia { flex-shrink: 0; max-width: 74px; }
 .verticale .scheda { left: 0; right: 0; translate: 0 0; top: 17%; bottom: 0; width: auto; max-width: 100%; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .verticale .velo .scheda { top: 25%; }
-.verticale .linguette { width: 100%; margin-top: 4px; }
+.verticale .linguette, .verticale .testata > .linguette { width: 100%; flex-basis: auto; flex-grow: 0; flex-shrink: 0; margin: 4px 0 0 0; }
 .verticale .testata > .chiudi { position: absolute; right: 4px; top: 4px; }
 .verticale .testata > .titolo { min-height: 44px; -unity-text-align: middle-left; }
 .verticale .lato { margin-right: 50px; }
-.verticale .linguette > .pulsante { flex-direction: column; flex-grow: 1; flex-shrink: 1; flex-basis: auto; padding: 2px 0; margin: 1px; }
-.verticale .linguette > .pulsante > Label { font-size: 11px; }
+.verticale .linguette .pulsante { flex-basis: 76px; height: auto; padding: 2px 0; margin: 1px; }
+.verticale .linguette .pulsante > Label { font-size: 11px; }
 .verticale .colonne { flex-direction: column; }
 .verticale .colonne > .colonna { flex-basis: auto; margin-right: 0; }
 .verticale .merci { flex-wrap: wrap; }

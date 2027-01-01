@@ -17,6 +17,8 @@ namespace Arrg.Gioco
         public string classi = "", testo, icona, chiave, guida;
         public float grande, valore;
         public bool spento, ripete;
+        /// <summary>Un elenco che scorre da sinistra a destra invece che dall'alto in basso.</summary>
+        public bool fila;
         public Action act;
         public Action<float> cambia;
         public Action<string> scrive;
@@ -100,8 +102,14 @@ namespace Arrg.Gioco
                 case Nodo.Tipo.Testo: e = new Label { enableRichText = true }; break;
                 case Nodo.Tipo.Icona: e = new Image { scaleMode = ScaleMode.ScaleToFit }; e.AddToClassList("icona"); break;
                 case Nodo.Tipo.Lista:
-                    var s = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden, touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped, scrollDecelerationRate = Scivola };
+                    var s = new ScrollView(n.fila ? ScrollViewMode.Horizontal : ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden, touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped, scrollDecelerationRate = Scivola };
                     e = s;
+                    if (n.fila)
+                    {
+                        s.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+                        // La voce scelta si vede sempre, anche quando non ci stanno tutte.
+                        s.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => { if (s.Q(className: "acceso") is VisualElement scelta) s.ScrollTo(scelta); });
+                    }
                     // Finché l'elenco scivola, il primo tocco serve solo a fermarlo e il pulsante non lo sente: mezzo secondo dopo aver tolto il dito sta fermo.
                     IVisualElementScheduledItem basta = null;
                     void Lasciato() { basta?.Pause(); s.scrollDecelerationRate = Scivola; basta = s.schedule.Execute(() => s.scrollDecelerationRate = 0); basta.ExecuteLater(450); }

@@ -210,7 +210,7 @@ namespace Arrg.Gioco
 
         void Chiudi() { aperto = Pannello.Niente; tendina = null; sceltaNave = null; scambio = null; bozza = null; }
         void Apri(Pannello p) { var era = aperto; Chiudi(); if (era != p) aperto = p; }
-        void ApriPorto(int id) { Chiudi(); (aperto, luogo, sezione) = (Pannello.Porto, id, Sezione.Porto); }
+        void ApriPorto(int id, Sezione parte = Sezione.Porto) { Chiudi(); (aperto, luogo, sezione) = (Pannello.Porto, id, parte); }
         void ApriMerce(Good g) { Chiudi(); (aperto, reparto, merce) = (Pannello.Flotta, Reparto.Risorse, g); }
         void ApriRotta(int id) { Chiudi(); s.Modifica(id); }
 
@@ -524,7 +524,7 @@ namespace Arrg.Gioco
                         mio ? costo > 0 ? "Riparazione in corso" : "Equipaggio a terra, provviste ferme" : difesa > 0 ? $"Porto nemico, difensori: {difesa}" : "Senza difensori: puoi conquistarlo"),
                     fatte.Count > 0 ? D("riga numeri", fatte.Select(b => Dato(Ic(b.good), $"{Data.Of(b.good).name}{(p.owner == Owner.Player && Ferma_(p, b.good) ? p.halted > 0 ? $": saccheggiato, riprende tra {Orologio(p.halted)}" : ": produzione ferma" : $" {Decimale(b.made)} al min")}")).ToArray()) : null),
                 mio && costo > 0 ? B("", s.Ripara, I("repair"), Costa(costo)).Spento(Nave.gold < costo) : null,
-                mio ? Bottone("shop", "Entra", () => ApriPorto(p.id), true).Guida("entra") : null);
+                mio ? Bottone("shop", "Entra", () => ApriPorto(p.id, Sezione.Negozio), true).Guida("entra") : null);
         }
 
         Nodo Scatto(Ship io)
