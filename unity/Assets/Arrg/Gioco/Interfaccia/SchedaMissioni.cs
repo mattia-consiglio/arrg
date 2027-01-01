@@ -48,12 +48,12 @@ namespace Arrg.Gioco
             if (!float.IsNaN(alto.value.value) && e.style.top != alto) e.style.top = alto;
         }
 
-        Nodo Riscuoti(Mission m, Action poi = null) => B("fuoco", () =>
+        Nodo Riscuoti(Mission m, Action poi = null, bool nebbia = false) => B(nebbia ? "bruma-tasto" : "fuoco", () =>
         {
             if (!s.Riscuoti(m.id)) return;
             if (partita.scelte.feste) Vola(m.reward);
             poi?.Invoke();
-        }, T("Riscuoti")).Spento(s.Impedisce(m) != null).Guida("riscuoti");
+        }, nebbia ? D("bruma-luce") : null, T("Riscuoti")).Spento(s.Impedisce(m) != null).Guida("riscuoti");
 
         Nodo SchedaMissioni()
         {
@@ -95,12 +95,14 @@ namespace Arrg.Gioco
             if (festa != m.id) (festa, festaDa) = (m.id, Time.unscaledTime);
             var grande = partita.scelte.feste;
             var no = s.Impedisce(m);
-            return D(grande ? "festa" : "festa semplice",
-                grande ? Disegno("raggi", Raggi).Vivo(GiraRaggi) : null,
-                grande ? Disegno("raggi", Coriandola).Vivo(e => { if (Time.unscaledTime - festaDa < 2) e.MarkDirtyRepaint(); }) : null,
-                D("festa-dentro", T("Missione compiuta", "timbro").Vivo(e => { var t = Mathf.Clamp01((Time.unscaledTime - festaDa) / .28f); e.style.scale = new Scale(Vector3.one * (grande ? Mathf.Lerp(2.4f, 1, 1 - (1 - t) * (1 - t)) : 1)); }),
-                    D("foglio blocca vinto", T(m.title, "titolo centrato"), InPremio(m.reward, grande ? 38 : 24, grande).Classe("centro"), no == null ? null : T(no, "piccolo male centrato"),
-                        D("riga centro", Bottone(null, "Più tardi", s.ChiudiFesta), Riscuoti(m, s.ChiudiFesta))))).Chiave("festa" + m.id);
+            // Raggi e coriandoli stanno sopra la nebbia, nella parte di schermo che resta libera.
+            var sopra = !grande ? null : D("festa",
+                Disegno("raggi", Raggi).Vivo(GiraRaggi),
+                Disegno("raggi", Coriandola).Vivo(e => { if (Time.unscaledTime - festaDa < 2) e.MarkDirtyRepaint(); }),
+                T("Missione compiuta", "timbro").Vivo(e => { var t = Mathf.Clamp01((Time.unscaledTime - festaDa) / .28f); e.style.scale = new Scale(Vector3.one * Mathf.Lerp(2.4f, 1, 1 - (1 - t) * (1 - t))); }));
+            return Bruma("festa" + m.id, new[] { T(grande ? "La tua ricompensa" : "Missione compiuta", "bruma-riga"), T(m.title, "bruma-titolo"), Filo() },
+                new[] { InPremio(m.reward, 34, true).Classe("bruma-merci"), no == null ? null : D("bruma-notizia", I("hold", 26), T(no)) },
+                InFila(Piano("Più tardi", s.ChiudiFesta), Riscuoti(m, s.ChiudiFesta, true)), sopra, grande);
         }
 
         static readonly Color[] Coriandoli = { Tinte.Hex(0xf2c14e), Tinte.Hex(0xb93a26), Tinte.Hex(0x4f9d4b), Tinte.Hex(0x3b8bbd), Tinte.Hex(0xfff1c9) };

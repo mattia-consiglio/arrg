@@ -128,8 +128,11 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .cornice { position: absolute; border-width: 4px; border-color: #ffd45a; border-radius: 12px; }
 .cornice.tonda { border-radius: 40px; }
 .mano { position: absolute; left: 0; top: 0; }
-.spiegazione { position: absolute; left: 0; top: 0; max-width: 270px; background-color: #fff8e4; border-width: 2px; border-color: #7a4a12; border-radius: 12px; padding: 8px 12px; }
-.spiegazione > .forte { font-size: 16px; }
+.spiegazione { position: absolute; left: 0; top: 0; max-width: 290px; padding: 6px 10px; }
+.spiegazione > .macchia { position: absolute; left: -58px; right: -58px; top: -58px; bottom: -58px; -unity-background-image-tint-color: #0e3143; }
+.macchia { background-image: resource("Bruma/macchia"); -unity-background-scale-mode: stretch-to-fill; }
+.spiegazione > Label { -unity-font-definition: url("project://database/Assets/Generati/Alegreya.asset"); font-size: 17px; color: #f6ecd2; text-shadow: 0 1px 3px rgba(4, 18, 27, 0.8); }
+.spiegazione > .forte { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); -unity-font-style: normal; font-size: 26px; margin-bottom: 2px; }
 
 /* Schede grandi */
 .scheda { position: absolute; left: 50%; translate: -50% 0; top: 44px; bottom: 10px; width: 760px; max-width: 96%; padding: 0; }
@@ -199,24 +202,12 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .mappina { width: 160px; height: 104px; border-radius: 8px; border-width: 1.5px; border-color: #8a5a2c; background-color: #2f7f9c; flex-shrink: 0; overflow: hidden; }
 .fianco { position: absolute; right: 60px; top: 8px; bottom: 8px; width: 350px; padding: 0; }
 .velo { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-color: rgba(8, 20, 30, 0.6); align-items: center; justify-content: center; }
-/* La conversazione: il riquadro in basso sta sopra a tutto, chi parla è pieno e chi ascolta più tenue. */
-.dialogo { position: absolute; left: 0; right: 0; top: 0; bottom: 0; margin: 0; padding: 0; border-width: 0; border-radius: 0; background-color: rgba(8, 20, 30, 0.45); align-items: center; justify-content: flex-end; flex-direction: column; }
-.pulsante.dialogo, .pulsante.dialogo:active { scale: 1 1; border-width: 0; border-radius: 0; background-color: rgba(8, 20, 30, 0.45); padding: 0; margin: 0; }
-.dialogo > .parole { width: 640px; max-width: 96%; min-height: 128px; margin: 0 0 10px 0; padding: 14px 18px 8px 18px; align-items: stretch; flex-shrink: 0; }
-.parole > .battuta { font-size: 18px; min-height: 76px; -unity-text-align: upper-left; white-space: normal; }
-.parole > .chi-parla { font-size: 16px; -unity-font-style: bold; color: #b93a26; margin-bottom: 4px; }
-.parole > .chi-parla.a-destra { -unity-text-align: upper-right; }
-.parole > .avanti { font-size: 12px; color: #5a4430; -unity-text-align: lower-right; }
-.ritratto { position: absolute; bottom: 130px; width: 200px; height: 250px; -unity-background-scale-mode: scale-to-fit; -unity-background-image-tint-color: rgb(128, 128, 128); transition-property: -unity-background-image-tint-color; transition-duration: 200ms; margin: 0; }
+/* I ritratti dei dialoghi: chi parla è pieno, chi ascolta più scuro. */
+.ritratto { position: absolute; bottom: 0; width: 180px; height: 225px; -unity-background-scale-mode: scale-to-fit; -unity-background-image-tint-color: rgb(128, 128, 128); transition-property: -unity-background-image-tint-color; transition-duration: 180ms; margin: 0; }
 .ritratto.parla { -unity-background-image-tint-color: rgb(255, 255, 255); }
-.ritratto.a-sinistra { left: 50%; translate: -310px 0; }
-.ritratto.a-destra { left: 50%; translate: 110px 0; }
-.verticale .ritratto { width: 136px; height: 170px; bottom: 150px; }
-.dialogo.scena, .pulsante.dialogo.scena, .pulsante.dialogo.scena:active { background-color: rgba(8, 20, 30, 0); }
+.ritratto.a-sinistra { left: 12px; }
+.ritratto.a-destra { right: 12px; }
 .salta { position: absolute; right: 8px; top: 8px; }
-.verticale .ritratto.a-sinistra { left: 8px; translate: 0 0; }
-.verticale .ritratto.a-destra { left: auto; right: 8px; translate: 0 0; }
-.verticale .parole { min-height: 150px; }
 .avviso-grande { width: 440px; max-width: 92%; padding: 18px; align-items: stretch; }
 .avviso-grande > * { margin-bottom: 9px; }
 .nuovo-livello { position: absolute; left: 0; right: 0; top: 90px; align-items: center; }
@@ -433,3 +424,66 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .scheda.isola .a-capo > .nome { min-width: 170px; }
 .alla-rovescia { position: absolute; left: 0; right: 0; top: 18%; align-items: center; }
 .numerone { font-size: 96px; -unity-font-style: bold; color: #fff4d6; -unity-text-outline-width: 2px; -unity-text-outline-color: #3a2413; }
+
+/* --- Le finestre nella nebbia. Le misure valgono per uno schermo largo 390 (o alto 390 in orizzontale, 720 sul computer): Bruma.cs scala tutto insieme. --- */
+.bruma-testi { position: absolute; flex-direction: column; justify-content: center; }
+.bruma-testi Label { -unity-font-definition: url("project://database/Assets/Generati/Alegreya.asset"); color: #f6ecd2; font-size: 16.5px; text-shadow: 0 1px 3px rgba(4, 18, 27, 0.8); }
+.in-piedi .bruma-testi Label { font-size: 17.5px; }
+.computer .bruma-testi Label { font-size: 19px; }
+.bruma-testi > * { flex-shrink: 0; }
+.bruma-testi Label.bruma-riga { -unity-text-align: middle-center; opacity: 0.88; }
+.bruma-testi Label.bruma-titolo { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); font-size: 30px; -unity-text-align: middle-center; }
+.in-piedi .bruma-testi Label.bruma-titolo { font-size: 36px; }
+.computer .bruma-testi Label.bruma-titolo { font-size: 42px; }
+.bruma-testi Label.bruma-titolo.tempo { font-size: 34px; }
+.in-piedi .bruma-testi Label.bruma-titolo.tempo { font-size: 43px; }
+.computer .bruma-testi Label.bruma-titolo.tempo { font-size: 50px; }
+.bruma-testi Label.bruma-titolo.enorme { font-size: 50px; color: #ffc766; }
+.in-piedi .bruma-testi Label.bruma-titolo.enorme, .computer .bruma-testi Label.bruma-titolo.enorme { font-size: 64px; }
+.bruma-filo { height: 2px; margin: 7px 16px; background-image: resource("Bruma/linea"); -unity-background-image-tint-color: #ffc766; -unity-background-scale-mode: stretch-to-fill; }
+.in-piedi .bruma-filo, .computer .bruma-filo { margin: 12px 16px; }
+.bruma-testi > .bruma-mezzo { flex-shrink: 1; min-height: 40px; }
+.bruma-lista { flex-shrink: 1; }
+.bruma-testi .capoverso { margin-bottom: 8px; flex-shrink: 0; }
+.in-piedi .bruma-testi .capoverso, .computer .bruma-testi .capoverso { margin-bottom: 12px; }
+.bruma-sfuma { position: absolute; left: 0; right: 0; bottom: 0; height: 44px; }
+.bruma-sfuma.su { bottom: auto; top: 0; }
+.bruma-oro { flex-direction: row; align-items: center; justify-content: center; }
+.bruma-oro > Label { margin-left: 10px; }
+.bruma-testi .bruma-oro > Label { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); font-size: 42px; color: #ffc766; }
+.in-piedi .bruma-testi .bruma-oro > Label, .computer .bruma-testi .bruma-oro > Label { font-size: 56px; }
+.bruma-merci { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; }
+.bruma-merci > * { margin: 3px 12px; }
+.bruma-merce { flex-direction: row; align-items: center; }
+.bruma-merce > Label { margin-left: 6px; flex-shrink: 1; }
+.bruma-notizia { flex-direction: row; align-items: center; }
+.bruma-testi .bruma-notizia > Label { margin-left: 10px; color: #ffb08f; flex-shrink: 1; }
+.bruma-voce { flex-direction: row; align-items: center; }
+.bruma-voce > .nome { margin: 0 10px; }
+.bruma-testi .bruma-voce Label.piccolo { font-size: 15px; }
+.bruma-testi .fatto { border-color: rgba(255, 199, 102, 0.35); }
+.bruma-testi .pulsante, .bruma-testi .pulsante:hover, .bruma-testi .pulsante:active { background-color: rgba(0, 0, 0, 0); border-width: 0; border-radius: 0; margin: 0; padding: 0; scale: 1 1; }
+.bruma-testi .bruma-tasto { min-height: 48px; margin-top: 10px; }
+.bruma-testi .bruma-tasto, .bruma-testi .bruma-tasto:hover, .bruma-testi .bruma-tasto:active { border-top-width: 1.5px; border-bottom-width: 1.5px; border-color: #ffc766; }
+.in-piedi .bruma-testi .bruma-tasto, .computer .bruma-testi .bruma-tasto { min-height: 52px; margin-top: 20px; }
+.bruma-testi .bruma-tasto > Label { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); -unity-font-style: normal; font-size: 25px; color: #ffe6b5; -unity-text-align: middle-center; }
+.bruma-luce { position: absolute; left: 0; right: 0; top: 0; bottom: 0; margin: 0; background-image: resource("Bruma/luce"); -unity-background-scale-mode: stretch-to-fill; -unity-background-image-tint-color: rgba(255, 199, 102, 0.22); }
+.bruma-tasto:hover > .bruma-luce { -unity-background-image-tint-color: rgba(255, 199, 102, 0.3); }
+.bruma-tasto:active > .bruma-luce { -unity-background-image-tint-color: rgba(255, 199, 102, 0.45); }
+.bruma-testi .bruma-piano { min-height: 48px; min-width: 48px; }
+.bruma-testi .bruma-piano > Label { -unity-font-style: normal; border-bottom-width: 1.5px; border-color: #f6ecd2; }
+.bruma-tasti { flex-direction: row; align-items: center; margin-top: 10px; }
+.in-piedi .bruma-tasti, .computer .bruma-tasti { margin-top: 20px; }
+.bruma-testi .bruma-tasti > .bruma-tasto { flex-grow: 1.5; flex-basis: 0; margin-top: 0; }
+.bruma-testi .bruma-tasti > .bruma-piano { flex-grow: 1; flex-basis: 0; }
+.bruma-testi Label.centrato { -unity-text-align: middle-center; }
+/* I dialoghi */
+.computer .ritratto { width: 260px; height: 325px; }
+.in-piedi .ritratto { width: 120px; height: 150px; bottom: 216px; }
+.bruma-tocco, .pulsante.bruma-tocco, .pulsante.bruma-tocco:hover, .pulsante.bruma-tocco:active { position: absolute; left: 0; right: 0; top: 0; bottom: 0; margin: 0; padding: 0; border-width: 0; border-radius: 0; background-color: rgba(0, 0, 0, 0); scale: 1 1; }
+.bruma-testi Label.bruma-nome { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); font-size: 27px; color: #ffc766; }
+.bruma-nome.a-destra { -unity-text-align: upper-right; }
+.bruma-filo-nome { height: 2px; margin: 5px 0 9px 0; }
+.bruma-testi Label.battuta { font-size: 20px; flex-shrink: 1; -unity-text-align: upper-left; }
+.computer .bruma-testi Label.battuta { font-size: 22px; }
+.bruma-avanti { position: absolute; right: 28px; bottom: 22px; width: 15px; height: 15px; background-image: resource("Bruma/rombo"); -unity-background-image-tint-color: #ffc766; }

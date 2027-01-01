@@ -132,7 +132,8 @@ namespace Arrg.Gioco
         Dito dito;
 
         /// <summary>Il primo elemento sullo schermo con quel nome che si possa toccare.</summary>
-        VisualElement Trova(string nome) => sotto.Query<VisualElement>(nome).Where(e => e.enabledInHierarchy && e.worldBound.width > 1 && e.worldBound.height > 1).First();
+        VisualElement Trova(string nome) => esce ? TrovaIn(sotto, nome) : TrovaIn(bruma, nome) ?? TrovaIn(sotto, nome);
+        static VisualElement TrovaIn(VisualElement dove, string nome) => dove.Query<VisualElement>(nome).Where(e => e.enabledInHierarchy && e.worldBound.width > 1 && e.worldBound.height > 1).First();
 
         /// <summary>Quanto spazio serve in stiva per il premio con le assi, se è solo quello a impedire di prenderlo.</summary>
         double? PostoPerIlPremio
@@ -289,6 +290,8 @@ namespace Arrg.Gioco
             const float Mano = 54, Posto = 64, Oltre = 74;
             /// <summary>Secondi in cui una spiegazione appena comparsa non si può toccare: un secondo tocco dato per sbaglio non deve eseguire anche il passo dopo.</summary>
             const float Assesta = .35f;
+            /// <summary>Quanto è piena la nebbia fuori dal riquadro delle scritte.</summary>
+            const float Sfumo = 14;
             readonly Schermo di;
             readonly VisualElement strato = new VisualElement { pickingMode = PickingMode.Ignore }, cornice = new VisualElement { pickingMode = PickingMode.Ignore }, carta = new VisualElement();
             readonly Image mano = new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleToFit };
@@ -307,6 +310,9 @@ namespace Arrg.Gioco
                 cornice.AddToClassList("cornice");
                 mano.AddToClassList("mano");
                 carta.AddToClassList("spiegazione");
+                var macchia = new VisualElement { pickingMode = PickingMode.Ignore };
+                macchia.AddToClassList("macchia");
+                carta.Add(macchia);
                 fai.AddToClassList("forte");
                 foreach (var e in new VisualElement[] { fai, perche }) carta.Add(e);
                 foreach (var e in new VisualElement[] { cornice, mano, carta }) strato.Add(e);
@@ -421,7 +427,8 @@ namespace Arrg.Gioco
                 }
                 var grande = new Vector2(carta.layout.width, carta.layout.height);
                 if (float.IsNaN(grande.x)) return;
-                var a = Accanto(gira, r, grande, schermo);
+                // La nebbia attorno alle scritte sfuma: un po' di quello spazio conta come se fosse piena.
+                var a = Accanto(gira, r, grande + Vector2.one * 2 * Sfumo, schermo) + Vector2.one * Sfumo;
                 carta.style.translate = new Translate(a.x, a.y);
             }
 

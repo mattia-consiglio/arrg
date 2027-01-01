@@ -113,18 +113,19 @@ namespace Arrg.Officina
         /// </summary>
         static void Carattere()
         {
-            const string dove = Generati + "Carattere.asset";
-            if (File.Exists(dove)) return;
+            const string dove = Generati + "Carattere.asset", ultimo = Generati + "AlegreyaForte.asset";
+            if (File.Exists(dove) && File.Exists(ultimo)) return;
             const string lettere = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~°·×àèéìíîòóùúÀÈÉÌÒÙ’‘“”«»–−…∞►◄▲▼\u00a0";
-            FontAsset Fai(string quale, string nome)
+            FontAsset Fai(string quale, string nome, string da = null, float riga = 0)
             {
                 var file = Generati + quale + ".ttf";
-                File.Copy(EditorApplication.applicationContentsPath + "/Resources/Fonts/" + quale + ".ttf", file, true);
+                File.Copy(da ?? EditorApplication.applicationContentsPath + "/Resources/Fonts/" + quale + ".ttf", file, true);
                 AssetDatabase.ImportAsset(file);
                 var f = FontAsset.CreateFontAsset(AssetDatabase.LoadAssetAtPath<Font>(file), 56, 6, UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, false);
                 if (!f.TryAddCharacters(lettere, out var mancano)) Debug.LogWarning("Carattere: manca " + mancano);
                 f.atlasPopulationMode = AtlasPopulationMode.Static;
                 f.name = nome;
+                if (riga > 0) { var faccia = f.faceInfo; faccia.lineHeight = faccia.pointSize * riga; f.faceInfo = faccia; }
                 AssetDatabase.CreateAsset(f, Generati + nome + ".asset");
                 f.atlasTexture.name = nome + "_foglio";
                 f.material.name = nome + "_materiale";
@@ -132,12 +133,22 @@ namespace Arrg.Officina
                 AssetDatabase.AddObjectToAsset(f.material, f);
                 return f;
             }
+            // I caratteri delle finestre nella nebbia, con l'interlinea dello stile: Almendra e Alegreya Sans (licenza OFL).
+            const string nebbia = "Assets/Arrg/Bruma/Font/";
+            Fai("Almendra-Regular", "Almendra", nebbia + "Almendra-Regular.ttf", 1.06f);
+            var medio = Fai("AlegreyaSans-Medium", "Alegreya", nebbia + "AlegreyaSans-Medium.ttf", 1.34f);
+            medio.fontWeightTable[7].regularTypeface = Fai("AlegreyaSans-ExtraBold", "AlegreyaForte", nebbia + "AlegreyaSans-ExtraBold.ttf", 1.34f);
+            EditorUtility.SetDirty(medio);
+            if (File.Exists(dove)) { AssetDatabase.SaveAssets(); Foglio(); return; }
             var grosso = Fai("Inter-SemiBold", "CarattereGrosso");
             var normale = Fai("Inter-Regular", "Carattere");
             var pesi = normale.fontWeightTable;
             pesi[7].regularTypeface = grosso;
             EditorUtility.SetDirty(normale);
             AssetDatabase.SaveAssets();
+            Foglio();
+            // Il foglio di stile è stato letto quando i caratteri non c'erano ancora.
+            static void Foglio() => AssetDatabase.ImportAsset("Assets/Arrg/Gioco/Interfaccia/Stile.uss", ImportAssetOptions.ForceUpdate);
         }
 
         static Texture2DArray Strati(string tipo) => AssetDatabase.LoadAssetAtPath<Texture2DArray>("Assets/Immagini/materie_" + tipo + ".png");
@@ -308,6 +319,8 @@ namespace Arrg.Officina
         }
         [MenuItem("Arrg/Compila per PC")] public static void PC() { Prepara(); Compila(BuildTarget.StandaloneWindows64, "Build/PC/Arrg.exe"); }
         /// <summary>Il gioco per PC con il sistema grafico del telefono, per cercare sul PC i difetti che si vedono solo lì.</summary>
+        /// <summary>In una cartella a parte, per provare mentre qualcuno usa la copia buona.</summary>
+        public static void Bozza() { Prepara(); Compila(BuildTarget.StandaloneWindows64, "Build/Bozza/Arrg.exe"); }
         [MenuItem("Arrg/Compila per PC con Vulkan")] public static void Vulkan()
         {
             Prepara();
@@ -374,6 +387,14 @@ namespace Arrg.Officina
 
         void OnPreprocessTexture()
         {
+            if (assetPath.Contains("/Arrg/Bruma/"))
+            {
+                // Sfumature larghe e scure: compresse farebbero vedere i quadretti.
+                var b = (TextureImporter)assetImporter;
+                (b.mipmapEnabled, b.npotScale, b.textureCompression, b.alphaIsTransparency) = (false, TextureImporterNPOTScale.None, TextureImporterCompression.Uncompressed, true);
+                (b.wrapModeU, b.wrapModeV) = (assetPath.Contains("orlo") || assetPath.Contains("nuvole") ? TextureWrapMode.Repeat : TextureWrapMode.Clamp, assetPath.Contains("nuvole") ? TextureWrapMode.Repeat : TextureWrapMode.Clamp);
+                return;
+            }
             if (assetPath.Contains("/Caricamento/")) { Caricamento((TextureImporter)assetImporter); return; }
             if (!assetPath.StartsWith("Assets/Immagini/")) return;
             var t = (TextureImporter)assetImporter;

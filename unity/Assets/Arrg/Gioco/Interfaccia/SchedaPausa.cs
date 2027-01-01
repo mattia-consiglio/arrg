@@ -62,14 +62,14 @@ namespace Arrg.Gioco
         Nodo MenuPausa()
         {
             var isola = Banco.isola != null;
-            return Avviso(T(nonSalvata ? "Non riesco a salvare" : "Pausa", "titolone"),
+            return Bruma("pausa", new[] { T(nonSalvata ? "Non riesco a salvare" : "Pausa", "bruma-titolo"), Filo() }, new[] {
                 nonSalvata ? T(partita.errore + ". Se esci adesso perdi ciò che hai fatto dopo l'ultimo salvataggio.")
                     : partita.errore != null ? T("L'ultimo salvataggio non è riuscito: " + partita.errore)
-                    : T(isola ? "La tua partita è salvata, com'era quando hai aperto le isole di prova." : partita.salvata is System.DateTime q ? $"Partita salvata alle {q:HH:mm:ss}. Il gioco salva da solo." : "Il gioco salva da solo.", "nota"),
-                Bottone(null, "Riprendi", Riprendi, true).Guida("riprendi"),
-                isola ? Bottone(null, "Torna alla partita", partita.LasciaIsola).Guida("torna alla partita")
-                    : Bottone(null, "Impostazioni", () => { pausa = false; Apri(Pannello.Impostazioni); daPausa = true; }).Guida("impostazioni di pausa"),
-                Bottone(null, nonSalvata ? "Esci senza salvare" : "Esci dal gioco", nonSalvata ? Application.Quit : Esci).Guida("esci"));
+                    : T(isola ? "La tua partita è salvata, com'era quando hai aperto le isole di prova." : partita.salvata is System.DateTime q ? $"Partita salvata alle {q:HH:mm:ss}. Il gioco salva da solo." : "Il gioco salva da solo.", "centrato") },
+                D("colonna", Tasto("Riprendi", Riprendi).Guida("riprendi"),
+                    InFila(isola ? Piano("Torna alla partita", partita.LasciaIsola).Guida("torna alla partita")
+                        : Piano("Impostazioni", () => { pausa = false; Apri(Pannello.Impostazioni); daPausa = true; }).Guida("impostazioni di pausa"),
+                        Piano(nonSalvata ? "Esci senza salvare" : "Esci dal gioco", nonSalvata ? Application.Quit : Esci).Guida("esci"))));
         }
     }
 }

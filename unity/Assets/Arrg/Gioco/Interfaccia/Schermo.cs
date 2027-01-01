@@ -61,6 +61,7 @@ namespace Arrg.Gioco
             radice.Add(cornice);
             radice.Add(strato);
             radice.Add(sotto);
+            PreparaBruma();
             sipario.AddToClassList("strato");
             sipario.style.backgroundColor = new Color(.02f, .05f, .08f);
             sipario.pickingMode = PickingMode.Ignore;
@@ -100,6 +101,12 @@ namespace Arrg.Gioco
                 var trovato = mondo.ports.Where(x => gioco.Smuggles(x.id)).SelectMany(x => Smuggling.OffersOf(x).Select(g => (g, x))).FirstOrDefault(x => gioco.OwnPorts.Any(m => m.Buys(x.g)));
                 if (trovato.x != null) s.Porta(trovato.g, trovato.x.id, gioco.OwnPorts.First(m => m.Buys(trovato.g)).id);
             }
+            if (p[0] == "aiuto") aiuto = true;
+            if (p[0] == "nuovo") (s.livelloNuovo, s.livelloResta) = (p.Length > 1 ? int.Parse(p[1]) : 4, 8);
+            if (p[0] == "vittoria") s.vittoria = (1, p.Length > 1, new Tally { seconds = 5400, sunk = 34, beasts = 2, conquered = 9, lost = 3 });
+            if (p[0] == "manca") s.manca = new Bill { cost = 1e7, materials = { (Good.Plank, 12, 3), (Good.Ingot, 8, 0), (Good.Rum, 2, 0), (Good.Cannon, 4, 1) } };
+            if (p[0] == "via") s.lontano = (new Absence { seconds = 187500, worked = 187500, sold = 12480, lost = 2, rebuilt = 1, spent = 900, reached = gioco.NearestPort().id }, 640);
+            if (p[0] == "pausa") pausa = true;
             if (p[0] == "festa") s.ProvaFesta(Missions.All[p.Length > 1 ? int.Parse(p[1]) : 0].id);
             if (p[0] == "impostazioni") avanzate = p.Length > 1;
             if (p[0] == "debug") { partita.scelte.debug = Banco.inProva = true; sezioneDebug = p.Length > 1 ? p[1] : null; }
@@ -159,6 +166,7 @@ namespace Arrg.Gioco
             FaiVolare(Time.unscaledDeltaTime);
             Ui.Anima();
             Racconta(Time.unscaledDeltaTime);
+            MuoviBruma(scala);
             var scuro = (float)(gioco.ambush?.Shade ?? 0);
             sipario.style.opacity = scuro;
             sipario.style.display = scuro > .002f ? DisplayStyle.Flex : DisplayStyle.None;
@@ -168,7 +176,9 @@ namespace Arrg.Gioco
             if (resta > 0) return;
             resta = Ogni;
             Riquadri(scala);
+            chiesta = null;
             Ui.Applica(sotto, Tutto());
+            ScriviBruma();
         }
 
         /// <summary>Dove ci sono riquadri e pulsanti: lì sotto una scritta del mare non si leggerebbe, e un segno non si vedrebbe.</summary>
@@ -218,7 +228,12 @@ namespace Arrg.Gioco
             if (Banco.isola != null) return pausa ? PannelloIsola().Append(MenuPausa()).ToArray() : PannelloIsola();
             // Durante una scena si guarda soltanto: restano le battute e, per chi l'ha già vista, il modo di saltarla.
             if (gioco.ambush != null)
-                return new[] { s.dialogo != null ? Conversazione() : null, gioco.ambush.CanSkip && giaVista ? D("salta", Bottone("sails", "Salta", () => { s.dialogo = null; gioco.SkipAmbush(); })) : null, pausa ? MenuPausa() : null };
+            {
+                var salta = gioco.ambush.CanSkip && giaVista ? D("salta", Bottone("sails", "Salta", () => { s.dialogo = null; gioco.SkipAmbush(); })) : null;
+                // Le battute coprono tutto lo schermo e prendono ogni tocco: "Salta" deve stare sopra di loro.
+                if (s.dialogo != null) Conversazione(salta?.Stile(e => e.top = 8 + bordi.z / brumaK));
+                return new[] { s.dialogo == null ? salta : null, pausa ? MenuPausa() : null };
+            }
             var io = gioco.Player;
             var mio = gioco.Port;
             if (aperto == Pannello.Porto && (luogo == null || mondo.PortBy(luogo)?.owner != Owner.Player) || (aperto == Pannello.Nave || aperto == Pannello.Munizioni) && io == null) Chiudi();
@@ -529,7 +544,6 @@ namespace Arrg.Gioco
 
         // --- Avvisi grandi ---
 
-        Nodo Avviso(params Nodo[] dentro) => TuttoSchermo(D("velo blocca", D("avviso-grande foglio", dentro)));
 
         /// <summary>Un velo copre lo schermo intero, anche sotto la barra di sistema e la fotocamera. Ciò che ci sta dentro resta dove si può toccare.</summary>
         Nodo TuttoSchermo(Nodo n) => n.Stile(e =>
@@ -540,50 +554,61 @@ namespace Arrg.Gioco
         /// <summary>Quanto manca, a sinistra, a destra, in alto e in basso, tra la parte libera e il bordo dello schermo.</summary>
         Vector4 bordi;
 
-        Nodo Aiuto() => Avviso(
-            T("Arrg", "titolone"),
+        Nodo Aiuto() => Bruma("aiuto", new[] { T("Arrg", "bruma-titolo"), Filo() }, new[] {
             T("Tocca il mare per navigare, un porto per attraccare."),
             T("Tocca una nave per sceglierla. Doppio tocco: attacca un nemico, segue un tuo mercantile."),
             T("Affonda navi per salire di livello. Spendi l'oro nel negozio del tuo porto."),
             T("Per conquistare un porto batti torri e difensori, poi tocca Conquista."),
-            T("Trascina per spostare la vista, due dita per lo zoom."),
-            Bottone(null, "Salpa", () => { aiuto = false; if (!Opzioni.Ha("robot")) PlayerPrefs.SetInt("aiuto", 1); }, true).Guida("salpa"));
+            T("Trascina per spostare la vista, due dita per lo zoom.") },
+            Tasto("Salpa", () => { aiuto = false; if (!Opzioni.Ha("robot")) PlayerPrefs.SetInt("aiuto", 1); }).Guida("salpa"));
 
-        Nodo NuovoLivello(int livello)
-        {
-            var nuove = Data.Abilities.Where(a => a.level == livello);
-            return D("nuovo-livello", D("blocca foglio colonna centro", T("Sei salito al livello"), T(livello.ToString(), "titolone"),
-                Tutti(nuove.Select(a => T($"Nuova abilità, {a.name}: {a.effect.ToLower()}", "piccolo"))),
-                livello == Data.LearningLevel + 1 ? T("Da ora, quando recuperi il tuo carico, sale a bordo solo ciò che entra nella stiva", "piccolo") : null,
-                Bottone("star", Progress.FreePoints(Nave) == 1 ? "Hai 1 punto da assegnare" : $"Hai {Progress.FreePoints(Nave)} punti da assegnare", () => { s.livelloNuovo = null; Apri(Pannello.Nave); }, true).Guida("punti nuovi")));
-        }
+        Nodo NuovoLivello(int livello) => Bruma("livello" + livello,
+            new[] { T("Sei salito al livello", "bruma-riga"), T(livello.ToString(), "bruma-titolo enorme"), Filo() },
+            Data.Abilities.Where(a => a.level == livello).Select(a => T($"Nuova abilità, {a.name}: {a.effect.ToLower()}", "centrato"))
+                .Append(livello == Data.LearningLevel + 1 ? T("Da ora, quando recuperi il tuo carico, sale a bordo solo ciò che entra nella stiva", "centrato") : null).ToArray(),
+            Tasto(Progress.FreePoints(Nave) == 1 ? "Assegna il punto" : $"Assegna {Progress.FreePoints(Nave)} punti", () => { s.livelloNuovo = null; Apri(Pannello.Nave); }).Guida("punti nuovi"), velo: false);
 
         Nodo Vittoria()
         {
             var (numero, finale, conto) = s.vittoria.Value;
             var mare = Seas.Of(numero);
             var minuti = conto.seconds / 60;
-            return Avviso(
-                D("riga centro", I("crown", 40), T(finale ? "I sette mari sono tuoi" : $"{mare.name} è tuo", "titolone")),
+            return Bruma("vittoria", new[] { D("riga centro", I("crown", 44)), T(finale ? "I sette mari sono tuoi" : $"{Grande(mare.name)} è tuo", "bruma-titolo"), Filo() }, new[] {
                 T($"{Grande(mare.admiral)} è in fondo al mare. " + (finale
                     ? "La campagna finisce qui, il tuo impero no: oltre le mura ci sono i mari ignoti, ognuno con una regola diversa e una merce che altrove non esiste."
                     : $"I varchi verso il {Seas.Of(numero + 1).name} si stanno aprendo, e di là un porto amico ti aspetta.")),
                 finale ? D("fatti", Fatto_("map", "In mare per", minuti < 90 ? $"{minuti:0} minuti" : $"{Math.Floor(minuti / 60):0} ore e {minuti % 60:0} minuti"), Fatto_("attack", "Navi affondate", conto.sunk.ToString()),
-                    Fatto_("danger", "Mostri battuti", conto.beasts.ToString()), Fatto_("port", "Porti conquistati", conto.conquered.ToString()), Fatto_("ship", "Volte che ti hanno affondato", conto.lost.ToString())) : null,
-                Bottone(null, "Continua", () => s.vittoria = null, true));
+                    Fatto_("danger", "Mostri battuti", conto.beasts.ToString()), Fatto_("port", "Porti conquistati", conto.conquered.ToString()), Fatto_("ship", "Volte che ti hanno affondato", conto.lost.ToString())) : null },
+                Tasto("Continua", () => s.vittoria = null));
+        }
+
+        /// <summary>Quanto tempo è passato, con il verbo che si accorda alla prima parola.</summary>
+        static (string verbo, string tempo) Passato(double secondi)
+        {
+            var minuti = (int)Math.Round(secondi / 60);
+            if (minuti < 2) return ("sono passati", "meno di 2 minuti");
+            string Minuti(int n) => n == 1 ? "un minuto" : $"{n} minuti";
+            string Ore(int n) => n == 1 ? "un'ora" : $"{n} ore";
+            if (minuti < 60) return ("sono passati", Minuti(minuti));
+            int ore = minuti / 60, resto = minuti % 60;
+            if (ore < 24) return (ore == 1 ? "è passata" : "sono passate", Ore(ore) + (resto > 0 ? " e " + Minuti(resto) : ""));
+            ore = (int)Math.Round(secondi / 3600);
+            int giorni = ore / 24;
+            return (giorni == 1 ? "è passato" : "sono passati", (giorni == 1 ? "un giorno" : $"{giorni} giorni") + (ore % 24 > 0 ? " e " + Ore(ore % 24) : ""));
         }
 
         Nodo Lontano()
         {
             var (via, casse) = s.lontano.Value;
-            var minuti = Math.Round(via.seconds / 60);
-            var passati = minuti < 2 ? "Sono passati meno di 2 minuti" : minuti < 90 ? $"Sono passati {minuti:0} minuti" : minuti < 2880 ? $"Sono passate {Math.Round(minuti / 60):0} ore" : $"Sono passati {Math.Round(minuti / 1440):0} giorni";
-            var quale = via.battle ? " Chi ti stava attaccando è rimasto fermo: si riparte da dove eri." : via.reached is int p ? $" La tua nave è arrivata a {s.NomePorto(p)}." : via.sailed ? " La tua nave è andata avanti sulla sua rotta." : "";
-            return Avviso(T(via.battle ? "La battaglia riprende" : "Mentre eri via", "titolone"),
-                T($"{passati}{(via.seconds > via.worked ? $", e i porti hanno lavorato per {Math.Round(via.worked / 86400):0} giorni" : "")}.{quale}"),
-                D("fatti", via.sold >= 1 ? Fatto_("route", "Portato dalle rotte, già tuo", "+" + Soldi(via.sold)) : null, Fatto_("port", "Nelle casse dei porti, da ritirare", Soldi(casse)),
-                    via.lost > 0 ? Fatto_("sails", via.rebuilt > 0 ? $"Mercantili affondati, e {via.rebuilt} navi rifatte per {Prezzo(via.spent)} d'oro" : "Mercantili affondati", Intero(via.lost)) : null),
-                Bottone(null, via.battle ? "Riprendi la battaglia" : "Continua", Tornato, true).Guida("tornato"));
+            var (verbo, tempo) = Passato(via.seconds);
+            return Bruma("lontano", new[] { T($"Mentre eri via {verbo}", "bruma-riga"), T(tempo, "bruma-titolo tempo"), Filo() }, new[] {
+                via.sold >= 1 ? Moneta("+" + Prezzo(via.sold)) : null,
+                via.sold >= 1 ? T("portato dalle rotte, già tuo", "centrato") : null,
+                casse >= 1 ? D("bruma-merci", D("bruma-merce", I("port", 32), T($"<b>{Prezzo(Math.Floor(casse))}</b> d'oro da ritirare nei porti"))) : null,
+                via.seconds > via.worked ? T($"I porti hanno lavorato per {Math.Round(via.worked / 86400):0} giorni.", "centrato") : null,
+                via.battle ? T("Chi ti stava attaccando è rimasto fermo: si riparte da dove eri.", "centrato") : via.reached is int p ? T($"La tua nave è arrivata a {s.NomePorto(p)}.", "centrato") : via.sailed ? T("La tua nave è andata avanti sulla sua rotta.", "centrato") : null,
+                via.lost > 0 ? Notizia("sails", (via.lost == 1 ? "Un mercantile è affondato" : $"{via.lost:0} mercantili affondati") + (via.rebuilt > 0 ? $". Navi rifatte: {via.rebuilt}, per {Prezzo(via.spent)} d'oro." : ".")) : null },
+                Tasto(via.battle ? "Riprendi la battaglia" : "Continua", Tornato).Guida("tornato"));
         }
 
         static Nodo Fatto_(string icona, string nome, string valore) => D("riga fatto", I(icona, 24), T(nome, "cresce"), T(valore, "forte"));
@@ -636,15 +661,14 @@ namespace Arrg.Gioco
         {
             var conto = s.manca;
             var mancano = conto.materials.Where(m => m.have < m.need).ToList();
-            return TuttoSchermo(D("velo blocca", Scheda(mancano.Count > 0 ? "Non hai questi materiali" : "Non hai abbastanza oro", () => s.manca = null, null, Tutti(),
-                Tutti(mancano.Select(m =>
+            return Bruma("manca", new[] { T(mancano.Count > 0 ? "Ti mancano dei materiali" : "Non hai abbastanza oro", "bruma-titolo"), Filo() }, mancano.Select(m =>
                 {
                     var (testo, ricerca) = Dove(m.good);
                     var livello = Data.Of(m.good).level;
-                    return D("voce", I(Ic(m.good), 40), Nome($"{Data.Of(m.good).name}  <color=#a02c1c>{m.have:0} di {m.need:0}</color>", testo + "." + (livello > Nave.level ? $" La lavorazione si costruisce dal livello {livello}." : "")),
-                        ricerca == null ? null : Bottone("search", "Trova", () => { s.manca = null; Chiudi(); s.Cerca(ricerca); s.mancante = m.good; }, true).Guida("manca trova"));
-                })),
-                Nave.gold < conto.cost ? D("voce", I("gold", 40), Nome($"Oro  <color=#a02c1c>{Soldi(Nave.gold)} di {Prezzo(conto.cost)}</color>", "Lo portano le rotte, le merci vendute e le navi affondate.")) : null)));
+                    return D("bruma-voce", I(Ic(m.good), 40), Nome($"{Data.Of(m.good).name}  <color=#ffb08f>{m.have:0} di {m.need:0}</color>", testo + "." + (livello > Nave.level ? $" La lavorazione si costruisce dal livello {livello}." : "")),
+                        ricerca == null ? null : B("bruma-piano", () => { s.manca = null; Chiudi(); s.Cerca(ricerca); s.mancante = m.good; }, T("Trova")).Guida("manca trova")).Chiave("manca" + m.good);
+                }).Append(Nave.gold < conto.cost ? D("bruma-voce", I("gold", 40), Nome($"Oro  <color=#ffb08f>{Soldi(Nave.gold)} di {Prezzo(conto.cost)}</color>", "Lo portano le rotte, le merci vendute e le navi affondate.")) : null).ToArray(),
+                Tasto("Ho capito", () => s.manca = null).Guida("chiudi"));
         }
 
         (string testo, Ricerca ricerca) Dove(Good g)

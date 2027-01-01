@@ -263,7 +263,7 @@ namespace Arrg.Gioco
             gioco.stageSpread = Screen.height > Screen.width ? 1.35 : 1;
             var scena = gioco.ambush;
             if (scena == null) { if (inScena) { inScena = false; vista.Libera(); } return; }
-            if (!inScena && scena.part == Ambush.Part.Sight) PlayerPrefs.SetInt("incontro", 1);
+            if (!inScena && !Opzioni.DiProva && scena.part == Ambush.Part.Sight) PlayerPrefs.SetInt("incontro", 1);
             inScena = true;
             var io = gioco.Player;
             var lui = gioco.world.ShipBy(scena.foe);

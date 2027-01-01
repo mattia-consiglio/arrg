@@ -43,7 +43,7 @@ namespace Arrg.Gioco
         {
             var trovati = new List<string>();
             var cose = new List<(VisualElement chi, Rect dove, string nome, VisualElement piano)>();
-            foreach (var e in sotto.Query<VisualElement>().ToList())
+            foreach (var e in (mostrata != null && !esce ? bruma : sotto).Query<VisualElement>().ToList())
             {
                 if (e is ScrollView || e.GetFirstAncestorOfType<Scroller>() != null || !SiVede(e)) continue;
                 var r = e.worldBound;
@@ -70,7 +70,7 @@ namespace Arrg.Gioco
                 else continue;
                 if (nome == "\"!\"") continue; // il bollino sta apposta a cavallo del bordo
                 // Fuori dal riquadro che la contiene, o tagliata ai lati da un pannello che scorre.
-                for (var p = e.parent; p != null && p != sotto; p = p.parent)
+                for (var p = e.parent; p != null && p != sotto && p != bruma; p = p.parent)
                 {
                     var scorre = p.ClassListContains("unity-scroll-view__content-viewport");
                     var riquadro = p.ClassListContains("pulsante") || p.ClassListContains("voce") || p.ClassListContains("riquadro") || p.ClassListContains("ricetta") || p.ClassListContains("dose") || p.ClassListContains("scheda") || p.ClassListContains("testata");

@@ -182,6 +182,7 @@ namespace Arrg.Gioco
                     g.missions.log.met.Add("affonda");
                     partita.scelta = n.id;
                 }
+                else if (p[0] == "scheda") mio.Prova(p[1]);
                 else if (p[0] == "dialogo") // una conversazione da un file: ogni riga "sinistra|nome|testo"
                     partita.sessione.dialogo = new Dialogo(System.Array.ConvertAll(File.ReadAllLines(p[1]), r => { var c = r.Split('|'); return new Battuta(c[2], c[1], c[1].ToLower(), c[0] == "destra"); }));
                 else if (p[0] == "ora") partita.gioco.SetHour(N(p[1]));

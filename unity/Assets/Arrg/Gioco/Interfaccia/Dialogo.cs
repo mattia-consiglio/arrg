@@ -80,7 +80,12 @@ namespace Arrg.Gioco
         static Texture2D Ritratto(string chi)
         {
             chi ??= "sagoma";
-            if (!ritratti.TryGetValue(chi, out var t)) ritratti[chi] = t = Resources.Load<Texture2D>("Ritratti/" + chi);
+            if (!ritratti.TryGetValue(chi, out var t))
+            {
+                ritratti[chi] = t = Resources.Load<Texture2D>("Ritratti/" + chi);
+                // Altrimenti il bordo in basso, pieno, si rivede come una riga in cima.
+                if (t != null) t.wrapMode = TextureWrapMode.Clamp;
+            }
             return t != null || chi == "sagoma" ? t : Ritratto("sagoma");
         }
 
@@ -100,7 +105,7 @@ namespace Arrg.Gioco
         {
             if (s.dialogo == null) { battuta = null; return; }
             if (!pausa) s.dialogo.Avanza(dt);
-            if (battuta?.panel == null) battuta = sotto.Q<Label>(className: "battuta");
+            if (battuta?.panel == null) battuta = brumaTesti.Q<Label>(className: "battuta");
             if (battuta != null) battuta.text = s.dialogo.Scritto;
         }
 
@@ -110,7 +115,21 @@ namespace Arrg.Gioco
             resta = 0;
         }
 
-        Nodo Conversazione()
+        /// <summary>La linea sotto il nome: parte dal lato di chi parla e svanisce.</summary>
+        static Nodo FiloDa(bool destra) => Disegno("bruma-filo-nome", x =>
+        {
+            float w = x.visualElement.contentRect.width, h = x.visualElement.contentRect.height;
+            if (!(w > 1) || !(h > .5f)) return;
+            Color pieno = Tinte.Hex(0xffc766), vuoto = pieno;
+            vuoto.a = 0;
+            float a = destra ? w * .22f : 0, b = destra ? w : w * .78f;
+            var m = x.Allocate(4, 6);
+            void V(float p, float q, Color c) => m.SetNextVertex(new Vertex { position = new Vector3(p, q, Vertex.nearZ), tint = c });
+            V(a, 0, destra ? vuoto : pieno); V(b, 0, destra ? pieno : vuoto); V(b, h, destra ? pieno : vuoto); V(a, h, destra ? vuoto : pieno);
+            foreach (var i in new ushort[] { 0, 1, 2, 0, 2, 3 }) m.SetNextIndex(i);
+        });
+
+        Nodo Conversazione(Nodo lato = null)
         {
             var d = s.dialogo;
             var ora = d.Ora;
@@ -126,9 +145,13 @@ namespace Arrg.Gioco
                     e.scale = new Scale(new Vector3(destra && apposta == null ? -1 : 1, 1, 1));
                 });
             }
-            return B(gioco.ambush != null ? "dialogo scena" : "dialogo", ToccaDialogo, Persona(false), Persona(true),
-                D("parole foglio", ora.nome == null ? null : T(ora.nome, ora.destra ? "chi-parla a-destra" : "chi-parla"), T(d.Scritto, "battuta"),
-                    T(!d.Intero ? " " : d.Ultima ? "Tocca per chiudere" : "Tocca per continuare", "avanti"))).Guida("capito");
+            // Tutto lo schermo fa andare avanti. Durante una scena il gioco dietro resta chiaro.
+            var tocco = B("bruma-tocco", ToccaDialogo, Persona(false), Persona(true)).Guida("capito");
+            return Bruma("dialogo", new[] { ora.nome == null ? null : T(ora.nome, ora.destra ? "bruma-nome a-destra" : "bruma-nome"), ora.nome == null ? null : FiloDa(ora.destra), T(d.Scritto, "battuta"), D("bruma-avanti").Vivo(e =>
+            {
+                e.style.visibility = s.dialogo != null && s.dialogo.Intero ? Visibility.Visible : Visibility.Hidden;
+                e.style.scale = new Scale(Vector3.one * (1.07f - .07f * Mathf.Cos(Time.unscaledTime * 2 * Mathf.PI / 1.4f)));
+            }) }, null, null, Tutti(tocco, lato), gioco.ambush == null, true);
         }
     }
 }

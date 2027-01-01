@@ -38,7 +38,8 @@ namespace Arrg.Gioco
         public sealed class Riga { public int id; public string icona, nome; public double quanto; public bool piena; public float resta; }
         public readonly List<Riga> bottino = new List<Riga>();
         public string messaggio;
-        float messaggioResta, livelloResta;
+        float messaggioResta;
+        internal float livelloResta;
         int righe;
         public int? livelloNuovo;
         public (int mare, bool finale, Tally conto)? vittoria;
