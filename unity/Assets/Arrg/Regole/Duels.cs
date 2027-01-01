@@ -472,6 +472,9 @@ namespace Arrg.Regole
             if (ship.side == 0) ship.side = NearSide(ship, target);
             if (ship.swinging) { if (Math.Abs(M.AngleDelta(ship.heading, bearing - ship.side * M.PI / 2)) < 0.7) ship.swinging = false; }
             else if (Math.Sign(seen) != ship.side && Math.Abs(seen) > Crossed && Math.Abs(seen) < M.PI - Crossed) ship.side = -ship.side;
+            // Chi non riesce ad arrivare, perché altre navi gli stanno davanti, si ferma dov'è.
+            if (M.Distance(ship.bound, goal) > 3) (ship.bound, ship.under) = (goal, 0);
+            else if ((ship.under += dt) > (ship.id == world.playerId ? 24 : 14) && ship.spot != null && M.Distance(ship, goal) > 2) ship.spot = goal = ship;
             var left = M.Distance(ship, goal);
             var next = goal;
             double speedCap = double.PositiveInfinity, far = 0;

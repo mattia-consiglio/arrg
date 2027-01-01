@@ -158,6 +158,9 @@ namespace Arrg.Regole
         /// <summary>Dove sta andando mentre combatte, e dov'era il bersaglio quando lo ha deciso.</summary>
         public Pt? spot;
         public Pt seen;
+        /// <summary>La meta verso cui si sta spostando, e da quanti secondi.</summary>
+        public Pt bound;
+        public double under;
         /// <summary>Tiene il fianco verso il bersaglio; insegue chi scappa; la meta l'ha scelta il giocatore; meta appena data; sta cambiando fianco.</summary>
         public bool latched, pursuit, chosen, fresh, swinging;
         public Assault assault;
