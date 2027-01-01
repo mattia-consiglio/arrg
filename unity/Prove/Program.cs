@@ -29,6 +29,7 @@ namespace Prove
             else if (args.Length >= 1 && args[0] == "assenza") AssenzaProva.Run();
             else if (args.Length >= 1 && args[0] == "affonda") AffondaProva.Run();
             else if (args.Length >= 1 && args[0] == "sacco") SaccoProva.Run();
+            else if (args.Length >= 1 && args[0] == "ricerca") RicercaProva.Run();
             else if (args.Length >= 1 && args[0] == "assi") AssiProva.Run(args.Length > 1 ? args[1] : null);
             else if (args.Length >= 1 && args[0] == "punti") PuntiProva.Run();
             else if (args.Length >= 1 && args[0] == "livelli") LivelliProva.Run();

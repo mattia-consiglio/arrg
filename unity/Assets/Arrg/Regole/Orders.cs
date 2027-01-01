@@ -839,6 +839,7 @@ namespace Arrg.Regole
             {
                 ship.xp -= Progress.XpToNext(ship.level);
                 ship.level++;
+                if (ship.id == world.playerId) study.Reach(ship.level);
                 world.events.Add(new GameEvent(EventType.LevelUp) { level = ship.level });
             }
         }
@@ -918,12 +919,16 @@ namespace Arrg.Regole
             player.hp = Math.Min(maxHp, player.hp + maxHp * dt);
         }
 
+        /// <summary>Studia il prossimo livello di una ricerca.</summary>
+        public bool Learn(string id) => Captain is Ship ship && study.Learn(id, ship.level);
+
         /// <summary>Porta la nave a un livello, con i punti già distribuiti e liberi da spostare.</summary>
         public bool SetLevel(int level)
         {
             var player = Player;
             if (player == null) return false;
             player.level = level;
+            study.Reach(level);
             player.xp = 0;
             player.points = Data.PointsFor(player.category, level);
             player.freeRespec = true;

@@ -26,6 +26,8 @@ namespace Arrg.Regole
         public List<SavedGuard> guards = new List<SavedGuard>();
         /// <summary>Null nelle partite di prima delle missioni.</summary>
         public MissionLog missions;
+        /// <summary>Null nelle partite di prima della ricerca: si contano i livelli che la nave ha già.</summary>
+        public Study study;
         /// <summary>Il contrabbando: i porti nemici con cui si è trattato, e quelli conquistati dove ci si ricorda del giocatore.</summary>
         public List<SavedContact> contacts = new List<SavedContact>();
         /// <summary>Falso nelle partite di prima delle munizioni: allora le palle non finivano mai, e si parte con una scorta.</summary>

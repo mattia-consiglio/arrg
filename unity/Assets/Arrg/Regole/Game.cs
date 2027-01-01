@@ -92,6 +92,9 @@ namespace Arrg.Regole
         /// <summary>La versione delle regole delle isole con cui è nata questa partita.</summary>
         public readonly int isles;
 
+        /// <summary>La ricerca: Scoperte e albero.</summary>
+        public readonly Study study;
+
         /// <summary>Una partita appena cominciata, in un altro mondo, con le missioni di questa già fatte e i premi già presi.</summary>
         public SavedGame Afresh(long seed)
         {
@@ -105,6 +108,8 @@ namespace Arrg.Regole
             this.trial = trial;
             Now = now ?? RealTime;
             missions = new Missions(this);
+            study = saved?.study?.Copy() ?? new Study();
+            study.Reach(saved?.player?.level ?? 1);
             map = saved?.map ?? seed;
             isles = saved?.isles ?? Island.NewestRules;
             world = new World { time = saved?.time ?? 0, seed = seed, bounds = Chart.BoundsOf(1), tally = saved?.tally.Copy() ?? new Tally() };
@@ -244,7 +249,7 @@ namespace Arrg.Regole
         public SavedGame Save()
         {
             var ship = Captain;
-            var saved = new SavedGame { wreck = world.barrels.FindAll(b => b.own), map = map, isles = isles, time = world.time, tally = world.tally.Copy(), seas = new List<SavedSea>(), missions = missions.log.Copy(), armed = true };
+            var saved = new SavedGame { wreck = world.barrels.FindAll(b => b.own), map = map, isles = isles, time = world.time, tally = world.tally.Copy(), seas = new List<SavedSea>(), missions = missions.log.Copy(), study = study.Copy(), armed = true };
             saved.battle = BattleNow();
             if (escorting != null) saved.escorting = world.routes.FindIndex(r => r.shipId == escorting);
             foreach (var sea in world.seas)
