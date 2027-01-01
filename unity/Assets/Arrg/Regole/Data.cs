@@ -285,10 +285,11 @@ namespace Arrg.Regole
         static readonly int[] noGear = new int[4];
         public static ShipStats StatsFor(Ship ship) => StatsFor(ship, ship.points);
         /// <summary>Come sarebbe la nave con altri punti.</summary>
-        public static ShipStats StatsFor(Ship ship, StatPoints points) => StatsFor(ship.category, ship.level, points, ship.gear, ship.mood, ship.cargo, ship.boundless, ship.ammo);
+        public static ShipStats StatsFor(Ship ship, StatPoints points) => StatsFor(ship.category, ship.level, points, ship.gear, ship.mood, ship.cargo, ship.boundless, ship.ammo, ship.boon);
         /// <summary>`cargo`: ciò che ha a bordo. Più pesa, più la nave è lenta. Con null si conta vuota.</summary>
-        public static ShipStats StatsFor(Category category, int level, StatPoints points, int[] gear = null, double mood = 50, Goods cargo = null, bool boundless = false, Good? ammo = null)
+        public static ShipStats StatsFor(Category category, int level, StatPoints points, int[] gear = null, double mood = 50, Goods cargo = null, bool boundless = false, Good? ammo = null, Boon boon = null)
         {
+            boon ??= Boon.None;
             gear ??= noGear;
             var spirit = MoodFactor(mood);
             var info = Of(category);
@@ -298,17 +299,17 @@ namespace Arrg.Regole
             var battery = 2 + level / 3;
             var cannons = category == Category.Tower ? battery : CannonsOf(category, level);
             var range = 22.5 + Math.Min(level, 10) * 1.5;
-            double room = 20 + points.hold * 10;
+            double room = boon.hold == 1 ? 20 + points.hold * 10 : M.Round((20 + points.hold * 10) * boon.hold);
             return new ShipStats
             {
-                maxHp = M.Round((60 + points.life * 14) * GearBonus(GearId.Hull, gear[0]) * GearBonus(GearId.Armour, gear[3]) * (beast?.tough ?? info.tough)),
-                damage = (4 + points.attack) * GearBonus(GearId.Guns, gear[1]) * shot.damage * (battery * (beast?.might ?? 1) / (beast?.shots ?? cannons)),
+                maxHp = M.Round((60 + points.life * 14) * GearBonus(GearId.Hull, gear[0]) * GearBonus(GearId.Armour, gear[3]) * (beast?.tough ?? info.tough) * boon.life),
+                damage = (4 + points.attack) * GearBonus(GearId.Guns, gear[1]) * shot.damage * (battery * (beast?.might ?? 1) / (beast?.shots ?? cannons)) * boon.damage,
                 cannons = beast?.shots ?? cannons,
                 hold = boundless ? EndlessHold : room,
-                speed = (8.65 + Math.Min(level, 10) * 0.1) * info.speed * GearBonus(GearId.Sails, gear[2]) * spirit * (cargo != null && beast == null ? UnderLoad(WeightOf(cargo) / room) : 1),
-                range = (range * (beast?.reach ?? 1) + (category == Category.Tower ? 6 : 0)) * shot.range,
+                speed = (8.65 + Math.Min(level, 10) * 0.1) * info.speed * GearBonus(GearId.Sails, gear[2]) * spirit * (cargo != null && beast == null ? UnderLoad(WeightOf(cargo) / room) : 1) * boon.speed,
+                range = (range * (beast?.reach ?? 1) + (category == Category.Tower ? 6 : 0)) * shot.range * boon.range,
                 radius = RadiusOf(category, level),
-                reload = 2.6 / spirit,
+                reload = 2.6 / spirit / boon.rate,
             };
         }
 

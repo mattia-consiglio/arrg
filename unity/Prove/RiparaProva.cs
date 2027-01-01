@@ -52,10 +52,10 @@ static class RiparaProva
             Dice("   e torna a seguire, armata", nave.post?.kind == PostKind.Follow && nave.cargo[Good.Ball] > 0 && g.world.laid.Count == 0);
             // Posto preso nel frattempo.
             g.Wreck();
-            for (var i = 0; i < Data.FollowLimit(6); i++) g.Enlist(Category.Bomb, 1);
+            for (var i = 0; i < g.FollowLimit; i++) g.Enlist(Category.Bomb, 1);
             Dice("   se il posto è preso difende il porto", g.Mend(nave.id) && nave.post.kind == PostKind.Guard && nave.post.id == l.portId, nave.post.kind.ToString());
             g.Wreck();
-            Dice("   tutte insieme", g.world.laid.Count == 1 + Data.FollowLimit(6) && g.MendAll() == 1 + Data.FollowLimit(6) && g.world.laid.Count == 0);
+            Dice("   tutte insieme", g.world.laid.Count == 1 + g.FollowLimit && g.MendAll() == 1 + g.FollowLimit && g.world.laid.Count == 0);
             g.Wreck();
             oro = g.Player.gold;
             Dice("   si vende a metà", g.SellLaid(nave.id) && g.Player.gold - oro == Math.Round(Progress.ShipWorth(Category.Ward, 6) / 2, MidpointRounding.AwayFromZero), $"{g.Player.gold - oro}");

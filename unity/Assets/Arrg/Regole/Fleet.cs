@@ -154,7 +154,7 @@ namespace Arrg.Regole
             if (route.planKey == key) return route.plan;
 
             // Si conta a stiva piena ogni tratto con merce a bordo: quanta ce ne sarà davvero non si sa.
-            var light = ship != null ? Data.StatsFor(ship.category, ship.level, ship.points, ship.gear, ship.mood).speed : Data.StatsFor(Category.Cargo, level, default).speed;
+            var light = ship != null ? Data.StatsFor(ship.category, ship.level, ship.points, ship.gear, ship.mood, boon: ship.boon).speed : Data.StatsFor(Category.Cargo, level, default).speed;
             var stops = route.stops;
             var berths = stops.Select(s => Berth(portOf(s.portId), route)).ToList();
             var legs = stops.Select((stop, i) => Chain(berths[i], stop.via.Append(berths[(i + 1) % berths.Count]))).ToList();

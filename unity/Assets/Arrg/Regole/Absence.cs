@@ -75,7 +75,7 @@ namespace Arrg.Regole
             world.time = start + (report.battle ? Math.Ceiling(seconds / Monsters.Day) * Monsters.Day : seconds);
             foreach (var r in world.respawns) r.left -= seconds;
             foreach (var l in world.lairs) if (l.shipId == null) l.left -= seconds;
-            foreach (var port in world.ports) port.pace = Seas.PaceIn(world.time, world.seas[port.sea - 1].Rule);
+            foreach (var port in world.ports) port.pace = PaceOf(port, world.time);
             var lead = world.ShipBy(escorting);
             if (lead != null && player != null && !report.battle)
             {

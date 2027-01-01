@@ -184,7 +184,7 @@ namespace Arrg.Regole
             }
             if (g.battle != null) json.fields["battle"] = BattleOf(g.battle);
             if (g.study != null)
-                json.fields["study"] = Json.Map(("points", Json.Of(g.study.points)), ("reached", Json.Of(g.study.reached)), ("levels", Json.Map(g.study.levels.Select(l => (l.Key, Json.Of(l.Value))).ToArray())));
+                json.fields["study"] = Json.Map(("points", Json.Of(g.study.points)), ("reached", Json.Of(g.study.reached)), ("granted", Json.Of(g.study.granted)), ("hounds", Json.Of(g.study.hounds)), ("levels", Json.Map(g.study.levels.Select(l => (l.Key, Json.Of(l.Value))).ToArray())));
             if (g.wreck.Count > 0)
                 json.fields["wreck"] = Json.List(g.wreck.Select(b => Json.Map(("x", Json.Of(b.x)), ("z", Json.Of(b.z)), ("life", Json.Of(b.life)), ("gold", Json.Of(b.gold)), ("good", Id(b.good)), ("amount", Json.Of(b.amount)), ("lesson", Json.Of(b.lesson)))));
             return json;
@@ -259,7 +259,7 @@ namespace Arrg.Regole
             var s_ = save["study"];
             if (!s_.IsNull)
             {
-                game.study = new Study { points = Math.Max(0, s_["points"].Number()), reached = Math.Max(1, s_["reached"].Int(1)) };
+                game.study = new Study { points = Math.Max(0, s_["points"].Number()), reached = Math.Max(1, s_["reached"].Int(1)), granted = s_["granted"].Flag, hounds = s_["hounds"].IsNull || s_["hounds"].Flag };
                 foreach (var pair in s_["levels"].fields ?? new Dictionary<string, Json>()) game.study.levels[pair.Key] = Math.Max(0, pair.Value.Int());
             }
             foreach (var c in save["contacts"].Items)

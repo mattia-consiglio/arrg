@@ -196,10 +196,10 @@ namespace Arrg.Regole
         /// <summary>Secondi tra una correzione di rotta e l'altra.</summary>
         const double Replan = 0.4;
         /// <summary>Rispetto al capofila, di lato e in avanti: i vascelli davanti, le bombarde dietro.</summary>
-        static readonly (double, double)[] front = { (-13, 13), (13, 13), (0, 23), (-23, 4), (23, 4) };
-        static readonly (double, double)[] rear = { (-12, -15), (12, -15), (0, -25), (-23, -8), (23, -8) };
+        static readonly (double, double)[] front = { (-13, 13), (13, 13), (0, 23), (-23, 4), (23, 4), (0, 36) };
+        static readonly (double, double)[] rear = { (-12, -15), (12, -15), (0, -25), (-23, -8), (23, -8), (0, -38) };
         /// <summary>Davanti al molo, dove non intralciano chi entra.</summary>
-        static readonly (double, double)[] harbour = { (-25, 20), (25, 20), (0, 33) };
+        static readonly (double, double)[] harbour = { (-25, 20), (25, 20), (0, 33), (-25, 36), (25, 36) };
 
         readonly Game game;
         public Squadron(Game game) { this.game = game; }
@@ -210,7 +210,7 @@ namespace Arrg.Regole
 
         /// <summary>Posti per un ordine, occupati e in tutto.</summary>
         public (int used, int most) Room(Post post) =>
-            (Mates(post).Count, post.kind == PostKind.Follow ? Data.FollowLimit(game.Player?.level ?? 1) : post.kind == PostKind.Guard ? GuardLimit : EscortLimit);
+            (Mates(post).Count, post.kind == PostKind.Follow ? game.FollowLimit : post.kind == PostKind.Guard ? game.GuardLimit : EscortLimit);
 
         static void Give(Ship ship, Post post)
         {
@@ -514,7 +514,7 @@ namespace Arrg.Regole
             {
                 if (place.owner != Owner.Player || place.garrison.losses >= Setbacks || place.garrison.ward + place.garrison.bomb == 0) continue;
                 var mates = game.squadron.Mates(new Post(PostKind.Guard, place.id));
-                if (mates.Count >= Squadron.GuardLimit) continue;
+                if (mates.Count >= game.GuardLimit) continue;
                 foreach (var category in Data.Warships)
                     if (mates.Count(s => s.category == category) + game.LaidGuards(place, category) < place.garrison.Of(category)) return new Job { category = category, level = place.garrison.level, port = place };
             }

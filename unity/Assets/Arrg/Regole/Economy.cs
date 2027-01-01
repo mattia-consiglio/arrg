@@ -159,7 +159,7 @@ namespace Arrg.Regole
     {
         static readonly (Good, double)[] raw = new (Good, double)[0];
 
-        public static double StoreSize(Port port) => M.Round(port.storeSize * (1 + 0.5 * (port.Level(WorksId.Store) - 1)));
+        public static double StoreSize(Port port) => M.Round(port.storeSize * (1 + 0.5 * (port.Level(WorksId.Store) - 1)) * port.room);
         static double SpeedAt(int level) => 1 + 0.3 * (level - 1);
         /// <summary>Di notte la gente riposa, e si lavora a metà ritmo.</summary>
         public const double NightPace = 0.5;
@@ -175,7 +175,7 @@ namespace Arrg.Regole
         /// <summary>La produzione principale del porto, se non mancano spazio e materie prime. `pace`: il ritmo, se non quello di adesso.</summary>
         public static Output OutputOf(Port port, double? pace = null)
         {
-            var speed = SpeedAt(port.Level(WorksId.Work)) * (pace ?? port.pace) * port.welcome;
+            var speed = SpeedAt(port.Level(WorksId.Work)) * (pace ?? port.pace) * port.welcome * port.skill;
             if (port.makes != null) return new Output { good = port.makes.good, perMinute = port.makes.perMinute * speed, from = raw };
             return port.turns == null ? null : new Output { good = port.turns.to, perMinute = port.turns.perMinute * speed, from = new[] { (port.turns.from, port.turns.ratio) } };
         }
@@ -184,7 +184,7 @@ namespace Arrg.Regole
         public static Output StepOf(Port port, int? level = null, double? pace = null)
         {
             var at = level ?? port.Level(WorksId.Step);
-            return port.step == null || at == 0 ? null : new Output { good = port.step.to, perMinute = port.step.perMinute * SpeedAt(at) * (port.refit > 0 ? 0 : port.share * (pace ?? port.pace) * port.welcome), from = port.step.from };
+            return port.step == null || at == 0 ? null : new Output { good = port.step.to, perMinute = port.step.perMinute * SpeedAt(at) * port.skill * (port.refit > 0 ? 0 : port.share * (pace ?? port.pace) * port.welcome), from = port.step.from };
         }
 
         /// <summary>
@@ -410,8 +410,7 @@ namespace Arrg.Regole
         /// <summary>`price` è l'oro per ogni punto vita.</summary>
         public static double RepairCost(Ship ship, double price) => Math.Ceiling(Math.Max(0, Data.StatsFor(ship).maxHp - ship.hp) * price);
         /// <summary>Riparare in mare costa di più della media dei porti intorno.</summary>
-        const double SeaRepair = 1.3;
-        public static double SeaRepairPrice(List<Port> ports) => SeaRepair * ports.Sum(RepairAt) / ports.Count;
+        public static double SeaRepairPrice(List<Port> ports, double more = 1.3) => more * ports.Sum(RepairAt) / ports.Count;
 
         // --- Compravendita: unità da comprare (positive) o da vendere (negative) per ogni merce ---
 

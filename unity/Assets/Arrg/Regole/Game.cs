@@ -110,6 +110,7 @@ namespace Arrg.Regole
             missions = new Missions(this);
             study = saved?.study?.Copy() ?? new Study();
             study.Reach(saved?.player?.level ?? 1);
+            if (saved == null) study.granted = true; else study.Grant(saved.player?.level ?? 1);
             map = saved?.map ?? seed;
             isles = saved?.isles ?? Island.NewestRules;
             world = new World { time = saved?.time ?? 0, seed = seed, bounds = Chart.BoundsOf(1), tally = saved?.tally.Copy() ?? new Tally() };
@@ -168,6 +169,7 @@ namespace Arrg.Regole
                 foreach (var old in saved.laid) Restore(old);
                 world.ledger = saved.ledger?.Copy() ?? new Ledger { since = saved.time };
             }
+            Empower();
             yard = new Yard(this);
             sieges = new Sieges(this);
             factions = new Factions(this);
@@ -430,7 +432,7 @@ namespace Arrg.Regole
 
         void RunPort(Port port, double seconds, double ahead = 0)
         {
-            port.pace = Seas.PaceIn(world.time + ahead, world.seas[port.sea - 1].Rule);
+            port.pace = PaceOf(port, world.time + ahead);
             port.chest = Math.Min(port.chestSize, port.chest + port.income * seconds / 60);
             // Dopo un saccheggio si lavora solo per il tempo che avanza.
             var still = Math.Min(port.halted, seconds);
@@ -586,6 +588,7 @@ namespace Arrg.Regole
             };
             if (!own && spawn.guards == null && IsWarring(spawn.category) && spawn.level - Seas.In(world, spawn.home).info.rise >= Factions.FlagLevel)
                 ship.faction = world.nextId % 2 != 0 ? Faction.Navy : Faction.Bucs;
+            Empower(ship);
             ship.hp = Data.StatsFor(ship).maxHp;
             if (!own && ship.category == Category.Cargo) Stow(ship, M.Least(world.ports, p => M.Distance(p.dock, ship)));
             // Una nave da guerra affondata lascia una parte delle sue palle.
@@ -612,6 +615,9 @@ namespace Arrg.Regole
             if (ambush != null) { Perform(dt); return; }
             if (!trials.clock) world.time += dt;
             Help(dt);
+            KeepEmpowered(dt);
+            Regrow(dt);
+            Resurface();
             if (suspended && !InBattle) suspended = false;
             // Chi è appena ripartito e sta ancora leggendo, fermo nelle acque del suo porto, non consuma la protezione.
             if (!(Data.Gentle && Player != null && Player.path.Count == 0 && InSafeWater(Player))) shelter = Math.Max(0, shelter - dt);
@@ -878,7 +884,7 @@ namespace Arrg.Regole
             if (ship.IsBeast && assaults.Swim(ship, dt)) return;
             var stats = Data.StatsFor(ship);
             stats.speed = squadron.Pace(ship, stats.speed);
-            if (ship.dash > Data.DashRest - Data.DashLasts) stats.speed *= Data.DashBoost;
+            if (Dashing(ship)) stats.speed *= ship.boon?.dashBoost ?? Data.DashBoost;
             while (ship.path.Count > 0 && Reached(ship, ship.path[0])) ship.path.RemoveAt(0);
             StepAside(ship);
             var wanted = 0.0;
@@ -1245,7 +1251,7 @@ namespace Arrg.Regole
             return new Pt(x, target.z + (cos * target.speed - sin * target.slide) * seconds + Spread());
         }
 
-        void UpdateShots(double dt)
+        internal void UpdateShots(double dt)
         {
             var kept = new List<Shot>();
             foreach (var shot in world.shots) if (Fly(shot, dt)) kept.Add(shot);
@@ -1269,11 +1275,12 @@ namespace Arrg.Regole
                 world.events.Add(new GameEvent(EventType.Fire) { shipId = from.id, shot = shot });
             }
             shot.time += dt;
+            Bend(shot, dt);
             if (shot.time < shot.flight) return true;
             var target = world.ShipBy(shot.targetId);
             // Battuto l'ultimo nemico, le sue palle ancora in volo non affondano chi ha vinto.
             if (Data.Gentle && target != null && target.id == world.playerId && world.ShipBy(shot.fromId) == null) target = null;
-            if (target != null && !InSafeWater(target) && M.Distance(target, shot.end) < Data.RadiusOf(target) * 1.05) Damage(target, shot.damage, shot.fromId, shot.end, shot.look);
+            if (target != null && !InSafeWater(target) && M.Distance(target, shot.end) < Data.RadiusOf(target) * 1.05 && !Through(target)) Damage(target, shot.damage, shot.fromId, shot.end, shot.look);
             else world.events.Add(new GameEvent(EventType.Splash) { at = shot.end });
             return false;
         }
@@ -1320,7 +1327,7 @@ namespace Arrg.Regole
             // Chi segue il giocatore combatte per lui: esperienza e barili sono suoi.
             var own = fromId == world.playerId || from?.post != null && from.post.kind != PostKind.Guard;
             var winner = own ? Player : null;
-            Sink(ship, winner != null && Data.KnowsHow(winner, AbilityId.Salvage));
+            Sink(ship, winner != null && (Data.Gentle ? winner.owner == Owner.Player && Knows(AbilityId.Salvage) : Data.KnowsHow(winner, AbilityId.Salvage)));
             if (winner == null) return;
             if (ship.category == Category.Serpent) missions.Count(Missions.Serpent);
             if (ship.IsBeast) world.tally.beasts++; else world.tally.sunk++;
@@ -1369,7 +1376,7 @@ namespace Arrg.Regole
                 {
                     if (ship.cargo[id] < 2) continue;
                     var x = ship.x + (Random() - 0.5) * 6;
-                    Float(navigator.NearestSea(new Pt(x, ship.z + (Random() - 0.5) * 6)), BarrelLife, drawn, 0, id, Math.Floor(ship.cargo[id] / 2));
+                    Float(navigator.NearestSea(new Pt(x, ship.z + (Random() - 0.5) * 6)), BarrelLife, drawn, 0, id, Math.Floor(ship.cargo[id] * (drawn && Data.Gentle ? study.Share("recupero") : .5)));
                 }
             var beast = Data.Of(ship.category).beast;
             if (beast != null)

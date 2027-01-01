@@ -558,7 +558,7 @@ namespace Arrg.Regole
         public int FleetLimit => world.ports.Count(p => p.owner == Owner.Player);
         public int Traders => world.routes.Count(r => fleet.ShipOf(r) != null) + world.laid.Count(l => l.ship.category == Category.Cargo);
         /// <summary>Chi può seguire il giocatore, più due navi per ogni porto.</summary>
-        public int WarshipLimit => Data.FollowLimit(Player?.level ?? 1) + FleetLimit * 2;
+        public int WarshipLimit => FollowLimit + FleetLimit * 2;
 
         /// <summary>Compra un mercantile. Sostituisce una nave persa in rotta, altrimenti aspetta ordini nel porto dove nasce.</summary>
         public Route BuyTrader()
@@ -748,8 +748,8 @@ namespace Arrg.Regole
         public bool Dash() => Player != null && StartDash(Player);
         internal bool StartDash(Ship ship)
         {
-            if (!Data.KnowsHow(ship, AbilityId.Dash) || ship.dash > 0) return false;
-            ship.dash = Data.DashRest;
+            if (!(ship.id == world.playerId ? Knows(AbilityId.Dash) : Data.KnowsHow(ship, AbilityId.Dash)) || ship.dash > 0) return false;
+            ship.dash = RestOf(ship);
             world.events.Add(new GameEvent(EventType.Dash) { shipId = ship.id });
             return true;
         }
@@ -809,7 +809,7 @@ namespace Arrg.Regole
                 var from = Captain;
                 IEnumerable<Port> own = OwnPorts;
                 if (from != null) own = own.OrderBy(p => M.Distance(p.dock, from));
-                return Progress.SeaRepairPrice(own.Take(RepairPorts).ToList());
+                return Progress.SeaRepairPrice(own.Take(RepairPorts).ToList(), Data.Gentle && study.Level("carpentiere") > 0 ? 1 + study.Share("carpentiere") : 1.3);
             }
         }
 
@@ -817,7 +817,7 @@ namespace Arrg.Regole
         public bool RepairNow()
         {
             var player = Player;
-            if (player == null || !Pay(Progress.RepairCost(player, RepairPrice), "riparazioni", true)) return false;
+            if (player == null || !RepairsHere || !Pay(Progress.RepairCost(player, RepairPrice), "riparazioni", true)) return false;
             player.hp = Data.StatsFor(player).maxHp;
             return true;
         }
@@ -957,7 +957,13 @@ namespace Arrg.Regole
         }
 
         /// <summary>Studia il prossimo livello di una ricerca.</summary>
-        public bool Learn(string id) => Captain is Ship ship && study.Learn(id, ship.level);
+        public bool Learn(string id)
+        {
+            if (!(Captain is Ship ship) || !study.Learn(id, ship.level)) return false;
+            captain = mate = trader = null;
+            Empower();
+            return true;
+        }
 
         /// <summary>Porta la nave a un livello, con i punti già distribuiti e liberi da spostare.</summary>
         public bool SetLevel(int level)

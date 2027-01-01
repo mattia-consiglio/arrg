@@ -51,10 +51,10 @@ namespace Arrg.Regole
         }
     }
 
-    public enum ResearchProblem { None, Unknown, Closed, Done, Needs, Ship, Points }
+    public enum ResearchProblem { None, Unknown, Closed, Done, Soon, Needs, Ship, Points }
 
     /// <summary>Ciò che il giocatore ha studiato, e le Scoperte che gli restano.</summary>
-    public sealed class Study
+    public sealed partial class Study
     {
         /// <summary>Scoperte da spendere.</summary>
         public double points;
@@ -63,7 +63,7 @@ namespace Arrg.Regole
         /// <summary>Il livello di ogni ricerca cominciata. Un id che questa versione non conosce resta com'è.</summary>
         public Dictionary<string, int> levels = new Dictionary<string, int>();
 
-        public Study Copy() => new Study { points = points, reached = reached, levels = new Dictionary<string, int>(levels) };
+        public Study Copy() => new Study { points = points, reached = reached, granted = granted, hounds = hounds, levels = new Dictionary<string, int>(levels) };
         public int Level(string id) => levels.TryGetValue(id, out var n) ? n : 0;
 
         /// <summary>Scoperte per essere arrivati a un livello.</summary>
@@ -89,9 +89,10 @@ namespace Arrg.Regole
             var r = Research.Of(id);
             if (r == null) return ResearchProblem.Unknown;
             // Chi ha studiato quando si apriva al livello 2 continua.
-            if (shipLevel < Research.OpensAt && levels.Count == 0) return ResearchProblem.Closed;
+            if (shipLevel < Research.OpensAt && !levels.Keys.Any(k => k != "carpentiere")) return ResearchProblem.Closed;
             var next = Level(id) + 1;
             if (!r.Endless && next > r.most) return ResearchProblem.Done;
+            if (!Works(id)) return ResearchProblem.Soon;
             if (!r.needs.All(Has)) return ResearchProblem.Needs;
             if (shipLevel < r.ShipLevel(next)) return ResearchProblem.Ship;
             return points < r.CostOf(next) ? ResearchProblem.Points : ResearchProblem.None;

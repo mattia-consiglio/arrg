@@ -134,6 +134,8 @@ namespace Arrg.Regole
         public Post post;
         /// <summary>Secondi prima di poter usare di nuovo lo scatto, 0 se è pronto.</summary>
         public double dash;
+        /// <summary>Ciò che le ricerche danno a questa nave: null per i nemici.</summary>
+        public Boon boon;
         /// <summary>Livello più basso con cui può tornare in mare.</summary>
         public int baseLevel;
         /// <summary>Attacca per primo chi entra nella sua zona.</summary>
@@ -394,6 +396,8 @@ namespace Arrg.Regole
         public Stall stall = new Stall();
         /// <summary>Quanto rende in più un porto conquistato dove il giocatore era già conosciuto: 1 è normale.</summary>
         public double welcome = 1;
+        /// <summary>Quanto producono in più, e quanto sono più grandi i magazzini, grazie alle ricerche.</summary>
+        public double skill = 1, room = 1;
 
         public int Level(WorksId id) => levels[(int)id];
         public bool Buys(Good id) => buys[(int)id];
@@ -495,6 +499,8 @@ namespace Arrg.Regole
         Lair, Raid, Repelled, Lost, Plundered, Emerge, Dive, Brawl, United, Boss, BossBeaten, Opened, Loot,
         /// <summary>Uno scambio di contrabbando riuscito, o scoperto.</summary>
         Smuggled, Caught,
+        /// <summary>Una nave della squadra, abbattuta in battaglia, è riemersa accanto al giocatore.</summary>
+        Resurfaced,
         /// <summary>Il giocatore ha provato a sparare senza palle.</summary>
         Dry,
         /// <summary>Palle caricate da sole entrando in un proprio porto.</summary>

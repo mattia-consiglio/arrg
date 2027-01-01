@@ -184,7 +184,7 @@ namespace Arrg.Regole
         ShipStats Trim(Ship ship)
         {
             var stats = Data.StatsFor(ship);
-            if (ship.dash > Data.DashRest - Data.DashLasts) stats.speed *= Data.DashBoost;
+            if (Dashing(ship)) stats.speed *= ship.boon?.dashBoost ?? Data.DashBoost;
             return stats;
         }
 
@@ -209,6 +209,12 @@ namespace Arrg.Regole
             var d = M.Distance(ship, target);
             var fleeing = IsFleeing(target);
             if (ship.pursuit && !fleeing) { ship.pursuit = false; ship.spot = null; ship.chosen = false; }
+            // Con "Inseguimento automatico" si va dietro a chi scappa senza toccare niente, se nessun altro sta attaccando.
+            if (fleeing && !ship.pursuit && study.hounds && study.Level("inseguimento") > 0 && Attacker(ship, LatchAt * stats.range) == null)
+            {
+                if (ship.side == 0) ship.side = NearSide(ship, target);
+                ship.pursuit = true;
+            }
             if (ship.pursuit)
             {
                 ship.latched = true;

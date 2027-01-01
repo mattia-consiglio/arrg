@@ -10,6 +10,8 @@ namespace Arrg.Regole
         /// <summary>La nave com'era, con livello e compito. Il suo posto in acqua è quello in cui aspetta.</summary>
         public Ship ship;
         public int portId;
+        /// <summary>A fine battaglia riemerge accanto al giocatore.</summary>
+        public bool rises;
     }
 
     /// <summary>Perché una nave abbattuta non si può riparare adesso.</summary>
@@ -45,6 +47,7 @@ namespace Arrg.Regole
             }
             if (escorting == ship.id) Escort(null);
             Lay(ship, port);
+            if (Player != null && ship.post?.kind == PostKind.Follow && study.Level("ritorno") > 0 && Random() < study.Share("ritorno")) world.laid[world.laid.Count - 1].rises = true;
         }
 
         void Lay(Ship ship, Port port)
