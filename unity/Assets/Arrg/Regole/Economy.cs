@@ -304,6 +304,13 @@ namespace Arrg.Regole
         public static bool Shielded(Port port) => port.owner == Owner.Player && (PortLevel(port) <= ShieldLevel || port.Level(WorksId.Tower) < ShieldLevel);
         /// <summary>Questo miglioramento farebbe uscire il porto dallo scudo senza una torre che lo difenda. Il porto di partenza non si assalta mai, e non ne ha bisogno.</summary>
         public static bool NeedsTower(WorksId id, Port port) => Data.Gentle && id != WorksId.Tower && !Sieges.IsHome(port) && port.Level(WorksId.Tower) < ShieldLevel && 1 + (WorksDone(port) + 1) / WorksPerLevel > ShieldLevel;
+        /// <summary>Questo miglioramento toglie lo scudo al porto: da lì in poi si può assaltare.</summary>
+        public static bool DropsShield(WorksId id, Port port)
+        {
+            if (!Data.Gentle || Sieges.IsHome(port) || !Shielded(port)) return false;
+            port.levels[(int)id]++;
+            try { return !Shielded(port); } finally { port.levels[(int)id]--; }
+        }
         /// <summary>Miglioramenti già fatti verso il prossimo livello.</summary>
         public static int TowardsNext(Port port) => WorksDone(port) % WorksPerLevel;
 

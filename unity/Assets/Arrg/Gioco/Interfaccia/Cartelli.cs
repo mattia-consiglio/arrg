@@ -16,7 +16,7 @@ namespace Arrg.Gioco
         /// <summary>Punti per metro sotto i quali i nomi delle isole si coprirebbero, e quanto è corta una nave che si vede meglio come freccia.</summary>
         const float Affollata = .27f, Minuscola = 30;
 
-        sealed class Cartello { public VisualElement tutto, testa, icone, vita; public Label nome, sotto; public string classi = ""; public bool usato, giu; }
+        sealed class Cartello { public VisualElement tutto, testa, icone, vita; public Label nome, sotto; public string classi = ""; public bool usato, giu; public Vector2 scarto; public float campo; }
         sealed class Danno { public Label scritta; public int nave; public float eta, lato; }
         readonly Dictionary<string, Cartello> cartelli = new Dictionary<string, Cartello>();
         readonly List<Danno> danni = new List<Danno>();
@@ -94,7 +94,7 @@ namespace Arrg.Gioco
             {
                 var una = (Image)c.icone[i];
                 una.style.display = i < nomi.Length ? DisplayStyle.Flex : DisplayStyle.None;
-                if (i < nomi.Length) { var dove = Icone.Dove(nomi[i]); if (una.uv != dove) una.uv = dove; }
+                if (i < nomi.Length) { var dove = Icone.Dove(nomi[i]); if (una.uv != dove) { una.uv = dove; una.MarkDirtyRepaint(); } }
             }
         }
 
@@ -113,7 +113,8 @@ namespace Arrg.Gioco
         void Metti(Cartello c, Vector2 dove, float chiaro = 1)
         {
             c.tutto.style.translate = new Translate(Mathf.Round(dove.x * 2) / 2, Mathf.Round(dove.y * 2) / 2);
-            c.tutto.style.opacity = chiaro * Libero(c.tutto.worldBound);
+            // Sulla mappa le scritte evitano già i riquadri, e lui con loro.
+            c.tutto.style.opacity = vista.Mappa > .5f ? chiaro : chiaro * Libero(c.tutto.worldBound);
         }
 
         /// <summary>Il segnalatore del giorno non ha un riquadro dietro: le scritte del mare che ci finiscono sotto svaniscono.</summary>
@@ -131,13 +132,55 @@ namespace Arrg.Gioco
             foreach (var c in cartelli.Values) c.usato = false;
             scritti.Clear();
             var mappa = vista.Mappa > .5f;
-            if (vista.Mappa < .02f || vista.Mappa > .98f || mappa) { if (mappa) DallAlto(); else { Insegne(); Varchi(false); } Navi(mappa); Covi(mappa); Relitti(mappa); }
+            if (mappa)
+            {
+                // Il carico perso sceglie il posto per primo: è ciò che si cerca aprendo la mappa.
+                scritti.AddRange(occupati);
+                Relitti(true); DallAlto(); Navi(true); Covi(true);
+            }
+            else if (vista.Mappa < .02f) { Insegne(); Varchi(false); Navi(false); Covi(false); Relitti(false); }
             List<string> via = null;
             foreach (var (k, c) in cartelli) if (!c.usato) (via ??= new List<string>()).Add(k);
             Frecce();
             if (via != null) foreach (var k in via) { cartelli[k].tutto.RemoveFromHierarchy(); cartelli.Remove(k); }
             Danni();
             Maniglie();
+        }
+
+        /// <summary>I riquadri dell'interfaccia, in punti.</summary>
+        public readonly List<Rect> occupati = new List<Rect>();
+        float Largo => Screen.width * punto;
+        float Lungo => Screen.height * punto;
+
+        /// <summary>Ciò che una scritta fa meglio a non coprire: le navi, e per i nomi dei mari anche le isole.</summary>
+        readonly List<Rect> sotto = new List<Rect>();
+
+        /// <summary>
+        /// Mette una scritta intera nello schermo, tra i posti dati, dove copre meno. Il posto scelto resta finché va bene: così non salta quando passa una nave.
+        /// Falso se non c'è posto, e allora la scritta non si mostra.
+        /// </summary>
+        bool Posa(Cartello c, Vector2 dove, float mezza, float alta, IEnumerable<Vector2> scarti)
+        {
+            Rect Di(Vector2 q) => new Rect(q.x - mezza, q.y - alta, mezza * 2, alta);
+            bool Intera(Vector2 q) { var r = Di(q); return r.xMin >= 3 && r.xMax <= Largo - 3 && r.yMin >= 3 && r.yMax <= Lungo - 3 && !scritti.Exists(o => o.Overlaps(r)); }
+            var dentro = new Vector2(Mathf.Clamp(dove.x, mezza + 4, Mathf.Max(mezza + 4, Largo - mezza - 4)), dove.y);
+            // Di un posto quasi tutto fuori dallo schermo non si scrive il nome.
+            var meglio = float.MaxValue;
+            if (Mathf.Abs(dentro.x - dove.x) <= mezza)
+            {
+                if (c.campo > 0 && Mathf.Abs(vista.Campo / c.campo - 1) < .03f && Intera(dentro + c.scarto)) meglio = 0;
+                else foreach (var k in scarti)
+                {
+                    if (!Intera(dentro + k)) continue;
+                    var r = Di(dentro + k);
+                    var costa = k.magnitude * .01f + sotto.Count(o => o.Overlaps(r));
+                    if (costa < meglio) (meglio, c.scarto, c.campo) = (costa, k, vista.Campo);
+                }
+            }
+            if (meglio == float.MaxValue) { c.campo = 0; Metti(c, dove, 0); return false; }
+            scritti.Add(Di(dentro + c.scarto));
+            Metti(c, dentro + c.scarto);
+            return true;
         }
 
         bool Vicino(Vector2 p, float orlo = 60) => p.x > -orlo && p.y > -orlo && p.x < Screen.width * punto + orlo && p.y < Screen.height * punto + orlo;
@@ -231,7 +274,7 @@ namespace Arrg.Gioco
             foreach (var sotto in new[] { c.giu, !c.giu })
             {
                 var r = new Rect(dove.x - mezza, sotto ? giu : su, mezza * 2, alta);
-                if (scritti.Exists(o => o.Overlaps(r))) continue;
+                if (r.xMin < 0 || r.xMax > Largo || scritti.Exists(o => o.Overlaps(r))) continue;
                 scritti.Add(r);
                 c.giu = sotto;
                 Metti(c, new Vector2(dove.x, r.y));
@@ -262,10 +305,16 @@ namespace Arrg.Gioco
                 // I nomi dei mari contano di più: se la frase li coprirebbe resta il lucchetto.
                 var mezza = Mathf.Max(c.nome.text.Length, c.sotto.text.Length) * 3.4f;
                 var tutta = new Rect(dove.x - mezza, dove.y - 60, mezza * 2, 60);
-                if (tutta.xMin < 2 || tutta.xMax > Screen.width * punto - (Screen.width > Screen.height ? 66 : 2)) Scrivi(c.sotto, "");
-                var stretto = scritti.Exists(r => r.Overlaps(tutta));
+                if (tutta.xMin < 2 || tutta.xMax > Largo - 2 || scritti.Exists(r => r.Overlaps(tutta)))
+                {
+                    Scrivi(c.sotto, "");
+                    mezza = c.nome.text.Length * 3.9f;
+                    tutta = new Rect(dove.x - mezza, dove.y - 46, mezza * 2, 46);
+                }
+                var stretto = tutta.xMin < 2 || tutta.xMax > Largo - 2 || scritti.Exists(r => r.Overlaps(tutta));
                 if (stretto) { Scrivi(c.nome, ""); Scrivi(c.sotto, ""); }
-                scritti.Add(stretto ? new Rect(dove.x - 16, dove.y - 30, 32, 30) : tutta);
+                if (stretto) tutta = new Rect(dove.x - 16, dove.y - 30, 32, 30);
+                if (scritti.Exists(r => r.Overlaps(tutta))) Metti(c, dove, 0); else scritti.Add(tutta);
             }
         }
 
@@ -296,6 +345,17 @@ namespace Arrg.Gioco
             var tappe = sessione.InMostra?.stops;
             var affollata = Screen.height * punto / vista.Campo <= Affollata;
             var poi = mondo.seas.FirstOrDefault(m => !m.open);
+            sotto.Clear();
+            foreach (var n in mondo.ships)
+                if (n.category != Category.Tower && !n.IsBeast && gioco.Sees(n)) { var q = Sul(n.At); if (Vicino(q)) sotto.Add(new Rect(q.x - 10, q.y - 10, 20, 20)); }
+            var navi = sotto.Count;
+            if (!vicina && tappe == null)
+                foreach (var i in mondo.islands)
+                {
+                    Vector2 a = Sul(new Pt(i.center.x - i.radius * .7, i.center.z - i.radius * .7)), b = Sul(new Pt(i.center.x + i.radius * .7, i.center.z + i.radius * .7));
+                    sotto.Add(Rect.MinMaxRect(a.x, a.y, b.x, b.y));
+                    if (!affollata) { var su = Sul(new Pt(i.center.x, i.center.z - i.radius)); sotto.Add(new Rect(su.x - i.name.Length * 5, su.y - 40, i.name.Length * 10, 40)); }
+                }
             foreach (var m in mondo.seas)
             {
                 // Da vicino basta il nome delle isole.
@@ -307,8 +367,9 @@ namespace Arrg.Gioco
                     Scrivi(c.sotto, m.open ? $"Porti tuoi: {mondo.ports.Count(p => p.sea == m.Number && p.owner == Owner.Player)} di {mondo.ports.Count(p => p.sea == m.Number)}" : "ancora chiuso");
                     // Sotto la scritta del varco chiuso serve un po' di posto.
                     var su = Sul(new Pt(o.x, affollata ? o.z : o.z - Chart.Pitch * (m.Number == poi?.Number ? .36 : .44)));
-                    Metti(c, su);
-                    scritti.Add(new Rect(su.x - m.info.name.Length * 6.2f, su.y - 48, m.info.name.Length * 12.4f, 50));
+                    // Il nome può stare ovunque nel suo mare.
+                    float cima = Sul(new Pt(o.x, o.z - Chart.Pitch * .47)).y + 48, fondo = Sul(new Pt(o.x, o.z + Chart.Pitch * .47)).y, lato = (float)Chart.Pitch * .3f * Lungo / vista.Campo;
+                    Posa(c, su, m.info.name.Length * 6.4f, 48, Enumerable.Range(-10, 21).SelectMany(k => new[] { 0f, -.5f, .5f, -1, 1 }.Select(x => new Vector2(x * lato, k * 24))).Where(k => su.y + k.y >= cima && su.y + k.y <= fondo || k == Vector2.zero));
                 }
                 if (gioco.world.ShipBy(m.bossId) is Ship boss)
                 {
@@ -320,6 +381,7 @@ namespace Arrg.Gioco
                 }
             }
             if (tappe == null) Varchi(true);
+            if (sotto.Count > navi) sotto.RemoveRange(navi, sotto.Count - navi);
             if (!affollata && !vicina && tappe == null)
                 foreach (var i in mondo.islands)
                 {
@@ -330,8 +392,8 @@ namespace Arrg.Gioco
                     Scrivi(c.nome, i.name);
                     Scrivi(c.sotto, qui.Count == 1 ? miei > 0 ? "tua" : "nemica" : $"Porti tuoi: {miei} di {qui.Count}");
                     var su = Sul(new Pt(i.center.x, i.center.z - i.radius));
-                    Metti(c, su);
-                    scritti.Add(new Rect(su.x - i.name.Length * 5, su.y - 40, i.name.Length * 10, 40));
+                    var giu = Sul(new Pt(i.center.x, i.center.z + i.radius)).y - su.y + 42;
+                    Posa(c, su, Mathf.Max(i.name.Length * 5, c.sotto.text.Length * 3.5f), 40, new[] { 0, -14, giu, giu + 14, -28 }.SelectMany(y => new[] { 0, -24, 24, -48, 48 }.Select(x => new Vector2(x, y))));
                 }
             if (vicina || tappe != null || sessione.ricerca?.merce != null)
                 foreach (var (p, parte) in mondo.ports.Select(p => (p, Parte(p))).OrderBy(x => x.Item2?.adatto == true || tappe != null && tappe.Exists(t => t.portId == x.p.id) ? 0 : x.p.owner == Owner.Player ? 1 : 2))
@@ -346,7 +408,7 @@ namespace Arrg.Gioco
                     var mezzo = 8 + Mathf.Max(titolo.Length * 4, sotto.Length * 3.2f);
                     var spazio = new Rect(dove.x - mezzo, dove.y - 56, mezzo * 2, 56);
                     // Se manca posto resta solo l'icona.
-                    var stretto = scritti.Exists(r => r.Overlaps(spazio));
+                    var stretto = scritti.Exists(r => r.Overlaps(spazio)) || tappe == null && (spazio.xMin < 0 || spazio.xMax > Largo);
                     scritti.Add(stretto ? new Rect(dove.x - 14 * segni.Length, dove.y - 26, 28 * segni.Length, 26) : spazio);
                     var c = Prendi("p" + p.id, $"porto {(p.owner == Owner.Player ? "mio" : "nemico")}{(posto >= 0 ? " tappa" : "")}{(parte is var (si, _) ? si ? " adatto" : " fioco" : "")}");
                     Icona(c, segni);
@@ -381,8 +443,19 @@ namespace Arrg.Gioco
                 Scrivi(c.nome, chi != null ? $"{Data.Of(chi.category).name} Liv {chi.level}" : $"Mostro Liv {l.next?.level ?? l.level}");
                 Scrivi(c.sotto, vuoto ? Pezzi.Orologio(l.left) : "");
                 Metti(c, dove);
+                if (!mappa) continue;
+                float mezza = c.nome.text.Length * 3.7f, alta = vuoto ? 62 : 46;
+                var tutta = new Rect(dove.x - mezza, dove.y - alta, mezza * 2, alta);
+                if (!scritti.Exists(r => r.Overlaps(tutta))) { scritti.Add(tutta); continue; }
+                Scrivi(c.nome, "");
+                Scrivi(c.sotto, "");
+                tutta = new Rect(dove.x - 16, dove.y - 30, 32, 30);
+                if (scritti.Exists(r => r.Overlaps(tutta))) Metti(c, dove, 0); else scritti.Add(tutta);
             }
         }
+
+        /// <summary>I posti intorno a un segno, dal più vicino.</summary>
+        static readonly List<Vector2> Scarti = new[] { 0f, 30, 50, 75, 100, 130, 170, 220, 280, 350 }.SelectMany(r => Enumerable.Range(0, r > 0 ? 16 : 1).Select(k => new Vector2(Mathf.Sin(k * Mathf.PI / 8), Mathf.Cos(k * Mathf.PI / 8)) * r)).ToList();
 
         /// <summary>Quanto manca prima che i barili vadano a fondo. Sulla mappa solo quelli persi dal giocatore.</summary>
         void Relitti(bool mappa)
@@ -403,16 +476,23 @@ namespace Arrg.Gioco
                 Scrivi(c.sotto, aspetta ? "ti aspetta" : Pezzi.Orologio(r.resta));
                 if (mappa)
                 {
-                    // Accanto a un porto il segno si sposta dove non copre altre scritte.
-                    var posti = new[] { new Vector2(0, -6), new Vector2(0, 46), new Vector2(58, 18), new Vector2(-58, 18), new Vector2(0, 84), new Vector2(84, 40), new Vector2(-84, 40), new Vector2(0, -66) };
-                    bool Libero(Vector2 q) => q.y < Screen.height * punto - 8 && !scritti.Exists(r2 => r2.Overlaps(new Rect(q.x - 22, q.y - 42, 44, 42)));
-                    var k = Array.FindIndex(posti, q => Libero(dove + q));
-                    dove += posti[Mathf.Max(0, k)];
-                    // Due carichi vicini, o uno sull'orlo dello schermo: il nome si legge una volta sola, il tempo sempre.
-                    var mezza = c.nome.text.Length * 3.6f;
-                    var tutta = new Rect(dove.x - mezza, dove.y - 42, mezza * 2, 42);
-                    if (tutta.xMin < 2 || tutta.xMax > Screen.width * punto - 2 || scritti.Exists(q => q.Overlaps(tutta))) { Scrivi(c.nome, ""); tutta = new Rect(dove.x - 22, dove.y - 42, 44, 42); }
-                    scritti.Add(tutta);
+                    // Il segno sta sul suo carico. Se lì c'è un riquadro, un altro carico o un porto, va nel posto libero più vicino.
+                    var mezza = c.nome.text.Length * 3.9f;
+                    Rect Segno(Vector2 q, bool nome) => nome ? new Rect(q.x - mezza, q.y - 66, mezza * 2, 66) : new Rect(q.x - 24, q.y - 47, 48, 47);
+                    bool Sta(Rect q) => q.xMin >= 2 && q.yMin >= 2 && q.xMax <= Largo - 2 && q.yMax <= Lungo - 2 && !scritti.Exists(o => o.Overlaps(q));
+                    var porti = vista.Campo < MappaVicina ? gioco.world.ports.Select(p => Sul(p.dock)).Where(p => Vector2.Distance(p, dove) < 130).Select(p => new Rect(p.x - 60, p.y - 56, 120, 56)).ToList() : new List<Rect>();
+                    var dritto = dove + new Vector2(0, -6);
+                    foreach (var libero in new[] { true, false })
+                    {
+                        var trovato = Scarti.FindIndex(k => Sta(Segno(dritto + k, false)) && !(libero && porti.Exists(o => o.Overlaps(Segno(dritto + k, false)))));
+                        if (trovato < 0) continue;
+                        dove = dritto + Scarti[trovato];
+                        break;
+                    }
+                    // Il nome solo se ci sta tutto: il tempo c'è sempre.
+                    var intero = Sta(Segno(dove, true)) && !porti.Exists(o => o.Overlaps(Segno(dove, true)));
+                    if (!intero) Scrivi(c.nome, "");
+                    scritti.Add(Segno(dove, intero));
                 }
                 else dove.y -= 4;
                 Metti(c, dove);

@@ -33,7 +33,8 @@ namespace Arrg.Gioco
             var difesa = gioco.squadron.Mates(new Post(PostKind.Guard, p.id)).Count;
             yield return D("riga a-capo", T($"Livello {Production.PortLevel(p)}", "forte"), Tutti(Enumerable.Range(0, Production.WorksPerLevel).Select(i => D(i < fatti ? "tacca fatta" : "tacca"))),
                 T($"{(mancano == 1 ? "manca 1 miglioramento" : $"mancano {mancano} miglioramenti")} al livello {Production.PortLevel(p) + 1}", "piccolo"));
-            if (Protetto(p)) yield return D("riga", I("shield", 24), T(Sieges.IsHome(p) ? "Protetto: questo porto non può mai essere assaltato." : Production.PortLevel(p) > Production.ShieldLevel ? $"Protetto finché la torre non arriva al livello {Production.ShieldLevel}. Fino ad allora si migliora solo la torre." : $"Protetto: nessuno può assaltarlo fino al livello {Production.ShieldLevel}. Per salire ancora serve una torre di livello {Production.ShieldLevel}.", "nota cresce"));
+            if (Protetto(p)) yield return D("riga", I("shield", 24), T(Sieges.IsHome(p) ? "Protetto: questo porto non può mai essere assaltato." : Production.PortLevel(p) > Production.ShieldLevel ? $"Protetto finché la torre non arriva al livello {Production.ShieldLevel}. Fino ad allora si migliora solo la torre." : p.Level(WorksId.Tower) >= Production.ShieldLevel ? $"Protetto fino al livello {Production.ShieldLevel}. Al livello {Production.ShieldLevel + 1} perde lo scudo, e lo difende la torre." : $"Protetto: nessuno può assaltarlo fino al livello {Production.ShieldLevel}. Per salire ancora serve una torre di livello {Production.ShieldLevel}.", "nota cresce"));
+            else yield return D("riga", I("danger", 24), T("Senza scudo: i nemici possono assaltarlo. Lo difendono le torri e le navi che ci metti a guardia.", "nota cresce"));
             yield return D("riga a-capo", Dato("store", $"{Math.Floor(Production.StockUsed(p)):0}/{Production.StoreSize(p):0} magazzino"), Dato("gold", $"{Soldi(p.chest)} in cassa, +{Decimale(p.income)} al minuto"),
                 Dato("tower", $"{torri} {(torri == 1 ? "torre" : "torri")}"), Dato("ward", $"{difesa} {(difesa == 1 ? "nave" : "navi")} a difesa"));
             yield return T("Cosa si lavora qui", "capo");
@@ -110,7 +111,7 @@ namespace Arrg.Gioco
                     fila.Add(Anello(p, serve, manca ? "da portare qui" : $"ne {(quanto * o.perMinute == 1 ? "serve" : "servono")} {Decimale(quanto * o.perMinute)} al minuto", manca, apre));
                 }
                 if (fila.Count > 0) fila.Add(T("►", ferma == null ? "verso" : "verso ferma"));
-                fila.Add(Anello(p, o.good, sacco == null && o.perMinute > 0 ? Fa(o) : "ferma", false, apre));
+                fila.Add(Anello(p, o.good, sacco == null && o.perMinute > 0 ? Fa(o) : "produzione ferma", false, apre));
                 return D("ricetta", D("ricetta-testa", T(dove, "forte"), ferma == null ? null : T(ferma, "piccolo male")), D("ricetta-fila", fila.ToArray()));
             }
             static string Bottega(Output o) => Data.Of(o.good).workshop ?? "Lavorazione";
@@ -310,9 +311,12 @@ namespace Arrg.Gioco
 
         /// <summary>Un miglioramento del porto. Se prima serve la torre, il pulsante porta lì.</summary>
         Nodo Lavoro(WorksId id, Port p, string icona, string nome, string dettaglio, Bill conto, bool bloccata, Action act, string verbo = "Migliora") =>
-            bloccata || !Production.NeedsTower(id, p) ? Offerta(icona, nome, dettaglio, conto, bloccata, act, verbo)
-                : D("voce offerta", I(icona, 36), Nome(nome, $"{dettaglio}\nPrima porta la torre al livello {Production.ShieldLevel}: con questo miglioramento il porto perde lo scudo"),
+            bloccata || !Production.NeedsTower(id, p) ? Offerta(icona, nome, dettaglio + PerdeScudo(id, p), conto, bloccata, act, verbo)
+                : D("voce offerta", I(icona, 36), Nome(nome, $"{dettaglio}\nPrima serve una torre di livello {Production.ShieldLevel}, che difenda il porto quando perde lo scudo. {(p.Level(WorksId.Tower) is var torre && torre > 0 ? $"Ora è al {torre}" : "Ora non ce n'è")}"),
                     Bottone("tower", "Alla torre", () => { sezione = Sezione.Cantiere; tendina = null; }));
+
+        /// <summary>Chi sta per togliere lo scudo al porto lo legge prima di toccare.</summary>
+        static string PerdeScudo(WorksId id, Port p) => Production.DropsShield(id, p) ? "\n<b>Attenzione: con questo miglioramento il porto perde lo scudo, e i nemici potranno assaltarlo</b>" : "";
 
         /// <summary>Come sarebbe il porto con una struttura un livello più su.</summary>
         static double Con(Port p, WorksId id, Func<Port, double> conta)
@@ -349,7 +353,7 @@ namespace Arrg.Gioco
             var torri = p.Level(WorksId.Tower);
             var rischio = Sieges.IsHome(p) ? "Questo porto non può essere assaltato" : Protetto(p) ? "Questo porto è protetto dallo scudo: per ora nessuno può assaltarlo" : "I nemici possono assaltare questo porto mentre giochi: se vincono prendono un quarto delle merci e la produzione si ferma per 5 minuti, ma il porto resta tuo";
             yield return Offerta("tower", torri > 0 ? $"Torri di difesa, livello {torri}" : "Torri di difesa",
-                $"{rischio}. {(torri >= Nave.level ? $"Per il livello {torri + 1} serve la nave al livello {torri + 1}" : torri > 0 ? $"In piedi {gioco.sieges.TowersOf(p).Count} su {p.defence.towers}. {(p.defence.towers > 1 ? "Ognuna: vita" : "Vita")} {Cresce(Torre(torri).maxHp, Torre(torri + 1).maxHp, 0)}, attacco {Cresce(Data.AttackOf(Torre(torri)), Data.AttackOf(Torre(torri + 1)), 0)}" : $"{(p.defence.towers == 1 ? "Una torre spara" : $"{p.defence.towers} torri sparano")} a chi attacca. Vita {Torre(1).maxHp:0}, attacco {Data.AttackOf(Torre(1)):0}")}",
+                $"{rischio}. {(torri >= Nave.level ? $"Per il livello {torri + 1} serve la nave al livello {torri + 1}" : torri > 0 ? $"In piedi {gioco.sieges.TowersOf(p).Count} su {p.defence.towers}. {(p.defence.towers > 1 ? "Ognuna: vita" : "Vita")} {Cresce(Torre(torri).maxHp, Torre(torri + 1).maxHp, 0)}, attacco {Cresce(Data.AttackOf(Torre(torri)), Data.AttackOf(Torre(torri + 1)), 0)}" : $"{(p.defence.towers == 1 ? "Una torre spara" : $"{p.defence.towers} torri sparano")} a chi attacca. Vita {Torre(1).maxHp:0}, attacco {Data.AttackOf(Torre(1)):0}")}{PerdeScudo(WorksId.Tower, p)}",
                 gioco.WorksQuote(WorksId.Tower, p), torri >= Nave.level, () => s.Migliora(WorksId.Tower), torri > 0 ? "Migliora" : "Costruisci");
             var costo = Progress.RepairCost(Nave, gioco.RepairPrice);
             yield return Offerta("repair", "Riparazione", costo > 0 ? "Subito. Gratis, ma lenta, restando in porto" : "La nave è intatta", new Bill { cost = costo }, costo <= 0, s.Ripara, "Ripara");

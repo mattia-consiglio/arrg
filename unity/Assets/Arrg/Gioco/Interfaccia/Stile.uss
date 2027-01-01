@@ -28,6 +28,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .nome > Label { -unity-font-style: bold; }
 .nome > .piccolo { -unity-font-style: normal; }
 .stretto { flex-grow: 0; }
+.nome.stretto { margin-left: 10px; }
 .quanti { min-width: 26px; -unity-text-align: middle-center; -unity-font-style: bold; }
 
 /* Pulsanti */

@@ -71,7 +71,7 @@ namespace Arrg.Gioco
             var piena = ha >= p.goal;
             yield return T(ha > 0 ? "Da qui si riforniscono la tua nave, la flotta, le torri e le navi a difesa." : "Senza scorta, torri e navi a difesa sparano solo rottami: poco danno, ma non restano mai disarmate.", "nota");
             yield return D("riga a-capo", Ammo.Kinds.Select(g => Dato(Ic(g), $"{Intero(p.stock[g])} {Piccolo(g)}")).ToArray());
-            yield return D("voce merci", Nome($"Scorta da tenere: {p.goal:0}", piena ? "Completa: il di più può partire con una rotta" : $"Ne mancano {p.goal - ha:0}. I mercantili che ne portano la completano da soli"),
+            yield return D("voce merci", Nome($"Scorta da tenere: {p.goal:0}", piena ? "Completa: le palle in più le può portare via un mercantile" : $"Ne mancano {p.goal - ha:0}. I mercantili che ne portano la completano da soli"),
                 D("riga stretta", Passo("−", p.goal <= 0, n => s.TieniPalle(p.id, p.goal - n * 10)), Passo("+", p.goal >= 2000, n => s.TieniPalle(p.id, Math.Min(2000, p.goal + n * 10)))));
             string come = "Più deboli, ma bastano legno o ferro. Con tutti e due vengono più forti";
             if (p.workshop is WorkshopId w)

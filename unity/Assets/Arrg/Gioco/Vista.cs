@@ -62,14 +62,44 @@ namespace Arrg.Gioco
             mappa = !mappa;
             tira = 1;
             if (!mappa) return;
-            mappaAltezza = Mathf.Max(mappaAltezza, MappaMinima * 1.8f);
-            // Il carico perso più vicino deve stare nello schermo, con un po' di margine per i pannelli.
-            if (gioco.Player != null && gioco.world.barrels.Exists(b => b.own))
-            {
-                var suo = gioco.world.barrels.Where(b => b.own).Min(b => Math.Max(Math.Abs(b.z - gioco.Player.z), Math.Abs(b.x - gioco.Player.x) * Alta / Larga));
-                mappaAltezza = Mathf.Max(mappaAltezza, (float)suo * 2.9f);
-            }
+            // Ciò che si era allargato per far vedere un carico torna com'era.
+            if (allargata is var (era, a) && Mathf.Abs(mappaAltezza - a) < .5f) mappaAltezza = era;
+            allargata = null;
+            mappaAltezza = Mathf.Min(Tutto, Mathf.Max(mappaAltezza, MappaMinima * 1.8f));
             Torna();
+            if (gioco.Player != null && gioco.world.barrels.Exists(b => b.own)) MostraCarico();
+        }
+
+        /// <summary>I riquadri dell'interfaccia sopra il mare, in pixel contati dall'alto, e quanti pixel fa un punto.</summary>
+        public readonly List<Rect> occupati = new List<Rect>();
+        public float pixelPerPunto = 1;
+        (float era, float a)? allargata;
+
+        /// <summary>Sposta e allarga la mappa quanto basta perché la nave e il suo carico perso più vicino si vedano tutti e due, fuori dai riquadri.</summary>
+        void MostraCarico()
+        {
+            var io = gioco.Player.At;
+            var suo = gioco.world.barrels.Where(b => b.own).Select(b => new Pt(b.x, b.z)).OrderBy(b => M.Distance(b, io)).First();
+            float era = mappaAltezza, orlo = 6 * pixelPerPunto;
+            bool SiVede(Pt q, Pt c, float alta, float largo, float alto)
+            {
+                float x = Larga / 2 + (float)(q.x - c.x) / alta * Alta, y = Alta / 2 + (float)(q.z - c.z) / alta * Alta;
+                var r = new Rect(x - largo / 2 * pixelPerPunto, y - alto * pixelPerPunto, largo * pixelPerPunto, (alto + 12) * pixelPerPunto);
+                return r.xMin > orlo && r.yMin > orlo && r.xMax < Larga - orlo && r.yMax < Alta - orlo && !occupati.Exists(o => o.Overlaps(r));
+            }
+            for (var alta = mappaAltezza; ; alta = Mathf.Min(Tutto, alta * 1.05f))
+            {
+                for (var f = 0f; f <= 1; f += .125f)
+                {
+                    var scelta = new Pt(io.x + (suo.x - io.x) * f, io.z + (suo.z - io.z) * f);
+                    var c = Tenuto(scelta, alta);
+                    if (!SiVede(suo, c, alta, 60, 66) || !SiVede(io, c, alta, 34, 20)) continue;
+                    (mappaScelta, mappaAltezza, allargata) = (scelta, alta, (era, alta));
+                    return;
+                }
+                if (alta >= Tutto) break;
+            }
+            (mappaAltezza, allargata) = (Tutto, (era, Tutto));
         }
 
         public void Torna()
@@ -95,7 +125,7 @@ namespace Arrg.Gioco
         public void Porta(Pt dove, float quanto)
         {
             mappaScelta = dove;
-            mappaAltezza = quanto;
+            mappaAltezza = Mathf.Min(Tutto, quanto);
         }
 
         /// <summary>Allontanando oltre il limite si apre la mappa, avvicinandola si torna nel gioco nel punto che si guardava.</summary>
@@ -155,16 +185,17 @@ namespace Arrg.Gioco
         }
 
         /// <summary>Più la mappa è lontana, più il mondo sta in mezzo allo schermo invece di lasciare mezza vista al vuoto.</summary>
-        void TieniIlMondo()
+        void TieniIlMondo() => mappaCentro = Tenuto(mappaScelta, mappaAltezza);
+        Pt Tenuto(Pt scelta, float alta)
         {
             var b = gioco.world.bounds;
-            float mezzo = Mathf.Min(Tutto, mappaAltezza) / 2, dentro = Mathf.Lerp(Dentro, 1, Mathf.Max(0, (mezzo * 2 - MappaMinima) / Mathf.Max(1, Tutto - MappaMinima)));
+            float mezzo = Mathf.Min(Tutto, alta) / 2, dentro = Mathf.Lerp(Dentro, 1, Mathf.Max(0, (mezzo * 2 - MappaMinima) / Mathf.Max(1, Tutto - MappaMinima)));
             double Fra(double v, double da, double lungo, double arriva)
             {
                 var gioca = Math.Max(0, lungo / 2 - arriva * dentro);
                 return M.Clamp(v, da + lungo / 2 - gioca, da + lungo / 2 + gioca);
             }
-            mappaCentro = new Pt(Fra(mappaScelta.x, b.x, b.width, mezzo * Larga / Alta), Fra(mappaScelta.z, b.z, b.depth, mezzo));
+            return new Pt(Fra(scelta.x, b.x, b.width, mezzo * Larga / Alta), Fra(scelta.z, b.z, b.depth, mezzo));
         }
 
         // --- La telecamera libera ---

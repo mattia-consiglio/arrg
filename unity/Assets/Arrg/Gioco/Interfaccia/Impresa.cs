@@ -100,8 +100,10 @@ namespace Arrg.Gioco
             var p = mondo.PortBy(i.dopo.porto);
             var qui = gioco.Port == p;
             var nome = Piccolo(i.merce);
-            // Chi riparte per un altro posto, o perde la merce per strada, ha finito qui.
-            if (p.owner != Owner.Player || !qui && (Progress.UnitsOf(io.cargo, i.merce) < 1 || gioco.Port != mondo.PortBy(i.porto) && !s.Diretta(p.id))) { s.impresa = null; return false; }
+            // Chi perde o scarica altrove la merce ha finito qui.
+            if (p.owner != Owner.Player || !qui && Progress.UnitsOf(io.cargo, i.merce) < 1) { s.impresa = null; return false; }
+            // Chi intanto va da un'altra parte non viene tirato per la manica: resta il pulsante per tornare, e al porto si riprende da dove si era.
+            if (!qui && gioco.Port != mondo.PortBy(i.porto) && !s.Diretta(p.id)) return false;
             var tasti = new List<Consiglio>();
             Consiglio C(string dove, string fai, string perche) => new Consiglio(dove, fai, perche);
             if (!qui)
@@ -133,18 +135,48 @@ namespace Arrg.Gioco
             return true;
         }
 
+        /// <summary>Minuti di lavoro che si aspettano prima di ripartire con un ingrediente.</summary>
+        const double Attesa = .6;
+        /// <summary>Il porto in cui si è già deciso se offrire la guida: una volta per ogni attracco.</summary>
+        int? offerta;
+        bool riaperta;
+
+        /// <summary>Chi attracca con a bordo proprio ciò che manca a una lavorazione nuova trova indicato dove scaricarlo, anche se la guida era finita o il gioco è stato chiuso.</summary>
+        void Riprendi(Ship io)
+        {
+            // Riaprendo il gioco a metà viaggio torna anche il pulsante per il porto che aspetta.
+            if (!riaperta) { riaperta = true; s.impresa ??= gioco.OwnPorts.Select(q => Attesa_(q, io)).FirstOrDefault(i => i != null); }
+            var p = gioco.Port;
+            if (p == null) { offerta = null; return; }
+            if (s.impresa != null || offerta == p.id) return;
+            offerta = p.id;
+            s.impresa = Attesa_(p, io);
+        }
+
+        /// <summary>Il lavoro che si può riprendere in un porto: la lavorazione è nuova, è ferma, e ciò che le manca è a bordo.</summary>
+        static Impresa Attesa_(Port p, Ship io)
+        {
+            if (p.owner != Owner.Player || p.step == null || p.Level(WorksId.Step) != 1 || p.refit > 0 || p.stock[p.step.to] >= 1) return null;
+            if (!(Production.MissingFor(p, Production.StepOf(p)) is Good q) || Data.Supplies.Contains(q) || Progress.UnitsOf(io.cargo, q) < 1) return null;
+            return new Impresa { porto = p.id, merce = q, riporta = true, aBordo = io.cargo[q], dopo = new Impresa { porto = p.id, merce = p.step.to } };
+        }
+
         /// <summary>Quanta merce conviene aspettare prima di partire: quella che basta per le prime due unità del lavoro che la aspetta.</summary>
         double Bastano(Impresa i)
         {
             if (i.dopo == null) return 1;
             var dose = Production.StepOf(mondo.PortBy(i.dopo.porto), 1)?.from.Where(f => f.good == i.merce).Select(f => f.ratio).DefaultIfEmpty(1).Max() ?? 1;
             var posto = (Data.StatsFor(Nave).hold - Progress.CargoUsed(Nave.cargo)) / Data.Of(i.merce).size;
-            return Math.Max(1, Math.Min(Math.Ceiling(dose * 2), Math.Floor(posto)));
+            // Un viaggio deve rendere: si aspetta mezzo minuto abbondante di lavoro, ma almeno due dosi e mai più di dieci.
+            var qui = mondo.PortBy(i.porto);
+            var fa = (Production.OutputOf(qui) is Output o && o.good == i.merce ? o.perMinute : Production.StepOf(qui) is Output q && q.good == i.merce ? q.perMinute : 0) * Attesa;
+            return Math.Max(1, Math.Min(Math.Ceiling(Math.Min(dose * 10, Math.Max(dose * 2, fa))), Math.Floor(posto)));
         }
 
         /// <summary>Il dito che accompagna a costruire una lavorazione. Falso se non ce n'è una in corso.</summary>
         bool GuidaImpresa(float dt, Ship io)
         {
+            Riprendi(io);
             var i = s.impresa;
             if (i == null) return false;
             if (!i.riporta && i.dopo != null && io.cargo[i.merce] > i.aBordo + .5) { i.riporta = true; s.Dici($"Ora porta {Piccolo(i.merce)} a {mondo.PortBy(i.dopo.porto).name}", 6); }
@@ -200,10 +232,10 @@ namespace Arrg.Gioco
                         i.detto = true;
                         s.Dici($"{p.name} sta producendo {nome}: tra poco si può caricare", 6);
                     }
-                    if (manca == null) tasti.Add(C("Sezione.Magazzino", "Aspetta un momento", i.dopo == null ? $"La produzione è partita: {nome} tra poco nel Magazzino." : $"Ne servono almeno {Bastano(i):0} per {Piccolo(i.dopo.merce)}. Pronte: {Math.Floor(p.stock[i.merce]):0}."));
+                    if (manca == null) tasti.Add(C("Sezione.Magazzino", "Aspetta un momento", i.dopo == null ? $"La produzione è partita: {nome} tra poco nel Magazzino." : $"Ne bastano {Bastano(i):0} per cominciare. Se aspetti un po' di più, con un viaggio solo ne porti tante. Pronte: {Math.Floor(p.stock[i.merce]):0}."));
                 }
                 else { s.Dici($"Tra {Math.Ceiling(p.refit / 60):0} minuti {p.name} comincia a farne", 6); s.impresa = null; }
-                tasti.Add(C("entra", "Entra nel porto", pronta ? $"Nel Magazzino carichi gratis: {nome}." : $"Dentro si acquista la lavorazione che serve: {nome}."));
+                tasti.Add(C("entra", "Entra nel porto", pronta ? p.stock[i.merce] >= Bastano(i) ? $"Nel Magazzino carichi gratis: {nome}." : i.serve is Good manca1 ? $"Per cominciare a fare {nome} serve: {Piccolo(manca1)}." : $"La produzione è partita: tra poco si carica {nome}." : $"Dentro si acquista la lavorazione che serve: {nome}."));
             }
             dito.Aggiorna(dt, tasti, null, null);
             return true;

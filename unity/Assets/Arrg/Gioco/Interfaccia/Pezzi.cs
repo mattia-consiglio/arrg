@@ -43,7 +43,7 @@ namespace Arrg.Gioco
         public static string Grande(string t) => char.ToUpper(t[0]) + t.Substring(1);
         public static string Piccolo(Good id) => Data.Of(id).name.ToLower();
         /// <summary>Quanta merce, con il nome al singolare quando è una: "1 galletta", "4 lingotti".</summary>
-        public static string Quanti(double n, Good id) => $"{Decimale(n)} {(n == 1 ? Uno(id) : Piccolo(id))}";
+        public static string Quanti(double n, Good id) => $"{Decimale(n)} {(n == 1 ? Uno(id) : Piccolo(id).Replace("canna da", "canne da"))}";
         static string Uno(Good id) => id switch
         {
             Good.Biscuit => "galletta", Good.Plank => "asse", Good.Ingot => "lingotto", Good.Cannon => "cannone", Good.Ration => "razione da viaggio",

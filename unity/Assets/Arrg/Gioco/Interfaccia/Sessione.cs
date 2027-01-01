@@ -383,7 +383,12 @@ namespace Arrg.Gioco
         public void Attrezza(GearId id) => Fatto(gioco.BuyGear(id));
         public void Sposta(Good id, double quanto) => Fatto(gioco.MoveGoods(id, quanto));
         public void Parte(double quota) => Fatto(gioco.SetShare(quota));
-        public void Migliora(WorksId id) => Fatto(gioco.Upgrade(id));
+        public void Migliora(WorksId id)
+        {
+            var p = gioco.Port;
+            var perde = p != null && Production.DropsShield(id, p);
+            if (Fatto(gioco.Upgrade(id)) && perde) Dici($"{p.name} non ha più lo scudo: ora i nemici possono assaltarlo. Lo difendono le torri e le navi di guardia", 8);
+        }
         public void MiglioraMercantile(int id) => Fatto(gioco.UpgradeTrader(id));
         public void MiglioraGuerra(int id) => Fatto(gioco.UpgradeWarship(id));
         public void Ordina(int id, Post posto) => Fatto(gioco.Order(id, posto));

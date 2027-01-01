@@ -163,10 +163,18 @@ namespace Arrg.Gioco
                 // "sposta dx dz": la nave altrove, subito.
                 else if (p[0] == "sposta") { var io = partita.gioco.Player; io.At = new Arrg.Regole.Pt(io.x + N(p[1]), io.z + N(p[2])); io.path.Clear(); }
                 else if (p[0] == "saccheggia") partita.gioco.Plundered(partita.gioco.OwnPorts[(int)N(p[1])].id);
+                // "assalta N": i nemici partono verso quel porto, ma solo se il gioco lo permetterebbe davvero.
+                else if (p[0] == "assalta")
+                {
+                    var q = partita.gioco.OwnPorts[(int)N(p[1])];
+                    var si = partita.gioco.sieges.Exposed(q) && partita.gioco.world.siege == null;
+                    if (si) partita.gioco.sieges.Launch(q);
+                    Scrivi($"   {q.name}, livello {Arrg.Regole.Production.PortLevel(q)}, torre {q.Level(Arrg.Regole.WorksId.Tower)}: {(si ? "assalto partito" : "protetto, nessun assalto")}");
+                }
                 else if (p[0] == "livello") partita.gioco.SetLevel((int)N(p[1]));
                 else if (p[0] == "vascello") { var w = partita.gioco.BuyWarship(Arrg.Regole.Category.Ward); Scrivi(w == null ? "   niente vascello" : "   vascello"); }
                 else if (p[0] == "dai") { partita.gioco.Grant(N(p[1])); foreach (var g in Arrg.Regole.Data.AllGoods) foreach (var q in partita.gioco.OwnPorts) q.stock[g] = System.Math.Max(q.stock[g], p.Length > 2 ? N(p[2]) : 0); }
-                // "accompagna 120 nome": tocca solo ciò che il dito indica, con una foto a ogni passo, finché la guida non finisce.
+                // "accompagna 120 nome": tocca solo ciò che il dito indica, con una foto a ogni passo, finché la guida non finisce. "accompagna 120 nome riporta" si ferma quando indica "riporta", senza toccarlo.
                 else if (p[0] == "accompagna")
                 {
                     var n = 0; var prima = "";
@@ -176,6 +184,7 @@ namespace Arrg.Gioco
                         var c = mio.Consigliato();
                         via = mio.InImpresa ? 0 : via + 1;
                         if (c == null) continue;
+                        if (p.Length > 3 && c.Value.cosa == p[3]) break;
                         if (c.Value.cosa != prima)
                         {
                             Scrivi($"   {t:0} s, passo {++n}: {c.Value.cosa} ({mio.Detto}){(c.Value.trascina ? " fuori vista" : "")}");

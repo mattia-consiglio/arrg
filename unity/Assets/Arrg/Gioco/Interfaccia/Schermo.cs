@@ -153,7 +153,35 @@ namespace Arrg.Gioco
             resta -= Time.unscaledDeltaTime;
             if (resta > 0) return;
             resta = Ogni;
+            Riquadri(scala);
             Ui.Applica(sotto, Tutto());
+        }
+
+        /// <summary>Dove ci sono riquadri e pulsanti: lì sotto una scritta del mare non si leggerebbe, e un segno non si vedrebbe.</summary>
+        void Riquadri(float scala)
+        {
+            cartelli.occupati.Clear();
+            s.vista.occupati.Clear();
+            s.vista.pixelPerPunto = scala;
+            float larga = Screen.width / scala, alta = Screen.height / scala;
+            void Cerca(VisualElement dentro)
+            {
+                foreach (var e in dentro.Children())
+                {
+                    if (e.resolvedStyle.display == DisplayStyle.None || e.ClassListContains("messaggi")) continue;
+                    var r = e.worldBound;
+                    if (!(r.width > 0) || !(r.height > 0)) continue;
+                    if (r.width > larga * .9f && r.height > alta * .9f || e.resolvedStyle.backgroundColor.a < .15f && !e.ClassListContains("arco")) { Cerca(e); continue; }
+                    cartelli.occupati.Add(r);
+                    if (!e.ClassListContains("scheda")) s.vista.occupati.Add(new Rect(r.x * scala, r.y * scala, r.width * scala, r.height * scala));
+                }
+            }
+            Cerca(sotto);
+            // "Cerca" compare solo quando la mappa è già aperta: il suo posto si tiene da prima.
+            if (s.vista.mappa) return;
+            var fondo = sotto.Q(className: "fondo")?.worldBound ?? default;
+            var su = fondo.height > 0 ? fondo.yMin : sotto.worldBound.yMax - 8;
+            s.vista.occupati.Add(new Rect((larga / 2 - 62) * scala, (su - 56) * scala, 124 * scala, 56 * scala));
         }
 
         void Chiudi() { aperto = Pannello.Niente; tendina = null; sceltaNave = null; scambio = null; bozza = null; }
@@ -439,7 +467,7 @@ namespace Arrg.Gioco
             return D("carta blocca",
                 D("cresce", Nome($"{p.name}  <size=80%>{(mio ? $"Liv {Production.PortLevel(p)} · " : "")}{isola}</size>",
                         mio ? costo > 0 ? "Riparazione in corso" : "Equipaggio a terra, provviste ferme" : difesa > 0 ? $"Porto nemico, difensori: {difesa}" : "Senza difensori: puoi conquistarlo"),
-                    fatte.Count > 0 ? D("riga numeri", fatte.Select(b => Dato(Ic(b.good), $"{Data.Of(b.good).name}{(p.owner == Owner.Player && Ferma_(p, b.good) ? ": produzione ferma" : $" {Decimale(b.made)} al min")}")).ToArray()) : null),
+                    fatte.Count > 0 ? D("riga numeri", fatte.Select(b => Dato(Ic(b.good), $"{Data.Of(b.good).name}{(p.owner == Owner.Player && Ferma_(p, b.good) ? p.halted > 0 ? $": saccheggiato, riprende tra {Orologio(p.halted)}" : ": produzione ferma" : $" {Decimale(b.made)} al min")}")).ToArray()) : null),
                 mio && costo > 0 ? B("", s.Ripara, I("repair"), Costa(costo)).Spento(Nave.gold < costo) : null,
                 mio ? Bottone("shop", "Entra", () => ApriPorto(p.id), true).Guida("entra") : null);
         }

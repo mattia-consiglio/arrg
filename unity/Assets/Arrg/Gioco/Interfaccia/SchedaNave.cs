@@ -79,11 +79,11 @@ namespace Arrg.Gioco
         {
             var o = Production.OutputOf(p);
             var altra = Production.StepOf(p);
-            string Riga(Output x) => $"{(x.from.Length > 0 ? $"trasforma {Elencati(x.from.Select(f => Piccolo(f.good)).ToList())} in" : "produce")} {Piccolo(x.good)} ({Decimale(x.perMinute)} al minuto)";
+            string Riga(Output x) => $"{(x.from.Length > 0 ? $"trasforma {Elencati(x.from.Select(f => Piccolo(f.good)).ToList())} in" : "produce")} {Piccolo(x.good)}{(p.halted > 0 ? "" : $" ({Decimale(x.perMinute)} al minuto)")}";
             var fa = new[] { o, altra }.Where(x => x != null).Select(Riga).ToList();
             return Tutti(I(altra != null ? Ic(altra.good) : o != null ? Ic(o.good) : "port", 38),
                 Nome($"{(posto == null ? "" : $"<b>{posto}</b>  ")}{p.name}  <size=80%>Liv {Production.PortLevel(p)} · {mondo.islands.Find(i => i.id == p.islandId).name}</size>",
-                    $"<b>{p.specialty}</b>: {p.effect.ToLower()}\n{Grande(fa.Count > 0 ? Elencati(fa) : "non produce merci")}"));
+                    $"<b>{p.specialty}</b>: {p.effect.ToLower()}\n{Grande(fa.Count > 0 ? Elencati(fa) : "non produce merci")}{(p.owner == Owner.Player && p.halted > 0 ? $"\n<b>Saccheggiato: la produzione riprende tra {Orologio(p.halted)}</b>" : "")}"));
         }
 
         Nodo SchedaPorti() => Scheda("In quale porto?", Chiudi, null, null, Tutti(strade.Select(d =>
