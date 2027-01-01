@@ -30,7 +30,10 @@ namespace Arrg.Gioco
                 var testo = p["testo"].text;
                 foreach (var (n, v) in valori) testo = testo.Replace("{" + n + "}", v);
                 var chi = p["chi"].text;
-                return new Battuta(testo, chi, chi.ToLowerInvariant(), p["lato"].text == "destra");
+                // A chi gioca il personaggio parla guardandolo, se c'è il ritratto apposta.
+                var figura = chi.ToLowerInvariant();
+                if (p["verso"].text == "giocatore" && Personaggio.Esiste(figura + "fronte")) figura += "fronte";
+                return new Battuta(testo, chi, figura, p["lato"].text == "destra");
             }).ToArray();
         }
     }

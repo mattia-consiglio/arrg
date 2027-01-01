@@ -311,7 +311,7 @@ namespace Arrg.Gioco
                     Vector3 d = Posto.Di(nemico.At) - Posto.Di(chi.At);
                     float lato = Mathf.Abs(Vector3.Dot(d, camera.transform.right)), alto = Mathf.Abs(Vector3.Dot(d, camera.transform.up)), lunga = (float)Data.ShipLength(Math.Max(nemico.level, chi.level));
                     // Attorno alle due navi resta un po' di mare: con lo schermo stretto finivano contro i bordi.
-                    serve = Mathf.Clamp(Mathf.Max((lato + lunga * 1.7f) * Alta / Larga, (alto + lunga) / .6f) / (altezza * Stira), 1, 1.9f);
+                    serve = Mathf.Clamp(Mathf.Max((lato + lunga * 1.7f) * Alta / Larga, (alto + lunga) / (Larga > Alta ? .5f : .6f)) / (altezza * Stira), 1, 1.9f);
                 }
                 allarga = Mathf.Lerp(allarga, serve, Posto.Passo(dt, 2));
                 double x = chi.x + ((nemico?.x ?? chi.x) - chi.x) * parte, z = chi.z + ((nemico?.z ?? chi.z) - chi.z) * parte;

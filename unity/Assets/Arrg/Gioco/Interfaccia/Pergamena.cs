@@ -183,7 +183,7 @@ namespace Arrg.Gioco
         {
             var ora = sotto.Q(className: "scheda");
             if (ora != null && ora.ClassListContains("isola")) ora = null;
-            if (ora == null && InPiedi) ora = sotto.Q(className: "fianco") ?? (s.vista.Mappa > .5f ? sotto.Q(className: "carta") : null);
+            if (ora == null) ora = sotto.Q(className: "fianco") ?? (InPiedi && s.vista.Mappa > .5f ? sotto.Q(className: "carta") : null);
             if (ora != null && menu == null && Time.unscaledTime - menuVia > .25f) { menuDa = Time.unscaledTime; menuProfondo = 0; menuNotte = partita.cielo.Buio; }
             if (ora == null && menu != null) menuVia = Time.unscaledTime;
             if (menu != null && ora != menu) (menu.style.opacity, menu.style.translate) = (StyleKeyword.Null, StyleKeyword.Null);

@@ -122,7 +122,7 @@ namespace Arrg.Gioco
         {
             c.tutto.style.translate = new Translate(Mathf.Round(dove.x * 2) / 2, Mathf.Round(dove.y * 2) / 2);
             // Sulla mappa le scritte evitano già i riquadri, e lui con loro.
-            c.tutto.style.opacity = vista.Mappa > .5f ? chiaro : chiaro * Libero(c.tutto.worldBound);
+            c.tutto.style.opacity = vista.Mappa > .5f ? chiaro : chiaro * Mathf.Min(Libero(c.nome.worldBound), Libero(c.sotto.worldBound)); // le parole, non il riquadro, che è molto più largo
         }
 
         /// <summary>Il segnalatore del giorno non ha un riquadro dietro: le scritte del mare che ci finiscono sotto svaniscono.</summary>
@@ -218,6 +218,20 @@ namespace Arrg.Gioco
                     c.targa.Insert(1, barra);
                 }
                 c.vita.style.width = Length.Percent((float)Math.Max(0, n.hp / massima) * 100);
+                // Se il nemico sta subito dietro la propria nave la scritta passa sotto lo scafo: sopra gli finirebbe addosso.
+                if (io && !mappa)
+                {
+                    var altro = mondo.ShipBy(n.targetId) ?? mondo.ships.Find(q => q.targetId == n.id && q.owner == Owner.Enemy);
+                    var piede = Sul(n.At, 0);
+                    if (altro == null) c.giu = false;
+                    else
+                    {
+                        var d = Sul(altro.At, 0) - piede;
+                        float alto = piede.y - dove.y, limite = c.giu ? 1.15f : 1;
+                        c.giu = Mathf.Abs(d.x) < alto * 1.1f * limite && d.y < 0 && -d.y < alto * 2 * limite;
+                    }
+                    if (c.giu) dove = piede + new Vector2(0, (piede.y - dove.y) * .3f + 42);
+                }
                 if (mappa) Accanto(c, dove, Punta(n, dove)); else Metti(c, dove);
             }
         }

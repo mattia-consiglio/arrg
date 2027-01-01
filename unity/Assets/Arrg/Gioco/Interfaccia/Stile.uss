@@ -50,7 +50,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .quadro { width: 44px; height: 44px; padding: 0; }
 .quadro > .icona { margin: 0; }
 .quadro.posto { margin: 2px; }
-.attrezzi > .quadro > .icona { width: 36px; height: 36px; }
+.attrezzi > .quadro > .icona { width: 33px; height: 33px; }
 .segno { width: 38px; min-height: 38px; height: 38px; }
 .chiudi { margin-left: 6px; }
 .avviso { position: absolute; right: -5px; top: -6px; width: 18px; height: 18px; border-radius: 9px; background-color: var(--rosso); color: #ffffff; font-size: 12px; -unity-text-align: middle-center; margin: 0; }
@@ -256,7 +256,8 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .isola .cartello-nome { font-size: 16px; }
 .isola.tua .cartello-nome { color: #fbe7b4; }
 .mare .cartello-nome { font-size: 22px; letter-spacing: 3px; color: #ffe9a8; }
-.mare.chiuso { opacity: 0.75; }
+.mare .cartello-nome { -unity-text-outline-width: 1.6px; }
+.mare .cartello-sotto, .isola .cartello-sotto { font-size: 13px; -unity-text-outline-width: 1.2px; color: #fff6dc; }
 .freccia-nave { position: absolute; left: -7px; top: -9px; width: 14px; height: 18px; color: #ff9c84; }
 .freccia-nave.mercante { color: #a8f0c0; }
 .freccia-nave.mia-nave { left: -10px; top: -12px; width: 20px; height: 25px; color: #ffc94a; }
@@ -486,8 +487,8 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .via { display: none; }
 .campione { position: absolute; left: 0; top: 0; width: 300px; height: 300px; }
 .macchia.dietro { position: absolute; left: -58px; right: -58px; top: -58px; bottom: -58px; display: none; -unity-background-image-tint-color: #0e3143; }
-.fianco > .macchia.dietro, .in-mappa-ora .carta > .macchia.dietro { display: flex; }
-.verticale .fianco > .macchia.dietro, .verticale .carta > .macchia.dietro { display: none; }
+.in-mappa-ora .carta > .macchia.dietro { display: flex; }
+.verticale .carta > .macchia.dietro { display: none; }
 .strappato { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 
 .pergamena Label { -unity-font-definition: url("project://database/Assets/Generati/Alegreya.asset"); font-size: 16px; color: #3a2012; }
@@ -650,3 +651,10 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 /* Accanto a un pulsante grande i numeri di un nemico restano su una riga. */
 .verticale .carta .numeri { flex-wrap: nowrap; }
 .verticale .carta .numeri > * { margin-right: 5px; }
+
+/* Un avviso con un menu aperto: in basso davanti al foglio, mai sopra titolo e linguette. */
+.messaggi.sul-menu { left: 30%; right: 62px; top: auto; bottom: 18px; }
+.verticale .messaggi.sul-menu { left: 0; right: 0; top: auto; bottom: 128px; }
+.messaggi.sul-menu > .messaggio { background-color: #2a1a10; }
+/* In verticale, mentre si combatte, gli avvisi stanno sopra la carta del nemico: in alto coprirebbero le navi. */
+.verticale .messaggi.in-basso, .verticale .messaggi.sotto.in-basso { left: 8px; right: 124px; top: auto; bottom: 182px; }

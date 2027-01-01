@@ -162,6 +162,8 @@ namespace Arrg.Gioco
 
         void ToccaDialogo()
         {
+            // Mentre la nebbia scende il tocco arriva ancora qui, ma il dialogo è già finito.
+            if (s.dialogo == null) return;
             if (!s.dialogo.Tocca()) { var dopo = s.dialogo.dopo; s.dialogo = null; dopo?.Invoke(); }
             resta = 0;
         }
@@ -193,7 +195,7 @@ namespace Arrg.Gioco
                     return D($"ritratto vivo {(destra ? "a-destra" : "a-sinistra")}").Chiave("ritratto" + destra + b.ritratto).Stile(e =>
                     {
                         e.backgroundImage = new StyleBackground(Background.FromRenderTexture(vivo.figura));
-                        e.scale = new Scale(new Vector3(destra ? -1 : 1, 1, 1));
+                        e.scale = new Scale(new Vector3(destra && !b.ritratto.EndsWith("fronte") ? -1 : 1, 1, 1));
                     });
                 }
                 var figura = Ritratto(b.ritratto);

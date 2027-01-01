@@ -260,8 +260,8 @@ namespace Arrg.Gioco
                 InPiedi && libero && Lontana ? D("torna", Quadro("menu_center", s.Centra, grande: 47)) : null,
                 libero && !s.vista.mappa && io != null ? D("scatto", Data.KnowsHow(io, AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
                 mondo.siege != null && libero ? Assedio() : libero ? DaRiportare() : null,
-                // Durante un dialogo un avviso finirebbe dietro i ritratti.
-                festa == null && s.dialogo == null ? D((libero && (mondo.siege != null || DaRiportare() != null) ? "messaggi sotto" : "messaggi") + (Basso && Scontro ? " in-cima" : ""), Messaggi()) : null,
+                // Durante un dialogo un avviso finirebbe dietro i ritratti. Con un menu aperto sta in fondo, davanti al foglio.
+                festa == null && s.dialogo == null && aperto == Pannello.Niente ? D((libero && (mondo.siege != null || DaRiportare() != null) ? "messaggi sotto" : "messaggi") + (Scontro ? Basso ? " in-cima" : InPiedi ? " in-basso" : "" : ""), Messaggi()) : null,
                 s.InModifica != null ? Editore() : s.ricerca != null ? Cerca() : null,
                 aperto == Pannello.Nave ? SchedaNave() : null,
                 aperto == Pannello.Porto ? SchedaPorto(mondo.PortBy(luogo)) : null,
@@ -274,6 +274,7 @@ namespace Arrg.Gioco
                 aperto == Pannello.Flotta ? SchedaFlotta() : null,
                 aperto == Pannello.Missioni ? SchedaMissioni() : null,
                 aperto == Pannello.Munizioni ? SchedaMunizioni() : null,
+                festa == null && s.dialogo == null && aperto != Pannello.Niente && s.messaggio != null ? D("messaggi sul-menu", T(s.messaggio, "messaggio")) : null,
                 s.manca != null ? Manca() : null,
                 s.livelloNuovo != null && aperto == Pannello.Niente ? NuovoLivello(s.livelloNuovo.Value) : null,
                 festa != null ? Festa(festa) : null,
@@ -507,7 +508,7 @@ namespace Arrg.Gioco
                     Data.KnowsHow(Nave, AbilityId.Arms) ? D("riga numeri", Dato("attack", $"{Data.AttackOf(st):0}"), InPiu("life", n.points.life), InPiu("attack", n.points.attack), InPiu("hold", n.points.hold)) : null,
                     carico ? D("riga numeri", Dato("gold", Soldi(n.gold)), Tutti(Data.AllGoods.Where(id => n.cargo[id] > 0).Select(id => Dato(Ic(id), $"{Math.Ceiling(n.cargo[id]):0}")))) : null),
                 scappa ? rincorre ? null : Bottone("attack", "Rincorri", () => gioco.RunDown(n.id), true).Guida("rincorri") : preso ? null : Bottone("attack", n.targetId == io?.id ? "Rispondi" : "Attacca", s.Attacca, true).Guida("attacca"),
-                Quadro(preso ? "retreat" : "close", s.Lascia));
+                preso && !scappa ? Bottone("retreat", "Lascia", s.Lascia) : Quadro(preso ? "retreat" : "close", s.Lascia));
         }
 
         Nodo Caccia()
