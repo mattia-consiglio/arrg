@@ -1,0 +1,1009 @@
+{
+	"image": "icone.png",
+	"width": 2048,
+	"height": 2048,
+	"iconSize": 192,
+	"padding": 12,
+	"icons": [
+		{
+			"name": "center",
+			"group": "comandi",
+			"label": "Centra la vista",
+			"x": 8,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "port",
+			"group": "comandi",
+			"label": "Porto",
+			"x": 212,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "life",
+			"group": "valori",
+			"label": "Vita",
+			"x": 416,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "gold",
+			"group": "merci",
+			"label": "Oro",
+			"x": 620,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "attack",
+			"group": "valori",
+			"label": "Attacco",
+			"x": 824,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "rum",
+			"group": "merci",
+			"label": "Rum",
+			"x": 1028,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "map",
+			"group": "comandi",
+			"label": "Mappa",
+			"x": 1232,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "settings",
+			"group": "comandi",
+			"label": "Impostazioni",
+			"x": 1436,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "wood",
+			"group": "merci",
+			"label": "Legname",
+			"x": 1640,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "water",
+			"group": "merci",
+			"label": "Acqua",
+			"x": 1844,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "ship",
+			"group": "navi",
+			"label": "La tua nave",
+			"x": 8,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "close",
+			"group": "comandi",
+			"label": "Chiudi, rinuncia",
+			"x": 212,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "check",
+			"group": "comandi",
+			"label": "Conferma, fatto",
+			"x": 416,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "plus",
+			"group": "comandi",
+			"label": "Aggiungi",
+			"x": 620,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "minus",
+			"group": "comandi",
+			"label": "Togli",
+			"x": 824,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "sound",
+			"group": "comandi",
+			"label": "Suoni accesi",
+			"x": 1028,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "mute",
+			"group": "comandi",
+			"label": "Suoni spenti",
+			"x": 1232,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "search",
+			"group": "comandi",
+			"label": "Cerca",
+			"x": 1436,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "bench",
+			"group": "comandi",
+			"label": "Prove e strumenti",
+			"x": 1640,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "undo",
+			"group": "comandi",
+			"label": "Annulla, torna indietro",
+			"x": 1844,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "retreat",
+			"group": "comandi",
+			"label": "Ritirata",
+			"x": 8,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "follow",
+			"group": "comandi",
+			"label": "Segui con la vista",
+			"x": 212,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "route",
+			"group": "comandi",
+			"label": "Rotte e flotta",
+			"x": 416,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "flow",
+			"group": "comandi",
+			"label": "Risorse e lavorazioni",
+			"x": 620,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "star",
+			"group": "valori",
+			"label": "Punti, esperienza",
+			"x": 824,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "auto",
+			"group": "comandi",
+			"label": "Assegna i punti da solo",
+			"x": 1028,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "danger",
+			"group": "comandi",
+			"label": "Pericolo, mostri",
+			"x": 1232,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "lock",
+			"group": "comandi",
+			"label": "Chiuso, da sbloccare",
+			"x": 1436,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "clock",
+			"group": "comandi",
+			"label": "Tempo",
+			"x": 1640,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "mood",
+			"group": "valori",
+			"label": "Umore dell'equipaggio",
+			"x": 1844,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "hold",
+			"group": "valori",
+			"label": "Stiva",
+			"x": 8,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "range",
+			"group": "valori",
+			"label": "Raggio di tiro",
+			"x": 212,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "sails",
+			"group": "valori",
+			"label": "Velocità, salpa",
+			"x": 416,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "repair",
+			"group": "luoghi",
+			"label": "Cantiere, ripara",
+			"x": 620,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "shop",
+			"group": "luoghi",
+			"label": "Negozio",
+			"x": 824,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "store",
+			"group": "luoghi",
+			"label": "Magazzino",
+			"x": 1028,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "land",
+			"group": "luoghi",
+			"label": "Sbarca e conquista",
+			"x": 1232,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "tower",
+			"group": "luoghi",
+			"label": "Torre",
+			"x": 1436,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "sea",
+			"group": "luoghi",
+			"label": "Mari",
+			"x": 1640,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "ward",
+			"group": "navi",
+			"label": "Vascello, navi da guerra",
+			"x": 1844,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "bomb",
+			"group": "navi",
+			"label": "Bombarda",
+			"x": 8,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "trader",
+			"group": "navi",
+			"label": "Fluyt, mercantile",
+			"x": 212,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "guns",
+			"group": "valori",
+			"label": "Batteria navale",
+			"x": 416,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "hull",
+			"group": "valori",
+			"label": "Scafo rinforzato",
+			"x": 620,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "armour",
+			"group": "valori",
+			"label": "Corazza di scaglie",
+			"x": 824,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "food",
+			"group": "merci",
+			"label": "Cibo",
+			"x": 1028,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "cane",
+			"group": "merci",
+			"label": "Canna da zucchero",
+			"x": 1232,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "iron",
+			"group": "merci",
+			"label": "Ferro",
+			"x": 1436,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "grain",
+			"group": "merci",
+			"label": "Grano",
+			"x": 1640,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "flour",
+			"group": "merci",
+			"label": "Farina",
+			"x": 1844,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "biscuit",
+			"group": "merci",
+			"label": "Gallette",
+			"x": 8,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "plank",
+			"group": "merci",
+			"label": "Assi",
+			"x": 212,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "ingot",
+			"group": "merci",
+			"label": "Lingotti",
+			"x": 416,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "bullion",
+			"group": "merci",
+			"label": "Lingotti d'oro",
+			"x": 620,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "cannon",
+			"group": "merci",
+			"label": "Cannoni",
+			"x": 824,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "ration",
+			"group": "merci",
+			"label": "Razioni da viaggio",
+			"x": 1028,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "cotton",
+			"group": "merci",
+			"label": "Cotone",
+			"x": 1232,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "cloth",
+			"group": "merci",
+			"label": "Tela",
+			"x": 1436,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "nugget",
+			"group": "merci",
+			"label": "Oro grezzo",
+			"x": 1640,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "jewel",
+			"group": "merci",
+			"label": "Gioielli",
+			"x": 1844,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "claw",
+			"group": "rare",
+			"label": "Chela gigante",
+			"x": 8,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "tooth",
+			"group": "rare",
+			"label": "Dente di squalo",
+			"x": 212,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "ink",
+			"group": "rare",
+			"label": "Inchiostro nero",
+			"x": 416,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "glow",
+			"group": "rare",
+			"label": "Gelatina lucente",
+			"x": 620,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "lamp",
+			"group": "rare",
+			"label": "Lanterna abissale",
+			"x": 824,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "scale",
+			"group": "rare",
+			"label": "Scaglia di serpente",
+			"x": 1028,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "heart",
+			"group": "rare",
+			"label": "Cuore del Kraken",
+			"x": 1232,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "moon",
+			"group": "rare",
+			"label": "Perla di luna",
+			"x": 1436,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "salt",
+			"group": "rare",
+			"label": "Sale rosa",
+			"x": 1640,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "bone",
+			"group": "rare",
+			"label": "Osso di leviatano",
+			"x": 1844,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "crown",
+			"group": "valori",
+			"label": "Mare conquistato",
+			"x": 8,
+			"y": 1436,
+			"yBottom": 420,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "chest",
+			"group": "valori",
+			"label": "Ricompensa",
+			"x": 212,
+			"y": 1436,
+			"yBottom": 420,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "ball",
+			"group": "munizioni",
+			"label": "Palle di cannone",
+			"x": 416,
+			"y": 1436,
+			"yBottom": 420,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "bound",
+			"group": "munizioni",
+			"label": "Palla di legno e ferro",
+			"x": 620,
+			"y": 1436,
+			"yBottom": 420,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "scrap_wood",
+			"group": "munizioni",
+			"label": "Mitraglia di schegge di legno",
+			"x": 824,
+			"y": 1436,
+			"yBottom": 420,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "scrap_iron",
+			"group": "munizioni",
+			"label": "Mitraglia di ferro",
+			"x": 1028,
+			"y": 1436,
+			"yBottom": 420,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "scrap",
+			"group": "munizioni",
+			"label": "Schegge, legno e ferro",
+			"x": 1232,
+			"y": 1436,
+			"yBottom": 420,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "beast_crab",
+			"group": "mostri",
+			"label": "Granchio gigante",
+			"x": 1436,
+			"y": 1436,
+			"yBottom": 420,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "beast_shark",
+			"group": "mostri",
+			"label": "Squalo martello",
+			"x": 1640,
+			"y": 1436,
+			"yBottom": 420,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "beast_octopus",
+			"group": "mostri",
+			"label": "Polpo gigante",
+			"x": 1844,
+			"y": 1436,
+			"yBottom": 420,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "beast_jelly",
+			"group": "mostri",
+			"label": "Medusa luminosa",
+			"x": 8,
+			"y": 1640,
+			"yBottom": 216,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "beast_angler",
+			"group": "mostri",
+			"label": "Rana pescatrice",
+			"x": 212,
+			"y": 1640,
+			"yBottom": 216,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "beast_serpent",
+			"group": "mostri",
+			"label": "Serpente marino",
+			"x": 416,
+			"y": 1640,
+			"yBottom": 216,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "beast_kraken",
+			"group": "mostri",
+			"label": "Kraken",
+			"x": 620,
+			"y": 1640,
+			"yBottom": 216,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "hand",
+			"group": "guida",
+			"label": "Indica che cosa toccare",
+			"x": 824,
+			"y": 1640,
+			"yBottom": 216,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "pointer",
+			"group": "guida",
+			"label": "Da quella parte",
+			"x": 1028,
+			"y": 1640,
+			"yBottom": 216,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "night",
+			"group": "valori",
+			"label": "Notte",
+			"x": 1232,
+			"y": 1640,
+			"yBottom": 216,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "camera",
+			"group": "comandi",
+			"label": "Modalità foto",
+			"x": 1436,
+			"y": 1640,
+			"yBottom": 216,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_map",
+			"group": "menu",
+			"label": "Menu: mappa",
+			"x": 1640,
+			"y": 1640,
+			"yBottom": 216,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_ship",
+			"group": "menu",
+			"label": "Menu: nave",
+			"x": 1844,
+			"y": 1640,
+			"yBottom": 216,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_route",
+			"group": "menu",
+			"label": "Menu: rotte",
+			"x": 8,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_port",
+			"group": "menu",
+			"label": "Menu: porto",
+			"x": 212,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_research",
+			"group": "menu",
+			"label": "Menu: albero delle abilità",
+			"x": 416,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_settings",
+			"group": "menu",
+			"label": "Menu: impostazioni",
+			"x": 620,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_center",
+			"group": "menu",
+			"label": "Torna alla nave",
+			"x": 824,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_research_off",
+			"group": "menu",
+			"label": "Menu: albero delle abilità, non ancora sbloccato",
+			"x": 1028,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_lock",
+			"group": "menu",
+			"label": "Lucchetto per l'etichetta del livello",
+			"x": 1232,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "yard",
+			"group": "luoghi",
+			"label": "Cantiere navale: qui si costruiscono navi",
+			"x": 1436,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "barrels",
+			"group": "luoghi",
+			"label": "Barili in mare",
+			"x": 1640,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "shield",
+			"group": "luoghi",
+			"label": "Porto protetto",
+			"x": 1844,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		}
+	]
+}
