@@ -115,7 +115,7 @@ namespace Arrg.Gioco
                 case EventType.ShipSold: Dici($"Nave venduta a {NomePorto(e.portId)}: +{Pezzi.Soldi(e.gold)} oro", 5); break;
                 case EventType.Raided: Dici("Un tuo mercantile è sotto attacco!", 4); break;
                 case EventType.Sunk when e.ship.owner == Owner.Player && e.ship.id != mondo.playerId:
-                    Dici(e.ship.category == Category.Tower ? "Una tua torre è distrutta" : e.ship.category == Category.Cargo ? "Un tuo mercantile è affondato" : $"{NomeDi(e.ship.category)} della tua flotta: affondata", 5);
+                    Dici(e.ship.category == Category.Tower ? "Una tua torre è distrutta" : e.ship.category == Category.Cargo ? "Un tuo mercantile è affondato" : $"{NomeDi(e.ship.category)} della tua flotta {(e.ship.category == Category.Ward ? "affondato" : "affondata")}", 5);
                     break;
                 case EventType.Smuggled:
                     var dove = NomePorto(e.portId);
@@ -160,7 +160,7 @@ namespace Arrg.Gioco
                     if (e.flag) dialogo = new Dialogo(Trama.Scena(Missions.Defeat, 4) ?? Schermo.Lezione);
                     break;
                 case EventType.Respawn when gioco.ambush != null: break;
-                case EventType.Respawn: Dici(mondo.barrels.Exists(b => b.own) ? "Riparti dal porto. Metà del tuo carico è in mare dove sei affondato: lo trovi sulla mappa" : $"Riparti da {gioco.NearestPort().name}, livello {gioco.Player?.level}", 5); break;
+                case EventType.Respawn: Dici(mondo.barrels.Exists(b => b.own) ? (mondo.ships.Exists(n => n.post?.kind == PostKind.Follow) ? "Riparti dal porto con la tua squadra, che intanto si ripara. Metà del carico è in mare dove sei affondato: lo trovi sulla mappa" : "Riparti dal porto. Metà del tuo carico è in mare dove sei affondato: lo trovi sulla mappa") : $"Riparti da {gioco.NearestPort().name}, livello {gioco.Player?.level}", 5); break;
             }
         }
 

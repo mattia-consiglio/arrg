@@ -593,7 +593,7 @@ namespace Arrg.Gioco
         void Assente(double secondi)
         {
             var via = gioco.Absent(secondi);
-            if (via.seconds < 120 && !via.battle) return;
+            if (via.seconds < 120 && !via.battle || gioco.ambush != null) return;
             sessione.lontano = (via, gioco.OwnPorts.Sum(p => p.chest));
             // Chi stava combattendo guarda prima dov'è: il gioco riparte dopo un conto alla rovescia.
             if (via.battle) ferma = true;

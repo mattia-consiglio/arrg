@@ -233,6 +233,8 @@ namespace Arrg.Regole
         /// <summary>Chi ha riportato il ricettario mangia meglio: la ciurma consuma meno cibo.</summary>
         public double Appetite => log.claimed.Contains(Book) && Tally(game, Book) > 2 ? 0.9 : 1;
         static Port Mill(Game game) => game.world.ports.Find(p => p.sea == 1 && p.specialty == "Granai");
+        /// <summary>Il nome scritto sulla mappa, tra parentesi, di un porto che la storia chiama in un altro modo.</summary>
+        static string Here(Port port) => port == null ? "" : $" ({port.name})";
         static Port Kitchen(Game game) => game.world.ports.Find(p => p.sea == 1 && p.specialty.StartsWith("Bacino"));
         /// <summary>Dove bisogna essere adesso per il ricettario.</summary>
         static Port BookPort(Game game) => Tally(game, Book) is int at && (at == 2 || at == 1 && (game.Player?.cargo[Good.Grain] ?? 0) < BookGrain) ? Mill(game) : Kitchen(game);
@@ -362,7 +364,7 @@ namespace Arrg.Regole
                     var port = BookPort(g);
                     if (port != null && port.owner != Owner.Player) return $"Prima conquista {port.name}";
                     var at = Tally(g, Book);
-                    return at == 0 ? "Vai dal cuoco, al Bacino" : at == 1 ? $"Porta {BookGrain:0} sacchi di grano dai Granai al Bacino" : "Riporta il ricettario ai Granai";
+                    return at == 0 ? $"Vai dal cuoco, al Bacino{Here(Kitchen(g))}" : at == 1 ? $"Porta {BookGrain:0} sacchi di grano dai Granai{Here(Mill(g))} al Bacino{Here(Kitchen(g))}" : $"Riporta il ricettario ai Granai{Here(Mill(g))}";
                 },
                 met = g => Tally(g, Book) > 2 || Mill(g) == null || Kitchen(g) == null,
                 aim = g => AtPort(g, BookPort(g)),

@@ -474,7 +474,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .bruma-testi Label.centrato { -unity-text-align: middle-center; }
 /* I dialoghi */
 .computer .ritratto { width: 260px; height: 325px; }
-.in-piedi .ritratto { width: 120px; height: 150px; bottom: 216px; }
+.in-piedi .ritratto { width: 128px; height: 160px; bottom: 246px; }
 .bruma-tocco, .pulsante.bruma-tocco, .pulsante.bruma-tocco:hover, .pulsante.bruma-tocco:active { position: absolute; left: 0; right: 0; top: 0; bottom: 0; margin: 0; padding: 0; border-width: 0; border-radius: 0; background-color: rgba(0, 0, 0, 0); scale: 1 1; }
 .bruma-testi Label.bruma-nome { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); font-size: 27px; color: #ffc766; }
 .bruma-nome.a-destra { -unity-text-align: upper-right; }

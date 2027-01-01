@@ -73,9 +73,7 @@ namespace Arrg.Gioco
             if (mare == 1 && !gioco.story) scena++;
             if (Trama.Scena(id, scena) == null || gioco.missions.log.told.Contains(Segno(id, scena))) { vittoria = conto; return; }
             Racconta(id, scena, true);
-            if (conto.Item2) dopo = () => vittoria = conto;
         }
-        System.Action dopo;
 
         void Incontra()
         {
@@ -90,11 +88,37 @@ namespace Arrg.Gioco
 
         public void Racconta(string id, int quale, bool subito = false)
         {
+            Riprendi();
             // Un'isola presa a chi è già in fondo al mare: la Vedova Scarlatta non può più commentarla.
             if (id == "isola-lontana" && quale == 1 && mondo.seas.Count > 1 && mondo.seas[1].beaten) return;
             if (gioco.missions.log.told.Contains(Segno(id, quale)) || scene.Contains((id, quale)) || Trama.Scena(id, quale) == null) return;
             if (subito) scene.Insert(0, (id, quale)); else scene.Add((id, quale));
+            Attende(id, quale);
         }
+
+        /// <summary>Le scene in attesa, o lasciate a metà, restano nella partita con un "+" davanti: riaprendo si raccontano dall'inizio.</summary>
+        const string InAttesa = "+";
+        Arrg.Regole.Game ripresa;
+        void Riprendi()
+        {
+            if (ripresa == gioco) return;
+            ripresa = gioco;
+            scene.Clear();
+            foreach (var t in gioco.missions.log.told)
+            {
+                if (!t.StartsWith(InAttesa)) continue;
+                var pezzi = t.Substring(1).Split(new[] { ':' }, 3);
+                if (pezzi.Length < 2 || !int.TryParse(pezzi[1], out var quale) || Trama.Scena(pezzi[0], quale) == null) continue;
+                if (pezzi.Length > 2) luoghi[pezzi[0]] = pezzi[2];
+                scene.Add((pezzi[0], quale));
+            }
+        }
+        void Attende(string id, int quale)
+        {
+            var segno = InAttesa + Segno(id, quale);
+            if (!gioco.missions.log.told.Exists(t => t == segno || t.StartsWith(segno + ":"))) gioco.missions.log.told.Add(segno + (luoghi.TryGetValue(id, out var porto) ? ":" + porto : ""));
+        }
+        void NonAttende(string id, int quale) { var segno = InAttesa + Segno(id, quale); gioco.missions.log.told.RemoveAll(t => t == segno || t.StartsWith(segno + ":")); }
 
         /// <summary>Una scena che parla di un porto preciso.</summary>
         void RaccontaDi(string id, string porto)
@@ -107,6 +131,7 @@ namespace Arrg.Gioco
         void SeguiTrama()
         {
             if (dialogo != null || !PuoFesteggiare || !Trama.Accesa || Banco.isola != null || partita.giro != null) return;
+            Riprendi();
             var ora = gioco.missions.Current;
             Incontra();
             // Chi l'ha già compiuta quando arriva il suo turno non ha bisogno della presentazione.
@@ -122,11 +147,10 @@ namespace Arrg.Gioco
             var (id, quale) = scene[0];
             scene.RemoveAt(0);
             var m = Missions.By(id);
-            if (m != null && id != "salpa" && quale <= (id == Missions.Book ? 2 : 0) && gioco.missions.log.met.Contains(id)) return;
-            gioco.missions.log.told.Add(Segno(id, quale));
+            if (m != null && id != "salpa" && quale <= (id == Missions.Book ? 2 : 0) && gioco.missions.log.met.Contains(id)) { NonAttende(id, quale); return; }
             var porto = m?.aim?.Invoke(gioco) is Aim a ? M.Least(mondo.ports, p => M.Distance(p.dock, a.at)) : gioco.NearestPort();
             var isola = mondo.islands.Find(i => i.id == porto.islandId);
-            var (poi, fine) = (dopo, id == "finestra-vittoria-finale" && quale == 1);
+            var fine = id == "finestra-vittoria-finale" && quale == 1;
             var battute = Trama.Scena(id, quale, ("porto", luoghi.TryGetValue(id, out var nome) ? nome : porto.name), ("isola", isola?.name ?? ""), ("scoperte", $"{gioco.study.points:0}"));
             // Chi ha già riparato la nave non si sente dire che è malconcia.
             if (id == "porto" && gioco.Player is Ship sana && sana.hp >= Arrg.Regole.Data.StatsFor(sana).maxHp)
@@ -134,7 +158,13 @@ namespace Arrg.Gioco
             // Chi è affondato a stiva e forziere vuoti ritrova solo un barile in regalo: non si parla di metà dell'oro.
             if (id == Missions.Defeat && quale == 4 && mondo.barrels.FindAll(b => b.own) is var persi && persi.Count == 1 && persi[0].good == null && persi[0].gold == 10)
                 battute = battute.Select(b => b.testo.StartsWith("Metà dell'oro") ? new Battuta("Laggiù, però, galleggia ancora un nostro barile.", b.nome, b.ritratto, b.destra) : b).ToArray();
-            dialogo = new Dialogo(battute, fine ? poi : null);
+            dialogo = new Dialogo(battute, () =>
+            {
+                NonAttende(id, quale);
+                gioco.missions.log.told.Add(Segno(id, quale));
+                partita.SalvaPresto();
+                if (fine) vittoria = (Seas.Campaign, true, mondo.tally.Copy());
+            });
             partita.SalvaPresto();
         }
     }
