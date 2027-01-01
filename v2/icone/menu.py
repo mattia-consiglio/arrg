@@ -8,7 +8,7 @@ import math
 import numpy as np
 import skia
 from PIL import Image
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 from motore import svg
 
@@ -333,8 +333,18 @@ MENU = {
 }
 
 
-def draw_menu(name, size):
+def draw_menu(name, size, rim=False):
+    """`rim`: un filo chiaro attorno, per le stesse icone usate fuori dalla barra, anche sul blu e sul rosso."""
     draw, seed, gray, _ = MENU[name]
     s = Sheet(seed)
     draw(s)
-    return s.finish(size, gray)
+    if not rim:
+        return s.finish(size, gray)
+    big = s.finish(S).astype(float)
+    a = big[..., 3:] / 255
+    reach = distance_transform_edt(a[..., 0] < 0.5) / K
+    halo = np.clip((1.1 - reach) * K + 0.5, 0, 1)[..., None] * 0.9
+    total = a + halo * (1 - a)
+    flat = big[..., :3] * a + np.array(rgb('#f6e8c6')) * halo * (1 - a)
+    flat = np.dstack([flat, total * 255]).round().astype(np.uint8)
+    return np.asarray(Image.fromarray(flat, 'RGBa').resize((size, size), Image.LANCZOS).convert('RGBA')).copy()

@@ -1,9 +1,7 @@
-"""Motore delle icone: sagome frontali con volume, luce, ombra e materiali.
+"""Sagome e materiali delle icone, visti di fronte. Come si disegnano sta in penna.py.
 
-Ogni icona è una pila di strati disegnati in un quadrato di 100 unità (x a destra, y in basso).
-Uno strato è una sagoma, un profilo (quanto sporge) e un materiale. Dal profilo si ricavano le
-normali e quindi la luce, che arriva sempre da in alto a sinistra: tutte le icone sono illuminate
-allo stesso modo. Non c'è prospettiva: tutto è visto di fronte.
+Ogni icona è una pila di strati in un quadrato di 100 unità (x a destra, y in basso).
+Uno strato è una sagoma, un profilo e un materiale; del materiale la penna usa solo il colore.
 """
 import math
 import re
@@ -11,19 +9,11 @@ from contextlib import contextmanager
 
 import numpy as np
 import skia
-from scipy import ndimage, sparse
-from scipy.sparse.linalg import spsolve
+from scipy import ndimage
 
 UNIT = 6.0  # punti per unità, prima della riduzione
 MARGIN = 10  # unità attorno al quadrato, per contorni che sporgono
 SIDE = int((100 + 2 * MARGIN) * UNIT)
-
-INK = (0.13, 0.075, 0.05)
-HALO = (1.0, 0.95, 0.82)
-SUN = np.array([-0.46, -0.62, 0.64])
-SUN = SUN / np.linalg.norm(SUN)
-HALF = SUN + np.array([0, 0, 1.0])
-HALF = HALF / np.linalg.norm(HALF)
 
 
 def rgb(c):
@@ -266,7 +256,6 @@ class Icon:
     def __init__(self, seed=0):
         self.color = np.zeros((SIDE, SIDE, 3))
         self.alpha = np.zeros((SIDE, SIDE))
-        self.light = np.zeros((SIDE, SIDE, 3))
         self.matrix = skia.Matrix.Translate(MARGIN * UNIT, MARGIN * UNIT).preConcat(skia.Matrix.Scale(UNIT, UNIT))
         self.angle = 0.0
         self._local()
@@ -369,118 +358,6 @@ class Icon:
         dist = ndimage.distance_transform_edt(m > 0.5) / UNIT
         return np.clip((dist + units) * UNIT + 0.5, 0, 1)
 
-    # --- Profili ---
-
-    def _height(self, m, kind, w, tall, x, y):
-        inside = m > 0.5
-        d = ndimage.distance_transform_edt(np.pad(inside, 1))[1:-1, 1:-1] / UNIT
-        if callable(kind):
-            return kind(x, y), d
-        if kind == 'flat':
-            return np.zeros_like(d), d
-        if kind == 'bevel':
-            h = np.minimum(d, w) * (tall if tall is not None else 1)
-        elif kind == 'round':
-            q = np.clip(d / w, 0, 1)
-            h = np.sqrt(1 - (1 - q) ** 2) * w * (tall if tall is not None else 0.8)
-        elif kind == 'puff':
-            h = self._puff(inside) * (tall if tall is not None else 12)
-        elif kind[0] == 'lathe':
-            # Solido tornito attorno a un asse: larghezza misurata sulla sagoma, sezione per sezione.
-            _, axis, at = kind
-            s, c = (y, x - at) if axis == 'y' else (x, y - at)
-            bins = np.round(s * 4).astype(int)
-            low = bins.min()
-            wide = np.zeros(bins.max() - low + 1)
-            np.maximum.at(wide, bins[inside] - low, np.abs(c[inside]))
-            wide = ndimage.gaussian_filter1d(wide, 1.2)
-            r = wide[bins - low] + 0.4
-            h = np.sqrt(np.maximum(r * r - c * c, 0)) * (tall if tall is not None else 0.9)
-        else:
-            raise ValueError(kind)
-        return h, d
-
-    @staticmethod
-    def _puff(inside):
-        """Gonfia la sagoma come un cuscino: altezza da 0 a 1."""
-        k = 5
-        small = ndimage.zoom(inside.astype(float), 1 / k, order=1) > 0.5
-        idx = -np.ones(small.shape, int)
-        n = int(small.sum())
-        out = np.zeros(small.shape)
-        if n:
-            idx[small] = np.arange(n)
-            ys, xs = np.nonzero(small)
-            rows, cols = [], []
-            for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
-                near = idx[np.clip(ys + dy, 0, small.shape[0] - 1), np.clip(xs + dx, 0, small.shape[1] - 1)]
-                ok = near >= 0
-                rows.append(np.arange(n)[ok])
-                cols.append(near[ok])
-            r, c = np.concatenate(rows), np.concatenate(cols)
-            A = sparse.csc_matrix((np.concatenate([np.full(n, 4.0), -np.ones(len(r))]), (np.concatenate([np.arange(n), r]), np.concatenate([np.arange(n), c]))), (n, n))
-            out[small] = spsolve(A, np.ones(n))
-        out = np.maximum(ndimage.zoom(out, np.array(inside.shape) / np.array(out.shape), order=1), 0)
-        out = np.sqrt(ndimage.gaussian_filter(out, k * 0.8) * inside)
-        return out / (out.max() or 1)
-
-    # --- Strati ---
-
-    def add(self, m, mat, h='round', w=4.0, tall=None, line=1.3, shadow=0.55, drop=1.0, paint=(), carve=(), alpha=1.0, glow=0.0, soft=0.35, tint=None, lift=0.0):
-        """Posa uno strato. `paint`: (sagoma, colore[, forza]) tinti sulla superficie.
-        `carve`: (sagoma, profondità) incisi, o in rilievo se negativi. `glow`: luce propria."""
-        if m.max() < 0.5:
-            return m
-        full, pad = m, int(9 * UNIT)
-        ys, xs = np.nonzero(m > 0.02)
-        win = np.s_[max(ys.min() - pad, 0):ys.max() + pad, max(xs.min() - pad, 0):xs.max() + pad]
-        m, x, y = m[win], self.x[win], self.y[win]
-        height, d = self._height(m, h, w, tall, x, y)
-        c, bump, gloss, met = mat(x, y, d)
-        for p in paint:
-            c = mix(c, rgb(p[1]) * (0.88 + 0.24 * noise(x * 0.3, y * 0.3, 77, 2))[..., None], np.clip(p[0][win], 0, 1) * (p[2] if len(p) > 2 else 1))
-        height = blur(height, soft) + bump
-        for cut, deep in carve:
-            soft_cut = blur(cut[win], 0.35)
-            height = height - soft_cut * deep
-            if deep > 0:
-                c = c * (1 - 0.45 * np.clip(blur(cut[win], 0.2), 0, 1))[..., None]
-        gy, gx = np.gradient(height * UNIT)
-        slope = np.sqrt(gx * gx + gy * gy)
-        cap = 2.4 / np.maximum(slope, 2.4)
-        gx, gy = gx * cap, gy * cap
-        nz = 1 / np.sqrt(1 + gx * gx + gy * gy)
-        nx, ny = -gx * nz, -gy * nz
-        lit = np.clip(nx * SUN[0] + ny * SUN[1] + nz * SUN[2], 0, 1)
-        sky = 0.5 - 0.5 * ny
-        diffuse = c * (lit[..., None] * np.array([1.12, 1.05, 0.93]) + sky[..., None] * np.array([0.34, 0.40, 0.50]) + 0.10)
-        # Riflesso: cielo chiaro in alto, orizzonte scuro, terra calda in basso.
-        ry, rx = 2 * nz * ny, 2 * nz * nx
-        up = -ry * 0.85 - rx * 0.35
-        env = 0.42 + 0.95 * smooth(0.02, 0.75, up) - 0.22 * np.exp(-((up + 0.2) / 0.24) ** 2) + 0.30 * smooth(-0.35, -0.95, up)
-        shine = c * (env[..., None] * np.array([1.25, 1.2, 1.12]) + lit[..., None] * 0.35)
-        met = np.asarray(met) * np.ones_like(lit)
-        out = mix(diffuse, shine, met)
-        spec = np.clip(nx * HALF[0] + ny * HALF[1] + nz * HALF[2], 0, 1)
-        out = out + ((spec ** (8 + 110 * gloss)) * gloss * (0.55 + 0.6 * met))[..., None] * mix(np.ones(3), np.minimum(c * 1.6 + 0.3, 1), met)
-        # Il bordo opposto alla luce prende un filo di riflesso freddo: stacca la forma anche in piccolo.
-        rim = np.clip(-(nx * SUN[0] + ny * SUN[1]), 0, 1) ** 3 * (1 - nz)
-        out = out + (rim * 0.22)[..., None] * np.array([0.55, 0.7, 1.0]) * (0.3 + c)
-        if glow:
-            out = mix(out, c * 1.5, glow)
-        out = np.maximum(out, 0)
-
-        if shadow and self.alpha.max() > 0:
-            s = ndimage.shift(m, (1.5 * drop * UNIT, 0.9 * drop * UNIT), order=0)
-            s = np.maximum(blur(s, 1.3 * drop), blur(m, 0.9) * 0.8) * shadow
-            self.color[win] *= (1 - s)[..., None]
-        if line:
-            edge = self.grow(m, line)
-            mean = (c * m[..., None]).sum((0, 1)) / m.sum()
-            self._over(edge * alpha ** 0.5, rgb(INK) * 0.35 + mean * 0.05, win)
-        self._over(m * alpha, out, win)
-        return full
-
     def _over(self, a, c, win=np.s_[:, :]):
         under, below = self.color[win], self.alpha[win]
         c = np.broadcast_to(c, under.shape)
@@ -491,44 +368,6 @@ class Icon:
     def flat(self, m, color, alpha=1.0):
         """Colore piatto, senza volume né contorno."""
         self._over(np.clip(m, 0, 1) * alpha, rgb(color))
-
-    def shade(self, m, force=0.5, color=(0, 0, 0)):
-        """Scurisce (o tinge) ciò che c'è già, solo dentro la sagoma."""
-        self.color = mix(self.color, rgb(color), np.clip(m, 0, 1) * force)
-
-    def shine(self, m, force=0.6, color=(1, 1, 1), spread=0.0):
-        """Luce che si somma, solo su ciò che è già disegnato."""
-        if spread:
-            m = blur(m, spread)
-        self.light += (np.clip(m, 0, 1) * force)[..., None] * rgb(color)
-        self.color = self.color + self.light
-        self.light[:] = 0
-
-    # --- Fine ---
-
-    def finish(self, size, outline=1.9, halo=1.5, fit=True, inner=0.94):
-        """Contorno scuro, filo chiaro attorno, poi centrata e ridotta a `size` punti."""
-        solid = np.clip(self.alpha * 1.0, 0, 1)
-        body_c, body_a = self.color, solid
-        dark = self.grow(np.where(solid > 0.35, 1.0, solid), outline)
-        light = self.grow(np.where(solid > 0.35, 1.0, solid), outline + halo)
-        self.color, self.alpha = np.zeros_like(body_c), np.zeros_like(body_a)
-        self._over(light * 0.85, rgb(HALO))
-        self._over(dark, rgb(INK) * 0.4)
-        self._over(body_a, body_c)
-        ys, xs = np.nonzero(self.alpha > 0.02)
-        cx, cy = (xs.min() + xs.max() + 1) / 2, (ys.min() + ys.max() + 1) / 2
-        side = max(xs.max() - xs.min(), ys.max() - ys.min()) + 1
-        scale = np.clip(size * inner / side, 0, size / (92 * UNIT) * 1.3) if fit else size / (100 * UNIT)
-        if not fit:
-            cx = cy = SIDE / 2
-        pre = np.dstack([np.clip(self.color, 0, 1) * self.alpha[..., None], self.alpha]).astype(np.float32)
-        # Riduzione con media d'area, in spazio lineare e con il colore già pesato: niente aloni scuri.
-        out = _resample(pre, cx, cy, 1 / scale, size)
-        a = np.clip(out[..., 3], 0, 1)
-        c = np.clip(out[..., :3] / np.maximum(a, 1e-5)[..., None], 0, 1) ** (1 / 2.2)
-        c = np.clip(c + (c - 0.5) * 0.05, 0, 1)
-        return (np.dstack([c, a]) * 255 + 0.5).astype(np.uint8)
 
 
 def _resample(img, cx, cy, step, size, taps=4):

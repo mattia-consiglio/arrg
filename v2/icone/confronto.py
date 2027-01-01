@@ -32,7 +32,7 @@ for k, (q, before) in enumerate(pairs):
     x, y = k % COLS * W, k // COLS * H
     pen.rectangle([x, y, x + W - 4, y + H - 4], fill=(231, 213, 170))
     if before:
-        im = before.resize((S, S), Image.NEAREST)
+        im = before.resize((S, S), Image.LANCZOS)
         page.paste(im, (x + 8, y + 6), im)
     else:
         pen.text((x + 8 + S / 2, y + 6 + S / 2), 'nuova', fill=(120, 90, 60), anchor='mm', font=font(18))

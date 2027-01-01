@@ -428,8 +428,8 @@ def range_(i):
     for k in range(8):
         with i.at(rot=k * 45 + 22.5):
             i.add(i.path('M39 8.4 A43 43 0 0 1 61 8.4', 10, cap='butt'), plain(RED, 0.3, vary=0.3, bump=0.3), 'bevel', 2, 0.8)
-    i.add((i.rect(50, 45, 26, 10) + i.poly((71, 32), (71, 68), (94, 50), r=1)).clip(0, 1), plain(CREAM, 0.2, vary=0.25), 'round', 4, line=1.8)
-    cannonball(i, 42, 50, 19)
+    i.add((i.rect(50, 45, 22, 10) + i.poly((66, 34), (66, 66), (84, 50), r=1)).clip(0, 1), plain(CREAM, 0.2, vary=0.25), 'round', 4, line=1.8)
+    cannonball(i, 40, 50, 18)
 
 
 def cannonball(i, x, y, r, seed=4):
@@ -517,6 +517,9 @@ def tower(i):
     i.add(i.path('M22 96 L28 38 H72 L78 96 Z'), masonry(i, 0xb7a68a), ('lathe', 'y', 50), tall=0.55)
     i.add(i.path('M14 98 L20 85 H80 L86 98 Z'), masonry(i, 0xa09078), ('lathe', 'y', 50), tall=0.5)
     i.add(i.path('M14 18 H28 V26 H36 V18 H46 V26 H54 V18 H64 V26 H72 V18 H86 V41 L80 47 H20 L14 41 Z'), masonry(i, 0xc4b496, 3), ('lathe', 'y', 50), tall=0.5)
+    stones = ['M20 36 H36 M28 36 V46', 'M58 32 H80 M69 32 V42', 'M30 56 H38 M34 56 V65', 'M63 62 H74 M68 53 V62', 'M27 74 H36 M31 74 V83', 'M64 78 H75 M69 78 V85', 'M46 40 H56']
+    for d in stones:
+        i.shade(i.path(d, 1.7), 0.8, 0x4a3826)
     i.add(i.path('M39 98 V82 A11 11 0 0 1 61 82 V98 Z'), wood(0x5a3319, 90), 'round', 2, line=2)
     for x in (50,):
         i.add(i.circle(x, 58, 9), stone(0x8d7d66), 'round', 3)
@@ -564,7 +567,7 @@ def ndimage_shift(m, dy):
 
 @icon('navi', 'Vascello, navi da guerra')
 def ward(i):
-    vessel(i, 0xf4ead2, stripe=BLUE, flag=BLUE, ports=4, decks=2, band=0x2f6f9f)
+    vessel(i, 0xf4ead2, stripe=BLUE, flag=BLUE, ports=3, decks=2, band=0x2f6f9f)
 
 
 @icon('navi', 'Bombarda')
@@ -684,38 +687,22 @@ def cane(i):
 
 @icon('merci', 'Ferro')
 def iron_(i):
-    # Minerale appena scavato: roccia bruna con facce di metallo.
-    rocks(i, 0x7a4632, 0x868f98, 0.5, 8)
+    # Minerale appena scavato: metallo grigio con la ruggine.
+    rocks(i, 0x8f979c, 0xa0522a, (['M4 82 L8 62 L20 66 L18 78 L30 84 L26 98 Z', 'M50 56 L66 62 L60 74 L48 70 Z'], ['M80 78 L98 72 L98 90 L82 97 L74 90 Z'], ['M34 14 L50 8 L46 22 L32 30 Z', 'M60 44 L78 36 L72 54 L58 58 Z']))
 
 
-def rocks(i, rock, vein, amount, seed, bright=False):
-    def ore(k):
-        base, shiny = stone(rock, seed + k, 1.6), metal(vein, seed + k, 0.6, gloss=0.9)
-
-        def make(x, y, d):
-            c, h, g, m = base(x, y, d)
-            c2, h2, g2, m2 = shiny(x, y, d)
-            t = smooth(1 - amount, 1.08 - amount, noise(x * 0.075 + k, y * 0.075, seed + 40 + k, 2))
-            return mix(c, c2, t), h + t * 1.4, 0.7, t
-        return make
+def rocks(i, rock, vein, parts, lumps=False):
+    """Tre sassi a facce, con macchie o pepite dal bordo netto."""
     shapes = ['M30 48 L46 40 L62 50 L68 74 L58 94 L22 96 L4 82 L8 60 Z', 'M60 52 L78 46 L94 60 L97 82 L84 95 L56 96 L46 78 Z', 'M36 16 L56 6 L74 18 L78 40 L64 58 L40 60 L26 44 Z']
-    for k, d in enumerate(shapes):
-        m = i.rounded(i.path(d), 1.2)
-        cx, cy = [(35, 70), (72, 72), (52, 34)][k]
-        i.add(m, ore(k), facets(cx, cy, k), soft=0.5)
-
-
-def facets(cx, cy, k):
-    """Un sasso a facce: ogni faccia pende dalla sua parte."""
-    rng = np.random.default_rng(50 + k)
-    planes = [(math.cos(a), math.sin(a), rng.uniform(0.5, 1.0), rng.uniform(12, 17)) for a in np.arange(6) * math.pi / 3 + rng.uniform(0, 1)]
-
-    def h(x, y):
-        top = np.full_like(x, 14.0)
-        for a, b, s, at in planes:
-            top = np.minimum(top, 14 + (at - 8 - (x - cx) * a - (y - cy) * b) * s)
-        return top
-    return h
+    edges = ['M34 66 L30 50 M34 66 L10 80 M34 66 L64 74', 'M76 68 L78 48 M76 68 L54 88 M76 68 L95 80', 'M50 30 L56 8 M50 30 L28 44 M50 30 L76 38']
+    for d, e, own in zip(shapes, edges, parts):
+        whole = i.rounded(i.path(d), 1.2)
+        spots = [i.rounded(i.path(q), 0.8) * whole for q in own]
+        i.add(whole, plain(rock, 0.1, vary=0), 'round', 5, paint=[] if lumps else [(q, vein) for q in spots])
+        i.shade(i.path(e, 1.7) * i.grow(whole, -2), 0.85, 0x301a10)
+        if lumps:
+            for q in spots:
+                i.add(q, plain(vein, 0.1, vary=0), 'round', 3, line=1.0)
 
 
 @icon('merci', 'Grano')
@@ -785,13 +772,13 @@ def ingot(i):
 @icon('merci', "Lingotti d'oro")
 def bullion(i):
     bars(i, lambda k: gold(k + 3))
-    for x, y, r in ((50, 20, 9), (20, 47, 6), (84, 50, 5)):
+    for x, y, r in ((50, 16, 15), (16, 44, 11), (86, 46, 11)):
         glint(i, x, y, r)
 
 
 def glint(i, x, y, r):
     m = i.path(f'M{x} {y - r} Q{x + r * .14} {y - r * .14} {x + r} {y} Q{x + r * .14} {y + r * .14} {x} {y + r} Q{x - r * .14} {y + r * .14} {x - r} {y} Q{x - r * .14} {y - r * .14} {x} {y - r} Z')
-    i.add(m, plain(0xfff6d0, 0.1), 'flat', line=1.2, glow=0.9, shadow=0.2)
+    i.add(m, plain(0xfff6d0, 0.1), 'flat', line=0.3, glow=0.9, shadow=0.2)
 
 
 @icon('merci', 'Cannoni')
@@ -851,7 +838,7 @@ def cloth_(i):
 
 @icon('merci', 'Oro grezzo')
 def nugget(i):
-    rocks(i, 0x84705a, 0xf7b422, 0.62, 21)
+    rocks(i, 0x8d7c6a, 0xf9bd2c, (['M12 62 L26 54 L34 62 L28 76 L14 74 Z', 'M42 76 L56 72 L58 86 L44 90 Z'], ['M68 74 L82 66 L90 76 L84 88 L70 88 Z', 'M62 56 L72 53 L72 62 L64 65 Z'], ['M42 20 L56 14 L66 24 L60 38 L44 36 Z', 'M36 46 L48 44 L50 54 L40 56 Z']), lumps=True)
 
 
 @icon('merci', 'Gioielli')
@@ -973,20 +960,16 @@ def lamp(i):
 
 @icon('rare', 'Scaglia di serpente')
 def scale(i):
-    m = i.path('M50 98 C28 88 10 64 9 36 C9 22 20 8 50 4 C80 8 91 22 91 36 C90 64 72 88 50 98 Z')
-
-    def make(x, y, d):
-        r = np.hypot(x - 50, (y - 2) * 0.86)
-        n = noise(x * 0.05, y * 0.05, 31, 3)
-        t = r / 85 + (n - 0.5) * 0.3
-        c = mix(rgb(0x0f5f4a), rgb(0x35b45f), smooth(0.1, 0.5, t))
-        c = mix(c, rgb(0x2f86b8), smooth(0.55, 0.75, t) * 0.8)
-        c = mix(c, rgb(0x8a55b0), smooth(0.8, 0.98, t) * 0.8)
-        lines = np.sin(r * 1.05)
-        fan = np.sin(np.arctan2(x - 50, y + 10) * 46)
-        return c * (0.88 + 0.12 * lines)[..., None], lines * 0.35 + fan * 0.18, 0.75, 0.3
-    i.add(m, make, 'round', 20, 0.45)
-    i.add(i.taper([(50, 10), (50, 50), (50, 90)], [9, 5, 1.5]), make, 'round', 3, line=0)
+    # Una squama: attaccata in basso, aperta a ventaglio, con gli anelli di crescita.
+    with i.at(rot=18):
+        m = i.path('M50 99 C40 92 12 72 7 44 C4 26 18 20 26 14 C34 8 42 8 50 1 C58 8 66 8 74 14 C82 20 96 26 93 44 C88 72 60 92 50 99 Z')
+        grown = [i.circle(50, 96, r) for r in (28, 48, 68)]
+        i.add(m, plain(0x35a45a, 0.3, vary=0), 'round', 20, 0.45,
+              paint=[(grown[2], 0x1f8f7a), (grown[1], 0x2f7fb0), (grown[0], 0x8250a8)],
+              carve=[(i.ring(50, 96, r, 1.6) * i.grow(m, -3), 0.6) for r in (28, 48, 68, 82)])
+        ribs = sum(i.line(1.5, (50 + (x - 50) * 0.16, 96 + (y - 96) * 0.16), (x, y)) for x, y in ((14, 40), (27, 24), (73, 24), (86, 40)))
+        i.shade(ribs * i.grow(m, -4), 0.8, 0x123a34)
+        i.add(i.taper([(50, 6), (50, 50), (50, 92)], [5.5, 4, 2]), plain(0x8fe08a, 0.3, vary=0), 'round', 3, line=0.7)
 
 
 @icon('rare', 'Cuore del Kraken')
@@ -1008,6 +991,8 @@ def heart(i):
 def moon(i):
     shell = lambda x, y, d: (rgb(0x8a78a8) * (0.75 + 0.25 * np.sin(np.arctan2(x - 50, 104 - y) * 26) + 0.25 * noise(x * 0.06, y * 0.06, 3, 3))[..., None], np.sin(np.arctan2(x - 50, 104 - y) * 26) * 0.7, 0.4, 0)
     i.add(i.path('M50 98 L12 74 C2 60 0 44 6 32 C10 24 17 26 20 22 C24 12 32 14 37 10 C43 3 57 3 63 10 C68 14 76 12 80 22 C83 26 90 24 94 32 C100 44 98 60 88 74 Z'), shell, 'round', 9)
+    for x, y in ((9, 40), (20, 25), (36, 14), (50, 9), (64, 14), (80, 25), (91, 40)):
+        i.shade(i.line(1.7, (50 + (x - 50) * 0.5, 74 + (y - 74) * 0.5), (x, y)), 0.8, 0x3a2848)
 
     def pearl(x, y, d):
         n = noise(x * 0.05, y * 0.05, 12, 3)
@@ -1109,8 +1094,8 @@ def rope(i, pts, w, clip=1):
 def nail(i, x, y, rot, long=46, fat=1.0):
     long /= fat
     with i.at(x - 50, y - 50, rot=rot, scale=fat):
-        i.add(i.path(f'M46.5 {50 - long / 2} H53.5 L51.5 {50 + long / 2 - 6} L50 {50 + long / 2} L48.5 {50 + long / 2 - 6} Z'), iron(int(x), 0.3), 'round', 3)
-        i.add(i.rect(42, 47 - long / 2, 16, 6, 2.5), iron(int(y), 0.3), 'round', 3)
+        i.add(i.path(f'M45.5 {50 - long / 2} H54.5 L52.5 {50 + long / 2 - 6} L50 {50 + long / 2} L47.5 {50 + long / 2 - 6} Z'), plain(0xd6dde0, 0.5), 'round', 3)
+        i.add(i.rect(42, 47 - long / 2, 16, 6, 2.5), plain(0xd6dde0, 0.5), 'round', 3)
 
 
 def splinter(i, x, y, rot, long=60, w=11, seed=3):
@@ -1131,17 +1116,17 @@ def scrap_wood(i):
 def scrap_iron(i):
     for x, y, r in ((50, 24, 16), (28, 44, 18), (72, 44, 18), (20, 76, 17), (80, 76, 17), (50, 78, 20), (50, 52, 17)):
         i.add(i.rounded(i.poly(*[(x + r * (1.08 if k % 2 else 0.9) * math.cos(k * 0.9 + x), y + r * (1.08 if k % 2 else 0.9) * math.sin(k * 0.9 + x)) for k in range(7)]), 1.5), iron(x + y, 0.35), 'round', r * .8, 0.8)
-    nail(i, 36, 62, 52, 66, 1.25)
-    nail(i, 62, 54, -40, 66, 1.25)
+    nail(i, 38, 60, 48, 84, 1.9)
+    nail(i, 62, 54, -42, 84, 1.9)
 
 
 @icon('munizioni', 'Schegge, legno e ferro')
 def scrap(i):
-    for x, y, r in ((50, 27, 18), (24, 72, 19), (76, 72, 19), (50, 76, 19)):
+    for x, y, r in ((50, 19, 19), (24, 72, 19), (76, 72, 19), (50, 76, 19)):
         cannonball(i, x, y, r, x)
     splinter(i, 34, 48, 50, 86, 16, 3)
     splinter(i, 66, 50, -46, 86, 16, 5)
-    nail(i, 50, 62, 88, 62, 1.3)
+    nail(i, 50, 64, 88, 84, 1.9)
 
 # --- Mostri: di fronte e cattivi. Colori come nei modelli nuovi ---
 
@@ -1249,7 +1234,7 @@ def beast_shark(i):
 
 @icon('mostri', 'Polpo gigante')
 def beast_octopus(i):
-    base = skin(0xb08a5e, 0x6a4527, 11, 1.0, 0.85, 0.3, 0.9)
+    base = skin(0xb08a5e, 0x8a5f38, 11, 1.0, 0.5, 0.3, 0.9)
 
     def hide(x, y, d):
         c, h, g, m = base(x, y, d)
@@ -1292,8 +1277,10 @@ def beast_jelly(i):
     # Il disegno dentro la campana ricorda un teschio.
     dark = (i.path('M24 29 C28 22 40 24 43 33 C42 41 30 42 26 38 Z') + i.path('M76 29 C72 22 60 24 57 33 C58 41 70 42 74 38 Z') + i.path('M50 37 L54 44 H46 Z')).clip(0, 1)
     i.shade(blur(dark, 0.35), 0.86, 0x0a1244)
-    for x in (35, 65):
-        i.shine(i.circle(x, 33.5, 2.8), 1.0, 0xffffff, 0.7)
+    for f in (False, True):
+        with i.at(flip=f):
+            i.flat(i.path('M28 31 L42 37 C40 41 32 40 28 31 Z'), 0xfff27a)
+            i.shade(i.path('M22 23 L44 32', 3.4), 1, 0x0a1244)
     i.shine(i.path('M18 28 C22 17 30 11 40 9', 4), 0.6, spread=1)
 
 
@@ -1369,24 +1356,23 @@ def beast_serpent(i):
 
 @icon('mostri', 'Kraken')
 def beast_kraken(i):
-    hide = skin(0x9c1f1a, 0x4a0a12, 17, 0.9, 0.75, 0.35, 0.9)
+    hide = skin(0xc8362a, 0x8a1a1c, 17, 0.9, 0.5, 0.35, 0.9)
     # Dietro, le braccia che si alzano dal mare.
     for f in (False, True):
         with i.at(flip=f):
-            tentacle(i, [(40, 60), (20, 62), (3, 46), (6, 20), (20, 12), (22, 24)], [17, 15, 12, 9, 6, 3], hide, -1)
-            i.add(i.path('M42 6 C30 6 20 14 18 30 C28 32 36 30 42 26 Z'), hide, 'round', 5)
-    i.add(i.path('M50 -4 C60 6 72 26 71 46 C70 58 62 66 50 66 C38 66 30 58 29 46 C28 26 40 6 50 -4 Z'), hide, 'puff', tall=20)
+            tentacle(i, [(40, 60), (20, 62), (3, 46), (6, 20), (20, 12), (22, 24)], [17, 15, 12, 9, 6, 3], hide, -1, every=0.085)
+            i.add(i.path('M42 2 C26 2 14 11 12 29 C24 32 34 30 42 24 Z'), hide, 'round', 5)
+    i.add(i.path('M50 -9 C62 4 76 24 75 45 C74 58 64 66 50 66 C36 66 26 58 25 45 C24 24 38 4 50 -9 Z'), hide, 'puff', tall=20)
     for f in (False, True):
         with i.at(flip=f):
-            eye(i, 39, 45, 8.5, 0xffb21a, 'bar', rot=20, lid=hide, lid_cut=0.8, glow_=0.4)
+            eye(i, 36, 43, 11, 0xffc62a, 'bar', rot=20, lid=hide, lid_cut=0.5, glow_=0.4)
     # La nave stritolata.
-    i.add(i.rect(47, 52, 4, 24), wood(DARK_OAK, 90), 'round', 2)
-    i.add(i.path('M51 54 C60 56 62 62 60 70 L51 69 Z'), cloth(0xf0e4c8), 'round', 3)
-    i.add(i.path('M16 72 L30 75 H70 L85 71 C84 84 78 92 72 97 H28 C22 92 17 84 16 72 Z'), wood(0x8a5228, 0), 'round', 7, carve=[(i.path('M10 84 H90', 0.8), 0.7)])
+    i.add(i.rect(47, 60, 4, 16), wood(DARK_OAK, 90), 'round', 2)
+    i.add(i.path('M51 60 C60 61 62 66 60 73 L51 72 Z'), cloth(0xf0e4c8), 'round', 3)
+    i.add(i.path('M16 72 L30 75 H70 L85 71 C84 84 78 92 72 97 H28 C22 92 17 84 16 72 Z'), wood(0xc08a4c, 0), 'round', 7, carve=[(i.path('M10 84 H90', 0.8), 0.7)])
     for f in (False, True):
         with i.at(flip=f):
-            tentacle(i, [(34, 58), (20, 66), (22, 84), (36, 92), (44, 82)] if not f else [(32, 58), (16, 68), (20, 90), (38, 97), (46, 90)], [15, 14, 11, 8, 3], hide, -1)
-            tentacle(i, [(30, 62), (10, 70), (2, 84), (6, 97), (15, 95)], [13, 11, 8, 6, 3], hide, -1)
+            tentacle(i, [(34, 58), (20, 66), (22, 84), (36, 92), (44, 82)] if not f else [(32, 58), (16, 68), (20, 90), (38, 97), (46, 90)], [15, 14, 11, 8, 3], hide, -1, every=0.085)
 
 
 # --- Segni della guida ---

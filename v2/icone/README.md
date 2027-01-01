@@ -1,6 +1,6 @@
 # Icone del gioco
 
-97 icone. 88 sono frontali e bidimensionali, con volume dato da luce, ombra e materiali; le 9 del menu in basso sono disegnate a mano, come su una vecchia mappa. Sostituiscono quelle isometriche a cubetti. La versione browser continua a usare le vecchie: queste servono alla versione Unity.
+97 icone disegnate a mano, come su una vecchia mappa: contorno di penna, acquerello un po' fuori dalle righe, qualche tratteggio. Le usa la versione Unity; la versione browser continua a usare le sue.
 
 ![Prima e dopo](atlante/confronto.jpg)
 
@@ -11,8 +11,9 @@
 | `atlante/nomi.jpg` | Le icone con il loro nome |
 | `unity/IconeArrg.cs` | Script per l'editor di Unity: taglia l'atlante negli sprite con i loro nomi |
 | `disegni.py` | I disegni, una funzione per icona |
-| `menu.py` | Le icone del menu in basso: penna e acquerello, senza rilievo |
-| `motore.py` | Sagome, profili, materiali e luce |
+| `menu.py` | Le icone del menu in basso. `center`, `port`, `map`, `settings`, `route` e `ship` sono gli stessi disegni, con un filo chiaro attorno |
+| `penna.py` | La mano: trasforma le sagome in penna e acquerello |
+| `motore.py` | Sagome e materiali |
 
 I nomi sono quelli di `v2/src/ui/iconModels.ts`. I ritratti dei mostri sono `beast_` più il nome del mostro (`beast_crab`, `beast_kraken`…).
 
@@ -56,5 +57,5 @@ Su Linux skia chiede `libegl1` e `libgl1`. Una nuova icona è una funzione in fo
 ## Regole dello stile
 
 - Viste di fronte. Fa eccezione ciò che di fronte non si riconosce: navi, cannone e serpente sono di profilo, attrezzi e ossa in diagonale.
-- Luce sempre da in alto a sinistra. Contorno scuro e un filo chiaro attorno, perché si stacchino anche dai pulsanti rossi, dall'oro e dal mare di notte.
+- Niente luce né rilievo: tinte piene e cariche, tratto più pesante e tratteggio in basso a destra. Contorno scuro e un filo chiaro attorno, perché si stacchino anche dai pulsanti rossi, dall'oro e dal mare di notte.
 - Si devono riconoscere a 20 punti: una sagoma sola e grande, i dettagli dentro.

@@ -6,6 +6,7 @@
 """
 import json
 import sys
+import zlib
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -18,6 +19,8 @@ CELL = 204
 FIRST = 8  # l'icona comincia sempre a un multiplo di 4: serve alle texture compresse a blocchi
 SIZE = 192
 COLS = 10
+# Gli stessi soggetti del menu in basso: un disegno solo per tutti e due.
+SAME = {'center': 'menu_center', 'port': 'menu_port', 'map': 'menu_map', 'settings': 'menu_settings', 'route': 'menu_route', 'ship': 'menu_ship'}
 
 
 def listing():
@@ -30,11 +33,13 @@ def listing():
 def draw(job):
     from disegni import ICONS
     from menu import MENU, draw_menu
-    from motore import Icon
+    from penna import Pen
     name, sizes = job
+    if name in SAME:
+        return name, draw_menu(SAME[name], sizes, rim=True)
     if name in MENU:
         return name, draw_menu(name, sizes)
-    i = Icon()
+    i = Pen(zlib.crc32(name.encode()) % 9999)  # ogni icona ha la sua mano, sempre la stessa
     ICONS[name][0](i)
     return name, i.finish(sizes)
 

@@ -2,26 +2,19 @@
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
-import numpy as np
 from PIL import Image, ImageDraw
 
 BACKS = [(243, 228, 193), (219, 198, 146), (242, 193, 78), (185, 58, 38), (18, 30, 48)]
 
 
 def one(name):
-    from disegni import ICONS
-    from motore import Icon
-    i = Icon()
-    try:
-        ICONS[name][0](i)
-    except Exception as e:
-        print(name, repr(e), flush=True)
-    return name, i.finish(256)
+    from atlante import draw
+    return draw((name, 256))
 
 
 def main():
-    from disegni import ICONS
-    names = sys.argv[2:] or list(ICONS)
+    from atlante import listing
+    names = sys.argv[2:] or [n for n, _, _ in listing()]
     out = sys.argv[1]
     with ProcessPoolExecutor(4) as pool:
         done = dict(pool.map(one, names))
