@@ -26,6 +26,9 @@ namespace Arrg.Gioco
         IEnumerator Start()
         {
             Copre = true;
+            // Qui non c'è un gioco da tenere fluido: la lettura può prendersi quasi tutto il tempo di ogni fotogramma.
+            var (calma, fetta, memoria) = (Application.backgroundLoadingPriority, QualitySettings.asyncUploadTimeSlice, QualitySettings.asyncUploadBufferSize);
+            (Application.backgroundLoadingPriority, QualitySettings.asyncUploadTimeSlice, QualitySettings.asyncUploadBufferSize) = (ThreadPriority.High, 33, Mathf.Max(memoria, 64));
             copertina = Resources.Load<Copertina>("Copertina");
             if (Opzioni.Testo("fotoavvio") is string dove) StartCoroutine(Scatta(dove));
             // Un fotogramma per farsi vedere, prima di cominciare a lavorare.
@@ -38,6 +41,7 @@ namespace Arrg.Gioco
                 while (!lettura.isDone) { vero = lettura.progress * FinoAlCatalogo; yield return null; }
             }
             if (Catalogo.Unico == null) { Debug.LogError("Manca il catalogo: lanciare Costruisci.Prepara"); Copre = false; Destroy(this); yield break; }
+            (Application.backgroundLoadingPriority, QualitySettings.asyncUploadTimeSlice, QualitySettings.asyncUploadBufferSize) = (calma, fetta, memoria);
             Avvio.Segna("catalogo");
             (vero, passo) = (FinoAlCatalogo, "Preparo la nave");
             yield return null;
@@ -80,7 +84,8 @@ namespace Arrg.Gioco
             // La linea insegue il lavoro fatto senza scatti, e non torna mai indietro.
             mostrato = Mathf.Max(mostrato, Mathf.MoveTowards(mostrato, vero, Time.unscaledDeltaTime * Mathf.Max(.5f, (vero - mostrato) * 5)));
             float w = Screen.width, h = Screen.height, lato = Mathf.Min(w, h), chiaro = Mathf.Clamp01(velo);
-            Color Con(Color c) { c.a *= chiaro; return c; }
+            // Sul telefono questi disegni passano ancora dalla conversione dello schermo: senza questo il blu scuro diventa celeste.
+            Color Con(Color c) { if (Application.platform == RuntimePlatform.Android) { var a = c.a; c = c.linear; c.a = a; } c.a *= chiaro; return c; }
             void Rettangolo(Rect r, Color c, float tondo = 0) => GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, Con(c), 0, tondo);
             Rettangolo(new Rect(0, 0, w, h), Fondo);
             if (nome == null)
