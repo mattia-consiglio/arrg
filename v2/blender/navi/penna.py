@@ -29,4 +29,5 @@ sc.render.engine='CYCLES'; sc.cycles.samples=int(G('campioni',96)); sc.cycles.us
 sc.render.resolution_x=int(px*(x1-x0)); sc.render.resolution_y=al_; sc.render.film_transparent=True; sc.render.image_settings.color_mode='RGBA'; sc.view_settings.view_transform='AgX'; sc.view_settings.look='AgX - Medium High Contrast'; sc.view_settings.exposure=.05
 sc.render.filepath=os.path.join(usc,'penna_intera.png'); bpy.ops.render.render(write_still=True)
 im=bpy.data.images.load(sc.render.filepath); q=np.array(im.pixels[:],np.float32).reshape(-1,4); om=q[:,:3].max(1)<.03; q[om,3]*=.50; im.pixels.foreach_set(q.ravel()); im.save()  # l'ombra più leggera, come quelle della mappa
+o.visible_camera=False; sc.render.filepath=os.path.join(usc,'penna_ombra.png'); bpy.ops.render.render(write_still=True); im=bpy.data.images.load(sc.render.filepath); q=np.array(im.pixels[:],np.float32).reshape(-1,4); q[:,:3]=0; q[:,3]*=.50; im.pixels.foreach_set(q.ravel()); im.save()  # l'ombra intera, anche dove la penna la copre: serve quando si solleva
 open(os.path.join(usc,'penna_punta.txt'),'w').write(f'{-x0*px:.1f} {y1*px:.1f}'); print('scatto penna',sc.render.resolution_x,al_)

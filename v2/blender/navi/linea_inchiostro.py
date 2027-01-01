@@ -1,10 +1,10 @@
 """Prova della linea di caricamento che si scrive a inchiostro, e le sue immagini per il gioco.
-python linea_inchiostro.py livelli penna uscita.mp4 [piena] [senza] [orizzontale] [ferma=t,t,…]      un filmato di prova
+python linea_inchiostro.py livelli penna uscita.mp4 [piena] [senza] [orizzontale] [croce] [da=s] [ferma=t,t,…]      un filmato di prova; `croce`: la X non c'è finché la penna non la disegna, alla fine
 python linea_inchiostro.py livelli penna cartella immagini [orizzontale]      le immagini per il gioco, e una prova che ricompongano la linea
 `livelli`: la cartella con verticale.png, le figure e livelli.txt; `penna`: la cartella di penna.py."""
 import sys,os,math,subprocess; import numpy as np; from PIL import Image,ImageDraw,ImageFilter
 liv,pen,usc=sys.argv[1:4]; piena,penna=('piena' in sys.argv),('senza' not in sys.argv); ferme=[float(v) for q in sys.argv if q.startswith('ferma=') for v in q[6:].split(',')]
-oriz='orizzontale' in sys.argv; imm='immagini' in sys.argv; VE='orizzontale' if oriz else 'verticale'; FPS,DUR=30,10.; r=np.random.RandomState(8)
+oriz='orizzontale' in sys.argv; croce='croce' in sys.argv; DA=max([0.]+[float(q[3:]) for q in sys.argv if q.startswith('da=')]); imm='immagini' in sys.argv; VE='orizzontale' if oriz else 'verticale'; FPS,DUR=(60 if 'croce' in sys.argv else 30),10.; r=np.random.RandomState(8)
 W,H,Y0,Y1,K=(3200,1440,1030,1400,.4) if oriz else (1440,3200,2360,2960,.5)
 sm=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
 def rum(h,w,c,seme,ott=3):
@@ -43,7 +43,12 @@ def inchiostra(f,a,bordo,bagno=0.,lucido=None):
     c=ROS*(.90+.22*ru3[...,None])*(.95+.10*trama[...,None]); c=c*(1-bordo[...,None])+ORL*bordo[...,None]; bagno=np.broadcast_to(bagno,a.shape); c=c*(1-bagno[...,None])+BAG*bagno[...,None]
     if lucido is not None: c=c+np.array((.95,.80,.74))*lucido[...,None]
     return f*(1-a[...,None]*.95)+c*(a[...,None]*.95)
-fas=inchiostra(fas,mx,np.exp(-((xs+2.5)/3.2)**2)*.7)
+if not croce: fas=inchiostra(fas,mx,np.exp(-((xs+2.5)/3.2)**2)*.7)
+# la X disegnata alla fine: due tratti decisi, larghi dove la penna si appoggia e sottili dove scappa via
+TX=9.02; XA,XB,XC,XD=[np.array((cx+10+u,cy+v),float) for u,v in ((-64,-62),(66,64),(62,-68),(-70,62))]; TEMPI=TX+np.array([0,.11,.26,.36,.51])
+def colpo(a,b,q,seme):  # q: quanto del tratto è già fatto
+    n_=np.linalg.norm(b-a); u=(b-a)/n_; x=(xx-a[0])*u[0]+(yy-a[1])*u[1]; y=(xx-a[0])*-u[1]+(yy-a[1])*u[0]+5*np.sin(np.clip(x/n_,0,1)*math.pi)*seme; l=20*(1-.52*sm(.45,1.,x/n_)); return np.hypot(np.maximum(np.maximum(-x,x-n_*q),0),y)-l+(ru1-.5)*8+(ru2-.5)*5,x/n_,y
+def fatto(t,k): v=float(np.clip((t-TEMPI[2*k+1])/(TEMPI[2*k+2]-TEMPI[2*k+1]),0,1)); return v*v*(1.6-.6*v)
 # il passo del caricamento: a scatti, come succede davvero
 kt=np.array([0,.5,1.5,2.1,3.3,4.2,4.8,6.1,7.2,7.9,8.8,10]); kv=np.array([0,0,.13,.19,.38,.47,.49,.70,.80,.90,1,1]); tt=np.linspace(0,DUR,3001); vv=np.convolve(np.pad(np.interp(tt,kt,kv),60,'edge'),np.ones(121)/121,'valid'); av=lambda t:float(np.interp(t,tt,vv))*LU
 quando=np.interp(np.arange(len(Q)),np.maximum.accumulate(vv)*LU+np.arange(3001)*1e-6,tt)[i_]  # quando la penna è passata
@@ -54,17 +59,25 @@ while t<8.9:
     if v>25 and (piena or ((av(t)%PASSO)<TRATTO)):
         for _ in range(r.choice([0,1,1,2])): i=int(min(av(t),LU)); n=np.array((-T[i,1],T[i,0])); l=r.choice((-1,1))*(SP+abs(r.normal(0,11))+2); gocce.append((t+r.uniform(0,.05),Q[i].copy(),Q[i]+n*l+T[i]*r.normal(10,11),min(4.6,1.5+r.exponential(1.1)),r.uniform(.7,1.6),r.choice([0,0,0,.12,.28])))
     t+=.10
+if croce:  # qualche goccia che scappa nel verso del tratto
+    for k,(a_,b_) in enumerate(((XA,XB),(XC,XD))):
+        u=(b_-a_)/np.linalg.norm(b_-a_); n=np.array((-u[1],u[0]))
+        for q_ in (.35,.7,.9,1.,1.,1.): gocce.append((TEMPI[2*k+1]+.15*q_**.7,a_+(b_-a_)*q_,a_+(b_-a_)*q_+u*r.uniform(8,34)+n*r.choice((-1,1))*(r.uniform(3,13) if q_==1 else r.uniform(22,30)),min(4.6,1.6+r.exponential(1.2)),r.uniform(.7,1.6),r.choice([0,.15,.3])))
 base=Image.fromarray((np.clip(CARTA,0,1)*255).astype(np.uint8)); FI=[]
 for l in open(f'{liv}/livelli.txt'):
     q=l.split()
     if q and q[0].startswith(VE): v=[float(x) for x in q[1:]]; FI.append((Image.open(f'{liv}/{q[0]}.png').convert('RGBA').resize((max(1,round(v[2]*W*K)),max(1,round(v[3]*H*K))),3),v))
 fondo=base.resize((int(W*K),int(H*K)),3)
-pi=Image.open(f'{pen}/penna_intera.png').convert('RGBA'); tx,ty=[float(v) for v in open(f'{pen}/penna_punta.txt').read().split()]; LP=430/1000; M=900; tela=Image.new('RGBA',(2*M,2*M)); tela.paste(pi,(round(M-tx),round(M-ty)))  # la punta sta al centro della tela: girando resta ferma
+pi=Image.open(f'{pen}/penna_intera.png').convert('RGBA'); pom=Image.open(f'{pen}/penna_ombra.png').convert('RGBA'); tx,ty=[float(v) for v in open(f'{pen}/penna_punta.txt').read().split()]; LP=430/1000; M=900; tela=Image.new('RGBA',(2*M,2*M)); tela.paste(pi,(round(M-tx),round(M-ty)))  # la punta sta al centro della tela: girando resta ferma
 def una_penna(t):
     s=av(t); i=int(min(s,LU-1)); te=math.degrees(math.atan2(-T[i,1],T[i,0])); v=(av(t+.06)-av(t-.06))/.12; viva=sm(5,90,v)
     gi=te*.55+9-20*s/LU+2.2*math.sin(t*2.1)+1.3*math.sin(t*5.3+1)+viva*1.5*math.sin(t*17); su=0.
     if not piena: f=(s%PASSO); su=math.sin(math.pi*np.clip((f-TRATTO)/(PASSO-TRATTO),0,1))*20 if s<LU-4 else 0.
-    via=float(sm(0,1.,t-ARR)); su+=90*via; gi-=10*via
+    if croce and t>TX:
+        P_=[Q[int(len(Q)-1-SP*.45)],XA,XB,XC,XD]; g0=te*.55-11; G_=[g0,6,1,9,14]; k=min(int(np.searchsorted(TEMPI,t,'right'))-1,4)
+        if k==4: via=max(0.,(t-TEMPI[4])/.38)**1.5; return XD+(430*via,-60*via),G_[4]-30*min(via,1.5),230*via,1.,float(via<2.2)
+        q=fatto(t,(k-1)//2) if k in (1,3) else float(sm(TEMPI[k],TEMPI[k+1],t)); return P_[k]+(P_[k+1]-P_[k])*q,G_[k]+(G_[k+1]-G_[k])*q,0. if k in (1,3) else math.sin(math.pi*q)*26,1.,1.
+    via=float(sm(0,1.,t-ARR)) if not croce else 0.; su+=90*via; gi-=10*via
     al=1+.035*math.sin(t*1.7)-.05*te/40
     k_=int(np.clip(s-SP*.45,0,len(Q)-1)); return Q[k_]+(50*via,3),gi,su,al,1-float(sm(.35,1.,t-ARR))
 if imm:
@@ -84,7 +97,7 @@ if imm:
         for k in range(41): j=min(int(round(k/40*LU)),len(Q)-1); f.write(f'punto {k/40:.3f} {Q[j,0]/W:.5f} {Q[j,1]/H:.5f} {math.degrees(math.atan2(-T[j,1],T[j,0])):.1f}\n')
         for k in range(nt): f.write(f'tratto {k*PASSO/LU:.4f} {(k*PASSO+TRATTO)/LU:.4f}\n')
     # penna e ombra separate, e quattro goccioline: uguali per i due orientamenti
-    p_=np.asarray(pi).copy(); n_=(p_[...,:3].max(-1)<8)&(p_[...,3]<150); o_=p_.copy(); o_[~n_,3]=0; o_[...,:3]=0; p_[n_,3]=0; h2=np.nonzero(p_[...,3].max(0)>8)[0].max()+8; f_=.6
+    p_=np.asarray(pi).copy(); n_=(p_[...,:3].max(-1)<8)&(p_[...,3]<150); o_=np.asarray(pom); p_[n_,3]=0; h2=np.nonzero(p_[...,3].max(0)>8)[0].max()+8; f_=.6
     z=Image.fromarray(p_[:,:h2]); z.resize((round(z.width*f_),round(z.height*f_)),Image.LANCZOS).save(f'{usc}/penna.png',optimize=True); o=Image.fromarray(o_); o.resize((round(o.width*f_/2),round(o.height*f_/2)),Image.LANCZOS).save(f'{usc}/penna-ombra.png',optimize=True)
     go=Image.new('RGBA',(1024,256),(*[int(v*255) for v in BAG],0)); d=ImageDraw.Draw(go); q=np.random.RandomState(4); ve=np.linspace(0,2*math.pi,60)
     for k in range(4): R=84; fo=R*(1+.10*np.sin(ve*2+q.rand()*6)+.07*np.sin(ve*3+q.rand()*6)); d.polygon([(128+256*k+math.cos(v)*u*(1+.12*k),128+math.sin(v)*u) for v,u in zip(ve,fo)],(*[int(v*255) for v in BAG],240)); d.ellipse((92+256*k,84,116+256*k,100),(190,110,95,200))
@@ -107,6 +120,11 @@ def quadro(t):
         alone=np.clip(sm(13,0,corpo),0,1)*(1-a)*.30*sm(0,.25,eta)*np.exp(-eta/1.3)*(Sg<s+SP); f=f*(1-alone[...,None])+np.array((.62,.25,.17))*alone[...,None]  # l'umido che si allarga nella carta
         luc=np.exp(-((Dd+SP*.34+2*(ru1-.5)*8)/3.2)**2)*np.exp(-eta/.55)*.42*(a>.9)*(corpo<-4)*sm(.30,.55,ru2)
         f=inchiostra(f,a,bo,ba,luc)
+    if croce:
+        for k,(a_,b_) in enumerate(((XA,XB),(XC,XD))):
+            if t<=TEMPI[2*k+1]: continue
+            q=fatto(t,k); d_,x_,y_=colpo(a_,b_,q,(1,-1)[k]); et=np.maximum(t-TEMPI[2*k+1]-.15*np.clip(x_,0,1)**.7,0); a=sm(1.4,-1.4,d_-1.5*sm(0,1.,et)); ba=np.exp(-et/.95)*.92; al_=np.clip(sm(13,0,d_),0,1)*(1-a)*.30*sm(0,.25,et)*np.exp(-et/1.3); f=f*(1-al_[...,None])+np.array((.62,.25,.17))*al_[...,None]
+            f=inchiostra(f,a,np.exp(-((d_+2.6)/3.)**2)*.75,ba,np.exp(-((y_*(1,-1)[k]+6+(ru1-.5)*12)/2.8)**2)*np.exp(-et/.55)*.38*(d_<-5)*sm(.35,.6,ru2))
     im=Image.fromarray((np.clip(f,0,1)*255).astype(np.uint8)).convert('RGBA'); go=Image.new('RGBA',(W*4,h*4),(90,10,8,0)); d=ImageDraw.Draw(go)
     for (t0,da,p,ra,vi,re) in gocce:
         e=t-t0
@@ -122,10 +140,10 @@ def quadro(t):
         for im_,ox,oy,ve_ in ((pio,su*K*1.0,su*K*.55,vis*(1-.3*min(1,su/60))),(pic,0,0,vis)):
             pp=im_.transform((B[2]-B[0],B[3]-B[1]),0,tuple(v/rid for v in mat),3); pp.putalpha(pp.getchannel('A').point(lambda v:int(v*ve_))); z=Image.new('RGBA',q.size); z.paste(pp,(round(B[0]+ox),round(B[1]+oy))); q=Image.alpha_composite(q,z)
     return q.convert('RGB')
-rid=3.; ARR=8.95; te_=np.asarray(tela).copy(); nera=(te_[...,:3].max(-1)<8)&(te_[...,3]<150); o_=te_.copy(); o_[~nera,3]=0; te_[nera,3]=0; pic,pio=[Image.fromarray(v).resize((int(2*M/rid),int(2*M/rid)),Image.LANCZOS) for v in (te_,o_)]  # penna e ombra separate: quando si solleva, l'ombra si stacca
+rid=3.; ARR=8.95; te_=np.asarray(tela).copy(); nera=(te_[...,:3].max(-1)<8)&(te_[...,3]<150); te_[nera,3]=0; o_=Image.new('RGBA',(2*M,2*M)); o_.paste(pom,(round(M-tx),round(M-ty))); o_=np.asarray(o_); pic,pio=[Image.fromarray(v).resize((int(2*M/rid),int(2*M/rid)),Image.LANCZOS) for v in (te_,o_)]  # penna e ombra separate: quando si solleva, l'ombra si stacca
 if ferme: [quadro(t).save(f'{usc[:-4]}_{t:g}.png') for t in ferme]
 else:
     p=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{int(W*K)}x{int(H*K)}','-r',str(FPS),'-i','-','-c:v','libx264','-pix_fmt','yuv420p','-crf','19','-movflags','+faststart',usc],stdin=subprocess.PIPE)
-    for j in range(int(FPS*DUR)): p.stdin.write(quadro(j/FPS).tobytes())
+    for j in range(int(FPS*((11.3 if croce else DUR)-DA))): p.stdin.write(quadro(DA+j/FPS).tobytes())
     p.stdin.close(); p.wait()
 print('fatto',usc,'lunghezza',LU,'tratti',nt)
