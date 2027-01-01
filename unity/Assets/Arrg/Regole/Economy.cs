@@ -69,7 +69,8 @@ namespace Arrg.Regole
         static List<Material> NewShip(Category kind) => For(Data.NewShipNeeds(kind), 1);
 
         /// <summary>Quanto tenere da parte di una merce: per il miglioramento, o la nave, che ne chiede di più, e per la difesa.</summary>
-        public static double ReserveOf(Port port, Good good)
+        public static double ReserveOf(Port port, Good good) => Math.Max(NeededOf(port, good), Math.Min(port.stall.kept[good], port.stock[good]));
+        static double NeededOf(Port port, Good good)
         {
             if (Ammo.Is(good))
             {

@@ -416,7 +416,7 @@ namespace Arrg.Regole
             Book("vendite", income);
             Book("merci", -Progress.TradeCost(trade, port) - income);
             foreach (var id in Data.AllGoods)
-                if (store && trade[id] > 0) port.stock[id] += trade[id];
+                if (store && trade[id] > 0) (port.stock[id], port.stall.kept[id]) = (port.stock[id] + trade[id], port.stall.kept[id] + trade[id]);
                 else player.cargo[id] = Math.Max(0, player.cargo[id] + trade[id]);
             if (!Market.Hostile(port)) port.shelf -= Math.Max(0, trade[Good.Ball]);
             var standing = Smuggling.StandingOf(port);
@@ -440,7 +440,15 @@ namespace Arrg.Regole
             var real = moved < 0 ? -Math.Min(-moved, player.cargo[id]) : moved;
             player.cargo[id] += real;
             port.stock[id] -= real;
+            if (real > 0) port.stall.kept[id] = Math.Max(0, port.stall.kept[id] - real);
             return moved;
+        }
+        /// <summary>La merce comprata per il magazzino torna a disposizione dei mercantili.</summary>
+        public bool Release(Good id)
+        {
+            if (Port == null || Port.stall.kept[id] == 0) return false;
+            Port.stall.kept[id] = 0;
+            return true;
         }
 
         /// <summary>Quanto lavora il passaggio successivo del porto in cui si è: il resto della materia prima si può spedire.</summary>

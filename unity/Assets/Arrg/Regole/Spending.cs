@@ -83,10 +83,10 @@ namespace Arrg.Regole
             return list;
         }
 
-        /// <summary>Al massimo cinque spese che si possono fare subito: prima le navi da riparare, poi dalla meno cara. Non più di due dello stesso tipo, altrimenti sarebbero tutti magazzini.</summary>
+        /// <summary>Al massimo cinque spese che si possono fare subito: prima le navi da riparare, poi dalla più grande: chi ha molto oro cerca quelle. Non più di due dello stesso tipo, altrimenti sarebbero tutti magazzini.</summary>
         public List<Expense> Affordable()
         {
-            var all = Expenses().Where(e => e.lacking == 0).OrderBy(e => e.kind == ExpenseKind.Mend ? 0 : 1).ThenBy(e => e.bill.cost).ToList();
+            var all = Expenses().Where(e => e.lacking == 0).OrderBy(e => e.kind == ExpenseKind.Mend ? 0 : 1).ThenBy(e => e.kind == ExpenseKind.Mend ? e.bill.cost : -e.bill.cost).ToList();
             var few = all.Where(e => e.kind == ExpenseKind.Mend || all.Where(o => o.kind == e.kind && o.works == e.works && o.ship?.category == e.ship?.category && (e.kind != ExpenseKind.Gear || o == e)).Take(2).Contains(e)).Take(5).ToList();
             return few;
         }

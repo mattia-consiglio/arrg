@@ -13,8 +13,10 @@ namespace Arrg.Regole
         public double spill;
         /// <summary>Secondi in cui il porto si ricorda di essere stato attaccato.</summary>
         public double anger;
-        public Stall Copy() => (Stall)MemberwiseClone();
-        public bool Quiet => bought == 0 && sold == 0 && spill == 0 && anger == 0;
+        /// <summary>Merce comprata per il magazzino: resta lì finché il giocatore non la usa, i mercantili non la portano via.</summary>
+        public Goods kept = new Goods();
+        public Stall Copy() { var next = (Stall)MemberwiseClone(); next.kept = kept.Copy(); return next; }
+        public bool Quiet => Data.AllGoods.All(id => kept[id] == 0) && bought == 0 && sold == 0 && spill == 0 && anger == 0;
     }
 
     /// <summary>
@@ -114,6 +116,7 @@ namespace Arrg.Regole
         {
             var stall = port.stall;
             stall.anger = Math.Max(0, stall.anger - seconds);
+            foreach (var id in Data.AllGoods) if (stall.kept[id] > port.stock[id]) stall.kept[id] = port.stock[id];
             if (stall.bought == 0 && stall.sold == 0) return;
             var forgotten = LotOf(port) * seconds / Smuggling.Renewal;
             stall.bought = Math.Max(0, stall.bought - forgotten);
@@ -137,6 +140,8 @@ namespace Arrg.Regole
             }
         }
         public bool Welcomes(Port port) => port.stall.anger <= 0 && !IsPrize(port) && !world.respawns.Exists(r => r.spawn.guards == port.id);
+        /// <summary>Secondi perché i difensori abbattuti di un porto siano di nuovo tutti in piedi.</summary>
+        public double WholeIn(Port port) => world.respawns.Where(r => r.spawn.guards == port.id).Select(r => r.left).DefaultIfEmpty(0).Max();
         /// <summary>Dove il giocatore può comprare e vendere adesso.</summary>
         public Port Counter => Port ?? Den;
 

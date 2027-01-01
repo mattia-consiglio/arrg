@@ -215,7 +215,7 @@ namespace Arrg.Gioco
             s.vista.occupati.Add(new Rect((larga / 2 - 62) * scala, (su - 56) * scala, 124 * scala, 56 * scala));
         }
 
-        void Chiudi() { aperto = Pannello.Niente; tendina = null; sceltaNave = null; scambio = null; bozza = null; }
+        void Chiudi() { aperto = Pannello.Niente; tendina = null; sceltaNave = null; scambio = null; bozza = null; inMagazzino = false; }
         void Apri(Pannello p) { var era = aperto; Chiudi(); if (era != p) aperto = p; }
         void ApriPorto(int id, Sezione parte = Sezione.Porto) { Chiudi(); (aperto, luogo, sezione) = (Pannello.Porto, id, parte); }
         void ApriMerce(Good g) { Chiudi(); (aperto, reparto, merce) = (Pannello.Flotta, Reparto.Risorse, g); }
@@ -298,7 +298,7 @@ namespace Arrg.Gioco
             var vita = Math.Max(0, Math.Ceiling(gioco.Player?.hp ?? 0));
             var carico = Progress.CargoUsed(n.cargo);
             Nodo viaggio = null;
-            if (s.Viaggia) viaggio = D("riga", Dato("clock", "Arrivo tra " + Orologio(gioco.Arrival)), Dato("sails", Fisso(gioco.Player.speed)));
+            if (s.Viaggia && !(InPiedi && aperto != Pannello.Niente)) viaggio = D("riga", Dato("clock", "Arrivo tra " + Orologio(gioco.Arrival)), Dato("sails", Fisso(gioco.Player.speed)));
             return D("stato", B("blocca foglio", () => Apri(Pannello.Nave),
                 D("riga", T("Liv " + n.level, "livello"), D("cresce", Barra(vita / st.maxHp, $"{vita:0}/{st.maxHp:0}", "", "life"), Barra(n.xp / Progress.XpToNext(n.level), $"XP {Math.Floor(n.xp):0}/{Progress.XpToNext(n.level):0}", "esperienza"))),
                 D("riga numeri", B("tocca-oro", () => spese = true, I("gold", 20), T(Soldi(n.gold))).Guida("conto oro"), Dato("attack", $"{Data.AttackOf(st):0}").Guida("conto attacco"), Dato("mood", $"{Math.Round(n.mood):0}%", n.mood < 50 ? "male" : "")),
@@ -547,7 +547,7 @@ namespace Arrg.Gioco
             var fatte = mio ? Production.BalanceOf(p).Where(b => b.made > 0).ToList() : new List<Balance>();
             return D("carta pergamena blocca", Pergamena.Foglietto(),
                 D("cresce", Pergamena.Insegna(p.name, $"{(mio ? $"Liv {Production.PortLevel(p)} · " : "")}{isola}"), T(
-                        mio ? costo > 0 ? "Riparazione in corso" : "Equipaggio a terra, provviste ferme" : difesa > 0 ? gioco.Welcomes(p) ? $"Porto nemico, difensori: {difesa}. Ti fanno entrare di nascosto" : p.stall.anger > 0 ? $"Porto nemico, difensori: {difesa}. Hai attaccato: per commerciare aspetta {Orologio(p.stall.anger)}" : $"Porto nemico, difensori: {difesa}. Per commerciare aspetta che tornino tutti" : "Senza difensori: puoi conquistarlo"),
+                        mio ? costo > 0 ? "Riparazione in corso" : "Equipaggio a terra, provviste ferme" : difesa > 0 ? gioco.Welcomes(p) ? $"Porto nemico, difensori: {difesa}. Ti fanno entrare di nascosto" : $"Porto nemico, difensori: {difesa}. Lo hai attaccato: per commerciare aspetta {Orologio(Math.Max(p.stall.anger, gioco.WholeIn(p)))}" : "Senza difensori: puoi conquistarlo"),
                     fatte.Count > 0 ? D("fatte", fatte.Select(b => Dato(Ic(b.good), $"{Data.Of(b.good).name}{(p.owner == Owner.Player && Ferma_(p, b.good) ? p.halted > 0 ? $": saccheggiato, riprende tra {Orologio(p.halted)}" : ": produzione ferma" : $" {Decimale(b.made)} al min")}")).ToArray()) : null),
                 mio && costo > 0 ? B("", s.Ripara, I("repair"), Costa(costo)).Spento(Nave.gold < costo) : null,
                 mio ? Bottone("shop", "Entra", () => ApriPorto(p.id, Sezione.Negozio), true).Guida("entra") : gioco.Den == p ? Bottone("shop", "Entra", () => ApriPorto(p.id), true) : null);

@@ -132,10 +132,10 @@ namespace Arrg.Regole
             fled = d["fled"].Flag, left = d["left"].Number(), memory = d["memory"].Number(),
         };
 
-        static Stall StallOf(Json s)
+        static Stall StallOf(Json s, Json kept)
         {
             var v = s.Items;
-            return v.Count < 4 ? new Stall() : new Stall { bought = Math.Max(0, v[0].Number()), sold = Math.Max(0, v[1].Number()), spill = Math.Max(0, Math.Min(1, v[2].Number())), anger = Math.Max(0, v[3].Number()) };
+            return v.Count < 4 ? new Stall() : new Stall { bought = Math.Max(0, v[0].Number()), sold = Math.Max(0, v[1].Number()), spill = Math.Max(0, Math.Min(1, v[2].Number())), anger = Math.Max(0, v[3].Number()), kept = kept.IsNull ? new Goods() : Cargo(kept) };
         }
 
         static Json WarshipOf(SavedWarship s)
@@ -157,7 +157,7 @@ namespace Arrg.Regole
                     ("lairs", Json.List(s.lairs.Select(v => Json.Of(v)))), ("dens", Json.List(s.dens.Select(v => Json.Of(v)))), ("explored", Json.Null))))),
                 ("armed", Json.Of(g.armed)), ("story", Json.Of(g.story)), ("player", PlayerOf(p)), ("ports", Json.List(g.ports.Select(PortOf))),
                 ("missions", g.missions == null ? Json.Null : LogOf(g.missions)),
-                ("contacts", Json.List(g.contacts.Select(c => Json.Map(("id", Json.Of(c.id)), ("trust", Json.Of(c.contact.trust)), ("bought", Json.Of(c.contact.bought)), ("sold", Json.Of(c.contact.sold)), ("friend", Json.Of(c.contact.friend)), ("welcome", Json.Of(c.welcome)), ("stall", Json.List(new[] { c.stall.bought, c.stall.sold, c.stall.spill, c.stall.anger }.Select(v => Json.Of(v)))))))),
+                ("contacts", Json.List(g.contacts.Select(c => Json.Map(("id", Json.Of(c.id)), ("trust", Json.Of(c.contact.trust)), ("bought", Json.Of(c.contact.bought)), ("sold", Json.Of(c.contact.sold)), ("friend", Json.Of(c.contact.friend)), ("welcome", Json.Of(c.welcome)), ("stall", Json.List(new[] { c.stall.bought, c.stall.sold, c.stall.spill, c.stall.anger }.Select(v => Json.Of(v)))), ("kept", Cargo(c.stall.kept)))))),
                 ("guards", Json.List(g.guards.Select(s =>
                 {
                     var json = Json.Map(("x", Json.Of(s.x)), ("z", Json.Of(s.z)), ("port", Json.Of(s.port)));
@@ -263,7 +263,7 @@ namespace Arrg.Regole
                 foreach (var pair in s_["levels"].fields ?? new Dictionary<string, Json>()) game.study.levels[pair.Key] = Math.Max(0, pair.Value.Int());
             }
             foreach (var c in save["contacts"].Items)
-                game.contacts.Add(new SavedContact { id = c["id"].Int(), welcome = c["welcome"].Number(1), stall = StallOf(c["stall"]), contact = new Contact { trust = c["trust"].Number(), bought = c["bought"].Number(), sold = c["sold"].Number(), friend = c["friend"].Flag } });
+                game.contacts.Add(new SavedContact { id = c["id"].Int(), welcome = c["welcome"].Number(1), stall = StallOf(c["stall"], c["kept"]), contact = new Contact { trust = c["trust"].Number(), bought = c["bought"].Number(), sold = c["sold"].Number(), friend = c["friend"].Flag } });
             foreach (var q in save["ports"].Items)
             {
                 var g = q["garrison"];

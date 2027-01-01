@@ -24,7 +24,7 @@ namespace Arrg.Gioco
                 foreach (var m in poi.bill.materials.Where(m => m.have < m.need)) righe.Add(MancaMerce(m.good, m.have, m.need, () => spese = false));
                 if (Nave.gold < poi.bill.cost) righe.Add(MancaOro(poi.bill.cost));
             }
-            var sotto = pronte.Count > 0 ? pronte.Count == 1 ? "Questo puoi già pagarlo, materiali compresi" : "Questi puoi già pagarli, materiali compresi" : poi != null ? "Adesso non puoi pagare niente. Questo è il più vicino" : "Hai già migliorato tutto ciò che il livello della nave permette. Sali di livello per continuare";
+            var sotto = pronte.Count > 0 ? pronte.Count == 1 ? "Questo puoi già pagarlo, materiali compresi" : "Questi puoi già pagarli, materiali compresi" : poi != null ? "Per ora l'oro o i materiali non bastano. A questo manca meno:" : "Hai già migliorato tutto ciò che il livello della nave permette. Sali di livello per continuare";
             return Bruma("spese", new[] { T("Dove spendere", "bruma-titolo"), Filo(), D("bruma-oro", I("gold", 30), T(Soldi(Nave.gold))).Classe("piccola"), T(sotto, "centrato capoverso") }, righe.ToArray(), Tasto("Chiudi", () => spese = false).Guida("chiudi"));
         }
 
@@ -44,9 +44,11 @@ namespace Arrg.Gioco
                 case ExpenseKind.Mend: return (Ic(e.ship.category), $"Ripara {Tipo(e.ship).ToLower()} Liv {e.ship.level}", "Torna subito in mare al suo compito");
                 case ExpenseKind.Ship:
                     var ora = Data.StatsFor(e.ship);
+                    var punti = e.ship.points;
                     e.ship.level++;
+                    e.ship.points = Data.PointsFor(e.ship.category, e.ship.level);
                     ShipStats poi;
-                    try { poi = Data.StatsFor(e.ship); } finally { e.ship.level--; }
+                    try { poi = Data.StatsFor(e.ship); } finally { e.ship.level--; e.ship.points = punti; }
                     return (Ic(e.ship.category), $"{Tipo(e.ship)} al livello {e.ship.level + 1}", e.ship.category == Category.Cargo ? (poi.hold > ora.hold ? $"Stiva {Cresce(ora.hold, poi.hold, 0)}, vita " : "Vita ") + Cresce(ora.maxHp, poi.maxHp, 0) : $"Attacco {Cresce(Data.AttackOf(ora), Data.AttackOf(poi), 0)}, vita {Cresce(ora.maxHp, poi.maxHp, 0)}");
                 case ExpenseKind.Gear: return (Ic(e.gear), $"{Data.Gear[(int)e.gear].name} al livello {Nave.gear[(int)e.gear] + 1}", Montato(e.gear));
             }
@@ -77,7 +79,14 @@ namespace Arrg.Gioco
         }
         void MostraSpesa(Expense e)
         {
-            if (e.kind == ExpenseKind.Gear || e.kind == ExpenseKind.Works) { ApriPorto(e.port.id, e.kind == ExpenseKind.Gear || e.works == WorksId.Tower ? Sezione.Cantiere : Sezione.Porto); return; }
+            if (e.kind == ExpenseKind.Gear || e.kind == ExpenseKind.Works)
+            {
+                ApriPorto(e.port.id, e.kind == ExpenseKind.Gear || e.works == WorksId.Tower ? Sezione.Cantiere : Sezione.Porto);
+                // La riga da pagare può stare molto più sotto: si porta in vista.
+                var nome = "offerta " + (e.kind == ExpenseKind.Gear ? Ic(e.gear) : e.works == WorksId.Store ? "store" : e.works == WorksId.Tower ? "tower" : Ic(e.works == WorksId.Step ? e.port.step.to : Production.OutputOf(e.port).good));
+                radice.schedule.Execute(() => { var riga = Trova(nome); riga?.GetFirstAncestorOfType<UnityEngine.UIElements.ScrollView>()?.ScrollTo(riga.parent); }).StartingIn(120);
+                return;
+            }
             Chiudi();
             (aperto, reparto) = (Pannello.Flotta, e.ship.category == Category.Cargo ? Reparto.Mercantili : Reparto.Guerra);
         }

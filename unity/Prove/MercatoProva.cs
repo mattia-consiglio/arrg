@@ -94,6 +94,16 @@ static class MercatoProva
             Dice("   poi costa di più", Market.CostAt(q, cosa, q.stall.bought) > Progress.PriceOf(cosa, q));
             g.Player.cargo[cosa] = 0;
             Dice("   direttamente in magazzino", g.Trade(Solo(cosa, 2), true) && q.stock[cosa] == scorta + 2 && g.Player.cargo[cosa] == 0);
+            {
+                var scorte = Materials.ReserveOf(q, cosa);
+                foreach (var b in Data.AllGoods) { q.stock[b] = 0; q.stall.kept[b] = 0; }
+                q.stall.bought = 0; g.Trade(Solo(cosa, 18), true);
+                Dice("   la merce comprata i mercantili non la toccano", Math.Min(18, q.stock[cosa]) == 18 && Materials.ReserveOf(q, cosa) >= 18 && Materials.LackingOf(q, cosa) <= Math.Max(0, scorte), $"da parte {Materials.ReserveOf(q, cosa)}");
+                Dice("   nemmeno riaprendo", Riapri(g).world.PortBy(q.id).stall.kept[cosa] == 18);
+                g.MoveGoods(cosa, 8);
+                Dice("   caricarne 8 ne lascia 10 da parte", q.stall.kept[cosa] == 10);
+                Dice("   liberata torna dei mercantili", g.Release(cosa) && q.stall.kept[cosa] == 0);
+            }
             foreach (var b in Data.AllGoods) q.stock[b] = 0; q.stock[Good.Wood] = Production.StoreSize(q);
             Dice("   se è pieno no", !g.Trade(Solo(cosa, 1), true));
             var passo = g.OwnPorts.FirstOrDefault(p => p.step != null && p.step.to != Good.Ball);

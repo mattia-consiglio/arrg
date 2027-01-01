@@ -126,8 +126,11 @@ namespace Arrg.Gioco
         Nodo AggiustaTutte()
         {
             if (mondo.laid.Count < 2) return null;
-            var oro = mondo.laid.Sum(l => gioco.MendQuote(l.ship).cost);
-            return D("riga a-capo", I("repair", 30), Nome($"Navi da riparare: {mondo.laid.Count}", gioco.Port == null ? "Attracca a un tuo porto per ripararle" : "Comincia da quelle che costano meno"), Oro(Prezzo(oro)), Bottone(null, "Ripara tutte", s.AggiustaTutte, true, mondo.laid.TrueForAll(l => gioco.CanMend(l.ship) != MendProblem.None || !gioco.MendQuote(l.ship).Ready || Nave.gold < gioco.MendQuote(l.ship).cost)));
+            var conti = mondo.laid.Select(l => gioco.MendQuote(l.ship)).ToList();
+            var tutto = new Bill { cost = conti.Sum(c => c.cost), materials = conti.SelectMany(c => c.materials).GroupBy(m => m.good).Select(m => (m.Key, m.Sum(x => x.need), m.First().have)).ToList() };
+            // Se non basta per nessuna si dice che cosa manca, altrimenti si riparano quelle che si può.
+            void Tutte() { if (conti.Exists(c => c.Ready && Nave.gold >= c.cost)) s.AggiustaTutte(); else s.Paga(tutto, s.AggiustaTutte); }
+            return D("riga a-capo", I("repair", 30), Nome($"Navi da riparare: {mondo.laid.Count}", gioco.Port == null ? "Attracca a un tuo porto per ripararle" : "Se non basta per tutte, ripara prima le meno care"), Conto(tutto), Bottone(null, "Ripara tutte", Tutte, true, mondo.laid.TrueForAll(l => gioco.CanMend(l.ship) != MendProblem.None)));
         }
 
         static string NomeTipo(Category c) => c == Category.Cargo ? "Mercantile" : Data.Of(c).name;

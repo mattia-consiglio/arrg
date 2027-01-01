@@ -219,7 +219,14 @@ namespace Arrg.Gioco
                 ora[g] = Math.Max(-Progress.UnitsOf(io.cargo, g), Math.Min(Progress.MostOf(g, io, ora, p, inMagazzino), quanto));
             }
             var troppa = DaVendere(io, t);
-            yield return D("riga", I("hold", 26), Stiva(io.cargo, stiva, t), T($"{Progress.UsedAfter(io.cargo, t):0}/{Capienza(stiva)}"));
+            if (!inMagazzino) yield return D("riga", I("hold", 26), Stiva(io.cargo, stiva, t), T($"{Progress.UsedAfter(io.cargo, t):0}/{Capienza(stiva)}"));
+            else
+            {
+                var compra = new Goods();
+                foreach (var g in Data.AllGoods) compra[g] = Math.Max(0, t[g]);
+                yield return D("riga", I("store", 26), Stiva(p.stock, Production.StoreSize(p), compra), T($"{Production.StockUsed(p) + Data.AllGoods.Sum(g => compra[g] * Data.Of(g).size):0}/{Production.StoreSize(p):0}"));
+                if (Production.StoreSpace(p) < 1) yield return T("Il magazzino è pieno: miglioralo, oppure compra a bordo.", "nota male");
+            }
             yield return T("Con + compri, con − vendi quello che hai a bordo. Poi conferma.", "nota");
             yield return D("riga", T("Gli acquisti vanno", "cresce"), Scelta(inMagazzino, x => { inMagazzino = x; scambio = null; }, (false, "A bordo"), (true, "In magazzino")));
             var rifiutate = Data.AllGoods.Where(g => io.cargo[g] >= 1 && !Progress.BuysHere(p, g)).ToList();
@@ -227,7 +234,7 @@ namespace Arrg.Gioco
                 yield return T("Questo porto non compra: " + string.Join(", ", rifiutate.Select(g =>
                 {
                     var chi = gioco.OwnPorts.Where(q => q.Buys(g)).Select(q => q.name).ToList();
-                    return $"{Piccolo(g)} ({(chi.Count > 0 ? $"vendila a {Elencati(chi)}" : "nessun tuo porto la vuole ancora")})";
+                    return $"{Piccolo(g)} ({(chi.Count > 0 ? $"si vende a {Elencati(chi)}" : "nessun tuo porto la vuole ancora")})";
                 })) + ". Puoi lasciarla nel magazzino.", "nota");
             // Senza palle non si combatte: stanno in cima, con il pulsante per scegliere quali usare e quante caricarne.
             yield return D("riga", T("Palle di cannone", "capo cresce"), Bottone(null, "Scegli quali usare", () => Apri(Pannello.Munizioni)));
@@ -258,7 +265,7 @@ namespace Arrg.Gioco
                 D("riga stretta", Passo("−", ora <= 0 || t[g] <= 0 && !Progress.BuysHere(p, g), n => Metti(g, (t[g]) - n)).Guida("vendi", troppa),
                     D("quantita", T($"{ora:0}", "forte"), D("tacche", D("piena").Stile(x => { x.width = UnityEngine.UIElements.Length.Percent((float)Math.Min(100, ora / spazio * 100)); x.backgroundColor = Tinte.Di(g); })), T(t[g] != 0 ? $"{(t[g] > 0 ? "+" : "−")}{Math.Abs(t[g]):0}" : $"fino a {ha + massimo:0}", "piccolo")),
                     Passo("+", t[g] >= massimo, n => Metti(g, (t[g]) + n)),
-                    Bottone(null, "Max", () => Metti(g, massimo), false, t[g] >= massimo), Progress.BuysHere(p, g) ? Bottone(null, "Vendi tutto", () => Metti(g, -ha), false, ora <= 0) : null)).Chiave("n" + g);
+                    Bottone(null, "Max", () => Metti(g, massimo), false, t[g] >= massimo), Progress.BuysHere(p, g) ? Bottone(null, Market.Hostile(p) ? "Vendi" : "Vendi tutto", () => Metti(g, -ha), false, ora <= 0 || Market.RoomToSell(p) - Market.Loads(t, p).sold < Data.Of(g).size) : null)).Chiave("n" + g);
         }
 
         /// <summary>A quanto si compra e si vende, e di quanto si allontana dal prezzo normale.</summary>
@@ -309,7 +316,7 @@ namespace Arrg.Gioco
             var quale = Market.LotAt(p, usati);
             var restano = Math.Max(0, (quale + 1) * lotto - usati);
             var fra = p.stall.bought > 0 ? $" Tra {Orologio(p.stall.bought / lotto * Smuggling.Renewal)} torna al prezzo più basso." : "";
-            return T($"{(Market.Hostile(p) ? "" : "Ciò che si produce qui lo vendono anche altri mercanti: non si toglie dal tuo magazzino. ")}{(usati >= lotto * Market.Lots - .01 ? "Per ora non ne hanno più." : $"A questo prezzo {(restano < 1.5 ? "resta 1 posto" : $"restano {Math.Floor(restano):0} posti")} di stiva{(quale < Market.Lots - 1 ? ", poi costa il 25% in più" : ", gli ultimi")}.")}{fra}", "nota");
+            return T($"{(Market.Hostile(p) ? "" : "Questa merce la vendono altri mercanti: il tuo magazzino non cambia. ")}{(usati >= lotto * Market.Lots - .01 ? "Per ora è finita." : $"A questo prezzo puoi riempire ancora {(restano < 1.5 ? "1 posto" : $"{Math.Floor(restano):0} posti")}{(quale < Market.Lots - 1 ? ", poi i prezzi salgono" : ", gli ultimi")}.")}{fra}", "nota");
         }
 
         // --- Porti nemici ---
@@ -330,13 +337,14 @@ namespace Arrg.Gioco
                 ora[g] = Math.Max(-bordo, Math.Min(Progress.MostOf(g, io, ora, p), quanto));
             }
             yield return D("riga", I("hold", 26), Stiva(io.cargo, stiva, t), T($"{Progress.UsedAfter(io.cargo, t):0}/{Capienza(stiva)}"));
-            yield return T("Contrabbando: il porto è nemico, compri e vendi di nascosto a prezzi peggiori che nei tuoi. Nessuno ti scopre.", "nota");
+            yield return T("Porto nemico: rispetto al prezzo normale compri più caro e vendi a meno. Finché resti al molo nessuno ti attacca.", "nota");
             yield return T("Vendono", "capo");
             yield return Partite(p, t);
             foreach (var g in Data.AllGoods.Where(g => Progress.SellsHere(p, g)).OrderByDescending(g => Market.ByLot(p, g))) yield return VoceMerce(p, g, io, t, false, false, Metti);
             yield return T("Comprano", "capo");
             var posti = Math.Max(0, Market.RoomToSell(p) - Market.Loads(t, p).sold);
-            yield return T($"Possono comprarti ancora {Math.Floor(posti + 1e-6):0} posti di merce.{(p.stall.sold > 0 ? $" Tra {Orologio(p.stall.sold / Market.LotOf(p) * Smuggling.Renewal)} di nuovo tutti." : "")}", "nota");
+            var quando = p.stall.sold > 0 ? Orologio(p.stall.sold / Market.LotOf(p) * Smuggling.Renewal) : null;
+            yield return T(posti < 1 ? quando == null ? "Di più non comprano." : $"Di più non comprano. Tra {quando} tornano a comprare {Market.LotOf(p):0} posti." : $"Comprano fino a {Math.Floor(posti + 1e-6):0} posti di merce.{(quando == null ? "" : $" Tra {quando} di nuovo {Market.LotOf(p):0}.")}", "nota");
             var vuole = Data.AllGoods.Where(g => Progress.BuysHere(p, g)).ToList();
             var ho = vuole.Where(g => io.cargo[g] > 0).ToList();
             foreach (var g in ho) yield return VoceMerce(p, g, io, t, false, false, Metti);
@@ -345,7 +353,7 @@ namespace Arrg.Gioco
             var ora_ = Smuggling.StandingOf(p);
             var poi = Smuggling.NextStanding(p);
             var manca = poi == null ? 0 : poi.from - p.contact.trust - p.stall.spill;
-            yield return D("riquadro", T("Fiducia: " + ora_.name, "forte"), T(poi == null ? "È il massimo. Se conquisti il porto, produrrà il 10% in più." : $"Per diventare {poi.name} tratta ancora {Math.Ceiling(manca * Market.LotOf(p) - 1e-6):0} posti di merce, oppure manda i mercantili. Poi compri a +{Cento(poi.markup)} e vendi a −{Cento(poi.discount)}.", "piccolo"),
+            yield return D("riquadro", T(ora_.from == 0 ? "Qui non si fidano ancora di te" : "Fiducia: " + ora_.name, "forte"), T(poi == null ? "È il massimo. Se conquisti il porto, produrrà il 10% in più." : $"Per diventare {poi.name} tratta ancora {Math.Ceiling(manca * Market.LotOf(p) - 1e-6):0} posti di merce, oppure manda i mercantili. Poi compri a +{Cento(poi.markup)} e vendi a −{Cento(poi.discount)}.", "piccolo"),
                 T("Se attacchi questo porto la fiducia si azzera.", "piccolo"));
         }
 
@@ -391,7 +399,8 @@ namespace Arrg.Gioco
                 var carica = porto > 0 && !nave;
                 var scarica = bordo > 0 && !pieno;
                 var q = Qualita(p.quality?[(int)g] ?? 1);
-                yield return D("voce merci", I(Ic(g), 34), Nome(Pezzi.Nome(g), $"Porto {porto:0} · nave {bordo:0}{(q != null ? $" · qualità {q}" : "")}"),
+                yield return D("voce merci", I(Ic(g), 34), Nome(Pezzi.Nome(g), $"Porto {porto:0} · nave {bordo:0}{(q != null ? $" · qualità {q}" : "")}{(p.stall.kept[g] >= 1 ? $" · {Math.Floor(p.stall.kept[g]):0} comprate, i mercantili non le toccano" : "")}"),
+                    p.stall.kept[g] >= 1 ? Bottone(null, "Libera", () => s.Libera(g)) : null,
                     D("riga stretta", Bottone(null, "Tutto", () => s.Sposta(g, -bordo), false, !scarica).Guida("scarica " + g, scarica), Passo("◄ Scarica", !scarica, n => s.Sposta(g, -n), true), Passo("Carica ►", !carica, n => s.Sposta(g, n), true).Guida("carica " + g, carica), Bottone(null, "Tutto", () => s.Sposta(g, porto), false, !carica).Guida("tutto " + g, carica))).Chiave("m" + g);
             }
         }

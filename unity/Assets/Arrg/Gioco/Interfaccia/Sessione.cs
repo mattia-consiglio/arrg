@@ -399,6 +399,7 @@ namespace Arrg.Gioco
         public void Impara(Good g) => Fatto(gioco.ChooseCraft(g));
         public void Attrezza(GearId id) => Fatto(gioco.BuyGear(id));
         public void Sposta(Good id, double quanto) => Fatto(gioco.MoveGoods(id, quanto));
+        public void Libera(Good id) => Fatto(gioco.Release(id));
         public void Parte(double quota) => Fatto(gioco.SetShare(quota));
         public void Migliora(WorksId id)
         {
