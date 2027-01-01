@@ -81,6 +81,9 @@ namespace Arrg.Gioco
                     ? D("voce prova a-capo", Nome("Partita di prova", "Qui puoi cambiare tutto: la partita vera è al sicuro com'era"), Bottone(null, "Torna alla vera", partita.LasciaCopia, true).Guida("torna alla vera"))
                     : D("voce a-capo", Nome("Partita vera", "Per cambiare qualcosa si apre una copia, così i progressi non si toccano"), Bottone(null, "Apri una copia", partita.ApriCopia, true).Guida("apri una copia")),
             };
+            if (prova && Banco.isola == null)
+                parti.Add(D("voce a-capo", Nome(chiede == "ricomincia" ? "Ricominciare la prova?" : "Ricomincia la prova", "Un mondo nuovo dal livello 1. Le missioni già fatte restano fatte"),
+                    Tasti(chiede == "ricomincia" ? Tasto("No", () => chiede = null) : null, Tasto(chiede == "ricomincia" ? "Sì" : "Ricomincia", () => { if (chiede == "ricomincia") { chiede = null; partita.RicominciaCopia(); } else chiede = "ricomincia"; }))));
             parti.AddRange(Piega("vista", "search", "Grafica e misure", "Fotogrammi, dettaglio dei modelli, forme degli urti", () => new[]
             {
                 Casella("Mostra le prestazioni", "Fotogrammi al secondo e altri numeri, sopra al gioco", v.prestazioni, x => { v.prestazioni = x; partita.Applica(); }),

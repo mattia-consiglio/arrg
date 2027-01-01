@@ -46,7 +46,6 @@ namespace Arrg.Gioco
             else if (s.lontano != null) Tornato();
             else if (s.vittoria != null) s.vittoria = null;
             else if (tendina != null) tendina = null;
-            else if (chiedeNuova) chiedeNuova = false;
             else if (aperto != Pannello.Niente) Chiudi();
             else if (s.InModifica != null || s.ricerca != null) s.Riponi();
             else if (s.vista.mappa) s.vista.ApriChiudi();

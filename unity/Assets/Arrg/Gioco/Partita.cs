@@ -528,6 +528,14 @@ namespace Arrg.Gioco
             Banco.inProva = true;
             Riavvia();
         }
+        /// <summary>Ricomincia la copia di prova in un mondo nuovo, con le missioni già fatte. La partita vera non si tocca: qui lo scaffale è quello della copia.</summary>
+        public void RicominciaCopia()
+        {
+            if (!Banco.inProva || Banco.isola != null) return;
+            Scritta();
+            new Shelf(cartella + DiProva).Save(gioco.Afresh(Worlds.Pick(UnityEngine.Random.Range(1, int.MaxValue))), Adesso());
+            Riavvia();
+        }
         /// <summary>Comincia una prova di velocità: la partita si salva e resta ferma dov'è.</summary>
         public void ApriGiro(Voyage.Plan prova) { Salva(); Giro.chiesto = prova; Riavvia(); }
         public void LasciaGiro() => Riavvia();

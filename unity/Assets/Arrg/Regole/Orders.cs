@@ -310,6 +310,7 @@ namespace Arrg.Regole
             var port = Prize;
             if (port == null) return false;
             port.owner = Owner.Player;
+            Seas.Start(port);
             // Dove il giocatore era Socio la gente lavora più volentieri.
             port.welcome = port.contact.friend ? Smuggling.Welcome : 1;
             port.contact = new Contact();

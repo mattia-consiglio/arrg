@@ -92,6 +92,14 @@ namespace Arrg.Regole
         /// <summary>La versione delle regole delle isole con cui è nata questa partita.</summary>
         public readonly int isles;
 
+        /// <summary>Una partita appena cominciata, in un altro mondo, con le missioni di questa già fatte e i premi già presi.</summary>
+        public SavedGame Afresh(long seed)
+        {
+            var fresh = new Game(seed, null, Now).Save();
+            fresh.missions = missions.log.Copy();
+            return fresh;
+        }
+
         public Game(long seed = 1, SavedGame saved = null, Func<double> now = null, Recipe trial = null)
         {
             this.trial = trial;
@@ -122,6 +130,7 @@ namespace Arrg.Regole
                     port.workshop = old.workshop;
                     var craft = old.craft == null ? null : Array.Find(port.crafts, c => c.to == old.craft);
                     if (craft != null) Seas.Learn(port, craft);
+                    Seas.Start(port);
                 }
             if (saved != null)
                 foreach (var old in saved.contacts)

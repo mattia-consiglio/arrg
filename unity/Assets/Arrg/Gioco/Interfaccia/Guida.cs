@@ -95,6 +95,8 @@ namespace Arrg.Gioco
             ["conquista"] = Assalto("Un porto tuo produce oro e merci anche quando non giochi."),
             ["migliora"] = InPorto("plus", "Un porto migliorato produce di più e si difende meglio.", 0, C("offerta store", "Migliora il magazzino", "Ci stanno più merci: quando è pieno, il porto smette di produrre."), C("Sezione.Porto", "Apri la scheda Porto", "Qui vedi cosa produce il porto e cosa puoi migliorare.")),
             ["cantiere"] = Assalto("Ha un cantiere navale: solo lì si costruiscono navi nuove.", "repair"),
+            ["prime-assi"] = Assalto("È la segheria: lì il legname diventa assi, e le assi servono a costruire tutto."),
+            ["carica-assi"] = InPorto("store", "È la segheria: le assi si fanno da sole e restano nel magazzino.", 0, C("carica Plank", "Carica le assi", "Le porti con te e le usi nei cantieri. Se non ce ne sono ancora, aspetta qualche secondo."), C("Sezione.Magazzino", "Apri il Magazzino", "Ciò che il porto produce è già tuo: si carica gratis.")),
             ["mercantile"] = InPorto("ship", "Ha un cantiere navale: qui si costruiscono i mercantili.", 0, C("offerta trader", "Costruisci un mercantile", "Porta le merci da un tuo porto a un altro e le vende: guadagni anche mentre fai altro."), Cantiere),
             ["livello-4"] = Affonda(null, false, "star"), ["livello-8"] = Affonda(null, false, "star"),
             ["isola"] = Assalto(Nebbia), ["due-isole"] = Assalto(Nebbia),
@@ -107,7 +109,8 @@ namespace Arrg.Gioco
         static readonly Passi Vuoto = new Passi();
         public static Passi Di(string id) => Tutti.TryGetValue(id, out var p) ? p : Vuoto;
         /// <summary>I barili si raccolgono, ma se non ce ne sono prima va affondato qualcuno.</summary>
-        public static Passi Ora(Mission m, Arrg.Regole.Game gioco) => Di((m.id == "bottino" || m.id == "dieci-barili") && gioco.world.barrels.Count == 0 ? "cinque-1" : m.id == Missions.Defeat && gioco.missions.AwaitsDefeat ? "salpa" : m.id);
+        public static Passi Ora(Mission m, Arrg.Regole.Game gioco) => Di((m.id == "bottino" || m.id == "dieci-barili") && gioco.world.barrels.Count == 0 ? "cinque-1" : m.id == Missions.Defeat && gioco.missions.AwaitsDefeat ? "salpa" :
+            (m.id == "prime-assi" || m.id == "guerra" && Missions.LacksPlanks(gioco)) && m.aim(gioco) is Aim a ? gioco.OwnPorts.Any(p => M.Distance(p.dock, a.at) < 1) ? "carica-assi" : "prime-assi" : m.id);
 
         /// <summary>Dalla mappa al bersaglio, dall'ultimo passo al primo.</summary>
         public IEnumerable<Consiglio> Cercando(Ricerca r)

@@ -133,6 +133,13 @@ namespace Arrg.Regole
             OpenMarket(port);
         }
 
+        /// <summary>Segherie e miniere: assi e lingotti servono a tutti i miglioramenti, quindi la loro lavorazione è già aperta appena il porto è del giocatore.</summary>
+        public static bool Ready(Port port) => port.native?.to is Good.Plank or Good.Ingot;
+        internal static void Start(Port port)
+        {
+            if (port.owner == Owner.Player && Ready(port) && port.step?.to == port.native.to) port.levels[(int)WorksId.Step] = Math.Max(1, port.Level(WorksId.Step));
+        }
+
         /// <summary>Un porto come si presenta in un certo mare.</summary>
         public static Port PortIn(Port model, SeaInfo sea)
         {

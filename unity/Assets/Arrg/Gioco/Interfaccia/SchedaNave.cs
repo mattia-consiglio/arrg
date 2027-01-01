@@ -84,7 +84,7 @@ namespace Arrg.Gioco
                 Bottone(null, "Vai", () => { s.VaiAlPorto(p.id); Chiudi(); }, true, d.length <= 0));
         })));
 
-        bool chiedeNuova, avanzate;
+        bool avanzate;
 
         Nodo SchedaImpostazioni()
         {
@@ -106,10 +106,8 @@ namespace Arrg.Gioco
                 Casella("Danni in numeri", "A ogni colpo: in oro quelli che fai, in rosso quelli che ricevi", v.danni, x => { v.danni = x; partita.Applica(); }),
                 Casella("Festa per le missioni", "Spenta, a missione compiuta compare solo un avviso con il premio", v.feste, x => { v.feste = x; partita.Applica(); }),
                 D("voce", Nome("Modalità foto", "Ferma il tempo, gira liberamente e scatta senza pulsanti intorno"), Bottone("camera", "Apri", () => ApriFoto(true)).Guida("foto")),
-                D("voce", Nome(chiedeNuova ? "Cominciare una partita nuova?" : "Partita nuova", chiedeNuova ? "Quella in corso si mette da parte: potrai riprenderla da qui" : "Isole, porti, nemici e mostri in posti sempre diversi"),
-                    chiedeNuova ? Bottone(null, "Annulla", () => chiedeNuova = false) : null,
-                    Bottone(null, chiedeNuova ? "Comincia" : "Nuova", () => { if (chiedeNuova) partita.CambiaPartita(true); else chiedeNuova = true; }, chiedeNuova)),
-                partita.CeUnAltra && !chiedeNuova ? D("voce", Nome("Partita messa da parte", "Quella in corso prende il suo posto"), Bottone(null, "Riprendi", () => partita.CambiaPartita(false))) : null,
+                // Chi aveva messo da parte una partita, quando si poteva, la ritrova ancora qui. Nella copia di prova no: sono le partite vere.
+                partita.CeUnAltra && !Banco.inProva ? D("voce", Nome("Partita messa da parte", "Quella in corso prende il suo posto"), Bottone(null, "Riprendi", () => partita.CambiaPartita(false))) : null,
                 T("Grafica", "capo"),
                 VociSchermo(),
                 D("voce a-capo", Nome("Qualità", v.tutto == Insieme.Automatica ? "Si regola da sola per restare fluida" : v.tutto == Insieme.Miei ? "Regolata a mano nelle avanzate" : "Regola tutto insieme"),

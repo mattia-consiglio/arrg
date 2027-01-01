@@ -163,6 +163,15 @@ namespace Arrg.Regole
             return new Aim(game.navigator.NearestSea(new Pt(port.dock.x + M.Sin(port.dockHeading) * far, port.dock.z + M.Cos(port.dockHeading) * far)));
         }
 
+        /// <summary>Dove si fanno le assi: la segheria del giocatore più vicina, o la più debole ancora da prendere.</summary>
+        static Port Sawmill(Game game) => game.OwnPorts.Where(p => p.step?.to == Good.Plank && p.Level(WorksId.Step) > 0).OrderBy(p => M.Distance(p.dock, Here(game))).FirstOrDefault() ?? WeakestPort(game, p => p.native?.to == Good.Plank);
+        /// <summary>Le assi che si possono usare al cantiere: quelle nella stiva e quelle già lì.</summary>
+        static double Planks(Game game) => (game.Player?.cargo[Good.Plank] ?? 0) + game.OwnPorts.Where(p => p.shipyard).Select(p => p.stock[Good.Plank]).DefaultIfEmpty(0).Max();
+        static double PlanksFor(Category kind) => Data.NewShipNeeds(kind).Where(n => n.good == Good.Plank).Sum(n => n.amount);
+        static string GetPlanks(Game game, double need) => Sawmill(game) is not Port saw ? $"Servono {need:0} assi" : saw.owner == Owner.Player ? $"Servono {need:0} assi: caricale a {saw.name}, la segheria" : $"Servono {need:0} assi: conquista {NameOf(game, saw)}, la segheria";
+        /// <summary>Mancano le assi per la nave da guerra: prima si va a prenderle.</summary>
+        public static bool LacksPlanks(Game game) => Planks(game) < PlanksFor(Category.Bomb);
+
         static int LevelOf(Game game) => game.Player?.level ?? 0;
         static int Tally(Game game, string what) => game.missions.log.counts.TryGetValue(what, out var n) ? n : 0;
         /// <summary>Un porto si nomina solo se si è già visto.</summary>
@@ -292,7 +301,7 @@ namespace Arrg.Regole
             {
                 id = "migliora", chapter = 1, after = new[] { "conquista" }, title = "Migliora un porto", reward = new Reward(80),
                 text = g => "Entra in un tuo porto e alza il livello di qualcosa",
-                met = g => g.OwnPorts.Exists(p => p.Level(WorksId.Store) > 1 || p.Level(WorksId.Work) > 1 || p.Level(WorksId.Step) > 0 || p.Level(WorksId.Tower) > 0),
+                met = g => g.OwnPorts.Exists(p => p.Level(WorksId.Store) > 1 || p.Level(WorksId.Work) > 1 || p.Level(WorksId.Step) > (Seas.Ready(p) ? 1 : 0) || p.Level(WorksId.Tower) > 0),
                 aim = AtHome,
             },
             new Mission
@@ -304,8 +313,16 @@ namespace Arrg.Regole
             },
             new Mission
             {
+                id = "prime-assi", chapter = 1, title = "Prendi le prime assi", reward = new Reward(120),
+                text = g => Sawmill(g) is Port saw && saw.owner == Owner.Player ? $"A {saw.name} si fanno da sole: caricale dal Magazzino" : $"Le fa la segheria: conquista {NameOf(g, Sawmill(g))}",
+                met = g => g.Port != null && Sawmill(g) == g.Port && g.Player.cargo[Good.Plank] >= 1,
+                aim = g => AtPort(g, Sawmill(g)),
+            },
+            new Mission
+            {
                 id = "mercantile", chapter = 1, title = "Costruisci un mercantile", reward = new Reward(120),
-                text = g => "Dal Cantiere di un porto che costruisce navi",
+                // Il primo si può pagare anche tutto in oro.
+                text = g => Planks(g) >= PlanksFor(Category.Cargo) ? "Dal Cantiere di un porto che costruisce navi" : $"Dal Cantiere, tutto in oro. {GetPlanks(g, PlanksFor(Category.Cargo)).Replace("Servono", "Oppure con")}",
                 met = g => g.Traders > 0,
                 aim = AtYard,
             },
@@ -325,9 +342,9 @@ namespace Arrg.Regole
             new Mission
             {
                 id = "guerra", chapter = 2, after = new[] { "cantiere" }, level = 4, title = "Aggiungi una nave da guerra", reward = new Reward(200, (Good.Cannon, 1)),
-                text = g => "Costruisci al Cantiere un Vascello o una Bombarda: combatte con te",
+                text = g => LacksPlanks(g) ? GetPlanks(g, PlanksFor(Category.Bomb)) : "Costruisci al Cantiere un Vascello o una Bombarda: combatte con te",
                 met = g => g.squadron.Ships.Count > 0,
-                aim = AtYard,
+                aim = g => LacksPlanks(g) && Sawmill(g) is Port saw ? AtPort(g, saw) : AtYard(g),
             },
             new Mission
             {

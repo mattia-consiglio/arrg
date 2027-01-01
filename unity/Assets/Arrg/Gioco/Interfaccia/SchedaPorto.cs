@@ -269,7 +269,7 @@ namespace Arrg.Gioco
                 var scarica = bordo > 0 && !pieno;
                 var q = Qualita(p.quality?[(int)g] ?? 1);
                 yield return D("voce merci", I(Ic(g), 34), Nome(Pezzi.Nome(g), $"Porto {porto:0} · nave {bordo:0}{(q != null ? $" · qualità {q}" : "")}"),
-                    D("riga stretta", Bottone(null, "Tutto", () => s.Sposta(g, -bordo), false, !scarica), Passo("◄ Scarica", !scarica, n => s.Sposta(g, -n), true), Passo("Carica ►", !carica, n => s.Sposta(g, n), true), Bottone(null, "Tutto", () => s.Sposta(g, porto), false, !carica))).Chiave("m" + g);
+                    D("riga stretta", Bottone(null, "Tutto", () => s.Sposta(g, -bordo), false, !scarica), Passo("◄ Scarica", !scarica, n => s.Sposta(g, -n), true), Passo("Carica ►", !carica, n => s.Sposta(g, n), true).Guida("carica " + g, carica), Bottone(null, "Tutto", () => s.Sposta(g, porto), false, !carica))).Chiave("m" + g);
             }
         }
 
