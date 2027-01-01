@@ -1,6 +1,6 @@
 # Icone del gioco
 
-88 icone frontali e bidimensionali, con volume dato da luce, ombra e materiali. Sostituiscono quelle isometriche a cubetti. La versione browser continua a usare le vecchie: queste servono alla versione Unity.
+97 icone. 88 sono frontali e bidimensionali, con volume dato da luce, ombra e materiali; le 9 del menu in basso sono disegnate a mano, come su una vecchia mappa. Sostituiscono quelle isometriche a cubetti. La versione browser continua a usare le vecchie: queste servono alla versione Unity.
 
 ![Prima e dopo](atlante/confronto.jpg)
 
@@ -11,6 +11,7 @@
 | `atlante/nomi.jpg` | Le icone con il loro nome |
 | `unity/IconeArrg.cs` | Script per l'editor di Unity: taglia l'atlante negli sprite con i loro nomi |
 | `disegni.py` | I disegni, una funzione per icona |
+| `menu.py` | Le icone del menu in basso: penna e acquerello, senza rilievo |
 | `motore.py` | Sagome, profili, materiali e luce |
 
 I nomi sono quelli di `v2/src/ui/iconModels.ts`. I ritratti dei mostri sono `beast_` più il nome del mostro (`beast_crab`, `beast_kraken`…).
@@ -20,6 +21,19 @@ I nomi sono quelli di `v2/src/ui/iconModels.ts`. I ritratti dei mostri sono `bea
 - `minus`, `follow` (segui con la vista), `trader` (mercantile, finora uguale a `ship`), `night` (la notte, finora mostrata con la perla `moon`), `camera` (modalità foto).
 - `scrap_wood` e `scrap_iron`: due munizioni che finora avevano la stessa icona. `scrap` resta quella generica.
 - `hand` e `pointer`: la mano e la freccia della guida, finora disegnate a parte. `pointer` punta in alto e si gira.
+
+## Menu in basso
+
+Una sola barra color crema, senza bordi attorno alle icone. I nomi cominciano per `menu_`, in coda all'atlante: le icone di prima conservano nome, posto e disegno.
+
+| Nome | Uso |
+| --- | --- |
+| `menu_map`, `menu_ship`, `menu_route`, `menu_port`, `menu_research`, `menu_settings` | Le sei voci, in quest'ordine |
+| `menu_research_off` | L'albero delle abilità prima del livello 3: già grigia e trasparente, non va scurita né sbiadita ancora |
+| `menu_lock` | Lucchetto chiaro per l'etichetta «Liv 3» |
+| `menu_center` | Torna alla nave: pulsante fuori dalla barra, poco sopra le palle di cannone |
+
+Misure della proposta, su uno schermo largo 407 punti: barra alta 67, icone 55, `menu_research_off` 46 con l'etichetta sotto, pulsante `menu_center` 60×56 con l'icona a 47. Colori: barra `#f3e4c1`, voce aperta `#f2c14e` a tutta altezza (l'icona non cambia), etichetta `#4a2c1a` con testo `#fff6e2`, segnalino `#b3261e`.
 
 ## In Unity
 

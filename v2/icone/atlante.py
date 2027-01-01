@@ -20,19 +20,28 @@ SIZE = 192
 COLS = 10
 
 
+def listing():
+    """Tutte le icone in ordine di posto: quelle del menu, disegnate a mano, stanno in coda."""
+    from disegni import ICONS
+    from menu import MENU
+    return [(n, g, l) for n, (_, g, l) in ICONS.items()] + [(n, 'menu', l) for n, (_, _, _, l) in MENU.items()]
+
+
 def draw(job):
     from disegni import ICONS
+    from menu import MENU, draw_menu
     from motore import Icon
     name, sizes = job
+    if name in MENU:
+        return name, draw_menu(name, sizes)
     i = Icon()
     ICONS[name][0](i)
     return name, i.finish(sizes)
 
 
 def draw_all(size):
-    from disegni import ICONS
     with ProcessPoolExecutor() as pool:
-        return dict(pool.map(draw, [(n, size) for n in ICONS]))
+        return dict(pool.map(draw, [(n, size) for n, _, _ in listing()]))
 
 
 def bleed(img):
@@ -45,7 +54,6 @@ def bleed(img):
 
 
 def main():
-    from disegni import ICONS
     here = Path(__file__).parent
     if len(sys.argv) > 1 and sys.argv[1] == '--singole':
         out = Path(sys.argv[3])
@@ -55,11 +63,12 @@ def main():
         return
     out = here / 'atlante'
     out.mkdir(exist_ok=True)
-    assert len(ICONS) <= COLS * COLS, "l'atlante è pieno"
+    names = listing()
+    assert len(names) <= COLS * COLS, "l'atlante è pieno"
     done = draw_all(SIZE)
     sheet = np.zeros((SIDE, SIDE, 4), np.uint8)
     icons = []
-    for k, (name, (_, group, label)) in enumerate(ICONS.items()):
+    for k, (name, group, label) in enumerate(names):
         x, y = FIRST + k % COLS * CELL, FIRST + k // COLS * CELL
         sheet[y:y + SIZE, x:x + SIZE] = done[name]
         icons.append({'name': name, 'group': group, 'label': label, 'x': x, 'y': y, 'yBottom': SIDE - y - SIZE, 'w': SIZE, 'h': SIZE})

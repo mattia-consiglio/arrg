@@ -884,6 +884,96 @@
 			"yBottom": 216,
 			"w": 192,
 			"h": 192
+		},
+		{
+			"name": "menu_map",
+			"group": "menu",
+			"label": "Menu: mappa",
+			"x": 1640,
+			"y": 1640,
+			"yBottom": 216,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_ship",
+			"group": "menu",
+			"label": "Menu: nave",
+			"x": 1844,
+			"y": 1640,
+			"yBottom": 216,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_route",
+			"group": "menu",
+			"label": "Menu: rotte",
+			"x": 8,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_port",
+			"group": "menu",
+			"label": "Menu: porto",
+			"x": 212,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_research",
+			"group": "menu",
+			"label": "Menu: albero delle abilità",
+			"x": 416,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_settings",
+			"group": "menu",
+			"label": "Menu: impostazioni",
+			"x": 620,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_center",
+			"group": "menu",
+			"label": "Torna alla nave",
+			"x": 824,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_research_off",
+			"group": "menu",
+			"label": "Menu: albero delle abilità, non ancora sbloccato",
+			"x": 1028,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "menu_lock",
+			"group": "menu",
+			"label": "Lucchetto per l'etichetta del livello",
+			"x": 1232,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
 		}
 	]
 }
