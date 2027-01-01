@@ -2,6 +2,7 @@
 
     pip install -r requirements.txt
     python atlante.py                  # tutto, in atlante/
+    python atlante.py --ricerche       # l'atlante dell'albero della Ricerca, ricerche.png e .json
     python atlante.py --singole 512 cartella   # un PNG per icona, alla misura voluta
 """
 import json
@@ -48,9 +49,23 @@ def draw(job):
     return name, i.finish(sizes)
 
 
-def draw_all(size):
+def research_listing():
+    from ricerche import RESEARCH
+    return [(n, g, l) for n, (_, g, l) in RESEARCH.items()]
+
+
+def draw_research(job):
+    from penna import Pen
+    from ricerche import RESEARCH
+    name, size = job
+    i = Pen(zlib.crc32(name.encode()) % 9999)
+    RESEARCH[name][0](i)
+    return name, i.finish(size)
+
+
+def draw_all(size, names=None, hand=draw):
     with ProcessPoolExecutor() as pool:
-        return dict(pool.map(draw, [(n, size) for n, _, _ in listing()]))
+        return dict(pool.map(hand, [(n, size) for n, _, _ in names or listing()]))
 
 
 def bleed(img):
@@ -72,18 +87,24 @@ def main():
         return
     out = here / 'atlante'
     out.mkdir(exist_ok=True)
-    names = listing()
+    if '--ricerche' in sys.argv:
+        write(out, 'ricerche', research_listing(), draw_research)
+    else:
+        write(out, 'icone', listing(), draw)
+
+
+def write(out, title, names, hand):
     assert len(names) <= COLS * COLS, "l'atlante è pieno"
-    done = draw_all(SIZE)
+    done = draw_all(SIZE, names, hand)
     sheet = np.zeros((SIDE, SIDE, 4), np.uint8)
     icons = []
     for k, (name, group, label) in enumerate(names):
         x, y = FIRST + k % COLS * CELL, FIRST + k // COLS * CELL
         sheet[y:y + SIZE, x:x + SIZE] = done[name]
         icons.append({'name': name, 'group': group, 'label': label, 'x': x, 'y': y, 'yBottom': SIDE - y - SIZE, 'w': SIZE, 'h': SIZE})
-    Image.fromarray(bleed(sheet)).save(out / 'icone.png', optimize=True)
-    data = {'image': 'icone.png', 'width': SIDE, 'height': SIDE, 'iconSize': SIZE, 'padding': CELL - SIZE, 'icons': icons}
-    (out / 'icone.json').write_text(json.dumps(data, ensure_ascii=False, indent='\t') + '\n', encoding='utf8')
+    Image.fromarray(bleed(sheet)).save(out / f'{title}.png', optimize=True)
+    data = {'image': f'{title}.png', 'width': SIDE, 'height': SIDE, 'iconSize': SIZE, 'padding': CELL - SIZE, 'icons': icons}
+    (out / f'{title}.json').write_text(json.dumps(data, ensure_ascii=False, indent='\t') + '\n', encoding='utf8')
 
     # Il foglio con i nomi, per chi deve scegliere.
     cw, ch = 150, 158
@@ -93,7 +114,7 @@ def main():
         im = Image.fromarray(done[q['name']]).resize((128, 128), Image.LANCZOS)
         page.paste(im, (k % COLS * cw + 11, k // COLS * ch + 6), im)
         pen.text((k % COLS * cw + cw / 2, k // COLS * ch + 138), q['name'], fill=(42, 26, 16), anchor='ma', font_size=15)
-    page.save(out / 'nomi.jpg', quality=88)
+    page.save(out / ('nomi.jpg' if title == 'icone' else f'{title}-nomi.jpg'), quality=88)
     print(len(icons), 'icone')
 
 

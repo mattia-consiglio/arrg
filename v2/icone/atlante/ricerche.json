@@ -1,0 +1,669 @@
+{
+	"image": "ricerche.png",
+	"width": 2048,
+	"height": 2048,
+	"iconSize": 192,
+	"padding": 12,
+	"icons": [
+		{
+			"name": "recupero",
+			"group": "capitano",
+			"label": "Barili che ti seguono",
+			"x": 8,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "inseguimento",
+			"group": "capitano",
+			"label": "Inseguimento automatico",
+			"x": 212,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "scatto",
+			"group": "capitano",
+			"label": "Scatto",
+			"x": 416,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "fantasma",
+			"group": "capitano",
+			"label": "Nave fantasma",
+			"x": 620,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "ricarica",
+			"group": "capitano",
+			"label": "Ricarica veloce",
+			"x": 824,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "vita",
+			"group": "capitano",
+			"label": "Scafo più robusto",
+			"x": 1028,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "invisibile",
+			"group": "capitano",
+			"label": "Invisibilità",
+			"x": 1232,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "ultima",
+			"group": "capitano",
+			"label": "Ultima resistenza",
+			"x": 1436,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "posti",
+			"group": "squadra",
+			"label": "Posti in squadra",
+			"x": 1640,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "ritorno",
+			"group": "squadra",
+			"label": "Navi che riemergono",
+			"x": 1844,
+			"y": 8,
+			"yBottom": 1848,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "seguito",
+			"group": "squadra",
+			"label": "Squadra più forte",
+			"x": 8,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "riparazione",
+			"group": "squadra",
+			"label": "Scafo che ricresce",
+			"x": 212,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "guardia",
+			"group": "squadra",
+			"label": "Più navi di guardia",
+			"x": 416,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "sesto",
+			"group": "squadra",
+			"label": "Sesto posto in squadra",
+			"x": 620,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "cannocchiale",
+			"group": "commercio",
+			"label": "Cannocchiale magico",
+			"x": 824,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "stiva",
+			"group": "commercio",
+			"label": "Mercantili più capienti",
+			"x": 1028,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "nebbia",
+			"group": "commercio",
+			"label": "Nebbia amica",
+			"x": 1232,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "rifornimento",
+			"group": "commercio",
+			"label": "Rifornimento dal nulla",
+			"x": 1436,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "restituisce",
+			"group": "commercio",
+			"label": "Carico riportato dalle onde",
+			"x": 1640,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "carpentiere",
+			"group": "mestieri",
+			"label": "Carpentiere di bordo",
+			"x": 1844,
+			"y": 212,
+			"yBottom": 1644,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "produzione",
+			"group": "mestieri",
+			"label": "Porti più produttivi",
+			"x": 8,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "turno",
+			"group": "mestieri",
+			"label": "Fantasmi al lavoro di notte",
+			"x": 212,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "forgia",
+			"group": "mestieri",
+			"label": "Forgia di bordo",
+			"x": 416,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "doppia",
+			"group": "mestieri",
+			"label": "Merci che si sdoppiano",
+			"x": 620,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "correzione",
+			"group": "artiglieria",
+			"label": "Palle che curvano",
+			"x": 824,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "danno",
+			"group": "artiglieria",
+			"label": "Bordate più potenti",
+			"x": 1028,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "critP",
+			"group": "artiglieria",
+			"label": "Colpo critico: probabilità",
+			"x": 1232,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "critD",
+			"group": "artiglieria",
+			"label": "Colpo critico: danno",
+			"x": 1436,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "pesanti",
+			"group": "palle",
+			"label": "Palle pesanti",
+			"x": 1640,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "peso",
+			"group": "palle",
+			"label": "Pesanti: nemico zavorrato",
+			"x": 1844,
+			"y": 416,
+			"yBottom": 1440,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "incendiarie",
+			"group": "palle",
+			"label": "Palle incendiarie",
+			"x": 8,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "fuoco",
+			"group": "palle",
+			"label": "Incendiarie: fuoco più caldo",
+			"x": 212,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "toccoF",
+			"group": "palle",
+			"label": "Un po’ di fuoco in ogni palla",
+			"x": 416,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "salta",
+			"group": "palle",
+			"label": "Incendiarie: fuoco che salta",
+			"x": 620,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "acide",
+			"group": "palle",
+			"label": "Palle acide",
+			"x": 824,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "soffre",
+			"group": "palle",
+			"label": "Acide: corrosione più forte",
+			"x": 1028,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "toccoA",
+			"group": "palle",
+			"label": "Un po’ di acido in ogni palla",
+			"x": 1232,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "sciolti",
+			"group": "palle",
+			"label": "Acide: cannoni sciolti",
+			"x": 1436,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "esplosive",
+			"group": "palle",
+			"label": "Palle esplosive",
+			"x": 1640,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "toccoE",
+			"group": "palle",
+			"label": "Un po’ di scoppio in ogni palla",
+			"x": 1844,
+			"y": 620,
+			"yBottom": 1236,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "fermo",
+			"group": "palle",
+			"label": "Esplosive: nemico bloccato",
+			"x": 8,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "gratis",
+			"group": "fusioni",
+			"label": "Bordata gratis",
+			"x": 212,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "cambusa",
+			"group": "fusioni",
+			"label": "Provviste eterne",
+			"x": 416,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "mercato",
+			"group": "fusioni",
+			"label": "Vendite più care",
+			"x": 620,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "gemello",
+			"group": "fusioni",
+			"label": "Carico raddoppiato",
+			"x": 824,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "vento",
+			"group": "fusioni",
+			"label": "Vento di casa",
+			"x": 1028,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "ciurme",
+			"group": "fusioni",
+			"label": "Ciurme instancabili",
+			"x": 1232,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "doppio",
+			"group": "fusioni",
+			"label": "Doppio colpo",
+			"x": 1436,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "triplo",
+			"group": "fusioni",
+			"label": "Triplo colpo",
+			"x": 1640,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "furia",
+			"group": "fusioni",
+			"label": "Ricarica furiosa",
+			"x": 1844,
+			"y": 824,
+			"yBottom": 1032,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "spettrale",
+			"group": "fusioni",
+			"label": "Squadra fantasma",
+			"x": 8,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "vinti",
+			"group": "fusioni",
+			"label": "Nemici risorti",
+			"x": 212,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "patto",
+			"group": "fusioni",
+			"label": "Squadra feroce ma fragile",
+			"x": 416,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "vampiro",
+			"group": "fusioni",
+			"label": "Colpo vampiro",
+			"x": 620,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "freddo",
+			"group": "fusioni",
+			"label": "Critici più forti in pericolo",
+			"x": 824,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "cieca",
+			"group": "fusioni",
+			"label": "Critici più forti, ricarica lenta",
+			"x": 1028,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "super",
+			"group": "fusioni",
+			"label": "Super critico",
+			"x": 1232,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "fortunato",
+			"group": "fusioni",
+			"label": "Super critico: probabilità",
+			"x": 1436,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "destino",
+			"group": "fusioni",
+			"label": "Super critico: danno",
+			"x": 1640,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "raffica",
+			"group": "fusioni",
+			"label": "Raffica gratis",
+			"x": 1844,
+			"y": 1028,
+			"yBottom": 828,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "divoratrici",
+			"group": "fusioni",
+			"label": "Palle divoratrici",
+			"x": 8,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "ruggine",
+			"group": "fusioni",
+			"label": "Ruggine contagiosa",
+			"x": 212,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "morso",
+			"group": "fusioni",
+			"label": "Divoratrici più forti",
+			"x": 416,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "infernali",
+			"group": "fusioni",
+			"label": "Palle infernali",
+			"x": 620,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "fiamme",
+			"group": "fusioni",
+			"label": "Mare in fiamme",
+			"x": 824,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		},
+		{
+			"name": "vulcano",
+			"group": "fusioni",
+			"label": "Infernali più forti",
+			"x": 1028,
+			"y": 1232,
+			"yBottom": 624,
+			"w": 192,
+			"h": 192
+		}
+	]
+}
