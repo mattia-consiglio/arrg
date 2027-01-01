@@ -1135,13 +1135,11 @@ def scrap_iron(i):
 
 @icon('munizioni', 'Schegge, legno e ferro')
 def scrap(i):
-    # Schegge e chiodi a ventaglio dietro le palle: incrociati davanti sembravano un omino con l'elmo.
-    splinter(i, 20, 36, -24, 74, 17, 3)
-    splinter(i, 80, 36, 24, 74, 17, 5)
-    nail(i, 50, 34, 0, 66, 1.9)
-    for x, y in ((24, 77), (76, 77), (50, 74)):
-        cannonball(i, x, y, 21, x)
-
+    for x, y, r in ((50, 19, 19), (24, 72, 19), (76, 72, 19), (50, 76, 19)):
+        cannonball(i, x, y, r, x)
+    splinter(i, 34, 48, 50, 86, 16, 3)
+    splinter(i, 66, 50, -46, 86, 16, 5)
+    nail(i, 50, 64, 88, 84, 1.9)
 
 # --- Mostri: di fronte e cattivi. Colori come nei modelli nuovi ---
 
