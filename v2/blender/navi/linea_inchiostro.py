@@ -1,5 +1,5 @@
 """Prova della linea di caricamento che si scrive a inchiostro, e le sue immagini per il gioco.
-python linea_inchiostro.py livelli penna uscita.mp4 [piena] [senza] [orizzontale] [croce] [da=s] [ferma=t,t,…]      un filmato di prova; `croce`: la X non c'è finché la penna non la disegna, alla fine
+python linea_inchiostro.py livelli penna uscita.mp4 [piena] [senza] [orizzontale] [croce] [da=s] [ferma=t,t,…]      un filmato di prova; `croce`: la X resta vuota finché la penna non la riempie, alla fine
 python linea_inchiostro.py livelli penna cartella immagini [orizzontale]      le immagini per il gioco, e una prova che ricompongano la linea
 `livelli`: la cartella con verticale.png, le figure e livelli.txt; `penna`: la cartella di penna.py."""
 import sys,os,math,subprocess; import numpy as np; from PIL import Image,ImageDraw,ImageFilter
@@ -31,11 +31,12 @@ def tratti(w,fine=None,inizio=0.):  # distanza dal bordo (negativa dentro): trat
     else: u=np.maximum(-(Sg-SP*.9),Sg-(fine-SP*.45))
     return np.hypot(np.maximum(u,0),Dd)-w
 CARTA=np.asarray(Image.open(f'{liv}/{VE}.png').convert('RGB').resize((W,H),3)).astype(np.float32)/255
-# ciò che manca: una matita chiara, larga come l'inchiostro
+# ciò che manca: un contorno a matita, quasi coprente perché si legga anche sopra l'isola
+VUO=np.array((.71,.55,.39))
 g=tratti(SP*.90)+(ru1-.5)*6+(ru2-.5)*3; man=sm(1.2,-1.2,g); orlo=np.exp(-((g+2.2)/2.4)**2)
-fas=CARTA[Y0:Y1].copy(); fas=fas*(1-.50*man[...,None])+np.array((.60,.40,.24))*(.50*man[...,None]); fas=fas*(1-.72*orlo[...,None])+np.array((.40,.22,.11))*(.72*orlo[...,None])
+fas=CARTA[Y0:Y1].copy(); fas=fas*(1-.88*man[...,None])+VUO*(.88*man[...,None]); fas=fas*(1-.85*orlo[...,None])+np.array((.40,.22,.11))*(.85*orlo[...,None])
 # la X: pennellate, già asciutte
-cx,cy=(2712,1205) if oriz else (1262,2622)
+cx,cy=(2726,1205) if oriz else (1262,2622)
 def segno(a,b,l,seme):
     a,b=np.array(a,float),np.array(b,float); u=(b-a)/np.linalg.norm(b-a); n_=np.linalg.norm(b-a); x=(xx-a[0])*u[0]+(yy-a[1])*u[1]; y=(xx-a[0])*-u[1]+(yy-a[1])*u[0]; return np.hypot(np.maximum(np.maximum(-x,x-n_),0),y+4*np.sin(x/30+seme))-l*(.80+.25*np.sin(np.clip(x/n_,0,1)*math.pi))+(ru1-.5)*9+(ru2-.5)*5
 xs=np.minimum(segno((cx-62,cy-58),(cx+60,cy+60),17,1),segno((cx+60,cy-64),(cx-64,cy+58),17,2)); mx=sm(1.3,-1.3,xs); ROS,ORL,BAG=np.array((.70,.13,.065)),np.array((.46,.065,.035)),np.array((.30,.030,.025))
@@ -48,6 +49,9 @@ if not croce: fas=inchiostra(fas,mx,np.exp(-((xs+2.5)/3.2)**2)*.7)
 TX=9.02; XA,XB,XC,XD=[np.array((cx+10+u,cy+v),float) for u,v in ((-64,-62),(66,64),(62,-68),(-70,62))]; TEMPI=TX+np.array([0,.11,.26,.36,.51])
 def colpo(a,b,q,seme):  # q: quanto del tratto è già fatto
     n_=np.linalg.norm(b-a); u=(b-a)/n_; x=(xx-a[0])*u[0]+(yy-a[1])*u[1]; y=(xx-a[0])*-u[1]+(yy-a[1])*u[0]+5*np.sin(np.clip(x/n_,0,1)*math.pi)*seme; l=20*(1-.52*sm(.45,1.,x/n_)); return np.hypot(np.maximum(np.maximum(-x,x-n_*q),0),y)-l+(ru1-.5)*8+(ru2-.5)*5,x/n_,y
+if croce:  # la X ancora vuota: solo il contorno, come i tratti da percorrere
+    g=np.minimum(g,np.minimum(colpo(XA,XB,1.,1)[0],colpo(XC,XD,1.,-1)[0])+1.2); man=sm(1.2,-1.2,g); orlo=np.exp(-((g+2.2)/2.4)**2); mx=mx*0
+    fas=CARTA[Y0:Y1].copy(); fas=fas*(1-.88*man[...,None])+VUO*(.88*man[...,None]); fas=fas*(1-.85*orlo[...,None])+np.array((.40,.22,.11))*(.85*orlo[...,None])
 def fatto(t,k): v=float(np.clip((t-TEMPI[2*k+1])/(TEMPI[2*k+2]-TEMPI[2*k+1]),0,1)); return v*v*(1.6-.6*v)
 # il passo del caricamento: a scatti, come succede davvero
 kt=np.array([0,.5,1.5,2.1,3.3,4.2,4.8,6.1,7.2,7.9,8.8,10]); kv=np.array([0,0,.13,.19,.38,.47,.49,.70,.80,.90,1,1]); tt=np.linspace(0,DUR,3001); vv=np.convolve(np.pad(np.interp(tt,kt,kv),60,'edge'),np.ones(121)/121,'valid'); av=lambda t:float(np.interp(t,tt,vv))*LU
@@ -83,11 +87,13 @@ def una_penna(t):
 if imm:
     # il gioco ricompone la linea con due soglie: dove è arrivata la penna e, più indietro, dove l'inchiostro è già asciutto
     os.makedirs(usc,exist_ok=True); SC=.8 if oriz else 1.; x0,x1=int(Q[:,0].min()-70),min(W,int(cx+110)); y0,y1=max(Y0,int(min(Q[:,1].min(),cy-70)-60)),min(Y1,int(max(Q[:,1].max(),cy+70)+60)); ta=lambda v:v[y0-Y0:y1-Y0,x0:x1]; MI=(round((x1-x0)*SC/2),round((y1-y0)*SC/2)); MI=(MI[0]*2,MI[1]*2)
+    def ritaglio(x0_,y0_,x1_,y1_):
+        global x0,y0,x1,y1,MI; x0,y0,x1,y1=x0_,y0_,x1_,y1_; MI=(round((x1-x0)*SC/2)*2,round((y1-y0)*SC/2)*2)
     def esci(nome,col,a):  # colore pieno anche dove è trasparente: niente orli scuri quando la scheda video rimpicciolisce
         c=np.broadcast_to(col,a.shape+(3,)); q=np.dstack([np.clip(ta(c),0,1),np.clip(ta(a),0,1)]); Image.fromarray((q*255+.5).astype(np.uint8)).resize(MI,Image.LANCZOS).save(f'{usc}/{VE}-{nome}.png',optimize=True)
     def colore(bordo,ba,luc=0): c=ROS*(.90+.22*ru3[...,None])*(.95+.10*trama[...,None]); c=c*(1-bordo[...,None])+ORL*bordo[...,None]; c=c*(1-ba)+BAG*ba; return c+np.array((.95,.80,.74))*(luc if np.isscalar(luc) else luc[...,None])
-    a1,a2=.50*man,.72*orlo*(g<3); a=1-(1-a1)*(1-a2); cm=(np.array((.60,.40,.24))*(a1*(1-a2))[...,None]+np.array((.40,.22,.11))*a2[...,None])/np.maximum(a,1e-3)[...,None]; cm=np.where(a[...,None]>.02,cm,np.array((.40,.22,.11))); cx_=colore(np.exp(-((xs+2.5)/3.2)**2)*.7,0); ax=mx*.95; at=ax+a*(1-ax); esci('manca',(cx_*ax[...,None]+cm*(a*(1-ax))[...,None])/np.maximum(at,1e-3)[...,None]*(at>.02)[...,None]+np.array((.45,.20,.10))*(at<=.02)[...,None],at)
-    for nome,tr in (('tratti',True),('piena',False)):
+    a1,a2=.88*man,.85*orlo*(g<3); a=1-(1-a1)*(1-a2); cm=(VUO*(a1*(1-a2))[...,None]+np.array((.40,.22,.11))*a2[...,None])/np.maximum(a,1e-3)[...,None]; cm=np.where(a[...,None]>.02,cm,np.array((.40,.22,.11))); cx_=colore(np.exp(-((xs+2.5)/3.2)**2)*.7,0); ax=mx*.95; at=ax+a*(1-ax); esci('manca',(cx_*ax[...,None]+cm*(a*(1-ax))[...,None])/np.maximum(at,1e-3)[...,None]*(at>.02)[...,None]+np.array((.45,.20,.10))*(at<=.02)[...,None],at)
+    for nome,tr in (('tratti',True),)+((('piena',False),) if not croce else ()):
         for st in ('asciutta','bagnata'):
             ba=st=='bagnata'; w=SP*(.86 if ba else 1.03); sb=(ru1-.5)*(5 if ba else 8)+(ru2-.5)*(4 if ba else 8); co=(tratti(w) if tr else tratti(w,fine=LU))+sb; av_=sm(1.4,-1.4,co); luc=np.exp(-((Dd+SP*.34+2*(ru1-.5)*8)/3.2)**2)*.36*(co<-4)*sm(.30,.55,ru2) if ba else 0
             al=np.clip(sm(13,0,co),0,1)*.24 if ba else 0*co; at=av_*.995+al*(1-av_); c=(colore(np.exp(-((co+2.6)/3.)**2)*.75,.86 if ba else 0,luc)*(av_*.995)[...,None]+np.array((.62,.25,.17))*(al*(1-av_))[...,None])/np.maximum(at,1e-3)[...,None]; esci(f'{nome}-{st}',np.where(at[...,None]>.01,c,np.array((.62,.25,.17)) if ba else ORL),at)
@@ -96,6 +102,14 @@ if imm:
         f.write(f'riquadro {x0/W:.5f} {y0/H:.5f} {(x1-x0)/W:.5f} {(y1-y0)/H:.5f}\n')
         for k in range(41): j=min(int(round(k/40*LU)),len(Q)-1); f.write(f'punto {k/40:.3f} {Q[j,0]/W:.5f} {Q[j,1]/H:.5f} {math.degrees(math.atan2(-T[j,1],T[j,0])):.1f}\n')
         for k in range(nt): f.write(f'tratto {k*PASSO/LU:.4f} {(k*PASSO+TRATTO)/LU:.4f}\n')
+        if croce:  # i due colpi della X: ognuno con le sue immagini, da ricomporre con lo stesso shader
+            tutto=(x0,y0,x1,y1)
+            for k,(a_,b_) in enumerate(((XA,XB),(XC,XD))):
+                n_=np.linalg.norm(b_-a_); ritaglio(int(cx-90),int(cy-105),min(W,int(cx+115)),int(cy+105)); d_,x_,y_=colpo(a_,b_,1.,(1,-1)[k]); l_=20*(1-.52*sm(.45,1.,x_)); pe=np.clip(x_-np.sqrt(np.maximum((l_*1.15)**2-y_**2,0))/n_,0,1); pe=np.where(np.abs(y_)>45,1,pe); Image.fromarray((ta(pe)*255+.5).astype(np.uint8)).resize(MI,3).save(f'{usc}/{VE}-x{k+1}-percorso.png',optimize=True)
+                for st in ('asciutta','bagnata'):
+                    ba=st=='bagnata'; co=d_-(0 if ba else 1.5); av_=sm(1.4,-1.4,co); luc=np.exp(-((y_*(1,-1)[k]+6+(ru1-.5)*12)/2.8)**2)*.34*(d_<-5)*sm(.35,.6,ru2) if ba else 0; al=np.clip(sm(13,0,d_),0,1)*.24 if ba else 0*co; at=av_*.995+al*(1-av_); c=(colore(np.exp(-((co+2.6)/3.)**2)*.75,.86 if ba else 0,luc)*(av_*.995)[...,None]+np.array((.62,.25,.17))*(al*(1-av_))[...,None])/np.maximum(at,1e-3)[...,None]; esci(f'x{k+1}-{st}',np.where(at[...,None]>.01,c,np.array((.62,.25,.17)) if ba else ORL),at)
+                f.write(f'colpo {k+1} da {a_[0]/W:.5f} {a_[1]/H:.5f} a {b_[0]/W:.5f} {b_[1]/H:.5f}\n')
+            f.write(f'riquadro_x {x0/W:.5f} {y0/H:.5f} {(x1-x0)/W:.5f} {(y1-y0)/H:.5f}\n'); rx=(x0,y0,MI); ritaglio(*tutto)
     # penna e ombra separate, e quattro goccioline: uguali per i due orientamenti
     p_=np.asarray(pi).copy(); n_=(p_[...,:3].max(-1)<8)&(p_[...,3]<150); o_=np.asarray(pom); p_[n_,3]=0; h2=np.nonzero(p_[...,3].max(0)>8)[0].max()+8; f_=.6
     z=Image.fromarray(p_[:,:h2]); z.resize((round(z.width*f_),round(z.height*f_)),Image.LANCZOS).save(f'{usc}/penna.png',optimize=True); o=Image.fromarray(o_); o.resize((round(o.width*f_/2),round(o.height*f_/2)),Image.LANCZOS).save(f'{usc}/penna-ombra.png',optimize=True)
@@ -105,10 +119,18 @@ if imm:
     with open(f'{usc}/penna.txt','w') as f: f.write(f'punta_penna {tx/h2:.4f} {ty/p_.shape[0]:.4f}\npunta_ombra {tx/p_.shape[1]:.4f} {ty/p_.shape[0]:.4f}\nlarga_penna {h2*LP/1440:.4f}\nlarga_ombra {p_.shape[1]*LP/1440:.4f}\n')
     # prova: ricompongo come farà il gioco
     ap=lambda n:np.asarray(Image.open(f'{usc}/{VE}-{n}.png')).astype(np.float32)/255; car=Image.fromarray((CARTA*255).astype(np.uint8)).crop((x0,y0,x1,y1)).resize(MI,3); pr=ap('percorso'); ri=[]
-    for tipo in ('tratti','piena'):
+    for tipo in ('tratti',) if croce else ('tratti','piena'):
         for s_,as_ in ((.45,.25),(.8,.72),(1.03,1.15)):
             f=np.asarray(car).astype(np.float32)/255; so=lambda v,l:np.clip((v-pr)/l+.5,0,1)[...,None]
             z=ap('manca'); f=f*(1-z[...,3:])+z[...,:3]*z[...,3:]; q=so(as_,.16); b_,d_=ap(tipo+'-bagnata'),ap(tipo+'-asciutta'); al=b_[...,3:]*(1-q)+d_[...,3:]*q; c=b_[...,:3]*b_[...,3:]*(1-q)+d_[...,:3]*d_[...,3:]*q; m=so(s_,.004); f=f*(1-al*m)+c*m
+            if croce and as_>1:
+                ox,oy=round((rx[0]-x0)*SC),round((rx[1]-y0)*SC)
+                for q1,q2 in ((.6,0),(1.03,.5),(1.03,1.03)):
+                    h_=f.copy(); z_=h_[oy:oy+rx[2][1],ox:ox+rx[2][0]]; h1,w1=z_.shape[:2]
+                    for k,(q_,as2) in enumerate(((q1,.0 if q2<1 else .5),(q2,-.2))):
+                        if q_<=0: continue
+                        b_,d_,p2=[ap(f'x{k+1}-{n}')[:h1,:w1] for n in ('bagnata','asciutta','percorso')]; m=np.clip((q_-p2)/.02+.5,0,1)[...,None]; q=np.clip((as2-p2)/.5+.5,0,1)[...,None]; al=b_[...,3:]*(1-q)+d_[...,3:]*q; c=b_[...,:3]*b_[...,3:]*(1-q)+d_[...,:3]*d_[...,3:]*q; z_[:]=z_*(1-al*m)+c*m
+                    ri.append((np.clip(h_,0,1)*255).astype(np.uint8))
             ri.append((np.clip(f,0,1)*255).astype(np.uint8))
     Image.fromarray(np.vstack(ri)).save(f'{usc}_prova_{VE}.png'); print('immagini',usc,MI,LU,nt); sys.exit()
 def quadro(t):
