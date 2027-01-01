@@ -621,8 +621,11 @@ namespace Arrg.Regole
                     if (ship.IsBeast) lairs.Guide(ship, dt);
                     else if (ship.raids != null && ship.targetId == null) sieges.Guide(ship);
                     else if (ship.owner == Owner.Enemy) Think(ship, dt);
-                    Pursue(ship, dt);
-                    Move(ship, dt);
+                    if (!Duelling(ship, dt))
+                    {
+                        Pursue(ship, dt);
+                        Move(ship, dt);
+                    }
                 }
                 ship.dash = Math.Max(0, ship.dash - dt);
                 Shoot(ship, dt);
@@ -793,6 +796,7 @@ namespace Arrg.Regole
             if (unnoticed && targetId == world.playerId) return;
             ship.targetId = targetId;
             ship.chasing = true;
+            if (Data.Gentle && ship.owner == Owner.Enemy && !ship.IsBeast) ship.duel ??= Meet(ship, targetId);
             ship.aggro = Data.ChaseSeconds(ship.level);
         }
 
@@ -888,6 +892,7 @@ namespace Arrg.Regole
             while (ship.path.Count > 0 && Reached(ship, ship.path[0])) ship.path.RemoveAt(0);
             StepAside(ship);
             var wanted = 0.0;
+            var yawed = false;
             if (ship.path.Count > 0)
             {
                 var next = ship.path[0];
@@ -901,7 +906,9 @@ namespace Arrg.Regole
                 var maxTurn = agility * dt;
                 if (!ship.chasing && !ship.IsBeast) wanted = Math.Min(wanted, agility * TurningRoom(ship, next));
                 if (ship.IsBeast) Assaults.Swerve(ship, turn, dt);
+                else if (Data.Gentle) yawed = true;
                 else ship.heading += M.Clamp(turn, -maxTurn, maxTurn);
+                if (yawed) Yaw(ship, turn, agility, agility * 4, dt);
             }
             else if (ship.chasing)
             {
@@ -923,9 +930,15 @@ namespace Arrg.Regole
             }
             if (ship.docked)
             {
-                ship.speed = 0;
+                ship.speed = ship.slide = 0;
+                if (!ship.IsBeast) ship.spin = 0;
                 Moor(ship, stats.maxHp, dt);
                 return;
+            }
+            if (Data.Gentle && !ship.IsBeast)
+            {
+                if (!yawed) Yaw(ship, 0, 1, 3, dt);
+                Drift(ship, dt);
             }
             ship.speed += M.Clamp(wanted - ship.speed, -7 * dt, 4.5 * dt);
             ship.x += M.Sin(ship.heading) * ship.speed * dt;
@@ -1237,8 +1250,9 @@ namespace Arrg.Regole
         Pt Lead(Ship target, double seconds, double d)
         {
             double Spread() => (Random() + Random() - 1) * (1.5 + d * 0.1);
-            var x = target.x + M.Sin(target.heading) * target.speed * seconds + Spread();
-            return new Pt(x, target.z + M.Cos(target.heading) * target.speed * seconds + Spread());
+            double sin = M.Sin(target.heading), cos = M.Cos(target.heading);
+            var x = target.x + (sin * target.speed + cos * target.slide) * seconds + Spread();
+            return new Pt(x, target.z + (cos * target.speed - sin * target.slide) * seconds + Spread());
         }
 
         void UpdateShots(double dt)
@@ -1291,6 +1305,7 @@ namespace Arrg.Regole
                 return;
             }
             if (fromId == world.playerId) unnoticed = false;
+            if (ship.duel != null) ship.duel.stung = 0;
             ship.hp -= amount;
             // La prima nave da affondare non può affondare chi sta imparando.
             if (Data.Gentle && ship.id == world.playerId && !missions.log.met.Contains("affonda") && world.ShipBy(fromId)?.level == 1) ship.hp = Math.Max(ship.hp, Math.Min(ship.hp + amount, Data.StatsFor(ship).maxHp * 0.35));

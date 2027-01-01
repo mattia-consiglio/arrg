@@ -108,6 +108,9 @@ namespace Arrg.Regole
                     ("speed", Json.Of(f.speed)), ("reload", Json.Of(f.reload)), ("aggro", Json.Of(f.aggro)), ("dash", Json.Of(f.dash)), ("homeX", Json.Of(f.homeX)), ("homeZ", Json.Of(f.homeZ)), ("roam", Json.Of(f.roam)),
                     ("fierce", Json.Of(f.fierce)), ("brawler", Json.Of(f.brawler)), ("chasing", Json.Of(f.chasing)), ("hunts", Json.Of(f.hunts)), ("hunted", Json.Of(f.hunted)));
                 if (f.guards != null) json.fields["guards"] = Json.Of(f.guards.Value);
+                if (f.duel is Duel d)
+                    json.fields["duel"] = Json.Map(("x", Json.Of(d.origin.x)), ("z", Json.Of(d.origin.z)), ("leash", Json.Of(d.leash)), ("hp", Json.Of(d.hp)), ("stance", Json.Of((int)d.stance)),
+                        ("fled", Json.Of(d.fled)), ("left", Json.Of(d.left)), ("memory", Json.Of(d.memory)));
                 return json;
             }))));
 
@@ -119,7 +122,14 @@ namespace Arrg.Regole
                 category = (Category)Index(fighters, f["category"].text, 0), level = Math.Max(1, f["level"].Int(1)), x = f["x"].Number(), z = f["z"].Number(), heading = f["heading"].Number(), hp = f["hp"].Number(1),
                 speed = f["speed"].Number(), reload = f["reload"].Number(), aggro = f["aggro"].Number(), dash = f["dash"].Number(), homeX = f["homeX"].Number(), homeZ = f["homeZ"].Number(), roam = f["roam"].Number(),
                 fierce = f["fierce"].Flag, brawler = f["brawler"].Flag, chasing = f["chasing"].Flag, hunts = f["hunts"].Flag, hunted = f["hunted"].Flag, guards = f["guards"].number == null ? (int?)null : f["guards"].Int(),
+                duel = f["duel"]["leash"].number == null ? null : DuelOf(f["duel"]),
             }).ToList(),
+        };
+
+        static Duel DuelOf(Json d) => new Duel
+        {
+            origin = new Pt(d["x"].Number(), d["z"].Number()), leash = d["leash"].Number(), hp = d["hp"].Number(), stance = (Stance)Math.Max(0, Math.Min(4, d["stance"].Int())),
+            fled = d["fled"].Flag, left = d["left"].Number(), memory = d["memory"].Number(),
         };
 
         static Json WarshipOf(SavedWarship s)

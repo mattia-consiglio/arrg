@@ -435,14 +435,16 @@ namespace Arrg.Gioco
         {
             var io = gioco.Player;
             var st = Data.StatsFor(n);
-            var preso = io?.targetId == n.id;
-            var come = !preso ? "" : " · " + (gioco.Sheltered ? "Sei in zona sicura" : gioco.Dry ? "Palle finite" : M.Distance(io.At, n.At) > Data.StatsFor(io).range ? "Fuori tiro" : gioco.Bears(io, n.At) ? "A tiro" : "Mostra il fianco");
+            var preso = io?.targetId == n.id && (io.chasing || !Data.Gentle);
+            var scappa = gioco.IsFleeing(n);
+            var rincorre = preso && io.pursuit;
+            var come = scappa ? rincorre ? " · Lo insegui" : " · Scappa" : !preso ? "" : " · " + (gioco.Sheltered ? "Sei in zona sicura" : gioco.Dry ? "Palle finite" : M.Distance(io.At, n.At) > Data.StatsFor(io).range ? "Fuori tiro" : gioco.Bears(io, n.At) ? "A tiro" : "Mostra il fianco");
             var carico = Data.KnowsHow(Nave, AbilityId.Freight) && !n.IsBeast && n.category != Category.Tower && (n.gold > 0 || Data.AllGoods.Any(id => n.cargo[id] > 0));
             return D("carta blocca",
                 D("cresce", Nome($"{NomeNemico(n)}  <size=80%>{Bandiera(n.faction)}Liv {n.level}</size>"), Barra(n.hp / st.maxHp, $"{Math.Ceiling(n.hp):0}/{st.maxHp:0}{come}", "nemica"),
                     Data.KnowsHow(Nave, AbilityId.Arms) ? D("riga numeri", Dato("attack", $"{Data.AttackOf(st):0}"), Dato("life", "+" + n.points.life), Dato("attack", "+" + n.points.attack), Dato("hold", "+" + n.points.hold)) : null,
                     carico ? D("riga numeri", Dato("gold", Soldi(n.gold)), Tutti(Data.AllGoods.Where(id => n.cargo[id] > 0).Select(id => Dato(Ic(id), $"{Math.Ceiling(n.cargo[id]):0}")))) : null),
-                preso ? null : Bottone("attack", "Attacca", s.Attacca, true).Guida("attacca"),
+                scappa ? rincorre ? null : Bottone("attack", "Rincorri", () => gioco.RunDown(n.id), true).Guida("rincorri") : preso ? null : Bottone("attack", n.targetId == io?.id ? "Rispondi" : "Attacca", s.Attacca, true).Guida("attacca"),
                 Quadro(preso ? "retreat" : "close", s.Lascia));
         }
 

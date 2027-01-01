@@ -147,6 +147,19 @@ namespace Arrg.Regole
         public double wait, gold, repathLeft;
         /// <summary>Velocità con cui sta virando, usata dai mostri che curvano con calma.</summary>
         public double spin;
+        /// <summary>Velocità di lato, mentre tiene il fianco verso il nemico.</summary>
+        public double slide;
+        /// <summary>Lo scontro in corso, per i nemici.</summary>
+        public Duel duel;
+        /// <summary>Il fianco rivolto al bersaglio: 1 il destro, -1 il sinistro.</summary>
+        public int side;
+        /// <summary>Da che parte sta girando attorno al bersaglio, 0 se non serve.</summary>
+        public int around;
+        /// <summary>Dove sta andando mentre combatte, e dov'era il bersaglio quando lo ha deciso.</summary>
+        public Pt? spot;
+        public Pt seen;
+        /// <summary>Tiene il fianco verso il bersaglio; insegue chi scappa; la meta l'ha scelta il giocatore; meta appena data; sta cambiando fianco.</summary>
+        public bool latched, pursuit, chosen, fresh, swinging;
         public Assault assault;
         /// <summary>Per le prove: la stiva non finisce mai.</summary>
         public bool boundless;
@@ -465,6 +478,8 @@ namespace Arrg.Regole
         /// <summary>Il cantiere ha smesso di rimpiazzare le navi di una rotta, o di una guarnigione.</summary>
         SuspendedRoute, SuspendedGarrison,
         Sold, ShipSold, RanOut, LostInterest,
+        /// <summary>Un nemico con poca vita scappa, e poi si è salvato.</summary>
+        Flees, Escaped,
         /// <summary>Chi si andava a cercare è in vista: l'attacco è cominciato, a meno che si volesse solo raggiungerlo.</summary>
         Spotted,
         /// <summary>Chi si andava a cercare non c'è più.</summary>

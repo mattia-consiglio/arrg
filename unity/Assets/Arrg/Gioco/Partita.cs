@@ -295,14 +295,14 @@ namespace Arrg.Gioco
 
         // --- Rotta, bersaglio e cerchi ---
 
-        static readonly Vector4 Rotta = Con(0xfff3cf, .85f), Attacco = Con(0xff7a55, .9f), Oro = Con(0xffc94a, .9f), Rosso = Con(0xff5a3c, .95f), Verde = Con(0x8be0a0, .9f), Tela = Con(0xf8e6b8, .35f), Riparo = Con(0x9fe8ff, .75f), Covo = Con(0xb26bff, .2f), OrloCovo = Con(0xb26bff, .5f), Tiro = Con(0xfff3cf, .45f);
+        static readonly Vector4 Rotta = Con(0xfff3cf, .85f), Attacco = Con(0xff7a55, .9f), Oro = Con(0xffc94a, .9f), Rosso = Con(0xff5a3c, .95f), Verde = Con(0x8be0a0, .9f), Tela = Con(0xf8e6b8, .35f), Confine = Con(0xff9a75, .18f), Riparo = Con(0x9fe8ff, .75f), Covo = Con(0xb26bff, .2f), OrloCovo = Con(0xb26bff, .5f), Tiro = Con(0xfff3cf, .45f);
         static Vector4 Con(int hex, float a) { var c = Posto.Lineare(hex); c.w = a; return c; }
 
         void SegniSulMare()
         {
             var io = gioco.Player;
             var altra = gioco.world.ShipBy(scelta);
-            if (altra == null) scelta = null;
+            if (altra == null) scelta = gioco.Opponent?.id;
             else
             {
                 var r = Data.ShipLength(altra.level) * (.78 + Math.Sin(ora * 5) * .03) * Mathf.Max(vista.ScalaNavi, vista.SullaMappa(1 / 420f));
@@ -323,7 +323,18 @@ namespace Arrg.Gioco
                 if (p.owner == Owner.Player || gioco.IsPrize(p) && gioco.vision.Knows(p.dock)) segni.Cerchio(p.dock, (float)p.safeRadius, Tela);
             var preda = io.chasing ? gioco.world.ShipBy(io.targetId) : null;
             var aTiro = preda != null && M.Distance(io.At, preda.At) <= Data.StatsFor(io).range;
-            if (io.path.Count == 0 || aTiro) return;
+            if (preda != null)
+            {
+                // Il confine dello scontro: dentro, un tocco sposta la nave. Fuori, la fa andare via.
+                if (io.latched || aTiro) segni.Cerchio(preda.At, (float)(Data.StatsFor(io).range * Game.UnlatchAt), Confine, .18f);
+                if (io.spot is Pt meta && !io.pursuit && M.Distance(io.At, meta) > 1.5)
+                {
+                    var largo = .8f + Mathf.Sin(ora * 5) * .08f;
+                    segni.Disco(meta, largo, Rotta, .24f);
+                    segni.Cerchio(meta, largo * 1.9f, Rotta, .24f);
+                }
+            }
+            if (io.path.Count == 0 || aTiro || io.latched) return;
             // La rotta è una fila di trattini che scorre verso la meta.
             double ogni = Mathf.Lerp(1.9f, vista.Campo / 54, vista.Mappa), resto = ogni - ora * 2.5 % ogni;
             var grande = vista.SullaMappa(1 / 84f);
@@ -404,6 +415,7 @@ namespace Arrg.Gioco
                     restano.Remove(da);
                     giro.Add(da);
                 }
+                if (giro.Count > 0 && gioco.Shift(giro[0])) return;
                 if (giro.Count > 0)
                 {
                     gioco.SailTo(giro[giro.Count - 1]);
@@ -414,7 +426,8 @@ namespace Arrg.Gioco
             }
             var porto = PortoSotto(p) ?? gioco.BerthNear(p);
             if (porto != null) gioco.DockAt(porto.id);
-            else { gioco.SailTo(p); sessione.AvvisaMura(p); }
+            // Vicino al nemico che si sta attaccando il tocco sposta la nave, e l'attacco continua.
+            else if (!gioco.Shift(p)) { gioco.SailTo(p); sessione.AvvisaMura(p); }
             sessione.SpiegaPunti();
         }
 

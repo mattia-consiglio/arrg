@@ -148,6 +148,7 @@ namespace Arrg.Regole
             if (player == null) return;
             escorting = null;
             quarry = null;
+            truce = null;
             player.chasing = false;
             player.dockPort = null;
             player.docked = false;
@@ -270,6 +271,9 @@ namespace Arrg.Regole
             if (player == null || world.ShipBy(targetId)?.owner != Owner.Enemy) return;
             escorting = null;
             quarry = null;
+            truce = null;
+            if (player.targetId != targetId || !player.chasing) Release(player);
+            player.pursuit = false;
             player.targetId = targetId;
             player.chasing = true;
             player.dockPort = null;
@@ -283,6 +287,7 @@ namespace Arrg.Regole
             if (player == null) return;
             if (quarry != null || player.chasing) player.path = new List<Pt>();
             quarry = null;
+            truce = player.targetId;
             player.targetId = null;
             player.chasing = false;
         }
@@ -898,6 +903,8 @@ namespace Arrg.Regole
         // --- Per le prove ---
 
         Trials trials;
+        /// <summary>Una nave nemica messa lì apposta.</summary>
+        public Ship TrialFoe(int level, Pt at) => AddShip(Owner.Enemy, new EnemySpawn(Category.Flagship, level, at.x, at.z, 20));
         /// <summary>Aiuti che valgono finché restano accesi.</summary>
         public void SetTrials(Trials value)
         {

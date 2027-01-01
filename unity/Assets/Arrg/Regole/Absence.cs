@@ -29,6 +29,8 @@ namespace Arrg.Regole
         public bool fierce, brawler, chasing;
         /// <summary>Mirava al giocatore, o era il giocatore a mirare a lui.</summary>
         public bool hunts, hunted;
+        /// <summary>La sua zona e la sua fuga.</summary>
+        public Duel duel;
     }
 
     /// <summary>Una battaglia rimasta a metà.</summary>
@@ -179,7 +181,7 @@ namespace Arrg.Regole
                     {
                         category = s.category, level = s.level, x = s.x, z = s.z, heading = s.heading, hp = s.hp, speed = s.speed, reload = s.reloadLeft, aggro = s.aggro, dash = s.dash,
                         homeX = s.home.x, homeZ = s.home.z, roam = s.roam, guards = s.guards, fierce = s.fierce, brawler = s.brawler || s.raids != null, chasing = s.chasing,
-                        hunts = s.targetId == player.id, hunted = s.id == player.targetId,
+                        hunts = s.targetId == player.id, hunted = s.id == player.targetId, duel = s.duel,
                     });
             return battle.foes.Count > 0 ? battle : null;
         }
@@ -206,6 +208,7 @@ namespace Arrg.Regole
                 (foe.heading, foe.speed, foe.reloadLeft, foe.aggro, foe.dash) = (old.heading, old.speed, old.reload, old.aggro, old.dash);
                 foe.hp = Math.Max(1, Math.Min(old.hp, Data.StatsFor(foe).maxHp));
                 foe.brawler |= old.brawler;
+                if (Data.Gentle) foe.duel = old.duel;
                 if (old.hunts) (foe.targetId, foe.chasing) = (player.id, old.chasing);
                 if (old.hunted) (player.targetId, player.chasing) = (foe.id, battle.chasing);
             }

@@ -171,6 +171,17 @@ namespace Arrg.Gioco
                     if (si) partita.gioco.sieges.Launch(q);
                     Scrivi($"   {q.name}, livello {Arrg.Regole.Production.PortLevel(q)}, torre {q.Level(Arrg.Regole.WorksId.Tower)}: {(si ? "assalto partito" : "protetto, nessun assalto")}");
                 }
+                else if (p[0] == "nemico")
+                {
+                    // nemico livello distanza [parte di vita]: una nave nemica in mare aperto a dritta di chi gioca.
+                    var g = partita.gioco;
+                    var verso = g.Player.heading + 1.2;
+                    double via = N(p[2]);
+                    var n = g.TrialFoe((int)N(p[1]), new Arrg.Regole.Pt(g.Player.x + System.Math.Sin(verso) * via, g.Player.z + System.Math.Cos(verso) * via));
+                    if (p.Length > 3) n.hp *= N(p[3]);
+                    g.missions.log.met.Add("affonda");
+                    partita.scelta = n.id;
+                }
                 else if (p[0] == "livello") partita.gioco.SetLevel((int)N(p[1]));
                 else if (p[0] == "vascello") { var w = partita.gioco.BuyWarship(Arrg.Regole.Category.Ward); Scrivi(w == null ? "   niente vascello" : "   vascello"); }
                 else if (p[0] == "dai") { partita.gioco.Grant(N(p[1])); foreach (var g in Arrg.Regole.Data.AllGoods) foreach (var q in partita.gioco.OwnPorts) q.stock[g] = System.Math.Max(q.stock[g], p.Length > 2 ? N(p[2]) : 0); }

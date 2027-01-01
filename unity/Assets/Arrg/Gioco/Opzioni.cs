@@ -7,6 +7,7 @@ namespace Arrg.Gioco
     public static class Opzioni
     {
         static AndroidJavaObject intento;
+        static bool vecchio;
 
         public static string Testo(string nome)
         {
@@ -21,8 +22,10 @@ namespace Arrg.Gioco
                     using var u = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
                     using var c = u.GetStatic<AndroidJavaObject>("currentActivity");
                     intento = c.Call<AndroidJavaObject>("getIntent");
+                    // Android riapre il gioco con le opzioni dell'ultima prova: dopo un minuto non valgono più.
+                    vecchio = !long.TryParse(intento.Call<string>("getStringExtra", "quando"), out var quando) || Math.Abs(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - quando) > 60;
                 }
-                return intento.Call<string>("getStringExtra", nome);
+                return vecchio ? null : intento.Call<string>("getStringExtra", nome);
             }
             catch (Exception) { return null; }
 #else

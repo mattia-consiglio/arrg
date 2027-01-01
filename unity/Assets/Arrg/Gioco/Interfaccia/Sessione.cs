@@ -140,6 +140,8 @@ namespace Arrg.Gioco
                     Dici(e.flag ? $"{NomeDi(mondo.ShipBy(e.shipId).category)} in vista" : "Nemico in vista: si attacca!", 4);
                     break;
                 case EventType.Vanished: Dici("Non c'è più: qualcun altro l'ha affondata", 4); break;
+                case EventType.Flees: if (gioco.Player?.targetId == e.shipId) { partita.scelta = e.shipId; Dici("Il nemico scappa: rincorrilo"); } break;
+                case EventType.Escaped: Dici("Il nemico si è salvato"); break;
                 case EventType.LostInterest: Dici("Ha smesso di inseguirti"); break;
                 case EventType.Lesson:
                     if (e.flag) lezione = true;
