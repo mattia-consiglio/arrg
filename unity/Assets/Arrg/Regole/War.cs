@@ -63,7 +63,7 @@ namespace Arrg.Regole
 
         /// <summary>Il porto da cui si comincia un mare non si può perdere.</summary>
         public static bool IsHome(Port port) => port.id == Chart.IdIn(port.sea, 1, Chart.PortsEach);
-        public bool Exposed(Port port) => port.owner == Owner.Player && !IsHome(port) && port.truceUntil <= game.Now();
+        public bool Exposed(Port port) => port.owner == Owner.Player && !IsHome(port) && (Data.Gentle ? !Production.Shielded(port) : port.truceUntil <= game.Now());
 
         /// <summary>Fa partire un assalto.</summary>
         public void Launch(Port port)

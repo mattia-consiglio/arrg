@@ -253,7 +253,7 @@ namespace Arrg.Officina
 
         static void Impostazioni()
         {
-            PlayerSettings.productName = "Arrg";
+            PlayerSettings.productName = secondaApp ? "Arrg prova" : "Arrg";
             PlayerSettings.companyName = "Arrg";
             Icona();
             // Il numero sale da solo a ogni versione per il telefono: Android e il gioco dicono sempre lo stesso.
@@ -273,7 +273,7 @@ namespace Arrg.Officina
             PlayerSettings.allowFullscreenSwitch = false;
             PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D12 });
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
-            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "it.arrg.gioco");
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, secondaApp ? "it.arrg.prova" : "it.arrg.gioco");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
@@ -343,6 +343,20 @@ namespace Arrg.Officina
             File.WriteAllText("Logs/profilo.txt", righe.ToString());
             Debug.Log("PREPARATO profilo");
         }
+        /// <summary>Lo stesso gioco come seconda app, "Arrg prova": si misura sul telefono senza toccare quello installato né la sua partita.</summary>
+        [MenuItem("Arrg/Compila la prova per Android")] public static void Prova()
+        {
+            Prepara();
+            var numero = File.ReadAllText(FileNumero);
+            try
+            {
+                File.WriteAllText(FileNumero, (int.Parse(numero) - 1).ToString());
+                secondaApp = true;
+                Compila(BuildTarget.Android, "Build/Prova.apk");
+            }
+            finally { secondaApp = false; File.WriteAllText(FileNumero, numero); Impostazioni(); AssetDatabase.SaveAssets(); }
+        }
+        static bool secondaApp;
         [MenuItem("Arrg/Compila per Android")] public static void Android() { Prepara(); Compila(BuildTarget.Android, "Build/Arrg.apk"); }
     }
 

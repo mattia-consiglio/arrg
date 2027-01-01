@@ -250,14 +250,14 @@ namespace Arrg.Gioco
                 if (gioco.sieges.Exposed(p) && torri == 0 && difesa == 0) avvisi.Add("Può essere attaccato e non ha difese");
                 if (new[] { WorksId.Store, WorksId.Work, WorksId.Step, WorksId.Tower }.Any(id =>
                 {
-                    if (id == WorksId.Work && o == null || id == WorksId.Step && p.step == null || Production.WorksLevel(id, p) > Nave.level) return false;
+                    if (id == WorksId.Work && o == null || id == WorksId.Step && p.step == null || Production.WorksLevel(id, p) > Nave.level || Production.NeedsTower(id, p)) return false;
                     var conto = gioco.WorksQuote(id, p);
                     return conto.Ready && Nave.gold >= conto.cost;
                 })) avvisi.Add("Puoi permetterti un miglioramento");
                 var pronte = Data.AllGoods.Where(x => p.stock[x] >= 1).ToList();
                 yield return D("riquadro",
                     D("riga a-capo", NomePorto(p), Bottone("port", "Apri", () => ApriPorto(p.id), true), Bottone("sails", "Vai", () => { s.Difendi(p.id); Chiudi(); })),
-                    D("riga a-capo", Dato("store", $"{Math.Floor(Production.StockUsed(p)):0}/{Production.StoreSize(p):0}"), Dato("gold", Soldi(p.chest)), Dato("tower", torri.ToString()), Dato("ward", difesa.ToString())),
+                    D("riga a-capo", Dato("store", $"{Math.Floor(Production.StockUsed(p)):0}/{Production.StoreSize(p):0}"), Dato("gold", Soldi(p.chest)), Dato("tower", torri.ToString()), Dato("ward", difesa.ToString()), Protetto(p) ? Dato("shield", "Protetto") : null),
                     pronte.Count > 0 ? D("riga a-capo", pronte.Select(x => Dato(Ic(x), $"{Intero(p.stock[x])} {Piccolo(x)}", "piccolo")).ToArray()) : null,
                     Presidio(p), Tutti(avvisi.Select(a => T("! " + a, "nota male")))).Chiave("p" + p.id);
             }

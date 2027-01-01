@@ -19,6 +19,10 @@ namespace Arrg.Gioco
         public bool detto;
         /// <summary>L'ingrediente che manca per cominciare.</summary>
         public Good? serve;
+        /// <summary>Il lavoro rimasto a metà che aspetta questa merce: presa la merce, si torna lì a scaricarla.</summary>
+        public Impresa dopo;
+        /// <summary>La merce è a bordo: adesso si riporta.</summary>
+        public bool riporta;
     }
 
     public sealed partial class Sessione
@@ -33,7 +37,8 @@ namespace Arrg.Gioco
             if (vista.mappa) vista.ApriChiudi();
             Riponi();
             mancante = null;
-            impresa = new Impresa { porto = p.id, merce = g, aBordo = gioco.Player.cargo[g] };
+            var prima = impresa;
+            impresa = new Impresa { porto = p.id, merce = g, aBordo = gioco.Player.cargo[g], dopo = prima != null && prima.serve == g && prima.porto != p.id ? prima : null };
             if (gioco.Port != p && !Diretta(p.id)) VaiAlPorto(p.id);
         }
     }
@@ -80,11 +85,70 @@ namespace Arrg.Gioco
         public string Detto => dito.Frase;
         public IEnumerable<string> CapaciPerProva() => Data.AllGoods.SelectMany(g => gioco.OwnPorts.Where(p => DaCostruire(p, g)).Select(p => $"{g} a {p.name}: {Acquisto(p, g).testo}"));
 
+        /// <summary>Con l'ingrediente a bordo: il pulsante che riporta la nave al porto che lo aspetta.</summary>
+        Nodo DaRiportare()
+        {
+            if (!(s.impresa is Impresa i) || !i.riporta || Nave == null || s.vista.mappa) return null;
+            var p = mondo.PortBy(i.dopo.porto);
+            if (gioco.Port == p || s.Diretta(p.id)) return null;
+            return D("assedio", B("", () => s.VaiAlPorto(p.id), I("sails", 26), Nome($"Torna a {p.name}", $"Là serve: {Piccolo(i.merce)}. A bordo: {Progress.UnitsOf(Nave.cargo, i.merce):0}")).Guida("riporta"));
+        }
+
+        /// <summary>Riporta l'ingrediente e lo scarica; poi riprende il lavoro che lo aspettava.</summary>
+        bool GuidaRitorno(float dt, Ship io, Impresa i)
+        {
+            var p = mondo.PortBy(i.dopo.porto);
+            var qui = gioco.Port == p;
+            var nome = Piccolo(i.merce);
+            // Chi riparte per un altro posto, o perde la merce per strada, ha finito qui.
+            if (p.owner != Owner.Player || !qui && (Progress.UnitsOf(io.cargo, i.merce) < 1 || gioco.Port != mondo.PortBy(i.porto) && !s.Diretta(p.id))) { s.impresa = null; return false; }
+            var tasti = new List<Consiglio>();
+            Consiglio C(string dove, string fai, string perche) => new Consiglio(dove, fai, perche);
+            if (!qui)
+            {
+                tasti.Add(C("riporta", $"Torna a {p.name}", $"Lì si aspetta: {nome}."));
+                if (!s.Diretta(p.id)) tasti.Add(C("chiudi", "Chiudi questa scheda", $"Carica quanto ti serve, poi si torna a {p.name}."));
+            }
+            else if (io.cargo[i.merce] < i.aBordo - .5 || p.stock[i.merce] >= 1)
+            {
+                s.impresa = i.dopo;
+                (s.impresa.aBordo, s.impresa.arrivata, s.impresa.serve, s.impresa.detto) = (io.cargo[i.dopo.merce], true, null, false);
+            }
+            else if (Production.StoreSpace(p) < Math.Min(3, Progress.UnitsOf(io.cargo, i.merce)) * Data.Of(i.merce).size)
+            {
+                // Il magazzino è pieno di altro: se ne porta un po' a bordo, e si apre il posto per cominciare.
+                var troppo = Data.AllGoods.OrderByDescending(g => p.stock[g] * Data.Of(g).size).First();
+                if (Data.StatsFor(io).hold - Progress.CargoUsed(io.cargo) < Data.Of(troppo).size) { s.Dici($"Magazzino e stiva sono pieni: vendi qualcosa, poi scarica {nome}", 6); s.impresa = null; return false; }
+                tasti.Add(C("carica " + troppo, $"Fai posto: {Piccolo(troppo)}", $"Il magazzino è pieno. Caricane un po', così ci sta: {nome}."));
+                tasti.Add(C("Sezione.Magazzino", "Apri il Magazzino", $"Qui si scarica: {nome}."));
+                tasti.Add(C("entra", "Entra nel porto", $"Nel Magazzino si scarica: {nome}."));
+            }
+            else
+            {
+                tasti.Add(C("scarica " + i.merce, $"Scarica: {nome}", $"Con questo {p.name} può fare {Piccolo(i.dopo.merce)}."));
+                tasti.Add(C("Sezione.Magazzino", "Apri il Magazzino", $"Qui si scarica: {nome}."));
+                tasti.Add(C("entra", "Entra nel porto", $"Nel Magazzino si scarica: {nome}."));
+            }
+            dito.Aggiorna(dt, tasti, null, null);
+            return true;
+        }
+
+        /// <summary>Quanta merce conviene aspettare prima di partire: quella che basta per le prime due unità del lavoro che la aspetta.</summary>
+        double Bastano(Impresa i)
+        {
+            if (i.dopo == null) return 1;
+            var dose = Production.StepOf(mondo.PortBy(i.dopo.porto), 1)?.from.Where(f => f.good == i.merce).Select(f => f.ratio).DefaultIfEmpty(1).Max() ?? 1;
+            var posto = (Data.StatsFor(Nave).hold - Progress.CargoUsed(Nave.cargo)) / Data.Of(i.merce).size;
+            return Math.Max(1, Math.Min(Math.Ceiling(dose * 2), Math.Floor(posto)));
+        }
+
         /// <summary>Il dito che accompagna a costruire una lavorazione. Falso se non ce n'è una in corso.</summary>
         bool GuidaImpresa(float dt, Ship io)
         {
             var i = s.impresa;
             if (i == null) return false;
+            if (!i.riporta && i.dopo != null && io.cargo[i.merce] > i.aBordo + .5) { i.riporta = true; s.Dici($"Ora porta {Piccolo(i.merce)} a {mondo.PortBy(i.dopo.porto).name}", 6); }
+            if (i.riporta) { i.aBordo = Math.Max(i.aBordo, io.cargo[i.merce]); return GuidaRitorno(dt, io, i); }
             var p = mondo.PortBy(i.porto);
             var qui = gioco.Port == p;
             // Chi cambia strada, o riparte dal porto, ha deciso altro.
@@ -114,9 +178,9 @@ namespace Arrg.Gioco
                     else tasti.Add(C("offerta " + Ic(i.merce), $"Acquista la lavorazione: {nome}", $"{AChe(i.merce)}. {Prezzario(gioco.WorksQuote(WorksId.Step, p))}. {(p.step.from.Where(f => p.stock[f.good] < 1 && Production.OutputOf(p)?.good != f.good).Select(f => Piccolo(f.good)).ToList() is var porta && porta.Count > 0 ? $"Poi andrà portato qui: {Elencati(porta)}" : "Poi il lavoro va avanti da solo")}."));
                     tasti.Add(C("Sezione.Porto", "Apri Porto", "Qui si acquistano e si migliorano le lavorazioni."));
                 }
-                else if (p.stock[i.merce] >= 1)
+                else if (p.stock[i.merce] >= Bastano(i))
                 {
-                    tasti.Add(C("carica " + i.merce, $"Carica: {nome}", "La merce del porto è tua: caricarla è gratis, finché c'è posto nella stiva."));
+                    tasti.Add(C((i.dopo != null ? "tutto " : "carica ") + i.merce, $"Carica: {nome}", "La merce del porto è tua: caricarla è gratis, finché c'è posto nella stiva."));
                     tasti.Add(C("Sezione.Magazzino", "Apri il Magazzino", "Ciò che il porto produce finisce qui."));
                 }
                 else if (p.refit <= 0)
@@ -136,7 +200,7 @@ namespace Arrg.Gioco
                         i.detto = true;
                         s.Dici($"{p.name} sta producendo {nome}: tra poco si può caricare", 6);
                     }
-                    if (manca == null) tasti.Add(C("Sezione.Magazzino", "Aspetta un momento", $"La produzione è partita: {nome} tra poco nel Magazzino."));
+                    if (manca == null) tasti.Add(C("Sezione.Magazzino", "Aspetta un momento", i.dopo == null ? $"La produzione è partita: {nome} tra poco nel Magazzino." : $"Ne servono almeno {Bastano(i):0} per {Piccolo(i.dopo.merce)}. Pronte: {Math.Floor(p.stock[i.merce]):0}."));
                 }
                 else { s.Dici($"Tra {Math.Ceiling(p.refit / 60):0} minuti {p.name} comincia a farne", 6); s.impresa = null; }
                 tasti.Add(C("entra", "Entra nel porto", pronta ? $"Nel Magazzino carichi gratis: {nome}." : $"Dentro si acquista la lavorazione che serve: {nome}."));

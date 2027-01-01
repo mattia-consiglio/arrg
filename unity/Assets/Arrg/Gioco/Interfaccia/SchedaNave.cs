@@ -65,7 +65,7 @@ namespace Arrg.Gioco
                 D("colonna",
                     D("fatti", Fatto_("life", "Vita", $"{Math.Ceiling(io.hp):0}/{ora.maxHp:0}"), Fatto_("attack", $"Attacco, {ora.cannons} cannoni per lato", $"{Data.AttackOf(ora):0}"),
                         Fatto_("sails", "Velocità", Decimale(ora.speed) + (lenta > 0 ? $" (carico −{lenta:0}%)" : "")), Fatto_("range", "Raggio di tiro", $"{ora.range:0}"), Fatto_("mood", "Umore", $"{Math.Round(io.mood):0}%"),
-                        Fatto_("clock", "Provviste per", scorte < 1 ? "meno di 1 min" : $"{Math.Floor(scorte):0} min")),
+                        Fatto_("clock", "Durata delle provviste", scorte < 1 ? "meno di 1 minuto" : $"{Math.Floor(scorte):0} minut{(Math.Floor(scorte) == 1 ? "o" : "i")}")),
                     T("Stiva", "capo"), D("riga", Stiva(io.cargo, ora.hold), T($"{carico:0}/{Capienza(ora.hold)}")),
                     D("fatti", Data.AllGoods.Where(id => Data.Supplies.Contains(id) || io.cargo[id] > 0).Select(id => Fatto_(Ic(id), Pezzi.Nome(id), $"{Progress.UnitsOf(io.cargo, id):0}")).ToArray()),
                     T("Abilità", "capo"),

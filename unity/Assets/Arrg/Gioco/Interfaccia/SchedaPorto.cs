@@ -20,7 +20,7 @@ namespace Arrg.Gioco
             var voci = new List<(Sezione, string, string)> { (Sezione.Porto, "Porto", "port"), (Sezione.Navi, "Navi", "ship") };
             if (qui) voci.AddRange(new[] { (Sezione.Negozio, "Negozio", "shop"), (Sezione.Magazzino, "Magazzino", "store"), (Sezione.Cantiere, "Cantiere", "repair") });
             return Scheda($"{p.name}  <size=80%>Liv {Production.PortLevel(p)}</size>", Chiudi,
-                qui ? Oro(Nave.gold) : Bottone("port", "Vai", () => { s.VaiAlPorto(p.id); Chiudi(); }, true),
+                qui ? Protetto(p) ? D("riga stretta", I("shield", 24), Oro(Nave.gold)) : Oro(Nave.gold) : Bottone("port", "Vai", () => { s.VaiAlPorto(p.id); Chiudi(); }, true),
                 Linguette(mostra, x => { sezione = x; tendina = null; }, voci.ToArray()),
                 Tutti(mostra switch { Sezione.Navi => NaviDelPorto(p), Sezione.Negozio => Negozio(p), Sezione.Magazzino => Magazzino(p), Sezione.Cantiere => Cantiere(p), _ => Panoramica(p, qui) })).Chiave("porto" + p.id + mostra);
         }
@@ -32,7 +32,8 @@ namespace Arrg.Gioco
             var torri = gioco.sieges.TowersOf(p).Count;
             var difesa = gioco.squadron.Mates(new Post(PostKind.Guard, p.id)).Count;
             yield return D("riga a-capo", T($"Livello {Production.PortLevel(p)}", "forte"), Tutti(Enumerable.Range(0, Production.WorksPerLevel).Select(i => D(i < fatti ? "tacca fatta" : "tacca"))),
-                T($"{(mancano == 1 ? "manca 1 miglioramento" : $"mancano {mancano} miglioramenti")} al {Production.PortLevel(p) + 1}", "piccolo"));
+                T($"{(mancano == 1 ? "manca 1 miglioramento" : $"mancano {mancano} miglioramenti")} al livello {Production.PortLevel(p) + 1}", "piccolo"));
+            if (Protetto(p)) yield return D("riga", I("shield", 24), T(Sieges.IsHome(p) ? "Protetto: questo porto non può mai essere assaltato." : Production.PortLevel(p) > Production.ShieldLevel ? $"Protetto finché la torre non arriva al livello {Production.ShieldLevel}. Fino ad allora si migliora solo la torre." : $"Protetto: nessuno può assaltarlo fino al livello {Production.ShieldLevel}. Per salire ancora serve una torre di livello {Production.ShieldLevel}.", "nota cresce"));
             yield return D("riga a-capo", Dato("store", $"{Math.Floor(Production.StockUsed(p)):0}/{Production.StoreSize(p):0} magazzino"), Dato("gold", $"{Soldi(p.chest)} in cassa, +{Decimale(p.income)} al minuto"),
                 Dato("tower", $"{torri} {(torri == 1 ? "torre" : "torri")}"), Dato("ward", $"{difesa} {(difesa == 1 ? "nave" : "navi")} a difesa"));
             yield return T("Cosa si lavora qui", "capo");
@@ -271,7 +272,7 @@ namespace Arrg.Gioco
                 var scarica = bordo > 0 && !pieno;
                 var q = Qualita(p.quality?[(int)g] ?? 1);
                 yield return D("voce merci", I(Ic(g), 34), Nome(Pezzi.Nome(g), $"Porto {porto:0} · nave {bordo:0}{(q != null ? $" · qualità {q}" : "")}"),
-                    D("riga stretta", Bottone(null, "Tutto", () => s.Sposta(g, -bordo), false, !scarica), Passo("◄ Scarica", !scarica, n => s.Sposta(g, -n), true), Passo("Carica ►", !carica, n => s.Sposta(g, n), true).Guida("carica " + g, carica), Bottone(null, "Tutto", () => s.Sposta(g, porto), false, !carica))).Chiave("m" + g);
+                    D("riga stretta", Bottone(null, "Tutto", () => s.Sposta(g, -bordo), false, !scarica).Guida("scarica " + g, scarica), Passo("◄ Scarica", !scarica, n => s.Sposta(g, -n), true), Passo("Carica ►", !carica, n => s.Sposta(g, n), true).Guida("carica " + g, carica), Bottone(null, "Tutto", () => s.Sposta(g, porto), false, !carica).Guida("tutto " + g, carica))).Chiave("m" + g);
             }
         }
 
@@ -284,7 +285,7 @@ namespace Arrg.Gioco
             if (o != null)
             {
                 var poi = Con(p, WorksId.Work, q => Production.OutputOf(q).perMinute);
-                yield return Offerta(Ic(o.good), $"{Pezzi.Nome(o.good)}, livello {livello}", $"{Cresce(o.perMinute, poi)} al minuto{(Production.QualityAt(livello + 1) > Production.QualityAt(livello) ? $", qualità {Piu(Production.Qualities[Production.QualityAt(livello + 1)])}" : "")}",
+                yield return Lavoro(WorksId.Work, p, Ic(o.good), $"{Pezzi.Nome(o.good)}, livello {livello}", $"{Cresce(o.perMinute, poi)} al minuto{(Production.QualityAt(livello + 1) > Production.QualityAt(livello) ? $", qualità {Piu(Production.Qualities[Production.QualityAt(livello + 1)])}" : "")}",
                     gioco.WorksQuote(WorksId.Work, p), false, () => s.Migliora(WorksId.Work));
             }
             yield return SceltaMestiere(p);
@@ -297,13 +298,21 @@ namespace Arrg.Gioco
                 var poi = Production.StepOf(p, ora + 1).perMinute;
                 (p.share, p.refit) = (quota, attesa);
                 var serve = ora > 0 ? 0 : Data.Of(passo.good).level;
-                yield return Offerta(Ic(passo.good), ora > 0 ? $"{Pezzi.Nome(passo.good)}, livello {ora}" : $"Lavorazione: {Piccolo(passo.good)}",
+                yield return Lavoro(WorksId.Step, p, Ic(passo.good), ora > 0 ? $"{Pezzi.Nome(passo.good)}, livello {ora}" : $"Lavorazione: {Piccolo(passo.good)}",
                     Nave.level < serve ? $"Si sblocca quando la tua nave arriva al livello {serve}. Ora è al {Nave.level}" : ora > 0 ? $"{Cresce(passo.perMinute, poi)} al minuto" : $"Da acquistare: poi se ne fanno {Decimale(poi)} al minuto, {RicettaDi(p.step.from, p.step.to)}",
                     gioco.WorksQuote(WorksId.Step, p), Nave.level < serve, () => s.Migliora(WorksId.Step), ora > 0 ? "Migliora" : "Acquista");
                 if (ora > 0) yield return D("voce a-capo", Nome("Quanta lavorarne qui", "Quello che non lavori resta da spedire"), Scelta(quota, s.Parte, (0d, "Niente"), (.5, "Metà"), (1d, "Al massimo")));
             }
-            yield return Offerta("store", $"Magazzino, livello {p.Level(WorksId.Store)}", $"Spazio {Cresce(Production.StoreSize(p), Con(p, WorksId.Store, Production.StoreSize), 0)}", gioco.WorksQuote(WorksId.Store, p), false, () => s.Migliora(WorksId.Store));
+            yield return Lavoro(WorksId.Store, p, "store", $"Magazzino, livello {p.Level(WorksId.Store)}", $"Spazio {Cresce(Production.StoreSize(p), Con(p, WorksId.Store, Production.StoreSize), 0)}", gioco.WorksQuote(WorksId.Store, p), false, () => s.Migliora(WorksId.Store));
         }
+
+        static bool Protetto(Port p) => p.owner == Owner.Player && (Sieges.IsHome(p) || Production.Shielded(p));
+
+        /// <summary>Un miglioramento del porto. Se prima serve la torre, il pulsante porta lì.</summary>
+        Nodo Lavoro(WorksId id, Port p, string icona, string nome, string dettaglio, Bill conto, bool bloccata, Action act, string verbo = "Migliora") =>
+            bloccata || !Production.NeedsTower(id, p) ? Offerta(icona, nome, dettaglio, conto, bloccata, act, verbo)
+                : D("voce offerta", I(icona, 36), Nome(nome, $"{dettaglio}\nPrima porta la torre al livello {Production.ShieldLevel}: con questo miglioramento il porto perde lo scudo"),
+                    Bottone("tower", "Alla torre", () => { sezione = Sezione.Cantiere; tendina = null; }));
 
         /// <summary>Come sarebbe il porto con una struttura un livello più su.</summary>
         static double Con(Port p, WorksId id, Func<Port, double> conta)
@@ -338,8 +347,7 @@ namespace Arrg.Gioco
                     yield return Offerta(Ic(c), $"{Data.Of(c).name}, livello 1", guerra >= gioco.WarshipLimit ? $"Hai già {guerra} navi da guerra, il massimo per ora" : Data.WarshipUse(c), gioco.NewShipQuote(c), guerra >= gioco.WarshipLimit, () => s.CompraGuerra(c), "Costruisci");
             }
             var torri = p.Level(WorksId.Tower);
-            var tregua = Math.Max(0, Math.Ceiling((p.truceUntil - gioco.Now()) / 3_600_000));
-            var rischio = Sieges.IsHome(p) ? "Questo porto non può essere attaccato" : tregua > 0 ? $"Tregua: nessun attacco per {tregua:0} {(tregua == 1 ? "ora" : "ore")}" : "I nemici possono assaltare questo porto mentre giochi: se vincono prendono un quarto delle merci e la produzione si ferma per 5 minuti, ma il porto resta tuo";
+            var rischio = Sieges.IsHome(p) ? "Questo porto non può essere assaltato" : Protetto(p) ? "Questo porto è protetto dallo scudo: per ora nessuno può assaltarlo" : "I nemici possono assaltare questo porto mentre giochi: se vincono prendono un quarto delle merci e la produzione si ferma per 5 minuti, ma il porto resta tuo";
             yield return Offerta("tower", torri > 0 ? $"Torri di difesa, livello {torri}" : "Torri di difesa",
                 $"{rischio}. {(torri >= Nave.level ? $"Per il livello {torri + 1} serve la nave al livello {torri + 1}" : torri > 0 ? $"In piedi {gioco.sieges.TowersOf(p).Count} su {p.defence.towers}. {(p.defence.towers > 1 ? "Ognuna: vita" : "Vita")} {Cresce(Torre(torri).maxHp, Torre(torri + 1).maxHp, 0)}, attacco {Cresce(Data.AttackOf(Torre(torri)), Data.AttackOf(Torre(torri + 1)), 0)}" : $"{(p.defence.towers == 1 ? "Una torre spara" : $"{p.defence.towers} torri sparano")} a chi attacca. Vita {Torre(1).maxHp:0}, attacco {Data.AttackOf(Torre(1)):0}")}",
                 gioco.WorksQuote(WorksId.Tower, p), torri >= Nave.level, () => s.Migliora(WorksId.Tower), torri > 0 ? "Migliora" : "Costruisci");

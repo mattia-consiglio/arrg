@@ -162,6 +162,7 @@ namespace Arrg.Gioco
                 else if (p[0] == "quanti") Scrivi($"   {partita.gioco.world.barrels.FindAll(b => b.own).Count} barili miei, {partita.gioco.world.ships.Count} navi, scudo {partita.gioco.shelter:0.0}");
                 // "sposta dx dz": la nave altrove, subito.
                 else if (p[0] == "sposta") { var io = partita.gioco.Player; io.At = new Arrg.Regole.Pt(io.x + N(p[1]), io.z + N(p[2])); io.path.Clear(); }
+                else if (p[0] == "saccheggia") partita.gioco.Plundered(partita.gioco.OwnPorts[(int)N(p[1])].id);
                 else if (p[0] == "livello") partita.gioco.SetLevel((int)N(p[1]));
                 else if (p[0] == "vascello") { var w = partita.gioco.BuyWarship(Arrg.Regole.Category.Ward); Scrivi(w == null ? "   niente vascello" : "   vascello"); }
                 else if (p[0] == "dai") { partita.gioco.Grant(N(p[1])); foreach (var g in Arrg.Regole.Data.AllGoods) foreach (var q in partita.gioco.OwnPorts) q.stock[g] = System.Math.Max(q.stock[g], p.Length > 2 ? N(p[2]) : 0); }

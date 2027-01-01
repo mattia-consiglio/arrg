@@ -30,16 +30,14 @@ namespace Arrg.Gioco
             var (calma, fetta, memoria) = (Application.backgroundLoadingPriority, QualitySettings.asyncUploadTimeSlice, QualitySettings.asyncUploadBufferSize);
             (Application.backgroundLoadingPriority, QualitySettings.asyncUploadTimeSlice, QualitySettings.asyncUploadBufferSize) = (ThreadPriority.High, 33, Mathf.Max(memoria, 64));
             copertina = Resources.Load<Copertina>("Copertina");
+            Scalda.Comincia();
             if (Opzioni.Testo("fotoavvio") is string dove) StartCoroutine(Scatta(dove));
-            // Un fotogramma per farsi vedere, prima di cominciare a lavorare.
+            // I modelli si leggono da subito, mentre la schermata si mostra.
+            var lettura = Catalogo.Letto ? null : Resources.LoadAsync<Catalogo>("Catalogo");
             yield return null;
             yield return null;
             Avvio.Segna("copertina");
-            if (!Catalogo.Letto)
-            {
-                var lettura = Resources.LoadAsync<Catalogo>("Catalogo");
-                while (!lettura.isDone) { vero = lettura.progress * FinoAlCatalogo; yield return null; }
-            }
+            while (lettura != null && !lettura.isDone) { vero = lettura.progress * FinoAlCatalogo; yield return null; }
             if (Catalogo.Unico == null) { Debug.LogError("Manca il catalogo: lanciare Costruisci.Prepara"); Copre = false; Destroy(this); yield break; }
             (Application.backgroundLoadingPriority, QualitySettings.asyncUploadTimeSlice, QualitySettings.asyncUploadBufferSize) = (calma, fetta, memoria);
             Avvio.Segna("catalogo");
@@ -58,8 +56,10 @@ namespace Arrg.Gioco
             (vero, passo) = (1, "Si salpa");
             // I primi fotogrammi con le isole sono i più lenti: si fanno qui sotto.
             for (var i = 0; i < 4; i++) yield return null;
+            Avvio.Segna(Scalda.Stato);
             Avvio.Finito("pronto");
             Copre = false;
+            if (Opzioni.Ha("traccia")) { yield return new WaitForSecondsRealtime(Opzioni.Numero("traccia", 20)); Scalda.Scrivi(); }
             for (; velo > 0; velo -= Mathf.Min(.05f, Time.unscaledDeltaTime) / Sfuma) yield return null;
             Destroy(this);
         }

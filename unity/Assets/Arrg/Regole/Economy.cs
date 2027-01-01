@@ -298,6 +298,12 @@ namespace Arrg.Regole
         static int WorksDone(Port port) => port.levels.Sum() - 2;
         /// <summary>Il livello del porto riassume tutti i suoi miglioramenti: ne sale uno ogni quattro.</summary>
         public static int PortLevel(Port port) => 1 + WorksDone(port) / WorksPerLevel;
+        /// <summary>Fino a questo livello un porto ha lo scudo. Per salire ancora, e per perderlo, serve una torre almeno di questo livello.</summary>
+        public const int ShieldLevel = 3;
+        /// <summary>Un porto del giocatore che nessuno può assaltare perché è ancora piccolo, o perché non ha ancora una torre abbastanza forte.</summary>
+        public static bool Shielded(Port port) => port.owner == Owner.Player && (PortLevel(port) <= ShieldLevel || port.Level(WorksId.Tower) < ShieldLevel);
+        /// <summary>Questo miglioramento farebbe uscire il porto dallo scudo senza una torre che lo difenda. Il porto di partenza non si assalta mai, e non ne ha bisogno.</summary>
+        public static bool NeedsTower(WorksId id, Port port) => Data.Gentle && id != WorksId.Tower && !Sieges.IsHome(port) && port.Level(WorksId.Tower) < ShieldLevel && 1 + (WorksDone(port) + 1) / WorksPerLevel > ShieldLevel;
         /// <summary>Miglioramenti già fatti verso il prossimo livello.</summary>
         public static int TowardsNext(Port port) => WorksDone(port) % WorksPerLevel;
 

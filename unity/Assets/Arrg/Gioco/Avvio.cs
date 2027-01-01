@@ -16,7 +16,13 @@ namespace Arrg.Gioco
         static void Primo() { ultimo = -1; finito = false; tempi.Clear(); Segna("motore"); }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Scena()
-        { Segna("prima della scena"); }
+        {
+            Segna("prima della scena");
+            // "-passi 1": anche quando comincia e finisce ogni disegno.
+            if (!Opzioni.Ha("passi")) return;
+            UnityEngine.Rendering.RenderPipelineManager.beginContextRendering += (c, l) => Segna("disegna");
+            UnityEngine.Rendering.RenderPipelineManager.endContextRendering += (c, l) => Segna("fine disegno");
+        }
 
         static double DaQuandoEsiste()
         {

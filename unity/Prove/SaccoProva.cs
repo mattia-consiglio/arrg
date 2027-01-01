@@ -56,6 +56,37 @@ static class SaccoProva
             var q = via.world.PortBy(port.id);
             Dice("   un'ora a gioco chiuso: fermo solo per i primi cinque minuti", q.halted == 0 && q.stock[q.makes.good] > 0, $"{q.stock[q.makes.good]:0}");
         }
+        Scudo();
         Console.WriteLine(male == 0 ? "TUTTO BENE" : $"{male} COSE DA GUARDARE");
+    }
+
+    /// <summary>Fino al livello 3 un porto non si assalta; per il 4 serve prima la torre al 3.</summary>
+    static void Scudo()
+    {
+        var g = new Game(4, null, () => 1e12);
+        g.SetLevel(12);
+        var port = g.world.ports.First(p => p.owner != Owner.Player && p.sea == 1 && p.makes != null && p.step != null);
+        g.world.Remove(s => s.guards == port.id);
+        port.owner = Owner.Player;
+        void Livelli(int magazzino, int lavoro, int torre) { port.levels[(int)WorksId.Store] = magazzino; port.levels[(int)WorksId.Work] = lavoro; port.levels[(int)WorksId.Step] = 0; port.levels[(int)WorksId.Tower] = torre; }
+        Livelli(1, 1, 0);
+        Dice("appena preso: scudo, nessun assalto, si migliora tutto", !g.sieges.Exposed(port) && !Production.NeedsTower(WorksId.Store, port));
+        Livelli(7, 6, 0);
+        Dice("livello 3 quasi 4 senza torre: lo scudo resta e serve la torre", Production.PortLevel(port) == 3 && !g.sieges.Exposed(port) && Production.NeedsTower(WorksId.Store, port) && Production.NeedsTower(WorksId.Work, port) && !Production.NeedsTower(WorksId.Tower, port));
+        Livelli(6, 4, 3);
+        Dice("torre al 3: si può salire, e allora si può essere assaltati", Production.PortLevel(port) == 3 && !Production.NeedsTower(WorksId.Store, port) && !g.sieges.Exposed(port));
+        Livelli(7, 4, 3);
+        Dice("livello 4: niente scudo", Production.PortLevel(port) == 4 && g.sieges.Exposed(port));
+        Livelli(12, 9, 1);
+        Dice("vecchio porto già oltre il 3 con la torre all'1: scudo, e solo la torre si migliora", Production.PortLevel(port) > 4 && !g.sieges.Exposed(port) && Production.NeedsTower(WorksId.Work, port) && !Production.NeedsTower(WorksId.Tower, port));
+        var casa = g.world.ports.First(Sieges.IsHome);
+        casa.levels[0] = casa.levels[1] = 9;
+        Dice("porto di partenza: mai assaltato, e non gli serve la torre", !g.sieges.Exposed(casa) && !Production.NeedsTower(WorksId.Store, casa));
+        // Il pulsante vero: in porto, con tutto il necessario.
+        var io = g.Player;
+        Livelli(7, 6, 0); io.x = port.dock.x; io.z = port.dock.z; io.dockPort = port.id; io.docked = true; io.gold = 1e9;
+        foreach (var id in Data.AllGoods) port.stock[id] = 5000;
+        Dice("   il miglioramento senza torre viene rifiutato", g.Port == port && !g.Upgrade(WorksId.Store) && port.Level(WorksId.Store) == 7);
+        Dice("   la torre si costruisce", g.Upgrade(WorksId.Tower) && g.Upgrade(WorksId.Tower) && g.Upgrade(WorksId.Tower) && g.Upgrade(WorksId.Store));
     }
 }

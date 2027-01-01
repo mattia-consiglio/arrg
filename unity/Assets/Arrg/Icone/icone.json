@@ -904,6 +904,16 @@
 			"yBottom": 216,
 			"w": 192,
 			"h": 192
+		},
+		{
+			"name": "shield",
+			"group": "luoghi",
+			"label": "Porto protetto",
+			"x": 8,
+			"y": 1844,
+			"yBottom": 12,
+			"w": 192,
+			"h": 192
 		}
 	]
 }

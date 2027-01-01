@@ -507,7 +507,7 @@ namespace Arrg.Regole
         public bool Upgrade(WorksId id)
         {
             var port = Port;
-            if (port == null || id == WorksId.Step && port.step == null || Production.WorksLevel(id, port) > Player.level) return false;
+            if (port == null || id == WorksId.Step && port.step == null || Production.WorksLevel(id, port) > Player.level || Production.NeedsTower(id, port)) return false;
             if (!SettleHere(WorksQuote(id, port))) return false;
             port.levels[(int)id]++;
             GradeGoods();

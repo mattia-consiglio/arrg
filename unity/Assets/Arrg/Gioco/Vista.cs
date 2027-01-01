@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Arrg.Regole;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -62,6 +63,12 @@ namespace Arrg.Gioco
             tira = 1;
             if (!mappa) return;
             mappaAltezza = Mathf.Max(mappaAltezza, MappaMinima * 1.8f);
+            // Il carico perso più vicino deve stare nello schermo, con un po' di margine per i pannelli.
+            if (gioco.Player != null && gioco.world.barrels.Exists(b => b.own))
+            {
+                var suo = gioco.world.barrels.Where(b => b.own).Min(b => Math.Max(Math.Abs(b.z - gioco.Player.z), Math.Abs(b.x - gioco.Player.x) * Alta / Larga));
+                mappaAltezza = Mathf.Max(mappaAltezza, (float)suo * 2.9f);
+            }
             Torna();
         }
 

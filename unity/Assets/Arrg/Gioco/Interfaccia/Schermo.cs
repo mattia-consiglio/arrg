@@ -186,7 +186,7 @@ namespace Arrg.Gioco
                 InSospeso ? Suggerisci() : null,
                 libero ? D("fondo", s.ricerca == null && s.vista.mappa && scelta == null ? Bottone("search", "Cerca", () => s.Cerca(new Ricerca())).Guida("cerca") : null, InBasso(scelta)) : null,
                 libero && !s.vista.mappa && io != null ? D("scatto", Data.KnowsHow(io, AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
-                mondo.siege != null && libero ? Assedio() : null,
+                mondo.siege != null && libero ? Assedio() : libero ? DaRiportare() : null,
                 festa == null ? D("messaggi", Messaggi()) : null,
                 s.InModifica != null ? Editore() : s.ricerca != null ? Cerca() : null,
                 aperto == Pannello.Nave ? SchedaNave() : null,
@@ -380,7 +380,7 @@ namespace Arrg.Gioco
         Nodo[] Messaggi() => new[]
         {
             s.messaggio != null && s.livelloNuovo == null ? T(s.messaggio, "messaggio") : null,
-            gioco.shelter > 0 && !Affondata ? T($"<b>Non subisci danni per {Mathf.Ceil((float)gioco.shelter):0} second{(gioco.shelter > 1 ? "i" : "o")}</b>", "messaggio riparo") : null,
+            gioco.shelter > 0 && !Affondata ? T(gioco.Player != null && gioco.Player.path.Count == 0 && gioco.IsSafe(gioco.Player) ? $"<b>Qui sei al sicuro. Dopo la partenza nessun danno per {Mathf.Ceil((float)gioco.shelter):0} secondi</b>" : $"<b>Non subisci danni per {Mathf.Ceil((float)gioco.shelter):0} second{(gioco.shelter > 1 ? "i" : "o")}</b>", "messaggio riparo") : null,
             Affondata ? T("La tua nave è affondata", "messaggio perso") : null,
         };
 
@@ -439,7 +439,7 @@ namespace Arrg.Gioco
             return D("carta blocca",
                 D("cresce", Nome($"{p.name}  <size=80%>{(mio ? $"Liv {Production.PortLevel(p)} · " : "")}{isola}</size>",
                         mio ? costo > 0 ? "Riparazione in corso" : "Equipaggio a terra, provviste ferme" : difesa > 0 ? $"Porto nemico, difensori: {difesa}" : "Senza difensori: puoi conquistarlo"),
-                    fatte.Count > 0 ? D("riga numeri", fatte.Select(b => Dato(Ic(b.good), $"{Data.Of(b.good).name}{(p.owner == Owner.Player && Ferma_(p, b.good) ? ": ferma" : $" {Decimale(b.made)} al min")}")).ToArray()) : null),
+                    fatte.Count > 0 ? D("riga numeri", fatte.Select(b => Dato(Ic(b.good), $"{Data.Of(b.good).name}{(p.owner == Owner.Player && Ferma_(p, b.good) ? ": produzione ferma" : $" {Decimale(b.made)} al min")}")).ToArray()) : null),
                 mio && costo > 0 ? B("", s.Ripara, I("repair"), Costa(costo)).Spento(Nave.gold < costo) : null,
                 mio ? Bottone("shop", "Entra", () => ApriPorto(p.id), true).Guida("entra") : null);
         }
@@ -511,7 +511,7 @@ namespace Arrg.Gioco
             var quale = via.battle ? " Chi ti stava attaccando è rimasto fermo: si riparte da dove eri." : via.reached is int p ? $" La tua nave è arrivata a {s.NomePorto(p)}." : via.sailed ? " La tua nave è andata avanti sulla sua rotta." : "";
             return Avviso(T(via.battle ? "La battaglia riprende" : "Mentre eri via", "titolone"),
                 T($"{passati}{(via.seconds > via.worked ? $", e i porti hanno lavorato per {Math.Round(via.worked / 86400):0} giorni" : "")}.{quale}"),
-                D("fatti", Fatto_("route", "Portato dalle rotte, già tuo", "+" + Soldi(via.sold)), Fatto_("port", "Nelle casse dei porti, da ritirare", Soldi(casse)),
+                D("fatti", via.sold >= 1 ? Fatto_("route", "Portato dalle rotte, già tuo", "+" + Soldi(via.sold)) : null, Fatto_("port", "Nelle casse dei porti, da ritirare", Soldi(casse)),
                     via.lost > 0 ? Fatto_("sails", via.rebuilt > 0 ? $"Mercantili affondati, e {via.rebuilt} navi rifatte per {Prezzo(via.spent)} d'oro" : "Mercantili affondati", Intero(via.lost)) : null),
                 Bottone(null, via.battle ? "Riprendi la battaglia" : "Continua", Tornato, true).Guida("tornato"));
         }
@@ -550,7 +550,7 @@ namespace Arrg.Gioco
 
         bool Inutile(Route r) => r.stops.Count > 1 && !r.stops.Any(t => t.collect) && Itinerary.TripsOf(r.stops, id => mondo.PortBy(id)).Count == 0;
         /// <summary>Una merce che questo porto sa fare ma adesso non fa: manca un ingrediente, o il magazzino è pieno.</summary>
-        static bool Ferma_(Port p, Good g) => p.halted > 0 || p.step?.to == g && p.Level(WorksId.Step) > 0 ? Production.MissingFor(p, Production.StepOf(p)) != null : Production.OutputOf(p)?.good == g && !Production.IsWorking(p);
+        static bool Ferma_(Port p, Good g) => p.halted > 0 || (p.step?.to == g && p.Level(WorksId.Step) > 0 ? Production.MissingFor(p, Production.StepOf(p)) != null : Production.OutputOf(p)?.good == g && !Production.IsWorking(p));
         static bool Pieno(Port p) { var o = Production.OutputOf(p); return o != null && o.from.Length == 0 && p.halted <= 0 && !Production.IsWorking(p); }
         static Good? Fermo(Port p)
         {
