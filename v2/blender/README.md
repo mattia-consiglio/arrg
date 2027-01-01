@@ -54,8 +54,9 @@ La schermata di caricamento usa la stessa scena, per `verticale` (1440×3200) e 
 python navi/mappa_caricamento.py <cartella> verticale          # dipinge la carta e stampa INQ, le opzioni della camera
 blender -b --python navi/icona_mappa.py -- <cartella> mappa buca dritti livelli video <INQ> campioni=64 nome=p1 dipinta=176 acqua=.38 onda=.13 chiaro=.5 mostro=6.6,3.6,-.55,-24,.88 margine=1.0 unisci=1.6 alto_=2.6 lembo=3.0 liscio=75 "monete=7.3,12.3,3;8.5,12.2,1;7.6,13.4,1"     # orizzontale: monete=10.3,10.4,3;11.5,10.3,1;10.6,11.5,1
 python navi/livelli_caricamento.py <cartella> verticale p1 <uscita>   # fondo, figure ritagliate e livelli.txt
+blender -b --python navi/penna.py -- <penna>                                        # la penna d'oca che scrive la linea di caricamento
+python navi/linea_inchiostro.py <livelli> <penna> <cartella> immagini [orizzontale]   # le immagini della linea a inchiostro; con un .mp4 al posto della cartella, un filmato di prova
 ```
-La navicella della barra: `icona.py -- <cartella> giorno video strati w=900 campioni=64 respiro=1.3 giro=-52 china=6 largo=12.1 acqua=.38 onda=.02 chiaro=.6 sole=-.3 corta=.66`.
 
 ```
 blender -b --factory-startup --python v2/blender/mostri/attacco.py -- kraken cartella [fasi=0,1,2,3] [notte] [w=1400 h=1050 campioni=96]
