@@ -255,13 +255,13 @@ namespace Arrg.Gioco
                 s.bottino.Count > 0 && aperto == Pannello.Niente ? D("bottino", s.bottino.Select(r => D("riga stretta", T($"+{(r.icona == "gold" ? Soldi(r.quanto) : $"{r.quanto:0}")} {r.nome}"), I(r.icona, 26), r.piena ? T("stiva piena", "piccolo male") : null).Chiave("b" + r.id)).ToArray()) : null,
                 libero && !s.vista.mappa && io != null && gioco.Prize != null ? D("conquista", B("fuoco", s.Conquista, I("land", 40), Nome("Conquista", gioco.Prize.name)).Guida("conquista")) : null,
                 InSospeso ? Suggerisci() : null,
-                libero ? D("fondo", InBasso(scelta), s.ricerca == null && s.vista.mappa && scelta == null ? Bottone("search", "Cerca", () => s.Cerca(new Ricerca())).Classe("vetro").Guida("cerca") : null) : null,
+                libero ? D("fondo", InBasso(scelta), s.ricerca == null && s.vista.mappa ? Bottone("search", "Cerca", () => s.Cerca(new Ricerca())).Classe("vetro").Guida("cerca") : null) : null,
                 // In verticale "torna alla nave" sta sopra le palle di cannone, sotto il pollice; in mappa resta da solo allo stesso posto.
                 InPiedi && libero && Lontana ? D("torna", Quadro("menu_center", s.Centra, grande: 47)) : null,
                 libero && !s.vista.mappa && io != null ? D("scatto", Data.KnowsHow(io, AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
                 mondo.siege != null && libero ? Assedio() : libero ? DaRiportare() : null,
                 // Durante un dialogo un avviso finirebbe dietro i ritratti. Con un menu aperto sta in fondo, davanti al foglio.
-                festa == null && s.dialogo == null && aperto == Pannello.Niente ? D((libero && (mondo.siege != null || DaRiportare() != null) ? "messaggi sotto" : "messaggi") + (Scontro ? Basso ? " in-cima" : InPiedi ? " in-basso" : "" : ""), Messaggi()) : null,
+                festa == null && s.dialogo == null && aperto == Pannello.Niente ? D((libero && (mondo.siege != null || DaRiportare() != null) ? "messaggi sotto" : "messaggi") + (Scontro ? Basso ? " in-cima" : InPiedi && !s.vista.mappa ? " in-basso" : "" : ""), Messaggi()) : null,
                 s.InModifica != null ? Editore() : s.ricerca != null ? Cerca() : null,
                 aperto == Pannello.Nave ? SchedaNave() : null,
                 aperto == Pannello.Porto ? SchedaPorto(mondo.PortBy(luogo)) : null,
@@ -479,11 +479,12 @@ namespace Arrg.Gioco
 
         Nodo InBasso(Ship scelta)
         {
+            // Mentre si cerca c'è solo la ricerca: chi era scelto torna quando la si chiude.
+            if (s.ricerca != null) return null;
             if (scelta != null && scelta.owner == Owner.Enemy) return Bersaglio(scelta);
             var rotta = scelta == null ? null : mondo.RouteOf(scelta.id);
             if (rotta != null) return CartaMercantile(rotta, scelta);
             if (scelta != null && scelta.IsWarship) return CartaGuerra(scelta);
-            if (s.ricerca != null) return null;
             if (gioco.quarry != null) return Caccia();
             return Qui != null ? CartaPorto(Qui) : null;
         }
