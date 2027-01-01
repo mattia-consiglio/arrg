@@ -27,6 +27,8 @@ half Foschia(float2 p) {
     half2 c = SAMPLE_TEXTURE2D_LOD(_Nebbia, sampler_Nebbia, uv, 0).rg;
     return saturate(max(1 - c.r, (1 - c.g) * .36) + fuori);
 }
+// Di notte il chiaro di luna segna i contorni: navi, mostri e case si staccano dal mare scuro. `pieno` schiarisce anche il resto.
+half3 Contorno(half3 n, half3 v, half3 tinta, half pieno) { half g = 1 - saturate(dot(n, v)); return _Buio * half3(.34, .46, .7) * (g * g * g * (.3 + tinta) + pieno * tinta); }
 half3 ColoreNuvole() { return lerp(half3(.55, .66, .74), half3(.035, .055, .095), _Buio); }
 /// Il mondo sbiadisce verso le nuvole.
 half3 Vela(half3 c, float3 ws) { half f = Foschia(NelGioco(ws)); return lerp(c, ColoreNuvole(), f * f * .85); }

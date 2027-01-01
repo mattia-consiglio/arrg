@@ -73,7 +73,7 @@ Shader "Arrg/Materia" {
                     #if defined(_COTTAVELO)
                     s.alpha = tinta.a;
                     #endif
-                    half3 c = Illumina(d, s);
+                    half3 c = Illumina(d, s) + Contorno(nw, d.viewDirectionWS, tinta.rgb, .5);
                     #if !defined(_COTTAVELO)
                     if (i.k.y > 3.5 && i.k.y < 4.5) { // squame cangianti: verdi di fronte, azzurre di taglio. La bocca, rossa, no
                         half g = 1 - saturate(dot(nw, d.viewDirectionWS)); half3 h = normalize(sole.direction + d.viewDirectionWS);
@@ -128,6 +128,9 @@ Shader "Arrg/Materia" {
                 half lume = -1 - i.uv.z; // la medusa di notte brilla dalle strisce chiare
                 if (lume > .001) s.emission += lerp(half3(.008, .1, .6), half3(.11, .56, 1), lume) * (.022 + 1.35 * lume) * _Buio;
                 half3 c = Illumina(d, s);
+            #if !defined(_FOGLIA)
+                c += Contorno(nw, d.viewDirectionWS, s.albedo, 0);
+            #endif
                 if (i.k.y > 3.5 && i.k.y < 4.5 && max(i.c.r, i.c.g) < .25) { // squame cangianti: verde di fronte, blu e viola di taglio
                     half g = 1 - saturate(dot(nw, d.viewDirectionWS)); Light sole = GetMainLight(); half3 h = normalize(sole.direction + d.viewDirectionWS);
                     c += lerp(lerp(half3(.05, .5, .2), half3(.05, .15, .7), saturate(g * 2)), half3(.4, .05, .6), saturate(g * 2 - 1)) * (pow(saturate(dot(nw, h)), 24) * sole.color + d.bakedGI * g * .5);

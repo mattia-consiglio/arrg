@@ -118,7 +118,7 @@ Shader "Arrg/Mare" {
                 half2 g = pende * .55 + (e.yx - .5) * .35 - pendio * .5; half cavalca = 1 - .9 * saturate(length(pendio) * 1.5); /* sulla cresta che si alza niente macchie di sole o di luna */ half3 n = normalize(half3(g.x, 1, -g.y) * half3(calmo, 1, calmo));
                 float3 mosso = i.ws + float3(g.x * .5, alza, g.y * .5); // le onde muovono il bordo delle ombre
                 InputData inputData = Punto(i.ws, i.cs, n); inputData.shadowCoord = TransformWorldToShadowCoord(mosso);
-                half3 v = inputData.viewDirectionWS; Light sole = SoleVicino(inputData.shadowCoord, i.ws); half lucido = 1 - schiuma;
+                half3 v = inputData.viewDirectionWS; Light sole = SoleVicino(inputData.shadowCoord, i.ws); sole.color *= 1 - .42 * _Buio; /* di notte l'acqua resta scura: ciò che ci sta sopra si stacca */ half lucido = 1 - schiuma;
                 half3 luce = SampleSH(half3(0, 1, 0)) + sole.color * (saturate(dot(half3(n.x * .5, 1, n.z * .5), sole.direction)) * sole.shadowAttenuation);
                 half fre = .02 + .5 * pow(1 - saturate(dot(n, v)), 5); half3 brilla = sole.color * (pow(saturate(dot(n, normalize(sole.direction + v))), 180) * 2.2 * cavalca * sole.shadowAttenuation * calmo) + SampleSH(half3(0, 1, 0)) * fre;
                 #if defined(_ADDITIONAL_LIGHTS)

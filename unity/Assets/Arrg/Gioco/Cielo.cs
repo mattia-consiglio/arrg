@@ -73,21 +73,22 @@ namespace Arrg.Gioco
             // Il sole gira da est a ovest e a mezzogiorno sta più in alto. Di notte il suo posto lo prende la luna.
             var giorno = Mathf.Clamp01((Ora - (float)Monsters.DawnHour) / (float)(Monsters.DuskHour - Monsters.DawnHour));
             var luna = notte > .5f;
-            var alzo = luna ? 52 : Mathf.Lerp(24, 60, Mathf.Sin(giorno * Mathf.PI));
+            // La luna sta di lato e un po' dietro: schiarisce i bordi di ciò che si guarda.
+            var alzo = luna ? 44 : Mathf.Lerp(24, 60, Mathf.Sin(giorno * Mathf.PI));
             // Con il sole basso le ombre si allungano, e possono entrare nello schermo da più lontano.
             folla.ombra = Mathf.Max(1, 1 / Mathf.Tan(alzo * Mathf.Deg2Rad));
-            var giro = luna ? 30 : Mathf.Lerp(-55, 80, giorno);
+            var giro = luna ? 48 : Mathf.Lerp(-55, 80, giorno);
             // Verso della luce visto dalla camera: di fianco, così ogni cosa ha un lato chiaro e uno scuro.
             sole.transform.rotation = Quaternion.Euler(alzo, 135 + giro, 0);
             var basso = 1 - Mathf.Sin(giorno * Mathf.PI);
             sole.color = luna ? L(.55f, .68f, 1) : Color.Lerp(L(1, .95f, .84f), L(1, .66f, .36f), basso * basso);
-            sole.intensity = luna ? .32f * Mathf.InverseLerp(.5f, .9f, notte) : 2.1f * Mathf.InverseLerp(.5f, .1f, notte) * Mathf.Lerp(1, .75f, basso);
+            sole.intensity = luna ? 1.05f * Mathf.InverseLerp(.5f, .9f, notte) : 2.1f * Mathf.InverseLerp(.5f, .1f, notte) * Mathf.Lerp(1, .75f, basso);
             sole.shadows = ombre == Grado.Spento || vista.Mappa > .6f || sole.intensity <= .02f ? LightShadows.None : ombre == Grado.Basso ? LightShadows.Hard : LightShadows.Soft;
             sole.shadowStrength = 1 - vista.Mappa;
-            RenderSettings.ambientSkyColor = Color.Lerp(L(.52f, .64f, .80f), L(.045f, .065f, .13f), notte);
+            RenderSettings.ambientSkyColor = Color.Lerp(L(.52f, .64f, .80f), L(.1f, .138f, .245f), notte);
             Shader.SetGlobalColor("_LuceCielo", RenderSettings.ambientSkyColor.linear);
-            RenderSettings.ambientEquatorColor = Color.Lerp(L(.42f, .46f, .48f), L(.028f, .038f, .075f), notte);
-            RenderSettings.ambientGroundColor = Color.Lerp(L(.26f, .23f, .19f), L(.014f, .016f, .026f), notte);
+            RenderSettings.ambientEquatorColor = Color.Lerp(L(.42f, .46f, .48f), L(.07f, .092f, .165f), notte);
+            RenderSettings.ambientGroundColor = Color.Lerp(L(.26f, .23f, .19f), L(.038f, .043f, .066f), notte);
             // Vetri e finestre: di giorno vetro scuro, di notte accesi.
             var accese = Mathf.InverseLerp(.35f, .8f, Buio);
             folla.Tinta(Materia.Luce, IdLuce, Color.Lerp(L(.05f, .06f, .07f), L(2.6f, 1.45f, .55f), accese));
