@@ -54,6 +54,8 @@ namespace Arrg.Regole
         {
             var player = Player;
             if (!Data.Gentle || player == null || !player.chasing || !(world.ShipBy(player.targetId) is Ship target)) return false;
+            // A chi scappa si spara solo con "Rincorri": un tocco sul mare vuol dire andare lì, non girargli attorno.
+            if (IsFleeing(target)) return false;
             var range = Data.StatsFor(player).range;
             if (M.Distance(to, target) > UnlatchAt * range) return false;
             player.pursuit = false;

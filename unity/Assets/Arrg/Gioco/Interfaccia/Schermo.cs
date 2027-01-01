@@ -229,7 +229,7 @@ namespace Arrg.Gioco
             // Durante una scena si guarda soltanto: restano le battute e, per chi l'ha già vista, il modo di saltarla.
             if (gioco.ambush != null)
             {
-                var salta = gioco.ambush.CanSkip && giaVista ? D("salta", Bottone("sails", "Salta", () => { s.dialogo = null; gioco.SkipAmbush(); })) : null;
+                var salta = gioco.ambush.CanSkip && giaVista ? D("salta", Bottone(null, "Salta", () => { s.dialogo = null; gioco.SkipAmbush(); })) : null;
                 // Le battute coprono tutto lo schermo e prendono ogni tocco: "Salta" deve stare sopra di loro.
                 if (s.dialogo != null) Conversazione(salta?.Stile(e => e.top = 8 + bordi.z / brumaK));
                 return new[] { s.dialogo == null ? salta : null, pausa ? MenuPausa() : null };
@@ -431,7 +431,7 @@ namespace Arrg.Gioco
             Lancetta(Tinta(0xfff6df), 0);
         }
 
-        static Nodo Attrezzo(string icona, Action act, bool acceso = false, bool avviso = false) => Quadro(icona, act, acceso, avviso, false, InPiedi ? 55 : 36);
+        static Nodo Attrezzo(string icona, Action act, bool acceso = false, bool avviso = false) => Quadro(icona, act, acceso, avviso, false, InPiedi ? 47 : 36);
         Nodo Attrezzi()
         {
             var allarme = mondo.routes.Any(r => gioco.fleet.ShipOf(r) == null || r.fleeing || Inutile(r)) || gioco.OwnPorts.Any(p => Pieno(p) || Fermo(p) != null);

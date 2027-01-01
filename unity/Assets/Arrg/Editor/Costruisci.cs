@@ -395,6 +395,12 @@ namespace Arrg.Officina
                 (b.wrapModeU, b.wrapModeV) = (assetPath.Contains("orlo") || assetPath.Contains("nuvole") ? TextureWrapMode.Repeat : TextureWrapMode.Clamp, assetPath.Contains("nuvole") ? TextureWrapMode.Repeat : TextureWrapMode.Clamp);
                 return;
             }
+            if (assetPath.Contains("/Ritratti/"))
+            {
+                var r = (TextureImporter)assetImporter;
+                (r.mipmapEnabled, r.npotScale, r.textureCompression, r.alphaIsTransparency, r.maxTextureSize, r.wrapMode) = (false, TextureImporterNPOTScale.None, TextureImporterCompression.CompressedHQ, true, 4096, TextureWrapMode.Clamp);
+                return;
+            }
             if (assetPath.Contains("/Caricamento/")) { Caricamento((TextureImporter)assetImporter); return; }
             if (!assetPath.StartsWith("Assets/Immagini/")) return;
             var t = (TextureImporter)assetImporter;

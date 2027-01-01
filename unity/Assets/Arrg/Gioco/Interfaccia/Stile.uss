@@ -90,7 +90,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .bottino Label { color: #ffe9b0; -unity-font-style: bold; }
 .conquista { position: absolute; left: 0; right: 0; bottom: 120px; align-items: center; }
 .scatto { position: absolute; right: 8px; bottom: 12px; }
-.assedio { position: absolute; left: 0; right: 0; top: 118px; align-items: center; }
+.assedio { position: absolute; right: 62px; top: 4px; align-items: flex-end; } /* in mezzo coprirebbe le navi che combattono */
 .fondo { position: absolute; left: 0; right: 0; bottom: 8px; align-items: center; }
 .carta { flex-direction: row; align-items: center; width: 460px; max-width: 78%; background-color: rgba(243, 228, 193, 0.96); }
 .colonnina { flex-direction: column; margin-left: 6px; }
@@ -205,6 +205,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 /* I ritratti dei dialoghi: chi parla è pieno, chi ascolta più scuro. */
 .ritratto { position: absolute; bottom: 0; width: 180px; height: 225px; -unity-background-scale-mode: scale-to-fit; -unity-background-image-tint-color: rgb(128, 128, 128); transition-property: -unity-background-image-tint-color; transition-duration: 180ms; margin: 0; }
 .ritratto.parla { -unity-background-image-tint-color: rgb(255, 255, 255); }
+.ritratto.vivo { -unity-background-image-tint-color: rgb(255, 255, 255); }
 .ritratto.a-sinistra { left: 12px; }
 .ritratto.a-destra { right: 12px; }
 .salta { position: absolute; right: 8px; top: 8px; }
@@ -278,9 +279,9 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 /* Una barra sola, color carta: ogni icona ha tutta la sua fetta da toccare. */
 .verticale .attrezzi { left: 0; right: 0; top: auto; bottom: 0; height: 67px; flex-direction: row; justify-content: space-around; background-color: #f3e4c1; border-width: 0; padding: 0; }
 .verticale .attrezzi > .quadro, .verticale .attrezzi > .quadro:active { flex-grow: 1; flex-basis: 0; width: auto; height: 100%; margin: 0; border-width: 0; border-radius: 0; background-color: rgba(0, 0, 0, 0); scale: 1 1; }
-.verticale .attrezzi > .quadro > .icona { width: 55px; height: 55px; }
+.verticale .attrezzi > .quadro > .icona { width: 47px; height: 47px; }
 .verticale .attrezzi > .quadro.acceso { background-color: #f2c14e; }
-.verticale .attrezzi > .quadro > .avviso { right: 12%; top: -6px; background-color: #b3261e; }
+.verticale .attrezzi > .quadro > .avviso { right: 16%; top: -2px; background-color: #b3261e; }
 .torna { position: absolute; right: 8px; bottom: 289px; }
 .torna > .quadro { width: 60px; height: 56px; }
 .torna > .quadro > .icona { width: 47px; height: 47px; }
@@ -294,10 +295,9 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .verticale .scatto { bottom: 191px; }
 .verticale .conquista { bottom: 231px; }
 .verticale .messaggi { left: 0; right: 0; top: 262px; }
-.messaggi.sotto { top: 172px; }
 .verticale .messaggi.sotto { top: 344px; }
 .verticale .messaggio { max-width: 88%; }
-.verticale .assedio { top: 290px; }
+.verticale .assedio { left: 0; right: 0; top: 290px; align-items: center; }
 .verticale .bottino { right: 8px; top: 88px; }
 .verticale .anello { flex-shrink: 1; min-width: 0; }
 .verticale .anello Label { white-space: normal; }
@@ -323,7 +323,6 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .basso .stato { top: 4px; }
 .basso .attrezzi { top: 2px; }
 .basso .messaggi { top: 58px; }
-.basso .messaggi.sotto { top: 172px; }
 .basso .scheda { top: 38px; bottom: 4px; }
 .basso .conquista { bottom: 84px; }
 
@@ -484,6 +483,6 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .bruma-testi Label.bruma-nome { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); font-size: 27px; color: #ffc766; }
 .bruma-nome.a-destra { -unity-text-align: upper-right; }
 .bruma-filo-nome { height: 2px; margin: 5px 0 9px 0; }
-.bruma-testi Label.battuta { font-size: 20px; flex-shrink: 1; -unity-text-align: upper-left; }
+.bruma-testi Label.battuta { text-shadow: 0 0 0 rgba(0, 0, 0, 0); font-size: 20px; flex-shrink: 1; -unity-text-align: upper-left; }
 .computer .bruma-testi Label.battuta { font-size: 22px; }
 .bruma-avanti { position: absolute; right: 28px; bottom: 22px; width: 15px; height: 15px; background-image: resource("Bruma/rombo"); -unity-background-image-tint-color: #ffc766; }

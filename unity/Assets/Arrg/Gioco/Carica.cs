@@ -84,7 +84,7 @@ namespace Arrg.Gioco
             Avvio.Segna(Scalda.Stato);
             Avvio.Finito("pronto");
             // La penna finisce la riga e riempie la croce: circa un secondo.
-            for (var fino = Time.realtimeSinceStartup + 1.4f; rotta != null && !rotta.Finita && Time.realtimeSinceStartup < fino;) yield return null;
+            for (var fino = Time.realtimeSinceStartup + 1.8f; rotta != null && !rotta.Finita && Time.realtimeSinceStartup < fino;) yield return null;
             Copre = false;
             if (Opzioni.Ha("traccia")) { yield return new WaitForSecondsRealtime(Opzioni.Numero("traccia", 20)); Scalda.Scrivi(); }
             for (; velo > 0; velo -= Mathf.Min(.05f, Time.unscaledDeltaTime) / Sfuma) yield return null;

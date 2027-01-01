@@ -228,7 +228,7 @@ namespace Arrg.Gioco
                 else if (p[0] == "aspetta") yield return new WaitForSecondsRealtime(N(p[1]));
                 else if (p[0] == "foto")
                 {
-                    yield return new WaitForSecondsRealtime(.3f);
+                    yield return new WaitForSecondsRealtime(.3f); if (partita.sessione?.dialogo is Dialogo prova) Scrivi("   testo: " + prova.Scritto);
                     yield return new WaitForEndOfFrame();
                     var t = ScreenCapture.CaptureScreenshotAsTexture();
                     File.WriteAllBytes(Path.Combine(dove, p[1] + ".jpg"), t.EncodeToJPG(90));

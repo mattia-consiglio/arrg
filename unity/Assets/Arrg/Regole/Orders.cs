@@ -291,6 +291,8 @@ namespace Arrg.Regole
             if (left != null) truce = left.id;
             player.targetId = null;
             player.chasing = false;
+            // Chi era affiancato va sganciato prima: altrimenti al passo dopo la rotta per allontanarsi verrebbe cancellata.
+            Release(player);
             if (Data.Gentle && left != null && !IsSafe(player)) Withdraw(player, left);
         }
 

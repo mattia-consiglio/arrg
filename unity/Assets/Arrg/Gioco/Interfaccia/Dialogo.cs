@@ -21,29 +21,65 @@ namespace Arrg.Gioco
     /// </summary>
     public sealed class Dialogo
     {
-        const float AlSecondo = 75, Sfuma = 9;
+        /// <summary>Quanto ci mette una lettera a schiarirsi; quanto aspetta il testo mentre chi parla si gira.</summary>
+        const float Sfuma = .12f, SiGira = .46f, Giro = .36f;
         readonly IReadOnlyList<Battuta> battute;
         int quale;
-        float lettere;
+        /// <summary>Da quando la conversazione è aperta, e quando comincia il testo di adesso.</summary>
+        float ora, comincia;
+        bool saltata;
+        Labiale labiale;
+        /// <summary>Quanto sta parlando chi sta a sinistra e chi sta a destra: da quanto partiva, dove va e da quando.</summary>
+        readonly (string chi, float da, float a, float quando)[] attivi = new (string, float, float, float)[2];
         readonly StringBuilder scritto = new StringBuilder();
-        public Dialogo(IReadOnlyList<Battuta> battute, System.Action dopo = null) { this.battute = battute; this.dopo = dopo; }
+        public Dialogo(IReadOnlyList<Battuta> battute, System.Action dopo = null) { this.battute = battute; this.dopo = dopo; Comincia(0); }
         /// <summary>Che cosa succede quando si è letto tutto.</summary>
         public readonly System.Action dopo;
 
         public Battuta Ora => battute[quale];
         public int Quale => quale;
-        public bool Intero => lettere >= Ora.testo.Length + Sfuma;
+        float Testo => ora - comincia;
+        public bool Intero => saltata || Testo >= labiale.dura + Sfuma;
         public bool Ultima => quale == battute.Count - 1;
 
-        public void Avanza(float dt) { if (!Intero) lettere += AlSecondo * Mathf.Min(dt, .1f); }
+        void Comincia(int n)
+        {
+            (quale, saltata) = (n, false);
+            var gira = false;
+            for (var i = 0; i < 2; i++)
+            {
+                var chi = Da(i == 1)?.ritratto;
+                var parla = Ora.destra == (i == 1) ? 1f : 0;
+                if (attivi[i].chi != chi) attivi[i] = (chi, 0, 0, ora);
+                if (attivi[i].a == parla) continue;
+                attivi[i] = (chi, Attivo(i == 1), parla, ora);
+                gira = true;
+            }
+            var vivo = Personaggio.Esiste(Ora.ritratto);
+            comincia = ora + (!vivo ? 0 : gira ? SiGira : .1f);
+            labiale = new Labiale(Ora.testo, comincia, vivo);
+        }
+
+        public void Avanza(float dt) => ora += Mathf.Min(dt, .1f);
         /// <summary>Falso quando non c'è più niente da leggere.</summary>
         public bool Tocca()
         {
-            if (!Intero) { lettere = 1e6f; return true; }
+            if (!Intero) { saltata = true; return true; }
             if (Ultima) return false;
-            (quale, lettere) = (quale + 1, 0);
+            Comincia(quale + 1);
             return true;
         }
+
+        /// <summary>L'istante del disegno di adesso: i personaggi cambiano solo quando passa al successivo.</summary>
+        public float Disegno => labiale?.Istante(ora) ?? 0;
+        /// <summary>Quanto sta parlando chi sta da un lato, letto ai tempi dei disegni.</summary>
+        public float Attivo(bool destra)
+        {
+            var (_, da, a, quando) = attivi[destra ? 1 : 0];
+            var u = Mathf.Clamp01((Disegno - quando) / Giro);
+            return Mathf.Lerp(da, a, u * u * u * (u * (6 * u - 15) + 10));
+        }
+        public Vector2 Bocca(bool destra) => saltata || Ora.destra != destra || Testo < -.15f ? Vector2.zero : labiale.Bocca(ora);
 
         /// <summary>Chi sta da un lato adesso: l'ultimo che ha parlato da lì o, se non l'ha ancora fatto nessuno, il primo che lo farà.</summary>
         public Battuta? Da(bool destra)
@@ -64,8 +100,8 @@ namespace Arrg.Gioco
                 var prima = -1;
                 for (var i = 0; i < t.Length; i++)
                 {
-                    var a = Mathf.RoundToInt(Mathf.Clamp01((lettere - i) / Sfuma) * 255);
-                    if (a != prima) scritto.Append("<alpha=#").Append(a.ToString("X2")).Append('>');
+                    var a = Mathf.RoundToInt(Mathf.Clamp01((Testo - labiale.esce[i]) / Sfuma) * 255);
+                    if (a != prima) scritto.Append("<color=#F6ECD2").Append(a.ToString("X2")).Append('>');
                     prima = a;
                     scritto.Append(t[i]);
                 }
@@ -99,14 +135,29 @@ namespace Arrg.Gioco
         };
 
         Label battuta;
+        /// <summary>I ritratti che parlano, a sinistra e a destra.</summary>
+        readonly Personaggio[] personaggi = new Personaggio[2];
+        Personaggio Personaggio_(int lato, string chi)
+        {
+            if (personaggi[lato]?.nome == chi) return personaggi[lato];
+            personaggi[lato]?.Lascia();
+            return personaggi[lato] = new Personaggio(chi);
+        }
 
         /// <summary>Le lettere entrano a ogni fotogramma, non solo quando si rifà lo schermo.</summary>
         void Racconta(float dt)
         {
-            if (s.dialogo == null) { battuta = null; return; }
+            if (s.dialogo == null)
+            {
+                battuta = null;
+                // Le figure sono grandi: si lasciano quando la nebbia se n'è andata.
+                if (mostrata == null) for (var i = 0; i < 2; i++) { personaggi[i]?.Lascia(); personaggi[i] = null; }
+                return;
+            }
             if (!pausa) s.dialogo.Avanza(dt);
             if (battuta?.panel == null) battuta = brumaTesti.Q<Label>(className: "battuta");
             if (battuta != null) battuta.text = s.dialogo.Scritto;
+            for (var i = 0; i < 2; i++) personaggi[i]?.Disegna(s.dialogo.Disegno, s.dialogo.Attivo(i == 1), s.dialogo.Bocca(i == 1));
         }
 
         void ToccaDialogo()
@@ -136,6 +187,15 @@ namespace Arrg.Gioco
             Nodo Persona(bool destra)
             {
                 if (!(d.Da(destra) is Battuta b)) return null;
+                if (Personaggio.Esiste(b.ritratto))
+                {
+                    var vivo = Personaggio_(destra ? 1 : 0, b.ritratto);
+                    return D($"ritratto vivo {(destra ? "a-destra" : "a-sinistra")}").Chiave("ritratto" + destra + b.ritratto).Stile(e =>
+                    {
+                        e.backgroundImage = new StyleBackground(Background.FromRenderTexture(vivo.figura));
+                        e.scale = new Scale(new Vector3(destra ? -1 : 1, 1, 1));
+                    });
+                }
                 var figura = Ritratto(b.ritratto);
                 // I ritratti guardano a destra: dall'altro lato si specchiano, se non c'è già quello fatto apposta.
                 var apposta = destra && b.ritratto != null ? Resources.Load<Texture2D>($"Ritratti/{b.ritratto}-sinistra") : null;

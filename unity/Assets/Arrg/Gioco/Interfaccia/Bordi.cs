@@ -11,8 +11,8 @@ namespace Arrg.Gioco
     public sealed class Bordi : VisualElement
     {
         const float PocaVita = .25f, VitaRipresa = .32f, Battiti = .7f, Annuncio = 7;
-        const int Giri = 5;
-        static readonly Color Rosso = new Color(.82f, .07f, .05f), Giallo = new Color(1, .78f, .16f), Arancione = new Color(1, .5f, 0);
+        const int Giri = 9;
+        static readonly Color Rosso = new Color(.82f, .07f, .05f), Giallo = new Color(1, .84f, .22f), Arancione = new Color(1, .5f, 0);
 
         Color colore;
         float quanto, da;
@@ -50,13 +50,14 @@ namespace Arrg.Gioco
 
         void Disegna(MeshGenerationContext x)
         {
-            float w = contentRect.width, h = contentRect.height, largo = Mathf.Min(w, h) * .17f;
+            float w = contentRect.width, h = contentRect.height, largo = Mathf.Min(w, h) * (colore == Rosso ? .17f : .13f);
             if (!(w > 1) || !(h > 1)) return;
+            // Giallo e arancione, trasparenti sul blu, diventano grigi e marroni: stanno più pieni ma solo sul bordo.
             // Cornici una dentro l'altra, sempre più trasparenti: solo il bordo si ridisegna, il centro dello schermo non costa niente.
             var m = x.Allocate((Giri + 1) * 4, Giri * 24);
             for (var g = 0; g <= Giri; g++)
             {
-                float t = g / (float)Giri, d = largo * t, a = (1 - t) * (1 - t) * .6f;
+                float t = g / (float)Giri, d = largo * t, a = colore == Rosso ? (1 - t) * (1 - t) * .6f : (1 - t) * (1 - t) * (1 - t) * .95f;
                 var c = new Color(colore.r, colore.g, colore.b, a);
                 m.SetNextVertex(new Vertex { position = new Vector3(d, d, Vertex.nearZ), tint = c });
                 m.SetNextVertex(new Vertex { position = new Vector3(w - d, d, Vertex.nearZ), tint = c });
