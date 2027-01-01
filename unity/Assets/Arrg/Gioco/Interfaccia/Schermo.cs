@@ -258,8 +258,8 @@ namespace Arrg.Gioco
                 InSospeso ? Suggerisci() : null,
                 libero ? D("fondo", InBasso(scelta), s.ricerca == null && s.vista.mappa ? Bottone("search", "Cerca", () => s.Cerca(new Ricerca())).Classe("vetro").Guida("cerca") : null) : null,
                 // In verticale "torna alla nave" sta sopra le palle di cannone, sotto il pollice; in mappa resta da solo allo stesso posto.
-                InPiedi && libero && Lontana ? D("torna", Quadro("menu_center", s.Centra, grande: 36)).Vivo(SopraLaScheda) : null,
-                libero && !s.vista.mappa && io != null ? D("scatto", Data.KnowsHow(io, AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
+                InPiedi && libero && Lontana && s.dialogo == null ? D("torna", Quadro("menu_center", s.Centra, grande: 36)).Vivo(SopraLaScheda) : null,
+                libero && !s.vista.mappa && io != null && s.dialogo == null ? D("scatto", Data.KnowsHow(io, AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
                 mondo.siege != null && libero ? Assedio() : libero ? DaRiportare() : null,
                 // Durante un dialogo un avviso finirebbe dietro i ritratti. Con un menu aperto sta in fondo, davanti al foglio.
                 festa == null && s.dialogo == null && aperto == Pannello.Niente ? D((libero && (mondo.siege != null || DaRiportare() != null) ? "messaggi sotto" : "messaggi") + (Scontro ? Basso ? " in-cima" : InPiedi && !s.vista.mappa ? " in-basso" : "" : ""), Messaggi()) : null,
@@ -501,7 +501,7 @@ namespace Arrg.Gioco
         }
 
         static string Bandiera(Faction? f) => f is Faction q ? Factions.NameOf(q) + " · " : "";
-        string NomeNemico(Ship n) => n.category == Category.Boss ? Grande(Seas.In(mondo, n.home).info.admiral) : Data.Of(n.category).name;
+        string NomeNemico(Ship n) => n.category == Category.Boss ? Grande(Seas.In(mondo, n.home).info.admiral) : n.category == Category.Flagship && n.owner == Owner.Enemy ? "Nave nemica" : Data.Of(n.category).name;
 
         /// <summary>I punti messi in una caratteristica: se non ce ne sono non si scrive niente.</summary>
         static Nodo InPiu(string icona, double punti) => punti > 0 ? Dato(icona, $"+{punti:0}") : null;
@@ -587,7 +587,7 @@ namespace Arrg.Gioco
             T("Affonda navi per salire di livello. Spendi l'oro nel negozio del tuo porto."),
             T("Per conquistare un porto batti torri e difensori, poi tocca Conquista."),
             T("Trascina per spostare la vista, due dita per lo zoom.") },
-            Tasto(Comincia ? "Salpa" : "Torna al gioco", () => { aiuto = false; if (!Opzioni.Ha("robot")) PlayerPrefs.SetInt("aiuto", 1); }).Guida("salpa"));
+            Tasto(Comincia ? "Salpa" : "Ho capito", () => { aiuto = false; if (!Opzioni.Ha("robot")) PlayerPrefs.SetInt("aiuto", 1); }).Guida("salpa"));
 
         Nodo NuovoLivello(int livello) => Bruma("livello" + livello,
             new[] { T("Sei salito al livello", "bruma-riga"), T(livello.ToString(), "bruma-titolo enorme"), Filo() },

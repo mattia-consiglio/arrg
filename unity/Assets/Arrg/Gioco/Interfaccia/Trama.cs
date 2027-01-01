@@ -128,6 +128,9 @@ namespace Arrg.Gioco
             var isola = mondo.islands.Find(i => i.id == porto.islandId);
             var (poi, fine) = (dopo, id == "finestra-vittoria-finale" && quale == 1);
             var battute = Trama.Scena(id, quale, ("porto", luoghi.TryGetValue(id, out var nome) ? nome : porto.name), ("isola", isola?.name ?? ""), ("scoperte", $"{gioco.study.points:0}"));
+            // Chi ha già riparato la nave non si sente dire che è malconcia.
+            if (id == "porto" && gioco.Player is Ship sana && sana.hp >= Arrg.Regole.Data.StatsFor(sana).maxHp)
+                battute = battute.Select(b => new Battuta(b.testo.Replace("Con una nave malconcia non si trovano tesori. Torniamo al molo: lì si ripara gratis.", "Torniamo al molo: se la nave è malconcia, lì si ripara gratis."), b.nome, b.ritratto, b.destra)).ToArray();
             // Chi è affondato a stiva e forziere vuoti ritrova solo un barile in regalo: non si parla di metà dell'oro.
             if (id == Missions.Defeat && quale == 4 && mondo.barrels.FindAll(b => b.own) is var persi && persi.Count == 1 && persi[0].good == null && persi[0].gold == 10)
                 battute = battute.Select(b => b.testo.StartsWith("Metà dell'oro") ? new Battuta("Laggiù, però, galleggia ancora un nostro barile.", b.nome, b.ritratto, b.destra) : b).ToArray();

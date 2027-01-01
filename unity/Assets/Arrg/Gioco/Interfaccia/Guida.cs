@@ -438,7 +438,12 @@ namespace Arrg.Gioco
                 var grande = new Vector2(carta.layout.width, carta.layout.height);
                 if (float.IsNaN(grande.x)) return;
                 // La nebbia attorno alle scritte sfuma: un po' di quello spazio conta come se fosse piena.
-                var a = Accanto(gira, r, grande + Vector2.one * 2 * Sfumo, schermo) + Vector2.one * Sfumo;
+                var largo = grande + Vector2.one * 2 * Sfumo;
+                var a = Accanto(gira, r, largo, schermo);
+                // Gli avvisi in alto si devono leggere: con il telefono dritto la spiegazione scende sotto di loro.
+                if (dritto && lontano)
+                    di.sotto.Query(className: "messaggio").ForEach(q => { if (q.worldBound.Overlaps(new Rect(a, largo)) && q.worldBound.yMax + 8 + largo.y < r.yMin) a.y = q.worldBound.yMax + 8; });
+                a += Vector2.one * Sfumo;
                 carta.style.translate = new Translate(a.x, a.y);
             }
 

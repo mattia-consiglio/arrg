@@ -500,6 +500,7 @@ namespace Arrg.Regole
             log.taken = new List<string>();
             log.taken = old != null && old.taken == null ? All.Where(m => StateOf(m) == MissionState.Free).Select(m => m.id).ToList() : Existing(old?.taken);
             log.seen = Existing(old?.seen);
+            log.told = old?.told?.ToList() ?? new List<string>();
         }
 
         /// <summary>La missione principale.</summary>

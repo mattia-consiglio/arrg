@@ -120,8 +120,10 @@ namespace Prove
                 Vero(M.Distance(r.missions.Current.aim(r).at, mulino.dock) < 1, "poi ai Granai");
                 r.Player.cargo[Good.Grain] = 8; Fino(r, 1, () => false);
                 Vero(Passo() == 2 && Math.Abs(r.Player.cargo[Good.Grain] - 2) < .01, $"consegna 6 sacchi, passo {Passo()}, restano {r.Player.cargo[Good.Grain]}");
+                r.missions.log.told.Add("finestra-scudo:0");
                 var riletta = new Game(seme, SaveText.Read(SaveText.Write(r.Save(), 0), out _).game);
                 Vero(riletta.missions.StageOf(Missions.Book) == 2 && riletta.missions.Current?.id == Missions.Book, "riaprendo si riparte dallo stesso passaggio");
+                Vero(riletta.missions.log.told.Contains("finestra-scudo:0"), "riaprendo si ricordano le scene già viste");
                 Attracca(mulino); Fino(r, 1, () => false);
                 Vero(r.missions.log.met.Contains(Missions.Book) && r.missions.Appetite == 1, "compiuta, premio ancora da prendere");
                 r.missions.Claim(Missions.Book); Vero(r.missions.Appetite == .9, "la ciurma mangia meno");
