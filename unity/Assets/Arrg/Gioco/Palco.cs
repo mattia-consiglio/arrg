@@ -40,7 +40,6 @@ namespace Arrg.Gioco
             acqua.SetTexture("_RivaFine", fine);
             acqua.SetVector("_Centro", new Vector4((float)Centro.x, (float)Centro.z));
             acqua.SetVector("_Acqua", new Vector4(1, 1, 1));
-            acqua.SetVectorArray("_Porti", Enumerable.Repeat(new Vector4(1e6f, 1e6f, 0), Chart.PortsEach).ToArray());
             var h = (float)Chart.Pitch / 2;
             var quadro = new Mesh { name = "mare", vertices = new[] { new Vector3(-h, 0, -h), new Vector3(-h, 0, h), new Vector3(h, 0, h), new Vector3(h, 0, -h) }, triangles = new[] { 0, 1, 2, 0, 2, 3 } };
             quadro.RecalculateBounds();

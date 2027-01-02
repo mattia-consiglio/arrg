@@ -5,6 +5,16 @@ Shader "Arrg/Mare" {
         [NoScaleOffset] _RivaFine("Distanza dalla costa in metri", 2D) = "white" {}
         _Centro("Centro nel gioco", Vector) = (0, 0, 0, 0)
         _Acqua("Colore di questo mare", Vector) = (1, 1, 1, 1)
+        [HideInInspector] _Porto0("Porto 0", Vector) = (1000000, 1000000, 0, 0)
+        [HideInInspector] _Porto1("Porto 1", Vector) = (1000000, 1000000, 0, 0)
+        [HideInInspector] _Porto2("Porto 2", Vector) = (1000000, 1000000, 0, 0)
+        [HideInInspector] _Porto3("Porto 3", Vector) = (1000000, 1000000, 0, 0)
+        [HideInInspector] _Porto4("Porto 4", Vector) = (1000000, 1000000, 0, 0)
+        [HideInInspector] _Porto5("Porto 5", Vector) = (1000000, 1000000, 0, 0)
+        [HideInInspector] _Porto6("Porto 6", Vector) = (1000000, 1000000, 0, 0)
+        [HideInInspector] _Porto7("Porto 7", Vector) = (1000000, 1000000, 0, 0)
+        [HideInInspector] _Porto8("Porto 8", Vector) = (1000000, 1000000, 0, 0)
+        [HideInInspector] _Porto9("Porto 9", Vector) = (1000000, 1000000, 0, 0)
     }
     SubShader {
         Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry+10" }
@@ -12,8 +22,8 @@ Shader "Arrg/Mare" {
         #pragma target 4.5
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Riva.hlsl"
-        CBUFFER_START(UnityPerMaterial) float4 _Centro; half4 _Acqua; CBUFFER_END
-        TEXTURE2D(_Riva); SAMPLER(sampler_Riva); TEXTURE2D(_RivaFine); SAMPLER(sampler_RivaFine); TEXTURE2D(_Onde); SAMPLER(sampler_Onde); half _Mappa; float4 _Porti[10]; float4 _Meduse[4]; int _QuanteMeduse; // molo di ogni porto, e 1 se è del giocatore
+        CBUFFER_START(UnityPerMaterial) float4 _Centro; half4 _Acqua; float4 _Porto0, _Porto1, _Porto2, _Porto3, _Porto4, _Porto5, _Porto6, _Porto7, _Porto8, _Porto9; CBUFFER_END // molo di ogni porto, e 1 se è del giocatore: stanno qui perché ogni mare abbia i suoi, anche quando se ne disegnano tanti insieme
+        TEXTURE2D(_Riva); SAMPLER(sampler_Riva); TEXTURE2D(_RivaFine); SAMPLER(sampler_RivaFine); TEXTURE2D(_Onde); SAMPLER(sampler_Onde); half _Mappa; float4 _Meduse[4]; int _QuanteMeduse;
         struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; };
         V Punta(float3 p : POSITION) { V o; o.ws = TransformObjectToWorld(p); o.cs = TransformWorldToHClip(o.ws); return o; }
         ENDHLSL
@@ -109,7 +119,7 @@ Shader "Arrg/Mare" {
                 UNITY_BRANCH if (_Mappa > 0 && terra < 17) {
                     // Sulla mappa ogni costa ha un alone: tela di vela per i porti propri, vinaccia per quelli nemici. Dove si toccano sfumano l'uno nell'altro.
                     float miei = 1e9, loro = 1e9;
-                    for (int k = 0; k < 10; k++) { float d = distance(p, _Porti[k].xy); if (_Porti[k].z > .5) miei = min(miei, d); else loro = min(loro, d); }
+                    float4 porti[10] = { _Porto0, _Porto1, _Porto2, _Porto3, _Porto4, _Porto5, _Porto6, _Porto7, _Porto8, _Porto9 }; for (int k = 0; k < 10; k++) { float d = distance(p, porti[k].xy); if (porti[k].z > .5) miei = min(miei, d); else loro = min(loro, d); }
                     half3 alone = lerp(half3(.2542, .0137, .0685), half3(.9387, .7913, .4793), smoothstep(-22, 22, loro - miei));
                     half forte = ((1 - smoothstep(3, 17, terra)) * .55 + (1 - smoothstep(4.2, 5.8, terra)) * .21) * _Mappa;
                     // Mescolati come li vede l'occhio: altrimenti il mare schiarirebbe la vinaccia più della tela.

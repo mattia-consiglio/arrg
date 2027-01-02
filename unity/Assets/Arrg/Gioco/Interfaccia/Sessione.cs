@@ -415,6 +415,14 @@ namespace Arrg.Gioco
         public void MiglioraGuerra(int id) => Fatto(gioco.UpgradeWarship(id));
         public void Ordina(int id, Post posto) => Fatto(gioco.Order(id, posto));
         public void Scatta() => Fatto(gioco.Dash());
+        /// <summary>Dal magazzino del porto più vicino alla stiva, in un attimo.</summary>
+        public void Rifornisci()
+        {
+            var (porto, merci) = gioco.Restocking();
+            if (!Fatto(gioco.Restock())) return;
+            partita.suoni.Premio();
+            Dici($"Da {porto.name}: {string.Join(", ", Data.AllGoods.Where(g => merci[g] > 0).Select(g => $"{merci[g]:0} {Pezzi.Piccolo(g)}"))}", 4);
+        }
         public void Conquista() => Fatto(gioco.Conquer());
         public void Ripara() => Fatto(gioco.RepairNow());
         public void Aggiusta(int id) { var n = gioco.LaidBy(id)?.ship; if (Fatto(gioco.Mend(id))) Dici(n.category == Category.Cargo ? "Mercantile riparato" : $"{NomeDi(n.category)}: di nuovo in mare", 4); }

@@ -160,6 +160,7 @@ namespace Arrg.Gioco
                 if (!vicino) continue;
                 if (vista.Campo < Gente.CampoMassimo) Equipaggio(nave, modello, m, scala, folla);
                 Rovina(nave, modello, m, scala, dt, cielo);
+                if (nave.category == Category.Cargo && nave.owner == Owner.Player && vista.Mappa < .5f && gioco.study.Level("nebbia") > 0 && vista.Inquadra(nave.At)) effetti.Foschia(nave.At, nave.heading, lungo, largo, dt);
                 if (!acqua.Ricca) Prua(nave, m, lungo, largo * 2, dt); // con il mare ricco gli spruzzi li fa la scheda grafica
                 Lanterne(nave, modello, m, cielo);
             }
@@ -597,6 +598,7 @@ namespace Arrg.Gioco
                 if (moti.TryGetValue(e.shipId, out var m)) m.slancio += spinta * 1.6f * forza;
                 if (e.look == HitLook.Ram && moti.TryGetValue(e.fromId, out var testa)) testa.slancio += 2.2f;
                 if (Vicino(e.at, vista)) Urta(e, colpita, forza);
+                if (e.critical && Vicino(e.at, vista)) effetti.Critico((float)e.at.x, 1.8f, (float)e.at.z, Peso(gioco.world.ShipBy(e.fromId)), e.super);
                 if (e.shipId == gioco.world.playerId) vista.Scuoti(.35f * forza);
             }
             if (e.type == EventType.Sunk && e.ship != null && moti.TryGetValue(e.ship.id, out var giu))

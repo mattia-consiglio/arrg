@@ -121,7 +121,7 @@ namespace Arrg.Regole
                 port.stock[id] -= goods[id];
                 Player.cargo[id] += goods[id];
             }
-            if (some) study.restock = study.Share("rifornimento") * 100;
+            if (some) study.restock = study.Share("rifornimento") * 100 * 60;
             return some;
         }
     }

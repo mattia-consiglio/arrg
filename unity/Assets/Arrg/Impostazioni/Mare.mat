@@ -36,5 +36,15 @@ Material:
     m_Colors:
     - _Acqua: {r: 1, g: 1, b: 1, a: 1}
     - _Centro: {r: 0, g: 0, b: 0, a: 0}
+    - _Porto0: {r: 1000000, g: 1000000, b: 0, a: 0}
+    - _Porto1: {r: 1000000, g: 1000000, b: 0, a: 0}
+    - _Porto2: {r: 1000000, g: 1000000, b: 0, a: 0}
+    - _Porto3: {r: 1000000, g: 1000000, b: 0, a: 0}
+    - _Porto4: {r: 1000000, g: 1000000, b: 0, a: 0}
+    - _Porto5: {r: 1000000, g: 1000000, b: 0, a: 0}
+    - _Porto6: {r: 1000000, g: 1000000, b: 0, a: 0}
+    - _Porto7: {r: 1000000, g: 1000000, b: 0, a: 0}
+    - _Porto8: {r: 1000000, g: 1000000, b: 0, a: 0}
+    - _Porto9: {r: 1000000, g: 1000000, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

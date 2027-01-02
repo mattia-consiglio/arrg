@@ -116,7 +116,7 @@ namespace Arrg.Gioco
             primo.riva = Task.WhenAll(primo.lavori).ContinueWith(t => Riva(primo.costa.islands, t.Result, centro), TaskContinuationOptions.OnlyOnRanToCompletion);
         }
 
-        static readonly int IdPorti = Shader.PropertyToID("_Porti");
+        static readonly int[] IdPorti = Enumerable.Range(0, Chart.PortsEach).Select(i => Shader.PropertyToID("_Porto" + i)).ToArray();
         /// <summary>Di chi è ogni porto: sulla mappa la sua costa ha un alone di quel colore.</summary>
         public void Padroni()
         {
@@ -127,7 +127,7 @@ namespace Arrg.Gioco
                     porti[i] = i < m.costa.ports.Count ? new Vector4((float)m.costa.ports[i].dock.x, (float)m.costa.ports[i].dock.z, m.costa.ports[i].owner == Owner.Player ? 1 : 0) : new Vector4(1e6f, 1e6f, 0);
                 if (m.porti != null && m.porti.SequenceEqual(porti)) continue;
                 m.porti = porti;
-                m.acqua.SetVectorArray(IdPorti, porti);
+                for (var i = 0; i < porti.Length; i++) m.acqua.SetVector(IdPorti[i], porti[i]);
             }
         }
 

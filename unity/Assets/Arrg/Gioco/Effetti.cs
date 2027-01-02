@@ -196,6 +196,24 @@ namespace Arrg.Gioco
             Volte(6 * parte, _ => Favilla(x, y, z, dx * 5 + R * 4, 2 + U * 4, dz * 5 + R * 4, .045f, .6f, 13));
         }
 
+        /// <summary>Un colpo critico: schegge dappertutto e una fiammata più chiara. Un super critico scoppia.</summary>
+        public void Critico(float x, float y, float z, float parte, bool enorme)
+        {
+            Metti(Vampata, x, y, z, 0, 0, 0, 1.4f, enorme ? 3.4f : 2.2f, .16f, 0xfff0b0, 1, brilla: 5);
+            Lampeggia(x, y + 1, z, Polvere, (enorme ? 16 : 9) * parte, 12, .25f);
+            Legno(34 * parte, x, y, z, enorme ? 1.9f : 1.5f);
+            Volte(16 * parte, _ => Favilla(x, y, z, R * 7, 4 + U * 6, R * 7, .06f, .7f + U * .3f, 12));
+            if (enorme) Scoppio(x, y, z, .55f * Mathf.Max(.4f, parte));
+        }
+
+        /// <summary>La nebbia che nasconde un mercantile: banchi bassi e chiari che gli restano attorno.</summary>
+        public void Foschia(Pt p, double rotta, float lungo, float largo, float dt)
+        {
+            if (U >= dt * (Ricco ? 9 : 4)) return;
+            float s = Mathf.Sin((float)rotta), c = Mathf.Cos((float)rotta), a = R * lungo * .7f, l = R * largo * 1.6f;
+            Metti(Fumo, (float)p.x + s * a + c * l, .5f + U * .9f, (float)p.z + c * a - s * l, R * .25f, .05f, R * .25f, 1.6f, 3.6f, 3.2f + U, 0xdfe9ec, .2f, .2f, .05f);
+        }
+
         /// <summary>Una palla che prende un mostro: niente legno, solo acqua che schizza e polvere.</summary>
         public void Carne(float x, float y, float z, float parte)
         {

@@ -276,7 +276,7 @@ namespace Arrg.Gioco
                 libero ? D("fondo", InBasso(scelta), s.ricerca == null && s.vista.mappa ? Bottone("search", "Cerca", () => s.Cerca(new Ricerca())).Classe("vetro").Guida("cerca") : null) : null,
                 // In verticale "torna alla nave" sta sopra le palle di cannone, sotto il pollice; in mappa resta da solo allo stesso posto.
                 InPiedi && libero && Lontana && s.dialogo == null ? D("torna", Quadro("menu_center", s.Centra, grande: 36)).Vivo(SopraLaScheda) : null,
-                libero && !s.vista.mappa && io != null && s.dialogo == null ? D("scatto", gioco.Knows(AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
+                libero && !s.vista.mappa && io != null && s.dialogo == null ? D("scatto", gioco.study.Level("rifornimento") > 0 ? Rifornimento() : null, gioco.Knows(AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
                 mondo.siege != null && libero ? Assedio() : libero ? DaRiportare() : null,
                 // Durante un dialogo un avviso finirebbe dietro i ritratti. Con un menu aperto sta in fondo, davanti al foglio.
                 festa == null && s.dialogo == null && aperto == Pannello.Niente ? D((libero && (mondo.siege != null || DaRiportare() != null) ? "messaggi sotto" : "messaggi") + (Scontro ? Basso ? " in-cima" : InPiedi && !s.vista.mappa ? " in-basso" : "" : ""), Messaggi()) : null,
@@ -577,6 +577,14 @@ namespace Arrg.Gioco
         {
             var va = Arrg.Regole.Game.Dashing(io);
             return Bottone("sails", va ? "Via!" : io.dash > 0 ? $"{Math.Ceiling(io.dash):0} s" : "Scatto", s.Scatta, false, io.dash > 0, va);
+        }
+
+        /// <summary>Il pulsante del "Rifornimento dal nulla": quanto manca, o spento se dal porto non arriverebbe niente.</summary>
+        Nodo Rifornimento()
+        {
+            var resta = gioco.study.restock;
+            var vuoto = resta <= 0 && !Data.AllGoods.Any(g => gioco.Restocking().goods[g] > 0);
+            return Bottone("rifornimento", resta >= 60 ? $"{Math.Ceiling(resta / 60):0} min" : resta > 0 ? $"{Math.Ceiling(resta):0} s" : "Rifornisci", s.Rifornisci, false, resta > 0 || vuoto);
         }
 
         Nodo Assedio()

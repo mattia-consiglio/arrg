@@ -465,6 +465,8 @@ namespace Arrg.Gioco
             sessione.SpiegaPunti();
         }
 
+        /// <summary>Chi scrive i danni sopra le navi.</summary>
+        internal System.Action<GameEvent> colpita;
         /// <summary>Se il dito tocca il segno di un mucchio di barili: lo sa chi disegna le scritte.</summary>
         public Func<int, Vector2, bool> sulSegno;
 
@@ -531,7 +533,7 @@ namespace Arrg.Gioco
         {
             navi.Succede(e, vista);
             suoni.Succede(e, vista);
-            if (giro == null) sessione.Succede(e);
+            if (giro == null) { sessione.Succede(e); if (e.type == EventType.Hit) colpita?.Invoke(e); }
             if (e.type == EventType.Splash) { acqua.Colpo(e.at, .45f); effetti.Tonfo((float)e.at.x, (float)e.at.z); }
             if (e.type == EventType.Emerge || e.type == EventType.Dive) effetti.Emerge(e.at);
             if (e.type == EventType.Opened)

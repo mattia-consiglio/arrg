@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections;
 using System.Globalization;
 using System.IO;
@@ -173,6 +174,31 @@ namespace Arrg.Gioco
                     Scrivi($"   {q.name}, {porti.Count} porti così");
                 }
                 // "flotta ward 4": una nave che ti segue. "abbatti": tutta la flotta con la vita a zero.
+                // "divisa N campo": la mappa sull'ennesima isola con porti di padroni diversi, larga quanto si chiede.
+                else if (p[0] == "divisa")
+                {
+                    var w = partita.gioco.world;
+                    var divise = w.islands.Where(i => w.ports.Where(q => q.islandId == i.id).Select(q => q.owner).Distinct().Count() > 1).ToList();
+                    if (p.Length > 3) divise = w.islands.Where(i => w.ports.Count(q => q.islandId == i.id && q.sea == (int)N(p[3])) > 1).ToList();
+                    if (p.Length > 3) foreach (var i in divise) w.ports.First(q => q.islandId == i.id).owner = Arrg.Regole.Owner.Player;
+                    if (divise.Count == 0)
+                    {
+                        divise = w.islands.Where(i => w.ports.Count(q => q.islandId == i.id) > 1).Take(3).ToList();
+                        foreach (var i in divise) { var due = w.ports.Where(q => q.islandId == i.id).ToList(); due[0].owner = Arrg.Regole.Owner.Player; due[1].owner = Arrg.Regole.Owner.Enemy; }
+                    }
+                    Scrivi($"   isole divise: {string.Join(", ", divise.Select(i => i.name))}");
+                    if (divise.Count > (int)N(p[1])) { partita.vista.mappa = true; partita.vista.Porta(divise[(int)N(p[1])].center, N(p[2])); }
+                }
+                // "mercantile": la nave di chi gioca si porta accanto al proprio mercantile più lontano dai porti.
+                else if (p[0] == "mercantile")
+                {
+                    var g = partita.gioco;
+                    var n = g.world.ships.Where(x => x.owner == Arrg.Regole.Owner.Player && x.category == Arrg.Regole.Category.Cargo).OrderByDescending(x => g.world.ports.Min(q => Arrg.Regole.M.Distance(q.dock, x.At))).FirstOrDefault();
+                    if (n != null) { g.Player.At = new Arrg.Regole.Pt(n.x + 14, n.z + 14); g.Player.path.Clear(); }
+                }
+                // "mari": apre il secondo mare. "naviga x z": verso quel punto, contato dal centro del mondo.
+                else if (p[0] == "mari") typeof(Arrg.Regole.Game).GetMethod("OpenSea", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(partita.gioco, new object[] { 2 });
+                else if (p[0] == "naviga") { partita.gioco.SailTo(new Arrg.Regole.Pt(N(p[1]), N(p[2]))); Scrivi($"   strada di {partita.gioco.Player.path.Count} punti"); }
                 else if (p[0] == "flotta") { var g = partita.gioco; var c = p[1] == "ward" ? Arrg.Regole.Category.Ward : p[1] == "bomb" ? Arrg.Regole.Category.Bomb : Arrg.Regole.Category.Cargo; g.Enlist(c, (int)N(p[2])); }
                 else if (p[0] == "abbatti") partita.gioco.Wreck();
                 else if (p[0] == "saccheggia") partita.gioco.Plundered(partita.gioco.OwnPorts[(int)N(p[1])].id);

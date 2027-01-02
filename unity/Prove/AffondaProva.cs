@@ -47,7 +47,7 @@ static class AffondaProva
             var io = g.Player; io.At = new Pt(io.x + 300, io.z + 40);
             var navi = new[] { Category.Ward, Category.Bomb }.Select((c, i) => { var n = (Ship)aggiungi.Invoke(g, new object[] { c, 4, new Pt(io.x + 12 * i + 12, io.z) }); n.post = new Post(PostKind.Follow, 0); n.hp = 50 + i; return n; }).ToList();
             typeof(Game).GetMethod("Sink", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(g, new object[] { io, false });
-            typeof(Game).GetMethod("Damage", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(g, new object[] { navi[0], 500.0, -1, navi[0].At, HitLook.Ball });
+            typeof(Game).GetMethod("Damage", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(g, new object[] { navi[0], 500.0, -1, navi[0].At, HitLook.Ball, null });
             for (var t = 0; t < 30 && g.Player == null; t++) Passa(g, 1);
             Dice("le navi al seguito restano", navi.All(n => g.world.ships.Contains(n) && n.post.kind == PostKind.Follow));
             Dice("   con i danni che avevano, o già in riparazione", navi[0].hp >= 50 && navi[1].hp >= 51, $"{navi[0].hp:0}, {navi[1].hp:0}");

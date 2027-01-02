@@ -17,7 +17,7 @@ namespace Arrg.Gioco
         const float Affollata = .27f, Minuscola = 30;
 
         sealed class Cartello { public VisualElement tutto, targa, piede, testa, icone, vita; public Label nome, sotto; public string classi = ""; public bool usato, giu; public Vector2 scarto; public float campo; }
-        sealed class Danno { public Label scritta; public int nave; public float eta, lato; }
+        sealed class Danno { public Label scritta; public int nave; public double quanto; public Pt dove; public bool mio, critico, enorme; public float eta, lato; }
         readonly Dictionary<string, Cartello> cartelli = new Dictionary<string, Cartello>();
         readonly List<Danno> danni = new List<Danno>();
         readonly Partita partita;
@@ -29,7 +29,7 @@ namespace Arrg.Gioco
         Vista vista => partita.vista;
         Sessione sessione => partita.sessione;
 
-        public Cartelli(Partita partita, VisualElement strato) { this.partita = partita; this.strato = strato; partita.sulSegno = SulSegno; }
+        public Cartelli(Partita partita, VisualElement strato) { this.partita = partita; this.strato = strato; partita.sulSegno = SulSegno; partita.colpita = Colpita; }
 
         /// <summary>Il dito è sul segno di questi barili, icona e scritta comprese.</summary>
         bool SulSegno(int relitto, Vector2 dove)
@@ -572,14 +572,23 @@ namespace Arrg.Gioco
 
         // --- Danni in numeri ---
 
-        public void Colpita(Ship n, double danno, bool mio)
+        /// <summary>I danni che fa o riceve la propria nave. Le palle della stessa bordata si sommano in un numero solo.</summary>
+        void Colpita(GameEvent e)
         {
-            if (!partita.scelte.danni || vista.Mappa > .5f || danno < 1) return;
-            var l = new Label("−" + Math.Round(danno)) { pickingMode = PickingMode.Ignore };
-            l.AddToClassList("danno");
-            l.AddToClassList(mio ? "fatto" : "preso");
-            strato.Add(l);
-            danni.Add(new Danno { scritta = l, nave = n.id, lato = UnityEngine.Random.Range(-26f, 26) });
+            var mio = e.fromId == gioco.world.playerId;
+            if (!partita.scelte.danni || vista.Mappa > .5f || !mio && e.shipId != gioco.world.playerId || gioco.world.ShipBy(e.shipId) == null) return;
+            var d = danni.Find(x => x.nave == e.shipId && x.mio == mio && x.critico == e.critical && x.eta < .45f);
+            if (d == null)
+            {
+                var l = new Label { pickingMode = PickingMode.Ignore };
+                l.AddToClassList("danno");
+                if (!mio) l.AddToClassList("preso");
+                if (e.critical) l.AddToClassList(e.super ? "enorme" : "critico");
+                strato.Add(l);
+                danni.Add(d = new Danno { scritta = l, nave = e.shipId, mio = mio, dove = gioco.world.ShipBy(e.shipId).At, critico = e.critical, enorme = e.super, lato = UnityEngine.Random.Range(-26f, 26) });
+            }
+            d.quanto += e.damage;
+            d.scritta.text = d.quanto < .5 ? "" : $"−{Math.Round(d.quanto)}{(d.critico ? "!" : "")}";
         }
 
         void Danni()
@@ -589,10 +598,14 @@ namespace Arrg.Gioco
                 var d = danni[i];
                 d.eta += Time.unscaledDeltaTime;
                 var n = gioco.world.ShipBy(d.nave);
-                if (d.eta > 1.1f || n == null) { d.scritta.RemoveFromHierarchy(); danni.RemoveAt(i); continue; }
-                var p = Sul(n.At, 4);
+                if (d.eta > 1.4f) { d.scritta.RemoveFromHierarchy(); danni.RemoveAt(i); continue; }
+                // Il colpo che affonda si legge anche dopo che la nave è sparita.
+                if (n != null) d.dove = n.At;
+                var p = Sul(d.dove, 4);
                 d.scritta.style.translate = new Translate(p.x + d.lato, p.y - 50 * Mathf.Sqrt(d.eta));
-                d.scritta.style.opacity = Mathf.Clamp01((1.1f - d.eta) * 3);
+                // Un critico arriva di colpo più grande, poi si assesta.
+                if (d.critico) d.scritta.style.scale = new Scale(Vector3.one * (1 + .5f * Mathf.Clamp01(1 - d.eta / .18f)));
+                d.scritta.style.opacity = Mathf.Clamp01((1.4f - d.eta) * 3);
             }
         }
 
@@ -617,6 +630,46 @@ namespace Arrg.Gioco
             return nuove;
         }
 
+        /// <summary>I "+" tra un punto e l'altro: a metà della strada vera, che gira attorno alle isole e passa dai varchi, non della linea d'aria.</summary>
+        void Aggiunte(List<Maniglia> a, int tratto, List<Pt> punti, List<Pt> strada)
+        {
+            var lunghe = new double[strada.Count];
+            for (var i = 1; i < strada.Count; i++) lunghe[i] = lunghe[i - 1] + M.Distance(strada[i - 1], strada[i]);
+            // A che distanza lungo la strada passa vicino a un punto, da un certo posto in poi.
+            double Dove(Pt p, double da)
+            {
+                double meglio = double.PositiveInfinity, qui = da;
+                for (var i = 1; i < strada.Count; i++)
+                {
+                    var lungo = lunghe[i] - lunghe[i - 1];
+                    if (lunghe[i] < da || lungo <= 0) continue;
+                    Pt u = strada[i - 1], v = strada[i];
+                    var t = Math.Max((da - lunghe[i - 1]) / lungo, Math.Max(0, Math.Min(1, ((p.x - u.x) * (v.x - u.x) + (p.z - u.z) * (v.z - u.z)) / (lungo * lungo))));
+                    var d = M.Distance(p, new Pt(u.x + (v.x - u.x) * t, u.z + (v.z - u.z) * t));
+                    if (d < meglio - .01) (meglio, qui) = (d, lunghe[i - 1] + lungo * t);
+                }
+                return qui;
+            }
+            Pt Lungo(double quanto)
+            {
+                var i = 1;
+                while (i < strada.Count - 1 && lunghe[i] < quanto) i++;
+                var t = lunghe[i] > lunghe[i - 1] ? Math.Max(0, Math.Min(1, (quanto - lunghe[i - 1]) / (lunghe[i] - lunghe[i - 1]))) : 0;
+                return new Pt(strada[i - 1].x + (strada[i].x - strada[i - 1].x) * t, strada[i - 1].z + (strada[i].z - strada[i - 1].z) * t);
+            }
+            if (strada.Count < 2) return;
+            var prima = 0.0;
+            for (var i = 0; i < punti.Count - 1; i++)
+            {
+                var poi = i == punti.Count - 2 ? lunghe[strada.Count - 1] : Dove(punti[i + 1], prima);
+                var mezzo = Lungo((prima + poi) / 2);
+                // Su un tratto cortissimo il + coprirebbe i porti: prima si ingrandisce la mappa.
+                if (Vector2.Distance(Sul(punti[i]), Sul(mezzo)) + Vector2.Distance(Sul(mezzo), Sul(punti[i + 1])) >= TrattoCorto)
+                    a.Add(new Maniglia { tratto = tratto, posto = i, nuova = true, dove = mezzo });
+                prima = poi;
+            }
+        }
+
         void Maniglie()
         {
             // Il percorso si devia dopo aver confermato.
@@ -629,9 +682,9 @@ namespace Arrg.Gioco
                 var punti = new List<Pt> { gioco.Player.At };
                 punti.AddRange(via);
                 punti.Add(gioco.Player.path[gioco.Player.path.Count - 1]);
-                for (var i = 0; presa == null && i < punti.Count - 1; i++)
-                    if (Vector2.Distance(Sul(punti[i]), Sul(punti[i + 1])) >= TrattoCorto)
-                        maniglie.Add(new Maniglia { tratto = -1, posto = i, nuova = true, dove = new Pt((punti[i].x + punti[i + 1].x) / 2, (punti[i].z + punti[i + 1].z) / 2) });
+                var strada = new List<Pt> { gioco.Player.At };
+                strada.AddRange(gioco.Player.path);
+                if (presa == null) Aggiunte(maniglie, -1, punti, strada);
             }
             else if (r == null || r.stops.Count < 2 || vista.Mappa < .5f) presa = null;
             else
@@ -646,10 +699,9 @@ namespace Arrg.Gioco
                     var punti = new List<Pt> { tratti[(t + tratti.Count - 1) % tratti.Count].Last() };
                     punti.AddRange(via);
                     punti.Add(tratti[t].Last());
-                    for (var i = 0; i < punti.Count - 1; i++)
-                        // Su un tratto cortissimo il + coprirebbe i porti: prima si ingrandisce la mappa.
-                        if (Vector2.Distance(Sul(punti[i]), Sul(punti[i + 1])) >= TrattoCorto)
-                            nuove.Add(new Maniglia { tratto = t, posto = i, nuova = true, dove = new Pt((punti[i].x + punti[i + 1].x) / 2, (punti[i].z + punti[i + 1].z) / 2) });
+                    var strada = new List<Pt> { punti[0] };
+                    strada.AddRange(tratti[t]);
+                    Aggiunte(nuove, t, punti, strada);
                 }
                 maniglie.AddRange(nuove);
             }
