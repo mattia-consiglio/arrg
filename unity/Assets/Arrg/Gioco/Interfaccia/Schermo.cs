@@ -612,7 +612,7 @@ namespace Arrg.Gioco
 
         Nodo NuovoLivello(int livello) => Bruma("livello" + livello,
             new[] { T("Sei salito al livello", "bruma-riga"), T(livello.ToString(), "bruma-titolo enorme"), Filo() },
-            new[] { livello < Research.OpensAt ? null : T(livello == Research.OpensAt ? $"Si apre la Ricerca: hai {gioco.study.points:0} Scoperte da spendere" : $"+{Study.Reward(livello):0} Scoperte per la Ricerca", "centrato"), DaLivello(livello) }
+            new[] { livello < Research.OpensAt ? null : T(livello == Research.OpensAt ? $"Si apre la Ricerca: hai {gioco.study.points:0} punti ricerca da spendere" : $"+{Study.Reward(livello):0} punti ricerca", "centrato"), DaLivello(livello) }
                 .Append(livello == Data.LearningLevel + 1 && Trama.Scena("finestra-livello-4", 0) == null ? T("Da ora, quando recuperi il tuo carico, sale a bordo solo ciò che entra nella stiva", "centrato") : null).ToArray(),
             Tasto(Progress.FreePoints(Nave) == 1 ? "Assegna il punto" : $"Assegna {Progress.FreePoints(Nave)} punti", () => { s.livelloNuovo = null; Apri(Pannello.Nave); }).Guida("punti nuovi"), velo: false);
 

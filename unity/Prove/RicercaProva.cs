@@ -3,7 +3,7 @@ using System.Linq;
 using System.Reflection;
 using Arrg.Regole;
 
-/// <summary>Scoperte e albero della ricerca: si guadagnano salendo di livello, si spendono in ordine, e tutto si ritrova riaprendo il gioco.</summary>
+/// <summary>Punti ricerca e albero della ricerca: si guadagnano salendo di livello, si spendono in ordine, e tutto si ritrova riaprendo il gioco.</summary>
 static class RicercaProva
 {
     static int male;
@@ -13,20 +13,20 @@ static class RicercaProva
     public static void Run()
     {
         var g = new Game(3, null, () => 0);
-        Dice("partita nuova: nessuna Scoperta, albero chiuso", g.study.points == 0 && g.study.ProblemOf("carpentiere", g.Player.level) == ResearchProblem.Closed);
+        Dice("partita nuova: nessun punto ricerca, albero chiuso", g.study.points == 0 && g.study.ProblemOf("carpentiere", g.Player.level) == ResearchProblem.Closed);
         g.GainXp(g.Player, Progress.XpToNext(1));
-        Dice("livello 2: ancora chiusa, nessuna Scoperta", g.Player.level == 2 && g.study.points == 0 && g.study.ProblemOf("carpentiere", 2) == ResearchProblem.Closed);
+        Dice("livello 2: ancora chiusa, nessun punto ricerca", g.Player.level == 2 && g.study.points == 0 && g.study.ProblemOf("carpentiere", 2) == ResearchProblem.Closed);
         var prima = Riapri(g); prima.study.points = 20; prima.study.reached = 2; prima = Riapri(prima);
         prima.GainXp(prima.Player, Progress.XpToNext(2));
         Dice("chi aveva già le 20 del livello 2 ne prende 30", prima.study.points == 50, $"{prima.study.points}");
         var aperta = Riapri(g); aperta.study.points = 30; aperta.study.reached = 2; aperta.study.levels["correzione"] = 1; aperta = Riapri(aperta);
         Dice("chi al livello 2 ha già studiato continua", aperta.study.ProblemOf("carpentiere", 2) != ResearchProblem.Closed);
         g.GainXp(g.Player, Progress.XpToNext(2));
-        Dice("livello 3: 50 Scoperte", g.Player.level == 3 && g.study.points == 50, $"{g.study.points}");
+        Dice("livello 3: 50 punti ricerca", g.Player.level == 3 && g.study.points == 50, $"{g.study.points}");
         Dice("si compra solo ciò che la nave permette", !g.Learn("scatto") && !g.Learn("inesistente") && g.study.points == 50);
         var tre = Riapri(g); foreach (var x in Research.All.Where(x => x.ShipLevel(1) <= 3).OrderBy(x => x.needs.Length)) tre.Learn(x.id);
         Dice("con 50 si fanno tutte quelle del livello 3", Research.All.Where(x => x.ShipLevel(1) <= 3).All(x => tre.study.Level(x.id) == 1), $"restano {tre.study.points}");
-        Dice("prima ricerca: 10 Scoperte in meno", g.Learn("carpentiere") && g.study.points == 40 && g.study.Level("carpentiere") == 1);
+        Dice("prima ricerca: 10 punti ricerca in meno", g.Learn("carpentiere") && g.study.points == 40 && g.study.Level("carpentiere") == 1);
         var r = Riapri(g);
         Dice("riaprendo il gioco si ritrova tutto, senza premi doppi", r.study.points == 40 && r.study.Level("carpentiere") == 1 && r.study.reached == 3);
         r.GainXp(r.Player, Progress.XpToNext(3) + Progress.XpToNext(4));
@@ -57,7 +57,7 @@ static class RicercaProva
         foreach (var livello in new[] { 5, 10, 15, 20 })
         {
             var tutto = Enumerable.Range(2, livello - 1).Sum(Study.Reward);
-            Console.WriteLine($"      nave al {livello}: {tutto} Scoperte in tutto; i primi livelli delle ricerche aperte costano {Research.All.Where(x => x.ShipLevel(1) <= livello).Sum(x => x.CostOf(1))}");
+            Console.WriteLine($"      nave al {livello}: {tutto} punti ricerca in tutto; i primi livelli delle ricerche aperte costano {Research.All.Where(x => x.ShipLevel(1) <= livello).Sum(x => x.CostOf(1))}");
         }
         Console.WriteLine(male == 0 ? "TUTTO BENE" : $"{male} COSE DA GUARDARE");
     }

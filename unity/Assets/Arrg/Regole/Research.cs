@@ -30,7 +30,7 @@ namespace Arrg.Regole
         public bool Endless => most == 0;
         public int ShipLevel(int level) => ship[Math.Min(level, ship.Length) - 1];
 
-        /// <summary>Quante Scoperte costa passare a questo livello.</summary>
+        /// <summary>Quanti punti ricerca costa passare a questo livello.</summary>
         public double CostOf(int level)
         {
             if (level <= costs.Length) return costs[level - 1];
@@ -53,10 +53,10 @@ namespace Arrg.Regole
 
     public enum ResearchProblem { None, Unknown, Closed, Done, Soon, Needs, Ship, Points }
 
-    /// <summary>Ciò che il giocatore ha studiato, e le Scoperte che gli restano.</summary>
+    /// <summary>Ciò che il giocatore ha studiato, e i punti ricerca che gli restano.</summary>
     public sealed partial class Study
     {
-        /// <summary>Scoperte da spendere.</summary>
+        /// <summary>Punti ricerca da spendere.</summary>
         public double points;
         /// <summary>Il livello più alto della nave già premiato: lo stesso livello non paga due volte.</summary>
         public int reached = 1;
@@ -66,13 +66,13 @@ namespace Arrg.Regole
         public Study Copy() => new Study { points = points, reached = reached, granted = granted, hounds = hounds, levels = new Dictionary<string, int>(levels) };
         public int Level(string id) => levels.TryGetValue(id, out var n) ? n : 0;
 
-        /// <summary>Scoperte per essere arrivati a un livello.</summary>
+        /// <summary>Punti ricerca per essere arrivati a un livello.</summary>
         public static double Reward(int level) => level < 2 ? 0 : 10.0 * level;
 
-        /// <summary>La nave è a questo livello: dà le Scoperte dei livelli non ancora premiati, e dice quante.</summary>
+        /// <summary>La nave è a questo livello: dà i punti ricerca dei livelli non ancora premiati, e dice quanti.</summary>
         public double Reach(int level)
         {
-            // Fino all'apertura non arriva niente: le Scoperte del livello 2 si danno insieme a quelle del 3.
+            // Fino all'apertura non arriva niente: i punti del livello 2 si danno insieme a quelli del 3.
             if (level < Research.OpensAt) return 0;
             var gained = 0.0;
             for (; reached < level; reached++) gained += Reward(reached + 1);

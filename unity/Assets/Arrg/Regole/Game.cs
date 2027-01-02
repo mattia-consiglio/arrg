@@ -92,7 +92,7 @@ namespace Arrg.Regole
         /// <summary>La versione delle regole delle isole con cui è nata questa partita.</summary>
         public readonly int isles;
 
-        /// <summary>La ricerca: Scoperte e albero.</summary>
+        /// <summary>La ricerca: punti ricerca e albero.</summary>
         public readonly Study study;
 
         /// <summary>Una partita appena cominciata, in un altro mondo, con le missioni di questa già fatte e i premi già presi.</summary>

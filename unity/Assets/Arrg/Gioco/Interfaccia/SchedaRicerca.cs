@@ -78,7 +78,7 @@ namespace Arrg.Gioco
             }
             if (ramo == Ramo.Fusioni || ramo == Ramo.Palle) righe.Insert(0, T("Queste ricerche arriveranno con i prossimi aggiornamenti: intanto puoi leggere che cosa faranno.", "nota"));
             var punti = gioco.study.points;
-            var foglio = Scheda("Ricerca", Chiudi, D("riga stretta scoperte", I("menu_research", 26), T($"{punti:0} {(punti == 1 ? "Scoperta" : "Scoperte")}")), schede, Tutti(righe));
+            var foglio = Scheda("Ricerca", Chiudi, D("riga stretta punti-ricerca", I("menu_research", 26), T($"{punti:0} {(punti == 1 ? "punto" : "punti")} ricerca")), schede, Tutti(righe));
             // Cambia ramo solo l'elenco: le linguette restano dove si sono fatte scorrere.
             foglio.figli[1].figli[1].Chiave("corpo ricerca " + ramo);
             // Con il dettaglio aperto il resto si scurisce: si capisce che il dettaglio sta sopra. Le altre ricerche si toccano ancora.
@@ -106,7 +106,7 @@ namespace Arrg.Gioco
 
         string Stato(Research r, ResearchProblem che)
         {
-            var costo = $"{r.CostOf(gioco.study.Level(r.id) + 1):0} Scoperte";
+            var costo = $"{r.CostOf(gioco.study.Level(r.id) + 1):0} punti";
             switch (che)
             {
                 case ResearchProblem.Done: return "Al massimo";
@@ -136,7 +136,7 @@ namespace Arrg.Gioco
                 : D("fatti", n > 0 ? D("fatto", T("Adesso", "piccolo"), T($"{Grande(Valore(r, n))}{(finita ? "" : "  " + Crescita(r, n))}")) : null,
                     finita ? null : D("fatto", T($"Al livello {n + 1}", "piccolo"), T(n > 0 ? Grande(Valore(r, n + 1)) : Piu(Grande(Valore(r, n + 1))))));
             var perche = che == ResearchProblem.Soon ? "Arriverà con un prossimo aggiornamento" 
-                : che == ResearchProblem.Points ? $"Ti {(manca == 1 ? "manca 1 Scoperta" : $"mancano {manca:0} Scoperte")}: arrivano quando la nave sale di livello" : null;
+                : che == ResearchProblem.Points ? $"Ti {(manca == 1 ? "manca 1 punto" : $"mancano {manca:0} punti")}: arrivano quando la nave sale di livello" : null;
             return D("dettaglio", D("pagina", Pergamena.Foglietto(),
                 D("riga", I(r.id, 48), D("nome", T(r.name, "titolo"), T(r.Endless ? n == 0 ? "Non ancora studiata, senza fine" : $"Livello {n}, senza fine" : n == 0 ? $"Non ancora studiata, {r.most} {(r.most == 1 ? "livello" : "livelli")}" : $"Livello {n} di {r.most}", "piccolo")), B("quadro", () => studiata = null, I("close", 22)).Guida("chiudi dettaglio")),
                 D("dettaglio-mezzo", Lista("corpo dettaglio-testo",
@@ -147,7 +147,7 @@ namespace Arrg.Gioco
                     r.id == "inseguimento" && n > 0 ? Casella("Insegui chi scappa", gioco.study.hounds ? "Acceso: la nave va da sola" : "Spento: decidi tu con Rincorri", gioco.study.hounds, x => gioco.study.hounds = x) : null).Chiave("testo" + r.id).Vivo(Pergamena.BarraFissa), Disegno("pagina-sfuma", Pergamena.Sfuma).Vivo(Pergamena.Continua)),
                 perche == null ? null : T(perche, che == ResearchProblem.Points ? "nota male" : "nota"),
                 finita ? T("Studiata fino in fondo", "nota bene centrato") : che == ResearchProblem.Soon ? null
-                    : B("fuoco studia", () => { if (gioco.Learn(r.id)) partita.suoni.Premio(); }, T(n == 0 ? "Studia" : $"Passa al livello {n + 1}"), T($"{costo:0} Scoperte", "costo")).Spento(che != ResearchProblem.None).Guida("studia"))).Chiave("dettaglio" + r.id);
+                    : B("fuoco studia", () => { if (gioco.Learn(r.id)) partita.suoni.Premio(); }, T(n == 0 ? "Studia" : $"Passa al livello {n + 1}"), T($"{costo:0} punti", "costo")).Spento(che != ResearchProblem.None).Guida("studia"))).Chiave("dettaglio" + r.id);
         }
 
         /// <summary>Un requisito: dice se c'è già, e toccandolo porta a quella ricerca.</summary>
