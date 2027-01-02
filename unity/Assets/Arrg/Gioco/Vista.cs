@@ -23,7 +23,7 @@ namespace Arrg.Gioco
         public float altezza = 46;
         public bool segue = true, trascina, mappa;
         public int? guardata;
-        /// <summary>Parte dello schermo coperta da un pannello, in pixel: a sinistra o in basso.</summary>
+        /// <summary>Parte dello schermo coperta da un pannello, in pixel: a destra o in basso. La mappa si centra in ciò che resta libero.</summary>
         public Vector2 coperto;
         /// <summary>Senza, la visuale resta dove la si è trascinata.</summary>
         public bool centra = true;
@@ -322,7 +322,7 @@ namespace Arrg.Gioco
             scosta = Vector2.Lerp(scosta, coperto, Posto.Passo(dt, 8));
             float metro = Campo / Alta;
             var guarda = new Pt(
-                Mathf.Lerp((float)centro.x, (float)mappaCentro.x - scosta.x / 2 * metro, t) + Mathf.Sin(ora * 33) * salto,
+                Mathf.Lerp((float)centro.x, (float)mappaCentro.x + scosta.x / 2 * metro, t) + Mathf.Sin(ora * 33) * salto,
                 Mathf.Lerp((float)centro.z, (float)mappaCentro.z + scosta.y / 2 * metro, t) + Mathf.Sin(ora * 41 + 1) * salto);
             var lontano = 60 + Campo;
             var verso = new Vector3(-Mathf.Sin(giro) * Mathf.Cos(pendenza), Mathf.Sin(pendenza), Mathf.Cos(giro) * Mathf.Cos(pendenza));

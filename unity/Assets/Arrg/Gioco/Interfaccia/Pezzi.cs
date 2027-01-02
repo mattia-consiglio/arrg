@@ -37,6 +37,8 @@ namespace Arrg.Gioco
             return migliaia < 1000 ? migliaia.ToString("0.#", Italiano) + "K" : (taglia(n / 100000) / 10).ToString("#,0.#", Italiano) + "M";
         }
         /// <summary>Quanto sta in una stiva, che nelle prove può non finire mai.</summary>
+        /// <summary>Quanto c'è in stiva: finché ci sta, l'arrotondamento non deve mai mostrare più della capienza.</summary>
+        public static string Carico(double usato, double stiva) => $"{(usato <= stiva + 1e-6 ? Math.Min(Math.Round(usato), Math.Floor(stiva + 1e-6)) : Math.Round(usato)):0}";
         public static string Capienza(double stiva) => stiva >= Data.EndlessHold ? "∞" : Intero(stiva);
         public static string Orologio(double secondi) { var s = (int)Math.Round(secondi); return $"{s / 60}:{s % 60:00}"; }
         public static string Elencati(IReadOnlyList<string> p) => p.Count < 2 ? string.Concat(p) : string.Join(", ", p.Take(p.Count - 1)) + " e " + p[p.Count - 1];

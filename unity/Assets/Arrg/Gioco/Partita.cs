@@ -375,10 +375,16 @@ namespace Arrg.Gioco
             var porto = gioco.world.PortBy(io.dockPort);
             var tappe = porto == null ? io.path : io.path.Append(Quay.BerthAt(gioco.world.islands, porto, io)).ToList();
             var n = 0;
+            // Sulla mappa ogni trattino ha un bordo scuro, come nelle rotte dei mercantili: sulle nuvole chiare il bianco da solo sparisce.
+            void Punto(Pt p)
+            {
+                if (vista.Mappa > .4f) segni.Trattino(p, grande * 1.55f, Ombra, .19f);
+                segni.Trattino(p, grande, colore, .24f);
+            }
             foreach (var a in tappe)
             {
                 var lungo = M.Distance(da, a);
-                for (; resto < lungo && n++ < 400; resto += ogni) segni.Trattino(new Pt(da.x + (a.x - da.x) * resto / lungo, da.z + (a.z - da.z) * resto / lungo), grande, colore);
+                for (; resto < lungo && n++ < 400; resto += ogni) Punto(new Pt(da.x + (a.x - da.x) * resto / lungo, da.z + (a.z - da.z) * resto / lungo));
                 resto -= lungo;
                 da = a;
             }

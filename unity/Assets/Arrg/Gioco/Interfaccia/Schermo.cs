@@ -216,6 +216,11 @@ namespace Arrg.Gioco
             }
             Cerca(sotto);
             Cerca(indietro);
+            // Quando si guarda una rotta, la mappa deve sapere quanto ne copre la scheda.
+            var foglio = s.vista.mappa && s.InMostra != null ? sotto.Q(className: "scheda")?.worldBound ?? default : default;
+            var prima = s.vista.coperto;
+            s.vista.coperto = !(foglio.width > 0) || !(foglio.height > 0) ? default : foglio.width > larga * .8f ? new Vector2(0, (alta - foglio.yMin + 30) * scala) : new Vector2((larga - foglio.xMin) * scala, 0);
+            if (prima == default && s.vista.coperto != default) s.Inquadra();
             if (Basso && Scontro) s.vista.occupati.Add(new Rect(344 * scala, 0, (larga - 344 - 62) * scala, 46 * scala));
             // "Cerca" compare solo quando la mappa è già aperta: il suo posto si tiene da prima.
             if (s.vista.mappa) return;
@@ -321,7 +326,7 @@ namespace Arrg.Gioco
             return D("stato", B("blocca foglio", () => Apri(Pannello.Nave),
                 D("riga", T("Liv " + n.level, "livello"), D("cresce", Barra(vita / st.maxHp, $"{vita:0}/{st.maxHp:0}", "", "life"), Barra(n.xp / Progress.XpToNext(n.level), $"XP {Math.Floor(n.xp):0}/{Progress.XpToNext(n.level):0}", "esperienza"))),
                 D("riga numeri", B("tocca-oro", () => spese = true, I("gold", 20), T(Soldi(n.gold))).Guida("conto oro"), Dato("attack", $"{Data.AttackOf(st):0}").Guida("conto attacco"), Dato("mood", $"{Math.Round(n.mood):0}%", n.mood < 50 ? "male" : "")),
-                D("riga numeri", Tutti(Data.Supplies.Select(id => Dato(Ic(id), $"{Progress.UnitsOf(n.cargo, id):0}", n.cargo[id] <= 2 ? "male" : ""))), Dato("hold", $"{carico:0}/{Capienza(st.hold)}").Guida("conto stiva")),
+                D("riga numeri", Tutti(Data.Supplies.Select(id => Dato(Ic(id), $"{Progress.UnitsOf(n.cargo, id):0}", n.cargo[id] <= 2 ? "male" : ""))), Dato("hold", $"{Carico(carico, st.hold)}/{Capienza(st.hold)}").Guida("conto stiva")),
                 Stiva(n.cargo, st.hold), viaggio),
                 aperto == Pannello.Niente ? D("riga presto", Presto()) : null);
         }

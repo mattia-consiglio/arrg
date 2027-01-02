@@ -291,11 +291,12 @@ namespace Arrg.Gioco
             Inquadra();
         }
         /// <summary>Inquadra i porti tra cui scegliere, e la rotta con le sue deviazioni.</summary>
-        void Inquadra()
+        internal void Inquadra()
         {
             var r = InMostra;
             if (r == null) return;
-            var punti = gioco.fleet.Plan(r).legs.SelectMany(l => l).Concat(gioco.OwnPorts.Select(p => p.dock)).ToList();
+            // Una rotta già fatta si guarda da vicino; finché manca una tappa servono anche i porti tra cui scegliere.
+            var punti = gioco.fleet.Plan(r).legs.SelectMany(l => l).Concat(r.stops.Count > 1 ? Enumerable.Empty<Pt>() : gioco.OwnPorts.Select(p => p.dock)).ToList();
             if (punti.Count == 0) return;
             double x0 = punti.Min(p => p.x), x1 = punti.Max(p => p.x), z0 = punti.Min(p => p.z), z1 = punti.Max(p => p.z);
             float libero = Mathf.Max(200, Screen.width - vista.coperto.x), alto = Mathf.Max(200, Screen.height - vista.coperto.y);

@@ -219,7 +219,7 @@ namespace Arrg.Gioco
                 ora[g] = Math.Max(-Progress.UnitsOf(io.cargo, g), Math.Min(Progress.MostOf(g, io, ora, p, inMagazzino), quanto));
             }
             var troppa = DaVendere(io, t);
-            if (!inMagazzino) yield return D("riga", I("hold", 26), Stiva(io.cargo, stiva, t), T($"{Progress.UsedAfter(io.cargo, t):0}/{Capienza(stiva)}"));
+            if (!inMagazzino) yield return D("riga", I("hold", 26), Stiva(io.cargo, stiva, t), T($"{Carico(Progress.UsedAfter(io.cargo, t), stiva)}/{Capienza(stiva)}"));
             else
             {
                 var compra = new Goods();
@@ -338,7 +338,7 @@ namespace Arrg.Gioco
                 var bordo = Progress.BuysHere(p, g) ? Math.Min(Progress.UnitsOf(io.cargo, g), Math.Max(0, posto)) : 0;
                 ora[g] = Math.Max(-bordo, Math.Min(Progress.MostOf(g, io, ora, p), quanto));
             }
-            yield return D("riga", I("hold", 26), Stiva(io.cargo, stiva, t), T($"{Progress.UsedAfter(io.cargo, t):0}/{Capienza(stiva)}"));
+            yield return D("riga", I("hold", 26), Stiva(io.cargo, stiva, t), T($"{Carico(Progress.UsedAfter(io.cargo, t), stiva)}/{Capienza(stiva)}"));
             yield return T("Porto nemico: rispetto al prezzo normale compri più caro e vendi a meno. Finché resti al molo nessuno ti attacca.", "nota");
             yield return T("Vendono", "capo");
             yield return Partite(p, t);
@@ -393,7 +393,7 @@ namespace Arrg.Gioco
                 if (o != null) { si.Add(o.good); foreach (var f in o.from) si.Add(f.good); }
             yield return T("La merce del porto è già tua: si carica e si scarica gratis.", "nota");
             yield return D("riga", I("store", 28), Nome("Nel porto", $"{Math.Floor(usato):0} di {grande:0}{(pieno ? ", pieno" : "")}").Classe("stretto"), Stiva(p.stock, grande));
-            yield return D("riga", I("ship", 28), Nome("Sulla tua nave", $"{carico:0} di {Capienza(stiva)}{(nave ? ", piena" : "")}").Classe("stretto"), Stiva(io.cargo, stiva));
+            yield return D("riga", I("ship", 28), Nome("Sulla tua nave", $"{Carico(carico, stiva)} di {Capienza(stiva)}{(nave ? ", piena" : "")}").Classe("stretto"), Stiva(io.cargo, stiva));
             foreach (var g in Data.AllGoods.Where(g => p.stock[g] >= 1 || io.cargo[g] > 0 || si.Contains(g)))
             {
                 var bordo = Progress.UnitsOf(io.cargo, g);

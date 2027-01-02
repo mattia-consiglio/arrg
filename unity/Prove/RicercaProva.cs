@@ -237,6 +237,14 @@ static class RicercaProva
         var tutto = casa.stock[Good.Ball] + casa.stock[Good.Food] + casa.stock[Good.Water]; var va1 = rf.Restock(); var io = rf.Player.cargo;
         Dice("arriva in stiva ciò che esce dal magazzino", va1 && io[Good.Ball] > 0 && io[Good.Food] == 3 && io[Good.Water] > 0 && Math.Abs(tutto - casa.stock[Good.Ball] - casa.stock[Good.Food] - casa.stock[Good.Water] - io[Good.Ball] - io[Good.Food] - io[Good.Water]) < 1e-6 && Progress.CargoUsed(io) <= S(rf).hold, $"{io[Good.Ball]} palle, {io[Good.Food]} cibo, {io[Good.Water]} acqua");
         Dice("poi aspetta 10 minuti, anche riaprendo", !rf.Restock() && rf.study.restock == 600 && Riapri(rf).study.restock == 600);
+        foreach (var manca in new[] { 0, 1, 2 })
+        {
+            var ri = Fuori(Con(20, ("rifornimento", 1))); foreach (var b in Data.AllGoods) { ri.Player.cargo[b] = 0; foreach (var q in ri.OwnPorts) q.stock[b] = 1000; }
+            if (manca == 1) ri.Player.cargo[Good.Plank] = Data.StatsFor(ri.Player).hold * .6 / Data.Of(Good.Plank).size;
+            if (manca == 2) foreach (var q in ri.OwnPorts) q.stock[Good.Food] = q.stock[Good.Rum] = q.stock[Good.Ball] = 0;
+            ri.Restock(); var c = ri.Player.cargo; var stiva = Data.StatsFor(ri.Player).hold;
+            Dice($"il rifornimento non riempie la stiva di una merce sola ({manca})", Progress.CargoUsed(c) <= stiva + 1e-6 && (manca == 2 ? c[Good.Water] > 0 && Progress.CargoUsed(c) < stiva * .5 : c[Good.Ball] > 0 && c[Good.Food] > 0 && c[Good.Water] > 0 && c[Good.Rum] > 0), $"palle {c[Good.Ball]}, cibo {c[Good.Food]}, acqua {c[Good.Water]}, rum {c[Good.Rum]}, stiva {Progress.CargoUsed(c):0.0}/{stiva}");
+        }
         var vuoto = Fuori(Con(20, ("rifornimento", 1))); foreach (var b in Data.AllGoods) vuoto.OwnPorts[0].stock[b] = 0; Dice("a magazzino vuoto il pulsante non si consuma", !vuoto.Restock() && vuoto.study.restock == 0);
 
         // Nebbia: gli incontri dei mercantili.

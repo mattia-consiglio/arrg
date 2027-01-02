@@ -88,7 +88,7 @@ namespace Arrg.Gioco
                 D("riga a-capo", I("trader", 36).Guida("nave" + r.shipId), Nome(nave == null && guasta == null ? "Mercantile" : $"Mercantile Liv {(nave ?? guasta).level}", StatoRotta(r)),
                     nave == null ? null : Dato("life", $"{Math.Ceiling(nave.hp):0}/{st.maxHp:0}"), gira ? Rischio(piano, Contrabbando(r)) : null, Dato("gold", $"{Segno(r.earned)} finora")),
                 gira ? D("riga viaggio", D("cresce", T(string.Join(" ► ", r.stops.Select(t => s.NomePorto(t.portId))), "forte"), Racconto(r.stops)), Mappina(r, piano)) : null,
-                nave == null ? null : D("riga a-capo", Dato("hold", $"{Progress.CargoUsed(nave.cargo):0}/{Capienza(st.hold)}"), Tutti(merci.Select(g => Dato(Ic(g), $"{Progress.UnitsOf(nave.cargo, g):0} {Piccolo(g)}"))),
+                nave == null ? null : D("riga a-capo", Dato("hold", $"{Carico(Progress.CargoUsed(nave.cargo), st.hold)}/{Capienza(st.hold)}"), Tutti(merci.Select(g => Dato(Ic(g), $"{Progress.UnitsOf(nave.cargo, g):0} {Piccolo(g)}"))),
                     nave.gold > 0 ? Dato("gold", $"{Soldi(nave.gold)}, tuo all'arrivo a {s.NomePorto(r.stops[0].portId)}") : null, merci.Count == 0 && nave.gold <= 0 ? T("Stiva vuota", "piccolo") : null),
                 D("riga a-capo azioni", r.selling ? null : Bottone("map", gira ? "Modifica rotta" : "Scegli la rotta", () => ApriRotta(r.id), !gira),
                     guasta != null ? null : nave == null ? Bottone("close", "Elimina rotta", () => { gioco.DropRoute(r.id); partita.Salva(); }) : Bottone("center", "Mostra", () => { s.Guarda(nave.id); Chiudi(); }),

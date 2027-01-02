@@ -76,7 +76,7 @@ namespace Arrg.Gioco
                 if (prima != null) righe.Add(D(r.needs.Any(n => n.id == prima.id) ? scelta == r || scelta == prima ? "filo-ricerca acceso-filo" : "filo-ricerca" : "filo-ricerca vuoto").Chiave("filo" + r.id));
                 righe.Add(Ricercabile(r, scelta));
             }
-            if (ramo == Ramo.Fusioni || ramo == Ramo.Palle) righe.Insert(0, T("Queste ricerche arriveranno con i prossimi aggiornamenti: intanto puoi leggere che cosa faranno.", "nota"));
+            if (qui.Any(r => gioco.study.ProblemOf(r.id, int.MaxValue) == ResearchProblem.Soon)) righe.Insert(0, T("Le ricerche segnate «In arrivo» si potranno studiare con i prossimi aggiornamenti: intanto puoi leggere che cosa faranno.", "nota"));
             var punti = gioco.study.points;
             var foglio = Scheda("Ricerca", Chiudi, D("riga stretta punti-ricerca", I("menu_research", 26), T($"{punti:0} {(punti == 1 ? "punto" : "punti")} ricerca")), schede, Tutti(righe));
             // Cambia ramo solo l'elenco: le linguette restano dove si sono fatte scorrere.

@@ -93,18 +93,21 @@ namespace Arrg.Regole
             if (player != null) foreach (var port in OwnPorts) if (near == null || M.Distance(port.dock, player) < M.Distance(near.dock, player)) near = port;
             if (near == null) return (null, got);
             var space = Data.StatsFor(player).hold - Progress.CargoUsed(player.cargo);
-            void Take(Good id, double wanted)
+            void Take(Good id, double wanted, double most)
             {
                 var size = Data.Of(id).size;
-                var n = Math.Floor(Math.Min(Math.Min(wanted, near.stock[id]), space / size));
+                wanted = Math.Min(wanted, most / size);
+                var n = Math.Floor(Math.Min(Math.Min(wanted, near.stock[id]), space / size) + 1e-9);
                 if (n <= 0) return;
                 got[id] += n;
                 space -= n * size;
             }
-            // Prima le palle: senza non ci si difende.
+            // Prima le palle, ma al massimo in metà del posto libero; il resto si divide in parti uguali tra cibo, acqua e rum: nessuna merce riempie la stiva da sola.
+            var half = space / 2;
             var balls = Ammo.BallsFor(player, player.quota ?? Ammo.Quota) - Ammo.In(player.cargo);
-            foreach (var kind in Ammo.Kinds) Take(kind, balls - Ammo.In(got));
-            foreach (var id in Data.Supplies) Take(id, Math.Ceiling(Progress.SupplyUse(player.level, id) * RestockMinutes - player.cargo[id]));
+            foreach (var kind in Ammo.Kinds) Take(kind, balls - Ammo.In(got), half - Progress.CargoUsed(got));
+            var each = Math.Max(0, space) / Data.Supplies.Length;
+            foreach (var id in Data.Supplies) Take(id, Math.Ceiling(Progress.SupplyUse(player.level, id) * RestockMinutes - player.cargo[id]), each);
             return (near, got);
         }
 

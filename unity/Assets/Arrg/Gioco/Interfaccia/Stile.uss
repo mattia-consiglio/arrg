@@ -269,7 +269,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .trovato .cartello-nome { min-width: 28px; height: 28px; border-radius: 14px; background-color: var(--rosso); border-width: 2px; border-color: #fff1c9; }
 .trovato.preso .cartello-nome { background-color: var(--oro); color: var(--inchiostro); -unity-text-outline-width: 0; }
 .danno { position: absolute; left: 0; top: 0; font-size: 23px; -unity-font-style: bold; -unity-text-outline-width: 1px; -unity-text-outline-color: #140c06; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95); color: #ffe27a; }
-.danno.preso { color: #ffa08c; }
+.danno.preso { color: #ffffff; -unity-text-outline-width: 2px; -unity-text-outline-color: #a5160a; }
 .danno.critico { font-size: 32px; color: #ffb02e; }
 .danno.enorme { font-size: 44px; color: #ff7a1a; }
 .maniglia { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; align-items: center; justify-content: center; }

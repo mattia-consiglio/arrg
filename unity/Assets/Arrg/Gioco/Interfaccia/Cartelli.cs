@@ -17,7 +17,7 @@ namespace Arrg.Gioco
         const float Affollata = .27f, Minuscola = 30;
 
         sealed class Cartello { public VisualElement tutto, targa, piede, testa, icone, vita; public Label nome, sotto; public string classi = ""; public bool usato, giu; public Vector2 scarto; public float campo; }
-        sealed class Danno { public Label scritta; public int nave; public double quanto; public Pt dove; public bool mio, critico, enorme; public float eta, lato; }
+        sealed class Danno { public Label scritta; public int nave; public double quanto; public Pt dove; public bool mio, critico, enorme; public float eta, lato, su, spinta; }
         readonly Dictionary<string, Cartello> cartelli = new Dictionary<string, Cartello>();
         readonly List<Danno> danni = new List<Danno>();
         readonly Partita partita;
@@ -585,7 +585,9 @@ namespace Arrg.Gioco
                 if (!mio) l.AddToClassList("preso");
                 if (e.critical) l.AddToClassList(e.super ? "enorme" : "critico");
                 strato.Add(l);
-                danni.Add(d = new Danno { scritta = l, nave = e.shipId, mio = mio, dove = gioco.world.ShipBy(e.shipId).At, critico = e.critical, enorme = e.super, lato = UnityEngine.Random.Range(-26f, 26) });
+                // I numeri di prima salgono per fargli posto: uno sopra l'altro non si leggerebbero.
+                foreach (var x in danni) if (x.nave == e.shipId) x.spinta += e.super ? 50 : e.critical ? 38 : 28;
+                danni.Add(d = new Danno { scritta = l, nave = e.shipId, mio = mio, dove = gioco.world.ShipBy(e.shipId).At, critico = e.critical, enorme = e.super, lato = UnityEngine.Random.Range(-10f, 10) });
             }
             d.quanto += e.damage;
             d.scritta.text = d.quanto < .5 ? "" : $"−{Math.Round(d.quanto)}{(d.critico ? "!" : "")}";
@@ -597,12 +599,13 @@ namespace Arrg.Gioco
             {
                 var d = danni[i];
                 d.eta += Time.unscaledDeltaTime;
+                d.su = Mathf.Lerp(d.su, d.spinta, Posto.Passo(Time.unscaledDeltaTime, 18));
                 var n = gioco.world.ShipBy(d.nave);
                 if (d.eta > 1.4f) { d.scritta.RemoveFromHierarchy(); danni.RemoveAt(i); continue; }
                 // Il colpo che affonda si legge anche dopo che la nave è sparita.
                 if (n != null) d.dove = n.At;
                 var p = Sul(d.dove, 4);
-                d.scritta.style.translate = new Translate(p.x + d.lato, p.y - 50 * Mathf.Sqrt(d.eta));
+                d.scritta.style.translate = new Translate(p.x + d.lato, p.y - 50 * Mathf.Sqrt(d.eta) - d.su);
                 // Un critico arriva di colpo più grande, poi si assesta.
                 if (d.critico) d.scritta.style.scale = new Scale(Vector3.one * (1 + .5f * Mathf.Clamp01(1 - d.eta / .18f)));
                 d.scritta.style.opacity = Mathf.Clamp01((1.4f - d.eta) * 3);
