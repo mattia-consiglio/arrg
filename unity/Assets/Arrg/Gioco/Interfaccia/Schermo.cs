@@ -278,7 +278,7 @@ namespace Arrg.Gioco
                 aperto == Pannello.Ricerca ? SchedaRicerca() : null,
                 aperto == Pannello.Missioni ? SchedaMissioni() : null,
                 aperto == Pannello.Munizioni ? SchedaMunizioni() : null,
-                festa == null && s.dialogo == null && aperto != Pannello.Niente && s.messaggio != null ? D("messaggi sul-menu", T(s.messaggio, "messaggio")) : null,
+                festa == null && s.dialogo == null && aperto != Pannello.Niente && s.messaggio != null && !s.messaggioMinore ? D("messaggi sul-menu", T(s.messaggio, "messaggio")) : null,
                 s.manca != null ? Manca() : spese ? Spese() : null,
                 s.livelloNuovo != null && aperto == Pannello.Niente ? NuovoLivello(s.livelloNuovo.Value) : null,
                 festa != null ? Festa(festa) : null,

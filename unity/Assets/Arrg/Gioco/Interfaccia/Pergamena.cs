@@ -42,6 +42,13 @@ namespace Arrg.Gioco
         static void Fermo(VisualElement e) { }
 
         /// <summary>La barra di scorrimento si vede solo mentre si scorre.</summary>
+        /// <summary>In un riquadro basso la barra resta: una riga nascosta sotto il bordo altrimenti non si indovina.</summary>
+        internal static void BarraFissa(VisualElement e)
+        {
+            if (!(e is ScrollView l)) return;
+            var nuovo = l.contentContainer.layout.height - l.contentViewport.layout.height > 1 ? 1 : 0;
+            if (l.verticalScroller.style.opacity.keyword != StyleKeyword.Undefined || l.verticalScroller.style.opacity.value != nuovo) l.verticalScroller.style.opacity = nuovo;
+        }
         internal static void Barra(VisualElement e)
         {
             if (!(e is ScrollView l)) return;
@@ -55,7 +62,7 @@ namespace Arrg.Gioco
         }
 
         /// <summary>In fondo le righe sfumano finché c'è altro da leggere.</summary>
-        static void Continua(VisualElement e)
+        internal static void Continua(VisualElement e)
         {
             if (!(e.parent?.Q<ScrollView>(className: "corpo") is ScrollView l)) return;
             var resta = l.contentContainer.layout.height - l.contentViewport.layout.height;
@@ -143,7 +150,7 @@ namespace Arrg.Gioco
         }
 
         /// <summary>Una striscia della stessa carta, nello stesso punto, che da niente diventa piena.</summary>
-        static void Sfuma(MeshGenerationContext x)
+        internal static void Sfuma(MeshGenerationContext x)
         {
             var e = x.visualElement;
             float w = e.contentRect.width, h = e.contentRect.height;

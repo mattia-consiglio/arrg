@@ -108,7 +108,17 @@ namespace Arrg.Gioco
                     {
                         s.verticalScrollerVisibility = ScrollerVisibility.Hidden;
                         // La voce scelta si vede sempre, anche quando non ci stanno tutte.
-                        s.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => { if (s.Q(className: "acceso") is VisualElement scelta) s.ScrollTo(scelta); });
+                        // E di quella accanto ne spunta un pezzo: si capisce che ce ne sono altre.
+                        VisualElement mostrata = null;
+                        void Mostra()
+                        {
+                            if (!(s.Q(className: "acceso") is VisualElement scelta) || float.IsNaN(scelta.layout.width) || scelta.parent != s.contentContainer) return;
+                            mostrata = scelta;
+                            float largo = s.contentViewport.layout.width, x = s.scrollOffset.x;
+                            s.scrollOffset = new Vector2(Mathf.Clamp(Mathf.Min(Mathf.Max(x, scelta.layout.xMax + 34 - largo), scelta.layout.xMin - 34), 0, Mathf.Max(0, s.contentContainer.layout.width - largo)), 0);
+                        }
+                        s.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => Mostra());
+                        s.schedule.Execute(() => { if (s.Q(className: "acceso") != mostrata) Mostra(); }).Every(60);
                     }
                     // Finché l'elenco scivola, il primo tocco serve solo a fermarlo e il pulsante non lo sente: mezzo secondo dopo aver tolto il dito sta fermo.
                     IVisualElementScheduledItem basta = null;

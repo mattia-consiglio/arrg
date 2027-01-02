@@ -699,3 +699,6 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .dettaglio .studia > Label { font-size: 17px; }
 .dettaglio > .pagina { margin: 0; padding: 16px 18px 14px 18px; }
 .basso .dettaglio > .pagina { padding: 11px 16px 10px 16px; }
+.dettaglio-mezzo { flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
+.dettaglio-mezzo > .pagina-sfuma { left: -6px; right: -6px; bottom: 0; }
+.pagina .serve > .vai { border-width: 1px; border-color: #8a5a2c; border-radius: 7px; padding: 3px 10px; background-color: rgba(255, 246, 220, 0.75); color: #5a2c10; }

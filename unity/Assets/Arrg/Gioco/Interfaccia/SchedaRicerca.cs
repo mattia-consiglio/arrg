@@ -78,7 +78,9 @@ namespace Arrg.Gioco
             }
             if (ramo == Ramo.Fusioni || ramo == Ramo.Palle) righe.Insert(0, T("Queste ricerche arriveranno con i prossimi aggiornamenti: intanto puoi leggere che cosa faranno.", "nota"));
             var punti = gioco.study.points;
-            var foglio = Scheda("Ricerca", Chiudi, D("riga stretta scoperte", I("menu_research", 26), T($"{punti:0} {(punti == 1 ? "Scoperta" : "Scoperte")}")), schede, Tutti(righe)).Chiave("ricerca" + ramo);
+            var foglio = Scheda("Ricerca", Chiudi, D("riga stretta scoperte", I("menu_research", 26), T($"{punti:0} {(punti == 1 ? "Scoperta" : "Scoperte")}")), schede, Tutti(righe));
+            // Cambia ramo solo l'elenco: le linguette restano dove si sono fatte scorrere.
+            foglio.figli[1].figli[1].Chiave("corpo ricerca " + ramo);
             // L'elenco e il dettaglio stanno affiancati, o uno sopra l'altro in verticale.
             foglio.figli = new[] { foglio.figli[0], D("affianco", foglio.figli[1], scelta == null ? null : Dettaglio(scelta)) };
             return foglio;
@@ -92,8 +94,8 @@ namespace Arrg.Gioco
             var grigia = n == 0 && che != ResearchProblem.None && che != ResearchProblem.Points;
             return B("voce ricerca" + (scelta == r ? " aperta" : legata ? " legata" : ""), () => { studiata = studiata == r.id ? null : r.id; if (studiata != null) InVista("ricerca " + r.id); },
                 I(r.id, 42).Classe("spenta", grigia),
-                D("nome", T(r.name), T(Grande(Valore(r, Math.Max(1, n))) + (n > 0 && che != ResearchProblem.Done ? "  " + Crescita(r, n) : ""), "piccolo"),
-                    legata ? T(scelta.needs.Any(x => x.id == r.id) ? $"Serve a {scelta.name}" : $"Si apre con {scelta.name}", "legame-ricerca") : null,
+                D("nome", T(r.name), T(Nuovo(Grande(Valore(r, Math.Max(1, n))), n == 0 && che != ResearchProblem.Soon) + (n > 0 && che != ResearchProblem.Done ? "  " + Crescita(r, n) : ""), "piccolo"),
+                    legata && !SoloLei(r, scelta) ? T(scelta.needs.Any(x => x.id == r.id) ? $"Serve a {scelta.name}" : $"Si apre con {scelta.name}", "legame-ricerca") : null,
                     D("riga stretta livelli", Livelli(r, n), T(Stato(r, che), che == ResearchProblem.None ? "piccolo bene" : "piccolo")))).Guida("ricerca " + r.id).Chiave(r.id);
         }
 
@@ -112,6 +114,10 @@ namespace Arrg.Gioco
                 default: return costo;
             }
         }
+        /// <summary>In verde ciò che si avrebbe studiandola: non si confonde con ciò che la nave sa già fare.</summary>
+        static string Nuovo(string testo, bool daFare) => daFare ? Piu(testo) : testo;
+        /// <summary>Manca solo la ricerca scelta: lo dice già la riga dello stato.</summary>
+        bool SoloLei(Research r, Research scelta) => Mancanti(r) is var m && m.Count == 1 && m[0].id == scelta.id && gioco.study.ProblemOf(r.id, Nave.level) == ResearchProblem.Needs;
         List<(string id, int level)> Mancanti(Research r) => r.needs.Where(x => !gioco.study.Has(x)).ToList();
 
         /// <summary>La descrizione intera, ciò che si ha e ciò che si avrà, che cosa serve e quanto costa.</summary>
@@ -131,12 +137,12 @@ namespace Arrg.Gioco
                 : che == ResearchProblem.Points ? $"Ti {(manca == 1 ? "manca 1 Scoperta" : $"mancano {manca:0} Scoperte")}: arrivano quando la nave sale di livello" : null;
             return D("dettaglio", D("pagina", Pergamena.Foglietto(),
                 D("riga", I(r.id, 48), D("nome", T(r.name, "titolo"), T(r.Endless ? n == 0 ? "Non ancora studiata, senza fine" : $"Livello {n}, senza fine" : n == 0 ? $"Non ancora studiata, {r.most} {(r.most == 1 ? "livello" : "livelli")}" : $"Livello {n} di {r.most}", "piccolo")), B("quadro", () => studiata = null, I("close", 22)).Guida("chiudi dettaglio")),
-                Lista("corpo dettaglio-testo",
+                D("dettaglio-mezzo", Lista("corpo dettaglio-testo",
                     T(r.text, "capoverso-ricerca"), numeri,
                     r.special == null ? null : T(r.Endless ? $"Ogni 5 livelli anche {r.special}" : $"Al livello {r.most} {char.ToLower(r.special[0])}{r.special.Substring(1)}", "nota"),
                     r.drawback == 0 ? null : T($"Ogni livello toglie {r.drawback.ToString("0.##", Italiano_)}{r.drawbackOf}{(n > 0 ? $". Adesso −{Math.Min(20, r.drawback * n).ToString("0.##", Italiano_)}%" : "")}", "nota male"),
                     D("fatti", r.needs.Select(x => Serve(x)).Append(finita || Nave.level >= r.ShipLevel(n + 1) ? null : D("voce serve", I("lock", 24), Nome($"Nave al livello {r.ShipLevel(n + 1)}", $"La tua è al {Nave.level}"))).ToArray()),
-                    r.id == "inseguimento" && n > 0 ? Casella("Insegui chi scappa", gioco.study.hounds ? "Acceso: la nave va da sola" : "Spento: decidi tu con Rincorri", gioco.study.hounds, x => gioco.study.hounds = x) : null).Chiave("testo" + r.id).Vivo(Pergamena.Barra),
+                    r.id == "inseguimento" && n > 0 ? Casella("Insegui chi scappa", gioco.study.hounds ? "Acceso: la nave va da sola" : "Spento: decidi tu con Rincorri", gioco.study.hounds, x => gioco.study.hounds = x) : null).Chiave("testo" + r.id).Vivo(Pergamena.BarraFissa), Disegno("pagina-sfuma", Pergamena.Sfuma).Vivo(Pergamena.Continua)),
                 perche == null ? null : T(perche, che == ResearchProblem.Points ? "nota male" : "nota"),
                 finita ? T("Studiata fino in fondo", "nota bene centrato") : che == ResearchProblem.Soon ? null
                     : B("fuoco studia", () => { if (gioco.Learn(r.id)) partita.suoni.Premio(); }, T(n == 0 ? "Studia" : $"Passa al livello {n + 1}"), T($"{costo:0} Scoperte", "costo")).Spento(che != ResearchProblem.None).Guida("studia"))).Chiave("dettaglio" + r.id);
@@ -156,7 +162,7 @@ namespace Arrg.Gioco
         {
             var fatte = Research.All.Where(r => Study.Works(r.id) && gioco.study.Level(r.id) > 0).ToList();
             if (fatte.Count == 0) yield return T(RicercaAperta ? "Niente di studiato, per ora." : $"La ricerca si apre con la nave al livello {Research.OpensAt}.", "nota");
-            else yield return D("fatti", fatte.Select(r => D("riga fatto", I(r.id, 24), Nome(r.name, Valore(r, gioco.study.Level(r.id))), T(r.most == 1 ? "" : $"Liv {gioco.study.Level(r.id)}", "bene"))).ToArray());
+            else yield return D("fatti", fatte.Select(r => D("riga fatto", I(r.id, 24), Nome(r.name, Grande(Valore(r, gioco.study.Level(r.id)))), T(r.most == 1 ? "" : $"Liv {gioco.study.Level(r.id)}", "bene"))).ToArray());
             if (RicercaAperta) yield return D("riga azioni", Bottone("menu_research", "Apri la ricerca", ApriRicerca).Guida("vai ricerca"));
         }
     }

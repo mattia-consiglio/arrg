@@ -101,7 +101,10 @@ namespace Arrg.Gioco
             var elenco = riga?.GetFirstAncestorOfType<UnityEngine.UIElements.ScrollView>();
             if (elenco == null) return;
             while (riga.parent != elenco.contentContainer && !riga.ClassListContains("voce") && !riga.ClassListContains("riquadro")) riga = riga.parent;
-            elenco.ScrollTo(riga);
+            // In fondo la pagina sfuma: la riga si ferma un po' più su, intera.
+            float alto = elenco.contentViewport.layout.height, y = elenco.scrollOffset.y;
+            y = UnityEngine.Mathf.Max(0, UnityEngine.Mathf.Min(UnityEngine.Mathf.Max(y, riga.layout.yMax + 30 - alto), riga.layout.yMin - 6));
+            elenco.scrollOffset = new UnityEngine.Vector2(0, y);
         }).StartingIn(120);
         /// <summary>Arrivati dove si doveva spendere si apre la scheda. Chi cambia rotta, o intanto apre altro, non viene disturbato.</summary>
         void SeguiSpesa()

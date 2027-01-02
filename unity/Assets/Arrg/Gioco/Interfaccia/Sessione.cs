@@ -55,11 +55,13 @@ namespace Arrg.Gioco
 
         // --- Messaggi ---
 
-        public void Dici(string testo, float secondi = 2.6f)
+        /// <summary>Un incasso di tutti i giorni: con un menu aperto non si mostra, coprirebbe ciò che si legge.</summary>
+        public bool messaggioMinore;
+        public void Dici(string testo, float secondi = 2.6f, bool minore = false)
         {
             // Un messaggio importante non viene coperto da quello dopo.
             if (messaggio != null && messaggioResta > 2.6f && secondi <= 2.6f) return;
-            (messaggio, messaggioResta) = (testo, secondi);
+            (messaggio, messaggioResta, messaggioMinore) = (testo, secondi, minore);
         }
 
         void Carica(string icona, string nome, double quanto, bool piena = false)
@@ -107,9 +109,9 @@ namespace Arrg.Gioco
                 case EventType.LevelUp: livelloNuovo = e.level; livelloResta = 8; if (e.level == Data.LearningLevel + 1) Racconta("finestra-livello-4", 0, true); if (e.level == Research.OpensAt) Racconta("finestra-livello-3", 0, true); break;
                 case EventType.Resurfaced: Dici($"{NomeDi(e.ship.category)} {(e.ship.category == Category.Ward ? "riemerso" : "riemersa")}: torna con te", 4); break;
                 case EventType.SafeWater: if (e.flag || gioco.Player?.path.Count > 0) Dici(e.flag ? "Zona sicura: qui nessuno ti attacca" : "Lasci la zona sicura"); break;
-                case EventType.Collected: Dici($"+{Pezzi.Soldi(e.gold)} oro dalla cassa del porto"); break;
+                case EventType.Collected: Dici($"+{Pezzi.Soldi(e.gold)} oro dalla cassa del porto", minore: true); break;
                 case EventType.Conquered: Dici($"Hai conquistato {e.port.name}!", 5); break;
-                case EventType.Sold: Dici(e.flag ? $"Raccolta arrivata a {NomePorto(e.portId)}: +{Pezzi.Soldi(e.gold)} oro, ora è tuo" : $"+{Pezzi.Soldi(e.gold)} oro da una rotta", e.flag ? 4 : 2.6f); break;
+                case EventType.Sold: Dici(e.flag ? $"Raccolta arrivata a {NomePorto(e.portId)}: +{Pezzi.Soldi(e.gold)} oro, ora è tuo" : $"+{Pezzi.Soldi(e.gold)} oro da una rotta", e.flag ? 4 : 2.6f, !e.flag); break;
                 case EventType.Built when e.flag: Dici($"Riparata da sola: {(e.category == Category.Cargo ? "mercantile" : NomeDi(e.category).ToLower())}, a {NomePorto(e.portId)}", 4); break;
                 case EventType.Built: Dici($"Il cantiere ha varato {(e.category == Category.Cargo ? "un mercantile" : NomeDi(e.category).ToLower())} per {NomePorto(e.portId)}", 4); break;
                 case EventType.SuspendedRoute: Dici("Mercantile abbattuto due volte di fila: la riparazione automatica è sospesa", 7); break;
