@@ -1,0 +1,26 @@
+# Cose che Unity rifà da solo
+/Library/
+/Temp/
+/Logs/
+/obj/
+/Build/
+/UserSettings/
+/MemoryCaptures/
+*.csproj
+!/Prove/Prove.csproj
+*.sln
+*.slnx
+# Modelli e immagini: li copia strumenti/copia.py, sono troppo pesanti per il repository
+/Assets/Modelli/
+/Assets/Modelli.meta
+/Assets/Immagini/
+/Assets/Immagini.meta
+/Assets/Generati/
+/Assets/Generati.meta
+/.utmp/
+# I suoni li registra strumenti/suoni/registra.mjs
+/Assets/Suoni/
+/Assets/Suoni.meta
+# I ritratti li importa strumenti/ritratti.py
+/Assets/Arrg/Trama/Resources/Ritratti/
+/Assets/Arrg/Trama/Resources/Ritratti.meta

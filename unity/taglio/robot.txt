@@ -1,0 +1,18 @@
+3,8  inizio: livello 1 oro 0 vita 102 compiute 0 riscosse 0 ora 0
+4,3  MISSIONE salpa «Prendi il largo»  livello 1 oro 0 vita 102 compiute 0 riscosse 0 ora 1
+4,3  salpa a 640,274
+4,8  mare: Tocca il mare a 883,646
+8,9  MISSIONE affonda «Affonda la tua prima nave»  livello 1 oro 0 vita 102 compiute 1 riscosse 0 ora 5
+9,4  riscuoti a 676,311
+10,3  strumento map a 1256,696
+10,8  cerca a 640,24
+11,3  Cosa.Navi a 1088,638
+11,7  livello 1 a 1030,562
+12,2  caccia a 1197,519
+23,6  MISSIONE bottino «Raccogli il bottino»  livello 1 oro 30 vita 60 compiute 2 riscosse 1 ora 20
+23,6  riscuoti a 676,311
+24,9  mare: Passa sopra i barili a 320,444
+28,6  MISSIONE porto «Torna in porto»  livello 1 oro 138 vita 60 compiute 3 riscosse 2 ora 25
+28,6  riscuoti a 676,311
+29,1  mare: Tocca il tuo porto a -463,-543
+64,2  fine: livello 1 oro 138 vita 96 compiute 3 riscosse 3 ora 61

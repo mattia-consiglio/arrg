@@ -1,0 +1,728 @@
+/* Aspetto delle schede: pergamena, inchiostro e oro. Le misure valgono quanto un punto dei telefoni. */
+:root {
+    -unity-font-definition: url("project://database/Assets/Generati/Carattere.asset");
+    -unity-text-generator: standard; /* il carattere è già tutto nel foglio: quello nuovo non lo accetta */
+    --inchiostro: #2a1a10; --carta: #f3e4c1; --carta-scura: #dcc693; --rosso: #b93a26; --oro: #f2c14e; --verde: #4f9d4b; --mare: #0a3550;
+}
+.strato { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+.icona { flex-shrink: 0; }
+Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); font-size: 14px; }
+.riga { flex-direction: row; align-items: center; }
+.riga > * { margin-right: 6px; }
+.intera { width: 100%; }
+.stretta > * { margin-right: 3px; }
+.a-capo { flex-wrap: wrap; }
+.colonna { flex-direction: column; }
+.centro { align-items: center; justify-content: center; }
+.cresce { flex-grow: 1; flex-shrink: 1; }
+.forte { -unity-font-style: bold; }
+.forte > Label { -unity-font-style: bold; }
+.piccolo, .piccolo > Label { font-size: 12px; color: #5a4430; }
+.nota { font-size: 13px; color: #5a4430; margin-top: 3px; margin-bottom: 3px; }
+.male, .male > Label { color: #a02c1c; -unity-font-style: bold; opacity: 1; }
+.bene, .bene > Label { color: #2f6e2c; -unity-font-style: bold; opacity: 1; }
+.titolo { font-size: 18px; -unity-font-style: bold; flex-grow: 1; flex-shrink: 1; }
+.titolone { font-size: 26px; -unity-font-style: bold; -unity-text-align: middle-center; }
+.capo { font-size: 15px; -unity-font-style: bold; margin-top: 10px; margin-bottom: 4px; color: #6b3416; }
+.nome { flex-grow: 1; flex-shrink: 1; min-width: 90px; }
+.nome > Label { -unity-font-style: bold; }
+.nome > .piccolo { -unity-font-style: normal; }
+.stretto { flex-grow: 0; }
+.nome.stretto { margin-left: 10px; }
+.quanti { min-width: 26px; -unity-text-align: middle-center; -unity-font-style: bold; }
+
+/* Pulsanti */
+.pulsante {
+    flex-direction: row; align-items: center; justify-content: center; min-height: 40px; padding: 4px 10px; margin: 3px; flex-shrink: 0;
+    background-color: #fff4d6; border-width: 1.5px; border-bottom-width: 3px; border-color: #8a5a2c; border-radius: 9px;
+    transition-property: scale, background-color; transition-duration: 80ms;
+}
+.pulsante > * { margin-right: 3px; margin-left: 3px; }
+.pulsante > Label { -unity-font-style: bold; }
+.pulsante:hover { background-color: #fffbea; }
+.pulsante:active { scale: 0.95; background-color: var(--oro); }
+.pulsante:disabled { opacity: 0.45; }
+.fuoco { background-color: var(--oro); border-color: #7a4a12; }
+.fuoco:hover { background-color: #ffd873; }
+.acceso { background-color: #6b3416; border-color: var(--inchiostro); }
+.acceso:hover { background-color: #7d4320; }
+.acceso Label { color: #fff1c9; }
+.quadro { width: 44px; height: 44px; padding: 0; }
+.quadro > .icona { margin: 0; }
+.quadro.posto { margin: 2px; }
+.attrezzi > .quadro > .icona { width: 33px; height: 33px; }
+.segno { width: 38px; min-height: 38px; height: 38px; }
+.chiudi { margin-left: 6px; }
+.avviso { position: absolute; right: -5px; top: -6px; width: 18px; height: 18px; border-radius: 9px; background-color: var(--rosso); color: #ffffff; font-size: 12px; -unity-text-align: middle-center; margin: 0; }
+.legame { min-height: 26px; padding: 0 6px; margin: 0; align-self: flex-start; border-bottom-width: 1.5px; }
+
+/* Fogli di pergamena */
+.foglio {
+    background-color: var(--carta); border-width: 2px; border-color: #6b3f1d; border-radius: 12px; padding: 8px;
+}
+.stato { position: absolute; left: 8px; top: 8px; width: 226px; }
+.stato > .foglio { flex-direction: column; align-items: stretch; padding: 6px 8px; margin: 0; background-color: rgba(243, 228, 193, 0.94); border-color: #6b3f1d; border-bottom-width: 2px; }
+.stato > .foglio > * { margin-bottom: 3px; }
+.stato > .foglio Label { -unity-font-style: normal; font-size: 13px; }
+.stato > .foglio .tocca-oro, .stato > .foglio .tocca-oro:hover { flex-direction: row; align-items: center; min-height: 24px; padding: 1px 8px 1px 4px; margin: 0 7px 0 0; border-width: 1.5px; border-bottom-width: 2px; border-color: #b8862b; border-radius: 12px; background-color: #fff3cc; }
+.livello { background-color: var(--rosso); border-radius: 7px; padding: 5px 7px; margin-right: 6px; }
+.stato > .foglio .livello { color: #fff1c9; -unity-font-style: bold; }
+.numeri { flex-wrap: wrap; }
+.numeri > * { margin-right: 7px; }
+.presto { margin-top: 2px; }
+.barra { height: 16px; border-radius: 8px; background-color: #5b3a22; overflow: hidden; margin-bottom: 2px; margin-top: 2px; }
+.barra .piena { position: absolute; left: 0; top: 0; bottom: 0; background-color: var(--verde); }
+.barra.esperienza .piena { background-color: #c98f1e; }
+.barra.nemica .piena { background-color: var(--rosso); }
+.barra .sopra { flex-grow: 1; justify-content: center; }
+.barra Label, .stato > .foglio .barra Label { color: #ffffff; font-size: 11px; -unity-font-style: bold; }
+.stiva { flex-direction: row; flex-grow: 1; height: 10px; min-width: 60px; border-radius: 5px; background-color: #b99b66; overflow: hidden; }
+.merce { height: 100%; flex-shrink: 0; }
+
+.ora { position: absolute; left: 230px; top: 8px; }
+/* Giorno e notte: un mezzo cerchio con il sole o la mezzaluna, senza riquadro né orario. Informa e basta, quindi non ha niente di un pulsante. */
+.arco { width: 104px; height: 56px; }
+.ora > Label { font-size: 12px; margin-top: 1px; -unity-text-align: middle-center; color: #fff1c9; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }
+.attrezzi { position: absolute; right: 6px; top: 6px; flex-direction: column; }
+.cerca { position: absolute; left: 0; right: 0; bottom: 10px; align-items: center; }
+.bottino { position: absolute; right: 64px; top: 60px; align-items: flex-end; }
+.bottino > .riga { background-color: rgba(42, 26, 16, 0.75); border-radius: 12px; padding: 2px 9px; margin-bottom: 3px; }
+.bottino Label { color: #ffe9b0; -unity-font-style: bold; }
+.conquista { position: absolute; left: 0; right: 0; bottom: 120px; align-items: center; }
+.scatto { position: absolute; right: 8px; bottom: 12px; }
+.assedio { position: absolute; right: 62px; top: 4px; align-items: flex-end; } /* in mezzo coprirebbe le navi che combattono */
+.fondo { position: absolute; left: 0; right: 0; bottom: 8px; align-items: center; flex-direction: column-reverse; } /* "Cerca" sta sopra la carta e davanti alla sua nebbia */
+.carta { flex-direction: row; align-items: center; width: 460px; max-width: 78%; }
+.colonnina { flex-direction: column; margin-left: 6px; }
+.messaggi { position: absolute; left: 242px; right: 62px; top: 66px; align-items: center; }
+.messaggio { max-width: 100%; background-color: rgba(42, 26, 16, 0.82); color: #fff1c9; border-radius: 14px; padding: 6px 14px; margin-bottom: 4px; -unity-text-align: middle-center; font-size: 15px; }
+.messaggio.riparo { background-color: rgba(16, 74, 104, 0.85); }
+.messaggio.perso { background-color: rgba(150, 36, 22, 0.9); font-size: 18px; }
+
+.scatto { align-items: flex-end; }
+.palle { background-color: rgba(243, 228, 193, 0.94); }
+.poche { background-color: var(--rosso); }
+.poche Label { color: #fff1c9; }
+.missione { position: absolute; left: 344px; top: 8px; }
+/* La missione è un promemoria, non un pulsante: un velo scuro sul mare, senza bordo, sempre largo uguale. Si tocca lo stesso. */
+.pulsante.traguardo { width: 212px; min-height: 38px; margin: 0; padding: 4px 6px; justify-content: flex-start; border-width: 0; border-radius: 8px; background-color: rgba(24, 16, 10, 0.5); }
+.pulsante.traguardo:active { background-color: rgba(24, 16, 10, 0.62); scale: 1; }
+.traguardo > .nome { min-width: 60px; }
+.traguardo Label { color: #fff1c9; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75); }
+.pulsante.forziere { width: 44px; height: 44px; min-height: 44px; margin: 0 0 0 8px; padding: 0; border-width: 0; background-color: rgba(0, 0, 0, 0); }
+.forziere > .icona { margin: 0; }
+.premi > .stretta { margin-right: 8px; }
+.centrato { -unity-text-align: middle-center; }
+
+/* Missione compiuta */
+.festa { position: absolute; left: 0; right: 0; top: 0; bottom: 0; align-items: center; justify-content: center; }
+.festa.semplice { justify-content: flex-start; padding-top: 80px; }
+.raggi { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+.festa-dentro { align-items: center; max-width: 92%; }
+.vinto { min-width: 300px; }
+.timbro { font-size: 30px; -unity-font-style: bold; color: #fff1c9; background-color: var(--rosso); border-width: 3px; border-color: #fff1c9; border-radius: 10px; padding: 6px 18px; margin-bottom: 8px; rotate: -3deg; }
+.semplice .timbro { font-size: 18px; rotate: 0deg; }
+.volante { position: absolute; left: 0; top: 0; width: 26px; height: 26px; }
+
+/* Il dito che insegna */
+.cornice { position: absolute; border-width: 4px; border-color: #ffd45a; border-radius: 12px; }
+.cornice.tonda { border-radius: 40px; }
+.mano { position: absolute; left: 0; top: 0; }
+.spiegazione { position: absolute; left: 0; top: 0; max-width: 290px; padding: 6px 10px; }
+.spiegazione > .macchia { position: absolute; left: -58px; right: -58px; top: -58px; bottom: -58px; -unity-background-image-tint-color: #0e3143; }
+.macchia { background-image: resource("Bruma/macchia"); -unity-background-scale-mode: stretch-to-fill; }
+.spiegazione > Label { -unity-font-definition: url("project://database/Assets/Generati/Alegreya.asset"); font-size: 17px; color: #f6ecd2; text-shadow: 0 1px 3px rgba(4, 18, 27, 0.8); }
+.spiegazione > .forte { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); -unity-font-style: normal; font-size: 26px; margin-bottom: 2px; }
+
+/* Schede grandi */
+.scheda { position: absolute; right: 20px; top: 14px; bottom: 14px; width: 780px; max-width: 96%; padding: 0; }
+/* Tutte larghe uguali; quando non ci stanno la fila scorre di lato. */
+.linguette { flex-grow: 0; flex-shrink: 0; }
+.linguette > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container { min-width: 100%; }
+.corpo { flex-grow: 1; flex-shrink: 1; padding: 6px 10px; }
+.colonne { flex-direction: row; }
+.colonne > .colonna { flex-grow: 1; flex-basis: 0; margin-right: 12px; }
+.voce { flex-direction: row; align-items: center; min-height: 48px; padding: 4px 6px; margin: 3px 0; background-color: #fbf0d4; border-width: 1px; border-color: #d3b57c; border-radius: 9px; flex-shrink: 0; }
+.voce > .icona { margin-right: 8px; }
+.pulsante.voce { justify-content: flex-start; border-width: 1px; border-color: #d3b57c; }
+.riquadro { padding: 8px; margin: 5px 0; background-color: #fbf0d4; border-width: 1px; border-color: #d3b57c; border-radius: 10px; flex-shrink: 0; }
+.riquadro > * { margin-bottom: 4px; }
+.presa { border-color: var(--rosso); border-width: 2px; }
+.azioni { justify-content: flex-end; margin-top: 4px; }
+.fatti { margin: 2px 0; }
+.fatto { padding: 3px 4px; border-bottom-width: 1px; border-color: #e0c891; }
+.conto { flex-direction: row; flex-wrap: wrap; margin-top: 2px; }
+.conto > * { margin-right: 10px; }
+.tendina { flex-shrink: 1; min-width: 150px; }
+.tendina > .pulsante { justify-content: flex-start; min-height: 38px; }
+.tendina-voci { background-color: #fff8e4; border-width: 1px; border-color: #8a5a2c; border-radius: 8px; margin: 0 3px; }
+.tendina-voci > .pulsante { justify-content: flex-start; border-width: 0; border-radius: 0; margin: 0; background-color: rgba(0, 0, 0, 0); min-height: 38px; }
+.tendina-voci > .acceso { background-color: #6b3416; }
+.scelta { flex-direction: row; align-items: center; flex-shrink: 0; margin-left: auto; }
+.scelta > .pulsante { margin: 2px; }
+.scelta-voce { width: 138px; align-items: center; justify-content: center; }
+.scelta-nome { -unity-font-style: bold; -unity-text-align: middle-center; white-space: nowrap; }
+.punta { font-size: 24px; margin-top: -5px; }
+.puntini { flex-direction: row; justify-content: center; height: 8px; margin-top: 3px; }
+.puntino { width: 6px; height: 6px; border-radius: 3px; margin: 0 2px; background-color: #d3b57c; }
+.puntino.pieno { background-color: #6b3416; }
+.campo { width: 96px; height: 38px; margin: 2px; flex-shrink: 0; }
+.campo > .unity-base-text-field__input { background-color: #fff8e4; border-width: 1.5px; border-color: #8a5a2c; border-radius: 8px; padding: 2px 8px; -unity-text-align: middle-center; -unity-font-style: bold; color: #2a1a10; }
+.casella { width: 30px; height: 30px; border-width: 2px; border-color: #8a5a2c; border-radius: 6px; background-color: #fff8e4; align-items: center; justify-content: center; flex-shrink: 0; }
+.casella.spunta { background-color: var(--oro); }
+.quantita { width: 84px; align-items: center; margin: 0 4px; }
+.tacche { width: 100%; height: 7px; border-radius: 4px; background-color: #d9c08c; overflow: hidden; }
+.tacche > .piena { height: 100%; }
+.tacca { width: 26px; height: 9px; border-radius: 4px; background-color: #d9c08c; margin-right: 3px; }
+.tacca.fatta { background-color: var(--verde); }
+.catena { flex-direction: row; flex-wrap: wrap; align-items: center; margin: 4px 0; flex-shrink: 0; }
+.anello { flex-direction: row; align-items: center; justify-content: flex-start; width: 172px; padding: 5px 7px; margin: 3px 0; border-radius: 10px; background-color: rgba(107, 63, 29, 0.09); }
+/* Solo gli anelli che si toccano hanno il bordo di un pulsante: gli altri informano. */
+.pulsante.anello { background-color: #fff4d6; border-width: 1.5px; border-bottom-width: 3px; border-color: #8a5a2c; }
+.anello > .icona { margin-right: 6px; }
+.anello.acceso { background-color: #6b3416; }
+.fioco { opacity: 0.6; }
+/* Una lavorazione del porto: ingredienti, freccia, prodotto. Ogni merce ha la stessa larghezza, e le scritte vanno a capo sotto l'icona. */
+.ricetta { padding: 7px 8px; margin: 4px 0; background-color: #fbf0d4; border-width: 1px; border-color: #d3b57c; border-radius: 10px; flex-shrink: 0; max-width: 560px; }
+.ricetta-testa { flex-direction: row; flex-wrap: wrap; align-items: center; margin-bottom: 4px; }
+.ricetta-testa > .forte { margin-right: 10px; }
+.ricetta-fila { flex-direction: row; align-items: stretch; flex-shrink: 0; }
+.dose { flex-direction: column; align-items: center; justify-content: flex-start; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; max-width: 190px; padding: 6px 4px; border-radius: 10px; background-color: rgba(107, 63, 29, 0.09); }
+.dose > .icona { margin: 0 0 3px 0; }
+.dose > Label { white-space: normal; -unity-text-align: upper-center; align-self: stretch; margin: 0; }
+.pulsante.dose { margin: 0; background-color: #fff4d6; border-width: 1.5px; border-bottom-width: 3px; border-color: #8a5a2c; }
+.verso { flex-shrink: 0; align-self: center; -unity-text-align: middle-center; min-width: 20px; margin: 0 2px; color: #6b3416; font-size: 16px; -unity-font-style: bold; }
+.freccia { align-items: center; padding: 0 5px; max-width: 96px; }
+.freccia > .piccolo { -unity-text-align: middle-center; }
+.ferma { opacity: 0.45; }
+.tratto { flex-direction: row; align-items: center; flex-shrink: 0; }
+.griglia { flex-direction: row; flex-wrap: wrap; }
+.griglia > .pulsante { justify-content: flex-start; width: 48%; margin: 1%; }
+.viaggio { align-items: flex-start; }
+.mappina { width: 160px; height: 104px; border-radius: 8px; border-width: 1.5px; border-color: #8a5a2c; background-color: #2f7f9c; flex-shrink: 0; overflow: hidden; }
+.fianco { position: absolute; right: 60px; top: 8px; bottom: 8px; width: 350px; padding: 0; }
+.velo { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-color: rgba(8, 20, 30, 0.6); align-items: center; justify-content: center; }
+/* I ritratti dei dialoghi: chi parla è pieno, chi ascolta più scuro. */
+.ritratto { position: absolute; bottom: 0; width: 180px; height: 225px; -unity-background-scale-mode: scale-to-fit; -unity-background-image-tint-color: rgb(128, 128, 128); transition-property: -unity-background-image-tint-color; transition-duration: 180ms; margin: 0; }
+.ritratto.parla { -unity-background-image-tint-color: rgb(255, 255, 255); }
+.ritratto.vivo { -unity-background-image-tint-color: rgb(255, 255, 255); }
+.ritratto.a-sinistra { left: 12px; }
+.ritratto.a-destra { right: 12px; }
+.salta { position: absolute; right: 8px; top: 8px; }
+.avviso-grande { width: 440px; max-width: 92%; padding: 18px; align-items: stretch; }
+.avviso-grande > * { margin-bottom: 9px; }
+.nuovo-livello { position: absolute; left: 0; right: 0; top: 90px; align-items: center; }
+
+/* Cursori e barre di scorrimento */
+.unity-slider { width: 130px; margin: 0 6px; }
+.unity-base-slider--horizontal { min-height: 28px; }
+.unity-base-slider--horizontal .unity-base-slider__input { flex-grow: 1; height: 28px; }
+.unity-base-slider--horizontal .unity-base-slider__drag-container { height: 28px; }
+.unity-base-slider--horizontal .unity-base-slider__tracker { position: absolute; left: 0; right: 0; top: 50%; height: 8px; margin: -4px 0 0 0; }
+.unity-base-slider--horizontal .unity-base-slider__dragger { top: 50%; margin: -11px 0 0 0; }
+.unity-base-slider__tracker { background-color: #b99b66; border-width: 0; height: 8px; border-radius: 4px; }
+.unity-base-slider__dragger { background-color: var(--rosso); width: 22px; height: 22px; border-radius: 11px; border-width: 2px; border-color: #fff4d6; }
+.unity-scroll-view__vertical-scroller { width: 7px; border-width: 0; }
+.unity-scroller__low-button, .unity-scroller__high-button { display: none; }
+.unity-scroll-view__vertical-scroller .unity-slider { width: 7px; margin: 0; }
+.unity-scroll-view__vertical-scroller .unity-base-slider__tracker { width: 7px; height: 100%; background-color: rgba(0, 0, 0, 0.08); }
+.unity-scroll-view__vertical-scroller .unity-base-slider__dragger { width: 7px; border-radius: 4px; background-color: #a9793f; border-width: 0; left: 0; margin: 0; }
+
+/* Scritte sul mare */
+.cartello { position: absolute; left: -120px; top: -90px; width: 240px; height: 90px; align-items: center; justify-content: flex-end; }
+.cartello > * { flex-shrink: 0; }
+.cartello Label { white-space: nowrap; -unity-text-align: middle-center; color: #fff6dc; font-size: 12px; -unity-text-outline-width: 1px; -unity-text-outline-color: rgba(20, 12, 6, 0.9); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+.cartello .cartello-nome { -unity-font-style: bold; font-size: 13px; }
+.cartello .cartello-sotto { font-size: 12px; -unity-font-style: bold; -unity-text-outline-width: 0.4px; }
+.cartello-testa { align-items: center; }
+.cartello-icone { flex-direction: row; }
+.cartello-icona { width: 28px; height: 28px; }
+.insegna .cartello-testa { flex-direction: row-reverse; }
+.insegna .cartello-icone { margin-left: 4px; }
+.insegna .cartello-icona { width: 21px; height: 21px; }
+.vita { width: 54px; height: 6px; border-radius: 3px; background-color: rgba(30, 16, 8, 0.8); overflow: hidden; border-width: 1px; border-color: rgba(20, 12, 6, 0.9); }
+.vita > * { height: 100%; background-color: #61c15b; }
+.nemica .vita > * { background-color: #e2553f; }
+.nemica .cartello-nome { color: #ffb9a6; }
+.arrabbiata .cartello-nome { color: #ffd9cb; font-size: 14px; -unity-text-outline-width: 0.3px; background-color: rgba(24, 12, 8, 0.6); border-radius: 6px; padding: 1px 7px; }
+.mia .cartello-nome { color: #a8f0c0; }
+.in-mappa .vita { display: none; }
+.cartello.in-mappa { top: 0; justify-content: flex-start; padding-top: 0; }
+.porto.mio Label { color: #fbe7b4; }
+.porto.nemico Label { color: #f2b4c8; }
+.porto.covo Label { color: #dcb8ff; }
+.porto.varco Label { color: #ffd980; }
+.tappa .cartello-nome { color: #ffffff; font-size: 15px; }
+.cartello.fioco { opacity: 0.35; }
+.isola .cartello-nome { font-size: 16px; }
+.isola.tua .cartello-nome { color: #fbe7b4; }
+.mare .cartello-nome { font-size: 22px; letter-spacing: 3px; color: #ffe9a8; }
+.mare .cartello-nome { -unity-text-outline-width: 1.6px; }
+.mare .cartello-sotto, .isola .cartello-sotto { font-size: 13px; -unity-text-outline-width: 1.2px; color: #fff6dc; }
+.freccia-nave { position: absolute; left: -7px; top: -9px; width: 14px; height: 18px; color: #ff9c84; }
+.freccia-nave.mercante { color: #a8f0c0; }
+.freccia-nave.mia-nave { left: -10px; top: -12px; width: 20px; height: 25px; color: #ffc94a; }
+.relitto .cartello-nome { color: #ffe08a; }
+.relitto.mio .cartello-nome { font-size: 14px; background-color: rgba(24, 16, 8, 0.55); border-radius: 7px; padding: 0 6px; }
+.relitto .cartello-sotto { font-size: 14px; color: #fff6dc; background-color: rgba(24, 16, 8, 0.55); border-radius: 7px; padding: 0 6px; margin-top: 1px; }
+.relitto.scade .cartello-sotto { color: #ffffff; background-color: rgba(176, 38, 24, 0.9); }
+.trovato .cartello-nome { min-width: 28px; height: 28px; border-radius: 14px; background-color: var(--rosso); border-width: 2px; border-color: #fff1c9; }
+.trovato.preso .cartello-nome { background-color: var(--oro); color: var(--inchiostro); -unity-text-outline-width: 0; }
+.danno { position: absolute; left: 0; top: 0; font-size: 23px; -unity-font-style: bold; -unity-text-outline-width: 1px; -unity-text-outline-color: #140c06; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95); color: #ffe27a; }
+.danno.preso { color: #ffffff; -unity-text-outline-width: 2px; -unity-text-outline-color: #a5160a; }
+.danno.critico { font-size: 32px; color: #ffb02e; }
+.danno.enorme { font-size: 44px; color: #ff7a1a; }
+.maniglia { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; align-items: center; justify-content: center; }
+.maniglia > * { width: 20px; height: 20px; border-radius: 10px; background-color: var(--oro); border-width: 3px; border-color: var(--inchiostro); }
+.maniglia.nuova > * { width: 20px; height: 20px; background-color: rgba(255, 246, 220, 0.9); align-items: center; justify-content: center; }
+.maniglia Label { display: none; }
+.maniglia.nuova Label { display: flex; color: var(--inchiostro); font-size: 17px; -unity-font-style: bold; margin: 0; padding: 0; -unity-text-align: middle-center; }
+
+/* Telefono in verticale: comandi in basso, sotto il pollice, e schede che salgono dal fondo. */
+/* Una barra sola, color carta: ogni icona ha tutta la sua fetta da toccare. */
+.verticale .attrezzi { left: 0; right: 0; top: auto; bottom: 0; height: 67px; flex-direction: row; justify-content: space-around; background-color: #f3e4c1; border-width: 0; padding: 0; }
+.verticale .attrezzi > .quadro, .verticale .attrezzi > .quadro:active { flex-grow: 1; flex-basis: 0; width: auto; height: 100%; margin: 0; border-width: 0; border-radius: 0; background-color: rgba(0, 0, 0, 0); scale: 1 1; }
+.verticale .attrezzi > .quadro > .icona { width: 47px; height: 47px; }
+.verticale .attrezzi > .quadro.acceso { background-color: #f2c14e; }
+.verticale .attrezzi > .quadro > .avviso { right: 16%; top: -2px; background-color: #b3261e; }
+.torna { position: absolute; right: 8px; bottom: 289px; }
+.torna > .quadro { width: 48px; height: 46px; }
+.torna > .quadro > .icona { width: 36px; height: 36px; }
+.verticale .ora { left: auto; right: 12px; top: 8px; }
+.verticale .stato { top: 8px; width: 212px; }
+.verticale .cerca { bottom: 75px; }
+.verticale .fondo { bottom: 73px; }
+.verticale .carta { width: 96%; max-width: 96%; }
+.verticale .missione { left: 8px; right: 8px; top: 160px; }
+.verticale .festa.semplice { padding-top: 240px; }
+.verticale .scatto { bottom: 191px; }
+.verticale .conquista { bottom: 231px; }
+.verticale .messaggi { left: 0; right: 0; top: 262px; }
+.verticale .messaggi.sotto { top: 344px; }
+.verticale .messaggio { max-width: 88%; }
+.verticale .assedio { left: 0; right: 0; top: 290px; align-items: center; }
+.verticale .bottino { right: 8px; top: 88px; }
+.verticale .anello { flex-shrink: 1; min-width: 0; }
+.verticale .anello Label { white-space: normal; }
+.verticale .freccia { flex-shrink: 0; max-width: 74px; }
+.verticale .scheda { left: 0; right: 0; top: 17%; bottom: 7px; width: auto; max-width: 100%; }
+.verticale .velo .scheda { top: 25%; }
+.verticale .colonne { flex-direction: column; }
+.verticale .colonne > .colonna { flex-basis: auto; margin-right: 0; }
+.verticale .merci { flex-wrap: wrap; }
+.verticale .merci > .stretta { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+.verticale .merci > .nome > .stretta { flex-wrap: wrap; }
+.verticale .fianco { left: 0; right: 0; width: auto; top: 46.5%; bottom: 74px; }
+
+/* Telefono in orizzontale: poca altezza, quindi tutto più stretto. */
+.basso .pulsante { min-height: 36px; }
+.basso .quadro { width: 40px; height: 40px; margin: 2px; }
+.basso .stato { top: 4px; }
+.basso .attrezzi { top: 2px; }
+/* Con quattro pulsanti la pila arriverebbe all'ingranaggio. */
+.basso .scatto { bottom: 6px; }
+.basso .scatto > .pulsante { min-height: 34px; margin-top: 2px; margin-bottom: 2px; }
+.basso .messaggi { top: 58px; }
+.basso .messaggi.in-cima { left: 344px; top: 6px; }
+.basso .messaggi.sotto.in-cima { right: 300px; }
+.basso .scheda { top: 4px; bottom: 6px; right: 10px; width: 690px; }
+.basso .conquista { bottom: 84px; }
+
+/* Il debug */
+.versione { background-color: rgba(0,0,0,0); border-width: 0; align-self: stretch; align-items: center; justify-content: center; flex-direction: column; margin-top: 4px; padding: 10px 8px; min-height: 52px; }
+.tocchi { position: absolute; left: 0; right: 0; bottom: 96px; align-items: center; }
+.tocchi > .messaggio { background-color: #4a2a12; white-space: normal; }
+.piega .nome { flex-grow: 1; }
+.piega.aperta { background-color: #f3dca4; border-bottom-left-radius: 0; border-bottom-right-radius: 0; margin-bottom: 0; }
+.freccia { font-size: 13px; color: #8a5a2c; margin-right: 6px; }
+.piegato { padding: 4px 6px 8px 6px; border-width: 1px; border-top-width: 0; border-color: #d3b57c; border-bottom-left-radius: 9px; border-bottom-right-radius: 9px; flex-shrink: 0; }
+.voce.prova { background-color: #d8ecd2; border-color: #7fae78; }
+.quanto { min-width: 40px; -unity-text-align: middle-center; -unity-font-style: bold; }
+.di-prova { font-size: 12px; -unity-font-style: bold; color: #fff6dc; background-color: rgba(58, 110, 52, 0.85); border-radius: 6px; padding: 1px 8px; margin-top: 2px; align-self: center; }
+.rapidi { position: absolute; left: 6px; top: 45%; flex-direction: column; }
+
+/* La modalità foto */
+.foto-su { position: absolute; left: 8px; right: 8px; top: 8px; flex-direction: row; align-items: center; flex-wrap: wrap; }
+.foto-regola { flex-direction: row; align-items: center; align-self: center; position: relative; top: 62px; width: 300px; max-width: 90%; background-color: rgba(30, 18, 8, 0.45); border-radius: 9px; padding: 2px 10px; margin-bottom: 4px; }
+.foto-regola > .unity-slider { flex-grow: 1; width: auto; margin-right: 0; }
+.foto-regola .unity-base-slider__tracker { background-color: #d9bf8c; }
+.chiara { color: #fff3d6; width: 44px; }
+.leva { position: absolute; left: 26px; bottom: 34px; width: 112px; height: 112px; border-radius: 56px; border-width: 2px; border-color: rgba(255, 243, 214, 0.65); background-color: rgba(30, 18, 8, 0.3); align-items: center; justify-content: center; }
+.pomo { width: 46px; height: 46px; border-radius: 23px; background-color: rgba(255, 243, 214, 0.75); }
+.foto-giu { position: absolute; right: 14px; bottom: 34px; flex-direction: column; }
+.foto-scatta { position: absolute; left: 0; right: 0; bottom: 30px; align-items: center; }
+.scatto-foto { width: 72px; height: 72px; border-radius: 36px; padding: 0; align-items: center; justify-content: center; }
+.aiuto-volo { position: absolute; left: 12px; bottom: 12px; color: #fff3d6; font-size: 12px; }
+.lampo { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-color: #ffffff; }
+
+/* La mostra dei modelli */
+.gruppi { flex-direction: row; flex-wrap: wrap; flex-grow: 1; flex-shrink: 1; }
+.gruppi > .pulsante { margin: 0 4px 4px 0; padding: 3px 9px; }
+.in-cima { align-items: flex-start; }
+.modello-giu { position: absolute; left: 8px; right: 8px; top: 0; bottom: 10px; align-items: center; justify-content: flex-end; }
+.modello-righe { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; }
+.modello-riga { flex-direction: row; align-items: center; justify-content: center; margin: 5px 6px 0 6px; }
+.modello-riga > .pulsante { margin: 0 3px; }
+.modello-nome { width: 210px; flex-direction: column; align-items: center; padding: 4px 8px; }
+.modello-dati { color: #fff3d6; font-size: 12px; background-color: rgba(30, 18, 8, 0.55); border-radius: 7px; padding: 2px 8px; }
+.elenco-modelli { position: absolute; left: 8px; right: 8px; top: 96px; bottom: 150px; max-width: 420px; background-color: rgba(30, 18, 8, 0.72); border-radius: 10px; padding: 8px; }
+.largo .elenco-modelli { bottom: 100px; }
+
+/* Le prove di velocità */
+.giro { position: absolute; left: 8px; right: 8px; bottom: 8px; align-items: center; }
+.giro-dentro { flex-direction: row; align-items: center; width: 100%; max-width: 620px; background-color: rgba(30, 18, 8, 0.62); border-radius: 10px; padding: 6px 8px; }
+.giro-testo { color: #fff3d6; font-size: 13px; margin-bottom: 3px; white-space: normal; }
+.giro-tempo { color: #fff3d6; width: 44px; margin: 0 8px; -unity-text-align: middle-right; }
+.punteggio { align-items: center; padding: 6px 0 10px 0; }
+.punti { font-size: 46px; -unity-font-style: bold; }
+.valore { -unity-font-style: bold; font-size: 16px; margin-left: 10px; }
+.tasti { justify-content: flex-end; margin-top: 8px; }
+.tasti > .pulsante { margin-left: 8px; }
+
+/* Il suggerimento sulla batteria */
+.suggerisce { position: absolute; left: 0; right: 0; top: 112px; align-items: center; }
+.suggerisce-dentro { width: 330px; max-width: 92%; padding: 10px 12px; }
+.verticale .suggerisce { top: 200px; }
+
+/* Le isole di prova */
+.isola-su { position: absolute; left: 8px; right: 8px; top: 8px; flex-direction: row; align-items: center; flex-wrap: wrap; }
+.isola-su > .pulsante { margin-right: 6px; }
+.isola-codice { background-color: rgba(30, 18, 8, 0.62); border-radius: 9px; padding: 3px 10px; margin-right: 6px; color: #fff3d6; font-size: 13px; }
+.isola-codice > Label { color: #fff3d6; }
+.isola-codice > .piccolo { color: #e6d3a8; }
+.verticale .isola-su { flex-wrap: nowrap; }
+.verticale .isola-codice { flex-shrink: 1; font-size: 11px; padding: 3px 6px; }
+.verticale .isola-su > .pulsante { margin-right: 4px; padding-left: 8px; padding-right: 8px; }
+.isola-giu { position: absolute; left: 8px; right: 8px; bottom: 8px; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+.isola-giu > .pulsante { margin: 2px 3px; min-height: 40px; }
+.isola-giu > .tempo { min-width: 92px; justify-content: center; }
+.scheda.isola { background-color: #0e3143; border-radius: 12px; right: 8px; top: 64px; bottom: 64px; width: 380px; max-width: 46%; }
+.verticale .scheda.isola { left: 8px; right: 8px; top: 48%; bottom: 108px; width: auto; max-width: 100%; }
+.mestiere { width: 150px; -unity-text-align: middle-center; -unity-font-style: bold; white-space: normal; }
+.tinta { width: 22px; height: 22px; border-radius: 5px; margin-right: 10px; flex-shrink: 0; }
+.vai { -unity-font-style: bold; color: #8a5a2c; margin-left: 8px; }
+.isola-giro { position: absolute; right: 8px; top: 8px; flex-direction: row; align-items: center; }
+.isola-giro > .isola-codice { min-width: 84px; -unity-text-align: middle-center; margin: 0 2px; min-height: 36px; justify-content: center; }
+.verticale .isola-giro { top: 62px; left: 8px; right: auto; }
+.pulsante.voce.aperta { background-color: #f6cf6a; border-color: #8a5a2c; border-width: 2px; }
+.isola-rivedi { position: absolute; left: 8px; top: 64px; max-width: 420px; background-color: rgba(30, 18, 8, 0.8); border-radius: 9px; padding: 8px 12px; }
+.isola-rivedi > Label { color: #fff3d6; white-space: normal; }
+.isola-rivedi > .grassetto { -unity-font-style: bold; }
+.isola-rivedi > .riga { margin-top: 6px; }
+.isola-rivedi .pulsante { margin-right: 6px; }
+.verticale .isola-rivedi { top: 112px; right: 8px; max-width: none; }
+.fascia { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 14px; background-color: #23160c; }
+.fascia > Label { color: #fff3d6; font-size: 14px; white-space: normal; }
+.fascia > .fascia-capo { font-size: 16px; -unity-font-style: bold; }
+.numeri-isole { margin-left: auto; margin-right: -6px; }
+.numeri-isole > .campo { width: 78px; margin-right: 3px; }
+.numeri-isole > .pulsante { margin: 2px 1px; min-height: 38px; padding: 2px 5px; }
+.pulsanti { flex-direction: row; flex-wrap: wrap; }
+.voce > .pulsanti { flex-shrink: 0; flex-wrap: nowrap; }
+.voce.a-capo > .pulsanti { flex-shrink: 1; flex-wrap: wrap; }
+.voce > .pulsanti.tanti { flex-shrink: 1; flex-wrap: wrap; }
+.pulsanti > .pulsante { margin: 2px; min-height: 38px; padding: 2px 10px; }
+.scheda.isola .a-capo > .nome { min-width: 170px; }
+.alla-rovescia { position: absolute; left: 0; right: 0; top: 18%; align-items: center; }
+.numerone { font-size: 96px; -unity-font-style: bold; color: #fff4d6; -unity-text-outline-width: 2px; -unity-text-outline-color: #3a2413; }
+
+/* --- Le finestre nella nebbia. Le misure valgono per uno schermo largo 390 (o alto 390 in orizzontale, 720 sul computer): Bruma.cs scala tutto insieme. --- */
+.bruma-testi { position: absolute; flex-direction: column; justify-content: center; }
+.bruma-testi Label { -unity-font-definition: url("project://database/Assets/Generati/Alegreya.asset"); color: #f6ecd2; font-size: 16.5px; text-shadow: 0 1px 3px rgba(4, 18, 27, 0.8); }
+.in-piedi .bruma-testi Label { font-size: 17.5px; }
+.computer .bruma-testi Label { font-size: 19px; }
+.bruma-testi > * { flex-shrink: 0; }
+.bruma-testi Label.bruma-riga { -unity-text-align: middle-center; opacity: 0.88; }
+.bruma-testi Label.bruma-titolo { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); font-size: 30px; -unity-text-align: middle-center; }
+.in-piedi .bruma-testi Label.bruma-titolo { font-size: 36px; }
+.computer .bruma-testi Label.bruma-titolo { font-size: 42px; }
+.bruma-testi Label.bruma-titolo.tempo { font-size: 34px; }
+.in-piedi .bruma-testi Label.bruma-titolo.tempo { font-size: 43px; }
+.computer .bruma-testi Label.bruma-titolo.tempo { font-size: 50px; }
+.bruma-testi Label.bruma-titolo.enorme { font-size: 50px; color: #ffc766; }
+.in-piedi .bruma-testi Label.bruma-titolo.enorme, .computer .bruma-testi Label.bruma-titolo.enorme { font-size: 64px; }
+.bruma-filo { height: 2px; margin: 7px 16px; background-image: resource("Bruma/linea"); -unity-background-image-tint-color: #ffc766; -unity-background-scale-mode: stretch-to-fill; }
+.in-piedi .bruma-filo, .computer .bruma-filo { margin: 12px 16px; }
+.bruma-testi > .bruma-mezzo { flex-shrink: 1; min-height: 40px; }
+.bruma-lista { flex-shrink: 1; }
+.bruma-testi .capoverso { margin-bottom: 8px; flex-shrink: 0; }
+.in-piedi .bruma-testi .capoverso, .computer .bruma-testi .capoverso { margin-bottom: 12px; }
+.bruma-sfuma { position: absolute; left: 0; right: 0; bottom: 0; height: 44px; }
+.bruma-sfuma.su { bottom: auto; top: 0; }
+.bruma-oro { flex-direction: row; align-items: center; justify-content: center; }
+.bruma-oro > Label { margin-left: 10px; }
+.bruma-testi .bruma-oro > Label { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); font-size: 42px; color: #ffc766; }
+.in-piedi .bruma-testi .bruma-oro > Label, .computer .bruma-testi .bruma-oro > Label { font-size: 56px; }
+.bruma-testi .bruma-oro.piccola > Label, .in-piedi .bruma-testi .bruma-oro.piccola > Label, .computer .bruma-testi .bruma-oro.piccola > Label { font-size: 28px; }
+.bruma-merci { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; }
+.bruma-merci > * { margin: 3px 12px; }
+.bruma-merce { flex-direction: row; align-items: center; }
+.bruma-merce > Label { margin-left: 6px; flex-shrink: 1; }
+.bruma-notizia { flex-direction: row; align-items: center; }
+.bruma-testi .bruma-notizia > Label { margin-left: 10px; color: #ffb08f; flex-shrink: 1; }
+.bruma-voce { flex-direction: row; align-items: center; }
+.bruma-voce > .nome { margin: 0 10px; }
+.bruma-testi .bruma-voce Label.piccolo { font-size: 15px; }
+.bruma-testi .fatto { border-color: rgba(255, 199, 102, 0.35); }
+.bruma-testi .pulsante, .bruma-testi .pulsante:hover, .bruma-testi .pulsante:active { background-color: rgba(0, 0, 0, 0); border-width: 0; border-radius: 0; margin: 0; padding: 0; scale: 1 1; }
+.bruma-testi .bruma-tasto { min-height: 48px; margin-top: 10px; }
+.bruma-testi .bruma-tasto, .bruma-testi .bruma-tasto:hover, .bruma-testi .bruma-tasto:active { border-top-width: 1.5px; border-bottom-width: 1.5px; border-color: #ffc766; }
+.in-piedi .bruma-testi .bruma-tasto, .computer .bruma-testi .bruma-tasto { min-height: 52px; margin-top: 20px; }
+.bruma-testi .bruma-tasto > Label { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); -unity-font-style: normal; font-size: 25px; color: #ffe6b5; -unity-text-align: middle-center; }
+.bruma-luce { position: absolute; left: 0; right: 0; top: 0; bottom: 0; margin: 0; background-image: resource("Bruma/luce"); -unity-background-scale-mode: stretch-to-fill; -unity-background-image-tint-color: rgba(255, 199, 102, 0.22); }
+.bruma-tasto:hover > .bruma-luce { -unity-background-image-tint-color: rgba(255, 199, 102, 0.3); }
+.bruma-tasto:active > .bruma-luce { -unity-background-image-tint-color: rgba(255, 199, 102, 0.45); }
+.bruma-testi .bruma-piano { min-height: 48px; min-width: 48px; }
+.bruma-testi .bruma-piano > Label { -unity-font-style: normal; border-bottom-width: 1.5px; border-color: #f6ecd2; }
+.bruma-tasti { flex-direction: row; align-items: center; margin-top: 10px; }
+.in-piedi .bruma-tasti, .computer .bruma-tasti { margin-top: 20px; }
+.bruma-testi .bruma-tasti > .bruma-tasto { flex-grow: 1.5; flex-basis: 0; margin-top: 0; }
+.bruma-testi .bruma-tasti > .bruma-piano { flex-grow: 1; flex-basis: 0; }
+.bruma-testi Label.centrato { -unity-text-align: middle-center; }
+/* I dialoghi */
+.computer .ritratto { width: 260px; height: 325px; }
+.in-piedi .ritratto { width: 128px; height: 160px; bottom: 246px; }
+.bruma-tocco, .pulsante.bruma-tocco, .pulsante.bruma-tocco:hover, .pulsante.bruma-tocco:active { position: absolute; left: 0; right: 0; top: 0; bottom: 0; margin: 0; padding: 0; border-width: 0; border-radius: 0; background-color: rgba(0, 0, 0, 0); scale: 1 1; }
+.bruma-testi Label.bruma-nome { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); font-size: 27px; color: #ffc766; }
+.bruma-nome.a-destra { -unity-text-align: upper-right; }
+.bruma-filo-nome { height: 2px; margin: 5px 0 9px 0; }
+.bruma-testi Label.battuta { text-shadow: 0 0 0 rgba(0, 0, 0, 0); font-size: 20px; flex-shrink: 1; -unity-text-align: upper-left; }
+.computer .bruma-testi Label.battuta { font-size: 22px; }
+.bruma-avanti { position: absolute; right: 28px; bottom: 22px; width: 15px; height: 15px; background-image: resource("Bruma/rombo"); -unity-background-image-tint-color: #ffc766; }
+
+/* --- I menu: pergamena nella bruma. Nome, oro e schede stanno sulla nebbia, ciò che si legge e si tocca su un foglio strappato. --- */
+.via { display: none; }
+.campione { position: absolute; left: 0; top: 0; width: 300px; height: 300px; }
+.macchia.dietro { position: absolute; left: -58px; right: -58px; top: -58px; bottom: -58px; display: none; -unity-background-image-tint-color: #0e3143; }
+.in-mappa-ora .carta > .macchia.dietro { display: flex; }
+.verticale .carta > .macchia.dietro { display: none; }
+.strappato { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+
+.pergamena Label { -unity-font-definition: url("project://database/Assets/Generati/Alegreya.asset"); font-size: 16px; color: #3a2012; }
+.pergamena .piccolo, .pergamena .piccolo > Label, .pergamena .nota { font-size: 14.5px; color: #5e4025; }
+.pergamena .nome > Label { font-size: 17px; }
+.pergamena .nome > .piccolo { font-size: 14.5px; }
+.pergamena .male, .pergamena .male > Label { color: #a02819; }
+.pergamena .bene, .pergamena .bene > Label { color: #1f5a1c; }
+.pergamena .capo { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); -unity-font-style: normal; font-size: 21px; color: #8a2014; margin-top: 12px; margin-bottom: 2px; }
+.pergamena .barra Label { color: #ffffff; font-size: 12px; }
+.pergamena .avviso { color: #ffffff; font-size: 12px; }
+.pergamena .punta { font-size: 24px; margin-top: -6px; }
+.pergamena .segno > .punta { -unity-font-style: bold; }
+.pergamena .quanti { font-size: 19px; }
+
+.testata { flex-direction: column; flex-shrink: 0; padding: 12px 10px 0 16px; }
+.testata-riga { flex-direction: row; align-items: center; min-height: 44px; }
+.insegna-nome { flex-direction: row; flex-wrap: wrap; align-items: flex-end; flex-grow: 1; flex-shrink: 1; }
+.pergamena .insegna-nome > .titolo { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); -unity-font-style: normal; font-size: 24px; flex-grow: 0; margin-right: 9px; }
+.insegna-nome > .piccolo { margin-bottom: 4px; }
+.testata .insegna-nome > .titolo { font-size: 28px; color: #ffc766; }
+.testata Label, .piede Label { color: #f6ecd2; text-shadow: 0 1px 3px rgba(4, 18, 27, 0.6); }
+.testata .piccolo { color: #c9d3cc; }
+.lato { flex-direction: row; align-items: center; flex-shrink: 0; margin-left: 8px; }
+.lato .stretta > Label { -unity-font-style: bold; font-size: 17px; }
+.lato .stretta > .icona { width: 26px; height: 26px; }
+.testata .chiudi { margin: 0 0 0 8px; }
+.testata .quadro.chiudi, .testata .quadro.chiudi:hover, .testata .quadro.chiudi:active { background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.testata .quadro.chiudi > .icona { width: 30px; height: 30px; }
+
+/* Le schede: quella aperta ha una luce dietro e una linea sotto. */
+.testata > .linguette { margin: 6px 0 0 -6px; }
+.testata .linguette .pulsante, .testata .linguette .pulsante:hover, .testata .linguette .pulsante:active { flex-direction: column; flex-grow: 1; flex-shrink: 0; flex-basis: 70px; height: 66px; margin: 0 1px; padding: 0; background-color: rgba(0, 0, 0, 0); border-width: 0; border-bottom-width: 2px; border-color: rgba(0, 0, 0, 0); border-radius: 0; }
+.testata .linguette .pulsante > Label { font-size: 14.5px; margin: 1px 0 0 0; white-space: nowrap; }
+.testata .linguette .pulsante > .icona { width: 34px; height: 34px; }
+.testata .linguette .pulsante.acceso, .testata .linguette .pulsante.acceso:hover { border-color: #ffc766; background-image: resource("Bruma/luce"); -unity-background-scale-mode: stretch-to-fill; -unity-background-image-tint-color: rgba(255, 199, 102, 0.42); }
+/* I sette rami della ricerca: tutti in vista, uguali tra loro, senza dover trascinare la fila. */
+.testata .linguette.sette .pulsante, .testata .linguette.sette .pulsante:active, .basso .testata .linguette.sette .pulsante, .basso .testata .linguette.sette .pulsante:active { flex-basis: 0; flex-shrink: 1; margin: 0; }
+.testata .linguette.sette .pulsante > Label, .basso .testata .linguette.sette .pulsante > Label { font-size: 12.5px; }
+.testata .linguette.sette .avviso { right: 2px; }
+.basso .testata > .linguette.sette { flex-basis: 400px; margin: 0 2px 0 0; }
+.basso .testata > Label { flex-shrink: 0; white-space: nowrap; }
+.basso .dopo-punti { display: none; }
+.dopo-punti { margin-left: -2px; }
+.testata .linguette .pulsante.acceso > Label { color: #ffe6b5; }
+
+/* Sulla nebbia i pulsanti sono di vetro scuro, con una linea d'oro sopra e una sotto. */
+.testata .pulsante, .piede .pulsante, .testata .pulsante:hover, .piede .pulsante:hover { background-color: rgba(255, 255, 255, 0.08); border-width: 0; border-top-width: 1.5px; border-bottom-width: 1.5px; border-color: rgba(255, 199, 102, 0.65); border-radius: 8px; }
+.testata .pulsante:active, .piede .pulsante:active { background-color: rgba(255, 199, 102, 0.3); scale: 0.96; }
+.testata .pulsante, .testata .quadro { min-height: 44px; }
+.testata .pulsante.fuoco, .conferma { background-image: resource("Bruma/luce"); -unity-background-scale-mode: stretch-to-fill; -unity-background-image-tint-color: rgba(255, 199, 102, 0.42); }
+.conferma:disabled { background-image: none; }
+.piede { flex-shrink: 0; padding: 8px 14px 4px 14px; }
+.piede-fila { flex-direction: row; align-items: center; margin-bottom: 8px; }
+.piede-fila > Label { flex-grow: 1; margin-left: 8px; }
+.piede .pulsante { margin: 0 0 0 7px; height: 44px; }
+.piede .pulsante.tempo { min-width: 70px; padding: 0 6px; }
+.piede .quadro { width: 54px; height: 50px; margin-left: 0; }
+.piede .conferma { flex-grow: 1; flex-shrink: 1; height: 50px; }
+.piede .conferma > Label { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); -unity-font-style: normal; font-size: 23px; }
+
+/* Il foglio */
+.pagina { flex-grow: 1; flex-shrink: 1; flex-basis: 0; margin: 8px 7px 0 7px; }
+.corpo { flex-grow: 1; flex-shrink: 1; margin: 10px 0 9px 0; padding: 0; }
+.corpo .unity-scroll-view__content-container { padding: 9px 17px; }
+.pagina-sfuma { position: absolute; left: 17px; right: 17px; bottom: 8px; height: 22px; }
+.corpo .unity-scroll-view__vertical-scroller { position: absolute; right: 9px; top: 6px; bottom: 6px; width: 4px; opacity: 0; }
+.corpo .unity-scroll-view__vertical-scroller .unity-slider { width: 4px; }
+.corpo .unity-scroll-view__vertical-scroller .unity-base-slider__tracker { width: 4px; background-color: rgba(0, 0, 0, 0); }
+.corpo .unity-scroll-view__vertical-scroller .unity-base-slider__dragger { width: 4px; border-radius: 2px; background-color: rgba(138, 90, 44, 0.5); }
+
+/* Righe chiuse sotto da un tratto di penna */
+.pagina .voce, .pagina .riquadro, .pagina .ricetta, .pagina .fatto { background-color: rgba(0, 0, 0, 0); border-width: 0; border-radius: 0; margin: 0; padding: 9px 0 11px 0; background-image: resource("Pergamena/tratto"); background-repeat: repeat no-repeat; background-size: 340px 3px; background-position-x: left; background-position-y: bottom; }
+.pagina .voce { min-height: 62px; }
+.pagina .fatto { padding: 4px 0 6px 0; }
+.pagina .voce > .icona { width: 38px; height: 38px; margin-right: 10px; }
+.pagina .presa { background-color: rgba(138, 32, 20, 0.1); }
+
+/* Pulsanti disegnati a penna */
+.pagina .pulsante, .pagina .pulsante:hover, .pagina .pulsante:active, .carta .pulsante, .carta .pulsante:hover, .carta .pulsante:active {
+    background-color: rgba(0, 0, 0, 0); border-width: 0; border-radius: 0; min-height: 44px; padding: 4px 13px;
+    background-image: resource("Pergamena/pulsante"); -unity-background-scale-mode: stretch-to-fill;
+    -unity-slice-left: 28; -unity-slice-right: 28; -unity-slice-top: 28; -unity-slice-bottom: 28; -unity-slice-scale: 0.5px;
+}
+.pagina .pulsante:hover, .carta .pulsante:hover { -unity-background-image-tint-color: #fff6e2; }
+.pagina .pulsante:active, .carta .pulsante:active { scale: 0.96; }
+.pagina .fuoco, .pagina .fuoco:hover, .pagina .fuoco:active, .pagina .acceso, .pagina .acceso:hover, .pagina .acceso:active, .carta .fuoco, .carta .fuoco:hover, .carta .fuoco:active, .carta .acceso, .carta .acceso:hover, .carta .acceso:active {
+    background-image: resource("Pergamena/pulsante-oro"); -unity-slice-left: 27; -unity-slice-right: 27; -unity-slice-top: 27; -unity-slice-bottom: 27; -unity-slice-scale: 0.5px;
+}
+.pagina .pulsante:disabled, .carta .pulsante:disabled { opacity: 0.45; }
+.pagina .quadro, .pagina .quadro:hover, .pagina .quadro:active, .carta .quadro, .carta .quadro:hover, .carta .quadro:active { padding: 0; width: 44px; height: 44px; }
+.pagina .scelta .segno, .pagina .scelta .segno:hover, .pagina .scelta .segno:active { width: 38px; height: 38px; min-height: 38px; }
+/* Una riga intera da toccare resta una riga. */
+.pagina .pulsante.voce, .pagina .pulsante.voce:hover, .pagina .pulsante.voce:active { padding: 9px 0 11px 0; scale: 1 1; background-image: resource("Pergamena/tratto"); background-repeat: repeat no-repeat; background-size: 340px 3px; background-position-x: left; background-position-y: bottom; -unity-slice-left: 0; -unity-slice-right: 0; -unity-slice-top: 0; -unity-slice-bottom: 0; }
+.pagina .pulsante.voce.aperta, .pagina .piega.aperta { background-color: rgba(242, 193, 78, 0.35); }
+.pagina .legame, .pagina .legame:hover, .pagina .legame:active { background-image: none; padding: 0; min-height: 30px; border-bottom-width: 1.5px; border-color: #8a5a2c; }
+.pagina .voce.prova { background-color: rgba(79, 157, 75, 0.2); }
+.pagina .piegato { border-width: 0; padding: 4px 0 8px 12px; }
+
+.pagina .griglia > .pulsante, .pagina .griglia > .pulsante:hover, .pagina .griglia > .pulsante:active { flex-direction: column; justify-content: center; width: 23%; min-height: 78px; margin: 1%; padding: 5px 2px; }
+.fianco .griglia > .pulsante, .fianco .griglia > .pulsante:hover, .fianco .griglia > .pulsante:active { width: 31%; }
+.verticale .fianco .griglia > .pulsante, .verticale .fianco .griglia > .pulsante:hover, .verticale .fianco .griglia > .pulsante:active { width: 23%; }
+.pagina .voce.merci > .nome, .pagina .voce.a-capo > .nome { flex-basis: 150px; }
+.pagina .ricetta { max-width: none; }
+.pagina .griglia > .pulsante > .nome { flex-grow: 0; min-width: 0; width: 100%; margin: 2px 0 0 0; }
+.pagina .griglia > .pulsante > .nome > Label { font-size: 14.5px; -unity-text-align: middle-center; }
+
+.pagina .casella { width: 34px; height: 34px; border-width: 0; background-color: rgba(0, 0, 0, 0); background-image: resource("Pergamena/pulsante"); -unity-slice-left: 28; -unity-slice-right: 28; -unity-slice-top: 28; -unity-slice-bottom: 28; -unity-slice-scale: 0.5px; }
+.pagina .casella.spunta { background-image: resource("Pergamena/pulsante-oro"); -unity-slice-left: 27; -unity-slice-right: 27; -unity-slice-top: 27; -unity-slice-bottom: 27; }
+.pagina .campo > .unity-base-text-field__input { border-width: 0; background-color: rgba(0, 0, 0, 0); background-image: resource("Pergamena/pulsante"); -unity-slice-left: 28; -unity-slice-right: 28; -unity-slice-top: 28; -unity-slice-bottom: 28; -unity-slice-scale: 0.5px; color: #3a2012; }
+.pagina .scelta-nome { font-size: 16px; }
+.pagina .puntino { background-color: rgba(138, 90, 44, 0.4); }
+.pagina .puntino.pieno { background-color: #8a2014; }
+.pagina .stiva, .carta .stiva { height: 14px; border-radius: 7px; background-color: rgba(0, 0, 0, 0.15); }
+.pagina .tacche, .pagina .tacca { background-color: rgba(0, 0, 0, 0.15); }
+.pagina .tacca.fatta { background-color: #4f9d4b; }
+.pagina .tendina-voci { margin: 2px 3px; padding: 5px 4px; border-width: 0; border-radius: 0; background-color: rgba(0, 0, 0, 0); background-image: resource("Pergamena/cartellino"); -unity-slice-left: 20; -unity-slice-right: 20; -unity-slice-top: 20; -unity-slice-bottom: 20; -unity-slice-scale: 0.5px; }
+.pagina .tendina-voci > .pulsante, .pagina .tendina-voci > .pulsante:hover, .pagina .tendina-voci > .pulsante:active { background-image: none; }
+.pagina .tendina-voci > .acceso, .pagina .tendina-voci > .acceso:hover { background-color: rgba(242, 193, 78, 0.55); }
+.pagina .dose, .pagina .anello { background-color: rgba(107, 63, 29, 0.09); }
+.pagina .pulsante.dose, .pagina .pulsante.dose:hover, .pagina .pulsante.dose:active, .pagina .pulsante.anello { background-color: rgba(0, 0, 0, 0); padding: 7px 4px; }
+.pagina .mappina { border-width: 2px; border-color: #4a2812; border-radius: 3px; }
+.pagina .unity-base-slider__tracker, .pagina .unity-base-slider--horizontal .unity-base-slider__tracker { height: 6px; margin-top: -3px; border-radius: 3px; background-color: rgba(138, 90, 44, 0.33); }
+.pagina .unity-base-slider__fill { background-color: #8a2014; border-radius: 3px; }
+.pagina .unity-base-slider__dragger { background-color: #8a2014; border-color: #fbf0d3; }
+
+/* "Cerca" sulla mappa: vetro scuro con le linee d'oro. */
+.pulsante.vetro, .pulsante.vetro:hover { background-color: rgba(14, 49, 67, 0.9); border-width: 0; border-top-width: 1.5px; border-bottom-width: 1.5px; border-color: rgba(255, 199, 102, 0.9); border-radius: 8px; min-height: 44px; min-width: 120px; margin-bottom: 10px; }
+.pulsante.vetro:active { background-color: #1d5673; }
+.vetro > Label { -unity-font-definition: url("project://database/Assets/Generati/Alegreya.asset"); font-size: 17px; color: #f6ecd2; }
+
+/* Le carte in basso: un foglio piccolo. */
+.carta { padding: 14px 16px; }
+.verticale .carta { width: 97%; max-width: 97%; }
+.carta .fuoco { min-height: 54px; }
+
+/* I cartellini dei porti sulla mappa vista da vicino */
+.cartello-targa { align-items: center; flex-shrink: 0; }
+.cartello-piede { flex-direction: row; align-items: center; justify-content: center; }
+.cartello.targa { left: -150px; width: 300px; }
+.targa .cartello-targa { padding: 4px 14px 5px 14px; margin-bottom: 4px; background-image: resource("Pergamena/cartellino"); -unity-background-scale-mode: stretch-to-fill; -unity-slice-left: 20; -unity-slice-right: 20; -unity-slice-top: 20; -unity-slice-bottom: 20; -unity-slice-scale: 0.5px; }
+.cartello.porto.targa Label { -unity-text-outline-width: 0; text-shadow: 0 0 0 rgba(0, 0, 0, 0); color: #5e4025; font-size: 14px; -unity-font-definition: url("project://database/Assets/Generati/Alegreya.asset"); -unity-font-style: normal; }
+.cartello.porto.targa .cartello-nome { -unity-font-definition: url("project://database/Assets/Generati/Almendra.asset"); font-size: 20px; color: #3a2012; }
+.cartello.porto.nemico.targa .cartello-nome { color: #8a1f3a; }
+.targa .cartello-icone { margin-left: 5px; }
+.targa .cartello-icona { width: 20px; height: 20px; }
+
+/* Di lato: una riga sola in alto, e il fondo del negozio su una riga. */
+.basso .testata { flex-direction: row; align-items: center; padding: 2px 4px 0 14px; }
+.basso .testata .insegna-nome > .titolo { font-size: 24px; }
+.basso .testata > .linguette { flex-grow: 3; flex-shrink: 1; flex-basis: 330px; margin: 0 6px; }
+.basso .testata .linguette .pulsante, .basso .testata .linguette .pulsante:active { flex-basis: 62px; height: 52px; min-height: 52px; }
+.basso .testata .linguette .pulsante > Label { font-size: 13px; margin: 0; }
+.basso .testata .linguette .pulsante > .icona { width: 27px; height: 27px; }
+.basso .pagina { margin-top: 4px; }
+.basso .corpo .unity-scroll-view__content-container { padding-left: 22px; padding-right: 22px; }
+.basso .piede { flex-direction: row; padding: 6px 10px 0 10px; }
+.basso .piede-fila { flex-grow: 1; margin: 0 8px 0 0; }
+.basso .piede .pulsante { height: 44px; min-height: 44px; }
+.basso .fianco .testata { flex-direction: column; align-items: stretch; }
+.basso .fianco .testata > .linguette { flex-grow: 0; flex-shrink: 0; flex-basis: auto; margin: 0; }
+.basso .colonna > .azioni .pulsante { padding: 4px 8px; margin: 1px; }
+.pagina .pulsante.voce > .nome { margin-left: 0; }
+.pagina .pulsante.voce > .casella { margin-right: 0; }
+.pagina .voce > .stretta { flex-shrink: 0; }
+.verticale .pagina .merci > .stretta { flex-shrink: 1; }
+
+/* Accanto a un pulsante grande i numeri di un nemico restano su una riga. */
+.verticale .carta .numeri { flex-wrap: nowrap; }
+.verticale .carta .numeri > * { margin-right: 5px; }
+
+/* Un avviso con un menu aperto: in basso davanti al foglio, mai sopra titolo e linguette. */
+.messaggi.sul-menu { left: 30%; right: 62px; top: auto; bottom: 18px; }
+.verticale .messaggi.sul-menu { left: 0; right: 0; top: auto; bottom: 128px; }
+.messaggi.sul-menu > .messaggio { background-color: #2a1a10; }
+/* In verticale, mentre si combatte, gli avvisi stanno sopra la carta del nemico: in alto coprirebbero le navi. */
+.verticale .messaggi.in-basso, .verticale .messaggi.sotto.in-basso { left: 8px; right: 124px; top: auto; bottom: 182px; }
+
+/* --- La Ricerca --- */
+.punti-ricerca > Label { -unity-font-style: bold; }
+.pagina .pulsante.ricerca, .pagina .pulsante.ricerca:hover, .pagina .pulsante.ricerca:active {
+    padding: 8px 12px; margin: 0; min-height: 70px; background-image: resource("Pergamena/pulsante"); -unity-background-scale-mode: stretch-to-fill; background-size: 100% 100%; background-position: center;
+    -unity-slice-left: 28; -unity-slice-right: 28; -unity-slice-top: 28; -unity-slice-bottom: 28; -unity-slice-scale: 0.5px;
+}
+.pagina .pulsante.ricerca.aperta, .pagina .pulsante.ricerca.aperta:hover, .pagina .pulsante.ricerca.aperta:active { background-color: rgba(0, 0, 0, 0); background-image: resource("Pergamena/pulsante-oro"); -unity-slice-left: 27; -unity-slice-right: 27; -unity-slice-top: 27; -unity-slice-bottom: 27; }
+.pagina .pulsante.ricerca.legata { background-color: rgba(242, 193, 78, 0.28); }
+.ricerca > .icona { width: 42px; height: 42px; }
+.ricerca > .icona.spenta { opacity: 0.45; }
+.ricerca .livelli { margin-top: 3px; }
+.ricerca .livelli > Label { -unity-font-style: normal; flex-shrink: 1; }
+.ricerca .livelli > .bene { -unity-font-style: bold; }
+.ricerca .livelli > .puntini { margin: 0 7px 0 0; height: 10px; align-items: center; flex-shrink: 0; }
+.ricerca .livelli.a-capo-stato { flex-wrap: wrap; }
+.ricerca .livelli .puntino { width: 8px; height: 8px; border-radius: 4px; }
+.legame-ricerca { font-size: 13px; color: #8a2014; }
+.filo-ricerca { width: 3px; height: 14px; margin: -1px 0 -1px 32px; background-color: rgba(107, 63, 29, 0.35); flex-shrink: 0; }
+.filo-ricerca.acceso-filo { background-color: #c98f1e; width: 5px; margin-left: 31px; }
+.filo-ricerca.vuoto { background-color: rgba(0, 0, 0, 0); }
+.affianco { flex-direction: row; flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
+.dettaglio { width: 50%; margin: 8px 7px 0 0; flex-shrink: 0; }
+.basso .dettaglio { margin-top: 4px; }
+.verticale .affianco { flex-direction: column; }
+.verticale .dettaglio { width: auto; margin: 4px 7px 0 7px; height: 56%; }
+.dettaglio > .pagina > .riga > .nome > Label { flex-grow: 0; flex-shrink: 0; }
+.linguette .avviso { top: 0; right: 5px; }
+.dettaglio > .pagina > .riga { flex-shrink: 0; margin-bottom: 4px; }
+.dettaglio > .pagina > .riga > .quadro { margin-right: 0; }
+.corpo.dettaglio-testo { margin: 0 -8px; }
+.dettaglio-testo .unity-scroll-view__content-container, .basso .dettaglio-testo .unity-scroll-view__content-container { padding: 0 8px; }
+.corpo.dettaglio-testo .unity-scroll-view__vertical-scroller { right: 0; }
+.ricerca .livelli > .senza-fine { margin-right: 9px; flex-shrink: 0; }
+.capoverso-ricerca { font-size: 16px; margin-bottom: 4px; }
+.dettaglio .fatto > .piccolo { margin-bottom: 1px; }
+.dettaglio .studia, .dettaglio .studia:hover, .dettaglio .studia:active { flex-shrink: 0; min-height: 52px; margin: 6px 0 0 0; justify-content: space-between; padding: 4px 18px; }
+.dettaglio .studia > Label { font-size: 17px; }
+.dettaglio > .pagina { margin: 0; padding: 16px 18px 14px 18px; }
+.basso .dettaglio > .pagina { padding: 11px 16px 10px 16px; }
+.dettaglio-mezzo { flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
+.dettaglio-mezzo > .pagina-sfuma { left: -6px; right: -6px; bottom: 0; }
+.pagina .serve > .vai { border-width: 1px; border-color: #8a5a2c; border-radius: 7px; padding: 3px 10px; background-color: rgba(255, 246, 220, 0.75); color: #5a2c10; }
+/* Dietro c'è la nebbia blu scura: lasciandola passare il foglio si scurisce seguendo i suoi bordi strappati. */
+.sotto-dettaglio { opacity: 0.6; }
+.affianco > .dettaglio { margin-left: -16px; }
+.verticale .affianco > .dettaglio { margin: -14px 1px 0 1px; }
+/* Con un menu aperto stato e cielo stanno in secondo piano, come dietro alle finestre. */
+.verticale .in-secondo-piano { opacity: 0.55; }
+.assedio.sopra-menu { left: 8px; right: auto; top: auto; bottom: 14px; max-width: 290px; align-items: flex-start; }
+.basso .assedio.sopra-menu { max-width: 240px; }
+.verticale .assedio.sopra-menu { left: 8px; right: 8px; top: 50px; bottom: auto; max-width: none; align-items: center; }
+.ricerca .nome > .piccolo { flex-shrink: 1; }
