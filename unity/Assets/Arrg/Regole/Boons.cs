@@ -18,6 +18,8 @@ namespace Arrg.Regole
         {
             "recupero", "inseguimento", "scatto", "fantasma", "ricarica", "vita", "posti", "ritorno", "seguito", "riparazione", "guardia", "sesto",
             "cannocchiale", "stiva", "carpentiere", "produzione", "turno", "correzione", "danno",
+            "critP", "critD", "forgia", "nebbia", "rifornimento",
+            "gratis", "doppio", "triplo", "furia", "vampiro", "freddo", "cieca", "super", "fortunato", "destino", "raffica",
         };
         public static bool Works(string id) => Array.IndexOf(working, id) >= 0;
 
@@ -25,6 +27,10 @@ namespace Arrg.Regole
         public bool granted;
         /// <summary>Con la ricerca "Inseguimento automatico": acceso o spento, lo sceglie il giocatore.</summary>
         public bool hounds = true;
+        /// <summary>Con la ricerca "Forgia di bordo": accesa o spenta.</summary>
+        public bool forging = true;
+        /// <summary>Secondi prima di poter usare di nuovo il "Rifornimento dal nulla".</summary>
+        public double restock;
 
         /// <summary>Il valore di una ricerca in percento, da sommare a uno: 0 se non è ancora fatta.</summary>
         public double Share(string id) => (Research.Of(id).ValueAt(Level(id)) ?? 0) / 100;
@@ -52,15 +58,18 @@ namespace Arrg.Regole
             Least("posti", Data.FollowLimit(ship) - 1);
         }
 
+        /// <summary>Ciò che una ricerca toglie, in parti di uno: gli svantaggi si fermano al 20%.</summary>
+        double Less(string id) => Math.Min(.2, Level(id) * Research.Of(id).drawback / 100);
+
         public Boon Captain() => new Boon
         {
             ghost = Level("fantasma") > 0,
-            life = 1 + Share("vita"), speed = 1 + Fives("vita") * .01, damage = 1 + Share("danno"), range = 1 + Fives("danno") * .01, rate = 1 + Share("ricarica"),
+            life = 1 + Share("vita") - Less("furia"), speed = 1 + Fives("vita") * .01, damage = 1 + Share("danno"), range = 1 + Fives("danno") * .01, rate = 1 + Share("ricarica") + Share("furia") + Fives("critD") * .01 - Less("cieca"),
             dashBoost = Level("scatto") > 0 ? 1 + Share("scatto") : Data.DashBoost, dashRest = Level("scatto") >= Research.Of("scatto").most ? 50 : Data.DashRest,
         };
         public Boon Mate() => new Boon { damage = (1 + Share("danno")) * (1 + Share("seguito")), range = 1 + Fives("danno") * .01 };
         /// <summary>Più carico, ma più lenti: gli svantaggi si fermano al 20%.</summary>
-        public Boon Trader() => new Boon { hold = 1 + Share("stiva"), speed = 1 - Math.Min(.2, Level("stiva") * Research.Of("stiva").drawback / 100) };
+        public Boon Trader() => new Boon { hold = 1 + Share("stiva"), speed = 1 - Less("stiva") };
     }
 
     public sealed partial class Game
@@ -90,7 +99,7 @@ namespace Arrg.Regole
             if (ship.boon == boon) return;
             var before = ship.hp > 0 && ship.boon?.life != boon.life ? Data.StatsFor(ship).maxHp : 0;
             ship.boon = boon;
-            if (before > 0 && ship.hp >= before - .5) ship.hp = Data.StatsFor(ship).maxHp;
+            if (before > 0) ship.hp = ship.hp >= before - .5 ? Data.StatsFor(ship).maxHp : Math.Min(ship.hp, Data.StatsFor(ship).maxHp);
         }
 
         /// <summary>Il ritmo di un porto a quest'ora. Di notte, nei propri, lavorano anche gli spiriti di "Fantasmi al lavoro di notte".</summary>

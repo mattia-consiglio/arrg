@@ -60,6 +60,7 @@ namespace Arrg.Regole
             if (!(seconds > 0)) return report;
             report.seconds = seconds;
             report.battle = suspended || InBattle;
+            study.restock = Math.Max(0, study.restock - seconds);
             var start = world.time;
             var player = Player;
             away = true;

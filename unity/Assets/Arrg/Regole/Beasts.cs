@@ -305,7 +305,7 @@ namespace Arrg.Regole
                 if (prey.owner != Owner.Player || M.Distance(prey, lair.At) > lair.r || game.IsSafe(prey) || game.Ignored(prey) || game.Lodged(prey)) continue;
                 if (Data.Gentle && lair.sea == 1 && world.RouteOf(prey.id) != null) continue;
                 // La nave del giocatore è un'intrusa, un mercantile può passare inosservato.
-                if (prey.id != world.playerId && !(game.Random() < Monsters.HuntRate(beast.level, prey.level) * dt)) continue;
+                if (prey.id != world.playerId && !(game.Random() < Monsters.HuntRate(beast.level, prey.level) * (prey.category == Category.Cargo ? 1 - game.Mist : 1) * dt)) continue;
                 game.Provoke(beast, prey.id);
                 return;
             }

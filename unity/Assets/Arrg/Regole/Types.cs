@@ -216,6 +216,8 @@ namespace Arrg.Regole
         /// <summary>Secondi prima che il cannone spari davvero.</summary>
         public double delay;
         public double time, flight, damage;
+        /// <summary>Di una bordata critica, o super critica.</summary>
+        public bool critical, super;
     }
 
     public sealed class Barrel
@@ -526,6 +528,8 @@ namespace Arrg.Regole
         public Good good;
         /// <summary>`Sold`: è soprattutto oro raccolto dalle casse. `Spotted`: ci si voleva solo avvicinare. `SafeWater`: si è entrati. `Loot`: la stiva è piena. `Caught`: le navi di guardia inseguono il mercantile.</summary>
         public bool flag;
+        /// <summary>`Hit`: il colpo era critico, o super critico.</summary>
+        public bool critical, super;
         /// <summary>`Smuggled`: oro speso, e merce comprata in `good` e `amount`. `Caught`: oro e spazio di merce perduti.</summary>
         public double paid, lost;
         /// <summary>`Smuggled`: il gradino di fiducia appena raggiunto, o null. `Mission`: quale.</summary>

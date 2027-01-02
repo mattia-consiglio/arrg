@@ -63,7 +63,7 @@ namespace Arrg.Regole
         /// <summary>Il livello di ogni ricerca cominciata. Un id che questa versione non conosce resta com'è.</summary>
         public Dictionary<string, int> levels = new Dictionary<string, int>();
 
-        public Study Copy() => new Study { points = points, reached = reached, granted = granted, hounds = hounds, levels = new Dictionary<string, int>(levels) };
+        public Study Copy() => new Study { points = points, reached = reached, granted = granted, hounds = hounds, forging = forging, restock = restock, levels = new Dictionary<string, int>(levels) };
         public int Level(string id) => levels.TryGetValue(id, out var n) ? n : 0;
 
         /// <summary>Punti ricerca per essere arrivati a un livello.</summary>

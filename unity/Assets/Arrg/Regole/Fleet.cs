@@ -141,7 +141,7 @@ namespace Arrg.Regole
                 key.Append(';');
             }
             if (ship != null) key.Append(ship.level).Append(',').Append(ship.points.life).Append(',').Append(ship.points.attack).Append(',').Append(ship.points.hold);
-            return key.Append('|').Append(owned).Append('|').Append(PlaceOf(route)).Append('|').Append(escorts).ToString();
+            return key.Append('|').Append(owned).Append('|').Append(PlaceOf(route)).Append('|').Append(escorts).Append('|').Append(game.Mist).ToString();
         }
 
         public RoutePlan Plan(Route route)
@@ -182,7 +182,7 @@ namespace Arrg.Regole
                         if (game.IsSafe(p)) continue;
                         foreach (var danger in dangers)
                             if (M.Distance(p, danger.zone) < danger.zone.r)
-                                exposure += Monsters.HuntRate(danger.level, level) * (gold && !danger.lair ? Lure : 1) * guarded * d / steps / speed;
+                                exposure += Monsters.HuntRate(danger.level, level) * (gold && !danger.lair ? Lure : 1) * guarded * (1 - game.Mist) * d / steps / speed;
                     }
                     at = to;
                 }

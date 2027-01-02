@@ -618,6 +618,7 @@ namespace Arrg.Regole
             KeepEmpowered(dt);
             Regrow(dt);
             Resurface();
+            Forge(dt);
             if (suspended && !InBattle) suspended = false;
             // Chi è appena ripartito e sta ancora leggendo, fermo nelle acque del suo porto, non consuma la protezione.
             if (!(Data.Gentle && Player != null && Player.path.Count == 0 && InSafeWater(Player))) shelter = Math.Max(0, shelter - dt);
@@ -726,7 +727,7 @@ namespace Arrg.Regole
                     var prey = fleet.ShipOf(route);
                     if (prey == null || IsSafe(prey) || M.Distance(prey, ship.home) > ship.roam + Data.HuntMargin) continue;
                     var guarded = M.Pow(Fleet.Escorted, squadron.Mates(new Post(PostKind.Escort, route.id)).Count);
-                    if (Random() < Monsters.HuntRate(ship.level, prey.level) * guarded * (prey.gold > 0 ? Fleet.Lure : 1) * dt) Provoke(ship, prey.id);
+                    if (Random() < Monsters.HuntRate(ship.level, prey.level) * guarded * (prey.gold > 0 ? Fleet.Lure : 1) * (1 - Mist) * dt) Provoke(ship, prey.id);
                 }
             if (ship.targetId != null)
             {
@@ -1220,14 +1221,23 @@ namespace Arrg.Regole
             ship.reloadLeft = stats.reload;
             // Con poche palle spara solo una parte dei cannoni.
             var fired = stats.cannons;
+            var burst = Roll(ship);
             if (own?.store != null)
             {
                 fired = Math.Min(fired, (int)Math.Floor(own.Value.store[own.Value.kind]));
-                own.Value.store[own.Value.kind] -= fired;
+                if (!burst.free) own.Value.store[own.Value.kind] -= fired;
             }
             if (own?.hull == true) ship.hp -= stats.maxHp * Ammo.HullPrice;
             // Anche la prima aspetta un attimo: il lampo e il rumore si vedono alla fine dell'attesa.
-            for (var i = 0; i < fired; i++) Launch(ship, target, HitLook.Ball, (i + 0.2) * Volley / Math.Max(5, stats.cannons), (i + 0.5) / stats.cannons * 2 - 1);
+            for (var round = 0; round < burst.rounds; round++)
+                for (var i = 0; i < fired; i++)
+                {
+                    Launch(ship, target, HitLook.Ball, round * Again + (i + 0.2) * Volley / Math.Max(5, stats.cannons), (i + 0.5) / stats.cannons * 2 - 1);
+                    if (!burst.critical) continue;
+                    var shot = world.shots[world.shots.Count - 1];
+                    (shot.critical, shot.super, shot.damage) = (true, burst.super, shot.damage * burst.power);
+                    if (burst.super && Grand(target)) shot.damage = Math.Min(shot.damage, Data.StatsFor(target).maxHp * SuperCap / (fired * burst.rounds));
+                }
         }
 
         /// <summary>Qualcosa che vola verso dove sarà il bersaglio, con un po' di errore.</summary>
@@ -1280,7 +1290,12 @@ namespace Arrg.Regole
             var target = world.ShipBy(shot.targetId);
             // Battuto l'ultimo nemico, le sue palle ancora in volo non affondano chi ha vinto.
             if (Data.Gentle && target != null && target.id == world.playerId && world.ShipBy(shot.fromId) == null) target = null;
-            if (target != null && !InSafeWater(target) && M.Distance(target, shot.end) < Data.RadiusOf(target) * 1.05 && !Through(target)) Damage(target, shot.damage, shot.fromId, shot.end, shot.look);
+            if (target != null && !InSafeWater(target) && M.Distance(target, shot.end) < Data.RadiusOf(target) * 1.05 && !Through(target))
+            {
+                var had = target.hp;
+                Damage(target, shot.damage, shot.fromId, shot.end, shot.look, shot);
+                Drain(shot, had - Math.Max(0, target.hp));
+            }
             else world.events.Add(new GameEvent(EventType.Splash) { at = shot.end });
             return false;
         }
@@ -1296,7 +1311,7 @@ namespace Arrg.Regole
             return new Pt(ship.x + cos * side + sin * fore, ship.z - sin * side + cos * fore);
         }
 
-        internal void Damage(Ship ship, double amount, int fromId, Pt at, HitLook look)
+        internal void Damage(Ship ship, double amount, int fromId, Pt at, HitLook look, Shot shot = null)
         {
             // Chi segue il giocatore non si perde mentre lui è affondato: si stanno già ritirando insieme.
             if (shelter > 0 && ship.id == world.playerId || Data.Gentle && Player == null && ambush == null && ship.post?.kind == PostKind.Follow)
@@ -1309,7 +1324,7 @@ namespace Arrg.Regole
             ship.hp -= amount;
             // La prima nave da affondare non può affondare chi sta imparando.
             if (Data.Gentle && ship.id == world.playerId && !missions.log.met.Contains("affonda") && world.ShipBy(fromId)?.level == 1) ship.hp = Math.Max(ship.hp, Math.Min(ship.hp + amount, Data.StatsFor(ship).maxHp * 0.35));
-            world.events.Add(new GameEvent(EventType.Hit) { shipId = ship.id, fromId = fromId, at = at, damage = amount, look = look });
+            world.events.Add(new GameEvent(EventType.Hit) { shipId = ship.id, fromId = fromId, at = at, damage = amount, look = look, critical = shot?.critical == true, super = shot?.super == true });
             var from = world.ShipBy(fromId);
             if (ship.owner == Owner.Enemy && from != null) Alarm(ship, fromId);
             // Chi attacca un porto non ci commercia più: solo la scorta di un mercantile inseguito è scusata.

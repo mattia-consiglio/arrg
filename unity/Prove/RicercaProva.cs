@@ -53,6 +53,7 @@ static class RicercaProva
             Dice($"   senza fine, {x.id}: oltre il 25 continua uguale", regola && passo, $"costo 26: {costi[25]}, valore 26: {valori[25]}");
         }
         Effetti();
+        Bordate();
         // Quanto si può studiare con i soli livelli: per giudicare il ritmo.
         foreach (var livello in new[] { 5, 10, 15, 20 })
         {
@@ -168,6 +169,86 @@ static class RicercaProva
             for (var t = 0; t < 600 && !visto; t++) { g.Step(1 / 30.0); g.world.events.Clear(); visto = g.Player.pursuit; }
             Dice(acceso ? "insegue da sola chi scappa" : "spento, non insegue", visto == acceso);
         }
+    }
+    /// <summary>Critici, colpi multipli, palle gratis, e ciò che arriva in stiva dal nulla.</summary>
+    static void Bordate()
+    {
+        ShipStats S(Game g, Ship n = null) => Data.StatsFor(n ?? g.Player);
+        Console.WriteLine("   le bordate");
+        var spara = typeof(Game).GetMethod("Shoot", BindingFlags.NonPublic | BindingFlags.Instance);
+        // Quante bordate su 3000 sono critiche, super, doppie, triple o gratis, e quanto danno fa in media una critica.
+        (double crit, double super, double due, double tre, double gratis, double forza, double grossa) Conta(Game g, Ship chi = null, Category contro = Category.Ward, double vita = 1)
+        {
+            chi ??= g.Player; var altro = g.AddShip(Owner.Enemy, new EnemySpawn(contro, 5, chi.x + 20, chi.z, 0));
+            double crit = 0, super = 0, due = 0, tre = 0, gratis = 0, forza = 0, grossa = 0; const int N = 3000;
+            var cannoni = Data.StatsFor(chi).cannons; var normale = 0.0;
+            for (var i = 0; i < N; i++)
+            {
+                altro.At = new Pt(chi.x + 20, chi.z); chi.heading = 0; chi.targetId = altro.id; chi.reloadLeft = 0; chi.hp = S(g, chi).maxHp * vita; chi.cargo[Good.Ball] = 500; chi.docked = false;
+                g.world.shots.Clear(); spara.Invoke(g, new object[] { chi, 0.01 });
+                normale = Data.StatsFor(chi).damage;
+                var q = g.world.shots; if (q.Count == 0) continue;
+                if (q[0].critical) { crit++; forza += q[0].damage / normale; }
+                if (q[0].super) { super++; grossa = Math.Max(grossa, q.Sum(x => x.damage) / S(g, altro).maxHp); }
+                if (q.Count == cannoni * 2) due++; if (q.Count == cannoni * 3) tre++;
+                if (chi.cargo[Good.Ball] == 500) gratis++;
+                if (q.Any(x => x.critical != q[0].critical)) Dice("tutta la bordata uguale", false);
+            }
+            g.world.shots.Clear(); g.world.ships.Remove(altro);
+            return (crit / N, super / N, due / N, tre / N, gratis / N, crit > 0 ? forza / crit : 0, grossa);
+        }
+        bool Circa(double a, double b) => Math.Abs(a - b) < .03;
+        var c0 = Conta(Fuori(Con(20)));
+        Dice("senza ricerche: nessun critico, colpo doppio o bordata gratis", c0.crit + c0.due + c0.tre + c0.gratis + c0.super == 0);
+        foreach (var (n, p) in new[] { (1, .1), (5, .46), (10, .9) }) { var c = Conta(Fuori(Con(20, ("critP", n)))); Dice($"critici al livello {n}: {p:P0}, con il 15% di danno in più", Circa(c.crit, p) && Quasi(c.forza, 1.15), $"{c.crit:P1}, {c.forza:0.00}"); }
+        var d = Conta(Fuori(Con(20, ("critP", 10), ("critD", 10))));
+        Dice("danno critico al 10: +75%", Quasi(d.forza, 1.75), $"{d.forza:0.00}");
+        var s0 = Con(20); var s1 = Con(20, ("critD", 5)); Dice("danno critico al 5: anche ricarica +1%", Quasi(S(s0).reload / S(s1).reload, 1.01));
+        var fr = Conta(Fuori(Con(20, ("critP", 10), ("critD", 10), ("freddo", 5))), null, Category.Ward, .2); var fs = Conta(Fuori(Con(20, ("critP", 10), ("critD", 10), ("freddo", 5))));
+        Dice("in pericolo i critici fanno il 50% in più, a nave sana no", Quasi(fr.forza, 2.25) && Quasi(fs.forza, 1.75), $"{fr.forza:0.00}, {fs.forza:0.00}");
+        var ci = Con(20, ("critP", 10), ("critD", 10), ("cieca", 5)); var cc = Conta(Fuori(ci));
+        Dice("critici più forti, ricarica lenta: +48% e 5% più piano", Quasi(cc.forza, 2.23) && Quasi(S(s0).reload / S(ci).reload, 1 + .02 - .05), $"{cc.forza:0.00}");
+        var due = Conta(Fuori(Con(20, ("doppio", 5)))); Dice("doppio colpo al 5: 30%", Circa(due.due, .3) && due.tre == 0, $"{due.due:P1}");
+        var tre = Conta(Fuori(Con(20, ("doppio", 5), ("triplo", 5)))); Dice("un quinto dei doppi diventa triplo", Circa(tre.tre, .06) && Circa(tre.due, .24), $"{tre.due:P1}, {tre.tre:P1}");
+        var gr = Conta(Fuori(Con(20, ("gratis", 5)))); Dice("bordata gratis al 5: 60%", Circa(gr.gratis, .6), $"{gr.gratis:P1}");
+        var ra = Conta(Fuori(Con(20, ("doppio", 5), ("raffica", 5)))); Dice("raffica gratis al 5: tutte le doppie", ra.gratis == ra.due && ra.due > .25, $"{ra.gratis:P1}");
+        var su = Conta(Fuori(Con(20, ("super", 1), ("fortunato", 17), ("destino", 8), ("critP", 10), ("critD", 10))));
+        Dice("super critico al massimo: una su venti", Circa(su.super, .05) && su.super > .03, $"{su.super:P1}");
+        var gg = Conta(Fuori(Con(20, ("super", 1), ("fortunato", 17), ("destino", 8), ("critD", 10), ("danno", 20), ("doppio", 5), ("triplo", 5))), null, Category.Flagship);
+        Dice("a un'ammiraglia toglie al massimo un quarto della vita", gg.grossa > 0 && gg.grossa <= .2501, $"{gg.grossa:P1}");
+        var sq = Fuori(Con(20, ("critP", 10), ("doppio", 5), ("super", 1), ("gratis", 5))); var mate = sq.Enlist(Category.Ward, 5); mate.At = new Pt(sq.Player.x, sq.Player.z + 30); mate.docked = false;
+        var sm = Conta(sq, mate); Dice("la squadra ha i critici, non il resto", Circa(sm.crit, .9) && sm.due + sm.super + sm.gratis == 0, $"{sm.crit:P1}");
+        var fu = Con(20, ("furia", 5)); Dice("ricarica furiosa: +12% di tiro, −5% di vita", Quasi(S(s0).reload / S(fu).reload, 1.12) && Quasi(S(fu).maxHp / S(s0).maxHp, .95));
+        // Colpo vampiro: solo dalla propria nave, solo critici, mai oltre la vita intera.
+        var va = Fuori(Con(20, ("critP", 10), ("vampiro", 5))); va.world.ships.RemoveAll(x => x.owner == Owner.Enemy); var nem = va.AddShip(Owner.Enemy, new EnemySpawn(Category.Flagship, 20, va.Player.x + 20, va.Player.z, 0));
+        va.Player.hp = 10; var vola = typeof(Game).GetMethod("Fly", BindingFlags.NonPublic | BindingFlags.Instance);
+        void Arriva(bool critica) => vola.Invoke(va, new object[] { new Shot { fromId = va.Player.id, targetId = nem.id, start = va.Player.At, end = nem.At, flight = .01, damage = 100, critical = critica }, 1.0 });
+        Arriva(false); var dopoUna = va.Player.hp; Arriva(true);
+        Dice("colpo vampiro al 5: il 6% del danno critico", dopoUna == 10 && Quasi(va.Player.hp, 16), $"{va.Player.hp:0.0}");
+
+        // Forgia.
+        var fo = Fuori(Con(20, ("forgia", 5))); fo.world.ships.RemoveAll(x => x.owner == Owner.Enemy); foreach (var b in Data.AllGoods) fo.Player.cargo[b] = 0; fo.Player.cargo[Good.Ingot] = 10; fo.Player.cargo[Good.Food] = fo.Player.cargo[Good.Water] = 5;
+        Passa(fo, 60); Dice("forgia al 5: 48 palle in un minuto da 2 lingotti", fo.Player.cargo[Good.Ball] == 48 && fo.Player.cargo[Good.Ingot] == 8, $"{fo.Player.cargo[Good.Ball]} palle, {fo.Player.cargo[Good.Ingot]} lingotti");
+        fo.study.forging = false; Passa(fo, 60); Dice("spenta non lavora, e resta spenta riaprendo", fo.Player.cargo[Good.Ball] == 48 && !Riapri(fo).study.forging);
+        fo.study.forging = true; fo.Player.quota = 2; fo.Player.cargo[Good.Ball] = 2 * S(fo).cannons; Passa(fo, 60); Dice("a scorta piena si ferma: i lingotti restano da vendere", fo.Player.cargo[Good.Ingot] == 8);
+
+        // Rifornimento.
+        var rf = Fuori(Con(20, ("rifornimento", 1))); var casa = rf.OwnPorts[0]; foreach (var b in Data.AllGoods) { rf.Player.cargo[b] = 0; casa.stock[b] = 0; } casa.stock[Good.Ball] = 1000; casa.stock[Good.Food] = 3; casa.stock[Good.Water] = 1000;
+        var tutto = casa.stock[Good.Ball] + casa.stock[Good.Food] + casa.stock[Good.Water]; var va1 = rf.Restock(); var io = rf.Player.cargo;
+        Dice("arriva in stiva ciò che esce dal magazzino", va1 && io[Good.Ball] > 0 && io[Good.Food] == 3 && io[Good.Water] > 0 && Math.Abs(tutto - casa.stock[Good.Ball] - casa.stock[Good.Food] - casa.stock[Good.Water] - io[Good.Ball] - io[Good.Food] - io[Good.Water]) < 1e-6 && Progress.CargoUsed(io) <= S(rf).hold, $"{io[Good.Ball]} palle, {io[Good.Food]} cibo, {io[Good.Water]} acqua");
+        Dice("poi aspetta 10 minuti, anche riaprendo", !rf.Restock() && rf.study.restock == 600 && Riapri(rf).study.restock == 600);
+        var vuoto = Fuori(Con(20, ("rifornimento", 1))); foreach (var b in Data.AllGoods) vuoto.OwnPorts[0].stock[b] = 0; Dice("a magazzino vuoto il pulsante non si consuma", !vuoto.Restock() && vuoto.study.restock == 0);
+
+        // Nebbia: gli incontri dei mercantili.
+        double Incontri(int n)
+        {
+            var g = Fuori(Con(20, ("nebbia", n))); g.world.ships.RemoveAll(x => x.owner == Owner.Enemy); var volte = 0;
+            var covo = g.world.lairs[0]; var mostro = g.AddShip(Owner.Enemy, new EnemySpawn(Category.Crab, 5, covo.x, covo.z, 0)); covo.shipId = mostro.id;
+            var m = g.AddShip(Owner.Player, new EnemySpawn(Category.Cargo, 3, covo.x + 1, covo.z, 0)); g.Player.At = new Pt(covo.x + 900, covo.z);
+            for (var i = 0; i < 20000; i++) { mostro.targetId = null; mostro.chasing = false; m.At = new Pt(covo.x + 1, covo.z); g.lairs.Guide(mostro, 1); if (mostro.targetId == m.id) volte++; }
+            return volte;
+        }
+        double senza = Incontri(0), con = Incontri(5); Dice("nebbia al 5: il 60% degli incontri evitati", Math.Abs(con / senza - .4) < .05, $"{senza}, {con}");
     }
     static Game Fuori(Game g)
     {
