@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Arrg.Regole;
@@ -10,7 +11,7 @@ namespace Arrg.Gioco
 {
     /// <summary>
     /// Mare, effetti e musica. I suoni li ha registrati il codice del browser (strumenti/suoni): qui si decide solo quale parte, quando e da che lato.
-    /// Sta sulla camera, accanto a chi ascolta, così l'ultimo passaggio può tenere a bada i colpi più forti.
+    /// Li somma `Orchestra` e li fa uscire `Uscita`: l'audio di Unity è spento, perché resta aperto verso il sistema anche quando è tutto muto.
     /// </summary>
     public sealed class Suoni : MonoBehaviour
     {
@@ -26,58 +27,74 @@ namespace Arrg.Gioco
         const float Calma = 1.2f;
         const double Anticipo = .4;
 
-        sealed class Brano { public bool lotta, ponte; public AudioSource voce; public double inizio, fine, passo, taglio = -1; }
+        sealed class Brano { public bool lotta, ponte; public Orchestra.Voce voce; public double inizio, fine, passo, taglio = -1; }
 
-        readonly Dictionary<string, List<AudioClip>> suoni = new Dictionary<string, List<AudioClip>>();
+        readonly Dictionary<string, List<Orchestra.Nastro>> suoni = new Dictionary<string, List<Orchestra.Nastro>>();
         readonly Dictionary<string, Voce> notizie = new Dictionary<string, Voce>();
         readonly Dictionary<string, float> sentiti = new Dictionary<string, float>();
-        readonly AudioSource[] effetti = new AudioSource[Voci], mare = new AudioSource[2];
+        readonly Orchestra.Voce[] effetti = new Orchestra.Voce[Voci], mare = new Orchestra.Voce[2];
+        Orchestra orchestra;
+        Uscita uscita;
+        bool caricati;
         readonly List<Brano> brani = new List<Brano>();
         readonly int[] ultimo = { -1, -1 };
         Brano ora;
         float lotta, musica = .5f, rumori = .7f;
         int prossima;
-        /// <summary>Durante le prove il gioco lavora lo stesso, ma non fa rumore in casa.</summary>
-        bool muto;
 
         public void Prepara(Catalogo c)
         {
-            muto = Opzioni.Ha("foto");
             foreach (var v in JsonUtility.FromJson<Elenco>(c.suoniDati ? c.suoniDati.text : "{\"suoni\":[]}").suoni) notizie[v.nome] = v;
-            foreach (var s in c.suoni.Where(s => s).OrderBy(s => s.name))
-            {
-                var nome = s.name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
-                if (!suoni.TryGetValue(nome, out var l)) suoni[nome] = l = new List<AudioClip>();
-                l.Add(s);
-            }
-            for (var i = 0; i < Voci; i++) effetti[i] = Fonte();
-            for (var i = 0; i < 2; i++)
-            {
-                mare[i] = Fonte();
-                mare[i].loop = true;
-                mare[i].priority = 0;
-                mare[i].panStereo = i == 0 ? -.35f : .4f;
-                if (suoni.TryGetValue("mare", out var m) && m.Count > i) { mare[i].clip = m[i]; mare[i].volume = 0; mare[i].Play(); }
-            }
-            if (Opzioni.Ha("registra")) registro = new float[AudioSettings.outputSampleRate * 2 * Opzioni.Numero("registra", 30)];
-            uscita = AudioSettings.outputSampleRate;
-            pronto = true;
+            orchestra = new Orchestra();
+            uscita = new Uscita(orchestra);
+            for (var i = 0; i < Voci; i++) effetti[i] = orchestra.Nuova();
+            for (var i = 0; i < 2; i++) { mare[i] = orchestra.Nuova(); mare[i].gira = true; mare[i].lato = i == 0 ? -.35f : .4f; }
+            if (Opzioni.Ha("registra")) orchestra.Registra(Opzioni.Numero("registra", 30));
         }
 
-        GameObject casse;
-
-        /// <summary>Le voci stanno su un oggetto a parte: accanto a chi ascolta, Unity non sa più a chi applicare l'ultimo passaggio.</summary>
-        AudioSource Fonte()
+        /// <summary>Tutti i campioni stanno in un file solo, che si legge la prima volta che c'è qualcosa da sentire: chi gioca muto non lo carica mai.</summary>
+        IEnumerator Carica()
         {
-            if (casse == null) { casse = new GameObject("Casse"); casse.transform.SetParent(transform, false); }
-            var a = casse.AddComponent<AudioSource>();
-            a.playOnAwake = false;
-            a.spatialBlend = 0;
-            a.bypassReverbZones = true;
-            return a;
+            caricati = true;
+            var letto = Resources.LoadAsync<TextAsset>("suoni");
+            yield return letto;
+            if (!(letto.asset is TextAsset file)) yield break;
+            var dati = file.GetData<byte>();
+            var numeri = dati.Reinterpret<int>(1);
+            int quanti = numeri[0], tutti = numeri[1], inizio = 8 + quanti * 4, da = 0;
+            var nomi = JsonUtility.FromJson<Nomi>(System.Text.Encoding.UTF8.GetString(dati.GetSubArray(inizio + 4, numeri[inizio / 4]).ToArray())).nomi;
+            inizio += 4 + (numeri[inizio / 4] + 3) / 4 * 4;
+            var nastri = new short[tutti];
+            dati.GetSubArray(inizio, tutti * 2).Reinterpret<short>(1).CopyTo(nastri);
+            for (var i = 0; i < quanti; i++)
+            {
+                var n = new Orchestra.Nastro { nome = nomi[i], da = da, quanti = numeri[2 + i] };
+                da += n.quanti;
+                var nome = n.nome.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+                if (!suoni.TryGetValue(nome, out var l)) suoni[nome] = l = new List<Orchestra.Nastro>();
+                l.Add(n);
+            }
+            Resources.UnloadAsset(file);
+            orchestra.Carica(nastri);
+            if (suoni.TryGetValue("mare", out var m)) for (var i = 0; i < Math.Min(2, m.Count); i++) orchestra.Parti(mare[i], m[i]);
         }
+        [Serializable] sealed class Nomi { public string[] nomi; }
 
-        public void Volumi(Scelte v) { musica = v.musicaAccesa ? v.musica : 0; rumori = v.suoniAccesi ? v.suoni : 0; }
+        public void Volumi(Scelte v) { musica = v.musicaAccesa ? v.musica : 0; rumori = v.suoniAccesi ? v.suoni : 0; Decidi(); }
+
+        bool via;
+        bool Serve => !via && (musica > 0 || rumori > 0);
+        /// <summary>Con tutto spento l'uscita si chiude: un volume a zero sarebbe ancora una riproduzione, e il sistema e le cuffie la vedono.</summary>
+        void Decidi()
+        {
+            if (Serve && !caricati) StartCoroutine(Carica());
+            // I colpi rimasti a metà non devono ricomparire quando si riaccende.
+            if (!Serve) foreach (var e in effetti) orchestra.Zitta(e);
+            uscita.Serve(Serve);
+        }
+        /// <summary>Sul telefono, quando si passa a un'altra app, il gioco tace e lascia libera l'uscita.</summary>
+        void OnApplicationPause(bool x) { via = x; if (uscita != null) Decidi(); }
+        void OnDestroy() => uscita?.Finisci();
 
         // --- Effetti ---
 
@@ -94,13 +111,12 @@ namespace Arrg.Gioco
             if (dove == null || rumori <= 0 || !Fresco(nome) || !suoni.TryGetValue(nome, out var quali)) return;
             // Se sono tutte occupate cede il posto quella partita per prima.
             var v = effetti[prossima];
-            for (var i = 0; i < Voci; i++) { var altra = effetti[(prossima + i) % Voci]; if (altra.isPlaying) continue; v = altra; prossima += i; break; }
+            for (var i = 0; i < Voci; i++) { var altra = effetti[(prossima + i) % Voci]; if (altra.Suona) continue; v = altra; prossima += i; break; }
             prossima = (prossima + 1) % Voci;
-            v.clip = quali[Random.Range(0, quali.Count)];
-            v.volume = dove.Value.forza * forza * rumori * .9f;
-            v.panStereo = dove.Value.lato;
-            v.pitch = quali.Count > 1 ? Random.Range(.96f, 1.04f) : 1;
-            v.Play();
+            v.forza = dove.Value.forza * forza * rumori * .9f;
+            v.lato = dove.Value.lato;
+            v.passo = quali.Count > 1 ? Random.Range(.96f, 1.04f) : 1;
+            orchestra.Parti(v, quali[Random.Range(0, quali.Count)]);
         }
 
         void Rimbomba((float, float)? dove, float forza) { if (dove != null && Fresco("coda", .35f)) Fai("rimbombo", dove, forza); }
@@ -154,18 +170,18 @@ namespace Arrg.Gioco
         {
             // Due onde lente fuori tempo tra loro, così non si riconosce il giro.
             var t = Time.unscaledTime;
-            mare[0].volume = .13f * (.6f + .4f * Mathf.Sin(t * 2 * Mathf.PI / 9.3f)) * rumori * .9f;
-            mare[1].volume = .055f * (.6f + .4f * Mathf.Sin(t * 2 * Mathf.PI / 13.7f)) * rumori * .9f;
+            mare[0].forza = .13f * (.6f + .4f * Mathf.Sin(t * 2 * Mathf.PI / 9.3f)) * rumori * .9f;
+            mare[1].forza = .055f * (.6f + .4f * Mathf.Sin(t * 2 * Mathf.PI / 13.7f)) * rumori * .9f;
 
             lotta = combatte ? Calma : Mathf.Max(0, lotta - dt);
             var voluta = lotta > 0;
-            var adesso = AudioSettings.dspTime;
+            var adesso = orchestra.Ora;
             if (ora == null && (ora = Tema(voluta, adesso + .1)) == null) return;
             if (!ora.ponte && ora.lotta != voluta && ora.taglio < 0)
             {
                 // Si aggancia al primo battito utile, anche a metà del tema.
                 var battito = ora.inizio + Math.Ceiling((adesso + .06 - ora.inizio) / ora.passo) * ora.passo;
-                if (battito < ora.fine - .01) { ora.taglio = ora.fine = Math.Max(battito, adesso + .06); ora.voce.SetScheduledEndTime(ora.taglio + .17); }
+                if (battito < ora.fine - .01) { ora.taglio = ora.fine = Math.Max(battito, adesso + .06); orchestra.Taglia(ora.voce, ora.taglio + .17); }
             }
             if (adesso >= ora.fine - Anticipo)
             {
@@ -177,7 +193,7 @@ namespace Arrg.Gioco
             {
                 // Tagliato su un battito, le code si smorzano sotto il primo colpo del ponte.
                 var resta = b.taglio < 0 || adesso < b.taglio ? 1 : Mathf.Pow(.001f, Mathf.Clamp01((float)((adesso - b.taglio) / .16)));
-                b.voce.volume = musica * .5f * resta;
+                b.voce.forza = musica * .5f * resta;
             }
         }
 
@@ -193,70 +209,23 @@ namespace Arrg.Gioco
 
         Brano Ponte(bool combatte, double da) => suoni.TryGetValue(combatte ? "ponte_su" : "ponte_giu", out var quali) ? Suona(quali[Random.Range(0, quali.Count)], combatte, true, da) : null;
 
-        Brano Suona(AudioClip che, bool combatte, bool ponte, double da)
+        Brano Suona(Orchestra.Nastro che, bool combatte, bool ponte, double da)
         {
             // Una voce torna libera quando anche la sua coda è finita.
-            var b = brani.Find(x => x != ora && da > x.inizio + x.voce.clip.length + .5 || x.taglio > 0 && x != ora && da > x.taglio + 1);
-            if (b == null) { b = new Brano { voce = Fonte() }; b.voce.priority = 0; brani.Add(b); }
-            var n = notizie[che.name];
+            var b = brani.Find(x => x != ora && da > x.inizio + x.voce.nastro.Durata + .5 || x.taglio > 0 && x != ora && da > x.taglio + 1);
+            if (b == null) { b = new Brano { voce = orchestra.Nuova() }; brani.Add(b); }
+            var n = notizie[che.nome];
             (b.lotta, b.ponte, b.inizio, b.fine, b.passo, b.taglio) = (combatte, ponte, da, da + n.fine, n.passo, -1);
-            b.voce.Stop();
-            b.voce.clip = che;
-            b.voce.volume = musica * .5f;
-            b.voce.PlayScheduled(da);
-            b.voce.SetScheduledEndTime(da + che.length);
-            passati.Add($"{da:0.000} {che.name}");
+            b.voce.forza = musica * .5f;
+            orchestra.Parti(b.voce, che, da);
+            passati.Add($"{da:0.000} {che.nome}");
             return b;
         }
         /// <summary>I brani partiti, per le prove.</summary>
         public readonly List<string> passati = new List<string>();
 
-        // --- Ultimo passaggio ---
-
-        volatile bool pronto;
-        float uscita = 48000, livello;
-        float[] registro;
-        int scritti;
-
-        /// <summary>Tiene a bada le bordate: oltre una certa forza stringe, e le punte che scappano si arrotondano invece di gracchiare.</summary>
-        void OnAudioFilterRead(float[] d, int canali)
-        {
-            if (!pronto) return;
-            const int pezzo = 16;
-            float sale = 1 - Mathf.Exp(-pezzo / (uscita * .004f)), scende = 1 - Mathf.Exp(-pezzo / (uscita * .2f));
-            for (var i = 0; i < d.Length; i += pezzo * canali)
-            {
-                var fine = Math.Min(d.Length, i + pezzo * canali);
-                var punta = 0f;
-                // I file sono registrati a un quarto della forza, per non tagliare le punte.
-                for (var k = i; k < fine; k++) { d[k] *= 4 * 1.9f; punta = Math.Max(punta, Math.Abs(d[k])); }
-                livello += (punta - livello) * (punta > livello ? sale : scende);
-                var guadagno = .5f * 1.207f;
-                if (livello > .2f)
-                {
-                    var oltre = 20 * Mathf.Log10(livello) + 14;
-                    var via = oltre < 30 ? oltre * oltre / 60 : oltre - 15;
-                    guadagno *= Mathf.Pow(10, -via * .8333f / 20);
-                }
-                for (var k = i; k < fine; k++)
-                {
-                    var x = d[k] * guadagno;
-                    var forte = Math.Abs(x);
-                    d[k] = forte < .6f ? x : Math.Sign(x) * (.6f + .36f * (float)Math.Tanh((forte - .6f) / .36f));
-                }
-            }
-            if (registro != null && scritti < registro.Length && canali == 2) { var n = Math.Min(d.Length, registro.Length - scritti); Array.Copy(d, 0, registro, scritti, n); scritti += n; }
-            if (muto) Array.Clear(d, 0, d.Length);
-        }
-
-        /// <summary>Per le prove: ciò che si sarebbe sentito, come file.</summary>
-        public void Salva(string dove)
-        {
-            if (registro == null) return;
-            using var f = new System.IO.BinaryWriter(System.IO.File.Create(dove));
-            void S(string s) => f.Write(System.Text.Encoding.ASCII.GetBytes(s));
-            S("RIFF"); f.Write(36 + scritti * 2); S("WAVEfmt "); f.Write(16); f.Write((short)1); f.Write((short)2); f.Write((int)uscita); f.Write((int)uscita * 4); f.Write((short)4); f.Write((short)16); S("data"); f.Write(scritti * 2);
-            for (var i = 0; i < scritti; i++) f.Write((short)(Mathf.Clamp(registro[i], -1, 1) * 32767));
-        }
+        /// <summary>Per le prove: che cosa sta suonando davvero.</summary>
+        public string Stato => $"uscita {(uscita.Aperta ? "aperta" : "chiusa")}, mare {mare.Count(m => m.Suona)}, brani {brani.Count(b => b.voce.Suona)}, effetti {effetti.Count(e => e.Suona)}, orologio {orchestra.Ora:0.0}, vuoti {uscita.Vuoti}{(uscita.guaio == null ? "" : ", guaio: " + uscita.guaio)}";
+        public void Salva(string dove) => orchestra.Salva(dove);
     }
 }

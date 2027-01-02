@@ -14,7 +14,6 @@ namespace Arrg.Gioco
         public UnityEngine.Rendering.VolumeProfile effetti;
         public Texture2D icone, ricerche;
         public TextAsset iconeDove, ricercheDove, suoniDati;
-        public AudioClip[] suoni;
         public UnityEngine.UIElements.PanelSettings pannelli;
 
         [NonSerialized] Dictionary<string, Modello> perNome;

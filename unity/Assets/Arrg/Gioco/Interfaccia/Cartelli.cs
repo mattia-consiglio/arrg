@@ -232,6 +232,12 @@ namespace Arrg.Gioco
                     }
                     if (c.giu) dove = piede + new Vector2(0, (piede.y - dove.y) * .3f + 42);
                 }
+                // Il nome di una nave lontana non finisce sopra il riquadro della missione: resta appena sotto, accanto alle vele.
+                if (!mappa && !c.giu)
+                {
+                    var striscia = c.tutto.panel?.visualTree.Q(className: "missione")?.worldBound ?? default;
+                    if (striscia.height > 0 && dove.x > striscia.xMin - 30 && dove.x < striscia.xMax + 30 && dove.y > striscia.yMin && dove.y < striscia.yMax + 44 && Sul(n.At, 0).y > striscia.yMax) dove.y = striscia.yMax + 44;
+                }
                 if (mappa) Accanto(c, dove, Punta(n, dove)); else Metti(c, dove);
             }
         }

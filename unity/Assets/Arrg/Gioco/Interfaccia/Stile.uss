@@ -319,6 +319,9 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .basso .quadro { width: 40px; height: 40px; margin: 2px; }
 .basso .stato { top: 4px; }
 .basso .attrezzi { top: 2px; }
+/* Con quattro pulsanti la pila arriverebbe all'ingranaggio. */
+.basso .scatto { bottom: 6px; }
+.basso .scatto > .pulsante { min-height: 34px; margin-top: 2px; margin-bottom: 2px; }
 .basso .messaggi { top: 58px; }
 .basso .messaggi.in-cima { left: 344px; top: 6px; }
 .basso .messaggi.sotto.in-cima { right: 300px; }
@@ -529,6 +532,14 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .testata .linguette .pulsante > Label { font-size: 14.5px; margin: 1px 0 0 0; white-space: nowrap; }
 .testata .linguette .pulsante > .icona { width: 34px; height: 34px; }
 .testata .linguette .pulsante.acceso, .testata .linguette .pulsante.acceso:hover { border-color: #ffc766; background-image: resource("Bruma/luce"); -unity-background-scale-mode: stretch-to-fill; -unity-background-image-tint-color: rgba(255, 199, 102, 0.42); }
+/* I sette rami della ricerca: tutti in vista, uguali tra loro, senza dover trascinare la fila. */
+.testata .linguette.sette .pulsante, .testata .linguette.sette .pulsante:active, .basso .testata .linguette.sette .pulsante, .basso .testata .linguette.sette .pulsante:active { flex-basis: 0; flex-shrink: 1; margin: 0; }
+.testata .linguette.sette .pulsante > Label, .basso .testata .linguette.sette .pulsante > Label { font-size: 12.5px; }
+.testata .linguette.sette .avviso { right: 2px; }
+.basso .testata > .linguette.sette { flex-basis: 400px; margin: 0 2px 0 0; }
+.basso .testata > Label { flex-shrink: 0; white-space: nowrap; }
+.basso .dopo-punti { display: none; }
+.dopo-punti { margin-left: -2px; }
 .testata .linguette .pulsante.acceso > Label { color: #ffe6b5; }
 
 /* Sulla nebbia i pulsanti sono di vetro scuro, con una linea d'oro sopra e una sotto. */
@@ -677,6 +688,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .ricerca .livelli > Label { -unity-font-style: normal; flex-shrink: 1; }
 .ricerca .livelli > .bene { -unity-font-style: bold; }
 .ricerca .livelli > .puntini { margin: 0 7px 0 0; height: 10px; align-items: center; flex-shrink: 0; }
+.ricerca .livelli.a-capo-stato { flex-wrap: wrap; }
 .ricerca .livelli .puntino { width: 8px; height: 8px; border-radius: 4px; }
 .legame-ricerca { font-size: 13px; color: #8a2014; }
 .filo-ricerca { width: 3px; height: 14px; margin: -1px 0 -1px 32px; background-color: rgba(107, 63, 29, 0.35); flex-shrink: 0; }

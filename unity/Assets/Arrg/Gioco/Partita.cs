@@ -103,8 +103,6 @@ namespace Arrg.Gioco
             camera_.backgroundColor = new Color(.02f, .07f, .1f);
             var dati = camera_.gameObject.AddComponent<UniversalAdditionalCameraData>();
             dati.renderPostProcessing = true;
-            camera_.gameObject.AddComponent<AudioListener>();
-            if (Opzioni.DiProva) AudioListener.volume = 0; // le prove sono sempre senza audio, e i volumi scelti dal giocatore non cambiano
             suoni = camera_.gameObject.AddComponent<Suoni>();
             suoni.Prepara(catalogo);
             Avvio.Segna("suoni");

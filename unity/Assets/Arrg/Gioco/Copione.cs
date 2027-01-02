@@ -238,6 +238,13 @@ namespace Arrg.Gioco
                 }
                 // "vita .2": quanta vita resta alla nave.
                 else if (p[0] == "vita") partita.gioco.Player.hp = Arrg.Regole.Data.StatsFor(partita.gioco.Player).maxHp * N(p[1]);
+                // "audio 1 0": musica accesa ed effetti spenti, come dai pulsanti delle impostazioni. Da solo dice che cosa suona.
+                else if (p[0] == "audio")
+                {
+                    var prima = Time.realtimeSinceStartup;
+                    if (p.Length > 2) { partita.scelte.musicaAccesa = p[1] == "1"; partita.scelte.suoniAccesi = p[2] == "1"; partita.Applica(); }
+                    Scrivi($"   {(Time.realtimeSinceStartup - prima) * 1000:0} ms, {partita.suoni.Stato}");
+                }
                 else if (p[0] == "livello") partita.gioco.SetLevel((int)N(p[1]));
                 else if (p[0] == "esperienza") partita.gioco.GainXp(partita.gioco.Player, N(p[1]));
                 else if (p[0] == "vascello") { var w = partita.gioco.BuyWarship(Arrg.Regole.Category.Ward); Scrivi(w == null ? "   niente vascello" : "   vascello"); }

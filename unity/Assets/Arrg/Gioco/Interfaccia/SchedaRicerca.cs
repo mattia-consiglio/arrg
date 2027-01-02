@@ -43,6 +43,8 @@ namespace Arrg.Gioco
         {
             if (r.steps != null) return "vedi " + r.steps[Math.Min(livello, r.steps.Length) - 1];
             if (!(r.ValueAt(livello) is double v)) return r.gain;
+            // Quanto dura conta quanto l'attesa: una sola delle due non direbbe che cosa si compra.
+            if (r.id == "invisibile") return $"{(livello >= r.most ? 8 : 6)} secondi invisibile, ogni {v:0} secondi";
             var dopo = v == 1 ? Uno(r.after) : r.after;
             if (v < 0) { v = -v; dopo = dopo.Replace(" in più", " in meno"); }
             return $"{r.before}{(r.before == "" || r.before == "+" ? "" : " ")}{v.ToString("#,0.##", Italiano_)}{(dopo.StartsWith("%") ? "" : " ")}{dopo}";
@@ -62,7 +64,7 @@ namespace Arrg.Gioco
             var qui = Research.All.Where(r => r.branch == nome).ToList();
             var scelta = Research.Of(studiata);
             if (scelta?.branch != nome) scelta = null;
-            var schede = Linguette(ramo, x => { ramo = x; studiata = null; }, Rami);
+            var schede = Linguette(ramo, x => { ramo = x; studiata = null; }, Rami).Classe("sette");
             for (var i = 0; i < Rami.Length; i++)
             {
                 var suo = Rami[i].id.ToString().ToLowerInvariant();
@@ -78,7 +80,7 @@ namespace Arrg.Gioco
             }
             if (qui.Any(r => gioco.study.ProblemOf(r.id, int.MaxValue) == ResearchProblem.Soon)) righe.Insert(0, T("Le ricerche segnate «In arrivo» si potranno studiare con i prossimi aggiornamenti: intanto puoi leggere che cosa faranno.", "nota"));
             var punti = gioco.study.points;
-            var foglio = Scheda("Ricerca", Chiudi, D("riga stretta punti-ricerca", I("menu_research", 26), T($"{punti:0} {(punti == 1 ? "punto" : "punti")} ricerca")), schede, Tutti(righe));
+            var foglio = Scheda("Ricerca", Chiudi, D("riga stretta punti-ricerca", I("menu_research", 26), T($"{punti:0} {(punti == 1 ? "punto" : "punti")}"), T("ricerca", "dopo-punti")), schede, Tutti(righe));
             // Cambia ramo solo l'elenco: le linguette restano dove si sono fatte scorrere.
             foglio.figli[1].figli[1].Chiave("corpo ricerca " + ramo);
             // Con il dettaglio aperto il resto si scurisce: si capisce che il dettaglio sta sopra. Le altre ricerche si toccano ancora.
@@ -98,7 +100,7 @@ namespace Arrg.Gioco
                 I(r.id, 42).Classe("spenta", grigia),
                 D("nome", T(r.name), T(Nuovo(Grande(Valore(r, Math.Max(1, n))), n == 0 && che != ResearchProblem.Soon) + (n > 0 && che != ResearchProblem.Done ? "  " + Crescita(r, n) : ""), "piccolo"),
                     legata && !GiaDetta(r, scelta) ? T(scelta.needs.Any(x => x.id == r.id) ? $"Serve a {scelta.name}" : $"Si apre con {scelta.name}", "legame-ricerca") : null,
-                    D("riga stretta livelli", Livelli(r, n), T(Stato(r, che), che == ResearchProblem.None ? "piccolo bene" : "piccolo")))).Guida("ricerca " + r.id).Chiave(r.id);
+                    D("riga stretta livelli", Livelli(r, n), T(Stato(r, che), che == ResearchProblem.None ? "piccolo bene" : "piccolo")).Classe("a-capo-stato", che == ResearchProblem.Needs))).Guida("ricerca " + r.id).Chiave(r.id);
         }
 
         static Nodo Livelli(Research r, int n) => r.Endless ? T(n == 0 ? "Senza fine" : $"Livello {n}, senza fine", "piccolo senza-fine") : r.most > 8 ? T($"{n} di {r.most}", "piccolo")

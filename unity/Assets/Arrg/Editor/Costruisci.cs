@@ -98,7 +98,7 @@ namespace Arrg.Officina
             c.iconeDove = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Arrg/Icone/icone.json");
             c.ricerche = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Arrg/Icone/ricerche.png");
             c.ricercheDove = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Arrg/Icone/ricerche.json");
-            c.suoni = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Suoni" }).Select(AssetDatabase.GUIDToAssetPath).Select(AssetDatabase.LoadAssetAtPath<AudioClip>).OrderBy(s => s.name).ToArray();
+            var suoni = Suoni();
             c.suoniDati = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Suoni/suoni.json");
             Carattere();
             c.pannelli = Prendi(Fatte + "Pannelli.asset", ScriptableObject.CreateInstance<UnityEngine.UIElements.PanelSettings>);
@@ -106,7 +106,42 @@ namespace Arrg.Officina
             c.pannelli.scaleMode = UnityEngine.UIElements.PanelScaleMode.ConstantPixelSize;
             EditorUtility.SetDirty(c.pannelli);
             EditorUtility.SetDirty(c);
-            Debug.Log($"CATALOGO {c.modelli.Length} modelli, {c.suoni.Length} suoni, strati {(c.tinte ? c.tinte.depth : 0)}");
+            Debug.Log($"CATALOGO {c.modelli.Length} modelli, {suoni} suoni, strati {(c.tinte ? c.tinte.depth : 0)}");
+        }
+
+
+        /// <summary>Tutti i campioni di fila in un file solo, che il gioco legge quando serve: quanti, quanti valori in tutto, la durata di ciascuno, i nomi, e poi i valori a 16 bit.</summary>
+        static int Suoni()
+        {
+            var file = Directory.GetFiles("Assets/Suoni", "*.wav").OrderBy(f => Path.GetFileNameWithoutExtension(f), StringComparer.Ordinal).ToArray();
+            var pezzi = new List<byte[]>();
+            foreach (var f in file)
+            {
+                var b = File.ReadAllBytes(f);
+                int Intero(int dove) => BitConverter.ToInt32(b, dove);
+                var k = 12;
+                while (System.Text.Encoding.ASCII.GetString(b, k, 4) != "data")
+                {
+                    if (System.Text.Encoding.ASCII.GetString(b, k, 4) == "fmt " && (BitConverter.ToInt16(b, k + 10) != 1 || Intero(k + 12) != Arrg.Gioco.Orchestra.Ritmo || BitConverter.ToInt16(b, k + 22) != 16)) throw new Exception("manca il formato giusto (un canale, 48000, 16 bit): " + f);
+                    k += 8 + Intero(k + 4);
+                }
+                pezzi.Add(b.Skip(k + 8).Take(Math.Min(Intero(k + 4), b.Length - k - 8) / 2 * 2).ToArray());
+            }
+            using var m = new MemoryStream();
+            var w = new BinaryWriter(m);
+            w.Write(pezzi.Count);
+            w.Write(pezzi.Sum(p => p.Length / 2));
+            foreach (var p in pezzi) w.Write(p.Length / 2);
+            var nomi = System.Text.Encoding.UTF8.GetBytes("{\"nomi\":[" + string.Join(",", file.Select(f => "\"" + Path.GetFileNameWithoutExtension(f) + "\"")) + "]}");
+            w.Write(nomi.Length);
+            w.Write(nomi);
+            while (m.Length % 4 != 0) w.Write((byte)0);
+            foreach (var p in pezzi) w.Write(p);
+            while (m.Length % 4 != 0) w.Write((byte)0);
+            var dove = "Assets/Suoni/Resources/suoni.bytes";
+            Directory.CreateDirectory("Assets/Suoni/Resources");
+            if (!File.Exists(dove) || !File.ReadAllBytes(dove).SequenceEqual(m.ToArray())) { File.WriteAllBytes(dove, m.ToArray()); AssetDatabase.ImportAsset(dove); }
+            return pezzi.Count;
         }
 
         /// <summary>

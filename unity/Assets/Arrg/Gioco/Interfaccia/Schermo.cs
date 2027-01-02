@@ -588,10 +588,13 @@ namespace Arrg.Gioco
         }
 
         /// <summary>Il pulsante dell'"Invisibilità": acceso finché dura, poi quanto manca alla prossima volta. In porto non serve.</summary>
+        /// <summary>Quanto manca: "1:05", o "40 s" sotto il minuto.</summary>
+        static string FraQuanto(double secondi) { var s = (int)Math.Ceiling(secondi); return s < 60 ? $"{s} s" : $"{s / 60}:{s % 60:00}"; }
+
         Nodo Invisibile()
         {
             var (ora, resta) = (gioco.study.hidden, gioco.study.vanish);
-            return Bottone("invisibile", ora > 0 ? $"{Math.Ceiling(ora):0} s" : resta >= 60 ? $"{Math.Ceiling(resta / 60):0} min" : resta > 0 ? $"{Math.Ceiling(resta):0} s" : "Sparisci", s.Sparisci, false, ora <= 0 && (resta > 0 || gioco.Player.docked), ora > 0);
+            return Bottone("invisibile", ora > 0 ? $"{Math.Ceiling(ora):0} s" : resta > 0 ? FraQuanto(resta) : "Sparisci", s.Sparisci, false, ora <= 0 && (resta > 0 || gioco.Player.docked), ora > 0);
         }
 
         /// <summary>Il pulsante del "Rifornimento dal nulla": quanto manca, o spento se dal porto non arriverebbe niente.</summary>
@@ -599,7 +602,7 @@ namespace Arrg.Gioco
         {
             var resta = gioco.study.restock;
             var vuoto = resta <= 0 && !Data.AllGoods.Any(g => gioco.Restocking().goods[g] > 0);
-            return Bottone("rifornimento", resta >= 60 ? $"{Math.Ceiling(resta / 60):0} min" : resta > 0 ? $"{Math.Ceiling(resta):0} s" : "Rifornisci", s.Rifornisci, false, resta > 0 || vuoto);
+            return Bottone("rifornimento", resta > 0 ? FraQuanto(resta) : "Rifornisci", s.Rifornisci, false, resta > 0 || vuoto);
         }
 
         Nodo Assedio()
