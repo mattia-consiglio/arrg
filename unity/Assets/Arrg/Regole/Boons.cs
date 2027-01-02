@@ -8,6 +8,8 @@ namespace Arrg.Regole
         public double life = 1, speed = 1, damage = 1, rate = 1, range = 1, hold = 1;
         public double dashBoost = Data.DashBoost, dashRest = Data.DashRest;
         public bool ghost;
+        /// <summary>Quanto più veloce va un mercantile vuoto, e quanta parte dei pasti consuma provviste.</summary>
+        public double wind = 1, meals = 1;
         public static readonly Boon None = new Boon();
     }
 
@@ -18,6 +20,7 @@ namespace Arrg.Regole
         {
             "recupero", "inseguimento", "scatto", "fantasma", "ricarica", "vita", "posti", "ritorno", "seguito", "riparazione", "guardia", "sesto",
             "cannocchiale", "stiva", "carpentiere", "produzione", "turno", "correzione", "danno",
+            "invisibile", "ultima", "restituisce", "cambusa", "mercato", "gemello", "vento", "ciurme", "spettrale", "vinti", "patto",
             "critP", "critD", "forgia", "nebbia", "rifornimento",
             "gratis", "doppio", "triplo", "furia", "vampiro", "freddo", "cieca", "super", "fortunato", "destino", "raffica",
         };
@@ -31,6 +34,10 @@ namespace Arrg.Regole
         public bool forging = true;
         /// <summary>Secondi prima di poter usare di nuovo il "Rifornimento dal nulla".</summary>
         public double restock;
+        /// <summary>Secondi prima di poter sparire di nuovo, e secondi da invisibile che restano.</summary>
+        public double vanish, hidden;
+        /// <summary>"Ultima resistenza": secondi di calma che mancano prima che torni pronta, e secondi senza danni che restano.</summary>
+        public double stand, spared;
 
         /// <summary>Il valore di una ricerca in percento, da sommare a uno: 0 se non è ancora fatta.</summary>
         public double Share(string id) => (Research.Of(id).ValueAt(Level(id)) ?? 0) / 100;
@@ -61,15 +68,19 @@ namespace Arrg.Regole
         /// <summary>Ciò che una ricerca toglie, in parti di uno: gli svantaggi si fermano al 20%.</summary>
         double Less(string id) => Math.Min(.2, Level(id) * Research.Of(id).drawback / 100);
 
+        /// <summary>Quanto rincarano le merci, e quanta parte delle tasse resta, con "Vendite più care".</summary>
+        public double Dear => 1 + Share("mercato");
+        public double Tithe => 1 - Less("mercato");
+
         public Boon Captain() => new Boon
         {
-            ghost = Level("fantasma") > 0,
+            ghost = Level("fantasma") > 0, meals = 1 - Share("cambusa"),
             life = 1 + Share("vita") - Less("furia"), speed = 1 + Fives("vita") * .01, damage = 1 + Share("danno"), range = 1 + Fives("danno") * .01, rate = 1 + Share("ricarica") + Share("furia") + Fives("critD") * .01 - Less("cieca"),
             dashBoost = Level("scatto") > 0 ? 1 + Share("scatto") : Data.DashBoost, dashRest = Level("scatto") >= Research.Of("scatto").most ? 50 : Data.DashRest,
         };
-        public Boon Mate() => new Boon { damage = (1 + Share("danno")) * (1 + Share("seguito")), range = 1 + Fives("danno") * .01 };
+        public Boon Mate() => new Boon { ghost = Level("spettrale") > 0, life = 1 - Less("patto"), damage = (1 + Share("danno")) * (1 + Share("seguito") + Share("patto")), range = 1 + Fives("danno") * .01 };
         /// <summary>Più carico, ma più lenti: gli svantaggi si fermano al 20%.</summary>
-        public Boon Trader() => new Boon { hold = 1 + Share("stiva"), speed = 1 - Less("stiva") };
+        public Boon Trader() => new Boon { hold = 1 + Share("stiva"), speed = 1 - Less("stiva"), life = 1 - Less("ciurme"), wind = 1 + Share("vento") };
     }
 
     public sealed partial class Game
@@ -83,7 +94,9 @@ namespace Arrg.Regole
             foreach (var port in world.ports)
             {
                 var mine = port.owner == Owner.Player;
-                port.skill = mine ? 1 + study.Share("produzione") : 1;
+                port.skill = mine ? 1 + study.Share("produzione") + study.Share("ciurme") : 1;
+                port.dear = study.Dear;
+                port.tithe = mine ? study.Tithe : 1;
                 port.room = mine ? 1 + study.Level("produzione") / 5 * .05 : 1;
             }
         }
@@ -95,7 +108,7 @@ namespace Arrg.Regole
         {
             if (!Data.Gentle || ship.owner != Owner.Player || ship.category == Category.Tower) return;
             captain ??= study.Captain(); mate ??= study.Mate(); trader ??= study.Trader();
-            var boon = ship.category == Category.Cargo ? trader : ship.IsWarship ? mate : captain;
+            var boon = ship.category == Category.Cargo ? trader : ship.IsWarship || ship.risen > 0 ? mate : captain;
             if (ship.boon == boon) return;
             var before = ship.hp > 0 && ship.boon?.life != boon.life ? Data.StatsFor(ship).maxHp : 0;
             ship.boon = boon;
@@ -138,7 +151,10 @@ namespace Arrg.Regole
         }
 
         /// <summary>Una palla che attraversa la nave fantasma: solo durante lo Scatto.</summary>
-        bool Through(Ship target) => Data.Gentle && target.id == world.playerId && target.ghost && Dashing(target) && Random() < study.Share("fantasma");
+        bool Through(Ship target) => Data.Gentle && Ghostly(target) && Random() < study.Share(target.id == world.playerId ? "fantasma" : "spettrale");
+        /// <summary>Trasparente in questo momento: la nave del giocatore nel suo Scatto, e con "Squadra fantasma" anche chi la segue.</summary>
+        public bool Ghostly(Ship ship) => ship.ghost && ship.owner == Owner.Player
+            && (ship.id == world.playerId ? Dashing(ship) : ship.post?.kind == PostKind.Follow && Player != null && Dashing(Player));
 
         /// <summary>Le palle del giocatore e della sua squadra curvano in volo verso il bersaglio, fino ai metri della ricerca.</summary>
         void Bend(Shot shot, double dt)

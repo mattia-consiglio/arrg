@@ -306,7 +306,7 @@ namespace Arrg.Regole
                 damage = (4 + points.attack) * GearBonus(GearId.Guns, gear[1]) * shot.damage * (battery * (beast?.might ?? 1) / (beast?.shots ?? cannons)) * boon.damage,
                 cannons = beast?.shots ?? cannons,
                 hold = boundless ? EndlessHold : room,
-                speed = (8.65 + Math.Min(level, 10) * 0.1) * info.speed * GearBonus(GearId.Sails, gear[2]) * spirit * (cargo != null && beast == null ? UnderLoad(WeightOf(cargo) / room) : 1) * boon.speed,
+                speed = (8.65 + Math.Min(level, 10) * 0.1) * info.speed * GearBonus(GearId.Sails, gear[2]) * spirit * (cargo != null && beast == null ? UnderLoad(WeightOf(cargo) / room) : 1) * boon.speed * (boon.wind > 1 && cargo != null && WeightOf(cargo) <= 0 ? boon.wind : 1),
                 range = (range * (beast?.reach ?? 1) + (category == Category.Tower ? 6 : 0)) * shot.range * boon.range,
                 radius = RadiusOf(category, level),
                 reload = 2.6 / spirit / boon.rate,

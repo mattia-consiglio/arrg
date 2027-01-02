@@ -118,6 +118,12 @@ namespace Arrg.Gioco
                 case EventType.SuspendedRoute: Dici("Mercantile abbattuto due volte di fila: la riparazione automatica è sospesa", 7); break;
                 case EventType.SuspendedGarrison: Dici($"Due navi abbattute di fila: la difesa fissa di {NomePorto(e.portId)} è sospesa", 7); break;
                 case EventType.ShipSold: Dici($"Nave venduta a {NomePorto(e.portId)}: +{Pezzi.Soldi(e.gold)} oro", 5); break;
+                case EventType.Hid: Dici("Nessuno ti vede più. Se attacchi, ricompari", 4); break;
+                case EventType.Stood: Dici("Ultima resistenza!", 4); break;
+                case EventType.Risen: Dici($"{NomeDi(e.category)} {(e.category == Category.Ward ? "risorto" : "risorta")}: combatte per te per {Regole.Game.RisenLasts:0} secondi", 4); break;
+                case EventType.Washed: Dici($"Le onde hanno riportato parte del carico a {NomePorto(e.portId)}", 6); break;
+                case EventType.Doubled: Dici($"Carico raddoppiato a {NomePorto(e.portId)}: +{e.amount:0} {Pezzi.Piccolo(e.good)}", minore: true); break;
+                case EventType.Sunk when e.ship.risen > 0: Dici($"{NomeDi(e.ship.category)}: di nuovo sul fondo", minore: true); break;
                 case EventType.Raided: Dici("Un tuo mercantile è sotto attacco!", 4); break;
                 case EventType.Sunk when e.ship.owner == Owner.Player && e.ship.id != mondo.playerId:
                     if (gioco.LaidBy(e.ship.id) is Laid guasta) Dici($"{(e.ship.category == Category.Cargo ? "Un tuo mercantile è stato abbattuto" : $"{NomeDi(e.ship.category)} {(e.ship.category == Category.Ward ? "abbattuto" : "abbattuta")}")}: aspetta le riparazioni a {NomePorto(guasta.portId)}", 6);
@@ -419,6 +425,7 @@ namespace Arrg.Gioco
         public void MiglioraGuerra(int id) => Fatto(gioco.UpgradeWarship(id));
         public void Ordina(int id, Post posto) => Fatto(gioco.Order(id, posto));
         public void Scatta() => Fatto(gioco.Dash());
+        public void Sparisci() => Fatto(gioco.Vanish());
         /// <summary>Dal magazzino del porto più vicino alla stiva, in un attimo.</summary>
         public void Rifornisci()
         {

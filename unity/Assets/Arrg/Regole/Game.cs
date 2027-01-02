@@ -132,6 +132,7 @@ namespace Arrg.Regole
                     port.garrison = old.garrison.Copy();
                     port.refit = old.refit ?? port.refit;
                     port.halted = old.halted;
+                    port.made = old.made?.Copy() ?? port.made;
                     port.shelf = old.shelf ?? port.shelf;
                     port.goal = old.goal ?? port.goal;
                     port.workshop = old.workshop;
@@ -231,7 +232,7 @@ namespace Arrg.Regole
             return new Route
             {
                 id = world.nextId++, shipId = trader?.id ?? 0, stops = old.stops.Select(s => s.Copy()).ToList(), next = old.next, earned = old.earned,
-                renew = old.renew, losses = old.losses, level = old.level, selling = old.selling,
+                renew = old.renew, losses = old.losses, level = old.level, selling = old.selling, fresh = old.fresh?.Copy() ?? new Goods(),
             };
         }
 
@@ -293,7 +294,7 @@ namespace Arrg.Regole
                     saved.ports.Add(new SavedPort
                     {
                         id = p.id, owner = p.owner, chest = p.chest, share = p.share, truceUntil = p.truceUntil, stock = p.stock.Copy(), levels = (int[])p.levels.Clone(), garrison = p.garrison.Copy(),
-                        craft = p.step?.to, refit = p.refit, halted = p.halted, shelf = p.shelf, goal = p.goal, workshop = p.workshop,
+                        craft = p.step?.to, refit = p.refit, halted = p.halted, shelf = p.shelf, goal = p.goal, workshop = p.workshop, made = p.owner == Owner.Player && study.Level("gemello") > 0 ? p.made.Copy() : null,
                     });
             foreach (var p in world.ports)
                 if (!p.stall.Quiet || p.welcome != 1 || p.contact.friend || p.contact.trust != 0 || p.contact.bought != 0 || p.contact.sold != 0) saved.contacts.Add(new SavedContact { id = p.id, contact = p.contact.Copy(), stall = p.stall.Copy(), welcome = p.welcome });
@@ -313,7 +314,7 @@ namespace Arrg.Regole
                 var trader = fleet.ShipOf(r);
                 saved.routes.Add(new SavedRoute
                 {
-                    stops = r.stops.Select(s => s.Copy()).ToList(), next = r.next, earned = r.earned, renew = r.renew, losses = r.losses, level = r.level, selling = trader != null && r.selling,
+                    stops = r.stops.Select(s => s.Copy()).ToList(), fresh = trader != null && study.Level("gemello") > 0 ? r.fresh.Copy() : null, next = r.next, earned = r.earned, renew = r.renew, losses = r.losses, level = r.level, selling = trader != null && r.selling,
                     ship = trader == null ? null : new SavedTrader { x = trader.x, z = trader.z, heading = trader.heading, hp = trader.hp, gold = trader.gold, level = trader.level, gear = (int[])trader.gear.Clone(), cargo = trader.cargo.Copy() },
                 });
             }
@@ -433,7 +434,7 @@ namespace Arrg.Regole
         void RunPort(Port port, double seconds, double ahead = 0)
         {
             port.pace = PaceOf(port, world.time + ahead);
-            port.chest = Math.Min(port.chestSize, port.chest + port.income * seconds / 60);
+            port.chest = Math.Min(port.chestSize, port.chest + port.income * port.tithe * seconds / 60);
             // Dopo un saccheggio si lavora solo per il tempo che avanza.
             var still = Math.Min(port.halted, seconds);
             port.halted -= still;
@@ -619,6 +620,7 @@ namespace Arrg.Regole
             Regrow(dt);
             Resurface();
             Forge(dt);
+            Wonders(dt);
             if (suspended && !InBattle) suspended = false;
             // Chi è appena ripartito e sta ancora leggendo, fermo nelle acque del suo porto, non consuma la protezione.
             if (!(Data.Gentle && Player != null && Player.path.Count == 0 && InSafeWater(Player))) shelter = Math.Max(0, shelter - dt);
@@ -790,7 +792,7 @@ namespace Arrg.Regole
 
         internal void Provoke(Ship ship, int targetId)
         {
-            if (unnoticed && targetId == world.playerId) return;
+            if ((unnoticed || Hidden) && targetId == world.playerId) return;
             ship.targetId = targetId;
             ship.chasing = true;
             if (Data.Gentle && ship.owner == Owner.Enemy && !ship.IsBeast) ship.duel ??= Meet(ship, targetId);
@@ -1217,7 +1219,7 @@ namespace Arrg.Regole
                 warned = true;
                 return;
             }
-            if (ship.id == world.playerId) warned = false;
+            if (ship.id == world.playerId) { warned = false; study.hidden = 0; StillFighting(); }
             ship.reloadLeft = stats.reload;
             // Con poche palle spara solo una parte dei cannoni.
             var fired = stats.cannons;
@@ -1314,12 +1316,13 @@ namespace Arrg.Regole
         internal void Damage(Ship ship, double amount, int fromId, Pt at, HitLook look, Shot shot = null)
         {
             // Chi segue il giocatore non si perde mentre lui è affondato: si stanno già ritirando insieme.
-            if (shelter > 0 && ship.id == world.playerId || Data.Gentle && Player == null && ambush == null && ship.post?.kind == PostKind.Follow)
+            if ((shelter > 0 || study.spared > 0) && ship.id == world.playerId || Data.Gentle && Player == null && ambush == null && ship.post?.kind == PostKind.Follow)
             {
                 world.events.Add(new GameEvent(EventType.Splash) { at = at });
                 return;
             }
             if (fromId == world.playerId) unnoticed = false;
+            if (fromId == world.playerId || ship.id == world.playerId) StillFighting();
             if (ship.duel != null) ship.duel.stung = 0;
             ship.hp -= amount;
             // La prima nave da affondare non può affondare chi sta imparando.
@@ -1338,15 +1341,16 @@ namespace Arrg.Regole
             if (trials.still && ship.id == world.playerId) ship.hp = Math.Max(1, stillHp);
             if (trials.heal && ship.id == world.playerId) ship.hp = Math.Max(1, ship.hp);
             if (trials.least > 0 && ship.id == world.playerId) ship.hp = Math.Max(Data.StatsFor(ship).maxHp * trials.least, ship.hp);
-            if (ship.hp > 0) return;
+            if (ship.hp > 0 || Stand(ship)) return;
             // Chi segue il giocatore combatte per lui: esperienza e barili sono suoi.
-            var own = fromId == world.playerId || from?.post != null && from.post.kind != PostKind.Guard;
+            var own = fromId == world.playerId || from?.post != null && from.post.kind != PostKind.Guard || from?.risen > 0;
             var winner = own ? Player : null;
             Sink(ship, winner != null && (Data.Gentle ? winner.owner == Owner.Player && Knows(AbilityId.Salvage) : Data.KnowsHow(winner, AbilityId.Salvage)));
             if (winner == null) return;
             if (ship.category == Category.Serpent) missions.Count(Missions.Serpent);
             if (ship.IsBeast) world.tally.beasts++; else world.tally.sunk++;
             if (!ship.IsBeast && ship.category != Category.Tower) missions.Count("sunk-" + ship.level);
+            Raise(ship);
             GainXp(winner, ship.IsBeast ? Progress.XpForBeast(ship.level) : Progress.XpForSinking(ship.level));
         }
 
@@ -1357,6 +1361,8 @@ namespace Arrg.Regole
         {
             world.Remove(s => s == ship);
             world.events.Add(new GameEvent(EventType.Sunk) { ship = ship });
+            // Una nave risorta torna sul fondo e basta.
+            if (ship.risen > 0) return;
             if (ship.owner == Owner.Player) yard.Mourn(ship);
             var isPlayer = ship.id == world.playerId;
             // Chi affonda tiene livello, punti e miglioramenti: perde solo ciò che non torna a riprendersi. Nel browser non è così.
@@ -1373,6 +1379,7 @@ namespace Arrg.Regole
                 Float(Geo.ShoreDistance(world.islands, at) > 3 ? at : navigator.NearestSea(at), life, drawn, Math.Floor(lost / count) + (i < lost % count ? 1 : 0));
                 world.barrels[world.barrels.Count - 1].own = gentle || fleetShip;
             }
+            if (fleetShip) WashBack(ship);
             // Metà di tutto il carico resta a galla e l'altra metà a bordo.
             if (gentle || fleetShip)
                 foreach (var id in Data.AllGoods)
@@ -1489,7 +1496,7 @@ namespace Arrg.Regole
         /// <summary>Appena rinato nessuno lo cerca, finché non è lui a colpire.</summary>
         bool unnoticed;
         /// <summary>Appena rinato il giocatore non è né un bersaglio né un ostacolo.</summary>
-        internal bool Ignored(Ship ship) => unnoticed && ship.id == world.playerId;
+        internal bool Ignored(Ship ship) => (unnoticed || Hidden) && ship.id == world.playerId;
 
         void UpdateBarrels(double dt)
         {

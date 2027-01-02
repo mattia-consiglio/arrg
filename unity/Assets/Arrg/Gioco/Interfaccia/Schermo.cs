@@ -283,7 +283,7 @@ namespace Arrg.Gioco
                 libero ? D("fondo", InBasso(scelta), s.ricerca == null && s.vista.mappa ? Bottone("search", "Cerca", () => s.Cerca(new Ricerca())).Classe("vetro").Guida("cerca") : null) : null,
                 // In verticale "torna alla nave" sta sopra le palle di cannone, sotto il pollice; in mappa resta da solo allo stesso posto.
                 InPiedi && libero && Lontana && s.dialogo == null ? D("torna", Quadro("menu_center", s.Centra, grande: 36)).Vivo(SopraLaScheda) : null,
-                libero && !s.vista.mappa && io != null && s.dialogo == null ? D("scatto", gioco.study.Level("rifornimento") > 0 ? Rifornimento() : null, gioco.Knows(AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
+                libero && !s.vista.mappa && io != null && s.dialogo == null ? D("scatto", gioco.study.Level("rifornimento") > 0 ? Rifornimento() : null, gioco.study.Level("invisibile") > 0 ? Invisibile() : null, gioco.Knows(AbilityId.Dash) ? Scatto(io) : null, TastoPalle(io)) : null,
                 mondo.siege != null && libero ? Assedio() : libero ? DaRiportare() : null,
                 // Durante un dialogo un avviso finirebbe dietro i ritratti. Con un menu aperto sta in fondo, davanti al foglio.
                 festa == null && s.dialogo == null && aperto == Pannello.Niente ? D((libero && (mondo.siege != null || DaRiportare() != null) ? "messaggi sotto" : "messaggi") + (Scontro ? Basso ? " in-cima" : InPiedi && !s.vista.mappa ? " in-basso" : "" : ""), Messaggi()) : null,
@@ -501,6 +501,7 @@ namespace Arrg.Gioco
         {
             s.messaggio != null && (s.livelloNuovo == null || gioco.InBattle) ? T(s.messaggio, "messaggio") : null,
             gioco.shelter > 0 && !Affondata ? T(gioco.Player != null && gioco.Player.path.Count == 0 && gioco.IsSafe(gioco.Player) ? $"<b>Qui sei al sicuro. Dopo la partenza nessun danno per {Mathf.Ceil((float)gioco.shelter):0} secondi</b>" : $"<b>Non subisci danni per {Mathf.Ceil((float)gioco.shelter):0} second{(gioco.shelter > 1 ? "i" : "o")}</b>", "messaggio riparo") : null,
+            gioco.Spared > 0 && !Affondata ? T($"Nessun danno per {Math.Ceiling(gioco.Spared):0} s", "messaggio riparo") : null,
             Affondata ? T("La tua nave è affondata", "messaggio perso") : null,
         };
 
@@ -584,6 +585,13 @@ namespace Arrg.Gioco
         {
             var va = Arrg.Regole.Game.Dashing(io);
             return Bottone("sails", va ? "Via!" : io.dash > 0 ? $"{Math.Ceiling(io.dash):0} s" : "Scatto", s.Scatta, false, io.dash > 0, va);
+        }
+
+        /// <summary>Il pulsante dell'"Invisibilità": acceso finché dura, poi quanto manca alla prossima volta. In porto non serve.</summary>
+        Nodo Invisibile()
+        {
+            var (ora, resta) = (gioco.study.hidden, gioco.study.vanish);
+            return Bottone("invisibile", ora > 0 ? $"{Math.Ceiling(ora):0} s" : resta >= 60 ? $"{Math.Ceiling(resta / 60):0} min" : resta > 0 ? $"{Math.Ceiling(resta):0} s" : "Sparisci", s.Sparisci, false, ora <= 0 && (resta > 0 || gioco.Player.docked), ora > 0);
         }
 
         /// <summary>Il pulsante del "Rifornimento dal nulla": quanto manca, o spento se dal porto non arriverebbe niente.</summary>

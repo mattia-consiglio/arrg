@@ -922,7 +922,7 @@ namespace Arrg.Regole
                 {
                     double Left() => id == Good.Food ? Progress.FoodOf(cargo) : cargo[id];
                     var had = Left();
-                    var need = Progress.SupplyUse(player.level, id) * (id == Good.Food ? missions.Appetite : 1) * dt / 60;
+                    var need = Progress.SupplyUse(player.level, id) * (id == Good.Food ? missions.Appetite : 1) * (player.boon?.meals ?? 1) * dt / 60;
                     if (id == Good.Food) Progress.Eat(cargo, need);
                     else cargo[id] = Math.Max(0, had - need);
                     if (had > 0 && Left() < 1e-9 && !(id == Good.Rum && cargo[Good.Ration] > 0)) world.events.Add(new GameEvent(EventType.RanOut) { good = id });

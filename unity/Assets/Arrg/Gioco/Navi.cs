@@ -106,7 +106,15 @@ namespace Arrg.Gioco
             if (nave.faction == Faction.Bucs) return C(0x8a3a5a, nave.category == Category.Bomb ? 0xd06a2c : nave.category == Category.Ward ? 0x4d7f5c : 0xe2c48b, 0x1c1d22);
             if (nave.category == Category.Tower) return nave.owner == Owner.Player ? Mie[Category.Flagship] : Loro[Category.Flagship];
             var suoi = (nave.owner == Owner.Player ? Mie : Loro)[nave.category];
-            suoi.spettro = nave.owner == Owner.Player && nave.ghost && Arrg.Regole.Game.Dashing(nave);
+            suoi.spettro = nave.risen > 0;
+            return suoi;
+        }
+
+        /// <summary>I colori di una nave in questo momento: trasparente nello Scatto fantasma, da invisibile, o se è risorta dal fondo.</summary>
+        Colori Tinte(Ship nave)
+        {
+            var suoi = ColoriDi(nave);
+            suoi.spettro |= gioco.Ghostly(nave) || gioco.Hidden && nave.id == gioco.world.playerId;
             return suoi;
         }
 
@@ -132,7 +140,7 @@ namespace Arrg.Gioco
                 if (nave.category == Category.Tower)
                 {
                     m.dove = Matrix4x4.TRS(Posto.Di(nave.At), Posto.Giro(gioco.world.PortBy(nave.guards)?.dockHeading ?? 0), Vector3.one * scala);
-                    folla.Aggiungi(modello, m.dove, scala, ColoriDi(nave));
+                    folla.Aggiungi(modello, m.dove, scala, Tinte(nave));
                     continue;
                 }
                 m.slancio += (-m.colpo * 60 - m.slancio * 5) * Mathf.Min(dt, .05f);
@@ -156,7 +164,7 @@ namespace Arrg.Gioco
                 m.prua += (Mathf.Min(1, (float)nave.speed / 9) * .045f - m.prua) * Posto.Passo(dt, 2.5f);
                 var onda = ora * 1.3f + m.fase;
                 m.dove = Matrix4x4.TRS(Posto.Di(nave.At, Mathf.Sin(onda) * .13f), Posto.Giro(nave.heading, Mathf.Sin(onda * .8f) * .035f - m.prua, Mathf.Sin(onda * .9f + 1) * .045f + m.colpo + m.piega), Vector3.one * scala);
-                folla.Aggiungi(modello, m.dove, scala, ColoriDi(nave));
+                folla.Aggiungi(modello, m.dove, scala, Tinte(nave));
                 if (!vicino) continue;
                 if (vista.Campo < Gente.CampoMassimo) Equipaggio(nave, modello, m, scala, folla);
                 Rovina(nave, modello, m, scala, dt, cielo);
@@ -187,7 +195,7 @@ namespace Arrg.Gioco
                 acqua.Scafo(nave.At, nave.heading, lungo, largo, 0, m.fase % 20, 1 - vista.Mappa, 0);
                 var onda = ora * .9f + m.fase;
                 m.dove = Matrix4x4.TRS(Posto.Di(nave.At, Mathf.Sin(onda) * .08f - .15f), Posto.Giro(nave.heading, .05f + Mathf.Sin(onda * .8f) * .015f, .13f + Mathf.Sin(onda * .9f) * .02f), Vector3.one * scala);
-                var colori = ColoriDi(nave);
+                var colori = Tinte(nave);
                 colori.vele = Posto.Lineare(0x6f6250);
                 folla.Aggiungi(modello, m.dove, scala, colori);
                 if (vista.Mappa > .5f || !vista.Inquadra(nave.At) || UnityEngine.Random.value >= dt * 2) continue;

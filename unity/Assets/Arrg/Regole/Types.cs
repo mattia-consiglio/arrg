@@ -136,6 +136,8 @@ namespace Arrg.Regole
         public double dash;
         /// <summary>Ciò che le ricerche danno a questa nave: null per i nemici.</summary>
         public Boon boon;
+        /// <summary>Secondi che restano a una nave risorta dal fondo, 0 per tutte le altre.</summary>
+        public double risen;
         /// <summary>Durante lo Scatto diventa trasparente.</summary>
         public bool ghost => boon?.ghost == true;
         /// <summary>Livello più basso con cui può tornare in mare.</summary>
@@ -182,7 +184,7 @@ namespace Arrg.Regole
         public Pt At { get => new Pt(x, z); set { x = value.x; z = value.z; } }
         public static implicit operator Pt(Ship s) => new Pt(s.x, s.z);
         public bool IsBeast => category >= Category.Crab;
-        public bool IsWarship => category == Category.Ward || category == Category.Bomb;
+        public bool IsWarship => (category == Category.Ward || category == Category.Bomb) && risen <= 0;
     }
 
     /// <summary>Aiuti per provare il gioco, spenti in una partita normale.</summary>
@@ -384,6 +386,10 @@ namespace Arrg.Regole
         public double pace = 1;
         /// <summary>Quanto rende ogni merce del giocatore grazie alla qualità, uguale in tutti i porti.</summary>
         public double[] quality;
+        /// <summary>Quanto rincarano le merci, e quanta parte delle tasse si raccoglie, con le ricerche del giocatore.</summary>
+        public double dear = 1, tithe = 1;
+        /// <summary>Ciò che il porto ha prodotto dall'ultimo "Carico raddoppiato".</summary>
+        public Goods made = new Goods();
         /// <summary>Spazio del magazzino al livello 1, condiviso da tutte le merci.</summary>
         public double storeSize;
         public Goods stock = new Goods();
@@ -480,6 +486,8 @@ namespace Arrg.Regole
 
         /// <summary>Da dove la nave non si sposta più, da quanti secondi, e quante volte si è già provato a liberarla.</summary>
         internal Pt mark, stuck;
+        /// <summary>La merce a bordo caricata nel porto che la produce: solo questa può raddoppiare.</summary>
+        public Goods fresh = new Goods();
         internal double idle;
         internal int tries;
         internal string planKey;
@@ -493,6 +501,8 @@ namespace Arrg.Regole
         Fire, Hit, Assault, Splash, Sunk, Pickup, Collected, Conquered, Docked, Respawn, Dash, Xp, LevelUp, SafeWater, Raided, Built,
         /// <summary>Il cantiere ha smesso di rimpiazzare le navi di una rotta, o di una guarnigione.</summary>
         SuspendedRoute, SuspendedGarrison,
+        /// <summary>Ricerche: la nave è sparita, ha resistito all'ultimo colpo, un nemico è risorto, le onde hanno riportato merce, un carico è raddoppiato.</summary>
+        Hid, Stood, Risen, Washed, Doubled,
         Sold, ShipSold, RanOut, LostInterest,
         /// <summary>Un nemico con poca vita scappa, e poi si è salvato.</summary>
         Flees, Escaped,

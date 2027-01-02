@@ -249,6 +249,7 @@ namespace Arrg.Regole
             var made = Math.Min(output.perMinute * seconds / 60, Possible(port, output));
             foreach (var (id, ratio) in output.from) port.stock[id] = Math.Max(0, port.stock[id] - made * ratio);
             port.stock[output.good] += made;
+            port.made[output.good] += made;
         }
         public static void Produce(Port port, double seconds)
         {
@@ -400,10 +401,10 @@ namespace Arrg.Regole
         /// <summary>Umore verso cui tende l'equipaggio con ciò che ha a bordo. Le razioni da viaggio tengono alto il morale anche senza rum.</summary>
         public static double MoodGoal(Goods cargo) => (FoodOf(cargo) > 0 ? 35 : 0) + (cargo[Good.Water] > 0 ? 35 : 0) + (cargo[Good.Rum] > 0 || cargo[Good.Ration] > 0 ? 30 : 0);
 
-        public static double PriceOf(Good id, Port port) => port != null && port.prices.goods.TryGetValue(id, out var own) ? own : Data.Of(id).price;
+        public static double PriceOf(Good id, Port port) => (port != null && port.prices.goods.TryGetValue(id, out var own) ? own : Data.Of(id).price) * (port?.dear ?? 1);
         public static double RepairAt(Port port) => port?.prices.repair ?? Data.RepairPrice;
         /// <summary>Oro per ogni unità venduta.</summary>
-        public static double SellPrice(Good id, Port port) => PriceOf(id, port) * Data.SellShare * (port?.quality?[(int)id] ?? 1);
+        public static double SellPrice(Good id, Port port) => PriceOf(id, port) * Data.SellShare * (port?.quality?[(int)id] ?? 1) / (port != null && port.owner != Owner.Player ? port.dear : 1);
 
         public static double GearCost(GearId id, int owned, Port port) => M.Round(Data.Gear[(int)id].price * M.Pow(1.45, owned) * (port?.prices.gear ?? 1));
 
@@ -485,7 +486,7 @@ namespace Arrg.Regole
         static double SupplyLeft(Goods cargo, Good id) => id == Good.Food ? FoodOf(cargo) : id == Good.Rum && cargo[Good.Ration] > 0 ? double.PositiveInfinity : cargo[id];
 
         /// <summary>Minuti di mare prima che finisca la prima provvista.</summary>
-        public static double EnduranceOf(Ship ship) => Data.Supplies.Min(id => SupplyLeft(ship.cargo, id) / SupplyUse(ship.level, id));
+        public static double EnduranceOf(Ship ship) => Data.Supplies.Min(id => SupplyLeft(ship.cargo, id) / SupplyUse(ship.level, id)) / (ship.boon?.meals ?? 1);
 
         /// <summary>
         /// Le provviste che mancano per navigare `minutes` minuti, nelle giuste proporzioni.
@@ -496,7 +497,7 @@ namespace Arrg.Regole
             for (var m = minutes; m > 0; m--)
             {
                 var trade = new Goods();
-                foreach (var id in Data.Supplies) if (SellsHere(port, id)) trade[id] = Math.Max(0, Math.Ceiling(SupplyUse(ship.level, id) * m - SupplyLeft(ship.cargo, id)));
+                foreach (var id in Data.Supplies) if (SellsHere(port, id)) trade[id] = Math.Max(0, Math.Ceiling(SupplyUse(ship.level, id) * (ship.boon?.meals ?? 1) * m - SupplyLeft(ship.cargo, id)));
                 if (CanTrade(ship, trade, port)) return trade;
             }
             return new Goods();

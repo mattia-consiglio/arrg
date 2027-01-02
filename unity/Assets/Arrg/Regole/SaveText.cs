@@ -98,6 +98,7 @@ namespace Arrg.Regole
             if (q.halted > 0) json.fields["halted"] = Json.Of(q.halted);
             if (q.shelf != null) json.fields["shelf"] = Json.Of(q.shelf.Value);
             if (q.goal != null) json.fields["goal"] = Json.Of(q.goal.Value);
+            if (q.made != null) json.fields["made"] = Cargo(q.made);
             return json;
         }
 
@@ -167,7 +168,7 @@ namespace Arrg.Regole
                 }))),
                 ("fleet", Json.List(g.fleet.Select(WarshipOf))),
                 ("routes", Json.List(g.routes.Select(r => Json.Map(("stops", Json.List(r.stops.Select(StopOf))), ("next", Json.Of(r.next)), ("earned", Json.Of(r.earned)), ("renew", Json.Of(r.renew)), ("losses", Json.Of(r.losses)),
-                    ("selling", Json.Of(r.selling)), ("level", Json.Of(r.level)), ("ship", r.ship == null ? Json.Null : Json.Map(("x", Json.Of(r.ship.x)), ("z", Json.Of(r.ship.z)), ("heading", Json.Of(r.ship.heading)), ("hp", Json.Of(r.ship.hp)),
+                    ("selling", Json.Of(r.selling)), ("fresh", r.fresh == null ? Json.Null : Cargo(r.fresh)), ("level", Json.Of(r.level)), ("ship", r.ship == null ? Json.Null : Json.Map(("x", Json.Of(r.ship.x)), ("z", Json.Of(r.ship.z)), ("heading", Json.Of(r.ship.heading)), ("hp", Json.Of(r.ship.hp)),
                         ("level", Json.Of(r.ship.level)), ("points", Points(Data.PointsFor(Category.Cargo, r.ship.level))), ("gear", Numbers(gears, i => r.ship.gear[i])), ("cargo", Cargo(r.ship.cargo)), ("gold", Json.Of(r.ship.gold)))))))));
             if (g.escorting is int lead && lead >= 0) json.fields["escorting"] = Json.Of(lead);
             if (g.laid.Count > 0)
@@ -184,7 +185,7 @@ namespace Arrg.Regole
             }
             if (g.battle != null) json.fields["battle"] = BattleOf(g.battle);
             if (g.study != null)
-                json.fields["study"] = Json.Map(("points", Json.Of(g.study.points)), ("reached", Json.Of(g.study.reached)), ("granted", Json.Of(g.study.granted)), ("hounds", Json.Of(g.study.hounds)), ("forging", Json.Of(g.study.forging)), ("restock", Json.Of(g.study.restock)), ("levels", Json.Map(g.study.levels.Select(l => (l.Key, Json.Of(l.Value))).ToArray())));
+                json.fields["study"] = Json.Map(("points", Json.Of(g.study.points)), ("reached", Json.Of(g.study.reached)), ("granted", Json.Of(g.study.granted)), ("hounds", Json.Of(g.study.hounds)), ("forging", Json.Of(g.study.forging)), ("restock", Json.Of(g.study.restock)), ("vanish", Json.Of(g.study.vanish)), ("stand", Json.Of(g.study.stand)), ("levels", Json.Map(g.study.levels.Select(l => (l.Key, Json.Of(l.Value))).ToArray())));
             if (g.wreck.Count > 0)
                 json.fields["wreck"] = Json.List(g.wreck.Select(b => Json.Map(("x", Json.Of(b.x)), ("z", Json.Of(b.z)), ("life", Json.Of(b.life)), ("gold", Json.Of(b.gold)), ("good", Id(b.good)), ("amount", Json.Of(b.amount)), ("lesson", Json.Of(b.lesson)))));
             return json;
@@ -259,7 +260,7 @@ namespace Arrg.Regole
             var s_ = save["study"];
             if (!s_.IsNull)
             {
-                game.study = new Study { points = Math.Max(0, s_["points"].Number()), reached = Math.Max(1, s_["reached"].Int(1)), granted = s_["granted"].Flag, hounds = s_["hounds"].IsNull || s_["hounds"].Flag, forging = s_["forging"].IsNull || s_["forging"].Flag, restock = Math.Max(0, s_["restock"].Number()) };
+                game.study = new Study { points = Math.Max(0, s_["points"].Number()), reached = Math.Max(1, s_["reached"].Int(1)), granted = s_["granted"].Flag, hounds = s_["hounds"].IsNull || s_["hounds"].Flag, forging = s_["forging"].IsNull || s_["forging"].Flag, restock = Math.Max(0, s_["restock"].Number()), vanish = Math.Max(0, s_["vanish"].Number()), stand = Math.Max(0, s_["stand"].Number()) };
                 foreach (var pair in s_["levels"].fields ?? new Dictionary<string, Json>()) game.study.levels[pair.Key] = Math.Max(0, pair.Value.Int());
             }
             foreach (var c in save["contacts"].Items)
@@ -271,7 +272,7 @@ namespace Arrg.Regole
                 {
                     id = q["id"].Int(), owner = q["owner"].text == "enemy" ? Owner.Enemy : Owner.Player, chest = q["chest"].Number(), stock = Cargo(q["stock"]), levels = Levels(works, q["levels"], new[] { 1, 1, 0, 0 }),
                     share = q["share"].Number(1), truceUntil = q["truceUntil"].Number(), garrison = new Garrison { ward = g["ward"].Int(), bomb = g["bomb"].Int(), level = Math.Max(1, g["level"].Int(1)), losses = g["losses"].Int() },
-                    craft = GoodOf(q["craft"]), refit = q["refit"].number, halted = q["halted"].number ?? 0, shelf = q["shelf"].number, goal = q["goal"].number,
+                    craft = GoodOf(q["craft"]), refit = q["refit"].number, halted = q["halted"].number ?? 0, shelf = q["shelf"].number, goal = q["goal"].number, made = q["made"].IsNull ? null : Cargo(q["made"]),
                     workshop = Array.IndexOf(workshops, q["workshop"].text) is var w && w >= 0 ? (WorkshopId)w : (WorkshopId?)null,
                 });
             }
@@ -286,7 +287,7 @@ namespace Arrg.Regole
                 var ship = r["ship"];
                 game.routes.Add(new SavedRoute
                 {
-                    stops = stops, next = Math.Max(0, Math.Min(stops.Count - 1, r["next"].Int())), earned = r["earned"].Number(), renew = r["renew"].Flag, losses = r["losses"].Int(), selling = r["selling"].Flag,
+                    stops = stops, next = Math.Max(0, Math.Min(stops.Count - 1, r["next"].Int())), earned = r["earned"].Number(), renew = r["renew"].Flag, losses = r["losses"].Int(), selling = r["selling"].Flag, fresh = r["fresh"].IsNull ? null : Cargo(r["fresh"]),
                     level = Math.Max(1, r["level"].Int(Math.Max(1, ship["level"].Int(1)))),
                     ship = ship.IsNull ? null : new SavedTrader
                     {

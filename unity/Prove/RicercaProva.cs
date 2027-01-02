@@ -54,6 +54,7 @@ static class RicercaProva
         }
         Effetti();
         Bordate();
+        Meraviglie();
         // Quanto si può studiare con i soli livelli: per giudicare il ritmo.
         foreach (var livello in new[] { 5, 10, 15, 20 })
         {
@@ -257,6 +258,116 @@ static class RicercaProva
             return volte;
         }
         double senza = Incontri(0), con = Incontri(5); Dice("nebbia al 5: il 60% degli incontri evitati", Math.Abs(con / senza - .4) < .05, $"{senza}, {con}");
+    }
+    /// <summary>Invisibilità, ultima resistenza, nemici risorti, e le ricerche dei porti e dei mercantili.</summary>
+    static void Meraviglie()
+    {
+        Console.WriteLine("   invisibili, risorti e carichi che tornano");
+        Ship Nemico(Game g, double d, Category c = Category.Ward, int liv = 5) { var n = g.AddShip(Owner.Enemy, new EnemySpawn(c, liv, g.Player.x + d, g.Player.z, 60)); n.fierce = true; n.targetId = g.Player.id; n.chasing = true; n.aggro = 60; return n; }
+        Game Mare(params (string, int)[] x) { var g = Fuori(Con(20, x)); g.missions.log.met.Add("affonda"); g.world.ships.RemoveAll(n => n.owner == Owner.Enemy); g.Player.hp = Data.StatsFor(g.Player).maxHp; g.Player.cargo[Good.Ball] = 300; return g; }
+
+        // Invisibilità.
+        foreach (var (liv, dura, attesa) in new[] { (1, 6.0, 180.0), (5, 8.0, 120.0) })
+        {
+            var g = Mare(("invisibile", liv)); var n = Nemico(g, 15); g.Attack(n.id); Passa(g, .5);
+            var prima = n.targetId == g.Player.id; var va = g.Vanish(); var persa = true; var colpi = 0;
+            for (double t = 0; t < dura - .2; t += 1 / 30.0) { g.Step(1 / 30.0); colpi += g.world.events.Count(e => e.type == EventType.Fire && e.shipId == g.Player.id); g.world.events.Clear(); persa &= n.targetId != g.Player.id && g.Hidden; }
+            var finita = false; for (var t = 0; t < 30 && !finita; t++) { g.Step(1 / 30.0); finita = !g.Hidden; }
+            Dice($"invisibile al {liv}: {dura} secondi, nessuno la mira, attesa {attesa}", prima && va && persa && finita && colpi == 0 && Math.Abs(g.study.vanish - (attesa - dura)) < 1 && !g.Vanish() && Quasi(Riapri(g).study.vanish, g.study.vanish), $"{g.study.vanish:0.0}");
+            for (var t = 0; t < 300 && n.targetId != g.Player.id; t++) { g.world.events.Clear(); n.At = new Pt(g.Player.x + 15, g.Player.z); n.home = n.At; g.Step(1 / 30.0); }
+            Dice("   poi la rivedono", n.targetId == g.Player.id);
+        }
+        var sp = Mare(("invisibile", 5)); var bers = Nemico(sp, 15, Category.Cargo); sp.Vanish(); sp.Attack(bers.id); var ricompare = -1.0;
+        for (double t = 0; t < 7 && ricompare < 0; t += 1 / 30.0) { sp.Step(1 / 30.0); sp.world.events.Clear(); if (!sp.Hidden) ricompare = t; }
+        Dice("se spara ricompare", ricompare >= 0 && ricompare < 6.5, $"dopo {ricompare:0.0} s");
+        Dice("senza ricerca niente", !Mare().Vanish());
+
+        // Ultima resistenza.
+        foreach (var (liv, secondi) in new[] { (1, 3.0), (5, 6.0) })
+        {
+            var g = Mare(("ultima", liv)); var io = g.Player; var pieno = Data.StatsFor(io).maxHp;
+            g.Damage(io, 1e6, 0, io.At, default); var viva = g.Player == io && Math.Abs(io.hp - Math.Max(1, pieno * .01)) < .01; var a = io.hp;
+            g.Damage(io, 50, 0, io.At, default); var salva = io.hp == a; Passa(g, secondi + .1); g.Damage(io, 1e6, 0, io.At, default);
+            Dice($"ultima resistenza al {liv}: 1% della vita, {secondi} secondi, poi affonda", viva && salva && g.Player == null);
+            var h = Mare(("ultima", liv)); h.Damage(h.Player, 1e6, 0, h.Player.At, default); Passa(h, 20); h.Player.hp = 50; h.Damage(h.Player, 1, 0, h.Player.At, default); Passa(h, 20); var ancora = h.study.stand > 0; Passa(h, 11);
+            h.Damage(h.Player, 1e6, 0, h.Player.At, default); Dice("   pronta di nuovo solo dopo 30 secondi senza colpi", ancora && h.Player != null);
+        }
+
+        // Nemici risorti.
+        int Risorti(int liv, Category c)
+        {
+            var n = 0; var g = Mare(("vinti", liv));
+            for (var i = 0; i < 1000; i++) { g.world.ships.RemoveAll(x => x.risen > 0); var v = Nemico(g, 20, c); g.Damage(v, 1e6, g.Player.id, v.At, default); if (g.world.ships.Any(x => x.risen > 0)) n++; g.world.barrels.Clear(); g.world.events.Clear(); }
+            return n;
+        }
+        int al1 = Risorti(1, Category.Ward), al5 = Risorti(5, Category.Bomb);
+        Dice("risorti: 5% e 25%, mai ammiraglie, mercantili o mostri", Math.Abs(al1 - 50) < 25 && Math.Abs(al5 - 250) < 50 && Risorti(5, Category.Flagship) + Risorti(5, Category.Cargo) + Risorti(5, Category.Crab) == 0, $"{al1 / 10.0}%, {al5 / 10.0}%");
+        {
+            var g = Mare(("vinti", 5)); Ship r = null; while (r == null) { var v = Nemico(g, 20); g.Damage(v, 1e6, g.Player.id, v.At, default); r = g.world.ships.Find(x => x.risen > 0); }
+            var due = 0; for (var i = 0; i < 60; i++) { var v = Nemico(g, 20); g.Damage(v, 1e6, g.Player.id, v.At, default); due = Math.Max(due, g.world.ships.Count(x => x.risen > 0)); }
+            var mezza = Quasi(r.hp, Data.StatsFor(r).maxHp / 2); var conti = g.squadron.Ships.Count == 0 && Riapri(g).squadron.Ships.Count == 0;
+            g.Player.At = new Pt(g.Player.x - 60, g.Player.z); var altro = Nemico(g, 75, Category.Ward, 3); altro.hp = Data.StatsFor(altro).maxHp; var suoi = 0;
+            for (var t = 0; t < 28 * 30; t++) { g.Player.hp = 1000; if (altro.hp < 50) altro.hp = 50; g.Step(1 / 30.0); suoi += g.world.events.Count(e => e.type == EventType.Hit && e.fromId == r.id); g.world.events.Clear(); }
+            Passa(g, 3);
+            Dice("   una alla volta, con metà vita, combatte e dopo 30 secondi sparisce senza entrare in flotta", due == 1 && mezza && conti && suoi > 0 && !g.world.ships.Contains(r) && g.world.laid.Count == 0, $"{suoi} colpi a segno");
+        }
+
+        // Squadra.
+        var sq = Con(20, ("patto", 5), ("seguito", 5)); var s0 = Con(20); Ship w1 = sq.Enlist(Category.Ward, 5), w0 = s0.Enlist(Category.Ward, 5);
+        Dice("squadra feroce al 5: danno +30% sommato al +24%, vita −5%", Quasi(Data.StatsFor(w1).damage / Data.StatsFor(w0).damage, 1.54) && Quasi(Data.StatsFor(w1).maxHp / Data.StatsFor(w0).maxHp, .95));
+        {
+            var g = Mare(("spettrale", 5), ("scatto", 1), ("posti", 1)); var n = g.Enlist(Category.Ward, 5); g.squadron.Assign(n, new Post(PostKind.Follow, 0)); var ferma = g.Ghostly(n); g.Dash();
+            var passa = typeof(Game).GetMethod("Through", BindingFlags.NonPublic | BindingFlags.Instance); var volte = Enumerable.Range(0, 2000).Count(_ => (bool)passa.Invoke(g, new object[] { n }));
+            Dice("squadra fantasma al 5: metà delle palle attraversa, solo nello Scatto", !ferma && g.Ghostly(n) && Math.Abs(volte - 1000) < 100, $"{volte / 20.0}%");
+        }
+
+        // Porti e provviste.
+        var me = Con(20, ("mercato", 5)); Port mp = me.OwnPorts[0], np = s0.OwnPorts[0]; var nem = me.world.ports.Find(p => p.owner == Owner.Enemy); var nem0 = s0.world.PortBy(nem.id);
+        Dice("vendite più care al 5: vendere e comprare +24%, tasse −5%; ai nemici si vende come prima", Data.AllGoods.All(g => Quasi(Progress.SellPrice(g, mp) / Progress.SellPrice(g, np), 1.24) && Quasi(Progress.PriceOf(g, mp) / Progress.PriceOf(g, np), 1.24) && Quasi(Progress.PriceOf(g, nem) / Progress.PriceOf(g, nem0), 1.24) && Quasi(Progress.SellPrice(g, nem) / Progress.SellPrice(g, nem0), 1)) && Quasi(mp.tithe, .95));
+        mp.chest = np.chest = 0; Passa(me, 60); Passa(s0, 60); Dice("   e la cassa si riempie il 5% più piano", Quasi(mp.chest / np.chest, .95), $"{mp.chest:0.00} e {np.chest:0.00}");
+        var tanto = Con(20, ("mercato", 40)); Dice("   lo svantaggio si ferma al 20%", Quasi(tanto.OwnPorts[0].tithe, .8));
+        var ci = Con(20, ("ciurme", 5), ("produzione", 5)); Ship c1 = ci.AddShip(Owner.Player, new EnemySpawn(Category.Cargo, 3, 0, 250, 0)), c0 = s0.AddShip(Owner.Player, new EnemySpawn(Category.Cargo, 3, 0, 250, 0));
+        Dice("ciurme al 5: produzione +30% sommata al +24%, mercantili −5% di vita", Quasi(ci.OwnPorts[0].skill, 1.54) && Quasi(Data.StatsFor(c1).maxHp / Data.StatsFor(c0).maxHp, .95));
+        {
+            Game a = Mare(("cambusa", 5)), b = Mare(); foreach (var g in new[] { a, b }) { foreach (var id in Data.AllGoods) g.Player.cargo[id] = 0; foreach (var id in Data.Supplies) g.Player.cargo[id] = 30; }
+            var stima = Progress.EnduranceOf(a.Player) / Progress.EnduranceOf(b.Player); Passa(a, 60); Passa(b, 60);
+            Dice("provviste eterne al 5: si consuma la metà, e la stima lo sa", Data.Supplies.All(id => Quasi((30 - a.Player.cargo[id]) / (30 - b.Player.cargo[id]), .5)) && Quasi(stima, 2));
+        }
+
+        // Mercantili.
+        var ve = Con(20, ("vento", 5)); Ship v1 = ve.AddShip(Owner.Player, new EnemySpawn(Category.Cargo, 3, 0, 250, 0)); foreach (var id in Data.AllGoods) v1.cargo[id] = c0.cargo[id] = 0;
+        var vuota = Data.StatsFor(v1).speed / Data.StatsFor(c0).speed; v1.cargo[Good.Food] = c0.cargo[Good.Food] = 5;
+        Dice("vento al 5: +80% da vuoto, niente da carico", Quasi(vuota, 1.8) && Quasi(Data.StatsFor(v1).speed / Data.StatsFor(c0).speed, 1), $"{vuota:0.00}");
+        {
+            var g = Mare(("restituisce", 5)); var casa = g.OwnPorts[0]; foreach (var id in Data.AllGoods) casa.stock[id] = 0; var m = g.AddShip(Owner.Player, new EnemySpawn(Category.Cargo, 5, g.Player.x, g.Player.z, 0)); foreach (var id in Data.AllGoods) m.cargo[id] = 0; m.cargo[Good.Food] = 20;
+            g.world.barrels.Clear(); g.Damage(m, 1e6, 0, m.At, default); var galla = g.world.barrels.Sum(x => x.good == Good.Food ? x.amount : 0); var torna = g.OwnPorts.Sum(p => p.stock[Good.Food]);
+            Dice("onde al 5: metà del carico torna, metà resta a galla, niente di più", torna == 10 && galla == 10, $"{torna} e {galla}");
+        }
+        // Carico raddoppiato: duemila carichi e scarichi.
+        (double portato, double doppio, double volte, double arrivi) Giri(int liv)
+        {
+            var g = Con(20, ("gemello", liv)); foreach (var p in g.world.ports) p.owner = Owner.Player; var ports = g.OwnPorts;
+            var (da, bene, a) = (from x in ports from m in Itinerary.MakesHere(x) from y in ports where y != x && Itinerary.TripsOf(new System.Collections.Generic.List<Stop> { new Stop(x.id, m), new Stop(y.id) }, id => g.world.PortBy(id)).Count > 0 select (x, m, y)).First();
+            var nave = g.AddShip(Owner.Player, new EnemySpawn(Category.Cargo, 5, da.dock.x, da.dock.z, 0)); foreach (var id in Data.AllGoods) { nave.cargo[id] = 0; foreach (var p in ports) p.stock[id] = 0; }
+            var rotta = new Route { id = g.world.nextId++, shipId = nave.id, stops = new System.Collections.Generic.List<Stop> { new Stop(da.id, bene), new Stop(a.id) }, level = 5 }; g.world.routes.Add(rotta);
+            void Fa(string cosa) => typeof(Fleet).GetMethod(cosa, BindingFlags.NonPublic | BindingFlags.Instance).Invoke(g.fleet, new object[] { rotta, nave });
+            double portato = 0, doppio = 0, volte = 0, arrivi = 0;
+            for (var giro = 0; giro < 2000; giro++)
+            {
+                da.stock[bene] = Materials.ReserveOf(da, bene) + 10; da.made[bene] += 4; a.stock[bene] = 0; g.world.events.Clear();
+                rotta.next = 0; Fa("Load"); var aBordo = nave.cargo[bene]; rotta.next = 1; Fa("Unload");
+                arrivi++; portato += aBordo - nave.cargo[bene]; nave.cargo[bene] = 0; rotta.fresh[bene] = 0;
+                foreach (var e in g.world.events) if (e.type == EventType.Doubled) { volte++; doppio += e.amount; if (e.amount > aBordo) Dice("mai più di quanto portato", false); }
+            }
+            if (liv > 0 && doppio > 4 * arrivi) Dice("mai più di quanto il porto ha prodotto", false);
+            return (portato, doppio, volte, arrivi);
+        }
+        var (p0, d0, _, a0) = Giri(0); var (p5, d5, v5, a5) = Giri(5);
+        Dice("carico raddoppiato: senza ricerca mai, al 5 circa 3 su 10 e mai più di quanto portato", d0 == 0 && p0 > 0 && Math.Abs(v5 / a5 - .3) < .04 && d5 > 0 && d5 < p5, $"{v5} su {a5} arrivi, {d5:0} in più su {p5:0}");
+        {
+            var pr = Con(20, ("gemello", 5)); Passa(pr, 60); Dice("   il porto tiene il conto di ciò che produce", pr.OwnPorts.Any(p => Itinerary.MakesHere(p).Any(x => p.made[x] > 0)));
+            var g = Con(20, ("gemello", 5)); g.OwnPorts[0].made[Good.Food] = 7; var r = Riapri(g); Dice("   i conti si ritrovano riaprendo", r.OwnPorts[0].made[Good.Food] == 7);
+        }
     }
     static Game Fuori(Game g)
     {

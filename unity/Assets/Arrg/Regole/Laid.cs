@@ -43,6 +43,7 @@ namespace Arrg.Regole
             {
                 route.selling = route.fleeing = false;
                 route.waiting = null;
+                route.fresh = new Goods();
                 route.next = 0;
             }
             if (escorting == ship.id) Escort(null);

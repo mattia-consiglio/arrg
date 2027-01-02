@@ -41,7 +41,7 @@ namespace Arrg.Gioco
                 T($"{(mancano == 1 ? "manca 1 miglioramento" : $"mancano {mancano} miglioramenti")} al livello {Production.PortLevel(p) + 1}", "piccolo"));
             if (Protetto(p)) yield return D("riga", I("shield", 24), T(Sieges.IsHome(p) ? "Protetto: questo porto non può mai essere assaltato." : Production.PortLevel(p) > Production.ShieldLevel ? $"Protetto finché la torre non arriva al livello {Production.ShieldLevel}. Fino ad allora si migliora solo la torre." : p.Level(WorksId.Tower) >= Production.ShieldLevel ? $"Protetto fino al livello {Production.ShieldLevel}. Al livello {Production.ShieldLevel + 1} perde lo scudo, e lo difende la torre." : $"Protetto: nessuno può assaltarlo fino al livello {Production.ShieldLevel}. Per salire ancora serve una torre di livello {Production.ShieldLevel}.", "nota cresce"));
             else yield return D("riga", I("danger", 24), T("Senza scudo: i nemici possono assaltarlo. Lo difendono le torri e le navi che ci metti a guardia.", "nota cresce"));
-            yield return D("riga a-capo", Dato("store", $"{Math.Floor(Production.StockUsed(p)):0}/{Production.StoreSize(p):0} magazzino"), Dato("gold", $"{Soldi(p.chest)} in cassa, +{Decimale(p.income)} al minuto"),
+            yield return D("riga a-capo", Dato("store", $"{Math.Floor(Production.StockUsed(p)):0}/{Production.StoreSize(p):0} magazzino"), Dato("gold", $"{Soldi(p.chest)} in cassa, +{Decimale(p.income * p.tithe)} al minuto"),
                 Dato("tower", $"{torri} {(torri == 1 ? "torre" : "torri")}"), Dato("ward", $"{difesa} {(difesa == 1 ? "nave" : "navi")} a difesa"));
             yield return T("Cosa si lavora qui", "capo");
             yield return Lavorazioni(p, true);
@@ -469,7 +469,7 @@ namespace Arrg.Gioco
 
         IEnumerable<Nodo> Cantiere(Port p)
         {
-            yield return T($"{p.specialty}: {p.effect.ToLower()}. Tasse: {Decimale(p.income)} oro al minuto.", "nota");
+            yield return T($"{p.specialty}: {p.effect.ToLower()}. Tasse: {Decimale(p.income * p.tithe)} oro al minuto.", "nota");
             if (p.shipyard)
             {
                 int limite = gioco.FleetLimit, ho = gioco.Traders;

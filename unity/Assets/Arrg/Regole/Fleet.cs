@@ -141,7 +141,7 @@ namespace Arrg.Regole
                 key.Append(';');
             }
             if (ship != null) key.Append(ship.level).Append(',').Append(ship.points.life).Append(',').Append(ship.points.attack).Append(',').Append(ship.points.hold);
-            return key.Append('|').Append(owned).Append('|').Append(PlaceOf(route)).Append('|').Append(escorts).Append('|').Append(game.Mist).ToString();
+            return key.Append('|').Append(owned).Append('|').Append(PlaceOf(route)).Append('|').Append(escorts).Append('|').Append(game.Mist).Append('|').Append(ship?.boon?.wind ?? 1).ToString();
         }
 
         public RoutePlan Plan(Route route)
@@ -168,7 +168,7 @@ namespace Arrg.Regole
             {
                 var gold = false;
                 for (var k = 1; k <= i; k++) gold |= stops[k].collect;
-                var speed = light * Data.UnderLoad(Loaded(i) ? 1 : 0);
+                var speed = light * Data.UnderLoad(Loaded(i) ? 1 : 0) * (Loaded(i) ? 1 : ship?.boon?.wind ?? 1);
                 var at = berths[i];
                 foreach (var to in legs[i])
                 {
@@ -369,6 +369,7 @@ namespace Arrg.Regole
             var port = portOf(stops[next].portId);
             if (port.owner == Owner.Enemy) { Smuggle(route, ship, port); return; }
             double gold = 0, chests = 0;
+            bool? doubles = null;
             if (next == 0)
             {
                 // La prima tappa è quella centrale: qui l'oro raccolto diventa del giocatore.
@@ -392,6 +393,18 @@ namespace Arrg.Regole
                 ship.cargo[id] = Math.Max(0, ship.cargo[id] - amount);
                 if (fate == Fate.Sell) gold += amount * Progress.SellPrice(id, port);
                 else port.stock[id] += amount;
+                // Solo ciò che viene da dove si produce può raddoppiare, e mai più di quanto quel porto ne ha fatto dall'ultima volta.
+                var fresh = Math.Min(route.fresh[id], kept + amount);
+                route.fresh[id] -= fresh;
+                var maker = fresh >= 1 ? MakerOf(stops, next, id) : null;
+                if (maker == null || !(doubles ??= game.Doubles)) continue;
+                var more = Math.Floor(Math.Min(fresh, maker.made[id]) + 1e-9);
+                if (fate != Fate.Sell) more = Math.Min(more, Math.Floor(Production.RoomFor(port, id)));
+                if (more < 1) continue;
+                maker.made[id] = 0;
+                if (fate == Fate.Sell) gold += more * Progress.SellPrice(id, port);
+                else port.stock[id] += more;
+                game.world.events.Add(new GameEvent(EventType.Doubled) { portId = port.id, good = id, amount = more, flag = fate == Fate.Sell });
             }
             gold = Math.Floor(gold);
             if (gold == 0) return;
@@ -399,6 +412,18 @@ namespace Arrg.Regole
             var captain = game.Captain;
             if (captain != null) { captain.gold += gold; game.Book("casse", Math.Min(chests, gold)); game.Book("rotte", Math.Max(0, gold - chests)); }
             game.world.events.Add(new GameEvent(EventType.Sold) { gold = gold, flag = chests > gold / 2, portId = port.id, at = ship });
+        }
+
+        /// <summary>L'ultima tappa prima di questa dove quella merce è stata caricata ed è prodotta, null se non c'è.</summary>
+        Port MakerOf(List<Stop> stops, int at, Good id)
+        {
+            for (var k = 1; k <= stops.Count; k++)
+            {
+                var stop = stops[(at - k + stops.Count) % stops.Count];
+                var port = portOf(stop.portId);
+                if (stop.load == id && port.owner == Owner.Player && Itinerary.MakesHere(port).Contains(id)) return port;
+            }
+            return null;
         }
 
         /// <summary>Uno scambio di nascosto in un porto nemico: si vende, si compra, e si spera che nessuno se ne accorga.</summary>
@@ -520,6 +545,7 @@ namespace Arrg.Regole
             if (amount <= 0) return;
             port.stock[good] -= amount;
             ship.cargo[good] += amount;
+            if (Data.Gentle && Itinerary.MakesHere(port).Contains(good)) route.fresh[good] += amount;
         }
 
         /// <summary>
@@ -552,6 +578,7 @@ namespace Arrg.Regole
                         trips.Remove(route);
                         game.world.Remove(s => s == ship);
                         game.yard.Mourn(ship);
+                        game.WashBack(ship);
                         if (Data.Gentle) game.LayUp(ship);
                         report.lost++;
                         continue;

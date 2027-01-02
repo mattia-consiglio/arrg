@@ -107,7 +107,7 @@ namespace Arrg.Regole
             var balls = Ammo.BallsFor(player, player.quota ?? Ammo.Quota) - Ammo.In(player.cargo);
             foreach (var kind in Ammo.Kinds) Take(kind, balls - Ammo.In(got), half - Progress.CargoUsed(got));
             var each = Math.Max(0, space) / Data.Supplies.Length;
-            foreach (var id in Data.Supplies) Take(id, Math.Ceiling(Progress.SupplyUse(player.level, id) * RestockMinutes - player.cargo[id]), each);
+            foreach (var id in Data.Supplies) Take(id, Math.Ceiling(Progress.SupplyUse(player.level, id) * (player.boon?.meals ?? 1) * RestockMinutes - player.cargo[id]), each);
             return (near, got);
         }
 

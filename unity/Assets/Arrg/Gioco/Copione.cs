@@ -201,6 +201,8 @@ namespace Arrg.Gioco
                 else if (p[0] == "naviga") { partita.gioco.SailTo(new Arrg.Regole.Pt(N(p[1]), N(p[2]))); Scrivi($"   strada di {partita.gioco.Player.path.Count} punti"); }
                 else if (p[0] == "flotta") { var g = partita.gioco; var c = p[1] == "ward" ? Arrg.Regole.Category.Ward : p[1] == "bomb" ? Arrg.Regole.Category.Bomb : Arrg.Regole.Category.Cargo; g.Enlist(c, (int)N(p[2])); }
                 else if (p[0] == "abbatti") partita.gioco.Wreck();
+                // "risorgi": un fluyt nemico lì vicino affonda e torna a galla dalla propria parte.
+                else if (p[0] == "risorgi") Scrivi(partita.gioco.TrialRise() ? "   risorta" : "   niente da far risorgere");
                 else if (p[0] == "saccheggia") partita.gioco.Plundered(partita.gioco.OwnPorts[(int)N(p[1])].id);
                 // "assalta N": i nemici partono verso quel porto, ma solo se il gioco lo permetterebbe davvero.
                 else if (p[0] == "assalta")

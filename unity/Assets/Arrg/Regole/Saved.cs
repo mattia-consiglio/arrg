@@ -72,6 +72,8 @@ namespace Arrg.Regole
         public double? refit, shelf, goal;
         /// <summary>Secondi di lavoro ancora fermo dopo un saccheggio. Manca se il porto lavora.</summary>
         public double halted;
+        /// <summary>Ciò che ha prodotto dall'ultimo "Carico raddoppiato". Manca senza quella ricerca.</summary>
+        public Goods made;
         public WorkshopId? workshop;
     }
     public sealed class SavedRoute
@@ -81,6 +83,8 @@ namespace Arrg.Regole
         public double earned;
         public bool renew, selling;
         public int losses, level = 1;
+        /// <summary>La merce a bordo che può raddoppiare. Manca senza quella ricerca.</summary>
+        public Goods fresh;
         /// <summary>null se la nave è affondata e la rotta ne aspetta un'altra.</summary>
         public SavedTrader ship;
     }
