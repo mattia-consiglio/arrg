@@ -294,8 +294,10 @@ namespace Arrg.Gioco
                 aperto == Pannello.Missioni ? SchedaMissioni() : null,
                 aperto == Pannello.Munizioni ? SchedaMunizioni() : null,
                 festa == null && s.dialogo == null && aperto != Pannello.Niente && s.messaggio != null && !s.messaggioMinore ? D("messaggi sul-menu", T(s.messaggio, "messaggio")) : null,
+                // Un porto assalito si deve sapere anche con un menu aperto: sta dove il menu non copre niente da leggere.
+                mondo.siege != null && aperto != Pannello.Niente ? Assedio().Chiave("assedio") : null,
                 s.manca != null ? Manca() : spese ? Spese() : null,
-                s.livelloNuovo != null && aperto == Pannello.Niente ? NuovoLivello(s.livelloNuovo.Value) : null,
+                s.livelloNuovo != null && aperto == Pannello.Niente && !gioco.InBattle ? NuovoLivello(s.livelloNuovo.Value) : null,
                 festa != null ? Festa(festa) : null,
                 s.vittoria != null ? Vittoria() : null,
                 s.lontano != null ? Lontano() : null,
@@ -490,7 +492,7 @@ namespace Arrg.Gioco
 
         Nodo[] Messaggi() => new[]
         {
-            s.messaggio != null && s.livelloNuovo == null ? T(s.messaggio, "messaggio") : null,
+            s.messaggio != null && (s.livelloNuovo == null || gioco.InBattle) ? T(s.messaggio, "messaggio") : null,
             gioco.shelter > 0 && !Affondata ? T(gioco.Player != null && gioco.Player.path.Count == 0 && gioco.IsSafe(gioco.Player) ? $"<b>Qui sei al sicuro. Dopo la partenza nessun danno per {Mathf.Ceil((float)gioco.shelter):0} secondi</b>" : $"<b>Non subisci danni per {Mathf.Ceil((float)gioco.shelter):0} second{(gioco.shelter > 1 ? "i" : "o")}</b>", "messaggio riparo") : null,
             Affondata ? T("La tua nave è affondata", "messaggio perso") : null,
         };
@@ -581,7 +583,7 @@ namespace Arrg.Gioco
         {
             var a = mondo.siege;
             var p = mondo.PortBy(a.portId);
-            return D("assedio", B(a.arrived ? "fuoco" : "", () => s.Difendi(p.id), I("danger", 26), Nome(
+            return D(aperto == Pannello.Niente ? "assedio" : "assedio sopra-menu", B(a.arrived ? "fuoco" : "", () => { Chiudi(); s.Difendi(p.id); }, I("danger", 26), Nome(
                 a.seizing > 0 ? $"Stanno saccheggiando {p.name}: {a.seizing / Sieges.SeizeSeconds * 100:0}%" : a.arrived ? $"{p.name} sotto attacco" : $"Nemici verso {p.name}",
                 $"Navi {mondo.ships.Count(n => n.raids == p.id)}, torri {gioco.sieges.TowersOf(p).Count}. Tocca per andarci")));
         }

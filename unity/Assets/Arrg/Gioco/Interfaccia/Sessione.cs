@@ -86,7 +86,8 @@ namespace Arrg.Gioco
                     if (detto == null) gioco.GoOn(); else dialogo = new Dialogo(detto, gioco.GoOn);
                 }
             }
-            if (livelloNuovo != null && (livelloResta -= dt) <= 0) livelloNuovo = null;
+            // In battaglia la finestra coprirebbe i comandi: aspetta che finisca.
+            if (livelloNuovo != null && !gioco.InBattle && (livelloResta -= dt) <= 0) livelloNuovo = null;
             foreach (var r in bottino) r.resta -= dt;
             bottino.RemoveAll(r => r.resta <= 0);
             SeguiTrama();
@@ -106,7 +107,7 @@ namespace Arrg.Gioco
             {
                 case EventType.Pickup: Carica("gold", "oro", e.gold); break;
                 case EventType.Xp: Dici($"+{e.amount:0} XP"); break;
-                case EventType.LevelUp: livelloNuovo = e.level; livelloResta = 8; if (e.level == Data.LearningLevel + 1) Racconta("finestra-livello-4", 0, true); if (e.level == Research.OpensAt) Racconta("finestra-livello-3", 0, true); break;
+                case EventType.LevelUp: livelloNuovo = e.level; livelloResta = 8; if (gioco.InBattle) Dici($"La nave è salita al livello {e.level}", 3); if (e.level == Data.LearningLevel + 1) Racconta("finestra-livello-4", 0, true); if (e.level == Research.OpensAt) Racconta("finestra-livello-3", 0, true); break;
                 case EventType.Resurfaced: Dici($"{NomeDi(e.ship.category)} {(e.ship.category == Category.Ward ? "riemerso" : "riemersa")}: torna con te", 4); break;
                 case EventType.SafeWater: if (e.flag || gioco.Player?.path.Count > 0) Dici(e.flag ? "Zona sicura: qui nessuno ti attacca" : "Lasci la zona sicura"); break;
                 case EventType.Collected: Dici($"+{Pezzi.Soldi(e.gold)} oro dalla cassa del porto", minore: true); break;

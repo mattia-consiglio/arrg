@@ -708,3 +708,7 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .verticale .affianco > .dettaglio { margin: -14px 1px 0 1px; }
 /* Con un menu aperto stato e cielo stanno in secondo piano, come dietro alle finestre. */
 .verticale .in-secondo-piano { opacity: 0.55; }
+.assedio.sopra-menu { left: 8px; right: auto; top: auto; bottom: 14px; max-width: 290px; align-items: flex-start; }
+.basso .assedio.sopra-menu { max-width: 240px; }
+.verticale .assedio.sopra-menu { left: 8px; right: 8px; top: 50px; bottom: auto; max-width: none; align-items: center; }
+.ricerca .nome > .piccolo { flex-shrink: 1; }

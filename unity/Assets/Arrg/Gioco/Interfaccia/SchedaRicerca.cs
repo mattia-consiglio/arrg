@@ -97,7 +97,7 @@ namespace Arrg.Gioco
             return B("voce ricerca" + (scelta == r ? " aperta" : legata ? " legata" : ""), () => { studiata = studiata == r.id ? null : r.id; if (studiata != null) InVista("ricerca " + r.id); },
                 I(r.id, 42).Classe("spenta", grigia),
                 D("nome", T(r.name), T(Nuovo(Grande(Valore(r, Math.Max(1, n))), n == 0 && che != ResearchProblem.Soon) + (n > 0 && che != ResearchProblem.Done ? "  " + Crescita(r, n) : ""), "piccolo"),
-                    legata && !SoloLei(r, scelta) ? T(scelta.needs.Any(x => x.id == r.id) ? $"Serve a {scelta.name}" : $"Si apre con {scelta.name}", "legame-ricerca") : null,
+                    legata && !GiaDetta(r, scelta) ? T(scelta.needs.Any(x => x.id == r.id) ? $"Serve a {scelta.name}" : $"Si apre con {scelta.name}", "legame-ricerca") : null,
                     D("riga stretta livelli", Livelli(r, n), T(Stato(r, che), che == ResearchProblem.None ? "piccolo bene" : "piccolo")))).Guida("ricerca " + r.id).Chiave(r.id);
         }
 
@@ -118,8 +118,8 @@ namespace Arrg.Gioco
         }
         /// <summary>In verde ciò che si avrebbe studiandola: non si confonde con ciò che la nave sa già fare.</summary>
         static string Nuovo(string testo, bool daFare) => daFare ? Piu(testo) : testo;
-        /// <summary>Manca solo la ricerca scelta: lo dice già la riga dello stato.</summary>
-        bool SoloLei(Research r, Research scelta) => Mancanti(r) is var m && m.Count == 1 && m[0].id == scelta.id && gioco.study.ProblemOf(r.id, Nave.level) == ResearchProblem.Needs;
+        /// <summary>Manca la ricerca scelta: lo dice già la riga dello stato.</summary>
+        bool GiaDetta(Research r, Research scelta) => Mancanti(r).Any(x => x.id == scelta.id) && gioco.study.ProblemOf(r.id, Nave.level) == ResearchProblem.Needs;
         List<(string id, int level)> Mancanti(Research r) => r.needs.Where(x => !gioco.study.Has(x)).ToList();
 
         /// <summary>La descrizione intera, ciò che si ha e ciò che si avrà, che cosa serve e quanto costa.</summary>
