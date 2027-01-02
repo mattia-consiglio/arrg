@@ -143,7 +143,7 @@ namespace Arrg.Gioco
                 D("riga", I(r.id, 48), D("nome", T(r.name, "titolo"), T(r.Endless ? n == 0 ? "Non ancora studiata, senza fine" : $"Livello {n}, senza fine" : n == 0 ? $"Non ancora studiata, {r.most} {(r.most == 1 ? "livello" : "livelli")}" : $"Livello {n} di {r.most}", "piccolo")), B("quadro", () => studiata = null, I("close", 22)).Guida("chiudi dettaglio")),
                 D("dettaglio-mezzo", Lista("corpo dettaglio-testo",
                     T(r.text, "capoverso-ricerca"), numeri,
-                    r.special == null ? null : T(r.Endless ? $"Ogni 5 livelli anche {r.special}" : $"Al livello {r.most} {char.ToLower(r.special[0])}{r.special.Substring(1)}", "nota"),
+                    r.special == null || finita ? null : T(r.Endless ? $"Ogni 5 livelli anche {r.special}" : $"Al livello {r.most} {char.ToLower(r.special[0])}{r.special.Substring(1)}", "nota"),
                     r.drawback == 0 ? null : T($"Ogni livello toglie {r.drawback.ToString("0.##", Italiano_)}{r.drawbackOf}{(n > 0 ? $". Adesso −{Math.Min(20, r.drawback * n).ToString("0.##", Italiano_)}%" : "")}", "nota male"),
                     D("fatti", r.needs.Select(x => Serve(x)).Append(finita || Nave.level >= r.ShipLevel(n + 1) ? null : D("voce serve", I("lock", 24), Nome($"Nave al livello {r.ShipLevel(n + 1)}", $"La tua è al {Nave.level}"))).ToArray()),
                     r.id == "inseguimento" && n > 0 ? Casella("Insegui chi scappa", gioco.study.hounds ? "Acceso: la nave va da sola" : "Spento: decidi tu con Rincorri", gioco.study.hounds, x => gioco.study.hounds = x) : null,

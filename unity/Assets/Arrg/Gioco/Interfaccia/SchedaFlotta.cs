@@ -102,7 +102,7 @@ namespace Arrg.Gioco
         {
             if (n.level >= Nave.level) return T($"Livello massimo per ora: non può superare il tuo ({Nave.level}).", "piccolo");
             var conto = gioco.ShipQuote(n);
-            var (ora, poi) = (Data.StatsFor(n), Data.StatsFor(n.category, n.level + 1, Data.PointsFor(n.category, n.level + 1), n.gear, n.mood, n.cargo, n.boundless, n.ammo));
+            var (ora, poi) = (Data.StatsFor(n), Data.StatsFor(n.category, n.level + 1, Data.PointsFor(n.category, n.level + 1), n.gear, n.mood, n.cargo, n.boundless, n.ammo, n.boon));
             var mercantile = n.category == Category.Cargo;
             return Tutti(Bottone(Ic(n.category), $"Migliora al livello {n.level + 1}", () => s.Paga(conto, act)), Conto(conto),
                 D("riga a-capo intera", ora.maxHp == poi.maxHp ? null : Dato("life", "Vita " + Cresce(ora.maxHp, poi.maxHp, 0)), mercantile ? null : Dato("attack", "Attacco " + Cresce(Data.AttackOf(ora), Data.AttackOf(poi), 0)),

@@ -43,6 +43,8 @@ namespace Arrg.Gioco
             // Le voci nuove, che in un salvataggio vecchio non ci sono, restano come qui sopra.
             var salvate = PlayerPrefs.GetString(Dove, "");
             if (salvate.Length > 0) try { JsonUtility.FromJsonOverwrite(salvate, s); } catch (ArgumentException e) { Debug.LogWarning("Impostazioni illeggibili: " + e.Message); }
+            // "-spento 1": per provare l'avvio di chi aveva già spento tutto.
+            if (Opzioni.Ha("spento")) s.musicaAccesa = s.suoniAccesi = false;
             s.Tutte(Enum.TryParse<Insieme>(Opzioni.Testo("qualita"), true, out var q) ? q : s.tutto);
             if (Opzioni.Ha("risparmio")) { s.Tutte(Insieme.Automatica); (s.risparmio, s.fpsRisparmio) = (true, (int)Opzioni.Numero("risparmio", 0)); }
             return s;

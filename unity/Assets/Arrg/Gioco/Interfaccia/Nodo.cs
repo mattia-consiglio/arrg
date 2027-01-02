@@ -15,6 +15,7 @@ namespace Arrg.Gioco
         public enum Tipo { Riquadro, Testo, Icona, Pulsante, Lista, Cursore, Disegno, Gruppo, Campo }
         public Tipo tipo;
         public string classi = "", testo, icona, chiave, guida;
+        public float minimo = .05f;
         public float grande, valore;
         public bool spento, ripete;
         /// <summary>Un elenco che scorre da sinistra a destra invece che dall'alto in basso.</summary>
@@ -50,7 +51,7 @@ namespace Arrg.Gioco
         public static Nodo I(string nome, float grande = 24) => new Nodo { tipo = Nodo.Tipo.Icona, icona = nome, grande = grande };
         public static Nodo B(string classi, Action act, params Nodo[] figli) => new Nodo { tipo = Nodo.Tipo.Pulsante, classi = classi, act = act, figli = figli };
         public static Nodo Lista(string classi, params Nodo[] figli) => new Nodo { tipo = Nodo.Tipo.Lista, classi = classi, figli = figli };
-        public static Nodo Cursore(float valore, Action<float> cambia) => new Nodo { tipo = Nodo.Tipo.Cursore, valore = valore, cambia = cambia };
+        public static Nodo Cursore(float valore, Action<float> cambia, float minimo = .05f) => new Nodo { tipo = Nodo.Tipo.Cursore, valore = valore, cambia = cambia, minimo = minimo };
         public static Nodo Disegno(string classi, Action<MeshGenerationContext> disegna) => new Nodo { tipo = Nodo.Tipo.Disegno, classi = classi, disegna = disegna };
         /// <summary>Più pezzi di seguito, senza un riquadro attorno.</summary>
         public static Nodo Tutti(IEnumerable<Nodo> figli) => new Nodo { tipo = Nodo.Tipo.Gruppo, figli = figli.ToList() };
@@ -221,7 +222,7 @@ namespace Arrg.Gioco
                     if (i.uv != dove) { i.uv = dove; i.MarkDirtyRepaint(); }
                     if (n.grande > 0 && e.style.width != n.grande) { e.style.width = n.grande; e.style.height = n.grande; }
                     break;
-                case Nodo.Tipo.Cursore: ((Slider)e).SetValueWithoutNotify(n.valore); break;
+                case Nodo.Tipo.Cursore: ((Slider)e).lowValue = n.minimo; ((Slider)e).SetValueWithoutNotify(n.valore); break;
                 // Mentre si scrive comanda chi scrive.
                 case Nodo.Tipo.Campo: var campo = (TextField)e; if (campo.value != n.testo && !Scrive(campo)) campo.SetValueWithoutNotify(n.testo); break;
                 case Nodo.Tipo.Disegno: if (n.vivo == null) e.MarkDirtyRepaint(); break;

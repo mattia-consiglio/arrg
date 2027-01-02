@@ -105,7 +105,9 @@ namespace Arrg.Gioco
                 return D("voce a-capo", Nome(nome, sotto), Scelta(ora, x => { cambia(x); v.tutto = Insieme.Miei; partita.Applica(); }, voci.ToArray()));
             }
             Nodo Suono(string nome, string sotto, float volume, bool acceso, Action<float> cambia, Action accendi) =>
-                D("voce", Nome(nome, sotto), Cursore(volume, x => { cambia(x); partita.Applica(); }).Spento(!acceso), Quadro(acceso ? "sound" : "mute", () => { accendi(); partita.Applica(); }));
+                // A zero è spento, come dal pulsante: l'uscita si chiude e l'icona lo dice. Da lì il pulsante riaccende con un volume che si sente.
+                D("voce", Nome(nome, sotto), Cursore(volume, x => { cambia(x < .02f ? 0 : x); partita.Applica(); }, 0).Spento(!acceso),
+                    Quadro(acceso && volume > 0 ? "sound" : "mute", () => { if (acceso && volume <= 0) cambia(.5f); else { accendi(); if (!acceso && volume <= 0) cambia(.5f); } partita.Applica(); }));
             return Scheda("Impostazioni", Chiudi, null, null,
                 T("Suoni", "capo"),
                 Suono("Musica", "Temi di navigazione e di battaglia", v.musica, v.musicaAccesa, x => v.musica = x, () => v.musicaAccesa = !v.musicaAccesa),
