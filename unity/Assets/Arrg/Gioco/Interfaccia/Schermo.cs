@@ -60,6 +60,8 @@ namespace Arrg.Gioco
             sotto.AddToClassList("strato");
             radice.Add(cornice);
             radice.Add(strato);
+            indietro.AddToClassList("strato");
+            radice.Add(indietro);
             PreparaMenu();
             radice.Add(sotto);
             PreparaBruma();
@@ -157,15 +159,18 @@ namespace Arrg.Gioco
             // Nelle prove sul computer: quanti punti occupano, in alto o a sinistra, la barra di sistema e la fotocamera.
             if (Opzioni.Ha("barra")) { var b = Opzioni.Numero("barra", 40) * scala; libero = Screen.height > Screen.width ? new Rect(0, 0, Screen.width, Screen.height - b) : new Rect(b, 0, Screen.width - b, Screen.height); }
             bordi = new Vector4(libero.x, Screen.width - libero.xMax, Screen.height - libero.yMax, libero.yMin) / scala;
-            sotto.style.left = libero.x / scala;
-            sotto.style.right = (Screen.width - libero.xMax) / scala;
-            sotto.style.top = (Screen.height - libero.yMax) / scala;
-            sotto.style.bottom = libero.yMin / scala;
+            foreach (var strato in new[] { sotto, indietro })
+            {
+                strato.style.left = libero.x / scala;
+                strato.style.right = (Screen.width - libero.xMax) / scala;
+                strato.style.top = (Screen.height - libero.yMax) / scala;
+                strato.style.bottom = libero.yMin / scala;
+            }
             radice.EnableInClassList("verticale", Screen.height > Screen.width);
             Basso = Screen.height / scala < 480;
             radice.EnableInClassList("basso", Basso);
             stratoCartelli.style.display = s.vista.libera || partita.giro != null || Banco.isola != null || gioco.ambush != null && gioco.ambush.part != Ambush.Part.Battle && gioco.ambush.part != Ambush.Part.Last ? DisplayStyle.None : DisplayStyle.Flex;
-            cartelli.segnalatore = sotto.Q(className: "arco")?.worldBound ?? default;
+            cartelli.segnalatore = indietro.Q(className: "arco")?.worldBound ?? default;
             if (!s.vista.libera) cartelli.Disponi(1 / scala);
             Indica(Time.unscaledDeltaTime);
             FaiVolare(Time.unscaledDeltaTime);
@@ -183,7 +188,9 @@ namespace Arrg.Gioco
             resta = Ogni;
             Riquadri(scala);
             chiesta = null;
+            dietro = null;
             Ui.Applica(sotto, Tutto());
+            Ui.Applica(indietro, dietro ?? new Nodo[0]);
             CercaMenu();
             ScriviBruma();
         }
@@ -208,6 +215,7 @@ namespace Arrg.Gioco
                 }
             }
             Cerca(sotto);
+            Cerca(indietro);
             if (Basso && Scontro) s.vista.occupati.Add(new Rect(344 * scala, 0, (larga - 344 - 62) * scala, 46 * scala));
             // "Cerca" compare solo quando la mappa è già aperta: il suo posto si tiene da prima.
             if (s.vista.mappa) return;
@@ -223,12 +231,16 @@ namespace Arrg.Gioco
         void ApriRotta(int id) { Chiudi(); s.Modifica(id); }
 
         VisualElement stratoCartelli;
+        /// <summary>Lo stato della nave e il cielo: stanno dietro la nebbia dei menu e dietro ogni scheda.</summary>
+        readonly VisualElement indietro = new VisualElement { pickingMode = PickingMode.Ignore };
         /// <summary>Su questo dispositivo l'incontro al largo è già cominciato una volta, prima di aprire il gioco adesso o in un'altra partita.</summary>
         bool giaVista = PlayerPrefs.GetInt("incontro", 0) > 0;
         readonly Bordi cornice = new Bordi();
         /// <summary>Scurisce tutto lo schermo quando la scena cambia posto.</summary>
         readonly VisualElement sipario = new VisualElement();
 
+        /// <summary>Ciò che va nello strato di dietro, scritto insieme al resto.</summary>
+        Nodo[] dietro;
         Nodo[] Tutto()
         {
             if (partita.giro != null) return PannelloGiro();
@@ -248,11 +260,14 @@ namespace Arrg.Gioco
             var libero = aperto == Pannello.Niente && s.InModifica == null;
             var scelta = mondo.ShipBy(partita.scelta);
             var festa = s.Festa;
+            dietro = new[]
+            {
+                Stato().Classe("via", aperto != Pannello.Niente && Basso).Classe("in-secondo-piano", aperto != Pannello.Niente),
+                D("ora", Cielo_(), Banco.inProva ? T("Prova", "di-prova") : null).Chiave("ora").Classe("via", aperto != Pannello.Niente && Basso).Classe("in-secondo-piano", aperto != Pannello.Niente),
+            };
             return new[]
             {
-                Stato().Classe("via", aperto != Pannello.Niente && Basso),
                 libero && s.ricerca == null && io != null && !(Basso && Scontro) ? CartaMissione() : null,
-                D("ora", Cielo_(), Banco.inProva ? T("Prova", "di-prova") : null).Chiave("ora").Classe("via", aperto != Pannello.Niente && Basso),
                 // Un menu grande copre la barra dei pulsanti: toglierla evita che ne spunti qualche pezzo.
                 Attrezzi().Classe("via", aperto != Pannello.Niente),
                 s.bottino.Count > 0 && aperto == Pannello.Niente ? D("bottino", s.bottino.Select(r => D("riga stretta", T($"+{(r.icona == "gold" ? Soldi(r.quanto) : $"{r.quanto:0}")} {r.nome}"), I(r.icona, 26), r.piena ? T("stiva piena", "piccolo male") : null).Chiave("b" + r.id)).ToArray()) : null,

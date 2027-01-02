@@ -702,3 +702,9 @@ Label { margin: 0; padding: 0; white-space: normal; color: var(--inchiostro); fo
 .dettaglio-mezzo { flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
 .dettaglio-mezzo > .pagina-sfuma { left: -6px; right: -6px; bottom: 0; }
 .pagina .serve > .vai { border-width: 1px; border-color: #8a5a2c; border-radius: 7px; padding: 3px 10px; background-color: rgba(255, 246, 220, 0.75); color: #5a2c10; }
+/* Dietro c'è la nebbia blu scura: lasciandola passare il foglio si scurisce seguendo i suoi bordi strappati. */
+.sotto-dettaglio { opacity: 0.6; }
+.affianco > .dettaglio { margin-left: -16px; }
+.verticale .affianco > .dettaglio { margin: -14px 1px 0 1px; }
+/* Con un menu aperto stato e cielo stanno in secondo piano, come dietro alle finestre. */
+.verticale .in-secondo-piano { opacity: 0.55; }

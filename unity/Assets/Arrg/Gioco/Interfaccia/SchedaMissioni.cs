@@ -43,7 +43,7 @@ namespace Arrg.Gioco
         /// <summary>In verticale la missione sta sotto lo stato della nave, che cresce quando i numeri vanno a capo.</summary>
         void SottoLoStato(VisualElement e)
         {
-            var stato = sotto.Q(null, "stato");
+            var stato = indietro.Q(null, "stato");
             var alto = stato == null || !radice.ClassListContains("verticale") ? new StyleLength(StyleKeyword.Null) : stato.layout.yMax + 6;
             if (!float.IsNaN(alto.value.value) && e.style.top != alto) e.style.top = alto;
         }
@@ -185,7 +185,7 @@ namespace Arrg.Gioco
                 var v = volanti[i];
                 v.eta += dt;
                 var t = Mathf.Clamp01(v.eta / Volo);
-                var a = sotto.Q(v.conto)?.worldBound.center ?? new Vector2(60, 60);
+                var a = (sotto.Q(v.conto) ?? indietro.Q(v.conto))?.worldBound.center ?? new Vector2(60, 60);
                 var alto = v.da + v.via;
                 var p = t < .35f ? Vector2.Lerp(v.da, alto, Mathf.Sin(t / .35f * Mathf.PI / 2)) : Vector2.Lerp(alto, a, (t - .35f) / .65f * ((t - .35f) / .65f));
                 v.cosa.style.translate = new Translate(p.x - 13, p.y - 13);

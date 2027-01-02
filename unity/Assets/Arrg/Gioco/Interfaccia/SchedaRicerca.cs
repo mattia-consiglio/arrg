@@ -81,6 +81,8 @@ namespace Arrg.Gioco
             var foglio = Scheda("Ricerca", Chiudi, D("riga stretta scoperte", I("menu_research", 26), T($"{punti:0} {(punti == 1 ? "Scoperta" : "Scoperte")}")), schede, Tutti(righe));
             // Cambia ramo solo l'elenco: le linguette restano dove si sono fatte scorrere.
             foglio.figli[1].figli[1].Chiave("corpo ricerca " + ramo);
+            // Con il dettaglio aperto il resto si scurisce: si capisce che il dettaglio sta sopra. Le altre ricerche si toccano ancora.
+            foreach (var f in foglio.figli) f.Classe("sotto-dettaglio", scelta != null);
             // L'elenco e il dettaglio stanno affiancati, o uno sopra l'altro in verticale.
             foglio.figli = new[] { foglio.figli[0], D("affianco", foglio.figli[1], scelta == null ? null : Dettaglio(scelta)) };
             return foglio;

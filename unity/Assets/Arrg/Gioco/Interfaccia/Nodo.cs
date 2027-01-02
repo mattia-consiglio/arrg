@@ -75,7 +75,7 @@ namespace Arrg.Gioco
             for (var i = 0; i < tutti.Count; i++)
             {
                 var n = tutti[i];
-                bool Uguale(VisualElement e) => e.userData is Memoria m && m.nodo.tipo == n.tipo && m.nodo.chiave == n.chiave;
+                bool Uguale(VisualElement e) => e.userData is Memoria m && m.nodo.tipo == n.tipo && m.nodo.chiave == n.chiave && Stesso(m.nodo.vivo, n.vivo) && Stesso(m.nodo.stile, n.stile);
                 if (i >= dentro.childCount || !Uguale(dentro[i]))
                 {
                     // Se il pezzo giusto è poco più avanti, quelli prima sono spariti.
@@ -88,6 +88,9 @@ namespace Arrg.Gioco
             }
             while (dentro.childCount > tutti.Count) dentro.RemoveAt(dentro.childCount - 1);
         }
+
+        /// <summary>Chi si dà da solo posto e misure li lascia scritti addosso: il suo pezzo non può servire a un altro.</summary>
+        static bool Stesso(Delegate a, Delegate b) => a == null || b == null ? a == b : a.Method == b.Method;
 
         static readonly List<VisualElement> vivi = new List<VisualElement>();
         /// <summary>Muove ciò che è vivo. Va chiamato a ogni fotogramma.</summary>
