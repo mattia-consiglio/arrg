@@ -129,6 +129,11 @@ namespace Arrg.Gioco
                     s.RegisterCallback<PointerUpEvent>(_ => Lasciato(), TrickleDown.TrickleDown);
                     s.RegisterCallback<PointerCaptureOutEvent>(_ => Lasciato(), TrickleDown.TrickleDown);
                     s.contentContainer.RegisterCallback<PointerCaptureOutEvent>(_ => Lasciato());
+                    // Dopo uno scorrimento lento l'elenco è fermo ma Unity ne ricorda ancora la velocità, e si mangerebbe il tocco dopo come se dovesse fermarlo.
+                    var mosso = -1f;
+                    s.verticalScroller.valueChanged += _ => mosso = Time.unscaledTime;
+                    s.horizontalScroller.valueChanged += _ => mosso = Time.unscaledTime;
+                    s.RegisterCallback<PointerDownEvent>(_ => { if (Time.unscaledTime - mosso > .1f) Velocita?.SetValue(s, Vector2.zero); }, TrickleDown.TrickleDown);
                     break;
                 case Nodo.Tipo.Cursore:
                     var c = new Slider(.05f, 1) { fill = true };
@@ -160,6 +165,7 @@ namespace Arrg.Gioco
         }
 
         const float Scivola = .03f;
+        static readonly System.Reflection.FieldInfo Velocita = typeof(ScrollView).GetField("m_Velocity", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
 
         /// <summary>Un tocco vale 1; i pulsanti che ripetono, tenuti premuti, continuano sempre più in fretta.</summary>
         static void Premi(VisualElement e, Memoria m)

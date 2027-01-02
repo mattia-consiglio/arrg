@@ -25,6 +25,8 @@ namespace Arrg.Gioco
         public int? guardata;
         /// <summary>Parte dello schermo coperta da un pannello, in pixel: a destra o in basso. La mappa si centra in ciò che resta libero.</summary>
         public Vector2 coperto;
+        /// <summary>In verticale, quanto ne copre in alto il riquadro della nave: `coperto` ne tiene già conto.</summary>
+        public float sopra;
         /// <summary>Senza, la visuale resta dove la si è trascinata.</summary>
         public bool centra = true;
         /// <summary>Il punto su cui si è portata la visuale, finché non si torna alla nave, e i secondi in più per guardarlo.</summary>
@@ -160,6 +162,9 @@ namespace Arrg.Gioco
             (altezza, primaAltezza, centra) = (primaAltezza > 0 ? primaAltezza : altezza, 0, true);
             Torna();
         }
+
+        /// <summary>Vero se la mappa è ancora dove l'ha messa Porta.</summary>
+        public bool Ferma(Pt dove, float quanto) => M.Distance(mappaScelta, dove) < 1 && Mathf.Abs(mappaAltezza - quanto) < 1;
 
         public void Porta(Pt dove, float quanto)
         {

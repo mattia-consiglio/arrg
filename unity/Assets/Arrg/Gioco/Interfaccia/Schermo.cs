@@ -217,10 +217,12 @@ namespace Arrg.Gioco
             Cerca(sotto);
             Cerca(indietro);
             // Quando si guarda una rotta, la mappa deve sapere quanto ne copre la scheda.
-            var foglio = s.vista.mappa && s.InMostra != null ? sotto.Q(className: "scheda")?.worldBound ?? default : default;
+            var foglio = s.vista.mappa && s.InMostra != null ? sotto.Q(className: "fianco")?.worldBound ?? default : default;
             var prima = s.vista.coperto;
-            s.vista.coperto = !(foglio.width > 0) || !(foglio.height > 0) ? default : foglio.width > larga * .8f ? new Vector2(0, (alta - foglio.yMin + 30) * scala) : new Vector2((larga - foglio.xMin) * scala, 0);
-            if (prima == default && s.vista.coperto != default) s.Inquadra();
+            s.vista.sopra = foglio.width > larga * .8f ? (indietro.Q(className: "stato")?.worldBound.yMax ?? 0) * scala : 0;
+            s.vista.coperto = !(foglio.width > 0) || !(foglio.height > 0) ? default : foglio.width > larga * .8f ? new Vector2(0, (alta - foglio.yMin + 30) * scala - s.vista.sopra) : new Vector2((larga - foglio.xMin) * scala, 0);
+            // La scheda trova la sua altezza dopo qualche fotogramma, e cambia con la rotta: allora si inquadra di nuovo.
+            if (Mathf.Abs(prima.x - s.vista.coperto.x) + Mathf.Abs(prima.y - s.vista.coperto.y) > 20 && s.vista.coperto != default) s.Inquadra(true);
             if (Basso && Scontro) s.vista.occupati.Add(new Rect(344 * scala, 0, (larga - 344 - 62) * scala, 46 * scala));
             // "Cerca" compare solo quando la mappa è già aperta: il suo posto si tiene da prima.
             if (s.vista.mappa) return;

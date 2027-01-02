@@ -290,18 +290,21 @@ namespace Arrg.Gioco
             if (id != null != vista.mappa) vista.ApriChiudi();
             Inquadra();
         }
+        (int rotta, Pt dove, float campo)? inquadrata;
         /// <summary>Inquadra i porti tra cui scegliere, e la rotta con le sue deviazioni.</summary>
-        internal void Inquadra()
+        internal void Inquadra(bool seFerma = false)
         {
             var r = InMostra;
-            if (r == null) return;
+            // Chi ha già spostato la mappa la ritrova dove l'ha messa.
+            if (r == null || seFerma && inquadrata is var (quale, verso, largo) && quale == r.id && !vista.Ferma(verso, largo)) return;
             // Una rotta già fatta si guarda da vicino; finché manca una tappa servono anche i porti tra cui scegliere.
             var punti = gioco.fleet.Plan(r).legs.SelectMany(l => l).Concat(r.stops.Count > 1 ? Enumerable.Empty<Pt>() : gioco.OwnPorts.Select(p => p.dock)).ToList();
             if (punti.Count == 0) return;
             double x0 = punti.Min(p => p.x), x1 = punti.Max(p => p.x), z0 = punti.Min(p => p.z), z1 = punti.Max(p => p.z);
-            float libero = Mathf.Max(200, Screen.width - vista.coperto.x), alto = Mathf.Max(200, Screen.height - vista.coperto.y);
+            float libero = Mathf.Max(200, Screen.width - vista.coperto.x), alto = Mathf.Max(200, Screen.height - vista.coperto.y - 2 * vista.sopra);
             var campo = Mathf.Max((float)(z1 - z0) * Screen.height / alto, (float)(x1 - x0) * Screen.height / libero) * 1.35f + 60;
-            vista.Porta(new Pt((x0 + x1) / 2, (z0 + z1) / 2), Mathf.Clamp(campo, 260, vista.Tutto));
+            inquadrata = (r.id, new Pt((x0 + x1) / 2, (z0 + z1) / 2), Mathf.Min(vista.Tutto, Mathf.Clamp(campo, 260, vista.Tutto)));
+            vista.Porta(inquadrata.Value.dove, inquadrata.Value.campo);
         }
         double Lontano(Port p) { var r = InModifica; var da = r != null ? mondo.PortBy(r.stops[0].portId) : gioco.NearestPort(); return M.Distance(da.dock, p.dock); }
         /// <summary>I porti del giocatore da cui si può caricare una merce, dal più vicino al mercantile.</summary>
